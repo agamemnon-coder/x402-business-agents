@@ -226,7 +226,7 @@ export function claudeRoutes<C extends ClaudeCtx>(kit: ClaudeKit<C>): ClaudeRout
     } },
     { method: "POST", path: "/oauth/token", summary: "A code and its PKCE verifier for an access token (authorization_code, public client). The token names the connector token it was issued for, never its secret; revoking that ends it.", need: "public", run: async (c) => {
       try {
-        return json(200, await exchange(c.env.sql, c.env.sessionSecret, c.env.origin, await formOf(kit, c), c.now, c.env.outbound));
+        return json(200, await exchange(c.env.sql, c.env.sessionSecret, c.env.origin, await formOf(kit, c), c.now, c.env.outbound, c.req.headers.get("dpop") ? { jwt: c.req.headers.get("dpop")!, url: c.req.url } : null));
       } catch (e) {
         if (e instanceof OAuthRefused) return oauthError(e);
         throw e;

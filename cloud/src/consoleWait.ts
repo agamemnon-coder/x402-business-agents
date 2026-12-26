@@ -12,6 +12,7 @@ export const WAIT_WORDS = {
     step_up: "“Ask again before sensitive changes” goes off", ip_all: "API keys may be used from any network", ip_more: "API keys may be used from: {list}", aa_all: "Any make of passkey may approve", aa_more: "More makes of passkey may approve: {list}",
     sync_pq: "Your runner no longer has to show its second proof", sink: "Your proof is no longer copied to {from}", idle: "Signed out after {n} minutes without use", mail: "E-mail without an invoice is deleted after {n} days", rule: "{label}: from {from} to {to}", unset: "not set",
     cfo_you: "You are removed as CFO", cfo_other: "{who} is removed as CFO", cfo_till: "Until then nothing changes. The CFO can stop this with their own passkey. Is it not right? Stop it.", cfo_n: "{n} changes wait, the first starts {at}", home1: "A rule gets less strict {at}", homen: "{n} rules get less strict, the first {at}", home_b: "Look", home_unread: "We could not see whether a less strict rule is waiting.",
+    pilot_limits: "Purser raises the limits of your pilot", pilot_end_off: "Purser takes the last day off your pilot", pilot_longer: "Purser makes your pilot longer", hold_released: "Purser releases the legal hold on your records", payments_go_on: "Purser put your records back from a copy and lets payments go on",
     set: "This starts {at}. Someone else can stop it. If you both have decided here for more than a day, they can also start it sooner.",
   },
   nl: {
@@ -22,6 +23,7 @@ export const WAIT_WORDS = {
     step_up: "“Opnieuw vragen voor gevoelige wijzigingen” gaat uit", ip_all: "API-sleutels werken vanaf elk netwerk", ip_more: "API-sleutels werken vanaf: {list}", aa_all: "Elk merk passkey mag goedkeuren", aa_more: "Meer merken passkeys mogen goedkeuren: {list}",
     sync_pq: "Je runner hoeft zijn tweede bewijs niet meer te tonen", sink: "Je bewijs wordt niet meer gekopieerd naar {from}", idle: "Uitgelogd na {n} minuten zonder gebruik", mail: "E-mail zonder factuur wordt na {n} dagen verwijderd", rule: "{label}: van {from} naar {to}", unset: "niet ingesteld",
     cfo_you: "Jij wordt verwijderd als CFO", cfo_other: "{who} wordt verwijderd als CFO", cfo_till: "Tot dan verandert er niets. De CFO kan dit stoppen met de eigen passkey. Klopt het niet? Stop het dan.", cfo_n: "{n} wijzigingen wachten, de eerste gaat {at} in", home1: "Een regel wordt {at} minder streng", homen: "{n} regels worden minder streng, de eerste {at}", home_b: "Bekijken", home_unread: "We konden niet zien of er een minder strenge regel wacht.",
+    pilot_limits: "Purser verhoogt de grenzen van je pilot", pilot_end_off: "Purser haalt de laatste dag van je pilot weg", pilot_longer: "Purser maakt je pilot langer", hold_released: "Purser heft de bewaarplicht op je gegevens op", payments_go_on: "Purser zette je gegevens terug uit een kopie en laat betalingen weer doorgaan",
     set: "Dit gaat {at} in. Iemand anders kan het stoppen. Beslissen jullie hier allebei al langer dan een dag, dan kan die het ook eerder laten ingaan.",
   },
 };
@@ -37,7 +39,7 @@ const wtAt=(iso)=>{const d=new Date(iso),t=d.toLocaleTimeString(NL?'nl-NL':'en-G
   return day(d)===day(n)?wtw('today',{t}):day(d)===day(n+86400000)?wtw('tomorrow',{t}):d.toLocaleString(NL?'nl-NL':'en-GB',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})};
 const wtNames=(l)=>{const n=l.map((x)=>x.name);return n.length<2?n.join(''):n.slice(0,-1).join(', ')+' '+wtw('or')+' '+n[n.length-1]};
 ${/** One change in a sentence. Pure. */ ""}
-const wtSay=(x,c)=>x.kind==='removal'?wtw(c.label==='you'?'cfo_you':'cfo_other',{who:c.from}):x.kind==='rule'?wtw('rule',{label:c.label||c.key,from:c.from||wtw('unset'),to:c.to||wtw('unset')}):c.key==='ip_allowlist'?(c.to.length?wtw('ip_more',{list:c.to.join(', ')}):wtw('ip_all')):c.key==='passkey_aaguids'?(c.to.length?wtw('aa_more',{list:c.to.join(', ')}):wtw('aa_all')):c.key==='session_idle'?wtw('idle',{n:c.to||'15/30'}):c.key==='mail_days'?wtw('mail',{n:c.to}):c.key==='evidence_sink'?wtw('sink',{from:c.from}):wtw(c.key);
+const wtSay=(x,c)=>x.kind==='removal'?wtw(c.label==='you'?'cfo_you':'cfo_other',{who:c.from}):x.kind==='rule'?wtw('rule',{label:c.label||c.key,from:c.from||wtw('unset'),to:c.to||wtw('unset')}):c.key==='ip_allowlist'?(c.to.length?wtw('ip_more',{list:c.to.join(', ')}):wtw('ip_all')):c.key==='passkey_aaguids'?(c.to.length?wtw('aa_more',{list:c.to.join(', ')}):wtw('aa_all')):c.key==='session_idle'?wtw('idle',{n:c.to||'15/30'}):c.key==='mail_days'?wtw('mail',{n:c.to}):c.key==='evidence_sink'?wtw('sink',{from:c.from}):wtw(c.key)+(x.asks?': '+x.asks[NL?'nl':'en']:'');
 ${/** The second person's own passkey over this one change: SHA-256(tag, SHA-256(the statement)), the statement naming it. */ ""}
 async function wtSign(x){
   if(x.statement.split('\n')[2]!==x.id)throw new Error(wtw('again'));

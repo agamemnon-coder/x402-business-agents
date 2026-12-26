@@ -28,7 +28,7 @@ const tmp: string[] = [];
 afterAll(() => { for (const d of tmp) rmSync(d, { recursive: true, force: true }); });
 
 /** A machine whose every effect is recorded: units started, restarts, gate requests. */
-function machine(o: { status?: string | null; files?: Record<string, string>; power?: PowerSupply[] | null; call?: { meeting: boolean; camera: string[] } | null; gate?: UpdateDeps["gate"]; doctorBad?: boolean; record?: string | null; seen?: string | null; rolledBack?: { digest: string; at: string }[]; available?: ReturnType<NonNullable<UpdateDeps["available"]>> } = {}) {
+function machine(o: { tpmFloor?: number | null; status?: string | null; files?: Record<string, string>; power?: PowerSupply[] | null; call?: { meeting: boolean; camera: string[] } | null; gate?: UpdateDeps["gate"]; doctorBad?: boolean; record?: string | null; seen?: string | null; rolledBack?: { digest: string; at: string }[]; available?: ReturnType<NonNullable<UpdateDeps["available"]>> } = {}) {
   const started: string[] = [], reboots: number[] = [], gateAsks: unknown[] = [], written: string[] = [];
   let record = o.record === undefined ? SAMPLE_DIGESTS.booted : o.record;
   let seen = o.seen ?? null;
@@ -44,7 +44,7 @@ function machine(o: { status?: string | null; files?: Record<string, string>; po
     doctor: async () => ({ checks: [{ id: "apps.healthz", level: o.doctorBad ? "bad" : "ok", label: "purser-desk answers", detail: o.doctorBad ? "Failed." : "Running." }] }),
     record: { read: () => record, write: (d) => { written.push(d); record = d; } },
     notesSeen: { read: () => seen, write: (d) => { seen = d; } },
-    rolledBack: () => o.rolledBack ?? [], available: () => o.available ?? null,
+    rolledBack: () => o.rolledBack ?? [], available: () => o.available ?? null, tpmFloor: () => o.tpmFloor ?? null,
   });
   return { u, started, reboots, gateAsks, written };
 }
@@ -229,6 +229,19 @@ describe("downgrades: a lower security version is refused, a lower version or an
     const health = readFileSync(join(WS, "bin/purser-boot-health.ts"), "utf8");
     expect(health).toMatch(/state\.healthy \? spawnSync\("\/usr\/libexec\/purser\/purser-svn", \["raise"\]/);
     expect(readFileSync(join(WS, "Containerfile"), "utf8")).toMatch(/^COPY mkosi\.extra\/usr\/libexec\/purser\/purser-svn \/usr\/libexec\/purser\/purser-svn$/m);
+  });
+  it("the previous image is no way back when it is below what the TPM remembers: it would turn off before the disk opens (P07-008)", async () => {
+    const at = async (tpmFloor: number | null) => {
+      const m = machine({ tpmFloor });
+      const v = await m.u.view();
+      return { can: v.ok ? v.data.can.rollback : null, done: await m.u.rollback(), asked: m.gateAsks.length };
+    };
+    expect(await at(2)).toMatchObject({ can: { ok: false, why: expect.stringMatching(/security version 1, below 2/) as string }, done: { ok: false, code: "refused" }, asked: 0 });
+    for (const floor of [1, null]) expect(await at(floor), String(floor)).toMatchObject({ can: { ok: true }, done: { ok: true }, asked: 1 });
+    // The desk may not ask the TPM: the boot health check writes the number down, and a TPM that does not answer empties it.
+    const health = readFileSync(join(WS, "bin/purser-boot-health.ts"), "utf8");
+    expect(health).toMatch(/writeAtomic\(TPM_FLOOR_FILE, `\$\{tpmFloorOf\(/);
+    expect(health.indexOf("TPM_FLOOR_FILE, `")).toBeGreaterThan(health.indexOf('["raise"]'));
   });
   it("the stage unit runs that check after every upgrade, also one that ended badly, and before the page's status is written", () => {
     const unit = readFileSync(join(WS, "rootfs/usr/lib/systemd/system/purser-update-stage.service"), "utf8");

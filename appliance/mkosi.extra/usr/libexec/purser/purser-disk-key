@@ -1,0 +1,111 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# P05-006: a withdrawn signed system can no longer open the disk.
+#
+# The disk's TPM slot opens for any system whose PCR 11 values the owner's pcr key signed, for as long as the slot names
+# that key. So a release that raises the security version is signed with a NEW pcr key (appliance/KEYS.md, part 7), and
+# the disk goes over to it in two steps, each run by the operator:
+#
+#   purser-disk-key status           which key each TPM slot of the disk takes
+#   purser-disk-key add [<key.pem>]  BEFORE the restart into the new release: a second TPM slot, with a PIN, for the new
+#                                    release's key (purser-update left it in /var/lib/purser/next-disk-key.pem). The old
+#                                    slot stays: until now nothing is lost, and a power cut leaves both.
+#   purser-disk-key retire           in the new release, once it was kept: proves that this system's own key opens the
+#                                    disk now, and only then takes every other key's TPM slot away. From then on a system
+#                                    signed with the old key gets no disk, whatever the TPM's numbers say.
+#
+# The last way in is never taken: `retire` removes nothing unless this system's slot opened the disk a moment ago and a
+# recovery key is enrolled. What it does not undo: a copy of the disk's header made before `retire` still holds the old
+# slot; whoever has that, an old signed system, the PIN and this very laptop needs a new volume key (cryptsetup
+# reencrypt) to be shut out.
+set -euo pipefail
+OWN_KEY="${PURSER_DISK_OWN_KEY:-/usr/lib/purser/tpm2-pcr-public-key.pem}"
+NEXT_KEY="${PURSER_DISK_NEXT_KEY:-/var/lib/purser/next-disk-key.pem}"
+MODE_FILE="${PURSER_INSTALL_MODE:-/etc/purser/install-mode}"
+SVN="${PURSER_SVN:-/usr/libexec/purser/purser-svn}"
+OS_RELEASE="${PURSER_OS_RELEASE:-/usr/lib/os-release}"
+TPM="${PURSER_TPM2_DEVICE:-auto}"
+die() { printf 'purser-disk-key: REFUSED: %s\n' "$*" >&2; exit 1; }
+say() { printf 'purser-disk-key: %s\n' "$*"; }
+
+DEV="${PURSER_DISK:-$(cryptsetup status "$(findmnt -no SOURCE /)" 2>/dev/null | awk '/device:/{print $2}')}"
+[ -n "$DEV" ] || die "the disk of this system was not found"
+
+# The SHA-256 of a public key (its DER form), or nothing when it is not an RSA public key.
+print_of() { openssl pkey -pubin -in "$1" -text -noout 2>/dev/null | grep -q '^Modulus' && openssl pkey -pubin -in "$1" -outform DER 2>/dev/null | sha256sum | cut -d' ' -f1; }
+# One line per TPM token of the disk: <token> <keyslot or -> <PIN: true|false> <the key's SHA-256, or none>.
+tokens() {
+    local json id slot pin key tmp
+    json="$(cryptsetup luksDump --dump-json-metadata "$DEV")" || return 1
+    jq -e '.tokens | type == "object"' <<<"$json" >/dev/null || return 1
+    tmp="$(mktemp)"
+    while IFS=$'\t' read -r id slot pin key; do
+        [ -n "$id" ] || continue
+        base64 -d <<<"$key" >"$tmp" 2>/dev/null || true
+        printf '%s %s %s %s\n' "$id" "$slot" "$pin" "$(print_of "$tmp" || echo none)"
+    done < <(jq -r '.tokens | to_entries[] | select(.value.type == "systemd-tpm2") | [.key, (.value.keyslots[0] // "-"), (.value["tpm2-pin"] == true), (.value.tpm2_pubkey // "")] | @tsv' <<<"$json")
+    rm -f "$tmp"
+}
+has_recovery() { systemd-cryptenroll "$DEV" 2>/dev/null | awk 'NR > 1 && $2 == "recovery" { f = 1 } END { exit !f }'; }
+
+case "${1:-}" in
+status)
+    own="$(print_of "$OWN_KEY")" || die "this system has no disk key of its own"
+    list="$(tokens)" || die "the disk's header could not be read"
+    [ -n "$list" ] || { say "no TPM slot: the disk opens with the recovery key"; exit 0; }
+    while read -r id slot pin key; do
+        who="another system's key"; [ "$key" = "$own" ] && who="this system's key"
+        say "slot $slot: ${key:0:16} ($who), PIN $([ "$pin" = true ] && echo yes || echo NO)"
+    done <<<"$list"
+    ;;
+add)
+    new="${2:-$NEXT_KEY}"
+    [ -f "$new" ] || die "there is no new disk key ($new): this release keeps the one the disk has"
+    want="$(print_of "$new")" || die "$new is not an RSA public key"
+    list="$(tokens)" || die "the disk's header could not be read"
+    if awk -v k="$want" '$2 != "-" && $3 == "true" && $4 == k { f = 1 } END { exit !f }' <<<"$list"; then
+        say "the disk takes that key already; nothing to do"
+    else
+        has_recovery || die "no recovery key is enrolled: make one first (purser-firstboot), then add the new key"
+        pcr=""; [ "$(cat "$MODE_FILE" 2>/dev/null)" = dedicated ] && pcr=7
+        say "the disk's PIN is asked once to open it, and then twice for the new slot (the same PIN is fine)"
+        # shellcheck disable=SC2086 # the unlock option is one word, or none where a test unlocks with the environment.
+        systemd-cryptenroll "$DEV" ${PURSER_DISK_UNLOCK---unlock-tpm2-device=$TPM} --tpm2-device="$TPM" --tpm2-with-pin=yes \
+            --tpm2-public-key="$new" --tpm2-public-key-pcrs=11 --tpm2-pcrs="$pcr" || die "the new slot was not made; the disk opens as before"
+        list="$(tokens)" || die "the disk's header could not be read back"
+        awk -v k="$want" '$2 != "-" && $3 == "true" && $4 == k { f = 1 } END { exit !f }' <<<"$list" || die "the new slot is not in the disk's header; the disk opens as before"
+        say "added. Restart into the new release; when it was kept, run: run0 purser-disk-key retire"
+    fi
+    [ "$new" = "$NEXT_KEY" ] && rm -f "$NEXT_KEY"
+    exit 0
+    ;;
+retire)
+    own="$(print_of "$OWN_KEY")" || die "this system has no disk key of its own"
+    list="$(tokens)" || die "the disk's header could not be read"
+    mine="$(awk -v k="$own" '$2 != "-" && $3 == "true" && $4 == k { print $1, $2; exit }' <<<"$list")"
+    [ -n "$mine" ] || die "the disk has no slot with a PIN for this system's key: run purser-disk-key add $OWN_KEY first"
+    old="$(awk -v k="$own" '$4 != k' <<<"$list")"
+    [ -n "$old" ] || { say "only this system's key opens the disk; nothing to take away"; exit 0; }
+    has_recovery || die "no recovery key is enrolled: nothing is taken away"
+    # The previous system stays the way back until this one was kept: the TPM then holds this image's security version.
+    svn="$(sed -n 's/^SECURITY_VERSION=//p' "$OS_RELEASE" | tr -d '"' | tail -1)"
+    held="$("$SVN" held)" || die "the TPM did not answer; nothing was taken away"
+    if ! [[ "$svn" =~ ^[0-9]+$ ]] || [ "$held" -lt "$svn" ]; then die "this version was not kept yet (its health check comes first); nothing was taken away"; fi
+    say "type the disk's PIN: this system's own slot must open the disk before another one goes"
+    cryptsetup open --test-passphrase --token-only --token-id "${mine% *}" "$DEV" || die "this system's slot did not open the disk; nothing was taken away"
+    while read -r id slot _ key; do
+        [ "$slot" != "${mine#* }" ] || die "token $id shares this system's slot; nothing more is taken away"
+        # The slot first: cut off here, the token that is left opens nothing, and the next run clears it.
+        [ "$slot" = - ] || systemd-cryptenroll "$DEV" --wipe-slot="$slot" >/dev/null || die "slot $slot could not be taken away; run this again"
+        if tokens | grep -q "^$id - "; then cryptsetup token remove --token-id "$id" "$DEV" || true; fi
+        say "taken away: ${key:0:16} (slot $slot)"
+    done <<<"$old"
+    list="$(tokens)" || die "the disk's header could not be read back"
+    if awk -v k="$own" '$4 != k { f = 1 } END { exit !f }' <<<"$list"; then die "another key's slot is still there; run this again"; fi
+    say "done: a system signed with an older key no longer opens this disk"
+    ;;
+*)
+    echo "usage: purser-disk-key status | add [<public key.pem>] | retire" >&2
+    exit 2
+    ;;
+esac

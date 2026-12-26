@@ -16,13 +16,14 @@
 
 import { createReadStream } from "node:fs";
 import * as zlib from "node:zlib";
+import { createHash } from "node:crypto";
 import { createGunzip } from "node:zlib";
 import { PassThrough } from "node:stream";
 import { scanForSecrets } from "./bundleSecrets.js";
 import { LIMITS, scanArtifact, type ArtifactFinding } from "./artifactSecrets.js";
 
 export const STREAM_LIMITS = { window: 8 * 1024 * 1024, overlap: 64 * 1024, maxDepth: 4, maxInMemory: LIMITS.maxEntryBytes } as const;
-type Limits = { window: number; overlap: number; maxDepth: number; maxInMemory: number };
+type Limits = { window: number; overlap: number; maxDepth: number; maxInMemory: number; hashes?: boolean };
 
 /** Something bytes are written to, in order, then ended. */
 interface Sink { write(b: Buffer): Promise<void>; end(): Promise<void> }
@@ -107,6 +108,20 @@ class BufferedSink implements Sink {
   }
 }
 
+/** Hashes a tar entry as it passes, and writes the SHA-256 on every finding inside it (`digests`): how an image scan
+ *  tells a file exactly as its publisher ships it from one of ours (src/ops/imageSecrets.ts). */
+class HashSink implements Sink {
+  private readonly hash = createHash("sha256");
+  private readonly from: number;
+  constructor(private readonly inner: Sink, private readonly out: ArtifactFinding[], from: number) { this.from = from; }
+  async write(b: Buffer): Promise<void> { this.hash.update(b); await this.inner.write(b); }
+  async end(): Promise<void> {
+    await this.inner.end();
+    const digest = this.hash.digest("hex");
+    for (const f of this.out.slice(this.from)) f.digests = [...(f.digests ?? []), digest];
+  }
+}
+
 const octal = (h: Buffer, at: number, len: number): number | null => {
   const s = h.toString("latin1", at, at + len).replace(/\0.*$/s, "").trim();
   return /^[0-7]*$/.test(s) ? (s === "" ? 0 : parseInt(s, 8)) : null;
@@ -137,7 +152,9 @@ class TarSink implements Sink {
     this.pad = (512 - (size % 512)) % 512;
     if (type === "L") { this.longName = []; this.entry = null; return; }
     this.pendingLong = null;
+    const from = this.out.length;
     this.entry = type === "0" || type === "\0" || type === "7" ? sniff(`${this.where}!/${path}`, this.out, this.lim, this.depth + 1) : null;
+    if (this.entry && this.lim.hashes) this.entry = new HashSink(this.entry, this.out, from);
     if (this.left === 0) await this.close();
   }
   private async close(): Promise<void> {

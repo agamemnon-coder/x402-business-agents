@@ -28,7 +28,7 @@
 // Every query names the company (invariant 4). Words from invoices are data: decisions here come from finding codes.
 import { z } from "zod";
 import { bump, sessionToken } from "../auth.js";
-import { randomToken, sameString, sha256Hex } from "../crypto.js";
+import { keyOnce, randomToken, sameString, sha256Hex } from "../crypto.js";
 import type { EngineApi } from "../engine/api.js";
 import type { EngineKit, EngineRoute } from "../engine/routes.js";
 import { DEFAULT_PLACEMENT, type Placement } from "../engine/placement.js";
@@ -478,8 +478,7 @@ async function shareKey(secret: string): Promise<CryptoKey> {
   const had = shareKeys.get(secret);
   if (had) return had;
   const base = await crypto.subtle.importKey("raw", enc.encode(secret.trim()), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const raw = await crypto.subtle.sign("HMAC", base, enc.encode("purser/pilot-five/report/v1"));
-  const k = await crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+  const k = await keyOnce(new Uint8Array(await crypto.subtle.sign("HMAC", base, enc.encode("purser/pilot-five/report/v1"))), { name: "HMAC", hash: "SHA-256" }, ["sign", "verify"]);
   shareKeys.set(secret, k);
   return k;
 }

@@ -6,7 +6,7 @@
 // lost report; if a nonce is taken twice, after it expired, or for another device; if a device's pinned policy can be
 // replaced, or a key moved to another device; or if anyone but a signed-in owner with a fresh passkey pins one.
 // The quote is the one recorded from swtpm (test/fixtures/tpm2/), so its nonce is put on record as the engine's.
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { policyPcrDigest, parsePublic } from "../src/attest/tpm2.js";
 import type { DevicePolicy } from "../src/attest/deviceAttestation.js";
@@ -22,7 +22,14 @@ import { join } from "node:path";
 import { pinOf } from "./support/notaryWorld.js";
 import { addPasskey, addPerson, aDayOn, signIn, stepUpHeaders, testCloud } from "./support/cloud.js";
 import { softEk, softTpm } from "./support/softTpm.js";
-import { REENROL_ALONE_MS, REENROL_TTL_MS } from "../src/notary/deviceFeed.js";
+import { REENROL_ALONE_MS, REENROL_TTL_MS, withdrawMeasurement } from "../src/notary/deviceFeed.js";
+import { linkAttestation } from "../src/attest/linkAttestation.js";
+import { linkIdentityFromSeed, pinOf as linkPinOf } from "../src/notary/link.js";
+import { cloudTakenBack, listRefusal, nextTrustList, sendTrustList } from "../src/notary/trustList.js";
+import { TRUST_LIST_FILE, trustListFrom, trustListHolder } from "../notary/src/trustList.js";
+import { paymentChecks } from "../notary/src/notarize.js";
+import { handler } from "../notary/src/http.js";
+import { NotaryStore } from "../notary/src/store.js";
 
 const fx = (f: string) => readFileSync(new URL(`fixtures/tpm2/${f}`, import.meta.url));
 const NONCE = Buffer.from(fx("nonce.hex").toString().trim(), "hex").toString("base64url");
@@ -508,5 +515,159 @@ describe("the routes: an owner with a fresh passkey pins a laptop; a key cannot"
       expect(ok.status, JSON.stringify(ok.json)).toBe(200);
       expect(ok.json).toMatchObject({ device: "purser-n6-thinkpad", lost_device: DEVICE });
     } finally { c.close(); }
+  });
+});
+
+// P05-033: N1 hears at once that a laptop or a release was withdrawn (notary/src/trustList.ts, src/notary/trustList.ts).
+describe("the trust list: a notary works only with a recent, signed list of what an owner took back", () => {
+  const PURSER = linkIdentityFromSeed(Buffer.alloc(32, 7)), OTHER = linkIdentityFromSeed(Buffer.alloc(32, 8));
+  const COMPANY = "acme", MIN = 60_000, T0 = Math.floor(NOW.getTime() / 1000);
+  const pin = () => { const p = linkPinOf(PURSER); return { ed25519: p.ed25519, ml_dsa_65: p.ml_dsa_65, key_id: p.key_id }; };
+  function world(maxMinutes = 60) {
+    const e = engine(), dir = tmp(), clock = { now: NOW };
+    const open = () => trustListHolder({ dir, pin: pin(), company: COMPANY, now: () => clock.now, maxMinutes });
+    const n1 = open(), keys = loadOrCreateKeys(tmp()).keys;
+    const deps = { keys, store: new NotaryStore(tmp()), now: () => clock.now, enrolDelayMs: 0, trust: () => n1.refusal() };
+    const http = handler(deps, { log: () => {}, trust: n1 });
+    const link = linkAttestation({ policies: { n2: policy() }, company: COMPANY, revocations: () => n1.revocations(), withdrawn: () => n1.withdrawn(), refusal: () => n1.refusal(), now: () => clock.now });
+    const next = (me = PURSER, company = COMPANY) => nextTrustList(e.db, company, me, clock.now).text;
+    const quote = () => link.check("n2", evidence(), new Uint8Array(Buffer.from(NONCE, "base64url")));
+    return { ...e, dir, clock, open, n1, deps, http, link, next, quote, later: (ms: number) => { clock.now = new Date(clock.now.getTime() + ms); } };
+  }
+
+  it("no list, or one that is too old: it co-signs nothing and relays nothing to a laptop, and says which", () => {
+    const w = world();
+    // Checks 1 to 4 of a payment, which the co-signature and the bank-key share both begin with.
+    const ask = () => { const r = paymentChecks(w.deps, { company: COMPANY, terms: "{}", terms_sha256: "0".repeat(64), request_id: "r1" }, w.clock.now); return r.ok ? "ok" : r.code; };
+    expect(w.quote()).toMatchObject({ ok: true });
+    expect(w.n1.refusal()).toMatch(/no trust list from Purser yet/);
+    expect(w.link.mayCoSign("n2")).toMatchObject({ ok: false, reason: expect.stringMatching(/no trust list/) as string });
+    expect(ask()).toBe("trust_list");
+    expect(w.n1.take(w.next())).toEqual({ ok: true, number: T0 });
+    expect([w.n1.refusal(), w.link.mayCoSign("n2"), ask()]).toEqual([null, { ok: true }, "not_enrolled"]);
+    w.later(61 * MIN);
+    expect(w.n1.refusal()).toMatch(/over 60 minutes ago/);
+    expect(w.link.mayCoSign("n2")).toMatchObject({ ok: false, reason: expect.stringMatching(/waits for a new one/) as string });
+    expect(w.n1.take(w.next()).ok).toBe(true);
+    expect(w.n1.refusal()).toBeNull();
+  });
+
+  it("a withdrawn release, and a lost laptop, stop at once: with the next list, not with the next quote", () => {
+    const w = world();
+    w.n1.take(w.next()); w.quote();
+    expect(w.link.mayCoSign("n2")).toEqual({ ok: true });
+    withdrawMeasurement(w.db, { value: policy().pcr11_policies![0], reason: "a hole in it" }, "u-ann", w.clock.now);
+    expect(w.n1.take(w.next())).toMatchObject({ ok: true });
+    expect(w.link.mayCoSign("n2")).toMatchObject({ ok: false, reason: expect.stringMatching(/runs something an owner withdrew/) as string });
+    expect(w.quote()).toMatchObject({ ok: false, reason: expect.stringMatching(/withdrew/) as string });
+    // A laptop reported lost, on a notary that never saw a quote of it fail.
+    const x = world();
+    x.n1.take(x.next()); x.quote();
+    recordNotaryRevocations(x.db, [{ key_id: x.n2key, kind: "notary", device: DEVICE, revoked_at: x.clock.now.toISOString(), report_sha256: "a".repeat(64) }]);
+    expect(x.link.mayCoSign("n2")).toEqual({ ok: true });
+    x.n1.take(x.next());
+    expect(x.link.mayCoSign("n2").ok).toBe(false);
+    expect(x.quote()).toMatchObject({ ok: false, reason: expect.stringMatching(/reported lost/) as string });
+  });
+
+  it("refuses a list another key signed, one with half a signature, a changed one, another company's and a future one", () => {
+    const w = world(), good = JSON.parse(w.next()) as { list: string; sig: string; pq_sig: string }, half = JSON.parse(w.next(OTHER)) as typeof good;
+    const code = (t: string) => { const r = w.n1.take(t); return r.ok ? "taken" : r.code; };
+    expect(code(w.next(OTHER))).toBe("trust_list_signature");
+    expect(code(JSON.stringify({ ...good, pq_sig: half.pq_sig }))).toBe("trust_list_signature");
+    expect(code(JSON.stringify({ ...good, sig: half.sig }))).toBe("trust_list_signature");
+    expect(code(JSON.stringify({ ...good, list: good.list.replace(`"number":${T0}`, `"number":${T0 + 8}`) }))).toBe("trust_list_signature");
+    expect(code(w.next(PURSER, "other"))).toBe("trust_list_company");
+    for (const t of ["", "null", "[]", "{}", JSON.stringify({ ...good, more: 1 })]) expect(code(t), t).toBe("trust_list_malformed");
+    w.later(10 * MIN); const ahead = w.next(); w.later(-10 * MIN);
+    expect(code(ahead)).toBe("trust_list_old");
+    expect(w.n1.refusal()).toMatch(/no trust list/);
+  });
+
+  it("never goes back: a lower number, another list under the same number, or one that leaves out what was withdrawn; also after a restart", () => {
+    const w = world();
+    const first = w.next();
+    withdrawMeasurement(w.db, { value: "ab".repeat(32), reason: "a hole in it" }, "u-ann", w.clock.now);
+    const second = w.next();
+    expect(w.n1.take(second)).toEqual({ ok: true, number: T0 + 1 });
+    expect(w.n1.take(second)).toEqual({ ok: true, number: T0 + 1 });
+    expect(w.n1.take(first)).toMatchObject({ ok: false, code: "trust_list_back" });
+    // An engine that lost its record of the withdrawal: a higher number does not bring the trust back.
+    w.db.exec("DELETE FROM notary_withdrawn_measurements");
+    expect(w.n1.take(w.next())).toMatchObject({ ok: false, code: "trust_list_back", reason: expect.stringMatching(/leaves out 1 line/) as string });
+    const again = w.open();
+    expect(again.withdrawn()).toEqual(["ab".repeat(32)]);
+    expect(again.take(first)).toMatchObject({ ok: false, code: "trust_list_back" });
+    // A list on disk that no longer verifies stops the start: it is not "no list yet".
+    writeFileSync(join(w.dir, TRUST_LIST_FILE), first.replace('"sig":"', '"sig":"A'));
+    expect(() => w.open()).toThrow(/a person checks the file/);
+  });
+
+  it("a ledger put back from yesterday's backup goes on: its next list is above the ones the notary took", () => {
+    const w = world();
+    w.next(); // yesterday's, in the backup
+    const backup = w.db.prepare("SELECT number FROM notary_trust_lists").get() as { number: number };
+    for (let i = 0; i < 300; i++) { w.later(5 * MIN); if (i % 50 === 49) expect(w.n1.take(w.next()).ok).toBe(true); else w.next(); }
+    w.db.prepare("UPDATE notary_trust_lists SET number = ?").run(backup.number);
+    w.later(5 * MIN);
+    expect(w.n1.take(w.next())).toMatchObject({ ok: true });
+  }, 60_000);
+
+  it("a ledger with no laptop on it speaks for none: no list that says nothing was ever taken back", async () => {
+    const w = world();
+    expect(listRefusal(w.db)).toMatch(/no laptop is enrolled on this ledger/);
+    await w.host.notaryDevice({ key_id: w.n2key, policy: policy({ ek_name: CHIP.ekName }) });
+    expect(listRefusal(w.db)).toBeNull();
+    const cli = readFileSync("src/cli/notary.ts", "utf8");
+    expect(cli.indexOf("listRefusal(db)")).toBeGreaterThan(0);
+    expect(cli.indexOf("listRefusal(db)")).toBeLessThan(cli.indexOf("nextTrustList(db,"));
+  });
+
+  it("a laptop reported lost in the portal reaches the notary: Purser Cloud's engine says what was taken back, this ledger's own lines stay, the link keys sign", async () => {
+    oneClock(NOW);
+    const w = world(), c = testCloud({ engine: true }), t = await c.tenant("trust-a"), other = await c.tenant("trust-b"), LIST = "/v1/runner/taken-back";
+    const target = (key: string) => ({ url: "https://cloud.test", key, fetch: (async (u: string, init?: RequestInit) => c.fetch(new URL(new URL(u).pathname + new URL(u).search, "https://cloud.test").href, init)) as never });
+    try {
+      // Refusals first: nobody, and a key without the runner's scope; and a Cloud on which no laptop is enrolled speaks for none.
+      expect((await c.req("GET", LIST, { key: null })).status).toBe(401);
+      const reads = (await c.req("POST", "/v1/keys", { key: t.session, body: { name: "read only", scopes: ["read"] } })).json.api_key as string;
+      expect((await c.req("GET", LIST, { key: reads })).status).toBe(403);
+      await expect(cloudTakenBack(target(t.key), COMPANY)).rejects.toThrow(/no laptop is enrolled/);
+      const e = c.env.engine!(t.id);
+      expect(await e.notaryDevice({ key_id: w.n2key, policy: policy({ ek_name: CHIP.ekName }) })).toMatchObject({ ok: true });
+      expect(await cloudTakenBack(target(t.key), COMPANY)).toEqual({ revocations: [], withdrawn: [] });
+      w.n1.take(w.next()); w.quote();
+      expect(w.link.mayCoSign("n2")).toEqual({ ok: true });
+      // Reported lost in the portal, and a release withdrawn there; one more withdrawn on this ledger.
+      await e.notaryRevoke([{ key_id: w.n2key, kind: "notary", device: DEVICE, revoked_at: NOW.toISOString(), report_sha256: "a".repeat(64) }], { device: DEVICE, revoked_at: NOW.toISOString(), report_sha256: "a".repeat(64) });
+      expect(await e.notaryWithdraw({ value: "cd".repeat(32), reason: "a fault in it", by: "u-ann" })).toMatchObject({ ok: true });
+      withdrawMeasurement(w.db, { value: "ab".repeat(32), reason: "a fault in it" }, "u-ann", w.clock.now);
+      const cloud = await cloudTakenBack(target(t.key), COMPANY);
+      expect(cloud.revocations.map((r) => [r.kind, r.device, r.company])).toEqual([["device", DEVICE, COMPANY], ["notary", DEVICE, COMPANY]]);
+      expect(w.n1.take(nextTrustList(w.db, COMPANY, PURSER, w.clock.now, cloud).text).ok).toBe(true);
+      expect(w.link.mayCoSign("n2").ok).toBe(false);
+      expect([...w.n1.withdrawn()].sort()).toEqual(["ab".repeat(32), "cd".repeat(32)]);
+      // Another company hears nothing of it, and an answer that is not one makes no list.
+      await expect(cloudTakenBack(target(other.key), COMPANY)).rejects.toThrow(/no laptop is enrolled/);
+      for (const bad of ["{}", '{"enrolled":1,"revocations":[{}],"withdrawn":[]}', '{"enrolled":1,"revocations":[],"withdrawn":["x"]}']) await expect(cloudTakenBack({ url: "https://cloud.test", key: "k", fetch: (async () => new Response(bad, { status: 200, headers: { "content-type": "application/json" } })) as never }, COMPANY)).rejects.toThrow();
+      await expect(cloudTakenBack({ url: "https://cloud.test", key: "k", fetch: (async () => { throw new Error("down"); }) as never }, COMPANY)).rejects.toThrow();
+    } finally { c.close(); }
+  }, 60_000);
+
+  it("over HTTP: taken once, refused with its code; a notary that keeps no list says so; half a configuration does not start", async () => {
+    const w = world();
+    const one = w.next();
+    expect(w.http("POST", "/v1/trust-list", one, "10.0.0.1")).toMatchObject({ status: 200, body: { ok: true, number: T0 } });
+    w.http("POST", "/v1/trust-list", w.next(), "10.0.0.1");
+    expect(w.http("POST", "/v1/trust-list", one, "10.0.0.1")).toMatchObject({ status: 409, body: { code: "trust_list_back" } });
+    expect(handler({ ...w.deps }, { log: () => {} })("POST", "/v1/trust-list", one, "10.0.0.1")).toMatchObject({ status: 404, body: { code: "no_trust_list" } });
+    const sent = await sendTrustList(async (url, body) => { if (url.startsWith("https://down")) throw new Error("refused"); const a = w.http("POST", new URL(url).pathname, body, "10.0.0.1"); return { status: a.status, text: JSON.stringify(a.body) }; }, ["https://n1.example.invalid", "https://down.example.invalid"], w.next());
+    expect(sent).toMatchObject([{ ok: true, reason: null }, { ok: false, reason: expect.stringMatching(/no answer/) as string }]);
+    const env = { NOTARY_TRUST_LIST: "1", NOTARY_COMPANY: COMPANY };
+    expect(trustListFrom({}, w.dir, pin(), () => NOW)).toBeUndefined();
+    expect(() => trustListFrom(env, w.dir, undefined, () => NOW)).toThrow(/NOTARY_LINK_PURSER_KEYS/);
+    expect(() => trustListFrom({ NOTARY_TRUST_LIST: "1" }, w.dir, pin(), () => NOW)).toThrow(/NOTARY_COMPANY/);
+    expect(() => trustListFrom({ ...env, NOTARY_TRUST_LIST_MAX_MINUTES: "99999" }, w.dir, pin(), () => NOW)).toThrow(/5 to 1440/);
+    expect(() => trustListFrom({ ...env }, w.dir, pin(), () => NOW, "partner")).toThrow(/owner's notary/);
   });
 });

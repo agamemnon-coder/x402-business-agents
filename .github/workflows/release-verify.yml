@@ -11,6 +11,9 @@
 #               must be the published file byte for byte (scripts/release-reproduce.sh); the bill of materials is
 #               rebuilt with the tag's Node and npm in a folder of the same name and must be the published one with only
 #               the two fields npm randomises set aside (scripts/sbom-reproducible.mjs).
+#   workers:    what the live sites run, built again here from the public source: the code manifest each site serves is
+#               checked (both signatures, the public log), the commit it names is built on this machine, and every file
+#               must have the hash that was signed (npm run code-transparency -- rebuild; P17-015).
 # What each check means and how to run it yourself: docs/security/release-verification.md. Nothing is written: a
 # read-only token, no credentials kept, nothing uploaded but the job summary.
 #
@@ -178,3 +181,45 @@ jobs:
           node "$RUNNER_TEMP/tools/sbom-reproducible.mjs" compare \
             "$RUNNER_TEMP/published/x402-business-agents-$TAG.sbom.cdx.json" "$RUNNER_TEMP/rebuilt.sbom.cdx.json" | tee "$RUNNER_TEMP/sbom.log"
           echo "$TAG bill of materials: $(tail -1 "$RUNNER_TEMP/sbom.log")" >> "$GITHUB_STEP_SUMMARY"
+
+  workers:
+    name: The live Workers built again (${{ matrix.target }})
+    if: github.event_name != 'workflow_run'
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [purser-try, kit11, purser-cloud]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read # check out the repository with its history
+    steps:
+      # The builds run a commit's own packages and scripts, so nothing but these hosts: GitHub, Node, npm and the sites.
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            nodejs.org:443
+            registry.npmjs.org:443
+            purser-try.max-31b.workers.dev:443
+            kit11.max-31b.workers.dev:443
+            app.purseragent.com:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the manifest's commit, and whether it is on main
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Build it again and compare every file with what was signed
+        env:
+          TARGET: ${{ matrix.target }}
+        run: npm run --silent code-transparency -- rebuild --only "$TARGET" | tee "$RUNNER_TEMP/rebuild.log" && tail -1 "$RUNNER_TEMP/rebuild.log" >> "$GITHUB_STEP_SUMMARY"

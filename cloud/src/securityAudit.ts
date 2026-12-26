@@ -10,7 +10,8 @@
 //   the console (GET /v1/security/events) and an event to the company's alert webhook when one is set.
 // - Each read of personal or financial data (ASVS V8.3.5): data.access, with who, which route and from which network;
 //   never what was read.
-import { sendAlarmPushes } from "./alarmPush.js";
+import { alarmsSeen, sendAlarmPushes } from "./alarmPush.js";
+import { credentialOf } from "./dpop.js";
 import { logEvent } from "./log.js";
 import { bump, keyIdOf } from "./auth.js";
 import { endAllSessions } from "./sessions.js";
@@ -20,7 +21,7 @@ import { tellEveryOwner } from "./ownerNotice.js";
 import { recordSecurityEvent } from "./securityLog.js";
 import { alarmRules, type SecurityKind } from "../../src/lib/securityEvents.js";
 
-type CloudEnvLike = Pick<CloudEnv, "sql" | "outbound" | "retryDelayMs" | "waitUntil" | "securityAlarms" | "operatorNtfy" | "plantedTokens" | "honeytokenIds"> & { alerts?: CloudEnv["alerts"] };
+type CloudEnvLike = Pick<CloudEnv, "sql" | "outbound" | "retryDelayMs" | "waitUntil" | "securityAlarms" | "operatorNtfy" | "operatorSecond" | "plantedTokens" | "honeytokenIds"> & { alerts?: CloudEnv["alerts"] };
 
 /** What a request found out on its way, for its security event: the caller, the platform admin key, and what a route adds. */
 export interface Audit {
@@ -95,6 +96,7 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   "DELETE /v1/sessions/{id}": "access.change",
   "POST /v1/webhook": "policy.change",
   "DELETE /v1/webhook": "policy.change",
+  "POST /v1/webhook/secret": "policy.change",
   "POST /v1/headless/channels": "policy.change",
   "POST /v1/headless/channels/{id}/remove": "policy.change",
   "POST /v1/headless/email-senders": "policy.change",
@@ -143,7 +145,7 @@ const TELLS_ITSELF = new Set(["POST /v1/engine/passkey/finish", "POST /v1/engine
 
 /** What kind of token a request carried (never the token): for an auth failure. */
 function tokenKind(authorization: string | null): string {
-  const t = /^Bearer (\S+)$/.exec(authorization ?? "")?.[1];
+  const t = credentialOf(authorization).token;
   if (!t) return authorization ? "malformed" : "none";
   return t.startsWith("pck_") ? "api_key" : t.startsWith("pcs.") ? "session" : t.startsWith("pca.") ? "access_token" : t.startsWith("pak_") ? "admin_key" : "other";
 }
@@ -167,6 +169,12 @@ export function securityKindOf(method: string, pattern: string, status: number, 
 
 /** Records the request's security event, if it is one; never throws. */
 export async function auditRequest(env: CloudEnvLike, req: Request, res: Response, pattern: string, audit: Audit, now: Date, times = 1): Promise<void> {
+  // A platform admin signed in with their passkey: the alarms on their phone have been seen (./alarmPush.ts). The answer
+  // names the admin the passkey belongs to; the request cannot.
+  if (req.method === "POST" && pattern === "/v1/admin/signin" && res.status === 200) {
+    const admin = await res.clone().json().then((b: unknown) => (b as { admin?: unknown } | null)?.admin, () => null);
+    if (typeof admin === "string" && admin) await alarmsSeen(env.sql, admin, now);
+  }
   const kind = securityKindOf(req.method, pattern, res.status, audit);
   if (!kind) return;
   // Claude's connector first asks /mcp without a token to learn where to sign in: that is the protocol, not a failure.
@@ -187,7 +195,7 @@ export async function auditRequest(env: CloudEnvLike, req: Request, res: Respons
   }
   if (kind.endsWith("failure") || kind === "access.denied" || kind === "rate.limited") {
     detail.credential_kind = tokenKind(req.headers.get("authorization"));
-    const keyId = keyIdOf(/^Bearer (\S+)$/.exec(req.headers.get("authorization") ?? "")?.[1]);
+    const keyId = keyIdOf(credentialOf(req.headers.get("authorization")).token);
     if (keyId) detail.key_id = keyId;
     try { const body = await res.clone().json() as { error?: unknown; code?: unknown }; if (typeof body.error === "string") detail.reason = body.error; } catch { /* not JSON */ }
   }

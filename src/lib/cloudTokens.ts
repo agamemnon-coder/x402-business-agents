@@ -16,6 +16,7 @@ import type { TokenProvider } from "../erp/auth.js";
 import type { CloudTarget } from "../cloudsync/client.js";
 import type { ChannelSigner } from "../crypto/pqChannelRequest.js";
 import { ACCOUNT_ID } from "./platformFee.js";
+import { CloudKeyFile } from "./cloudKeyFile.js";
 import { budgetFromEnv } from "../airwallex/callBudget.js";
 
 type Env = Record<string, string | undefined>;
@@ -93,11 +94,14 @@ export function airwallexOAuthConfig(t: CloudTarget | null, env: Env = process.e
 
 /** The cloud target from the environment (PURSER_CLOUD_URL, PURSER_CLOUD_KEY), or null. */
 export function cloudTargetFromEnv(env: Env = process.env): CloudTarget | null {
-  if (!env.PURSER_CLOUD_URL || !env.PURSER_CLOUD_KEY) return null;
+  // A key kept in a file renews itself (./cloudKeyFile.ts): read at each use, so no program goes on with one that is over.
+  const file = CloudKeyFile.fromEnv(env);
+  if (!env.PURSER_CLOUD_URL || !(file || env.PURSER_CLOUD_KEY)) return null;
   // The runner's hybrid key's seed (PURSER_CLOUD_CHANNEL_SEED): its token requests carry the post-quantum proof. A seed
   // that is set and malformed is refused, never ignored (the runner would call unsigned and be refused less clearly).
   const seed = env.PURSER_CLOUD_CHANNEL_SEED;
   if (seed !== undefined && seed !== "" && !/^[0-9a-f]{64}$/.test(seed)) throw new ConnectionUnavailable(400, "PURSER_CLOUD_CHANNEL_SEED is 32 bytes of lowercase hex");
-  return { url: env.PURSER_CLOUD_URL, key: env.PURSER_CLOUD_KEY, ...(seed ? { channelSeed: seed } : {}) };
+  const rest = { url: env.PURSER_CLOUD_URL, ...(seed ? { channelSeed: seed } : {}) };
+  return file ? { ...rest, get key() { return file.read().key; } } : { ...rest, key: env.PURSER_CLOUD_KEY! };
 }
 

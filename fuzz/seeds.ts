@@ -15,6 +15,7 @@ import { TPM_ALG } from "../src/attest/tpm2.js";
 import { lmsSignatureBytes } from "../src/crypto/lms/hss.js";
 import { sealWithLocalKey } from "../src/crypto/pqenc/envelope.js";
 import { ed25519FromSeed, signTapCheckout } from "../src/visa/tapSig.js";
+import { SKILL_LIST } from "../cloud/src/a2aSkills.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -28,7 +29,7 @@ const write = (target: string, name: string, data: Uint8Array | string) => {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, name), data);
 };
-for (const t of ["approval-terms", "bill-files", "device-evidence", "invoice-text", "jcs-canonical", "outside-answers", "pdf-budget", "webauthn-runner", "webauthn-worker"]) if (make(t)) rmSync(join(here, "corpus", t), { recursive: true, force: true });
+for (const t of ["agent-messages", "approval-terms", "bill-files", "device-evidence", "forwarded-mail", "invoice-text", "jcs-canonical", "outside-answers", "pdf-budget", "sanctions-lists", "webauthn-runner", "webauthn-worker"]) if (make(t)) rmSync(join(here, "corpus", t), { recursive: true, force: true });
 
 // approval-terms: the committed proposals' terms in canonical form.
 const proposals = (JSON.parse(readFileSync(join(root, "test/fixtures/proposals.json"), "utf8")) as { proposals: { proposal_id: string; terms: unknown }[] }).proposals;
@@ -116,4 +117,25 @@ for (const [n, i, s] of [["tap-visa", "signature-input", "signature"], ["tap-pur
 write("outside-answers", "time-stamp", pick(2, file("test/fixtures/eidas/freetsa-2026-11-19.tsr")));
 const roughtime = JSON.parse(file("test/fixtures/roughtime-rfc10049-appendix-b.json").toString("utf8")) as { responses: { request: string; response: string }[] };
 roughtime.responses.slice(0, 2).forEach((r, i) => { write("outside-answers", `roughtime-${i + 1}`, pick(3, Buffer.concat([b64(r.request), SEP, b64(r.response)]))); });
+
+// sanctions-lists: one small file of each publisher's shape; every name is made up.
+const euOne = (id: string, type: string, name: string) => `<sanctionEntity euReferenceNumber="${id}" logicalId="1"><subjectType code="${type}"/><nameAlias wholeName="${name}"/><citizenship countryIso2Code="AA"/></sanctionEntity>`;
+write("sanctions-lists", "eu", pick(0, `<?xml version="1.0" encoding="UTF-8"?><export xmlns="http://eu.europa.ec/fpi/fsd/export" generationDate="2026-12-20T10:00:00.000+01:00">${euOne("EU.1.1", "enterprise", "Zarnovia Heavy Industries")}${euOne("EU.2.2", "person", "Quorvin Talbeck")}</export>`));
+write("sanctions-lists", "un", pick(1, '<?xml version="1.0"?><CONSOLIDATED_LIST dateGenerated="2026-12-20T00:00:00Z"><INDIVIDUALS><INDIVIDUAL><FIRST_NAME>QUORVIN</FIRST_NAME><SECOND_NAME>TALBECK</SECOND_NAME><REFERENCE_NUMBER>QDi.900</REFERENCE_NUMBER><INDIVIDUAL_ALIAS><ALIAS_NAME>Q. Talbek</ALIAS_NAME></INDIVIDUAL_ALIAS></INDIVIDUAL></INDIVIDUALS><ENTITIES><ENTITY><DATAID>2</DATAID><FIRST_NAME>ZARNOVIA HI</FIRST_NAME></ENTITY></ENTITIES></CONSOLIDATED_LIST>'));
+write("sanctions-lists", "ofac", pick(2, `36,"VELMORA SHIPPING",-0- ,"SDGT",-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,"a.k.a. 'VELMORA LINES'; Digital Currency Address - ETH 0x${"0".repeat(38)}BA."\r\n37,"TALBECK, Quorvin","individual","SDGT",-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,-0- \r\n\u001a`));
+
+// agent-messages: every skill's own example as a request, one with a field too many, one that is no request.
+const rpc = (data: unknown) => JSON.stringify({ jsonrpc: "2.0", id: 1, method: "message/send", params: { message: { role: "user", messageId: "m-1", parts: [{ kind: "data", data }] } } });
+for (const s of SKILL_LIST) write("agent-messages", s.name, rpc({ skill: s.name, ...s.example }));
+write("agent-messages", "wrong-field", rpc({ skill: "invoice_status", invoice_no: "INV-1", iban: "DE02120300000000202051" }));
+write("agent-messages", "no-request", '{"jsonrpc":"1.0","id":"abc","method":7}');
+
+// forwarded-mail: two addresses, Gmail's code, and Cloudflare's answers.
+write("forwarded-mail", "address", pick(0, "acme-bv@in.purser.example"));
+write("forwarded-mail", "address-plus", pick(0, " Acme-BV+november@in.purser.example"));
+write("forwarded-mail", "gmail-code", pick(1, Buffer.concat([Buffer.from("forwarding-noreply@google.com"), SEP, Buffer.from("From: Gmail Team <forwarding-noreply@google.com>\r\nSubject: (#123456789) Gmail Forwarding Confirmation - Receive Mail from\r\n bills@gmail.example\r\n\r\nHello")])));
+const ruled = (to: string, worker: string) => ({ matchers: [{ type: "literal", field: "to", value: to }], actions: [{ type: "worker", value: [worker] }] });
+write("forwarded-mail", "route-made", pick(2, Buffer.concat([Buffer.from(JSON.stringify({ success: true, result: [ruled("other@in.purser.example", "purser-cloud"), { matchers: [{ type: "all" }] }] })), SEP, Buffer.from('{"success":true,"result":{}}')])));
+write("forwarded-mail", "route-there", pick(2, Buffer.concat([Buffer.from(JSON.stringify({ success: true, result: [ruled("acme-bv@in.purser.example", "purser-cloud")] })), SEP])));
+write("forwarded-mail", "route-refused", pick(2, Buffer.concat([Buffer.from('{"success":false}'), SEP])));
 console.log(`seeds written to fuzz/corpus/${wanted.length ? ` (${wanted.join(", ")})` : ""}`);

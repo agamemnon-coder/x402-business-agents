@@ -2,13 +2,13 @@
 // housekeeping, expired staged exports). Bindings and secrets come from cloud/wrangler.jsonc and `wrangler secret put`; nothing secret is in git.
 
 import { sendAlarmPushes } from "./alarmPush.js";
-import { markOldAccounts } from "./accountMarks.js";
+import { markOldAccounts, tokenOldAccounts } from "./accountMarks.js";
 import { remindDueReviews } from "./accessReviewSign.js";
 import { useDemoCompanyFile } from "./guest/seedFile.js";
 import { runMonthlyDigests } from "./monthlyDigest.js";
 import { noticeModelChanges } from "./agentModels.js";
 import { freezeState } from "./platformFreeze.js";
-import { ensureSchema, handle, type CloudEnv } from "./app.js";
+import { ensureSchema, handle, startDueActs, type CloudEnv } from "./app.js";
 import { receiveEmail, type InboundEmail } from "./mail.js";
 import { deleteAtServices, runCopiesElsewhere } from "./copiesElsewhere.js";
 import { purgeExpired } from "./privacy.js";
@@ -19,9 +19,17 @@ import { pruneSpentStates } from "./spentStates.js";
 import { pruneIdempotency } from "./idempotency.js";
 import { fieldKeyring, resealAll } from "./sealedFields.js";
 import { asSealedFiles, cloudBlobs } from "./sealedFiles.js";
+import { pruneBrowserReports } from "./browserReports.js";
+import { alarmLookBacks } from "./platformActs.js";
 import { pruneKeyUses } from "./keyUse.js";
+import { pruneProofs } from "./dpop.js";
+import { alarmPlacements } from "./engine/placed.js";
+import { prunePlaces } from "./newPlace.js";
+import { pruneApprovalBrowsers } from "./sameBrowser.js";
 import { noteSealingChanges } from "./sealingChange.js";
 import { useSealingKeys } from "./sealingEnv.js";
+import { adminDoorOf } from "./adminDoor.js";
+import { openedEnv, SettingsRefused, type WrappedEnv } from "./wrappedEnv.js";
 import { useCloudPqSecret } from "./pqSigning.js";
 import { loadCompositePq } from "../../src/crypto/compositeSig.js";
 import { loadXwing } from "../../src/crypto/xwingLean.js";
@@ -71,6 +79,7 @@ import type { SendEmailBinding } from "../../worker/src/pilotMail.js";
 import { forRequest } from "./hostOrigin.js";
 import type { AwxReadBinding } from "./awxLive.js";
 import type { AwxReadPort } from "./claude/awxCodemode.js";
+import type { GatewayRecordPort } from "./gatewayRecord.js";
 import type { CardsPort } from "./agentCards.js";
 import { passConfigFrom } from "./walletPass.js";
 import { httpsRedirect } from "../../src/lib/httpsRedirect.js";
@@ -87,7 +96,7 @@ instrumentFetch((event, f) => logEvent("warn", event, f));
 import { shipSecurityLog } from "./logShip.js";
 import { platformStorageOf } from "./storageQuota.js";
 
-export interface Bindings {
+export interface Bindings extends Pick<WrappedEnv, "PURSER_SETTINGS_KMS_KEY" | "PURSER_SETTINGS_AWS_ACCESS_KEY_ID" | "PURSER_SETTINGS_AWS_SECRET_ACCESS_KEY" | "PURSER_SETTINGS_GCP_SERVICE_ACCOUNT"> {
   DB: D1Like;
   /** The documents' R2 bucket. Absent (a deployment without R2, cloud/wrangler.try.jsonc): they are kept in D1 (./blobsSql.ts). */
   DOCS?: R2Like;
@@ -101,6 +110,9 @@ export interface Bindings {
   ADMIN_TOKEN_SHA256?: string;
   /** The platform admin keys: "id:sha256:scopes:last-day" entries (npm run cloud:admin-key), set with wrangler secret put ADMIN_KEYS. */
   ADMIN_KEYS?: string;
+  /** Cloudflare Access in front of the platform's routes (./adminDoor.ts): the team domain and the app's audience tag. No secrets; both or neither. */
+  ADMIN_ACCESS_TEAM_DOMAIN?: string;
+  ADMIN_ACCESS_AUD?: string;
   /** v1.7.0: signs the A2A Agent Card (./cardSignature.ts); absent, the card is served unsigned and says so. */
   PURSER_CLOUD_CARD_KEY?: string;
   RP_ID: string;
@@ -112,6 +124,8 @@ export interface Bindings {
   HONEYTOKEN_IDS?: string;
   /** The operator's ntfy topic for security alarms (cloud/src/alarmPush.ts), admin sign-ins and testers' feedback (cloud/src/app.ts): Worker secrets, never in config. */
   OPERATOR_NTFY_URL?: string;
+  /** A second topic, told only when a security alarm comes back unseen (cloud/src/alarmPush.ts); a secret. */
+  OPERATOR_SECOND_NTFY_URL?: string;
   /** The ids of the honeytokens the owner planted, comma-separated (cloud/src/alarmPush.ts); a secret. */
   PLANTED_HONEYTOKENS?: string;
   /** 18 Dec 2026: a Cloudflare token that may edit the Email Routing rules of MAIL_ZONE_ID (./mailRoute.ts); a secret. */
@@ -241,6 +255,9 @@ export interface Bindings {
   PURSER_SEAL_ACCOUNTS?: string;
   /** During a rotation of PURSER_CLOUD_CHECKPOINT_KEY: the one before it, whose composite keys still verify (./pqSigning.ts). */
   PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS?: string;
+  /** The ML-DSA half's own secret (cloud/src/engine/checkpoints.ts; also of the key log, the approval log, the exports and the security checkpoints, ./pqSigning.ts), made apart from the one above; and the one before it, only while it changes. */
+  PURSER_CLOUD_CHECKPOINT_PQ_KEY?: string;
+  PURSER_CLOUD_CHECKPOINT_PQ_KEY_PREVIOUS?: string;
   /**
    * Purser's own IAM principal for companies' AWS KMS keys (./tenantKeys.ts, docs/security/byok.md): an access key
    * allowed only kms:GenerateDataKey and kms:Decrypt, on keys in other accounts whose key policy names it. Both secrets;
@@ -251,6 +268,8 @@ export interface Bindings {
   AIRWALLEX_OAUTH_CLIENT_ID?: string;
   AIRWALLEX_OAUTH_CLIENT_SECRET?: string;
   AIRWALLEX_PARTNER_WEBHOOK_SECRET?: string;
+  /** The next one while it is being replaced: set, changed at Airwallex, then moved to the name above (docs/security/key-management.md). */
+  AIRWALLEX_PARTNER_WEBHOOK_SECRET_NEXT?: string;
   MONEYBIRD_OAUTH_CLIENT_ID?: string;
   MONEYBIRD_OAUTH_CLIENT_SECRET?: string;
   /** The accounting systems each company connects itself (Settings, "Connect Xero" and so on): the app the platform registered once at each. */
@@ -320,7 +339,7 @@ export interface Bindings {
   /** The agents' live Airwallex sandbox cards (cloud/src/agentCards.ts): kit11's AwxCards entrypoint, a service binding. */
   AWX_CARDS?: CardsPort;
   /** kit11's Airwallex gateway (AwxGateway entrypoint, a service binding): /mcp/airwallex reads the sandbox through it (GET only). */
-  AWX_GATEWAY?: AwxReadPort;
+  AWX_GATEWAY?: AwxReadPort & GatewayRecordPort;
 }
 
 /** What approval alerts are sent with: Twilio for WhatsApp, and Resend or Cloudflare for e-mail (./mailOut.ts), each only when all its settings are there. */
@@ -344,7 +363,7 @@ export function connectOf(b: Bindings): ConnectEnv | undefined {
   const quickbooks = client("quickbooks", b.QUICKBOOKS_OAUTH_CLIENT_ID, b.QUICKBOOKS_OAUTH_CLIENT_SECRET);
   const exact = client("exact", b.EXACT_OAUTH_CLIENT_ID, b.EXACT_OAUTH_CLIENT_SECRET);
   return { tokenKey: b.OAUTH_TOKEN_KEY, ...(b.OAUTH_TOKEN_KEY_PREVIOUS ? { tokenKeyPrevious: b.OAUTH_TOKEN_KEY_PREVIOUS } : {}), ...(b.OAUTH_TOKEN_KEY_NEXT && b.OAUTH_TOKEN_KEY_NEXT_ID ? { tokenKeyNext: b.OAUTH_TOKEN_KEY_NEXT, tokenKeyNextId: b.OAUTH_TOKEN_KEY_NEXT_ID } : {}), fetch: (i, init) => fetch(i, init), clients: { ...(airwallex ? { airwallex } : {}), ...(moneybird ? { moneybird } : {}), ...(xero ? { xero } : {}), ...(quickbooks ? { quickbooks } : {}), ...(exact ? { exact } : {}) },
-    ...(b.AIRWALLEX_PARTNER_WEBHOOK_SECRET ? { airwallexWebhookSecret: b.AIRWALLEX_PARTNER_WEBHOOK_SECRET } : {}) };
+    ...(b.AIRWALLEX_PARTNER_WEBHOOK_SECRET ? { airwallexWebhookSecret: b.AIRWALLEX_PARTNER_WEBHOOK_SECRET, ...(b.AIRWALLEX_PARTNER_WEBHOOK_SECRET_NEXT ? { airwallexWebhookSecretNext: b.AIRWALLEX_PARTNER_WEBHOOK_SECRET_NEXT } : {}) } : {}) };
 }
 
 /** The OpenID Connect sign-in clients that are fully configured, or none (then /v1/auth/oidc lists no provider). */
@@ -394,6 +413,12 @@ function askModelOf(b: Bindings, key: string, sql: Sql) {
   return askWithFallback(claudeAskModel(key, aiFetch(b, { told: aiTeller(sql) }), anthropicBaseUrl(b)), w ? workersAiAskModel(w.ai, w.model) : null);
 }
 
+/** The operator's own topics. A reminder can go out with a request as well as on the clock, so the second one is in every env. */
+export const topicsOf = (b: Bindings): Pick<CloudEnv, "operatorNtfy" | "operatorSecond"> => ({
+  ...(b.OPERATOR_NTFY_URL ? { operatorNtfy: { url: b.OPERATOR_NTFY_URL, ...(b.OPERATOR_NTFY_TOKEN ? { token: b.OPERATOR_NTFY_TOKEN } : {}) } } : {}),
+  ...(b.OPERATOR_SECOND_NTFY_URL ? { operatorSecond: { url: b.OPERATOR_SECOND_NTFY_URL } } : {}),
+});
+
 function envOf(b: Bindings): CloudEnv {
   if (!b.SESSION_SECRET || b.SESSION_SECRET.length < 32) throw new Error("SESSION_SECRET is not set (wrangler secret put SESSION_SECRET)");
   // Where Claude's second route is on, the agreement gate asks for Amazon's row of the register too (./pilotAgreement.ts).
@@ -401,7 +426,7 @@ function envOf(b: Bindings): CloudEnv {
   // And for Resend's row only where Resend sends the mail (./mailOut.ts).
   useMailSetting(alertsOf(b).email?.name === "cloudflare");
   // Post-quantum (12 Dec 2026; docs/security/post-quantum.md): the composite (Ed25519 + ML-DSA-65) keys of its export manifests, security-event checkpoints and webhooks.
-  useCloudPqSecret(b.PURSER_CLOUD_CHECKPOINT_KEY ?? null, b.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS ?? null);
+  useCloudPqSecret(b.PURSER_CLOUD_CHECKPOINT_KEY ?? null, b.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS ?? null, b.PURSER_CLOUD_CHECKPOINT_PQ_KEY ?? null, b.PURSER_CLOUD_CHECKPOINT_PQ_KEY_PREVIOUS ?? null);
   const assets = b.ASSETS;
   useDemoCompanyFile(assets ? (path) => assets.fetch(new Request(new URL(path, b.ORIGIN))) : null);
   const sql = d1Sql(b.DB);
@@ -412,8 +437,8 @@ function envOf(b: Bindings): CloudEnv {
   const oidc = oidcOf(b);
   const walletPass = passConfigFrom(b);
   return { ...(walletPass ? { walletPass } : {}), sql, blobs: cloudBlobs(b, sql), sessionSecret: b.SESSION_SECRET, ...(b.SESSION_SECRET_PREVIOUS && b.SESSION_SECRET_PREVIOUS.length >= 32 ? { sessionSecretPrevious: b.SESSION_SECRET_PREVIOUS } : {}), adminTokenSha256: b.ADMIN_TOKEN_SHA256 ?? "", ...(b.ADMIN_KEYS ? { adminKeys: b.ADMIN_KEYS } : {}), ...(b.PURSER_CLOUD_CARD_KEY ? { agentCardKey: b.PURSER_CLOUD_CARD_KEY } : {}), rpId: b.RP_ID, origin: b.ORIGIN, mailDomain: b.MAIL_DOMAIN ?? "", ...(b.STORAGE_PLATFORM_MB ? { platformStorage: platformStorageOf(b.STORAGE_PLATFORM_MB) } : {}), ...(b.SECURITY_ALARMS ? { securityAlarms: b.SECURITY_ALARMS } : {}), ...(b.HONEYTOKEN_IDS ? { honeytokenIds: b.HONEYTOKEN_IDS } : {}), ...(b.EDGE_LIMIT ? { edgeLimit: b.EDGE_LIMIT } : {}), // Every deployed cloud, the try-it one too (25 Dec 2026): an admin key alone does nothing (ASVS V2.5.4, V4.3.1, V2.2.4).
-    adminPasskeys: "required" as const, ...(b.DEPLOYMENT === "production" ? { noSamples: true } : {}),
-    version: b.GIT_SHA ?? b.VERSION ?? "dev", build: { sha: b.GIT_SHA ?? null, built_at: b.BUILT_AT ?? null }, outbound: (url: string, init: RequestInit) => fetch(url, init), ...(b.MAIL_ROUTE_TOKEN && b.MAIL_ZONE_ID && b.MAIL_DOMAIN ? { mailRoute: { token: b.MAIL_ROUTE_TOKEN, zoneId: b.MAIL_ZONE_ID, domain: b.MAIL_DOMAIN, worker: "purser-cloud" } } : {}), ...(b.PLANTED_HONEYTOKENS ? { plantedTokens: b.PLANTED_HONEYTOKENS } : {}), ...(b.OPERATOR_NTFY_URL ? { operatorNtfy: { url: b.OPERATOR_NTFY_URL, ...(b.OPERATOR_NTFY_TOKEN ? { token: b.OPERATOR_NTFY_TOKEN } : {}) } } : {}),
+    adminPasskeys: "required" as const, adminDoor: adminDoorOf(b), ...(b.DEPLOYMENT === "production" ? { noSamples: true } : {}),
+    version: b.GIT_SHA ?? b.VERSION ?? "dev", build: { sha: b.GIT_SHA ?? null, built_at: b.BUILT_AT ?? null }, outbound: (url: string, init: RequestInit) => fetch(url, init), ...(b.MAIL_ROUTE_TOKEN && b.MAIL_ZONE_ID && b.MAIL_DOMAIN ? { mailRoute: { token: b.MAIL_ROUTE_TOKEN, zoneId: b.MAIL_ZONE_ID, domain: b.MAIL_DOMAIN, worker: "purser-cloud" } } : {}), ...(b.PLANTED_HONEYTOKENS ? { plantedTokens: b.PLANTED_HONEYTOKENS } : {}), ...topicsOf(b),
     ...(assets || b.SITE ? { asset: async (path: string) => {
       // The fonts (the console's and the full demo's Inter and Mona Sans) come from the site Worker (the same files it
       // serves); when it has none, and for everything else, from this Worker's assets.
@@ -446,6 +471,11 @@ export default {
     const toHttps = httpsRedirect(req);
     if (toHttps) return withBaseline(toHttps);
     // The passkeys' relying party and the same-origin check follow the request's host when it is allowed (./hostOrigin.ts).
+    // Keys an outside KMS wrapped are opened first (./wrappedEnv.ts); one that does not open: nothing runs, and no plain fallback.
+    try { b = await openedEnv(b); } catch (e) {
+      if (!(e instanceof SettingsRefused)) throw e;
+      return withBaseline(new Response(JSON.stringify({ error: "Purser Cloud cannot open its keys now, so it does nothing. Try again in a few minutes.", code: "settings_closed" }), { status: 503, headers: { "content-type": "application/json; charset=utf-8", "retry-after": "120" } }));
+    }
     const env = forRequest(envOf(b), req);
     await cloudPqLibs(b);
     // Work that may finish after the answer (approval alerts after a runner's push, final review S4).
@@ -464,6 +494,7 @@ export default {
     return res;
   },
   async email(msg: InboundEmail, b: Bindings): Promise<void> {
+    b = await openedEnv(b);
     const env = envOf(b);
     await cloudPqLibs(b);
     await ensureSchema(env.sql);
@@ -480,6 +511,7 @@ export default {
   },
   /** INBOX_QUEUE's consumer: each e-mail filed into the company's engine, retried later, or marked refused. */
   async queue(batch: { messages: readonly QueuedMessage[] }, b: Bindings): Promise<void> {
+    b = await openedEnv(b);
     const env = envOf(b);
     await cloudPqLibs(b);
     await ensureSchema(env.sql);
@@ -490,6 +522,7 @@ export default {
     await consumeMail({ sql: env.sql, blobs: env.blobs, engine: env.engine }, batch.messages);
   },
   async scheduled(event: unknown, b: Bindings, ctx?: Waits): Promise<void> {
+    b = await openedEnv(b);
     const env = envOf(b);
     await cloudPqLibs(b);
     await ensureSchema(env.sql);
@@ -538,6 +571,11 @@ export default {
         const r = await startDue(env, new Date());
         if (r.started || r.dropped) logEvent("info", "loosenings_started", r);
       } catch (e) { logEvent("error", "loosenings_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
+      // What the platform's admin asked for on a company, a day ago (./platformActs.ts).
+      try {
+        const acts = await startDueActs(env, new Date());
+        if (acts.started || acts.refused) logEvent("info", "platform_acts_started", acts);
+      } catch (e) { logEvent("error", "platform_acts_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
     // The removal of a CFO whose 72 hours are over and that nobody stopped (./eraseNow.ts); not while the freeze stands.
     const leaves = async () => {
@@ -600,6 +638,9 @@ export default {
     if (!frozen) await drip();
     await recoveryRevocations();
     await closedKeys();
+    // An emergency act nobody looked back on within three days (./platformActs.ts): it only tells, so also while the freeze
+    // it is about still stands, and before the alarms go out.
+    await edge("look_backs_failed", () => alarmLookBacks(env.sql, new Date()));
     await ship();
     if (frozen) { logEvent("warn", "daily_jobs_frozen", { note: "the platform freeze stands: the purge, the export sweep and the platform jobs wait until it is lifted" }); return; }
     // A job that is a day's work and long (it opens every engine, or reads a store): once each UTC day, also where the cron is
@@ -659,6 +700,12 @@ export default {
       const r = await markOldAccounts(env.sql, new Date());
       if (r.companies) logEvent(r.failed ? "error" : "info", "accounts_marked", { ...r });
     });
+    // 26 Dec 2026 (P15-007): for the other companies a plain fingerprint from before becomes their engine's own token.
+    // It opens those engines, a share of the rows a day.
+    await daily("accounts_token_failed", "accounts_token", async () => {
+      const r = env.engine ? await tokenOldAccounts(env.sql, env.engine) : null;
+      if (r?.companies) logEvent(r.failed ? "warn" : "info", "accounts_tokened", { ...r });
+    });
     // 12 Dec 2026: a signed checkpoint (Ed25519 + ML-DSA-65) over each company's security events (./securityCheckpoints.ts).
     await edge("security_checkpoints_failed", async () => {
       const r = await runSecurityCheckpoints(env.sql, new Date());
@@ -688,7 +735,12 @@ export default {
     // a day no admin request came: a rollback to a version from before the removal does not bring it back.
     await edge("admin_keys_observe_failed", async () => { await observeAdminKeys(env.sql, { adminKeys: b.ADMIN_KEYS, adminTokenSha256: b.ADMIN_TOKEN_SHA256 ?? "" }, new Date(), true); });
     // The security log keeps a year (./securityLog.ts); its trigger refuses to delete anything younger.
+    // A company made since every one got its place written down, and not in the EU (./engine/placed.ts).
+    if (env.engine) await edge("placement_check_failed", () => alarmPlacements(env.sql, env.engineJurisdiction ?? "eu", new Date()));
+    await edge("proofs_prune_failed", () => pruneProofs(env.sql, new Date()));
+    await edge("places_prune_failed", async () => { await prunePlaces(env.sql, new Date()); await pruneApprovalBrowsers(env.sql, new Date()); });
     await edge("key_uses_prune_failed", () => pruneKeyUses(env.sql, new Date()));
+    await edge("browser_reports_prune_failed", () => pruneBrowserReports(env.sql, new Date()));
     await edge("security_log_prune_failed", () => pruneSecurityLog(env.sql, new Date()));
     // How people and keys normally act, of companies where nothing happens any more (./guardBaselines.ts).
     await edge("guard_baselines_prune_failed", () => pruneBaselines(env.sql, new Date()));

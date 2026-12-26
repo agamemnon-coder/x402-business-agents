@@ -16,6 +16,7 @@
 // in Purser Cloud ends the connection at once. The consent page asks for a connector token made in Purser Cloud
 // (Settings, Connect your AI), so whoever connects Claude already holds the company's own consent for it.
 
+import { checkProof, takeProof } from "../dpop.js";
 import { egressAllowed } from "../egress.js";
 import { accessToken, ACCESS_TOKEN_TTL_MS, AuthError, callerOf, DEMO_CONNECTOR_TOKEN, isConnector } from "../auth.js";
 import { hmacB64u, randomToken, sha256Hex, signedPayload, toB64u } from "../crypto.js";
@@ -42,7 +43,7 @@ export function protectedResource(origin: string): Record<string, unknown> {
 export function authorizationServer(origin: string): Record<string, unknown> {
   return {
     issuer: origin, authorization_endpoint: `${origin}/oauth/authorize`, token_endpoint: `${origin}/oauth/token`, registration_endpoint: `${origin}/oauth/register`,
-    response_types_supported: ["code"], grant_types_supported: ["authorization_code"], code_challenge_methods_supported: ["S256"],
+    response_types_supported: ["code"], grant_types_supported: ["authorization_code"], code_challenge_methods_supported: ["S256"], dpop_signing_alg_values_supported: ["ES256"],
     token_endpoint_auth_methods_supported: ["none"], scopes_supported: ["purser"], response_modes_supported: ["query"],
     // RFC 9207: the authorization response carries iss (backTo below), so a client can tell this server's answer apart.
     authorization_response_iss_parameter_supported: true,
@@ -324,6 +325,8 @@ export async function consent(sql: Sql, secret: string, origin: string, form: UR
     let ok: { tenantId: string; principal: string } | null = null;
     try {
       const c = await callerOf(sql, secret, `Bearer ${token}`, now);
+      // A key bound to a program's key pair is that program's: pasted here it would come out as a token without it.
+      if (c.jkt) throw new AuthError(401, "this key works only with its own key pair: make a connector token for this");
       if (c.kind === "key" && token.startsWith("pck_") && isConnector(c.purpose)) ok = { tenantId: c.tenantId, principal: c.principal };
     } catch (e) {
       if (!(e instanceof AuthError)) throw e;
@@ -339,7 +342,7 @@ export async function consent(sql: Sql, secret: string, origin: string, form: UR
 }
 
 /** POST /oauth/token: the code, once, from the client it was issued to, with the verifier of its PKCE challenge. */
-export async function exchange(sql: Sql, secret: string, origin: string, form: URLSearchParams, now: Date, fetchDoc?: FetchDoc): Promise<Record<string, unknown>> {
+export async function exchange(sql: Sql, secret: string, origin: string, form: URLSearchParams, now: Date, fetchDoc?: FetchDoc, /** The request's DPoP proof (RFC 9449 section 5), when it carries one. */ proof?: { jwt: string; url: string } | null): Promise<Record<string, unknown>> {
   if (form.get("grant_type") !== "authorization_code") throw new OAuthRefused(400, "unsupported_grant_type", "grant_type must be authorization_code");
   const code = form.get("code") ?? "", verifier = form.get("code_verifier") ?? "", clientId = form.get("client_id") ?? "";
   // Before the client's document is fetched: a request that could never get a token makes Purser ask nobody anything.
@@ -347,6 +350,13 @@ export async function exchange(sql: Sql, secret: string, origin: string, form: U
   await clientOf(secret, clientId, fetchDoc, now);
   const resource = form.get("resource");
   if (resource && resource !== resourceOf(origin) && resource !== origin) throw new OAuthRefused(400, "invalid_target", `resource must be ${resourceOf(origin)}`);
+  // A client that proves a key pair gets a token that works with it only; a proof that does not hold spends no code.
+  let jkt: string | null = null;
+  if (proof) {
+    const p = await checkProof(proof.jwt, { method: "POST", url: proof.url, now });
+    if (!p.ok || !(await takeProof(sql, p.jkt, p.jti, now))) throw new OAuthRefused(400, "invalid_dpop_proof", p.ok ? "this DPoP proof was used before" : p.why);
+    jkt = p.jkt;
+  }
   const hash = await sha256Hex(code);
   // Spent first, in one statement: two requests with one code cannot both get a token.
   const spent = await sql.run("UPDATE oauth_codes SET used_at = ? WHERE code_sha256 = ? AND used_at IS NULL AND expires_at > ?", [now.getTime(), hash, now.getTime()]);
@@ -362,5 +372,5 @@ export async function exchange(sql: Sql, secret: string, origin: string, form: U
   if (!key || key.revoked_at || !key.expires_at) throw new OAuthRefused(400, "invalid_grant", "the connector token was revoked");
   const exp = Math.min(now.getTime() + ACCESS_TOKEN_TTL_MS, Date.parse(key.expires_at));
   if (exp <= now.getTime()) throw new OAuthRefused(400, "invalid_grant", "the connector token expired");
-  return { access_token: await accessToken(secret, { keyId: row.key_id, clientId, expiresAt: exp }), token_type: "Bearer", expires_in: Math.floor((exp - now.getTime()) / 1000), scope: "purser" };
+  return { access_token: await accessToken(secret, { keyId: row.key_id, clientId, expiresAt: exp, ...(jkt ? { jkt } : {}) }), token_type: jkt ? "DPoP" : "Bearer", expires_in: Math.floor((exp - now.getTime()) / 1000), scope: "purser" };
 }

@@ -18,6 +18,8 @@
 //               state, or deleting the checkpoints. Against that,
 //   the anchor  the latest checkpoint's number and id in the cloud's D1 (engine_checkpoint_anchors), read when the
 //               engine starts and written after each action that moved it: a store that no longer reaches it is refused.
+//   two secrets PURSER_CLOUD_CHECKPOINT_PQ_KEY (26 Dec), optional: the ML-DSA half's own, made apart from the Ed25519
+//               half's, so one leaked secret does not forge both signatures (CHECKPOINT_PQ_SECRET below).
 //   rotation    PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS, the old secret: while the chain's active key is the old one, the
 //               engine's start signs a checkpoint that hands the chain to the new key (as npm run verify-audit -- rotate).
 //   each year  (25 Dec; docs/security/key-rotation.md) by itself: at the first start after the key has signed for
@@ -65,7 +67,7 @@
 import { createHash, createPrivateKey, createPublicKey, hkdfSync, randomUUID, sign as edSign, verify as edVerify } from "node:crypto";
 import { checkpointId, INTENT_SCHEMA, keyIdOf, parseCheckpoint, signatureValid, rawPublicKey, splitCheckpointFile, walkCheckpoints, type Checkpoint } from "../../../src/audit/checkpoint.js";
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
-import { loadPq, pqSign, pqVerify } from "../../../src/audit/pq.js";
+import { loadPq, mlDsaKeyLevel, pqSign, pqVerify } from "../../../src/audit/pq.js";
 import { hybridPublicKeys, hybridSignerConfig, openHybridSigner, signHybrid, type HybridSigner, type SignerAccess } from "../../../src/crypto/signer/fromConfig.js";
 import { GCP_KMS_CREDENTIALS_ENV, googleKmsConfig, openGoogleKmsSigner } from "../../../src/crypto/signer/googleKmsSigner.js";
 import { serviceAccountAccessToken } from "../../../src/crypto/signer/googleServiceAccount.js";
@@ -89,10 +91,21 @@ const TRY_TENANT_PREFIX = "t_try_";
 export const CHECKPOINT_SECRET = "PURSER_CLOUD_CHECKPOINT_KEY";
 export const CHECKPOINT_SECRET_PREVIOUS = "PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS";
 
+/**
+ * The secret of the ML-DSA half alone (P03-012, 26 Dec 2026): made apart from the one above, so one leaked secret no longer
+ * makes both signatures. Not set: that half is derived from the Ed25519 key, as before. Set: a chain begun so hands itself
+ * over once, by a checkpoint its present keys sign, and never goes back to the derived key.
+ */
+export const CHECKPOINT_PQ_SECRET = "PURSER_CLOUD_CHECKPOINT_PQ_KEY";
+export const CHECKPOINT_PQ_SECRET_PREVIOUS = "PURSER_CLOUD_CHECKPOINT_PQ_KEY_PREVIOUS";
+
 /** The Worker secrets this reads (cloud/src/engine/hostWorker.ts HostEnv). */
-export interface CheckpointSecrets { PURSER_CLOUD_CHECKPOINT_KEY?: string; PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS?: string }
+export interface CheckpointSecrets { PURSER_CLOUD_CHECKPOINT_KEY?: string; PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS?: string; PURSER_CLOUD_CHECKPOINT_PQ_KEY?: string; PURSER_CLOUD_CHECKPOINT_PQ_KEY_PREVIOUS?: string }
+/** Of an environment, these alone: what a host hands to companyCheckpoints. */
+export const checkpointSecretsOf = (e: CheckpointSecrets): CheckpointSecrets => ({ PURSER_CLOUD_CHECKPOINT_KEY: e.PURSER_CLOUD_CHECKPOINT_KEY, PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS: e.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS, PURSER_CLOUD_CHECKPOINT_PQ_KEY: e.PURSER_CLOUD_CHECKPOINT_PQ_KEY, PURSER_CLOUD_CHECKPOINT_PQ_KEY_PREVIOUS: e.PURSER_CLOUD_CHECKPOINT_PQ_KEY_PREVIOUS });
 
 const SALT = "purser.cloud-checkpoint/v1";
+const PQ_SALT = "purser.cloud-checkpoint-pq/v1";
 /** PKCS#8 for an Ed25519 private key, up to its 32-byte seed. */
 const PKCS8_ED25519 = Buffer.from("302e020100300506032b657004220420", "hex");
 /** As long as 32 random bytes in base64 at least (openssl rand -base64 32 gives 44 characters). */
@@ -170,12 +183,33 @@ export function companyCheckpointKey(secret: string, tenantId: string, name: str
   return withPq(edKeyOf(secret, tenantId, name, 0));
 }
 
-/** The company's Ed25519 half alone: its first key (0), or the one of a later year. */
-function edKeyOf(secret: string, tenantId: string, name: string, year: number): Omit<CheckpointSigner, "pq"> {
+function secretText(secret: string, name: string): string {
   const text = secret.trim();
   if (text.length < MIN_SECRET || !/^[A-Za-z0-9+/=_-]+$/.test(text)) {
     throw new CheckpointConfigError(`${name} is not a checkpoint secret: it must be at least ${MIN_SECRET} characters of base64 or hex (openssl rand -base64 32)`);
   }
+  return text;
+}
+
+/** The secrets of the ML-DSA half, checked: each a secret of its own, none of them one of the Ed25519 half's. */
+function pqSecretsOf(s: CheckpointSecrets): { now: string | null; before: string | null } {
+  const ed = [s.PURSER_CLOUD_CHECKPOINT_KEY, s.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS].map((x) => x?.trim()).filter(Boolean);
+  const read = (v: string | undefined, name: string): string | null => {
+    if (!v) return null;
+    const text = secretText(v, name);
+    if (ed.includes(text)) throw new CheckpointConfigError(`${name} is the same as the Ed25519 half's secret: the two must be made apart, or one leak gives both signatures`);
+    return text;
+  };
+  const now = read(s.PURSER_CLOUD_CHECKPOINT_PQ_KEY, CHECKPOINT_PQ_SECRET), before = read(s.PURSER_CLOUD_CHECKPOINT_PQ_KEY_PREVIOUS, CHECKPOINT_PQ_SECRET_PREVIOUS);
+  if (now !== null && now === before) throw new CheckpointConfigError(`${CHECKPOINT_PQ_SECRET_PREVIOUS} is ${CHECKPOINT_PQ_SECRET} itself: the previous one is the one from before`);
+  return { now, before };
+}
+/** The seed of a company's own ML-DSA key, beside its Ed25519 key of the same year. */
+const pqSeedOf = (secret: string, tenantId: string, year: number): Uint8Array => new Uint8Array(hkdfSync("sha256", Buffer.from(secret, "utf8"), PQ_SALT, `year/${year}/${tenantId}`, 32));
+
+/** The company's Ed25519 half alone: its first key (0), or the one of a later year. */
+function edKeyOf(secret: string, tenantId: string, name: string, year: number): Omit<CheckpointSigner, "pq"> {
+  const text = secretText(secret, name);
   const seed = Buffer.from(hkdfSync("sha256", Buffer.from(text, "utf8"), SALT, year === 0 ? tenantId : `year/${year}/${tenantId}`, 32));
   const key = createPrivateKey({ key: Buffer.concat([PKCS8_ED25519, seed]), format: "der", type: "pkcs8" });
   const publicKey = rawPublicKey(key);
@@ -188,14 +222,14 @@ export const ROTATE_AFTER_DAYS = POLICIES.checkpoint.maxAgeDays - POLICIES.check
 const MAX_YEARS = 64;
 
 /** Which keys the company's chain is under: the one that signs from now on, and the one that hands it over (or did last). */
-interface ChainKeys { signer: Omit<CheckpointSigner, "pq">; previous: Omit<CheckpointSigner, "pq"> | null; /** The change of the year is due: `previous` signs still and hands over to `signer`. */ yearly: boolean }
+interface ChainKeys { signer: Omit<CheckpointSigner, "pq">; previous: Omit<CheckpointSigner, "pq"> | null; /** The change of the year is due: `previous` signs still and hands over to `signer`. */ yearly: boolean; /** The ML-DSA half moves to a secret of its own (or to the next one). */ apart: boolean }
 
 /**
  * From the stored chain, whose lines are only a pointer here: a key is taken only when this deployment's secrets derive
  * it, and the chain is verified in full under it before anything is signed (checkpointRefusal). A key a chain retired
  * never signs in it again.
  */
-function keysOfChain(db: DB, tenantId: string, secrets: { now: string; before: string | null }, now: Date): ChainKeys {
+function keysOfChain(db: DB, tenantId: string, secrets: { now: string; before: string | null; pq: { now: string | null; before: string | null }; /** The owner's fresh start: the stored chain is over. */ reset: boolean }, now: Date): ChainKeys {
   const line = (where: string, order: string) => {
     const l = (db.prepare(`SELECT line FROM engine_audit_checkpoints WHERE line NOT LIKE '%"${INTENT_SCHEMA}"%' ${where} ORDER BY seq ${order} LIMIT 1`).get() as { line: string } | undefined)?.line;
     const c = l === undefined ? null : parseCheckpoint(l);
@@ -213,23 +247,38 @@ function keysOfChain(db: DB, tenantId: string, secrets: { now: string; before: s
     }
     return null;
   };
+  /** The Ed25519 key of a year with this deployment's ML-DSA seed beside it, where one is set. */
+  const withSeed = (k: Omit<CheckpointSigner, "pq">, year: number, secret = secrets.pq.now) => (secret ? { ...k, pqSeed: pqSeedOf(secret, tenantId, year) } : k);
   const from = (year: number) => {
-    for (let y = year; y < MAX_YEARS; y++) { const k = edKeyOf(secrets.now, tenantId, CHECKPOINT_SECRET, y); if (!retired.has(k.publicKey)) return k; }
+    for (let y = year; y < MAX_YEARS; y++) { const k = edKeyOf(secrets.now, tenantId, CHECKPOINT_SECRET, y); if (!retired.has(k.publicKey)) return withSeed(k, y); }
     throw new CheckpointConfigError(`this company's chain has used every key ${CHECKPOINT_SECRET} gives it: set a new secret, with this one as ${CHECKPOINT_SECRET_PREVIOUS}`);
   };
-  const first = () => ({ signer: edKeyOf(secrets.now, tenantId, CHECKPOINT_SECRET, 0), previous: secrets.before ? edKeyOf(secrets.before, tenantId, CHECKPOINT_SECRET_PREVIOUS, 0) : null, yearly: false });
+  const first = () => ({ signer: withSeed(edKeyOf(secrets.now, tenantId, CHECKPOINT_SECRET, 0), 0), previous: secrets.before ? edKeyOf(secrets.before, tenantId, CHECKPOINT_SECRET_PREVIOUS, 0) : null, yearly: false, apart: false });
   const last = line("", "DESC");
   if (!last) return first();
   const active = find(last.rotate_to?.public_key ?? last.public_key);
   // No key of this deployment signs this chain: as before, the check of it says so and refuses.
   if (!active) return first();
+  // The ML-DSA key the chain is under: from this deployment's own secret for it, from the one before, or the derived one.
+  const under = (k: { key: Omit<CheckpointSigner, "pq">; year: number }, chainPq: string | undefined) => {
+    const level = mlDsaKeyLevel(chainPq), own = withSeed(k.key, k.year);
+    // A chain without an ML-DSA half yet: as set.
+    if (level === null) return own;
+    return [own, ...(secrets.pq.before ? [withSeed(k.key, k.year, secrets.pq.before)] : []), k.key].find((x) => withPq(x, level).pq!.publicKey === chainPq) ?? null;
+  };
+  const own = under(active, undefined)!, found = under(active, last.rotate_to ? last.rotate_to.pq_public_key : last.pq_public_key);
+  if (!found && !secrets.reset) throw new CheckpointConfigError(`this company's checkpoints are signed with an ML-DSA key made from a secret that is not here: set ${CHECKPOINT_PQ_SECRET} to the value it had (as ${CHECKPOINT_PQ_SECRET_PREVIOUS} while it is being changed). A chain never goes back to the key derived from the Ed25519 one`);
+  const present = found ?? own;
   // Under the secret before: it hands over to the new secret's first key.
-  if (!active.current) return { signer: from(0), previous: active.key, yearly: false };
+  if (!active.current) return { signer: from(0), previous: present, yearly: false, apart: false };
+  // The ML-DSA half gets a secret of its own: one hand-over to the next key pair, signed by both present keys.
+  if (secrets.pq.now && present.pqSeed?.toString() !== own.pqSeed?.toString()) return { signer: from(active.year + 1), previous: present, yearly: false, apart: true };
   const handed = handOvers.at(-1);
   const since = Date.parse((handed ?? line("", "ASC"))?.ts ?? "");
-  if (now.getTime() - since >= ROTATE_AFTER_DAYS * DAY_MS) return { signer: from(active.year + 1), previous: active.key, yearly: true };
+  if (now.getTime() - since >= ROTATE_AFTER_DAYS * DAY_MS) return { signer: from(active.year + 1), previous: present, yearly: true, apart: false };
   // The key before still verifies the anchor it signed last, when the hand-over stopped before the new one was kept.
-  return { signer: active.key, previous: (handed ? find(handed.public_key)?.key : undefined) ?? (secrets.before ? edKeyOf(secrets.before, tenantId, CHECKPOINT_SECRET_PREVIOUS, 0) : null), yearly: false };
+  const gone = handed ? find(handed.public_key) : null;
+  return { signer: present, apart: false, previous: (gone && handed ? under(gone, handed.pq_public_key) ?? gone.key : undefined) ?? (secrets.before ? edKeyOf(secrets.before, tenantId, CHECKPOINT_SECRET_PREVIOUS, 0) : null), yearly: false };
 }
 
 /** The checkpoints as lines of a table in the ledger's own SQLite, written through the ledger's handle (so inside its transactions). */
@@ -343,24 +392,24 @@ export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string
     useHostedCheckpoints(db, { signer: null, error: `the anchor signer configured (${GCP_KMS_CREDENTIALS_ENV} or PURSER_SIGNER) cannot be used: ${a.anchorSigner.message.slice(0, 200)}; payments, loosening policy changes and key enrolments are refused until it can (fail closed; no local key signs in its place)` });
     return OFF;
   }
+  await sql.exec(ANCHOR_TABLE);
+  const kept = await sql.first<{ n: number; checkpoint_id: string }>("SELECT n, checkpoint_id FROM engine_checkpoint_anchors WHERE tenant_id = ?", [tenantId]);
   let signer: CheckpointSigner;
   let previous: CheckpointSigner | null;
-  let yearly: boolean;
+  let yearly: boolean, apart: boolean;
   // The ML-DSA-65 code, here and only here: evaluated once per isolate, when a company's checkpoints are set up.
   await loadPq();
   try {
     db.exec(STORE_TABLE);
-    const keys = keysOfChain(db, tenantId, { now: a.secrets.PURSER_CLOUD_CHECKPOINT_KEY, before: a.secrets.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS || null }, now());
+    const keys = keysOfChain(db, tenantId, { now: a.secrets.PURSER_CLOUD_CHECKPOINT_KEY, before: a.secrets.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS || null, pq: pqSecretsOf(a.secrets), reset: kept?.n === 0 }, now());
     signer = withPq(keys.signer);
     previous = keys.previous ? withPq(keys.previous) : null;
-    yearly = keys.yearly;
+    ({ yearly, apart } = keys);
   } catch (e) {
     useHostedCheckpoints(db, { signer: null, error: (e as Error).message });
     return OFF;
   }
 
-  await sql.exec(ANCHOR_TABLE);
-  const kept = await sql.first<{ n: number; checkpoint_id: string }>("SELECT n, checkpoint_id FROM engine_checkpoint_anchors WHERE tenant_id = ?", [tenantId]);
   // An id of its own per start: what an earlier start in this isolate remembered of the store is not taken for it;
   // the anchor is what carries over.
   const store = tableStore(db, `do:${tenantId}:${randomUUID()}`);
@@ -382,7 +431,7 @@ export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string
     return OFF;
   }
   // The key of the next year is listed once the chain is under it (below): refused, it never signs.
-  if (!yearly) await listKey(sql, tenantId, signer, now());
+  if (!yearly && !apart) await listKey(sql, tenantId, signer, now());
   if (previous) await listKey(sql, tenantId, previous, now());
 
   // The anchor's signer (L1, B4) and the keys an anchor in D1 is trusted under: the company's checkpoint key (and the
@@ -481,20 +530,20 @@ export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string
     if (walk.state.active === previous.publicKey) {
       use(previous, [previous.publicKey]);
       const refused = checkpointRefusal(db, "checkpoint key rotation", now());
-      const rotated = refused ? null : writeCheckpoint(db, { rotateTo: signer.key, now: now() });
+      const rotated = refused ? null : writeCheckpoint(db, { rotateTo: signer.key, ...(signer.pqSeed ? { rotateToPqSeed: signer.pqSeed } : {}), now: now() });
       if (!rotated?.ok) {
         logEvent("error", "engine_checkpoint_rotation_refused", { tenant: tenantId, yearly, reason: refused ?? rotated?.reason ?? "" });
         // The yearly change did not happen: the key that signs goes on, and it is tried again at the next start.
-        if (yearly) { signer = previous; anchorSigner = anchorSignerFor(signer, a.anchorSigner && isKmsSigner(a.anchorSigner) ? a.anchorSigner : null); }
+        if (yearly || apart) { signer = previous; anchorSigner = anchorSignerFor(signer, a.anchorSigner && isKmsSigner(a.anchorSigner) ? a.anchorSigner : null); }
       } else {
         logEvent("info", "engine_checkpoint_key_rotated", { tenant: tenantId, from: previous.keyId, to: signer.keyId, yearly });
         // In the company's own security log too: which key signs its audit log from now on, and why it changed.
-        await recordSecurityEvent(sql, { kind: "key.created", tenant: tenantId, actor: "purser", detail: { what: "audit_checkpoint_key", key_id: signer.keyId, introduced_by: previous.keyId, why: yearly ? "a year of use" : "the secret was changed" } }, now());
+        await recordSecurityEvent(sql, { kind: "key.created", tenant: tenantId, actor: "purser", detail: { what: "audit_checkpoint_key", key_id: signer.keyId, introduced_by: previous.keyId, why: yearly ? "a year of use" : apart ? "its ML-DSA half got a secret of its own" : "the secret was changed" } }, now());
       }
       use(signer, [signer.publicKey]);
     }
   }
-  if (yearly) await listKey(sql, tenantId, signer, now());
+  if (yearly || apart) await listKey(sql, tenantId, signer, now());
 
   /** Set while an external anchor signer has not signed the latest checkpoint's anchor: the ledger refuses (fail closed). */
   let held = false;

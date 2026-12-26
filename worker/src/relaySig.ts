@@ -28,15 +28,28 @@ export async function signRelayRequest(token: string, method: string, path: stri
   return `v1;ts=${now};nonce=${n};mac=${mac}`;
 }
 
+/** The same header without a token, for a runner whose own key the relay holds: the time and the nonce alone, which that key signs (signRunnerRequest). */
+export const unsignedStamp = (now = Date.now()): string => `v1;ts=${now};nonce=${hex(crypto.getRandomValues(new Uint8Array(16)).buffer)};mac=${"0".repeat(64)}`;
+
 export type RelaySigCheck = { ok: true; nonce: string; ts: number } | { ok: false; why: string };
+
+/** A request's time and nonce, held to the window and to one use; who signed it is the caller's to check. */
+export function readStamp(header: string | null, now: number, seen: (nonce: string) => boolean): RelaySigCheck {
+  const m = /^v1;ts=(\d{13});nonce=([0-9a-f]{32});mac=[0-9a-f]{64}$/.exec(header ?? "");
+  if (!m) return { ok: false, why: "no signature, or not one this relay reads" };
+  const ts = Number(m[1]), nonce = m[2]!;
+  if (Math.abs(now - ts) > RELAY_SIG_WINDOW_MS) return { ok: false, why: "the signature is outside the time window" };
+  return seen(nonce) ? { ok: false, why: "this request was already received (replay)" } : { ok: true, nonce, ts };
+}
 
 /** Checks a request's signature; `seen` says whether a nonce was already used (the caller records it after ok). */
 export async function checkRelaySignature(token: string, header: string | null, method: string, path: string, body: string, now: number, seen: (nonce: string) => boolean): Promise<RelaySigCheck> {
   if (!token) return { ok: false, why: "no relay token is set" };
   const m = /^v1;ts=(\d{13});nonce=([0-9a-f]{32});mac=([0-9a-f]{64})$/.exec(header ?? "");
   if (!m) return { ok: false, why: "no signature, or not one this relay reads" };
-  const ts = Number(m[1]), nonce = m[2]!;
-  if (Math.abs(now - ts) > RELAY_SIG_WINDOW_MS) return { ok: false, why: "the signature is outside the time window" };
+  const stamp = readStamp(header, now, () => false);
+  if (!stamp.ok) return stamp;
+  const { ts, nonce } = stamp;
   const want = hex(await hmac(await macKey(token), message(method, path, ts, nonce, await bodyHash(body))));
   let diff = 0;
   for (let i = 0; i < 64; i++) diff |= want.charCodeAt(i) ^ m[3]!.charCodeAt(i);
@@ -45,8 +58,8 @@ export async function checkRelaySignature(token: string, header: string | null, 
   return { ok: true, nonce, ts };
 }
 
-// The runner's own key (X-PLAN-003, P04-017): once the relay has pinned it, a sync needs the token's MAC above AND this
-// Ed25519 signature over the same message, so the long-lived token alone no longer syncs. The first key is introduced by
+// The runner's own key (X-PLAN-003, P04-017): once the relay has pinned it, a sync needs this Ed25519 signature over the
+// same message, and nothing of the token (26 Dec 2026): the token introduces a runner once, and may then go from its computer. The first key is introduced by
 // a sync signed under the token, each later one by a sync the key before it signed (./core.ts sync, src/relay/runnerKey.ts).
 // The private half stays with the runner; the relay keeps the public half only.
 

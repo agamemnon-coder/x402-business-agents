@@ -57,7 +57,7 @@ jobs:
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: block
-          # GitHub only (the checkout, the check runs) and the Node download setup-node may make.
+          # GitHub only (the checkout, the check runs, the artifact) and the Node download setup-node may make.
           allowed-endpoints: >
             github.com:443
             api.github.com:443
@@ -66,6 +66,8 @@ jobs:
             release-assets.githubusercontent.com:443
             raw.githubusercontent.com:443
             nodejs.org:443
+            pipelines.actions.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
       # A run by hand must be started on the tag itself (gh workflow run release.yml --ref <tag> -f tag=<tag>): the SLSA
       # provenance names the ref and commit the run was started on, so a run started on main (v1.6.1 and v1.7.0, 2 Dec)
       # names main, and slsa-verifier --source-tag cannot verify it for the tag.
@@ -101,6 +103,13 @@ jobs:
           done
           echo "::error title=Release gate::the required checks on $commit did not finish within 40 minutes; run the release again once they have"
           exit 1
+      # GitHub's answer the gate decided on, for the release's own report and its signed test result (P17-019).
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-tests
+          path: ${{ runner.temp }}/check-runs.json
+          if-no-files-found: error
+          retention-days: 5
 
   # Builds and scans what the release will carry, with every development tool installed (tsx for the scan) and no right
   # but to read: no signing key, no OIDC token, no write token (24 December 2026). The job `release` below, which has
@@ -345,6 +354,36 @@ jobs:
           cp "$PROVENANCE_BUNDLE" "dist/x402-business-agents-$TAG.provenance.intoto.jsonl"
           cp "$SBOM_BUNDLE" "dist/x402-business-agents-$TAG.sbom.intoto.jsonl"
           ls -l dist | tee -a "$GITHUB_STEP_SUMMARY"
+      # What was tested, on which commit, and with which tools, in one file (scripts/release-report.ts, P14-026), and the
+      # same test result signed for the archive as an in-toto statement (P17-019). A tag from before the script has neither.
+      - name: The gate's answer about the tests
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-tests
+          path: ${{ runner.temp }}/tests
+      - name: The release report
+        id: report
+        run: |
+          if [ ! -f scripts/release-report.ts ]; then echo "::notice title=Release report::$TAG has no scripts/release-report.ts, so it has no report"; exit 0; fi
+          set -o pipefail # a check piped into tee must still fail the step
+          node scripts/release-report.ts make --tag "$TAG" --commit "$TAG_COMMIT" --runs "$RUNNER_TEMP/tests/check-runs.json" --dist dist --predicate "$RUNNER_TEMP/test-result.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          node scripts/release-report.ts "dist/x402-business-agents-$TAG.report.json" --repo .
+          echo "made=yes" >> "$GITHUB_OUTPUT"
+      - name: Attest the test result for the tarball and the report
+        id: tests
+        if: steps.report.outputs.made == 'yes'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/x402-business-agents-${{ env.TAG }}.tar.gz
+            dist/x402-business-agents-${{ env.TAG }}.report.json
+          predicate-type: https://in-toto.io/attestation/test-result/v0.1
+          predicate-path: ${{ runner.temp }}/test-result.json
+      - name: Keep the signed test result with the release
+        if: steps.report.outputs.made == 'yes'
+        env:
+          TESTS_BUNDLE: ${{ steps.tests.outputs.bundle-path }}
+        run: cp "$TESTS_BUNDLE" "dist/x402-business-agents-$TAG.tests.intoto.jsonl"
       # Creates the tag's release, or replaces these files on it if it exists; never creates or moves the tag.
       - name: Publish the GitHub release
         env:
@@ -370,6 +409,7 @@ jobs:
             echo "  gh attestation verify x402-business-agents-$TAG.tar.gz -R $GITHUB_REPOSITORY --signer-workflow $GITHUB_REPOSITORY/.github/workflows/release.yml --source-ref $GITHUB_REF --deny-self-hosted-runners"
             echo "  gh release verify $TAG -R $GITHUB_REPOSITORY && gh release verify-asset $TAG x402-business-agents-$TAG.tar.gz -R $GITHUB_REPOSITORY (once the release is published)"
             echo "  sha256sum -c SHA256SUMS"
+            if [ -f "dist/x402-business-agents-$TAG.report.json" ]; then echo "  npm run release:report -- x402-business-agents-$TAG.report.json --repo . (in a clone, beside the release's files)"; fi
             if [ -f dist/SHA256SUMS.slh-dsa.sig ]; then echo "  npm run pq-release-verify -- SHA256SUMS SHA256SUMS.slh-dsa.sig --key <the published public key> (post-quantum, SLH-DSA)"; fi
             if [ -f "dist/$TAG.purser-attestation" ]; then echo "  npm run verify-release -- $TAG.purser-attestation --tag $TAG (post-quantum, in a clone)"; fi
             echo "  slsa-verifier verify-artifact x402-business-agents-$TAG.tar.gz --provenance-path x402-business-agents-$TAG.slsa3.intoto.jsonl --source-uri github.com/$GITHUB_REPOSITORY --source-tag $TAG"

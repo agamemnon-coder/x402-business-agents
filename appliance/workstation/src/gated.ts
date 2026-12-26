@@ -19,6 +19,7 @@ import { lockdownRefusal, type LockdownState } from "./lockdown.js";
 import { ControlState, onlyTightens } from "./agentControl.js";
 import { planSigninRemoval, removalParams, SigninHelperResult, type SigninRemoval } from "./signin.js";
 import { DotHost, GATEWAY_DOT_IPS, maskHost } from "./filteredDns.js";
+import { FirewallId, OneAddress } from "./vpsFirewall.js";
 
 const GATED_KINDS = (Object.keys(CATALOGUE) as TaskKind[]).filter((k) => CATALOGUE[k].gate === "pin+key");
 
@@ -41,6 +42,8 @@ export const Outward = z.union([
   z.strictObject({ kind: z.literal("llm.fetch"), model: z.enum(["qwen3-4b", "qwen3-8b", "qwen3-14b", "qwen3-30b-a3b"]) }),
   z.strictObject({ kind: z.literal("vps.power"), instance: z.number().int().positive().max(1e12), action: z.enum(["start", "stop", "restart", "shutdown"]) }),
   z.strictObject({ kind: z.literal("vps.snapshot"), instance: z.number().int().positive().max(1e12), name: z.string().trim().min(1).max(30).regex(/^[\w .-]+$/) }),
+  // The remote desktop open to one address (vpsFirewall.ts): that firewall, with the rules the owner was shown (their hash).
+  z.strictObject({ kind: z.literal("vps.rdp_only"), instance: z.number().int().positive().max(1e12), firewall: FirewallId, before: z.string().regex(/^[0-9a-f]{64}$/), address: OneAddress }),
   // Lockdown Mode off gives back what it took (lockdown.ts): the PIN and key, like every outward action.
   z.strictObject({ kind: z.literal("lockdown.off") }),
   // Lifting Lockdown Mode's (or root's) stop on Turnstone's sandbox (turnstone.ts): the gate removes the mark itself.
@@ -89,6 +92,7 @@ export function describe(a: Outward, content?: Content): { title: string; rows: 
   if (a.kind === "llm.fetch") return { title: "Fetch a local model's weights from Hugging Face", rows: [["model", a.model], ["from", "huggingface.co, pinned commit and SHA-256"]], params: a };
   if (a.kind === "vps.power") return { title: `${a.action[0]!.toUpperCase()}${a.action.slice(1)} the server at Contabo`, rows: [["server", String(a.instance)], ["action", a.action]], params: a };
   if (a.kind === "vps.snapshot") return { title: "Take a snapshot of the server at Contabo", rows: [["server", String(a.instance)], ["name", a.name]], params: a };
+  if (a.kind === "vps.rdp_only") return { title: "Open the remote desktop to one address only", rows: [["server", String(a.instance)], ["address", a.address], ["effect", "nobody else reaches port 3389; every other port stays as it is"], ["way back", "set a new address here, or in Contabo's Customer Control Panel, Firewall"]], params: a };
   if (a.kind === "lockdown.off") return { title: "Turn Lockdown Mode off", rows: [["effect", "new USB devices follow the policy again; outward actions may be confirmed; traffic leaves again"], ["radios", "stay off: each comes back only with your PIN and key"]], params: a };
   if (a.kind === "turnstone.resume") return { title: "Let Turnstone start again", rows: [["effect", "Lockdown Mode's (or root's) stop is lifted; Turnstone starts again only when you start it, in its sandbox"], ["reaches", "only the hosts on its allowlist and Purser's read tools"]], params: a };
   if (a.kind === "agents.resume") return { title: a.agent === "all" ? "Resume every agent" : "Resume one agent", rows: [["agent", a.agent], ["effect", "it may start runs again, within its registry entry and budget"]], params: a };

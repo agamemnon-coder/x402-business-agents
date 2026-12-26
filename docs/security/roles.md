@@ -59,6 +59,31 @@ anyone who reads may see what is to be signed; only `approve` signs it. One exce
 dossier of a payment from the company's own bank hold its full IBAN, so those two answer only who may approve and an owner (`admin`); every other
 answer about it carries the last four digits.
 
+**A sign-in from somewhere new (26 Dec).** The first time a person signs in from a browser or a country they did not use in the
+last 90 days, they and every owner are told, without a link. Until they confirm with their passkey in that session, it makes no
+setting less strict and makes no key, export or person: the sign-in itself does not count as that confirmation. The same holds
+for a session that turns up in another browser or country than where it was signed in. No score and no travel speed: only the
+browser's name and the country are kept, 90 days (`cloud/src/newPlace.ts`, `test/cloud-new-device.test.ts`).
+
+**Two names on one browser (26 Dec).** Four eyes counts passkeys, and no software proves that two passkeys are two people. When
+both signatures of a payment come from the same browser within twelve hours, every owner and CFO is told and the payment says so.
+Nothing is blocked: two people may share a computer (`cloud/src/sameBrowser.ts`, `test/cloud-same-browser.test.ts`).
+
+**What Purser's own admin does not do alone (26 Dec).** An act of the platform on one company that loosens or opens something
+(a pilot's limits raised, its last day taken away, more time the company did not ask for, a legal hold released, payments going on from records put back from a copy) does not start
+when one admin asks for it. A second named admin starts it with their own passkey, or it starts after a day. Every owner and CFO
+of the company is told and can stop it, on the same list as what a colleague made less strict, and reads there exactly which number goes from what to
+what. It starts only while the admin who asked still has a working key and nothing it changes was changed since: a limit lowered
+or a legal hold set anew in the meantime stands. Another key of the same person is
+no second admin, and a passkey made in the day before is too new. What tightens starts at once. `cloud/src/platformActs.ts` has
+every such route with the reason, held by `test/cloud-platform-acts.test.ts`. An emergency freeze starts at once and leaves a
+task: somebody writes down within three days what happened and whether it was right, or an alarm comes back every day.
+
+**Who reads a whole account number (26 Dec).** An owner, the CFO, the accountant and the AP clerk, signed in, and a key that
+administers or feeds the books. A viewer and every key that only reads (an auditor's, a connector's, a laptop's) get an account's
+last four, whichever route answers: one function decides (`cloud/src/accountView.ts`), and the router runs it over every answer.
+An invoice's own paper stays as the supplier sent it. `test/cloud-account-view.test.ts` walks every read route.
+
 ## The matrix
 
 `yes`: the role's session may call the route. `no`: refused with 403. The API key column names the scope a key needs,
@@ -144,6 +169,9 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Close the company (every owner is told, also when an admin key does it) | `POST /v1/close` | yes | yes | no | no | no | no | admin |
 | Push the runner's records | `POST /v1/sync` | no | no | no | no | no | no | sync |
 | See the exceptions queue (held invoices, reason codes, the work on them) | `GET /v1/engine/exceptions` | yes | yes | yes | yes | yes | yes | read |
+| See the differences with the bank that nobody closed yet (26 Dec) | `GET /v1/engine/reconciliation` | yes | yes | yes | yes | yes | yes | read |
+| Take one, to find out what happened (it moves no money); the route itself then admits only a signed-in owner, CFO or AP clerk | `POST /v1/engine/reconciliation/{id}/take` | yes | yes | yes | yes | yes | yes | none (session only) |
+| Close one that another person took, with a note; the route itself then admits only a signed-in owner, CFO or AP clerk. Where nobody else can sign, the owner who took it closes it alone after 24 hours, with their passkey over exactly that difference | `POST /v1/engine/reconciliation/{id}/sign-off` | yes | yes | yes | yes | yes | yes | none (session only) |
 | See the company's money service levels (approval correctness, reconciliation, pay once) | `GET /v1/engine/slo` | yes | yes | yes | yes | yes | yes | read |
 | Add a note to a held invoice | `POST /v1/engine/invoices/{id}/notes` | yes | yes | no | no | no | yes | admin |
 | Correct what was read from an invoice, or type what could not be read (a signed-in person; it only ever holds the invoice) | `POST /v1/engine/invoices/{id}/correction` | yes | yes | no | no | no | yes | none (session only) |
@@ -240,6 +268,9 @@ approval key, then approvals. Now (src/engine/host.ts `passkeyFinish`, cloud/src
   may approve (thirteen kinds, `test/support/authoritySearch.ts`), in every order up to a depth and longer ones at
   random, and tries to pay a bill the CFO never signed. It is a search, not a proof. The only way it finds is the one
   under "Taking the CFO's say away": the CFO's access taken away, 72 hours, and a CFO who did not say no in them.
+  Since 26 December the bill is also filed as a batch, and two of Purser's platform admins may give an owner back a lost
+  account; neither opens a way. A batch whose line somebody changed in the ledger after it was filed pays nothing on the
+  CFO's signature. A hole made on purpose, a new key without its waiting time, is found both ways.
 - **Stopping a key you did not make** (24 December 2026): while a key on your own account is in its cooling-off, you can
   stop it yourself once another approval key of yours is past its own. Before, only another owner or approver could, and
   in a firm with one owner that was the owner who had made it.

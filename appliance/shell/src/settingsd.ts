@@ -23,9 +23,12 @@ import { z } from "zod";
 import { afterFailure, challengeFor, enrolKey, fidoTouch, hashPin, Lockout, MAX_TRIES, OperatorKey, readText, verifyPin, type Touch } from "./auth.js";
 import { POLICIES, RULES, SETS } from "./firewall.js";
 import { ROLE_FILES } from "./admin.js";
-import { guardPass } from "./guard.js";
+import { collect, guardPass, STATE, type GuardEnv } from "./guard.js";
+import { ETC_STATE, etcDrift, etcFinding, type EtcState, ownFiles, parseEtcState, takeOwn } from "./etcBaseline.js";
+import { keepSealed, tpmSeal } from "./eventSeal.js";
 import { commands, defaults, DEFS, propose, render, Settings, type Direction } from "./settings.js";
 import { v2, V2_ACTIONS, V2_READS } from "./v2.js";
+import { HPATHS } from "../../hardening/src/settings.js";
 import { hardening, HARDENING_ACTIONS, HARDENING_READS } from "../../hardening/src/service.js";
 import { otpauthUri } from "../../hardening/src/totp.js";
 import { auditLine, BT_WINDOW_S, btMayOpen, checkTotp, CONSOLE_DEVICE, type ConsoleState, keyOnly, localConsole, readConsoleState, peelTotp, PROVISIONAL_BANNER, PROVISIONAL_FILES, TOTP_CRED_NAME, type SecondFactor } from "./provisional.js";
@@ -111,6 +114,34 @@ export function configDrift(root: string): string[] | null {
   }
   return out.sort();
 }
+
+/** P06-031: /etc against the running image, once a minute; what it saw is kept for the next pass. Unknown is said, never "clean". */
+export function etcPass(root: string, log: (e: object) => void): ReturnType<typeof etcFinding> {
+  const read = (p: string) => { try { return readFileSync(join(root, p), "utf8"); } catch { return null; } };
+  const image = /^IMAGE_VERSION="?([0-9A-Za-z._-]{1,80})"?$/m.exec(read("/usr/lib/os-release") ?? "")?.[1] ?? "";
+  const r = etcDrift(root, image, managedFiles(), parseEtcState(read(ETC_STATE)));
+  if (!r) { log({ event: "guard.etc_unknown", why: "/etc could not be compared with the image" }); return null; }
+  keepEtc(root, r.state);
+  return etcFinding(r);
+}
+function keepEtc(root: string, state: EtcState): void {
+  const f = join(root, ETC_STATE);
+  mkdirSync(dirname(f), { recursive: true });
+  writeFileSync(`${f}.part`, JSON.stringify(state), { mode: 0o600 });
+  renameSync(`${f}.part`, f);
+}
+/** A change made in Settings is no finding "outside Settings": what it wrote is taken as seen. Before the guard's first look there is nothing to keep. */
+function noted(root: string, raw: unknown, handle: (raw: unknown) => Reply): Reply {
+  if ((raw as { op?: unknown } | null)?.op === "read") return handle(raw);
+  const before = ownFiles(root), r = handle(raw);
+  try {
+    const kept = r.ok ? parseEtcState(readText(join(root, ETC_STATE))) : null;
+    if (kept) keepEtc(root, takeOwn(root, before, kept));
+  } catch { /* the guard then tells of it: a line too many, never one too few */ }
+  return r;
+}
+/** Every file Settings may write, whatever it is set to now: those have their own check (configDrift). */
+const managedFiles = (): string[] => [...render(defaults()).map((f) => f.path), ...Object.values(HPATHS)].filter((p) => p.startsWith("/etc/"));
 
 export function settingsd(env: Env) {
   const p = (path: string) => join(env.root, path);
@@ -476,7 +507,7 @@ export function settingsd(env: Env) {
     env.log({ event: "settings.applied", from: existsSync(p(FILES.settings)) ? "settings.json" : "strict defaults" });
   }
 
-  return { handle, applyAll, load, secondFactor, enrolTotp, enrolFirstKey };
+  return { handle: (raw: unknown) => noted(env.root, raw, handle), applyAll, load, secondFactor, enrolTotp, enrolFirstKey };
 }
 
 /** The USB security keys the Keys screen names, by vendor (and product): present or not. */
@@ -592,7 +623,17 @@ export function main(argv = process.argv.slice(2)): void {
   // The appliance's own guard, every minute (purser-guard.timer): local signals, detectors, tighten-only actions.
   // P06-031: the managed files that differ from what Settings writes, for the guard (read-only); exit 3 when unknown.
   if (argv[0] === "--drift") { const d = configDrift("/"); if (d === null) process.exit(3); process.stdout.write(`${JSON.stringify(d)}\n`); return; }
-  if (argv[0] === "--guard") { const e = deviceEnv(); guardPass({ root: "", run: (c) => e.run(c), now: e.now, log: (x) => process.stdout.write(`PURSER_GUARD_EVENT=${JSON.stringify(x)}\n`) }); return; }
+  if (argv[0] === "--guard") {
+    const e = deviceEnv(), log = (x: object) => process.stdout.write(`PURSER_GUARD_EVENT=${JSON.stringify(x)}\n`);
+    const env: GuardEnv = { root: "", run: (c) => e.run(c), now: e.now, log };
+    const st = guardPass(env, { ...collect(env), etc: etcPass("/", log) });
+    // P06-030: this pass's findings in a log the TPM seals. The log never stops the guard: what it did is done by now.
+    try {
+      const r = keepSealed(dirname(STATE), st, st.at, tpmSeal((c, input) => { const x = spawnSync(c[0]!, c.slice(1), { input, timeout: 20_000 }); return { status: x.status, stdout: x.stdout ?? Buffer.alloc(0) }; }));
+      if (r.state === "changed" || r.state === "tpm_silent") log({ event: r.state === "changed" ? "guard.log_changed" : "guard.log_unsealed", why: r.why });
+    } catch (x) { log({ event: "guard.log_failed", why: String((x as Error).message).slice(0, 160) }); }
+    return;
+  }
   // The auditor's own credential (read-only role: the exports), enrolled by the operator: a PIN on stdin twice, then a touch.
   if (argv[0] === "--enrol-role" && argv[1] === "auditor") {
     const [a, b] = readFileSync(0, "utf8").split("\n");

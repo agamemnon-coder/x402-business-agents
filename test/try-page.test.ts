@@ -1,6 +1,7 @@
 // The hands-on page at /try (cloud/src/tryPage.ts): one page, one script under the console's nonce policy, values put
 // on the page only as text, timers only for the three things that need one, the token read from the fragment and then
 // removed from the address bar, and every word in cloud/src/tryCopy.ts inside each screen's budget.
+import { REPORT_TO } from "../cloud/src/baseHeaders.js";
 import { readFileSync } from "node:fs";
 import { Script } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -44,7 +45,7 @@ describe("GET /try/full (21 Dec 2026: /try leads to Home's demo, test/relay-try-
     const csp = a.headers.get("content-security-policy")!;
     const n = /'nonce-([^']+)'/.exec(csp)![1]!;
     expect(n).not.toBe(/'nonce-([^']+)'/.exec(b.headers.get("content-security-policy")!)![1]);
-    expect(csp).toBe(consoleCsp(n));
+    expect(csp).toBe(`${consoleCsp(n)}; ${REPORT_TO}`);
     const page = await a.text();
     expect(scriptBlocks(page)).toHaveLength(1); // the release's page (?v=1); /try adds the product frame
     expect(page).toContain(`<script type="module" nonce="${n}">`);

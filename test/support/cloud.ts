@@ -1,5 +1,6 @@
 // Purser Cloud in a test: the Worker's own request handler over better-sqlite3 and a temporary directory (no network,
 // no Cloudflare). The platform admin token is a test value; its hash is what the cloud is configured with.
+import { newAdminKey } from "../../cloud/src/adminKeys.js";
 import { holdChallengeOf } from "../../cloud/src/holdActions.js";
 import { recordTestAgreement } from "./pilotAgreement.js";
 import { testKyb } from "./pilotKyb.js";
@@ -161,7 +162,14 @@ export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; try
     async tenant(slug, opts = {}) {
       // A pilot's KYB check screens the company and signatory again against the list the cloud holds: the committed one.
       if (opts.pilot) await seedCommittedSanctionsList(sql);
-      const r = await req("POST", "/v1/admin/tenants", { key: ADMIN_TOKEN, body: { slug, name: `${slug} test company`, owner: { display_name: "Owner" }, ...(opts.sandbox ? { sandbox: true } : {}), ...(opts.pilot ? { pilot: true, kyb: testKyb(`${slug} test company`, clock.now) } : {}) } });
+      const body = { slug, name: `${slug} test company`, owner: { display_name: "Owner" }, ...(opts.sandbox ? { sandbox: true } : {}), ...(opts.pilot ? { pilot: true, kyb: testKyb(`${slug} test company`, clock.now) } : {}) };
+      let r = await req("POST", "/v1/admin/tenants", { key: ADMIN_TOKEN, body });
+      // The shared token ends once a named admin has a passkey: then a named admin of this helper's own, for this one call.
+      if (r.status === 401) {
+        const k = await newAdminKey({ id: "test-helper", scopes: ["tenants"], days: 1, now: clock.now }), had = env.adminKeys;
+        env.adminKeys = [had, k.entry].filter(Boolean).join(",");
+        try { r = await req("POST", "/v1/admin/tenants", { key: k.key, body }); } finally { if (had === undefined) delete env.adminKeys; else env.adminKeys = had; }
+      }
       if (r.status !== 201) throw new Error(JSON.stringify(r.json));
       const id = (r.json.tenant as { id: string }).id, starter = r.json.api_key as string, owner = (r.json.owner as { id: string }).id;
       if (opts.agreement !== false) await recordTestAgreement(sql, id, clock.now);

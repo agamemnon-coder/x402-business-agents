@@ -7,10 +7,16 @@
 //
 // The admin session and step-up come from the admin's own passkey sign-in (POST /v1/admin/signin): the freeze needs a
 // fresh step-up in every deployment. kit11's switch is its Worker secret PLATFORM_FREEZE, set here with wrangler
-// (worker/wrangler.jsonc). It may only stop: it approves, releases and pays nothing. Nothing secret is printed.
+// (worker/wrangler.jsonc), and with it the bank gateway's own Worker once one binds to it. It may only stop: it approves, releases and pays nothing. Nothing secret is printed.
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { bindsGateway, GATEWAY } from "./deploy.js";
 
 export interface FreezePlan { on: boolean; reason: string; cloud: { url: string; body: string }; kit11: { args: string[]; input: string }; steps: readonly ("cloud" | "kit11")[] }
+
+/** The bank gateway's own Worker too, once a Purser Cloud binds to it: kit11's switch does not reach it. */
+export const gatewayFreezeArgs = (configs: readonly string[]): string[] | null =>
+  configs.some(bindsGateway) ? ["wrangler", "secret", "put", "PLATFORM_FREEZE", "--config", GATEWAY.config] : null;
 
 /** What the command does, from its arguments: refused unless it is exactly on|off and a reason of 3 to 300 characters. */
 export function freezePlan(argv: readonly string[], cloud: string | undefined): FreezePlan {
@@ -58,7 +64,12 @@ async function main(): Promise<void> {
       console.log(`Purser Cloud: ${res.status} ${JSON.stringify(await res.json().catch(() => ({})))}`);
       return { ok: res.ok, status: res.status };
     },
-    kit11: () => { execFileSync("npx", plan.kit11.args, { input: plan.kit11.input, stdio: ["pipe", "inherit", "inherit"] }); },
+    kit11: () => {
+      const gateway = gatewayFreezeArgs(["cloud/wrangler.jsonc", "cloud/wrangler.try.jsonc"].map((f) => readFileSync(f, "utf8")));
+      // Both are tried, whatever the first does; one that failed fails the side.
+      const failed = [plan.kit11.args, ...(gateway ? [gateway] : [])].flatMap((args) => { try { execFileSync("npx", args, { input: plan.kit11.input, stdio: ["pipe", "inherit", "inherit"] }); return []; } catch (e) { return [e as Error]; } });
+      if (failed[0]) throw failed[0];
+    },
   });
   console.log(`Purser Cloud: ${r.cloud}\nkit11 PLATFORM_FREEZE (${plan.kit11.input}): ${r.kit11}`);
   if (!r.ok) throw new Error(`the ${plan.on ? "freeze" : "lift"} is not complete: run it again`);

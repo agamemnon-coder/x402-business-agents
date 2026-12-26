@@ -81,11 +81,18 @@ function opsPilot(c,call){const P=c.pilot,w=el('span','sub pfpilot',t(P.ended?'c
   x.onclick=()=>{x.hidden=true;const why=el('input','field'),go=btn(opw('ext_go'),'primary'),no=el('button','linkish',opw('start_back')),said=el('span','op-out');no.type='button';why.maxLength=300;why.autocomplete='off';why.id='op-ext-why-'+c.slug;
     const shut=()=>{out.replaceChildren();x.hidden=false;x.focus()};no.onclick=shut;
     go.onclick=async()=>{const reason=why.value.trim();if(reason.length<3){said.replaceChildren(note(opw('e_ext'),'bad'));why.focus();return}
-      go.disabled=true;said.replaceChildren();try{const r=await call('/v1/admin/tenants/'+encodeURIComponent(c.id)+'/pilot/window',{days:30,invoices:100,reason}),n=r.window;if(c.limits){c.limits.invoice_quota=r.invoice_quota;if(c.quotaSaid)c.quotaSaid()}
+      go.disabled=true;said.replaceChildren();try{const r=await call('/v1/admin/tenants/'+encodeURIComponent(c.id)+'/pilot/window',{days:30,invoices:100,reason}),n=r.window;if(r.waiting){said.replaceChildren(opsAsked(r.waiting));return}if(c.limits){c.limits.invoice_quota=r.invoice_quota;if(c.quotaSaid)c.quotaSaid()}
         w.textContent=t(n.ended?'cs.pf.pilot_ended':'cs.pf.pilot_runs',{end:String(n.ends_at).slice(0,10),u:n.used,l:n.invoice_limit});shut()}
       catch(e){said.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'));go.disabled=false}};
     out.replaceChildren(el('label','op-f',[el('span','',opw('ext_why')),why]),el('span','op-acts',[go,no]),said);why.focus()};
   return el('span','pfpilot-w',[w,x,out])}
+${/** What waits its day or for a second admin, the emergencies nobody looked back on yet, and ended pilots nobody could be told of: the server's own lines (./platformActs.ts waitLines). */""}
+const opsSay=(x)=>x.say[L.lang].replace('{at}',stamp(x.starts_at||x.at)),opsAsked=(w)=>note(opsSay(w),'ok');
+function opsWaits(j,call,redraw){if(!j.waits.length)return null;const say=(b)=>b[L.lang],box=el('div','card panel');box.id='op-waits';
+  for(const x of j.waits){if(x.h){box.append(el('h2','',say(x.h)));continue}const n=el('textarea','field'),said=el('span');
+    box.append(el('p','',opsSay(x)),...(x.note?[el('label','op-f wide',[say(x.note),n])]:[]),el('span','op-acts',(x.do||[]).map((d)=>{const b=btn(say(d.b));
+      b.onclick=async()=>{b.disabled=true;try{await call(d.path,x.note?{note:n.value}:{});await redraw()}catch(e){said.replaceChildren(note(e.message,'bad'));b.disabled=false}};return b})),said)}
+  return box}
 ${/** A company's row on the operator's page: its start link while nobody started it, and a pilot's limits. call(path,body): the admin's call with its step-up. */""}
 function opsRow(c,call){const kids=[],at='/v1/admin/tenants/'+encodeURIComponent(c.id);
   if(c.start&&!c.closed){const said=el('p','',c.start.link_until?opw('start_until',{day:stamp(c.start.link_until)}):opw('start_none')),out=el('div','op-out');out.setAttribute('role','status');
@@ -107,7 +114,7 @@ function opsRow(c,call){const kids=[],at='/v1/admin/tenants/'+encodeURIComponent
     const save=btn(opw('save'),'primary'),out=el('div','op-out');out.setAttribute('role','status');
     const grid=el('div','op-g',[...OP_LIM.map((k)=>add(k,{inputMode:'numeric',value:now[k]===null?'':String(now[k])})),add('reason',{maxLength:300})]);
     save.onclick=async()=>{const f={};for(const k in F)f[k]=F[k].value;const r=opsLimits(now,f);if(r.error){out.replaceChildren(note(r.error,'bad'));if(r.field)F[r.field].focus();return}
-      save.disabled=true;out.replaceChildren();try{await call(at+'/pilot',r.body);now={...now};for(const k of OP_LIM)if(k in r.body)now[k]=r.body[k];say();F.reason.value='';out.replaceChildren(note(opw('saved'),'ok'))}
+      save.disabled=true;out.replaceChildren();try{const w=(await call(at+'/pilot',r.body)).waiting;if(w){out.replaceChildren(opsAsked(w));return}now={...now};for(const k of OP_LIM)if(k in r.body)now[k]=r.body[k];say();F.reason.value='';out.replaceChildren(note(opw('saved'),'ok'))}
       catch(e){out.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'))}finally{save.disabled=false}};
     const d=el('details','op-lim',[el('summary','',[el('b','',opw('lim_h')),' ',line]),grid,el('p','fine',opw('lim_note')),el('div','op-acts',[save]),out]);d.id='op-limits-'+c.slug;kids.push(d)}
   if(!kids.length)return null;

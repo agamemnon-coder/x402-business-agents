@@ -8,20 +8,21 @@ export const DECIDES: readonly string[] = ["owner", "cfo"];
 
 /**
  * The other owners and CFOs who have a passkey, and those who had one within the last day (deactivated, erased, given
- * another role, or their passkey removed since): their ids, `person` left out.
+ * another role, or their passkey removed since): their ids, `person` left out. `roles`: who else counts (a difference
+ * with the bank is closed by the AP clerk too, ./engine/routes.ts).
  */
-export async function otherDeciders(sql: Sql, tenantId: string, person: string | null, now: Date): Promise<string[]> {
+export async function otherDeciders(sql: Sql, tenantId: string, person: string | null, now: Date, roles: readonly string[] = DECIDES): Promise<string[]> {
   const since = new Date(now.getTime() - LOOSEN_WAIT_MS).toISOString();
   const rows = await sql.all<{ id: string }>(`SELECT u.id AS id FROM users u LEFT JOIN people_access a ON a.tenant_id = u.tenant_id AND a.user_id = u.id
-    WHERE u.tenant_id = ? AND u.role IN ('owner', 'cfo') AND (u.erased_at > ? OR (u.erased_at IS NULL AND (a.deactivated_at IS NULL OR a.deactivated_at > ?)
-      AND EXISTS (SELECT 1 FROM credentials k WHERE k.tenant_id = u.tenant_id AND k.user_id = u.id)))`, [tenantId, since, since]);
+    WHERE u.tenant_id = ? AND u.role IN (${roles.map(() => "?").join(", ")}) AND (u.erased_at > ? OR (u.erased_at IS NULL AND (a.deactivated_at IS NULL OR a.deactivated_at > ?)
+      AND EXISTS (SELECT 1 FROM credentials k WHERE k.tenant_id = u.tenant_id AND k.user_id = u.id)))`, [tenantId, ...roles, since, since]);
   const out = new Set(rows.map((r) => r.id));
   const gone = await sql.all<{ kind: string; detail_json: string }>("SELECT kind, detail_json FROM security_events WHERE tenant_id = ? AND at > ? AND kind IN ('person.role_changed', 'passkey.removed')", [tenantId, since]);
   for (const g of gone) {
     const d = JSON.parse(g.detail_json) as { person?: unknown; from?: unknown };
     if (typeof d.person !== "string" || out.has(d.person)) continue;
     const role = g.kind === "person.role_changed" ? d.from : (await sql.first<{ role: string }>("SELECT role FROM users WHERE tenant_id = ? AND id = ?", [tenantId, d.person]))?.role;
-    if (DECIDES.includes(String(role))) out.add(d.person);
+    if (roles.includes(String(role))) out.add(d.person);
   }
   if (person !== null) out.delete(person);
   return [...out].sort();

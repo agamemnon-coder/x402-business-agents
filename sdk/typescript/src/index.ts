@@ -154,6 +154,30 @@ export interface PurserOptions {
    * server answers the same key and body with the first answer for 24 hours. false: no key, and a POST is never tried again.
    */
   idempotencyKeys?: boolean;
+  /**
+   * The P-256 key pair this API key was bound to when an owner made it (dpop_jkt; RFC 9449): every request carries a proof
+   * signed with it, and the API key alone opens nothing. Make the pair with `newDpopKey()` and keep the private half where
+   * the program runs, non-extractable when the platform can store it so.
+   */
+  dpop?: DpopKey;
+}
+
+/** A P-256 key pair for DPoP: the private key, and the public half as it goes into each proof. */
+export interface DpopKey { privateKey: CryptoKey; publicJwk: { kty: "EC"; crv: "P-256"; x: string; y: string } }
+const b64u = (b: Uint8Array): string => { let s = ""; for (const x of b) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+const text = (s: string) => new TextEncoder().encode(s);
+const sha256 = async (s: string): Promise<string> => b64u(new Uint8Array(await crypto.subtle.digest("SHA-256", text(s))));
+/** A new key pair and its thumbprint: give the thumbprint to an owner, who makes the API key with it as dpop_jkt. */
+export async function newDpopKey(o: { extractable?: boolean } = {}): Promise<{ key: DpopKey; dpop_jkt: string }> {
+  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, o.extractable ?? false, ["sign", "verify"]);
+  const { x, y } = await crypto.subtle.exportKey("jwk", pair.publicKey) as { x: string; y: string };
+  return { key: { privateKey: pair.privateKey, publicJwk: { kty: "EC", crv: "P-256", x, y } }, dpop_jkt: await sha256(JSON.stringify({ crv: "P-256", kty: "EC", x, y })) };
+}
+/** One proof for one request (RFC 9449 section 4.2): this method, this address without its query, now, this API key, once. */
+async function dpopProof(k: DpopKey, method: string, url: string, apiKey: string): Promise<string> {
+  const { kty, crv, x, y } = k.publicJwk, u = new URL(url);
+  const signed = [{ typ: "dpop+jwt", alg: "ES256", jwk: { kty, crv, x, y } }, { jti: crypto.randomUUID(), htm: method, htu: `${u.origin}${u.pathname}`, iat: Math.floor(Date.now() / 1000), ath: await sha256(apiKey) }].map((v) => b64u(text(JSON.stringify(v)))).join(".");
+  return `${signed}.${b64u(new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, k.privateKey, text(signed))))}`;
 }
 
 /** Per call: the Idempotency-Key to send (your own order or job id), instead of one the client makes. */
@@ -192,6 +216,7 @@ export class Purser {
   readonly #signal: AbortSignal | undefined;
   readonly #retries: number;
   readonly #idempotencyKeys: boolean;
+  readonly #dpop: DpopKey | undefined;
 
   constructor(o: PurserOptions) {
     const url = new URL(o.baseUrl);
@@ -209,6 +234,7 @@ export class Purser {
     this.#retries = whole(o.retries, 2, "retries");
     this.#idempotencyKeys = o.idempotencyKeys ?? true;
     this.#signal = o.signal;
+    this.#dpop = o.dpop;
   }
 
   /** A client from PURSER_BASE_URL (or PURSER_URL) and PURSER_API_KEY (the platform's environment, where it has one). */
@@ -247,7 +273,8 @@ export class Purser {
       const signals = [this.#signal, this.#timeoutMs ? AbortSignal.timeout(this.#timeoutMs) : undefined].filter((x): x is AbortSignal => x !== undefined);
       const res = await this.#fetch(url, {
         method,
-        headers: { authorization: `Bearer ${this.#key}`, accept: "application/json", "user-agent": USER_AGENT, ...(idempotencyKey !== undefined ? { "idempotency-key": idempotencyKey } : {}), ...(body ? { "content-type": body.type } : {}) },
+        // A proof is good once, so each try has its own.
+        headers: { ...(this.#dpop ? { authorization: `DPoP ${this.#key}`, dpop: await dpopProof(this.#dpop, method, url, this.#key) } : { authorization: `Bearer ${this.#key}` }), accept: "application/json", "user-agent": USER_AGENT, ...(idempotencyKey !== undefined ? { "idempotency-key": idempotencyKey } : {}), ...(body ? { "content-type": body.type } : {}) },
         ...(body ? { body: body.text } : {}),
         ...(signals.length ? { signal: signals.length === 1 ? signals[0] : AbortSignal.any(signals) } : {}),
       });

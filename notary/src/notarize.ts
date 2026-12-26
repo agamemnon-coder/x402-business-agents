@@ -53,7 +53,11 @@ export const enrolSchema = z.object({
   assertions: z.array(assertionSchema).min(1).max(10),
 }).strict();
 
-export interface NotaryDeps { keys: NotaryKeys; store: NotaryStore; now: () => Date; enrolDelayMs: number }
+export interface NotaryDeps {
+  keys: NotaryKeys; store: NotaryStore; now: () => Date; enrolDelayMs: number;
+  /** Why this notary may not work now (./trustList.ts), or null; not set: it was not asked to keep a trust list. */
+  trust?: () => string | null;
+}
 
 export type Refusal = { ok: false; status: 400 | 403 | 409; code: string; reason: string };
 export type NotarizeResult = { ok: true; cosignature: Cosignature; again: boolean; company: string } | Refusal;
@@ -103,6 +107,8 @@ export interface PaymentFacts {
  * company's quorum. The bank-key release (./bankKey.ts) runs exactly these before it decides anything else.
  */
 export function paymentChecks(d: NotaryDeps, req: { company: string; terms: string; terms_sha256: string; request_id: string }, now: Date): PaymentFacts | Refusal {
+  const old = d.trust?.() ?? null;
+  if (old) return refuse(403, "trust_list", old);
   const enrolled = d.store.active(req.company, now);
   if (!enrolled) return refuse(403, "not_enrolled", "this company has no enrolment in force with the notary");
   const e = enrolled.enrolment;

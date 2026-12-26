@@ -6,7 +6,7 @@
 import type { CbomAsset, FamilyFact, KeyFact, LibraryFact, StewardFacts, TlsFact, TransitionFacts } from "./facts.js";
 import {
   ALGORITHM_RULES, assetId, CA_KEY_RULES, DATA_CLASSES, KEY_RULES, KEY_WARN_DAYS, LEGACY_ALLOWED, LIBRARY_RULES, LONG_LIVED, MINIMUMS, NIST_IR_8547, OWN_CHANNELS, PQ_TARGETS, POLICY_VERSION,
-  ROTATION_RULES, TLS_RULES, WAITING_ON_OUTSIDE, type DataClass, type KeyKind, type OutsideUse,
+  ROTATION_RULES, ownHostsOn, TLS_RULES, WAITING_ON_OUTSIDE, type DataClass, type KeyKind, type OutsideUse,
 } from "./policy.js";
 
 export type Severity = "critical" | "high" | "medium" | "low" | "info";
@@ -271,7 +271,7 @@ function tlsFindings(tls: readonly TlsFact[], now: Date): Finding[] {
     if (!seen || t.at > seen.at) latest.set(t.host, t);
   }
   const hosts = [
-    ...TLS_RULES.ownHosts.map((host) => ({ host, partner: null as string | null })),
+    ...ownHostsOn(now).map((host) => ({ host, partner: null as string | null })),
     // A partner host added later is watched from its `since` day on: an earlier day's record stays what that day gave.
     ...TLS_RULES.partnerHosts.filter((p) => !("since" in p) || p.since <= now.toISOString().slice(0, 10)).map((p) => ({ host: p.host, partner: p.partner as string | null })),
   ];

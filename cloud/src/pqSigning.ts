@@ -13,11 +13,18 @@
 // the new one), the company's keys under the old secret still verify (companyVerifyKeys) and GET /v1/pq/keys publishes
 // them as `previous`, so a verifier can pin both until the old one is removed; only the current secret signs.
 //
+// Two secrets (26 Dec 2026, P03-012): with PURSER_CLOUD_CHECKPOINT_PQ_KEY set, the ML-DSA-65 half of a company's exports and
+// security checkpoints (APART) comes from that one, so one leaked secret does not make both signatures. The key before signs
+// the new one over (hand_over at GET /v1/pq/keys; a checkpoint that names it, ./securityCheckpoints.ts), what it signed
+// still verifies, and a checkpoint chain never goes back to it. Unset: as before. A value that is too short, or the same as
+// the first secret's: no key for those two, never the weaker one. The webhook's and the agents' keys are as they were.
+//
 // The secret is set per isolate by the Worker (./worker.ts, as ./sealedFields.ts useFieldKey) and by the test cloud;
 // it is never stored, logged or returned. Only public keys leave this module. A secret too short to be 32 random bytes
 // is not used, and logged (cloud_pq_secret_too_short), as the engine's checkpoints say of the same secret.
 import { hkdfSync } from "node:crypto";
-import { compositeSigner, publicOf, type CompositeKey, type CompositePurpose, type CompositeSigner } from "../../src/crypto/compositeSig.js";
+import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
+import { compositeSigner, publicOf, type CompositeKey, type CompositePurpose, type CompositeSignature, type CompositeSigner } from "../../src/crypto/compositeSig.js";
 import { logEvent } from "./log.js";
 
 const SALT = "purser.cloud-composite-seed/v1";
@@ -27,8 +34,14 @@ const TENANT = /^t_[A-Za-z0-9_-]{6,64}$/;
 /** Key generation costs a few milliseconds: kept per company and purpose for the isolate's life (a bounded map). */
 const MAX_KEPT = 256;
 
-let secret: string | null = null;
-let previous: string | null = null;
+/** The purposes whose ML-DSA half has a secret of its own where one is set. */
+const APART: ReadonlySet<CompositePurpose> = new Set(["exportManifest", "securityCheckpoint"]);
+const PQ_SALT = "purser.cloud-composite-pq-seed/v1";
+
+/** The secrets here, by a short name each: c and p the first one and the one before it, q and r the ML-DSA half's. */
+let secret: string | null = null, previous: string | null = null, pqNow: string | null = null, pqBefore: string | null = null;
+/** The second secret is set and cannot be used: what needs it has no key. */
+let pqBad = false;
 const kept = new Map<string, CompositeSigner>();
 
 function usable(s: string | null | undefined, name: string): string | null {
@@ -37,39 +50,57 @@ function usable(s: string | null | undefined, name: string): string | null {
   return v.length >= MIN_SECRET ? v : null;
 }
 
-/** The secrets for this isolate (the Worker's PURSER_CLOUD_CHECKPOINT_KEY and, during its rotation, the one before), or null: no composite key here. */
-export function useCloudPqSecret(s: string | null | undefined, prev: string | null | undefined = null): void {
+/**
+ * The secrets for this isolate (the Worker's PURSER_CLOUD_CHECKPOINT_KEY and, during its rotation, the one before), or null:
+ * no composite key here. `pq`, `pqPrev`: the ML-DSA half's own (PURSER_CLOUD_CHECKPOINT_PQ_KEY), and the one before that.
+ */
+export function useCloudPqSecret(s: string | null | undefined, prev: string | null | undefined = null, pq: string | null | undefined = null, pqPrev: string | null | undefined = null): void {
   const next = usable(s, "PURSER_CLOUD_CHECKPOINT_KEY"), nextPrev = next ? usable(prev, "PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS") : null;
-  if (next !== secret || nextPrev !== previous) kept.clear();
-  secret = next;
-  previous = nextPrev;
+  let q = next && pq ? usable(pq, "PURSER_CLOUD_CHECKPOINT_PQ_KEY") : null;
+  const same = q !== null && (q === next || q === nextPrev);
+  if (same) logEvent("error", "cloud_pq_secret_same", { secret: "PURSER_CLOUD_CHECKPOINT_PQ_KEY", what: "the same as the first secret: not used; exports and security checkpoints are not signed until it is another one" });
+  if (same) q = null;
+  const r = q && pqPrev ? usable(pqPrev, "PURSER_CLOUD_CHECKPOINT_PQ_KEY_PREVIOUS") : null;
+  if (next !== secret || nextPrev !== previous || q !== pqNow || r !== pqBefore) kept.clear();
+  secret = next; previous = nextPrev; pqNow = q; pqBefore = r;
+  pqBad = !!next && !!pq?.trim() && q === null;
 }
 
-function derive(from: string, tenantId: string, purpose: CompositePurpose, which: "c" | "p"): CompositeSigner {
-  const k = `${which}|${purpose}|${tenantId}`;
-  let s = kept.get(k);
-  if (!s) {
-    s = compositeSigner(new Uint8Array(hkdfSync("sha256", from, SALT, `${purpose}|${tenantId}`, 32)));
-    kept.set(k, s);
-    while (kept.size > MAX_KEPT) kept.delete(kept.keys().next().value!);
-  }
-  return s;
+/** The company's keys for a purpose: the one that signs, then those that signed before it and still verify. Each made when it is asked for. */
+function keysOf(tenantId: string, purpose: CompositePurpose): (() => CompositeSigner)[] {
+  if (!secret || !TENANT.test(tenantId) || (APART.has(purpose) && pqBad)) return [];
+  const seed = (from: string, salt: string) => new Uint8Array(hkdfSync("sha256", from, salt, `${purpose}|${tenantId}`, 32));
+  const mk = (ed: string, edName: string, ml: string | null = null, mlName = "") => () => {
+    const k = `${edName}${mlName}|${purpose}|${tenantId}`;
+    let s = kept.get(k);
+    if (!s) {
+      s = compositeSigner(seed(ed, SALT), ml === null ? undefined : seed(ml, PQ_SALT));
+      kept.set(k, s);
+      while (kept.size > MAX_KEPT) kept.delete(kept.keys().next().value!);
+    }
+    return s;
+  };
+  const plain = [mk(secret, "c"), ...(previous ? [mk(previous, "p")] : [])];
+  if (!pqNow || !APART.has(purpose)) return plain;
+  return [mk(secret, "c", pqNow, "q"), ...(previous ? [mk(previous, "p", pqNow, "q")] : []), ...(pqBefore ? [mk(secret, "c", pqBefore, "r")] : []), ...plain];
 }
 
 /** Whether this cloud has the secret, so composite signatures are made. */
 export const cloudPqReady = (): boolean => secret !== null;
+/** Whether the ML-DSA half of exports and security checkpoints has a secret of its own here. */
+export const pqApart = (): boolean => pqNow !== null;
 
 /** The company's signer for a purpose, or null without the secret (or for what is not a company id). */
-export function companySigner(tenantId: string, purpose: CompositePurpose): CompositeSigner | null {
-  if (!secret || !TENANT.test(tenantId)) return null;
-  return derive(secret, tenantId, purpose, "c");
-}
+export const companySigner = (tenantId: string, purpose: CompositePurpose): CompositeSigner | null => keysOf(tenantId, purpose)[0]?.() ?? null;
 
-/** The company's keys that verify for a purpose: the current one, and during a rotation the previous one. */
-export function companyVerifyKeys(tenantId: string, purpose: CompositePurpose): CompositeKey[] {
-  if (!secret || !TENANT.test(tenantId)) return [];
-  return [publicOf(derive(secret, tenantId, purpose, "c")), ...(previous ? [publicOf(derive(previous, tenantId, purpose, "p"))] : [])];
-}
+/** The company's keys that verify for a purpose: the current one, and those before it (during a rotation, and since the ML-DSA half has its own secret). */
+export const companyVerifyKeys = (tenantId: string, purpose: CompositePurpose): CompositeKey[] => keysOf(tenantId, purpose).map((k) => publicOf(k()));
+
+/** The signer with this key id, now or before: only to hand a checkpoint chain over from it. */
+export const signerBefore = (tenantId: string, purpose: CompositePurpose, keyId: string): CompositeSigner | null => {
+  for (const k of keysOf(tenantId, purpose)) if (k().key_id === keyId) return k();
+  return null;
+};
 
 type PublicSet = { export_manifest: CompositeKey | null; security_checkpoint: CompositeKey | null; webhook: { alg: "ML-DSA-65"; kid: string; public_key: string } | null };
 const publicSet = (of: (p: CompositePurpose) => CompositeSigner | null): PublicSet => {
@@ -81,14 +112,25 @@ const publicSet = (of: (p: CompositePurpose) => CompositeSigner | null): PublicS
   };
 };
 
+/** The key before's word for the one that signs now: who pinned the old one takes the new one from it, once. */
+export interface KeyHandOver { statement: { schema: "purser.key-hand-over/v1"; tenant_id: string; purpose: CompositePurpose; from: string; to: CompositeKey }; signature: CompositeSignature }
+function handOverOf(tenantId: string, purpose: CompositePurpose): KeyHandOver | null {
+  const [now, before] = keysOf(tenantId, purpose);
+  if (!now || !before) return null;
+  const statement = { schema: "purser.key-hand-over/v1" as const, tenant_id: tenantId, purpose, from: before().key_id, to: publicOf(now()) };
+  return { statement, signature: before().sign("keyHandOver", new TextEncoder().encode(jcs(statement as unknown as Json))) };
+}
+
 /**
  * The company's public keys, for a verifier to pin (GET /v1/pq/keys); null halves without the secret. `previous`: the
- * keys under the old secret during a rotation (what they signed still verifies), else null.
+ * keys before (what they signed still verifies), else null. `hand_over`: since the ML-DSA half has a secret of its own, the
+ * key before's signed word for the new one.
  */
-export function companyPublicKeys(tenantId: string): PublicSet & { previous: PublicSet | null } {
-  const ok = !!secret && TENANT.test(tenantId);
+export function companyPublicKeys(tenantId: string): PublicSet & { previous: PublicSet | null; hand_over: { export_manifest: KeyHandOver | null; security_checkpoint: KeyHandOver | null } | null } {
+  const before = publicSet((p) => keysOf(tenantId, p)[1]?.() ?? null);
   return {
     ...publicSet((p) => companySigner(tenantId, p)),
-    previous: ok && previous ? publicSet((p) => derive(previous!, tenantId, p, "p")) : null,
+    previous: before.export_manifest || before.security_checkpoint || before.webhook ? before : null,
+    hand_over: pqNow && TENANT.test(tenantId) ? { export_manifest: handOverOf(tenantId, "exportManifest"), security_checkpoint: handOverOf(tenantId, "securityCheckpoint") } : null,
   };
 }

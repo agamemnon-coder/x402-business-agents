@@ -13,9 +13,11 @@
 (* about what it did and may do it late. Amounts are small whole numbers:  *)
 (* what is checked is the counting, not the size.                          *)
 (*                                                                         *)
-(* Not here, because Purser does not have it: one limit over all rails     *)
-(* together. A card's limit sits on the card at Airwallex, whose issuer    *)
-(* refuses a purchase over it; Purser only counts it for what it shows.    *)
+(* 26 December 2026: every payment draws on one pot over all rails         *)
+(* together as well, the CFO's limits.all_rails_day                        *)
+(* (src/policy/allRails.ts), counted by each rail in its own write. A      *)
+(* card is a payment here like the others: Purser holds its amount before  *)
+(* it says yes. A card's own limit sits on the card at Airwallex.          *)
 (***************************************************************************)
 EXTENDS Integers, FiniteSets, TLC
 
@@ -23,11 +25,12 @@ CONSTANTS MaxCrashes, Bug
 
 Pay    == {"pullA", "pullB", "refund", "payoutA", "payoutB"}
 Amount == ("pullA" :> 3) @@ ("pullB" :> 2) @@ ("refund" :> 2) @@ ("payoutA" :> 3) @@ ("payoutB" :> 2)
-Pot    == {"sourcing", "support", "agents", "balance"}
-Limit  == ("sourcing" :> 4) @@ ("support" :> 2) @@ ("agents" :> 4) @@ ("balance" :> 4)
+Pot    == {"sourcing", "support", "agents", "balance", "all"}
+Limit  == ("sourcing" :> 4) @@ ("support" :> 2) @@ ("agents" :> 4) @@ ("balance" :> 4) @@ ("all" :> 6)
 \* Which pots a payment draws on; its own one first.
 Own    == ("pullA" :> "sourcing") @@ ("pullB" :> "sourcing") @@ ("refund" :> "support") @@ ("payoutA" :> "balance") @@ ("payoutB" :> "balance")
-Draws  == [p \in Pay |-> IF Own[p] = "balance" THEN {"balance"} ELSE {Own[p], "agents"}]
+Draws  == [p \in Pay |-> {"all"} \cup (IF Own[p] = "balance" THEN {"balance"} ELSE {Own[p], "agents"})]
+Bank   == {p \in Pay : Own[p] = "balance"}
 
 VARIABLES
   step,    \* idle, checked, held, calling, unsure, known, done, refused
@@ -51,7 +54,10 @@ Sum(S, f) == IF S = {} THEN 0 ELSE LET x == CHOOSE y \in S : TRUE IN f[x] + Sum(
 
 On(pot) == {p \in Pay : pot \in Draws[p]}
 \* What the ledger counts on a pot for a payment p: what is held and what is booked. Between the two a payment counts twice.
-Seen(pot, p) == {q \in On(pot) : Bug # "own_agent_only" \/ Own[q] = Own[p]}
+Seen(pot, p) == {q \in On(pot) :
+    /\ Bug # "own_agent_only" \/ Own[q] = Own[p]
+    \* The planted bug: each rail counts on the shared pot only what went over that rail.
+    /\ Bug # "own_rail_only" \/ pot # "all" \/ (q \in Bank) = (p \in Bank)}
 Counted(pot, p) ==
     Sum({q \in Seen(pot, p) : hold[q] = "held"}, Amount)
   + Sum({q \in Seen(pot, p) : ledger[q] = "paid"}, Amount)

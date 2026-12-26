@@ -139,12 +139,33 @@ a self-test check that passed and now fails, a burst of firewall drops against i
 dropping, the Defense console's findings, a read of a decoy credential, a recovery the TPM counted with no line in
 the record or an image below the TPM's security version (critical: alert, lock, propose dropping the link), and
 configuration drift: every file Settings decides compared with what settingsd writes for `settings.json` (content, mode,
-presence; an alert). **It only tightens**: its whole vocabulary is `alert`, `lock_screen`
+presence; an alert), and every other file and link under `/etc` compared with what the running signed image says belongs
+there (`appliance/shell/src/etcBaseline.ts`: its links and its factory copies; content, owner, rights, where a link goes),
+with a short list of what the machine writes itself, each with its reason (what the owner changes in Settings is no finding). **It only tightens**: its whole vocabulary is `alert`, `lock_screen`
 (`loginctl terminate-user approver`), `block_usb` (`usbguard set-parameter InsertedDevicePolicy reject` and
 `ImplicitPolicyTarget reject`) and `drop_link` (`networkctl down wg0`). Alert and lock act at once; rejecting USB and
 dropping the link stop the keyboard or the notary, so they are proposals a person confirms with the operator's PIN and
 a touch of the key (a forged signal cannot take the notary offline by itself). Undoing any of them is the operator's,
 in Settings, with the PIN and key. Defense findings raise an alert, never an action.
+
+**What leaves in a log.** One step stands in front of every way out (`appliance/shell/src/outgoing.ts`): the owner's
+collector over syslog or OTLP, the journal to the Security agent on N1, the exported audit log and what the assistant is
+given to read. Keys and tokens in every form Purser knows, passwords, PINs, passkey ids, the disk's recovery key, bank
+accounts, mail addresses and the names of the people with an account here are cut out, also when one is cut over two lines
+of a unit. A line that cannot be read as text is not sent. When, which unit, how serious and what kind of thing it was
+still go, and so do hashes and versions. The journal itself is never sent: `purser-outgoing-log.service`, without a
+network, writes the cleaned lines into their own namespace, and `systemd-journal-upload` reads only that
+(`test/purser-os-outgoing.test.ts`; not yet run on the laptop).
+
+**The log of what it found** (`appliance/shell/src/eventSeal.ts`). Each finding and action is one line of
+`/var/lib/purser/guard/events.jsonl`, each naming the line before it, and after every new line the head of that chain goes
+into the TPM (NV index `0x1500103`, type "extend": the TPM hashes it into what it held, and nothing sets it back). The
+next pass compares the two. A line changed or taken out, an older copy of the log, a log written anew and one that is
+gone are each found: the changed log is put aside, and the new one begins by saying so (critical). A TPM that does not
+answer is said as such, never as "whole". The Security Center lists the last findings in plain words and says whether the
+log is whole. What it does not stop: root can stop the guard, and root who knows how the seal is made can write a log of their own and
+seal it; against that only a copy elsewhere helps, which is the owner's choice. Tested on a software TPM
+(`test/purser-os-guard-events.test.ts`), not yet on the laptop's own.
 
 ### Defense: security research on your own systems
 
@@ -388,7 +409,7 @@ to the file both ways, so neither can drift).
 | `purser-egress` | `@cloud_host`:443 via `wg0` | the kiosk, through the proxy |
 | `chrony` | `@nts_servers`:4460 and :123 via `wg0` | NTS |
 | `purser-update` | `@release_host`:443 via `wg0` | the update check (empty: none) |
-| `systemd-journal-upload` | 10.73.0.1:19532 via `wg0` | the journal to the Security agent |
+| `systemd-journal-upload` | 10.73.0.1:19532 via `wg0` | the journal to the Security agent, cleaned: it reads only the namespace `outgoing` (`purser-outgoing-log.service`) |
 | `purser-sbx-proxy` | 443 via `wg0` | the research sandbox's API proxy (profile only) |
 | `purser-fetchproxy` | `@fetch_hosts` (address . port) via `wg0` | the fetch proxy, to the switched-on integrations' hosts only (v2) |
 | `purser-webproxy` | 443 via `wg0` | the secure browser's filtering proxy (off by default; v2) |

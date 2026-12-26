@@ -8,6 +8,9 @@ import { TenantDb } from "../tenant.js";
 import type { Sql } from "../store.js";
 import { COMPANY_SYSTEM, SYSTEM } from "./core.js";
 import { ASK_MODEL } from "./model.js";
+import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
+import { publicOf, verifyComposite, type CompositeKey, type CompositeSignature } from "../../../src/crypto/compositeSig.js";
+import { companySigner, companyVerifyKeys } from "../pqSigning.js";
 import { ASK_TOOLS, COMPANY_TOOL_NAMES, COMPANY_TOOLS } from "./tools.js";
 
 /** The model and the prompt an answer ran on: the provenance each live answer carries (its done event, its audit row). */
@@ -40,7 +43,6 @@ export async function auditAskTool(w: AskAuditWho, tool: string, ok: boolean): P
   await db.apply([db.insert("security_events", { id: eventId(), at: w.now.toISOString(), kind: "ask.tool", actor: w.actor, detail_json: JSON.stringify({ tool: COMPANY_TOOL_NAMES.has(tool) || tool === "people" ? tool : "unknown", ok, question_sha256: w.questionSha256 }) })]);
 }
 
-/** One answer: its mode (live, docs, refused, failed), the tools it called, and the model and prompt it ran on. */
 /**
  * One answer: how it was answered, how many tools it called, the model and prompt it ran on, and (X-PLAN-064) the
  * SHA-256 of exactly the words shown, so an answer quoted later can be checked against the company's record. Answers
@@ -51,4 +53,29 @@ export async function auditAskAnswer(w: AskAuditWho, d: { mode: string; tools: n
   const id = eventId();
   await db.apply([db.insert("security_events", { id, at: w.now.toISOString(), kind: "ask.answer", actor: w.actor, detail_json: JSON.stringify({ mode: d.mode, tools: d.tools, question_sha256: w.questionSha256, ...(d.provenance ?? {}), ...(d.answerSha256 ? { answer_sha256: d.answerSha256 } : {}) }) })]);
   return id;
+}
+
+// --- Signed when it is given (X-PLAN-064, 26 Dec 2026) --------------------------------------------------------------------
+/** What is signed of an answer: that these words were given, to this company, then, by this model on this prompt. Never the words. */
+export interface AnswerStatement { schema: "purser.ask-answer/v1"; tenant_id: string; record: string; answer_sha256: string; model: string; prompt_sha256: string; at: string }
+export interface SignedAnswer { statement: AnswerStatement; signature: CompositeSignature; key: CompositeKey }
+const answerBytes = (s: AnswerStatement) => new TextEncoder().encode(jcs(s as unknown as Json));
+
+/**
+ * The answer's statement signed with the company's own export key, Ed25519 and ML-DSA-65; it goes along with the answer.
+ * Null without the key: the answer is given all the same, and says that it is unsigned. It says that the answer was given,
+ * never that it is right.
+ */
+export function signAnswer(tenantId: string, a: { record: string; answerSha256: string; provenance: AskProvenance; at: Date }): SignedAnswer | null {
+  const signer = companySigner(tenantId, "exportManifest");
+  if (!signer) return null;
+  const statement: AnswerStatement = { schema: "purser.ask-answer/v1", tenant_id: tenantId, record: a.record, answer_sha256: a.answerSha256, model: a.provenance.model, prompt_sha256: a.provenance.prompt_sha256, at: a.at.toISOString() };
+  return { statement, signature: signer.sign("exportManifest", answerBytes(statement)), key: publicOf(signer) };
+}
+
+/** Whether this is a statement of this company's own key about exactly these words. The key named in it is not trusted: only the company's are tried. */
+export function answerSignatureHolds(tenantId: string, answerSha256: string, x: unknown): boolean {
+  const s = x as Partial<SignedAnswer> | null, st = s?.statement;
+  if (!st || typeof st !== "object" || st.schema !== "purser.ask-answer/v1" || st.tenant_id !== tenantId || st.answer_sha256 !== answerSha256) return false;
+  try { return companyVerifyKeys(tenantId, "exportManifest").some((k) => verifyComposite("exportManifest", answerBytes(st), k, s!.signature).ok); } catch { return false; }
 }

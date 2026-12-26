@@ -3,9 +3,8 @@
 
 import { CARD_OPS_THROUGH_FREEZE, KIT_FROZEN_WORDS, kitFrozen } from "../../src/lib/platformFreeze.js";
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
-import { AwxGatewayDesk, type GatewayEnv } from "./awxGateway.js";
-import { ProofLedger, type SeenAsk } from "./awxProof.js";
-import type { GatewayAnswer, GatewayRequest } from "../../src/airwallex/gatewayRules.js";
+import type { GatewayEnv } from "./awxGateway.js";
+import { answer, ProofLedger, withOld, type Carried, type ProofMemory, type ProofQuestion } from "./awxProof.js";
 import { COMMON_HEADERS, markdownResponse, notFoundResponse, pageResponse, Relay, type LiveAgentsSpend, withSiteBaseline } from "./core.js";
 import { goResponse } from "./go.js";
 import { httpsRedirect } from "../../src/lib/httpsRedirect.js";
@@ -69,6 +68,9 @@ export interface Env extends GatewayEnv {
   MFA_SESSIONS?: string;
   /** Airwallex's webhook signing secret, set by npm run cards -- webhook. Without it the webhook route answers 503. */
   AIRWALLEX_WEBHOOK_SECRET?: string;
+  /** The secret of a new subscription while it takes over (P04-022): set by npm run cards -- webhook --replace, gone with --finish. */
+  AIRWALLEX_WEBHOOK_SECRET_NEXT?: string;
+  AIRWALLEX_REMOTE_AUTH_SECRET_NEXT?: string;
   /** Airwallex's shared secret for questions about a card charge (./cardAsk.ts), set by npm run cards -- remote-auth on. Without it that route answers 503, and Airwallex declines the charge. */
   AIRWALLEX_REMOTE_AUTH_SECRET?: string;
   /** Claude for Try Purser, and for /try/sign's live agents (Sonnet reads the invoice, Opus advises): a Worker secret
@@ -359,9 +361,16 @@ export class RelayObject extends DurableObject<Env> {
 
   /** The gateway's memory of what it let through (./awxProof.ts), by RPC from the AwxGateway entrypoint only: the "awx-proof" instance. */
   private proofs?: ProofLedger;
-  async awxProofSeen(a: SeenAsk): Promise<string | null> {
-    return (this.proofs ??= new ProofLedger(this.ctx.storage.sql)).seen(a);
+  async awxProof<K extends keyof ProofMemory>(what: K, ...a: Parameters<ProofMemory[K]>): Promise<Awaited<ReturnType<ProofMemory[K]>>> {
+    return await answer(withOld(this.proofLedger(), undefined), what, a) as Awaited<ReturnType<ProofMemory[K]>>;
   }
+  /** The same first question under its name of before 27 December 2026: a Worker of that version still asks it while a deploy is under way. */
+  async awxProofSeen(a: Parameters<ProofMemory["seen"]>[0]): Promise<string | null> { return this.awxProof("seen", a); }
+  /** What that memory holds about one call, for the gateway's own Worker (./gatewayWorker.ts), by RPC from AwxProofMemory only. Read only. */
+  async awxProofKnown(q: ProofQuestion): Promise<Carried> {
+    return this.proofLedger().known(q);
+  }
+  private proofLedger(): ProofLedger { return (this.proofs ??= new ProofLedger(this.ctx.storage.sql)); }
 
   async awxPayoutCreate(a: PayoutAsk): Promise<PayoutAnswer> {
     return this.payoutDesk().payout(a);
@@ -432,7 +441,7 @@ export class RelayObject extends DurableObject<Env> {
     return (this.relay ??= new Relay(this.ctx.storage.sql, {
       // The private key goes into the sender only; the relay holds the public key.
       ...(vapid ? { push: { publicKey: vapid.publicKey, send: pushSender(vapid) } } : {}),
-      relayToken: this.env.RELAY_TOKEN, ...(this.env.RELAY_TOKEN_NEXT ? { relayTokenNext: this.env.RELAY_TOKEN_NEXT } : {}), webhookSecret: this.env.AIRWALLEX_WEBHOOK_SECRET, cardAskSecret: this.env.AIRWALLEX_REMOTE_AUTH_SECRET, mfa: this.env.MFA_SESSIONS === "on", liveRun: this.env.LIVE_RUN === "on", runnerExpected: this.env.RUNNER_EXPECTED === "on" || this.env.LIVE_RUN === "on", build: { sha: this.env.GIT_SHA ?? null, built_at: this.env.BUILT_AT ?? null },
+      relayToken: this.env.RELAY_TOKEN, ...(this.env.RELAY_TOKEN_NEXT ? { relayTokenNext: this.env.RELAY_TOKEN_NEXT } : {}), webhookSecret: this.env.AIRWALLEX_WEBHOOK_SECRET, cardAskSecret: this.env.AIRWALLEX_REMOTE_AUTH_SECRET, ...(this.env.AIRWALLEX_WEBHOOK_SECRET_NEXT ? { webhookSecretNext: this.env.AIRWALLEX_WEBHOOK_SECRET_NEXT } : {}), ...(this.env.AIRWALLEX_REMOTE_AUTH_SECRET_NEXT ? { cardAskSecretNext: this.env.AIRWALLEX_REMOTE_AUTH_SECRET_NEXT } : {}), mfa: this.env.MFA_SESSIONS === "on", liveRun: this.env.LIVE_RUN === "on", runnerExpected: this.env.RUNNER_EXPECTED === "on" || this.env.LIVE_RUN === "on", build: { sha: this.env.GIT_SHA ?? null, built_at: this.env.BUILT_AT ?? null },
       ...(this.env.SECURITY_ALARMS ? { securityAlarms: this.env.SECURITY_ALARMS } : {}),
       // /health's live agents: read from the try-sign instance, where their spend is kept (code review, 13 Nov).
       liveAgents: async () => {
@@ -486,22 +495,8 @@ export class AwxFx extends WorkerEntrypoint<Env> {
   }
 }
 
-/**
- * The Airwallex gateway for Purser Cloud's actions (./awxGateway.ts): a named entrypoint, reached only through Purser
- * Cloud's service binding (cloud/wrangler.try.jsonc, AWX_GATEWAY), never by an HTTP request. Allow-listed calls to the
- * Airwallex sandbox only; writes need AWX_GATEWAY_WRITE=on.
- */
-export class AwxGateway extends WorkerEntrypoint<Env> {
-  private desk?: AwxGatewayDesk;
-  async call(r: GatewayRequest): Promise<GatewayAnswer> {
-    // Its own key when the owner set one (AWX_ACT_*), else the Worker's one sandbox key; the allow-list, AWX_GATEWAY_WRITE and
-    // Purser Cloud's switch and caps stay the locks either way. The key is read here and handed to the desk only.
-    const id = this.env.AWX_ACT_CLIENT_ID ?? this.env.AIRWALLEX_CLIENT_ID;
-    const key = this.env.AWX_ACT_API_KEY ?? this.env.AIRWALLEX_API_KEY;
-    return (this.desk ??= new AwxGatewayDesk({ AWX_ACT_CLIENT_ID: id, AWX_ACT_API_KEY: key, AWX_GATEWAY_WRITE: this.env.AWX_GATEWAY_WRITE, AWX_GATEWAY_LIMIT: this.env.AWX_GATEWAY_LIMIT, PLATFORM_FREEZE: this.env.PLATFORM_FREEZE, AWX_GATEWAY_PROOF: this.env.AWX_GATEWAY_PROOF },
-      { memory: { seen: async (a) => await this.env.RELAY.get(this.env.RELAY.idFromName("awx-proof")).awxProofSeen(a) } })).call(r);
-  }
-}
+/** The bank gateway as the site Worker still offers it, and its memory of proofs, read by the gateway's own Worker (./siteGateway.ts). */
+export { AwxGateway, AwxProofMemory } from "./siteGateway.js";
 
 /**
  * The agents' live sandbox cards (14 Nov): the named entrypoint purser-try binds to (cloud/wrangler.try.jsonc,

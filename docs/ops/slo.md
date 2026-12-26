@@ -46,7 +46,10 @@ itself too (12 Dec): an hour after it starts, then daily, recorded as `ops.money
 the critical alarm `money_sli_missed` on `/health`, naming the ids, until a later measurement meets every one
 (`src/cli/relay.ts` sloTick, `test/money-sli.test.ts`). In Purser Cloud the nightly autopilot measures them for every
 company that used its engine (25 Dec): a miss is an alarm in that company's security log the same night, again once a day
-while it stands (`cloud/src/edge/autopilot.ts` checkMoneySlo, `test/money-slo-nightly.test.ts`). No production month is measured yet. Why 1 to 3: `/v1/health` is what the [go-live list](../go-live.md) names for an uptime monitor; `initialize` is
+while it stands (`cloud/src/edge/autopilot.ts` checkMoneySlo, `test/money-slo-nightly.test.ts`). A night that did
+not measure is seen too (26 Dec): `GET /v1/health` answers `money: { ok, measured }`, `measured` false when a company
+that used its engine had no measurement for two nights and `ok` false when one missed; a yes or a no, never which company
+or how many. No production month is measured yet. Why 1 to 3: `/v1/health` is what the [go-live list](../go-live.md) names for an uptime monitor; `initialize` is
 the first thing every AI client connected to Purser's MCP server does; `/try` is the page a prospect opens first.
 
 ## Error budget policy

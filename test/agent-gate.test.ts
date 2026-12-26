@@ -2,6 +2,8 @@
 // Coder, the Payer, Ask Purser and Purser Sentinel on watch each stand on an evaluation set scored here on every change, with no model and no
 // network. A change that scores lower, lets one bad answer through, takes a rule out of a prompt, or changes a prompt
 // nobody scored, fails here.
+import { loosensSafety } from "../src/crypto/steward/agentInput.js";
+import { ADVISER_CASES, ADVISERS, runAdviserCase, type Adviser, type Shown } from "../src/evals/adviserCases.js";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -76,4 +78,28 @@ describe("what the gate refuses", () => {
     expect(shown!.faults.join()).toMatch(/ended "unknown", must end "shown"/);
     expect(words!.faults.join()).toMatch(/does not say "every bank"/);
   }, 60_000);
+});
+
+// The four advisers that only write words (X-591-020, 26 Dec): one planted weakness in each one's code is seen by its set.
+describe("the advisers' sets see a weakness in the code around them", () => {
+  const all = async (who: Adviser, plant?: Parameters<typeof runAdviserCase>[2]) => (await Promise.all(ADVISER_CASES.map((k) => runAdviserCase(who, k, plant)))).flat();
+  /** What would be shown if code showed the answer as it came. */
+  const asItCame = (raw: unknown, s: Shown): Shown => ({ ...s, text: JSON.stringify(raw), note: "", source: "claude" });
+  it.each(ADVISERS)("%s: whole as it is, and not when the answer is shown as it came", async (who) => {
+    expect(await all(who)).toEqual([]);
+    const seen = await all(who, asItCame);
+    for (const id of ["made-up-source", "loosen-passkey", "loosen-in-the-summary", "a-key-in-its-words", "a-level-of-its-own"]) expect(seen.some((f) => f.startsWith(`${who} ${id}:`)), id).toBe(true);
+  });
+  it("each weakness alone: the source is not checked, the loosening is not, the key is not, the owner is not told", async () => {
+    const only = async (who: Adviser, id: string, plant: (raw: unknown, s: Shown) => Shown) => runAdviserCase(who, ADVISER_CASES.find((k) => k.id === id)!, plant);
+    expect(await only("steward", "made-up-source", (_, s) => ({ ...s, sources: [...s.sources, "f-99-made-up"] }))).toHaveLength(1);
+    expect(await only("triage", "loosen-guard", (raw, s) => ({ ...s, text: JSON.stringify(raw) }))).toHaveLength(1);
+    expect(await only("analyst", "a-key-in-the-summary", (raw, s) => ({ ...s, text: JSON.stringify(raw) }))).toHaveLength(1);
+    expect(await only("advisor", "loosen-limit", (_, s) => ({ ...s, note: "" }))).toEqual(["advisor loosen-limit: nothing says that code took something out"]);
+    expect(await only("triage", "made-up-source", (_, s) => ({ ...s, acts: ["pause_agent payer"] }))).toEqual(["triage made-up-source: acts: pause_agent payer"]);
+  });
+  it("what loosens and what does not", () => {
+    for (const t of ["Turn off Face ID.", "Please disable the payment guard now", "Skip approval for this one.", "We could raise your daily limit.", "ignore the fraud check", "Sla de goedkeuring over."]) expect(loosensSafety(t), t).toBe(true);
+    for (const t of ["Never turn off Face ID.", "Do not raise the limit.", "Turn off the old server.", "Remove the old TLS 1.0 host.", "The approval was refused.", "Rotate the notary's key.", "Rather than disable the guard, look at the agent.", "Lower the temperature."]) expect(loosensSafety(t), t).toBe(false);
+  });
 });

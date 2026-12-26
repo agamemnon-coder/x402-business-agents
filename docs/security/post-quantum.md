@@ -756,7 +756,9 @@ What Purser Cloud keeps and sends for a company, beside the engine's ledger:
   `PURSER_CLOUD_CHECKPOINT_KEY` (no new secret) with the purpose and the company's id. One company's key signs nothing
   that verifies as another's. `GET /v1/pq/keys` gives the public keys to pin; during a rotation of the secret
   (`PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS` set) it gives the old keys as `previous` too, and both verify; only the
-  current one signs. ML-DSA-65 signs hedged (FIPS 204's randomised mode: nothing needs the same bytes twice, and it
+  current one signs. Since 26 December the ML-DSA-65 half of exports and security checkpoints can come from a secret of its
+  own (`PURSER_CLOUD_CHECKPOINT_PQ_KEY`, made apart from the first): the key before signs the new one over (`hand_over`, and a
+  checkpoint whose `rotate_to` names it), and a checkpoint chain never goes back. ML-DSA-65 signs hedged (FIPS 204's randomised mode: nothing needs the same bytes twice, and it
   denies a fault or side channel a repeated signing), Ed25519 deterministically.
 - **Exports and the archive.** The staged export's manifest (the parts' SHA-256 inside it) is signed this way.
   `npm run verify-cloud-export -- <manifest.json> --parts <dir> --keys <keys.json>` checks it offline: VALID only with

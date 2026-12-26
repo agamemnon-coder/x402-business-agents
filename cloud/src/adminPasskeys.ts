@@ -35,7 +35,7 @@ const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 /** The routes that are the passkey ceremonies themselves: a named key reaches them without a step-up. */
 export const ADMIN_PASSKEY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/admin/passkey/challenge", "POST /v1/admin/passkey", "POST /v1/admin/step-up"]);
 /** Routes that need a named admin's fresh passkey step-up in every deployment, not only where passkeys are required. */
-export const ADMIN_STEP_UP_ALWAYS: ReadonlySet<string> = new Set(["POST /v1/admin/freeze", "POST /v1/admin/tenants/{id}/agreement", "POST /v1/admin/tenants/{id}/books/repair", "POST /v1/admin/tenants/{id}/agreement/withdraw", "GET /v1/admin/leak-contacts",
+export const ADMIN_STEP_UP_ALWAYS: ReadonlySet<string> = new Set(["POST /v1/admin/freeze", "POST /v1/admin/tenants/{id}/agreement", "POST /v1/admin/tenants/{id}/books/repair", "POST /v1/admin/tenants/{id}/gateway-record", "POST /v1/admin/tenants/{id}/agreement/withdraw", "GET /v1/admin/leak-contacts",
   "GET /v1/admin/tenants/{id}/agreement", "GET /v1/admin/subprocessor-agreements",
   "POST /v1/admin/subprocessor-agreements/{id}", "POST /v1/admin/subprocessor-agreements/{id}/withdraw",
   // What is asked of other services after an erasure (25 Dec 2026, ./copiesElsewhere.ts).
@@ -62,6 +62,15 @@ export interface AdminPasskey { admin_id: string; credential_id: string; x: stri
 export async function adminPasskeyOf(sql: Sql, adminId: string): Promise<AdminPasskey | null> {
   await tables(sql);
   return sql.first<AdminPasskey>("SELECT admin_id, credential_id, x, y, counter, created_at FROM platform_admin_passkeys WHERE admin_id = ?", [adminId]);
+}
+
+/**
+ * Whether a named admin ever registered a passkey here. The rows are never deleted, so an admin taken out of ADMIN_KEYS
+ * later does not bring the shared token back (./adminKeys.ts platformAdmin).
+ */
+export async function anyAdminPasskey(sql: Sql): Promise<boolean> {
+  await tables(sql);
+  return (await sql.first<{ one: number }>("SELECT 1 AS one FROM platform_admin_passkeys LIMIT 1")) !== null;
 }
 
 /** A challenge for this admin: to register the passkey, or to step up with it. Used once, five minutes. */

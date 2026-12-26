@@ -1,14 +1,15 @@
 // The use of approval keys and of the sealing key, counted, and told when it is unusual (P04-024; cloud/src/keyUse.ts).
 // Made-up companies and ids, no network.
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ASLEEP_DAYS, BURST, countKeyUse, KEY_USE_KEEP_DAYS, keyUseOf, noteApprovalKeyUse, noteSealingKeyUse, pruneKeyUses, unusualUse, useKeyUseLog } from "../cloud/src/keyUse.js";
+import { ASLEEP_DAYS, BURST, countKeyUse, KEY_USE_KEEP_DAYS, keyUseOf, noteApprovalKeyUse, notePasskeyUse, noteSealingKeyUse, pruneKeyUses, unusualUse, useKeyUseLog } from "../cloud/src/keyUse.js";
 import { sqliteSql } from "../cloud/src/node.js";
 import { SCHEMA } from "../cloud/src/schema.js";
 import { openField, sealField, useFieldKey } from "../cloud/src/sealedFields.js";
 import { integrityWhats } from "../cloud/src/securitySignals.js";
 import type { Sql } from "../cloud/src/store.js";
 import { useTenantKeys } from "../cloud/src/tenantKeys.js";
-import { testCloud } from "./support/cloud.js";
+import { boundProof, setOwnAccount, testCloud } from "./support/cloud.js";
 
 const A = "t_northwind01", B = "t_southwind01", KEY = "cred-made-up-0001";
 let sql: Sql & { close(): void }, now: Date, told: [string, Record<string, string | null>][];
@@ -95,6 +96,64 @@ describe("an approval key's use", () => {
     await sign();
     expect(told).toEqual([["approval_key.unusual_use", expect.objectContaining({ what: expect.stringContaining("signed nothing for 90 days"), last_before: "2026-12-25T09:00:00.000Z" })]]);
   });
+});
+
+describe("every other act a passkey signs", () => {
+  const act = (kind: "policy" | "agreement" | "callback" | "card" | "action", t = A) => notePasskeyUse(sql, t, kind, { keyId: KEY, person: "u_cfo", ref: "R-1" }, now, async (k, d) => { told.push([k, d]); });
+  const KINDS = ["policy", "agreement", "callback", "card", "action"] as const;
+
+  it("each kind is counted once per act, beside the payments, for its own company only", async () => {
+    for (const k of KINDS) await act(k);
+    await act("card");
+    await sign();
+    expect(Object.fromEntries((await keyUseOf(sql, A, now)).map((r) => [r.kind, r.uses]))).toEqual({ approval: 1, policy: 1, agreement: 1, callback: 1, card: 2, action: 1 });
+    expect(await keyUseOf(sql, B, now)).toEqual([]);
+    expect(told).toEqual([]);
+  });
+
+  it("many of one kind in an hour tells once a day, and names the kind, never what was signed", async () => {
+    for (const k of KINDS) { told = []; for (let i = 0; i < BURST[k].floor; i++) await act(k); expect(told, k).toEqual([]); for (let i = 0; i < 5; i++) await act(k); expect(told, k).toHaveLength(1); }
+    expect(told[0]).toEqual(["passkey.unusual_use", expect.objectContaining({ person: "u_cfo", credential: KEY.slice(0, 12), what: expect.stringContaining("decisions on held bills within the hour") })]);
+  });
+
+  it("asleep is asleep of everything: a rare policy change by a key that pays is no surprise, a card action after months of nothing is", async () => {
+    await act("policy");
+    for (let d = 0; d < 4; d++) { later(24 * 40); await sign(); }
+    await act("policy");
+    expect(told).toEqual([]);
+    later(24 * ASLEEP_DAYS);
+    await act("card");
+    expect(told).toEqual([["passkey.unusual_use", expect.objectContaining({ what: expect.stringContaining("signed nothing for 90 days") })]]);
+  });
+
+  it("a database whose table still knows two kinds only loses a count, never the act; the migration's copy keeps the old counts", async () => {
+    const old = sqliteSql(":memory:");
+    try {
+      await old.exec(readFileSync("cloud/migrations/0111_key_uses.sql", "utf8"));
+      await expect(notePasskeyUse(old, A, "card", { keyId: KEY, person: "u", ref: "x" }, now, async () => undefined)).resolves.toBeUndefined();
+      await countKeyUse(old, A, "approval", KEY, now);
+      const next = readFileSync("cloud/migrations/0156_key_kinds_and_places.sql", "utf8");
+      await old.exec(next);
+      await notePasskeyUse(old, A, "card", { keyId: KEY, person: "u", ref: "x" }, now, async () => undefined);
+      expect((await keyUseOf(old, A, now)).map((r) => [r.kind, r.uses])).toEqual([["approval", 1], ["card", 1]]);
+    } finally { old.close(); }
+  });
+
+  it("through the routes: a card action or a held bill refused by its passkey is not counted, one taken is", async () => {
+    const c = testCloud({ engine: true });
+    try {
+      const t = await c.tenant("acts");
+      const uses = async () => Object.fromEntries((await keyUseOf(c.env.sql, t.id, c.clock.now)).map((r) => [r.kind, r.uses]));
+      const own = { name: "Acts B.V.", iban: "BE68 5390 0754 7034", bic: "GKCCBEBB" };
+      const text = `${own.name}\n${own.iban}\n${own.bic}`;
+      const proof = await boundProof(c, t.session, t.ownerPasskey, { action: "own_account", target: "own-account", text });
+      const no = await c.req("POST", "/v1/engine/own-account", { key: t.session, body: { ...own, name: "Somebody else", ...proof } });
+      expect(no.status).toBeGreaterThanOrEqual(400);
+      expect(await uses()).toEqual({});
+      await setOwnAccount(c, t, own);
+      expect(await uses()).toEqual({ action: 1 });
+    } finally { c.close(); }
+  }, 60_000);
 });
 
 describe("the sealing key's use", () => {

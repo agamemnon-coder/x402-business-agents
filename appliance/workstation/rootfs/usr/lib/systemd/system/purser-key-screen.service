@@ -6,6 +6,12 @@ Description=Purser: the key screen (VT 8)
 After=systemd-user-sessions.service
 Conflicts=getty@tty8.service
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=1G
+TasksMax=256
+# Kept for it when memory or processor time runs short (system.slice.d/50-purser-reserve.conf).
+MemoryMin=128M
+CPUWeight=500
 User=purser-vaultui
 PAMName=login
 TTYPath=/dev/tty8

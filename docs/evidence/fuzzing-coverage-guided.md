@@ -4,7 +4,7 @@
 
 # Coverage-guided fuzzing with Jazzer.js
 
-**Twelve fuzz targets on the parsers an attacker reaches, the files and device evidence that arrive from outside, the encoders whose bytes are signed, the approval state machine and the Cloud API routes; the first runs (30 November 2026) found one real problem, a slow regular expression in the invoice reader, and two of our own oracles to correct; the round of 25 December found two readers that failed with the wrong error.**
+**Fifteen fuzz targets on the parsers an attacker reaches, the files, lists, messages and device evidence that arrive from outside, the encoders whose bytes are signed, the approval state machine and the Cloud API routes; the first runs (30 November 2026) found one real problem, a slow regular expression in the invoice reader, and two of our own oracles to correct; the round of 25 December found two readers that failed with the wrong error.**
 
 [![fuzz](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/fuzz.yml/badge.svg)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/fuzz.yml)&nbsp;[![Jazzer.js 4.0.0, libFuzzer](https://img.shields.io/badge/Jazzer.js-4.0.0_%C2%B7_libFuzzer-007f78?style=flat-square&labelColor=0b1c2c)](#how-it-runs)&nbsp;[![Findings: 1 open (a slow regular expression)](https://img.shields.io/badge/findings-1_open_%C2%B7_slow_regex-46596a?style=flat-square&labelColor=0b1c2c)](#findings)
 
@@ -34,6 +34,9 @@ everything else is the parser working.
 | `bill-files` | The files a company is sent or puts in itself (P18-014, 25 Dec): an e-mail with attachments (`src/lib/eml.ts`), an e-invoice in UBL or KSeF (`src/ap/structured.ts`), a camt.053 statement (`src/payouts/camt053.ts`), the lists of past payments and purchase orders (`src/shadow/csv.ts`, `src/ap/purchaseOrders.ts`) | anything thrown but the reader's own refusal; a pass over 2 s; an amount that is no whole number of cents; an attachment larger than its e-mail; a statement read from a file with a DTD |
 | `device-evidence` | What a machine hands over as proof of itself (P18-014, 25 Dec): TPM, TDX and SEV-SNP evidence, a boot event log, certificates and revocation lists as DER (`src/attest/`), a sealed envelope's frame, LMS and HSS signatures (`src/crypto/`) | anything thrown but the reader's own refusal; a pass over 2 s; an LMS or HSS signature that verifies under a key nobody has; an event log whose replay throws once it was read |
 | `outside-answers` | What another server says (P18-014, 25 Dec): an e-mail's sender results (`src/lib/mailAuth.ts`), the signature headers of Visa's Trusted Agent Protocol (`src/visa/tapSig.ts`), an RFC 3161 time stamp (`src/eidas/tsa.ts`), a Roughtime answer (`src/time/roughtime.ts`) | anything thrown but the reader's own refusal; a pass over 2 s; a sender shown as proven without the trusted server's line; a stamp or answer accepted that nobody signed |
+| `sanctions-lists` | The official sanctions lists as their publishers send them (P18-014, 26 Dec): the EU's and the UN's XML and OFAC's CSV (`src/compliance/sanctions/`), and the EU's file read in parts as Purser Cloud reads it (`euStream.ts`) against the same file whole | anything thrown but the reader's own refusal; a pass over 2 s; an entry that screening could never match, of another list, or with an address that is none; parts taken where the whole file is refused, or read as other entries |
+| `agent-messages` | What another company's agent sends over A2A (P18-014, 26 Dec): the JSON-RPC envelope (`cloud/src/a2aEnvelope.ts`) and the skill's arguments (`cloud/src/a2aSkills.ts`) | anything thrown; a pass over 2 s; a request taken that is not JSON-RPC 2.0; a skill of the other address answered; an amount that is not whole cents above zero; a refusal that repeats what was sent |
+| `forwarded-mail` | Mail sent on to a company's Purser address (P18-014, 26 Dec): whose address it is and Gmail's forwarding code (`cloud/src/mail.ts`), and Cloudflare's answers when the address is made (`cloud/src/mailRoute.ts`) | anything thrown; a pass over 2 s; an address given to a company of another domain; a code taken from a sender that is not Google; an address said to be routed that no answer carries; the token in what is said back or sent elsewhere |
 
 Seeds ([fuzz/corpus/](../../fuzz/corpus/), written by [fuzz/seeds.ts](../../fuzz/seeds.ts)): the committed proposals'
 canonical terms, the committed invoices, a real registration and assertion from the software passkey
@@ -89,6 +92,11 @@ inputs; `device-evidence` 1,773,771 after two repairs (5 below); `outside-answer
 after its repair (6 below). The last run of each had **no finding**. The three new targets then ran 90 s each in a plain
 loop without Jazzer.js, with random changes to their seeds: 1,158,325, 611,873 and 1,824,197 inputs, no finding. The
 seeds and changed seeds of each run in CI (`test/fuzz-p18-targets.test.ts`).
+
+**26 December 2026, three new targets, 90 s each** (a busy Linux container, Node 22.23.5): `sanctions-lists` 543,353
+inputs, 5,970 a second, 629 edges, 593 MB; `agent-messages` 671,283, 7,376 a second, 619 edges, 569 MB; `forwarded-mail`
+878,343, 9,652 a second, 187 edges, 562 MB. **No finding**, nor in an earlier run of ten minutes each. Their seeds and
+changed seeds run in CI too (`test/fuzz-p18-targets.test.ts`).
 
 ## Findings
 

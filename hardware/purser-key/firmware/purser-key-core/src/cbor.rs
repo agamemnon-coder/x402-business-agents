@@ -162,7 +162,7 @@ impl<'a> Reader<'a> {
     }
 
     fn take(&mut self, n: usize) -> Result<&'a [u8], CborError> {
-        if self.remaining() < n {
+        if self.remaining() < n && !cfg!(all(kani, feature = "mut_reader_no_end")) {
             return Err(CborError::Truncated);
         }
         let s = &self.b[self.i..self.i + n];
@@ -400,4 +400,22 @@ mod tests {
         w.bytes(&[1, 2, 3]);
         assert_eq!(w.finish(), Err(CborError::Full));
     }
+
+    /// Every input of up to 3 bytes (16.8 million): an answer or an error, never a stop, and never past the end.
+    #[test]
+    fn every_short_input() {
+        for n in 0..=3usize {
+            for v in 0..1u32 << (8 * n) {
+                let b = v.to_be_bytes();
+                let mut r = Reader::new(&b[4 - n..]);
+                if r.item().is_ok() {
+                    assert!(r.remaining() < n, "an item is at least one byte");
+                }
+            }
+        }
+    }
 }
+
+#[cfg(kani)]
+#[path = "proofs/readers.rs"]
+mod proofs;

@@ -9,7 +9,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { INERT_CSP, withBaseline } from "../cloud/src/baseHeaders.js";
+import { INERT_CSP, REPORT_TO, withBaseline } from "../cloud/src/baseHeaders.js";
 import { consolePage } from "../cloud/src/console.js";
 import { cutPage } from "../cloud/src/parts/page.js";
 import { missingFilesPage } from "../appliance/workstation/src/desk.js";
@@ -105,7 +105,7 @@ describe("Purser Cloud's pages", () => {
       for (const k of ["strict-transport-security", "x-content-type-options", "x-frame-options", "referrer-policy", "cross-origin-opener-policy", "permissions-policy", "cross-origin-resource-policy"]) expect({ p, k, has: h.has(k) }).toEqual({ p, k, has: true });
     }
     const page = withBaseline(new Response("<p>x</p>", { headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": INERT_CSP } }));
-    expect(page.headers.get("content-security-policy")).toBe(`${INERT_CSP}; ${TT_NONE_CSP}`);
+    expect(page.headers.get("content-security-policy")).toBe(`${INERT_CSP}; ${TT_NONE_CSP}; ${REPORT_TO}`);
     expect(withBaseline(new Response("{}", { headers: { "content-type": "application/json" } })).headers.get("content-security-policy")).toBe(INERT_CSP);
   });
 

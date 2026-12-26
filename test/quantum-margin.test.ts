@@ -101,6 +101,7 @@ const ALLOWED: Allowed[] = [
   { file: "worker/src/pilotSeal.ts", rule: "short-random", line: /const iv = crypto\.getRandomValues\(new Uint8Array\(12\)\)/, reason: "AES-256-GCM IV, 96 bits as SP 800-38D recommends; each stored value is sealed under a key of its own place" },
   { file: "worker/src/growthDesk.ts", rule: "short-random", line: /const newId = \(kind = "GL"\)/, reason: "a Growth desk row's id, not a secret and not a key: every action needs the owner's key or session" },
   { file: "cloud/src/oidc.ts", rule: "short-random", line: /const iv = crypto\.getRandomValues\(new Uint8Array\(12\)\)/, reason: "AES-256-GCM IV of the sign-in's sealed state, 96 bits as SP 800-38D recommends" },
+  { file: "cloud/src/wrappedEnv.ts", rule: "short-random", line: /iv = crypto\.getRandomValues\(new Uint8Array\(12\)\)/, reason: "AES-256-GCM IV, 96 bits as SP 800-38D recommends; each wrapped setting has a fresh data key of its own from the KMS" },
   { file: "cloud/src/sealed.ts", rule: "short-random", line: /const iv = secureRandomBytes\(12\)/, reason: "AES-256-GCM IV, 96 bits as SP 800-38D recommends" },
   { file: "src/audit/seal.ts", rule: "short-random", line: /const iv = secureRandomBytes\(12\)/, reason: "AES-256-GCM IV, 96 bits as SP 800-38D recommends" },
   { file: "cloud/src/tenantDek.ts", rule: "short-random", line: /const iv = secureRandomBytes\(12\)/, reason: "AES-256-GCM IV for a wrapped data key or a sealed value, 96 bits as SP 800-38D recommends" },

@@ -22,7 +22,7 @@ import { retentionHere } from "./yourData.js";
 
 /** Tables shown as a part of their own in the file, and which. */
 export const PERSON_OWN: Readonly<Record<string, string>> = {
-  users: "person", people_access: "access", identity_links: "identities", credentials: "passkeys", sessions: "sessions", security_events: "security_events, about_you", guard_baselines: "usual_way",
+  users: "person", people_access: "access", identity_links: "identities", credentials: "passkeys", sessions: "sessions", sign_in_places: "sign_in_places", security_events: "security_events, about_you", guard_baselines: "usual_way",
   headless_push_subs: "devices", alert_targets: "alert_addresses, done", enrolments: "invites", api_keys: "keys_made", headless_delegations: "stand_ins", pilot_feedback: "messages", pilot_next: "pilot_requests", erasures: "about_you",
 };
 
@@ -83,12 +83,15 @@ export const PERSON_ROWS: readonly Rows[] = [
 
 /** Tables that name a person and are not in the file, each with why. */
 export const PERSON_ELSEWHERE: Readonly<Record<string, string>> = {
+  session_places: "where a live session was signed in, kept two days: the same browser's name and country as in sign_in_places",
+  approval_browsers: "a keyed hash of a random mark of the page, kept 30 days only to compare two signatures of one payment: it says nothing by itself",
   ledger_entries: "the company's books: an owner exports them; the one who booked is part of a record the company must keep",
   audit_rows: "the company's chained log of what happened to its invoices: an owner exports it whole; no row can be left out or changed",
   security_log: "the platform's own security log (a year, the network cut short); a person's lines are given when they ask the privacy contact",
   oauth_states: "a connection being made: it lives ten minutes and holds only what that moment needs",
   oidc_states: "a sign-in being made: it lives ten minutes and holds only what that moment needs",
   company_modes: "set by Purser's own operator for the company, never by a person of the company",
+  company_quotas: "how many people and keys the company may add for some days; it names who at Purser allowed it, nobody of the company",
   legal_holds: "the platform's record of an order to keep the company's data; it names who at Purser set it",
   cfo_old_passkeys: "a CFO's removed sign-in passkey, its public half: kept only so they can still stop their own removal; each passkey is in their file while it signs them in, and its removal is an event there",
   copies_elsewhere: "what other services are asked after an erasure: a person's own list is in their file (copies_elsewhere); who closed a line is Purser or its operator",

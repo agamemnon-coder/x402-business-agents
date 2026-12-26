@@ -258,6 +258,25 @@ person's signature to swap and does not wait. What remains is in [security.md](s
 a signature over other terms still happens, and without a window, or when nobody reads the message in time, that
 payment runs.
 
+## All ways of paying together
+
+Bank payouts, the agents' cards and what the agents pull on Alta each have limits of their own. `limits.all_rails_day` is one
+amount over all three in any 24 hours (P19-003, [src/policy/allRails.ts](../src/policy/allRails.ts)). It is **off until the CFO sets it**:
+`npm run policy -- set limits.all_rails_day=20000.00`, then Face ID.
+
+- **What counts**: everything that left or may have left. A payout without an answer counts however old it is; one that is
+  known to have failed does not. A charge counts from the moment Purser said yes to it. While a payment moves from one
+  record to the next it can count twice for a moment, never not at all.
+- **The payment that would go over it is refused**, on whichever rail, in the same write that would let it through. So two at
+  once that only fit apart never both go. A signed batch at Airwallex goes whole or not at all.
+- **Euros.** A dollar, in the bank or on chain, counts as a whole euro. What another currency is worth is not known here, so
+  it counts as too much: while the limit is set, a payment in it is refused, and one of the last 24 hours fills the limit.
+- **Setting or lowering it holds at once**, also for a payment that is signed and not sent yet. Raising it or taking it off
+  makes the policy less strict: the CFO signs it.
+- **What it does not count**: a payment from the company's own bank (Purser only makes that file), a conversion between the
+  company's own accounts at the bank, and a purchase an agent makes with an Airi card or through a shop's own agent checkout.
+  What the treasury agent moves from Alta to the company's own bank account does count, as every pull does.
+
 ## Structuring: payments under the limit, added up
 
 An agent pays a supplier invoice alone only within the CFO's limit to pay alone (`ap.alone_eur`). Several payments, each

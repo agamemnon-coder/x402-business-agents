@@ -49,6 +49,8 @@ export interface HeadlessKit<C extends HeadlessCtx> {
   /** The request's raw text of one of `types`, capped (Slack and Teams sign the raw body); 415 for another type. */
   raw(c: C, types: readonly string[], maxBytes: number): Promise<string>;
   stopped(c: C, tenantId: string): Promise<string | null>;
+  /** A person's passkey signed something that was taken (cloud/src/keyUse.ts). Never throws. */
+  passkeyUsed?(c: C, kind: "agreement", u: { keyId: string; person: string; ref: string }): Promise<void>;
   freshPasskey(c: C): Promise<boolean>;
   displayName(c: C, user: string): Promise<string>;
   /** Tells every owner and writes the security event (cloud/src/app.ts tellOwners). */
@@ -174,7 +176,11 @@ export function headlessRoutes<C extends HeadlessCtx>(kit: HeadlessKit<C>): Head
       return { delegations: (await c.db!.select<DelegationRow>("headless_delegations", {}, { order: ["signed_at"], desc: true, limit: 100 })).map((d) => delegationView(d, c.now)) };
     }) },
     { method: "POST", path: "/v1/headless/delegations/draft", summary: "The CFO, signed in, asks for a delegation's terms: { deputy (a person of the company, not a viewer), max_cents, currency, days (1 to 30) }. Answers the terms, their SHA-256 and the challenge the passkey signs, SHA-256(\"purser/delegate/v1\" || terms_sha256): never a payment approval. Stores nothing.", need: "approve", run: go(async (c) => draftDelegation(c.db!, c.caller, await kit.body(c, DraftBody, 2_000), c.now)) },
-    { method: "POST", path: "/v1/headless/delegations", summary: "The CFO signs a delegation: { terms (a draft of the last 15 minutes), credential_id (the CFO's own passkey), assertion }. A record of who may prepare; it never makes the deputy an approver (only the CFO approves). ", need: "approve", run: go(async (c) => issueDelegation(c.db!, c.caller, await kit.body(c, IssueBody, 16_000), c.env, c.now), 201) },
+    { method: "POST", path: "/v1/headless/delegations", summary: "The CFO signs a delegation: { terms (a draft of the last 15 minutes), credential_id (the CFO's own passkey), assertion }. A record of who may prepare; it never makes the deputy an approver (only the CFO approves). ", need: "approve", run: go(async (c) => {
+      const b = await kit.body(c, IssueBody, 16_000), out = await issueDelegation(c.db!, c.caller, b, c.env, c.now);
+      await kit.passkeyUsed?.(c, "agreement", { keyId: b.credential_id, person: c.caller!.user!, ref: out.id });
+      return out;
+    }, 201) },
     { method: "POST", path: "/v1/headless/delegations/{id}/revoke", summary: "An owner or the CFO, signed in, revokes a delegation for good; the deputy is refused from then on.", need: "read", run: go(async (c) => revokeDelegation(c.db!, c.caller, c.params[0] ?? "", c.now)) },
     // ---- Auditor --------------------------------------------------------------------------------------------------------
     { method: "POST", path: "/v1/headless/auditor-links", summary: "An owner or the CFO, signed in, makes an auditor's read-only link, with a fresh passkey assertion: { days (1 to 30), label }. Answers its url once: /v1/headless/audit/{token}, signed (HMAC) and bound to this company and its row. Every owner is told, without the url. It ends when its maker is deactivated, erased or given another role.", need: "read", run: go(async (c) => {

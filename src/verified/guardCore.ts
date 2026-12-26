@@ -10,7 +10,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
-export const GUARD_CORE_WASM_SHA256 = "80fd94459a823b4574a7c5a2afa60ce49850a5c96c50c303ce353cb7d1dbb1cd";
+export const GUARD_CORE_WASM_SHA256 = "23492666612b5414ad9e3765e810d650b809c33be7a47a206a17ca195d1ba69a";
 export const GUARD_CORE_WASM_URL = new URL("../../verified/guard-wasm/purser_guard_core.wasm", import.meta.url);
 
 /** verified/guard-io GuardIn: what the core reads. Hashes are 64 lowercase hex characters, times epoch milliseconds. */

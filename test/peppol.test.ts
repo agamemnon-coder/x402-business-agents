@@ -304,6 +304,10 @@ describe("ASVS V13.3.1: XSD validation against OASIS UBL 2.1's official schema, 
     const { XSD_FILES } = await import("../scripts/xsd-compile.js");
     expect(UBL21_XSD_SHA256).toEqual(XSD_FILES);
     expect(Object.keys(XSD_FILES)).toHaveLength(9);
+    // The table is stored packed and opened once: what comes out is what was compiled, and the generator makes the same of it.
+    const { ubl21 } = await import("../src/ap/xsd.js"), { moduleText } = await import("../scripts/xsd-compile.js"), { UBL21_TABLE } = await import("../src/ap/xsdUbl.gen.js");
+    expect(Object.keys(ubl21().e).length).toBeGreaterThan(1500);
+    expect(moduleText(ubl21() as never, XSD_FILES)).toContain(`sha256: "${UBL21_TABLE.sha256}"`);
   });
 });
 
@@ -391,7 +395,7 @@ describe("the schema compiler (scripts/xsd-compile.ts) keeps every attribute the
   it("an attribute it cannot name stops the compile", async () => { await expect(compiled("restriction", '<xsd:attribute ref="b:x"/>')).rejects.toThrow(/attribute without a name/); });
   // As UBL 2.1's UnqualifiedDataTypes and CCTS_CCT_SchemaModule give them: "!" is required.
   it("the generated table has them all, for each type that narrows another", async () => {
-    const { UBL21 } = await import("../src/ap/xsdUbl.gen.js");
+    const { ubl21 } = await import("../src/ap/xsd.js"), UBL21 = ubl21();
     const t = UBL21.t as unknown as Record<string, [unknown, string[], unknown]>, u = UBL21.ns.findIndex((n) => n.endsWith("UnqualifiedDataTypes-2")), b = UBL21.ns.findIndex((n) => n.endsWith("CommonBasicComponents-2"));
     const attrs = (k: string) => [...t[k]![1]].sort(), anyFile = ["characterSetCode", "encodingCode", "filename", "format", "mimeCode!", "uri"];
     for (const n of ["BinaryObjectType", "GraphicType", "PictureType", "SoundType", "VideoType"]) expect(attrs(`${u}:${n}`), n).toEqual(anyFile);

@@ -11,6 +11,9 @@ import { fuzz as billFiles, read as filesRead } from "../fuzz/targets/bill-files
 import { fuzz as deviceEvidence, read as evidenceRead } from "../fuzz/targets/device-evidence.js";
 import { fuzz as outsideAnswers, read as answersRead } from "../fuzz/targets/outside-answers.js";
 import { fuzz as cloudRoutes } from "../fuzz/targets/cloud-routes.js";
+import { fuzz as agentMessages, read as messagesRead } from "../fuzz/targets/agent-messages.js";
+import { fuzz as forwardedMail, read as forwardedRead } from "../fuzz/targets/forwarded-mail.js";
+import { fuzz as sanctionsLists, read as listsRead } from "../fuzz/targets/sanctions-lists.js";
 import { fuzz as proofParsers } from "../fuzz/targets/proof-parsers.js";
 import { certParts, crlParts, DerError } from "../src/attest/der.js";
 import { parsePublic, Tpm2Error } from "../src/attest/tpm2.js";
@@ -105,6 +108,28 @@ describe("the targets of the files a company is sent, the proofs a machine gives
   it("passes 3,000 changed seeds each", { timeout: 180_000 }, () => {
     for (const [target, name] of [[billFiles, "bill-files"], [deviceEvidence, "device-evidence"], [outsideAnswers, "outside-answers"]] as const) {
       for (const b of changed(seeds(name), 300, 0x1234567)) expect(() => target(b), b.toString("hex").slice(0, 400)).not.toThrow();
+    }
+  });
+});
+
+describe("the targets of the sanctions lists, another agent's messages and forwarded mail (26 December)", () => {
+  it("every reader reads its seeds whole", async () => {
+    for (const [name, b] of seeds("sanctions-lists")) await expect(sanctionsLists(b), name).resolves.toBeUndefined();
+    expect(listsRead).toEqual({ EU: 1, UN: 1, OFAC: 1, parts: 1 });
+    for (const [name, b] of seeds("agent-messages")) await expect(agentMessages(b), name).resolves.toBeUndefined();
+    expect(messagesRead.asks).toBe(13);
+    expect(messagesRead.skills).toBeGreaterThanOrEqual(10);
+    for (const [name, b] of seeds("forwarded-mail")) await expect(forwardedMail(b), name).resolves.toBeUndefined();
+    expect(forwardedRead).toEqual({ address: 2, code: 1, routed: 2 });
+  });
+  it("their oracles catch what they watch for: a file cut short in the middle of an entry is refused in parts as it is whole", async () => {
+    const eu = seeds("sanctions-lists").find(([n]) => n === "eu")![1];
+    for (const cut of [40, 90, 200]) await expect(sanctionsLists(eu.subarray(0, eu.length - cut))).resolves.toBeUndefined();
+    expect(listsRead.EU + listsRead.parts).toBe(2);
+  });
+  it("passes 6,000 changed seeds", { timeout: 180_000 }, async () => {
+    for (const [target, name, rounds] of [[sanctionsLists, "sanctions-lists", 700], [agentMessages, "agent-messages", 130], [forwardedMail, "forwarded-mail", 350]] as const) {
+      for (const b of changed(seeds(name), rounds, 0x7654321)) await expect(target(b), b.toString("latin1").slice(0, 400)).resolves.toBeUndefined();
     }
   });
 });

@@ -72,7 +72,7 @@
 import { oncePerDb } from "./oncePerDb.js";
 import { xwingDecap, xwingEncap, xwingKeygen } from "../../src/crypto/xwingLean.js";
 import { secureRandomBytes } from "../../src/crypto/random.js";
-import { fromB64, sha256Hex, toB64u } from "./crypto.js";
+import { fromB64, keyOnce, sha256Hex, toB64u } from "./crypto.js";
 import { noteSealingKeyUse } from "./keyUse.js";
 import { logEvent } from "./log.js";
 import { recordFinding } from "./securityLog.js";
@@ -230,7 +230,7 @@ export const pqKidOf = (wrapped: string): string | null => (wrapped.startsWith(`
 
 /** The AES-256-GCM key of the inner layer: HKDF-SHA256 over X-Wing's shared secret, bound to the DEK and the PQ key. */
 async function innerKey(sharedSecret: Uint8Array, aad: Uint8Array): Promise<CryptoKey> {
-  const ikm = await crypto.subtle.importKey("raw", new Uint8Array(sharedSecret), "HKDF", false, ["deriveKey"]);
+  const ikm = await keyOnce(new Uint8Array(sharedSecret), "HKDF", ["deriveKey"]);
   return crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: enc.encode("purser.dek-wrap/v2"), info: new Uint8Array(aad) }, ikm, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 }
 

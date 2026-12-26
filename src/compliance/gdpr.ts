@@ -65,7 +65,7 @@ export const ACTIVITIES: readonly Activity[] = [
     // people_access (12 Dec): whether a person was deactivated, by whom and when, and their last sign-in (cloud/src/people.ts).
     // sealed_files (22 Dec): the keys of the company's files, kept only wrapped (cloud/src/sealedFiles.ts); its row names the engine's too.
     // cfo_old_passkeys (26 Dec): the public half of a CFO's passkey an owner removed, so the CFO can still say no (cloud/src/cfoStop.ts).
-    rows: ["users", "identity_links", "api_keys", "tenant_keys", "tenant_deks", "sealed_files", "sync_channel_keys", "pending_changes", "platform_admin_passkeys", "admin_keys_seen", "people_access", "cfo_old_passkeys"], recipients: ["cloudflare", "google", "microsoft", "github", "apple"],
+    rows: ["users", "identity_links", "api_keys", "tenant_keys", "tenant_deks", "sealed_files", "sync_channel_keys", "pending_changes", "platform_admin_passkeys", "admin_keys_seen", "people_access", "cfo_old_passkeys", "sign_in_places", "key_renewals"], recipients: ["cloudflare", "google", "microsoft", "github", "apple"],
     retention: "while the person has access; erased or pseudonymised at once on erasure or offboarding ([Cloud](../privacy/retention.md))",
   },
   {
@@ -74,7 +74,7 @@ export const ACTIVITIES: readonly Activity[] = [
     data: "A label per passkey, its public key, each signature over a terms hash, the approver's name on the approval",
     // 4 Dec: the post-quantum legs' wrapped seeds and the approval channel, the second channel's devices and its
     // confirmations, the approver-key log and the rotation of approval keys.
-    rows: ["passkeys", "pq_channels", "pq_leg_wraps", "second_channel_devices", "second_channel_challenges", "keylog_entries", "approval_log_entries", "rotation_keys", "pq_leg_recoveries", "notary_reenrolments", "engine_refused_open", "awx_proof_keys"], recipients: ["cloudflare"], retention: BOOKS,
+    rows: ["passkeys", "pq_channels", "pq_leg_wraps", "second_channel_devices", "second_channel_challenges", "keylog_entries", "approval_log_entries", "rotation_keys", "pq_leg_recoveries", "notary_reenrolments", "engine_refused_open", "awx_proof_keys", "engine_passkey_vouches", "approval_browsers"], recipients: ["cloudflare"], retention: BOOKS,
   },
   {
     id: "R3", controller: "customer", name: "Accounts payable and bookkeeping", purpose: "Read supplier invoices, check them, pay them and keep the books",
@@ -101,7 +101,7 @@ export const ACTIVITIES: readonly Activity[] = [
     // 4 Dec: the agents' payment mandates (src/ap2/: issuer keys, attestations, each payment's mandate chain).
     // 12 Dec: agent passports (the CFO's limits for an agent, the CFO's name and passkey id), Purser's spend counter for
     // them and the asks over a passport (the payee as the agent wrote it, amounts, who decided).
-    rows: ["headless_asks", "proposals", "cards", "sales", "metal_accounts", "agent_tokens", "task_tokens", "principals", "bank_files", "bank_statements", "bank_statement_clears", "pis_payments", "mcp_firewall_calls", "mcp_firewall_reviews", "ap2_issuer_keys", "bank_key_manifests", "agent_passports", "agent_spend_nonces", "agent_spend_asks", "agent_delegations", "awx_proof_calls"],
+    rows: ["headless_asks", "proposals", "cards", "sales", "metal_accounts", "agent_tokens", "task_tokens", "principals", "bank_files", "bank_statements", "bank_statement_clears", "pis_payments", "mcp_firewall_calls", "mcp_firewall_reviews", "ap2_issuer_keys", "bank_key_manifests", "agent_passports", "agent_spend_nonces", "agent_spend_asks", "agent_delegations", "awx_proof_calls", "awx_proof_moves"],
     recipients: ["airwallex", "visa-airi", "alta", "cloudflare"], retention: BOOKS,
   },
   {

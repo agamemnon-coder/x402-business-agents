@@ -20,6 +20,7 @@
 // canary found since, the payee on the sanctions list since) and
 // the currency's floor on fresh balances. Every stop is audited (transfer.replace_stopped).
 
+import { allRailsTermsRefusal } from "../policy/allRails.js";
 import { guardHoldRefusal } from "../policy/guardHold.js";
 import { SUBMIT_SEAL, submitSealRefusal } from "../policy/submitSeal.js";
 import { payeeAtBankRefusal } from "../policy/payeeAtBank.js";
@@ -226,7 +227,7 @@ async function replace(db: DB, rail: ReplaceRail, sim: SandboxSim | null, propos
   if (earlier) return stop("held", earlier);
 
   // The approval itself (signerStopped: a new send needs a key that still stands), the invoice it pays (rejected, or copied by another supplier's since: src/policy/letGo.ts), every hold the executor checks, then the floor on fresh balances, before anything is written.
-  const holdNow = () => invoiceRefusal(db, proposalId, { replacement: true }) ?? (kind === "supplier_payment" ? supplierHold(db, t as SupplierPaymentTerms, now()) : invoiceHold(db, t as InvoicePaymentTerms, now()) ?? payeeReason(db, t as InvoicePaymentTerms)) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, proposalId, t, now()) ?? signerStopped(db, proposalId);
+  const holdNow = () => invoiceRefusal(db, proposalId, { replacement: true }) ?? (kind === "supplier_payment" ? supplierHold(db, t as SupplierPaymentTerms, now()) : invoiceHold(db, t as InvoicePaymentTerms, now()) ?? payeeReason(db, t as InvoicePaymentTerms)) ?? allRailsTermsRefusal(db, { ...t, kind, transfer_request_id: newId }, now()) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, proposalId, t, now()) ?? signerStopped(db, proposalId);
   const held = holdNow();
   if (held) return stop("held", held);
   const fee = kind === "supplier_payment" ? (t as SupplierPaymentTerms).fee_reserve : (t as InvoicePaymentTerms).fee_max;
@@ -241,6 +242,8 @@ async function replace(db: DB, rail: ReplaceRail, sim: SandboxSim | null, propos
     // Written before it is sent, once: the unique index allows one live payout per invoice, and the check below one
     // replacement per payout, in the same transaction.
     return db.transaction((): string | null => {
+      const together = allRailsTermsRefusal(db, { ...t, kind, transfer_request_id: newId }, now());
+      if (together) return together;
       if (db.prepare("SELECT 1 FROM transfers WHERE replaces_request_id = ? OR request_id = ?").get(original, newId)) return "replaced already by another runner, or by a new payment of the bill";
       db.prepare("INSERT INTO transfers (request_id, invoice_no, amount, currency, method, fee_estimate, status, replaces_request_id, approval_sha256, updated_at, origin_json) VALUES (?, ?, ?, ?, ?, ?, 'SUBMITTING', ?, ?, ?, ?)")
         .run(newId, t.invoice_no, t.amount, t.currency, t.method, fee, original, sha, now().toISOString(), originJson());

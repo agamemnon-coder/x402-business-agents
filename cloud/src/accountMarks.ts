@@ -14,7 +14,9 @@
 //   - The file key replaced after a loss is another key: the company's list stays closed until a person takes the steps in
 //     docs/security/key-management.md ("When the file key was replaced"); nothing here ever takes them by itself.
 import { createHmac } from "node:crypto";
+import { edgeSql } from "./edge/schema.js";
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
+import { ACCOUNT_TOKEN } from "../../src/lib/accountToken.js";
 import { markedWith } from "../../src/lib/accountForm.js";
 import { fromB64, sha256Hex } from "./crypto.js";
 import { accountKeyOf } from "./accountKey.js";
@@ -132,6 +134,50 @@ export async function markOldAccounts(sql: Sql, now: Date, rows = 500): Promise<
       logEvent(e instanceof SealError ? "warn" : "error", "accounts_mark_waits", { tenant: t, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });
     }
   }
+  return out;
+}
+
+export interface TokensMade { companies: number; moved: number; left: number; failed: number }
+
+/**
+ * The daily job for the companies without marks (P15-007): a plain hash stored before the tokens becomes the token the
+ * company's own engine makes of it (src/ap/accountToken.ts), in the form the engine sends today. At most `rows` a run, each
+ * only as it was read, so a run cut off goes on the next day; `left` says how many wait. A company with marks, or without
+ * an engine, is passed over, and one whose engine does not answer keeps no other waiting. Signed terms are in no table here.
+ */
+export async function tokenOldAccounts(sql: Sql, engine: (tenantId: string) => { accountTokens(hashes: string[]): Promise<string[]> }, rows = 500): Promise<TokensMade> {
+  const out: TokensMade = { companies: 0, moved: 0, left: 0, failed: 0 };
+  sql = edgeSql(sql); // engine_companies is made on first use
+  await fileSealTables(sql);
+  const plain = [["supplier_list", isPlain("iban_sha256")], ...BODIES.map(([t]) => [t, PLAIN_READING] as const)] as const;
+  const open = await sql.all<{ t: string }>(`SELECT e.tenant_id AS t FROM engine_companies e JOIN tenants c ON c.id = e.tenant_id WHERE c.closed_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM account_mark_state s WHERE s.tenant_id = e.tenant_id) AND (${plain.map(([t, w]) => `EXISTS (SELECT 1 FROM ${t} WHERE tenant_id = e.tenant_id AND ${w})`).join(" OR ")}) ORDER BY e.tenant_id`);
+  for (const { t } of open) {
+    if (out.moved >= rows) break;
+    out.companies++;
+    try {
+      const share = () => rows - out.moved;
+      const list = await sql.all<{ id: string; v: string }>(`SELECT id, iban_sha256 AS v FROM supplier_list WHERE tenant_id = ? AND ${isPlain("iban_sha256")} LIMIT ?`, [t, share()]);
+      const tokens = new Map<string, string>();
+      const learn = async (hashes: string[]) => { const ask = [...new Set(hashes)].filter((h) => !tokens.has(h)); if (ask.length) (await engine(t).accountTokens(ask)).forEach((v, i) => { if (!ACCOUNT_TOKEN.test(v)) throw new Error("the engine answered no token"); tokens.set(ask[i]!, v); }); };
+      await learn(list.map((r) => r.v));
+      for (const r of list) out.moved += (await sql.run("UPDATE supplier_list SET iban_sha256 = ? WHERE tenant_id = ? AND id = ? AND iban_sha256 = ?", [tokens.get(r.v)!, t, r.id, r.v])).changes;
+      for (const [table, keys] of BODIES) {
+        const read = (await sql.all<Record<string, string | number> & { body_json: string }>(`SELECT ${keys.join(", ")}, body_json FROM ${table} WHERE tenant_id = ? AND ${PLAIN_READING} LIMIT ?`, [t, share()]))
+          .map((r) => ({ r, body: JSON.parse(r.body_json) as { reading: { account_sha256: string } } }));
+        await learn(read.map((x) => x.body.reading.account_sha256));
+        for (const { r, body } of read) {
+          // The token in the place of the hash, as the engine sends a reading (src/ap/accountToken.ts withAccountToken).
+          const { account_sha256, ...reading } = body.reading, next = jcs({ ...body, reading: { ...reading, account_token: tokens.get(account_sha256)! } } as Json);
+          out.moved += (await sql.run(`UPDATE ${table} SET body_json = ?, body_sha256 = ? WHERE tenant_id = ? AND ${keys.map((k) => `${k} = ?`).join(" AND ")} AND body_json = ?`, [next, await sha256Hex(next), t, ...keys.map((k) => r[k]!), r.body_json])).changes;
+        }
+      }
+    } catch (e) {
+      out.failed++;
+      logEvent("warn", "accounts_token_waits", { tenant: t, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });
+    }
+  }
+  for (const { t } of open) for (const [table, w] of plain) out.left += (await sql.first<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table} WHERE tenant_id = ? AND ${w}`, [t]))!.n;
   return out;
 }
 

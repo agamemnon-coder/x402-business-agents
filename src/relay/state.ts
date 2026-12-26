@@ -233,7 +233,8 @@ export function buildRelayState(db: DB, cfg: { rpId: string; label?: string; rel
       ledger_seq: (db.prepare("SELECT MAX(seq) AS n FROM audit_log").get() as { n: number | null }).n ?? 0,
       language: companyLanguage(db),
     },
-    enrolment: w && w.rp_id === cfg.rpId
+    // The code's check is made under the relay token: without one no enrolment leaves the runner.
+    enrolment: w && cfg.relayToken && w.rp_id === cfg.rpId
       ? { window_id: w.window_id, challenge: w.challenge, user_id: w.user_id, user_name: cfg.label ?? "max", code_mac: createHmac("sha256", cfg.relayToken).update(w.code_sha256).digest("hex"), rp_id: w.rp_id, expires_at: w.expires_at, ...(passkeyOwnersOn() ? { es256_only: true as const } : {}) }
       : null,
   };

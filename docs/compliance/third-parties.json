@@ -566,6 +566,22 @@
       "code": ["src/domainCheck/ct.ts", "src/cli/domainCheck.ts", "src/company/watchReads.ts"]
     },
     {
+      "id": "cert-spotter",
+      "name": "Cert Spotter (SSLMate)",
+      "service": "A public search of the CT logs (RFC 9162), asked when crt.sh gives no list",
+      "functions": ["Lists the certificates issued for Purser's domains when crt.sh does not answer, so the daily watch still looks at them (npm run ct-watch)"],
+      "criticality": "optional",
+      "hosts": ["api.certspotter.com"],
+      "data_shared": [
+        { "level": "Public", "what": "Purser's own domain names; no company or personal data" }
+      ],
+      "location": "SSLMate's public service",
+      "contract": "none: a public service, used without an account",
+      "substitutes": "Another CT log monitor, or the logs' own APIs",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["src/ops/ctWatch.ts"]
+    },
+    {
       "id": "verisign-rdap",
       "name": "Verisign (the .com registry's RDAP)",
       "service": "The public registration record of a .com domain (RFC 9082), read without an account",

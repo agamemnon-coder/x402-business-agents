@@ -12,27 +12,36 @@ const wf = parseYaml(text) as { permissions: unknown; jobs: { rebuild: { permiss
 const tracked = execFileSync("git", ["ls-files", "*.wasm"], { encoding: "utf8" }).trim().split("\n").filter(Boolean).sort();
 const pins = new Map(wf.jobs.rebuild.strategy.matrix.include.flatMap((m) => m.pins.trim().split("\n").map((l) => { const [h, f] = l.trim().split(/\s+/); return [f!, h!] as const; })));
 
-const NOT_YET_REPRODUCIBLE = ["verified/guard-wasm/purser_guard_core.wasm"];
-
 describe("binary-artifacts.yml", () => {
   it("rebuilds every committed .wasm, and pins each at its committed SHA-256", () => {
-    // guard-core is the one not rebuilt there yet: not reproducible across machines (5 Dec 2026, first GitHub run). It
-    // stays pinned by its loader (below), and this list names it so a second gap cannot slip in unnoticed.
-    expect([...pins.keys()].sort()).toEqual(tracked.filter((f) => !NOT_YET_REPRODUCIBLE.includes(f)));
+    expect([...pins.keys()].sort()).toEqual(tracked);
     expect(tracked).toHaveLength(10);
-    expect(text).toContain("guard-core (verified/guard-wasm/purser_guard_core.wasm) is not in this list yet");
-    for (const f of tracked.filter((x) => pins.has(x))) expect({ f, sha: createHash("sha256").update(readFileSync(f)).digest("hex") }).toEqual({ f, sha: pins.get(f) });
+    for (const f of tracked) expect({ f, sha: createHash("sha256").update(readFileSync(f)).digest("hex") }).toEqual({ f, sha: pins.get(f) });
   });
 
   it("each pin is also the one the file's loader or record holds", () => {
     const where: Record<string, string> = {
       "stark/wasm/purser_stark_verify.wasm": "src/proof/stark.ts", "verified/zk/verify-wasm/purser_zk_verify.wasm": "src/verified/zkGuard.ts", "mpctls/wasm/purser_mpctls_verify.wasm": "src/proof/mpcTls.ts",
+      "verified/guard-wasm/purser_guard_core.wasm": "src/verified/guardCore.ts",
     };
     for (const [f, src] of Object.entries(where)) expect({ f, pinned: readFileSync(src, "utf8").includes(pins.get(f)!) }).toEqual({ f, pinned: true });
-    const guard = "verified/guard-wasm/purser_guard_core.wasm";
-    expect(readFileSync("src/verified/guardCore.ts", "utf8")).toContain(createHash("sha256").update(readFileSync(guard)).digest("hex"));
     const zoo = readFileSync("src/crypto/pqzoo/families.ts", "utf8");
     for (const [f, h] of pins) if (f.startsWith("src/crypto/pqzoo/")) expect({ f, pinned: zoo.includes(h) }).toEqual({ f, pinned: true });
+  });
+
+  // X-PLAN-055: a lock that no longer fits its Cargo.toml does not build with --locked, so the file could not come from it.
+  it("the guard core's lock holds exactly the SHA-256 crate the core names, and nothing of the machine reaches the build", () => {
+    const wanted = /^sha2 = \{ version = "=([\d.]+)"/m.exec(readFileSync("verified/guard-core/Cargo.toml", "utf8"))![1];
+    for (const dir of ["guard-core", "guard-wasm", "zk/statement"]) {
+      const lock = readFileSync(`verified/${dir}/Cargo.lock`, "utf8");
+      expect([dir, [...lock.matchAll(/name = "sha2"\nversion = "([\d.]+)"/g)].map((m) => m[1])]).toEqual([dir, [wanted]]);
+    }
+    const script = readFileSync("scripts/guard-core-wasm.sh", "utf8"), profile = readFileSync("verified/guard-wasm/Cargo.toml", "utf8").split("[profile.release]")[1]!;
+    for (const [, k, v] of profile.matchAll(/^([\w-]+) = "?([\w-]+)"?$/gm)) expect(script).toContain(`CARGO_PROFILE_RELEASE_${k!.toUpperCase().replace(/-/g, "_")}=${v}`);
+    expect(script).toContain("cargo build --locked");
+    expect(script.match(/--remap-path-prefix=/g)).toHaveLength(3);
+    const wasm = readFileSync("verified/guard-wasm/purser_guard_core.wasm").toString("latin1");
+    for (const place of ["/home/", "/root/", "/Users/", "/tmp/", ".cargo/"]) expect([place, wasm.includes(place)]).toEqual([place, false]);
   });
 
   it("builds with the repository's own scripts, read-only, egress blocked, actions pinned by commit", () => {

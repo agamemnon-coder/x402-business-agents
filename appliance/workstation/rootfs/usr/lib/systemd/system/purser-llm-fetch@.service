@@ -4,6 +4,9 @@
 [Unit]
 Description=Purser local model: fetch the pinned weights of %i
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=512M
+TasksMax=64
 Type=oneshot
 User=purser-llm
 Group=purser-llm

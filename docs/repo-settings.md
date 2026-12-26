@@ -37,3 +37,13 @@ pushes, takes changes only through a pull request, and requires 13 checks (read 
 `threat-model`, `Dependency review` and `verify-windows`. Not
 set while there is one maintainer: a required review from CODEOWNERS. What it holds, and what is left:
 [security/owner-actions.md](security/owner-actions.md#3-a-ruleset-on-main-done-19-november).
+
+## The settings as a record (26 December 2026)
+
+`npm run github:settings`, with the owner's token, writes [evidence/github-settings.json](evidence/github-settings.json):
+secret scanning, push protection, Dependabot, both rulesets, which actions may run, the environments and what guards them,
+and how many deploy keys, webhooks and apps can reach the repository (counts, never a title or an address). It says what is
+new since the last record. Renew it once a month: `github-settings.yml` turns red when it is older than 45 days, or when a
+ruleset is no longer the recorded one. The secrets the workflows are given, each with its purpose, place and how often it
+changes, are in [security/key-management.md](security/key-management.md); a workflow that names one that is not listed
+there fails the tests.

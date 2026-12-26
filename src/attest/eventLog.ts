@@ -18,7 +18,7 @@ export class EventLogError extends Error {
   constructor(readonly code: "malformed" | "unsupported" | "replay_mismatch" | "not_allowed" | "missing", message: string) { super(message); }
 }
 
-export const EV = { NO_ACTION: 0x3, SEPARATOR: 0x4, ACTION: 0x5, EVENT_TAG: 0x6, S_CRTM_VERSION: 0x8, POST_CODE: 0x1, EFI_VARIABLE_DRIVER_CONFIG: 0x80000001, EFI_VARIABLE_BOOT: 0x80000002, EFI_BOOT_SERVICES_APPLICATION: 0x80000003, EFI_BOOT_SERVICES_DRIVER: 0x80000004, EFI_ACTION: 0x80000007, EFI_PLATFORM_FIRMWARE_BLOB: 0x80000008, EFI_VARIABLE_AUTHORITY: 0x800000e0, IPL: 0x0d } as const;
+export const EV = { NO_ACTION: 0x3, SEPARATOR: 0x4, ACTION: 0x5, EVENT_TAG: 0x6, S_CRTM_VERSION: 0x8, POST_CODE: 0x1, EFI_VARIABLE_DRIVER_CONFIG: 0x80000001, EFI_VARIABLE_BOOT: 0x80000002, EFI_BOOT_SERVICES_APPLICATION: 0x80000003, EFI_BOOT_SERVICES_DRIVER: 0x80000004, EFI_RUNTIME_SERVICES_DRIVER: 0x80000005, EFI_ACTION: 0x80000007, EFI_PLATFORM_FIRMWARE_BLOB: 0x80000008, EFI_VARIABLE_AUTHORITY: 0x800000e0, IPL: 0x0d } as const;
 
 const SIZES: Record<number, { name: string; size: number }> = {
   [TPM_ALG.SHA1]: { name: "sha1", size: 20 }, [TPM_ALG.SHA256]: { name: "sha256", size: 32 }, [TPM_ALG.SHA384]: { name: "sha384", size: 48 }, [TPM_ALG.SHA512]: { name: "sha512", size: 64 },
@@ -115,11 +115,42 @@ export interface BootPolicy {
  * (EV_EFI_BOOT_SERVICES_DRIVER: an option ROM of a graphics or network card, PCR 2) and every firmware blob (the
  * platform firmware's own volumes, PCR 0 and 2), by PCR and digest. Option ROMs no settings page lists appear here.
  */
-export interface FirmwareItem { pcr: number; kind: "driver" | "firmware_blob"; sha256: string }
+export interface FirmwareItem { pcr: number; kind: "driver" | "firmware_blob"; sha256: string; /** Where the card sits, as the firmware wrote it (romPlace); absent when it wrote none. */ place?: string }
+
+/**
+ * Where an option ROM came from: UEFI_IMAGE_LOAD_EVENT's device path (TCG PFP 10.2.3; UEFI 10.3), its PCI steps as
+ * "pci 1c.0 > 00.0". The TPM measured the driver, not this text: the hash is proven by the quote, the place is what the
+ * firmware says of it. Undefined for anything that is not such a path.
+ */
+export function romPlace(data: Buffer): string | undefined {
+  if (data.length < 32) return undefined;
+  const n = Number(data.readBigUInt64LE(24)), path = data.subarray(32);
+  if (n < 4 || n > path.length) return undefined;
+  const steps: string[] = [];
+  for (let at = 0; at + 4 <= n;) {
+    const type = path[at]!, sub = path[at + 1]!, len = path.readUInt16LE(at + 2);
+    if (type === 0x7f) return steps.length ? `pci ${steps.join(" > ")}` : undefined;
+    if (len < 4 || at + len > n || steps.length > 16) return undefined;
+    if (type === 1 && sub === 1 && len === 6) steps.push(`${path[at + 5]!.toString(16).padStart(2, "0")}.${path[at + 4]! & 7}`);
+    at += len;
+  }
+  return undefined;
+}
+
+/**
+ * The firmware of extra cards a boot loaded (option ROMs: EV_EFI_BOOT_SERVICES_DRIVER and EV_EFI_RUNTIME_SERVICES_DRIVER
+ * in PCR 2), only when the log replays to the quoted PCR 2: a log that does not is refused, not believed in part.
+ */
+export function cardRoms(bytes: Uint8Array, quotedPcr2: Buffer, bank: number = TPM_ALG.SHA256): FirmwareItem[] {
+  const log = parseEventLog(bytes), r = replayEventLog(log, bank).get(2) ?? Buffer.alloc(quotedPcr2.length);
+  if (!r.equals(quotedPcr2)) throw new EventLogError("replay_mismatch", "PCR 2: the event log does not replay to what the TPM quoted: its list of cards is not believed");
+  return firmwareInventory(log, bank).filter((f) => f.kind === "driver" && f.pcr === 2);
+}
 export function firmwareInventory(log: EventLog, bank: number = TPM_ALG.SHA256): FirmwareItem[] {
   return log.events.flatMap((e): FirmwareItem[] => {
-    const kind = e.type === EV.EFI_BOOT_SERVICES_DRIVER ? "driver" : e.type === EV.EFI_PLATFORM_FIRMWARE_BLOB ? "firmware_blob" : null;
-    return kind ? [{ pcr: e.pcr, kind, sha256: e.digests.get(bank)!.toString("hex") }] : [];
+    const kind = e.type === EV.EFI_BOOT_SERVICES_DRIVER || e.type === EV.EFI_RUNTIME_SERVICES_DRIVER ? "driver" : e.type === EV.EFI_PLATFORM_FIRMWARE_BLOB ? "firmware_blob" : null;
+    const place = kind === "driver" ? romPlace(e.data) : undefined;
+    return kind ? [{ pcr: e.pcr, kind, sha256: e.digests.get(bank)!.toString("hex"), ...(place ? { place } : {}) }] : [];
   });
 }
 

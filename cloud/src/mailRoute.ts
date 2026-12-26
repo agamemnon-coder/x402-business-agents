@@ -7,6 +7,8 @@
 // changes or deletes a rule, never touches the zone's own addresses or catch-all, and never says the token. The host is
 // fixed (api.cloudflare.com). A failure is said to the platform owner and changes nothing else: the company is made
 // either way, and POST /v1/admin/tenants/{id}/mail-route asks again.
+import { z } from "zod";
+
 export interface MailRouteCfg { token: string; zoneId: string; domain: string; worker: string }
 export type Outbound = (url: string, init: RequestInit) => Promise<Response>;
 export type MailRouted = { address: string; routed: true; created: boolean } | { address: string | null; routed: false; why: string };
@@ -16,7 +18,11 @@ const SLUG = /^[a-z0-9][a-z0-9-]{1,40}$/;
 const ZONE = /^[0-9a-f]{32}$/;
 const DOMAIN = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 
-interface Rule { matchers?: { type?: string; field?: string; value?: string }[]; actions?: { type?: string; value?: string[] }[] }
+// What Cloudflare answers is read, never trusted to have a shape: a rule that does not read is nobody's rule here.
+const Rule = z.object({
+  matchers: z.array(z.object({ type: z.string().optional(), field: z.string().optional(), value: z.string().optional() })).optional(),
+  actions: z.array(z.object({ type: z.string().optional(), value: z.array(z.string()).optional() })).optional(),
+});
 interface Answer<T> { success?: boolean; result?: T; result_info?: { total_pages?: number } }
 
 /** The company's address, routed to this Worker: added if missing, left alone if there. */
@@ -31,11 +37,11 @@ export async function routeMailFor(out: Outbound, cfg: MailRouteCfg | undefined,
       return r.ok && j.success ? j : null;
     } catch { return null; }
   };
-  const mine = (r: Rule) => r.matchers?.length === 1 && r.matchers[0]!.type === "literal" && r.matchers[0]!.field === "to" && r.matchers[0]!.value?.toLowerCase() === address;
+  const mine = (r: z.infer<typeof Rule>) => r.matchers?.length === 1 && r.matchers[0]!.type === "literal" && r.matchers[0]!.field === "to" && r.matchers[0]!.value?.toLowerCase() === address;
   for (let page = 1; page <= 20; page++) {
-    const got = await call<Rule[]>(`?per_page=50&page=${page}`);
+    const got = await call<unknown[]>(`?per_page=50&page=${page}`);
     if (!got || !Array.isArray(got.result)) return { address, routed: false, why: "Cloudflare did not list the mail rules (the token, or Cloudflare)" };
-    const hit = got.result.find(mine);
+    const hit = got.result.flatMap((r) => Rule.safeParse(r).data ?? []).find(mine);
     if (hit) {
       return hit.actions?.some((a) => a.type === "worker" && a.value?.includes(cfg.worker))
         ? { address, routed: true, created: false }

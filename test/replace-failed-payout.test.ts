@@ -98,6 +98,21 @@ describe("the bill is paid another way at Airwallex that this ledger does not kn
   });
 });
 
+describe("the CFO's limit over every way of paying together (src/policy/allRails.ts)", () => {
+  const limit = (v: string) => setSetting(w.db, "human", "limits.all_rails_day", v);
+  it("a replacement over it is not written; one lowered right before the send stops it, and nothing is sent", async () => {
+    const { proposalId } = await sentThenFailed();
+    limit("1.00");
+    expect(await replaceFailedPayout(w.db, w.awx, w.awx, proposalId)).toMatchObject({ outcome: "stopped", code: "held", reason: expect.stringMatching(/^all_rails_day/) as string });
+    expect(rows()).toHaveLength(1);
+    limit("1000000.00");
+    const read = w.awx.readPayee.bind(w.awx);
+    w.awx.readPayee = async (id) => { if (rows().length === 2) limit("1.00"); return read(id); };
+    expect(await replaceFailedPayout(w.db, w.awx, w.awx, proposalId)).toMatchObject({ outcome: "stopped", reason: expect.stringMatching(/all_rails_day/) as string });
+    expect(w.awx.transfers).toHaveLength(1);
+  });
+});
+
 describe("a definite failure: one replacement, on the same approved terms", () => {
   it("failed → one replacement under a new request_id → PAID; asked again, nothing more is sent", async () => {
     const { proposalId, terms, first } = await sentThenFailed();

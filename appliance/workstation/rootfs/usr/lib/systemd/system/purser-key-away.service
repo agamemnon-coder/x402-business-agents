@@ -3,6 +3,9 @@
 [Unit]
 Description=Purser: the key was taken out
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=256M
+TasksMax=64
 Type=oneshot
 ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-key-away.mjs
 TimeoutStartSec=20

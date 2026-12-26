@@ -38,6 +38,8 @@ export function loosens(c: { key: string; from: string; to: string }): boolean {
   if (c.key === "approval.four_eyes_eur") return from !== null && (to === null || to > from);
   // Segregation of duties for the policy itself (src/policy/policySod.ts): the same, off or higher loosens.
   if (c.key === "approval.policy_sod_eur") return from !== null && (to === null || to > from);
+  // The limit over every way of paying together (./allRails.ts): off, or higher, loosens; set, or lower, tightens.
+  if (c.key === "limits.all_rails_day") return from !== null && (to === null || to > from);
   // A second key for high-risk payments: off, or a higher amount, loosens; on, or a lower amount, tightens.
   if (c.key === "approval.second_key_eur") return from !== null && (to === null || to > from);
   // Browser-confirmed approvals (src/policy/browserConfirmed.ts): off, or a higher amount, loosens; on, or lower, tightens.

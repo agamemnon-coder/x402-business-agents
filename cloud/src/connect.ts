@@ -11,10 +11,11 @@
 // Off unless the cloud is configured for it (CloudEnv.connect, which needs the sealing key and an OAuth application
 // per provider the owner registered); no token is ever logged, returned to a person, exported or restored.
 
+import { secretsInForce } from "../../src/lib/secretOverlap.js";
 import { ACCOUNT_ID } from "../../src/airwallex/platform.js";
 import { xeroTenantOf } from "./books/xero.js";
 import { authorizeUrl, BOOKS_PROVIDERS, exchangeCode, newPkce, OAUTH_PROVIDERS, OAuthRefused, randomState, refreshTokens, revokeToken, type OAuthClient, type OAuthProviderName, type TokenSet } from "../../src/lib/oauth.js";
-import { sha256Hex } from "./crypto.js";
+import { sameString, sha256Hex } from "./crypto.js";
 import { logEvent } from "./log.js";
 import { aadOf, plannedKeyring, SealError, type SealKeyring } from "./sealed.js";
 import { openPlatform, sealUnderDek } from "./tenantDek.js";
@@ -35,6 +36,8 @@ export interface ConnectEnv {
   fetch: typeof fetch;
   /** The secret Airwallex signs partner webhooks with (partner_connection.disconnected); absent: that route answers 404. */
   airwallexWebhookSecret?: string;
+  /** The next one while it is being replaced at Airwallex (P04-022): an event signed with either is taken. */
+  airwallexWebhookSecretNext?: string;
 }
 
 export class ConnectRefused extends Error {
@@ -329,10 +332,8 @@ export async function receivePartnerEvent(sql: Sql, env: ConnectEnv, headers: He
   const sig = (headers.get("x-signature") ?? "").toLowerCase();
   const at = Number(ts);
   const good = /^\d{10,16}$/.test(ts) && Math.abs(now.getTime() - at) <= 5 * 60_000 && /^[0-9a-f]{64}$/.test(sig);
-  const want = good ? await hmacHex(env.airwallexWebhookSecret, ts + text) : "";
-  let same = good && want.length === sig.length;
-  if (same) { let d = 0; for (let i = 0; i < sig.length; i++) d |= sig.charCodeAt(i) ^ want.charCodeAt(i); same = d === 0; }
-  if (!same) throw new ConnectRefused(401, "bad or missing webhook signature");
+  const held = good ? await Promise.all(secretsInForce(env.airwallexWebhookSecret, env.airwallexWebhookSecretNext).map(async (s) => sameString(sig, await hmacHex(s, ts + text)))) : [];
+  if (!held.includes(true)) throw new ConnectRefused(401, "bad or missing webhook signature");
   let e: { name?: unknown; data?: { account_ids?: unknown } };
   try { e = JSON.parse(text) as typeof e; } catch { return { ended: 0 }; }
   if (e?.name !== "partner_connection.disconnected" || !Array.isArray(e.data?.account_ids)) return { ended: 0 };

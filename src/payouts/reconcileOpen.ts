@@ -22,6 +22,7 @@
 
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
+import { closeAnswered, recordExceptions, SAME_STANDING_MS } from "../finance/exceptions.js";
 import { askRecheck, compareTransfers, SIGNED_PAYEE, type Difference, type PayoutRow } from "../finance/reconcileTransfers.js";
 import { adoptionRefused } from "./adoptable.js";
 import { closeIfNeverSent, closedLately } from "./neverSent.js";
@@ -82,15 +83,24 @@ export async function reconcileOpenPayouts(db: DB, rail: AdoptRail, now: Date, i
       if (a.outcome === "not_found" && await closeIfNeverSent(db, rail, r.request_id, now)) closed.push(r.request_id);
     } else if (!adoptionRefused(db, r.request_id)) flagged.push(r);
   }
+  // Each difference waits for a person with a day of its own (P25-027), these two with the compared ones below.
+  const found: Difference[] = [
+    ...adopted.flatMap((a) => (a.outcome === "refused" ? [{ area: "airwallex transfer" as const, ref: a.request_id, ledger: "sent, the answer never came", outside: `not taken over: ${a.reason}` }] : [])),
+    ...found_after_close.map((id) => ({ area: "airwallex transfer" as const, ref: id, ledger: "closed as never sent", outside: "the bank holds a transfer for it" })),
+  ];
   const paid = rows.filter((x) => x.status === "PAID");
   const following = rows.filter((x) => x.transfer_id !== null && x.status !== "PAID").length;
-  if (!paid.length && !flagged.length) return { checked, adopted, following, asked: [], differences: [], closed, found_after_close };
+  if (!paid.length && !flagged.length) { if (found.length) recordExceptions(db, found, now, { standingMs: SAME_STANDING_MS }); return { checked, adopted, following, asked: [], differences: [], closed, found_after_close }; }
   const cmp = await compareTransfers({
     transfer: async (id) => { const t = await rail.getTransfer(id); return { status: t.status, amountCents: t.amountCents, currency: t.currency, beneficiaryId: t.beneficiaryId ?? null }; },
     transferByRequestId: async (id) => { const t = await rail.findTransferByRequestIdStrict(id); return t && { id: t.id, status: t.status, amountCents: t.amountCents, currency: t.currency }; },
   }, { withId: paid, open: flagged }, { readFailure: "difference" });
   checked += cmp.checked;
   let asked: string[] = [];
+  found.push(...cmp.differences);
+  recordExceptions(db, found, now, { standingMs: SAME_STANDING_MS });
+  const other = new Set(cmp.differences.map((d) => d.ref));
+  closeAnswered(db, "airwallex transfer", [...paid.map((r) => r.transfer_id!), ...flagged.map((r) => r.request_id)].filter((ref) => !other.has(ref)), now);
   db.transaction(() => {
     for (const d of cmp.differences) if (!sameAsLast(db, d)) audit(db, "system", "reconcile.difference", d.ref, { ...d, by: "engine" }, now);
     asked = askRecheck(db, cmp.returned, now);

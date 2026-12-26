@@ -4,16 +4,24 @@
 // allows; every attribute is one its type declares, and the required ones are there; and the text of each simple
 // value is of its built-in type (decimal, date, time, boolean, ...). The extension block (ext:UBLExtensions) holds
 // anything, as the XSD says (xsd:any). The first violation is returned with its line; nothing is filed.
-import { UBL21 } from "./xsdUbl.gen.js";
+import { createHash } from "node:crypto";
+import { brotliDecompressSync } from "node:zlib";
+import { UBL21_TABLE } from "./xsdUbl.gen.js";
 import type { XmlElement } from "./xmlStrict.js";
 
 const XS = "http://www.w3.org/2001/XMLSchema";
 type Packed = { ns: readonly string[]; e: Readonly<Record<string, string>>; t: Readonly<Record<string, readonly [readonly string[] | null, readonly string[], string | null]>> };
-const S = UBL21 as unknown as Packed;
+let opened: Packed | null = null;
+/** The compiled schema, opened on first use; one that is not what was compiled is refused, and with it every document. */
+export function ubl21(): Packed {
+  if (opened) return opened;
+  const json = brotliDecompressSync(Buffer.from(UBL21_TABLE.brotli, "base64"), { maxOutputLength: 1 << 20 });
+  if (createHash("sha256").update(json).digest("hex") !== UBL21_TABLE.sha256) throw new Error("the UBL 2.1 schema is not the one that was compiled");
+  return (opened = JSON.parse(json.toString("utf8")) as Packed);
+}
 
-const nsIndex = new Map(S.ns.map((n, i) => [n, i]));
-const full = (short: string) => { const i = short.indexOf(":"); return { ns: S.ns[Number(short.slice(0, i))]!, local: short.slice(i + 1) }; };
-const shortOf = (ns: string, local: string) => { const i = nsIndex.get(ns); return i === undefined ? null : `${i}:${local}`; };
+const full = (short: string) => { const i = short.indexOf(":"); return { ns: ubl21().ns[Number(short.slice(0, i))]!, local: short.slice(i + 1) }; };
+const shortOf = (ns: string, local: string) => { const i = ubl21().ns.indexOf(ns); return i < 0 ? null : `${i}:${local}`; };
 
 /** The built-in types UBL's values rest on, each with the lexical check XSD Part 2 gives it (whitespace collapsed). */
 const LEXICAL: Record<string, RegExp> = {
@@ -39,7 +47,7 @@ function checkText(el: XmlElement, base: string | null, path: string): XsdViolat
 }
 
 function checkElement(el: XmlElement, typeShort: string, path: string): XsdViolation | null {
-  const t = S.t[typeShort];
+  const t = ubl21().t[typeShort];
   if (!t) return { line: el.line, path, message: `type ${typeShort} is not in the schema` };
   const [seq, attrs, text] = t;
   const declared = new Map(attrs.map((a) => [a.replace(/!$/, ""), a.endsWith("!")]));
@@ -63,7 +71,7 @@ function checkElement(el: XmlElement, typeShort: string, path: string): XsdViola
     const want = full(name);
     while (i < el.children.length && n < max && el.children[i]!.ns === want.ns && el.children[i]!.local === want.local) {
       const c = el.children[i]!;
-      const ct = S.e[name];
+      const ct = ubl21().e[name];
       if (!ct) return { line: c.line, path, message: `element ${want.local} has no declaration` };
       const bad = checkElement(c, ct, `${path}/${c.local}`);
       if (bad) return bad;
@@ -81,7 +89,7 @@ function checkElement(el: XmlElement, typeShort: string, path: string): XsdViola
 /** Validates a parsed UBL document against UBL 2.1's XSD; null when it is valid. */
 export function validateUbl(root: XmlElement): XsdViolation | null {
   const short = shortOf(root.ns, root.local);
-  const type = short ? S.e[short] : undefined;
+  const type = short ? ubl21().e[short] : undefined;
   if (!type || !(root.local === "Invoice" || root.local === "CreditNote")) return { line: root.line, path: root.local, message: "the root is not a UBL 2.1 Invoice or CreditNote" };
   return checkElement(root, type, root.local);
 }

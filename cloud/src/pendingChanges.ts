@@ -54,7 +54,10 @@ export class ChangeRefused extends Error {
 
 /** A setting one person loosened, waiting its day in the same table (./looseningWait.ts): none of the functions here takes one. */
 export const WAIT_PREFIX = "lw_";
-const proposal = async (db: TenantDb, id: string): Promise<ChangeRow | null> => (id.startsWith(WAIT_PREFIX) ? null : db.one<ChangeRow>("pending_changes", { id }));
+/** An act of the platform's admin on this company that waits its day (./platformActs.ts): the same. */
+export const PLATFORM_ACT_PREFIX = "pa_";
+const notOurs = (id: string): boolean => id.startsWith(WAIT_PREFIX) || id.startsWith(PLATFORM_ACT_PREFIX);
+const proposal = async (db: TenantDb, id: string): Promise<ChangeRow | null> => (notOurs(id) ? null : db.one<ChangeRow>("pending_changes", { id }));
 
 /**
  * The body as it stays once a change is decided: empty, or as it was while the company is under a legal hold. In the
@@ -108,7 +111,7 @@ export async function proposeChange(sql: Sql, a: { tenantId: string; route: stri
 /** The company's changes, newest first (at most 100). */
 export async function listChanges(sql: Sql, tenantId: string, now: Date): Promise<ChangeView[]> {
   const rows = await new TenantDb(sql, tenantId).select<ChangeRow>("pending_changes", {}, { order: ["proposed_at"], desc: true, limit: 100 });
-  return rows.filter((r) => !r.id.startsWith(WAIT_PREFIX)).map((r) => viewOf(r, now));
+  return rows.filter((r) => !notOurs(r.id)).map((r) => viewOf(r, now));
 }
 
 /**

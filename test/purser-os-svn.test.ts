@@ -5,7 +5,7 @@
 // also when it was blessed long ago. Refusals first, on tpm2-tools played by shell scripts; then the same on a software
 // TPM (swtpm, when it is installed), where the first version of this script (a counter index) failed on its first run.
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -157,6 +157,67 @@ describe("the security version in the TPM (P07-008)", () => {
     for (const bad of ["four\n", "65\n"]) { writeFileSync(svn, bad); expect(spawnSync("bash", ["appliance/scripts/brand-os-release.sh", f, svn]).status).not.toBe(0); }
   });
 
+  // The workstation: the same script and the same unit, put in its initrd by a dracut module. dracut's own functions are
+  // played by shell functions that copy into a folder, as dracut does; a file that is missing stops the build.
+  const WS = "appliance/workstation";
+  const INITRD = "appliance/hardening/mkosi.initrd.extra/usr/lib/systemd/system";
+  const dracut = (missing = "") => {
+    const dir = mkdtempSync(join(tmpdir(), "dracut-")), mod = join(dir, "module"), init = join(dir, "initrd");
+    mkdirSync(init);
+    cpSync(`${WS}/rootfs/usr/lib/dracut/modules.d/91purser-svn`, mod, { recursive: true });
+    cpSync(`${INITRD}/purser-svn-gate.service`, join(mod, "purser-svn-gate.service"));
+    cpSync(`${INITRD}/systemd-cryptsetup@.service.d`, join(mod, "systemd-cryptsetup@.service.d"), { recursive: true });
+    if (missing.startsWith("module/")) rmSync(join(dir, missing));
+    const r = spawnSync("bash", ["-c", `
+      inst_multiple() { for t in "$@"; do [ "$t" != "$missing" ] || return 1; mkdir -p "$initdir/usr/bin"; : > "$initdir/usr/bin/$t"; done; }
+      inst_libdir_file() { [ "$missing" != tcti ]; }
+      put() { [ -e "$1" ] || return 1; mkdir -p "$(dirname "$initdir$2")"; cp "$1" "$initdir$2"; }
+      from() { case "$1" in /usr/libexec/*) echo "$root/mkosi.extra$1";; /usr/share/purser/workstation/security-version) echo "$root/security-version";; *) echo "$1";; esac; }
+      inst_simple() { put "$(from "$1")" "\${2:-$1}"; }
+      inst_script() { inst_simple "$@"; }
+      . "$moddir/module-setup.sh"
+      check; echo "check $?"; echo "depends $(depends)"; install; echo installed`], { encoding: "utf8", env: { ...process.env, moddir: mod, initdir: init, root: join(process.cwd(), "appliance"), missing } });
+    return { r, init, done: () => rmSync(dir, { recursive: true, force: true }) };
+  };
+
+  it("workstation: its dracut module puts the gate, the unit and this image's own number in the initrd, before any disk", () => {
+    const { r, init, done } = dracut();
+    try {
+      expect(r.stdout, r.stderr).toBe("check 255\ndepends bash crypt tpm2-tss\ninstalled\n");
+      const at = (f: string) => readFileSync(join(init, f), "utf8");
+      expect(at("usr/libexec/purser/purser-svn")).toBe(readFileSync(SVN, "utf8"));
+      expect(at("usr/share/purser/security-version")).toBe(readFileSync("appliance/security-version", "utf8"));
+      expect(at("usr/lib/systemd/system/purser-svn-gate.service")).toMatch(/^Before=cryptsetup-pre\.target$/m);
+      expect(at("usr/lib/systemd/system/systemd-cryptsetup@.service.d/50-purser-svn.conf")).toMatch(/^Requires=purser-svn-gate\.service$/m);
+      expect(readlinkSync(join(init, "usr/lib/systemd/system/cryptsetup-pre.target.wants/purser-svn-gate.service"))).toBe("../purser-svn-gate.service");
+      // Every program the gate calls is in there: a missing one would be a gate that says nothing.
+      const calls = [...new Set(readFileSync(SVN, "utf8").match(/\b(tpm2_nvreadpublic|tpm2_nvread|od|tr|sed|tail|sleep|plymouth)\b/g))];
+      expect(calls.filter((c) => !existsSync(join(init, "usr/bin", c)))).toEqual([]);
+    } finally { done(); }
+  });
+
+  it("workstation: a file the gate needs that is not there stops the build, and the Containerfile looks inside the initrd", () => {
+    for (const missing of ["tpm2_nvread", "tcti", "module/purser-svn-gate.service", "module/systemd-cryptsetup@.service.d/50-purser-svn.conf"]) {
+      const { r, done } = dracut(missing);
+      expect(r.status, missing).toBe(1);
+      expect(r.stdout, missing).not.toContain("installed");
+      done();
+    }
+    const cf = readFileSync(`${WS}/Containerfile`, "utf8");
+    expect(cf).toMatch(/^COPY hardening\/mkosi\.initrd\.extra\/usr\/lib\/systemd\/system\/purser-svn-gate\.service \/usr\/lib\/dracut\/modules\.d\/91purser-svn\/purser-svn-gate\.service$/m);
+    expect(cf).toMatch(/dracut --no-hostonly [^;]*--add "ostree purser-svn"/);
+    const look = /lsinitrd [\s\S]*?> (\/tmp\/initrd\.list); \\\n\s*(for f in [\s\S]*? done;)/.exec(cf)!;
+    const dir = mkdtempSync(join(tmpdir(), "lsinitrd-")), list = join(dir, "list");
+    const script = look[2]!.replaceAll("\\\n", "\n").replaceAll(look[1]!, list);
+    const names = /for f in (.*?); do/.exec(script)![1]!.split(" ");
+    const go = (l: string[]) => { writeFileSync(list, l.join("\n")); return spawnSync("sh", ["-euc", script], { encoding: "utf8" }); };
+    try {
+      expect(names).toHaveLength(6);
+      expect(go(names).status).toBe(0);
+      for (const n of names) { const r = go(names.filter((x) => x !== n)); expect(r.status, n).toBe(1); expect(r.stderr).toContain(n); }
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
   it.skipIf(!has("swtpm") || !has("tpm2_nvsetbits"))("on a software TPM: the first raise works, also after other counters; an older image is then refused, and nothing lowers it", () => {
     const dir = mkdtempSync(join(tmpdir(), "svn-swtpm-"));
     try {
@@ -178,6 +239,10 @@ describe("the security version in the TPM (P07-008)", () => {
       // The TPM itself refuses to put it back: a bits index takes no plain write.
       expect(spawnSync("tpm2_nvwrite", ["-C", "o", "-i", "-", "0x1500102"], { env, input: Buffer.alloc(8) }).status).not.toBe(0);
       expect(image(2, "check")).toBe(1);
+      // A cleared TPM remembers nothing, and what was sealed to it is gone as well: the gate lets the machine go on to
+      // the recovery key, never a lock-out.
+      expect(tpm("tpm2_clear", "-c", "p").status).toBe(0);
+      expect([image(1, "gate"), image(1, "held")]).toEqual([0, 0]);
     } finally {
       if (existsSync(join(dir, "pid"))) spawnSync("kill", [readFileSync(join(dir, "pid"), "utf8").trim()]);
       rmSync(dir, { recursive: true, force: true });

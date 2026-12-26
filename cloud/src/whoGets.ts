@@ -105,7 +105,7 @@ export const NEVER: Readonly<Record<string, string>> = {
   discord: "notices to Purser's owner about a pilot request, never a company's data",
   elevenlabs: "not in the product: the voice of the demo film",
   sigstore: "public proof of Purser's own releases",
-  "crt-sh": PUBLIC_LIST, "verisign-rdap": PUBLIC_LIST, "blockstream-esplora": PUBLIC_LIST, npm: PUBLIC_LIST,
+  "crt-sh": PUBLIC_LIST, "cert-spotter": PUBLIC_LIST, "verisign-rdap": PUBLIC_LIST, "blockstream-esplora": PUBLIC_LIST, npm: PUBLIC_LIST,
   opentimestamps: "gets a hash that says nothing about a company",
   indexnow: "gets the addresses of Purser's own public pages",
   "eu-sanctions-list": PUBLIC_LIST, "un-sanctions-list": PUBLIC_LIST, "ofac-sdn-list": PUBLIC_LIST,

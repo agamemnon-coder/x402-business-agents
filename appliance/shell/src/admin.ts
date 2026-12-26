@@ -14,6 +14,7 @@
 //              at once, loosen with PIN and key). Secrets are never in a backup: the sealed key's backup is the owner's
 //              split recovery key (KEYS.md); the screen reminds when it was last confirmed.
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign as edSign, verify as edVerify } from "node:crypto";
+import { cleanText, outgoing, type LogEvent, type RawEvent } from "./outgoing.js";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { z } from "zod";
 import { canonical } from "./settings.js";
@@ -95,9 +96,8 @@ export function checkBundle(text: string, admins: readonly PublicHybrid[], lastS
 }
 
 // --- Exports ----------------------------------------------------------------------------------------------------
-/** Anything that looks like a credential is cut out of exported text (and out of the SIEM's lines, and the assistant's context). */
-export const REDACT = /(sk-ant-[A-Za-z0-9_-]{8,}|github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|pc[ks][._][A-Za-z0-9._-]{16,}|Bearer\s+[A-Za-z0-9._~+/=-]{12,}|"pin"\s*:\s*"[^"]*")/g;
-export const redact = (s: string, extra: readonly string[] = []) => { let out = s.replace(REDACT, "[redacted]"); for (const x of extra) if (x && x.length >= 8) out = out.split(x).join("[redacted]"); return out; };
+/** What must not leave is cut out of exported text (and out of the SIEM's lines, and the assistant's context): ./outgoing.ts. */
+export const redact = (s: string, extra: readonly string[] = []) => cleanText(s, extra);
 
 export interface Signed { body: string; signature: HybridSignature }
 export function signedExport(kind: "audit" | "compliance" | "backup", payload: unknown, keys: HybridKeys, at: string): Signed {
@@ -125,17 +125,18 @@ export const COMPLIANCE_MAP: Readonly<Record<string, { iso27001: string[]; dora:
 };
 
 // --- SIEM -------------------------------------------------------------------------------------------------------
-export interface LogEvent { ts: number; unit: string; priority: number; message: string }
-/** RFC 5424 syslog, framed by octet counting for TLS transport (RFC 5425). Redacted. */
-export function syslogFrame(e: LogEvent, host: string): string {
+export type { LogEvent } from "./outgoing.js";
+/** RFC 5424 syslog, framed by octet counting for TLS transport (RFC 5425), after ./outgoing.ts: every line, cleaned. */
+export const syslogBody = (events: readonly RawEvent[], host: string, names: readonly string[] = []): string => outgoing(events, { names }).map((e) => syslogFrame(e, host)).join("");
+function syslogFrame(e: LogEvent, host: string): string {
   const pri = 8 * 4 + Math.min(7, Math.max(0, e.priority)); // facility 4: security/authorization
-  const msg = redact(e.message).replace(/[\r\n]+/g, " ").slice(0, 2000);
+  const msg = e.message.replace(/[\r\n]+/g, " ").slice(0, 2000);
   const line = `<${pri}>1 ${new Date(e.ts).toISOString()} ${host} ${e.unit.replace(/[^A-Za-z0-9._-]/g, "").slice(0, 48) || "-"} - - - ${msg}`;
   return `${Buffer.byteLength(line)} ${line}`;
 }
-/** OTLP/HTTP JSON logs (opentelemetry-proto logs/v1). Redacted. */
-export function otlpBody(events: readonly LogEvent[], host: string): string {
+/** OTLP/HTTP JSON logs (opentelemetry-proto logs/v1), after ./outgoing.ts. */
+export function otlpBody(events: readonly RawEvent[], host: string, names: readonly string[] = []): string {
   const sev = (p: number) => (p <= 2 ? 21 : p === 3 ? 17 : p === 4 ? 13 : p <= 6 ? 9 : 5);
   return JSON.stringify({ resourceLogs: [{ resource: { attributes: [{ key: "service.name", value: { stringValue: "purser-os" } }, { key: "host.name", value: { stringValue: host } }] },
-    scopeLogs: [{ scope: { name: "purser-os.journal" }, logRecords: events.map((e) => ({ timeUnixNano: String(Math.round(e.ts) * 1_000_000), severityNumber: sev(e.priority), body: { stringValue: redact(e.message).slice(0, 2000) }, attributes: [{ key: "unit", value: { stringValue: e.unit.slice(0, 80) } }] })) }] }] });
+    scopeLogs: [{ scope: { name: "purser-os.journal" }, logRecords: outgoing(events, { names }).map((e) => ({ timeUnixNano: String(Math.round(e.ts) * 1_000_000), severityNumber: sev(e.priority), body: { stringValue: e.message.slice(0, 2000) }, attributes: [{ key: "unit", value: { stringValue: e.unit.slice(0, 80) } }] })) }] }] });
 }

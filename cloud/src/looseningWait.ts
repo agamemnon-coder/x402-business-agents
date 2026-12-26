@@ -34,6 +34,7 @@ import { keyAllowlist, setKeyAllowlist } from "./keyNetwork.js";
 import { logEvent } from "./log.js";
 import { noticeEvent, tellEveryOwner, type OwnerNoticeEnv } from "./ownerNotice.js";
 import { passkeyAaguids, setPasskeyAaguids } from "./passkeyAaguid.js";
+import { actOf, startsAt, stopAct, waitingActs } from "./platformActs.js";
 import { changeMac, WAIT_PREFIX, type ChangeRow } from "./pendingChanges.js";
 import { IDLE_CHOICES, mailDaysOf, securityChoices, setSecurityChoice } from "./securityChoices.js";
 import { setStepUp, stepUpOn } from "./stepUp.js";
@@ -52,7 +53,9 @@ export class WaitRefused extends Error {
 
 /** What an owner can stop or confirm, or a rule of the engine that waits the same way. */
 export interface Waiting {
-  id: string; kind: "setting" | "rule" | "removal"; what: string; changes: { key: string; label?: string; from: WaitValue; to: WaitValue }[];
+  id: string; kind: "setting" | "rule" | "removal" | "platform"; what: string; changes: { key: string; label?: string; from: WaitValue; to: WaitValue }[];
+  /** Of an act of the platform: what exactly it changes. */
+  asks?: { en: string; nl: string };
   asked_by: string | null; asked_by_name: string | null; asked_at: string; starts_at: string;
   /** What a second person's passkey signs, one line each; the page derives the challenge from it. */
   statement: string;
@@ -162,6 +165,11 @@ export async function waitingList(env: WaitEnv, c: Caller, now: Date): Promise<{
     items.push({ id: l.id, kind: "removal", what: "cfo", changes: [{ key: "cfo", label: l.person === c.user ? "you" : "other", from: names.get(l.person) ?? l.person, to: "" }], asked_by: l.asked_by_user ?? l.asked_by, asked_by_name: (l.asked_by_user && names.get(l.asked_by_user)) || null,
       asked_at: l.asked_at, starts_at: l.until, statement: "", mine: l.asked_by_user === c.user, can_confirm: false, why_not: null });
   }
+  // What Purser's own admin asked for on this company (./platformActs.ts): stopped here, started only by a second admin or its day.
+  for (const r of await waitingActs(env.sql, c.tenantId, now)) {
+    const { what, asks } = actOf(r);
+    items.push({ id: r.id, kind: "platform", what, ...(asks ? { asks } : {}), changes: [{ key: what, from: "", to: "" }], asked_by: r.proposed_by, asked_by_name: "Purser", asked_at: r.proposed_at, starts_at: startsAt(r), statement: "", mine: false, can_confirm: false, why_not: null });
+  }
   const others = await otherDeciders(env.sql, c.tenantId, c.user, now);
   return { items: items.sort((x, y) => x.starts_at.localeCompare(y.starts_at)), others: others.map((id) => ({ id, name: names.get(id) ?? id })) };
 }
@@ -213,6 +221,7 @@ export async function stopWaiting(env: WaitEnv, c: Caller, id: string, now: Date
   const item = (await waitingList(env, c, now)).items.find((x) => x.id === id);
   if (!item) throw gone();
   const db = new TenantDb(env.sql, c.tenantId);
+  if (item.kind === "platform") return stopAct(env, { tenantId: c.tenantId, id, by: c.user!, now });
   if (item.kind === "removal") {
     const person = (await openLeaves(env.sql, c.tenantId)).find((l) => l.id === id)?.person ?? null;
     if (!(await endLeave(db, id, "cfo.leaves_stopped", { by: c.user!, at: now.toISOString(), detail: { person } }))) throw new WaitRefused(409, "not_waiting", "this no longer waits: it was carried out, or someone stopped it");

@@ -484,7 +484,8 @@ The bank here is honest about what it did, and may do it late.
 
 | Configuration | TLC |
 |---|---|
-| `Budget.cfg` (every rule on, 5 payments, 1 crash) | holds: 91,608 distinct states (398,465 generated), depth 25; every hold ends |
+| `Budget.cfg` (every rule on, 5 payments, 1 crash; since 26 December with one limit over all rails together) | holds: 78,339 distinct states (321,014 generated), depth 25; every hold ends |
+| `BudgetBug_own_rail_only` (each rail counts on the shared limit only what went over that rail) | caught: `NeverOverALimit` violated |
 | `BudgetBug_own_agent_only` (the shared total counts one agent alone) | caught: `NeverOverALimit` violated |
 | `BudgetBug_check_then_hold` (the check and the hold in two transactions) | caught: `NeverOverALimit` violated |
 | `BudgetBug_release_on_lost_answer` (a lost answer lets the money go) | caught: `NothingUncounted` violated |
@@ -494,7 +495,8 @@ The bank here is honest about what it did, and may do it late.
 
 What it does not prove: that the code is this model (test/holds-concurrency.test.ts and test/property-available.test.ts
 check the code itself), and nothing about more than five payments. A card's limit sits on the card at Airwallex, whose
-issuer refuses a purchase over it. Purser has no single limit over all rails together, so none is modelled.
+issuer refuses a purchase over it. The one limit over all rails together (`limits.all_rails_day`, `src/policy/allRails.ts`) is the
+pot `all`: every payment draws on it, and a card is a payment like the others here.
 
 ## A co-signer stolen, revoked, or contradicting another (25 December 2026)
 
@@ -594,6 +596,13 @@ bill of some size) and the gateway's `proofRefusal` (all 104, without a signatur
 approved alone and then refused at the bank, waiting for nobody. The ceiling is now one constant both read
 (`src/policy/withinLimit.ts`), and above it the engine leaves the payment for the CFO (`gatewayAloneRefusal`,
 `src/policy/aloneCap.ts`).
+
+**Every rule, every rail (26 December).** [test/policy-every-rail.test.ts](../../test/policy-every-rail.test.ts) has a line for
+every key of the CFO's policy: the test that shows Purser's code refuses, and for the bank gateway, the cards and Alta's
+mandate either that they hold the same limit or why they need not. A new key without a line fails the tests. Where a rail has
+the limit too, it is asked the same payment: a card at the bank declines a cent over the limit the CFO lowered, and Purser
+never says yes to what the mandate on chain refuses. The one rail that can be wider is Alta's: above a lowered cap Purser
+refuses before the chain is asked.
 
 **What it is not.** When an engine is taken over, the gateway caps what leaves without a signature; it does not know the
 company's own, lower limit (`PolicyExp_engine_taken`). The CFO's key is taken as known to the gateway here; in the code it

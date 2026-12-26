@@ -22,6 +22,10 @@ export interface LinkAttestationOptions {
   company: string;
   /** The lost-laptop log (the key log's revocations): read on every decision, filtered to `company`. */
   revocations: () => readonly Revocation[];
+  /** The measurements an owner withdrew (notary/src/trustList.ts), read on every decision: a laptop that measured one is refused. */
+  withdrawn?: () => readonly string[];
+  /** Why nothing can be decided now (no recent trust list), or null. */
+  refusal?: () => string | null;
   now?: () => Date;
   everyMs?: number;
   log?: (e: Record<string, unknown>) => void;
@@ -56,7 +60,7 @@ export function linkAttestation(o: LinkAttestationOptions): LinkAttestation {
       if (nonce.length !== 32) return { ok: false, reason: "the nonce is 32 bytes" };
       const a = evidence === null || evidence === undefined
         ? { ok: false as const, code: "bad_evidence" as const, reason: "no attestation evidence (the machine has no quote to give)" }
-        : attestDevice(evidence, policy, nonce, now());
+        : attestDevice(evidence, policy, nonce, now(), { withdrawn: new Set(o.withdrawn?.() ?? []) });
       latest.set(peer, a);
       log({ event: "attest.checked", peer, device: policy.device, ok: a.ok, code: a.ok ? null : a.code, policy: policyId(policy) });
       return a.ok ? { ok: true } : { ok: false, reason: a.reason };
@@ -64,7 +68,12 @@ export function linkAttestation(o: LinkAttestationOptions): LinkAttestation {
     mayCoSign(peer) {
       const policy = policyOf(peer);
       if (!policy) return { ok: false, reason: `no attestation policy is pinned for ${peer.slice(0, 32)}: refused` };
-      return mayCoSign(latest.get(peer) ?? null, policy, now(), { reportedLost: refusedDevice(policy.device, ours()) });
+      const waits = o.refusal?.() ?? null;
+      if (waits) return { ok: false, reason: waits };
+      // Withdrawn since its last quote: it stops now, not at the next quote.
+      const last = latest.get(peer), gone = last?.ok ? last.measured.find((m) => (o.withdrawn?.() ?? []).includes(m)) : undefined;
+      if (gone) return { ok: false, reason: `${policy.device} runs something an owner withdrew (${gone.slice(0, 16)}): update it` };
+      return mayCoSign(last ?? null, policy, now(), { reportedLost: refusedDevice(policy.device, ours()) });
     },
   };
 }

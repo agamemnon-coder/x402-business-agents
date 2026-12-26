@@ -25,7 +25,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { BIOS_TEXT_MAX, BiosPolicy, biosQuoteNonce, biosRefusal, parseBiosEvidence, type BiosReport } from "./biosEvidence.js";
-import { EventLogError, verifyBootLog, type FirmwareItem } from "./eventLog.js";
+import { cardRoms, EventLogError, verifyBootLog, type FirmwareItem } from "./eventLog.js";
 import { parseRecoveryEvidence, RECOVERY_TEXT_MAX, recoveryQuoteNonce, type RecoveryEvidence } from "./recoveryEvidence.js";
 import { releaseDigest, ReleaseProof, releaseSigned } from "./releaseKey.js";
 import { checkEkCertificate, makeCredential, parsePublic, replayIma, TPM_ALG, Tpm2Error, verifyQuote, type TpmPublic } from "./tpm2.js";
@@ -79,8 +79,8 @@ export type Evidence = z.infer<typeof Evidence>;
 
 export type AttestCode = "bad_evidence" | "unknown_ak" | "quote" | "pcr_missing" | "pcr_not_allowed" | "pcr11_not_blessed" | "ima_mismatch" | "ima_not_allowed" | "ima_missing" | "boot_log_missing" | "boot_log_mismatch" | "boot_log_not_allowed" | "bios_missing" | "bios_not_allowed" | "withdrawn" | "recovery_went_back";
 export type Attestation =
-  | { ok: true; device: string; at: string; reset_count: number; restart_count: number; pcrs: Record<string, string>; ima_files: number; boot_applications?: string[]; firmware?: FirmwareItem[]; bios?: BiosReport | null; recovery?: RecoveryEvidence; /** What this boot is known by: its release (the PCR 11 policy digest), its PCR values and its boot applications; what an owner can withdraw. */ measured: string[] }
-  | { ok: false; code: AttestCode; reason: string };
+  | { ok: true; device: string; at: string; reset_count: number; restart_count: number; pcrs: Record<string, string>; ima_files: number; boot_applications?: string[]; firmware?: FirmwareItem[]; /** P05-014: the firmware of extra cards this boot loaded, proven by the quoted PCR 2; absent when PCR 2 or the log was not there. Also with a refusal for a changed PCR: it says which card. */ cards?: FirmwareItem[]; bios?: BiosReport | null; recovery?: RecoveryEvidence; /** What this boot is known by: its release (the PCR 11 policy digest), its PCR values and its boot applications; what an owner can withdraw. */ measured: string[] }
+  | { ok: false; code: AttestCode; reason: string; cards?: FirmwareItem[] };
 
 const refuse = (code: AttestCode, reason: string): Attestation => ({ ok: false, code, reason });
 
@@ -112,7 +112,9 @@ export function attestDevice(raw: unknown, policy: DevicePolicy, nonce: Uint8Arr
     quoted = q.pcrs.get(TPM_ALG.SHA256)!;
     for (const p of want) if (!quoted.has(p)) return refuse("pcr_missing", `PCR ${p} is not in the quote`);
     for (const p of quoted.keys()) if (!want.includes(p)) return refuse("pcr_missing", `PCR ${p} is quoted but not in the policy`);
-    for (const [p, allowed] of Object.entries(policy.pcrs)) if (!allowed.includes(quoted.get(Number(p))!.toString("hex"))) return refuse("pcr_not_allowed", `PCR ${p} is not an allowed value: firmware, its settings or Secure Boot changed`);
+    let cards: FirmwareItem[] | undefined;
+    if (e.data.boot_log !== undefined && quoted.has(2)) try { cards = cardRoms(Buffer.from(e.data.boot_log, "base64"), quoted.get(2)!); } catch (x) { if (!(x instanceof EventLogError)) throw x; /* refused below, where the policy asks for the log */ }
+    for (const [p, allowed] of Object.entries(policy.pcrs)) if (!allowed.includes(quoted.get(Number(p))!.toString("hex"))) return { ok: false, code: "pcr_not_allowed", reason: `PCR ${p} is not an allowed value: firmware, its settings or Secure Boot changed`, ...(cards ? { cards } : {}) };
     const pol = releaseDigest(quoted.get(11)!);
     const signed = policy.pcr11_key !== undefined && e.data.pcr11_signature !== undefined && releaseSigned(pol, e.data.pcr11_signature, policy.pcr11_key);
     if (!policy.pcr11_policies.includes(pol) && !signed) return refuse("pcr11_not_blessed", "PCR 11 is not that of a release the owner signed (its policy digest is not in a blessed .pcrs)");
@@ -140,7 +142,7 @@ export function attestDevice(raw: unknown, policy: DevicePolicy, nonce: Uint8Arr
           firmware = v.firmware;
         } catch (x) {
           if (!(x instanceof EventLogError)) throw x;
-          return refuse(x.code === "not_allowed" ? "boot_log_not_allowed" : "boot_log_mismatch", `the boot event log: ${x.message}`);
+          return { ok: false, code: x.code === "not_allowed" ? "boot_log_not_allowed" : "boot_log_mismatch", reason: `the boot event log: ${x.message}`, ...(cards && x.code === "not_allowed" ? { cards } : {}) };
         }
       }
     }
@@ -150,7 +152,7 @@ export function attestDevice(raw: unknown, policy: DevicePolicy, nonce: Uint8Arr
     // Last, so a changed boot is named as that and not as a setting.
     const no = policy.bios ? biosRefusal(bios, policy.bios) : null;
     if (no) return refuse(no.code, no.reason);
-    return { ok: true, ...(bios ? { bios: bios.report } : {}), device: policy.device, at: now.toISOString(), reset_count: q.attest.resetCount, restart_count: q.attest.restartCount, pcrs: Object.fromEntries([...quoted].map(([k, v]) => [String(k), v.toString("hex")])), ima_files: imaFiles, ...(bootApplications ? { boot_applications: bootApplications } : {}), ...(firmware ? { firmware } : {}), ...(recovery ? { recovery } : {}), measured };
+    return { ok: true, ...(bios ? { bios: bios.report } : {}), device: policy.device, at: now.toISOString(), reset_count: q.attest.resetCount, restart_count: q.attest.restartCount, pcrs: Object.fromEntries([...quoted].map(([k, v]) => [String(k), v.toString("hex")])), ima_files: imaFiles, ...(bootApplications ? { boot_applications: bootApplications } : {}), ...(firmware ? { firmware } : {}), ...(cards ? { cards } : {}), ...(recovery ? { recovery } : {}), measured };
   } catch (x) {
     if (x instanceof Tpm2Error) return refuse("quote", `${x.code}: ${x.message}`);
     return refuse("bad_evidence", "the evidence could not be read");

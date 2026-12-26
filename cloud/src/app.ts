@@ -10,7 +10,7 @@ import { deploymentFor, eraseNow } from "./eraseNow.js";
 import { edgeKey } from "./netKey.js";
 import { cardActionThroughFreeze, freezeState, frozenAnswer, passesFreeze, setFreeze } from "./platformFreeze.js";
 import { oncePerDb } from "./oncePerDb.js";
-import { withBaseline } from "./baseHeaders.js";
+import { BROWSER_REPORTS_PATH, withBaseline } from "./baseHeaders.js";
 import { KEY_RENEWAL_HEADER, renewalNotice } from "./keyExpiry.js";
 import { z } from "zod";
 import { SECURITY_TXT } from "../../src/lib/securityTxt.js";
@@ -46,7 +46,9 @@ import { AllowlistBody, keyAllowlist, NetworkRefused, normalRange, requireKeyNet
 import { AaguidBody, AaguidRefused, normalAaguid, passkeyAaguids, setPasskeyAaguids } from "./passkeyAaguid.js";
 import { closeTenant, exportTenant, isTombstoneName, legalHold, offboardTenant, PrivacyRefused, PRIVACY_NOTICE, rectifyPerson } from "./privacy.js";
 import { FieldKeyMissing, moveToCustomerKey } from "./sealedFields.js";
-import { keyUseOf, noteApprovalKeyUse } from "./keyUse.js";
+import { keyUseOf, notePasskeyUse, type PasskeyUse } from "./keyUse.js";
+import { BROWSER_HEADER, noteApprovalBrowser } from "./sameBrowser.js";
+import { placeOf, strangeSession } from "./newPlace.js";
 import { sealingKeyReport } from "./sealingChange.js";
 import { FileUnopenable, rekeyFiles } from "./sealedFiles.js";
 import { encrypted } from "./encryptedView.js";
@@ -60,7 +62,17 @@ import { qrSvg } from "./qr.js";
 import { logEvent } from "./log.js";
 import type { IntegrityKeys } from "./integrityKeys.js";
 import { auditRequest, TRY_SESSION_NO_ALARM, type Audit } from "./securityAudit.js";
+import { credentialOf, JKT, requireProof } from "./dpop.js";
+import { QUOTA_DAYS_MAX, QUOTA_TIMES_MAX, quotaRefusal, setQuota } from "./companyQuota.js";
+import { outsideEu } from "./engine/placed.js";
+import { adminDoorRefusal, type AdminDoor } from "./adminDoor.js";
+import { ActRefused, actOf, ASKED, askLookBack, dueActs, holdAct, listLookBacks, lookedBack, asksOf, sayAct, secondAdmin, startsAt, stopAct, takeAct, tellDropped, tellStarted, waitingActs, waitLines, type ActRow, type ActWhat } from "./platformActs.js";
+import { accountsFor } from "./accountView.js";
+import { browserReports, countReports, REPORT_MAX_BYTES, REPORT_TYPES } from "./browserReports.js";
 import { liveAdminKeySha, platformAdmin } from "./adminKeys.js";
+import { KeyRenewal, offerKeyRenewal, RenewalRefused } from "./keyRenewal.js";
+import { keepRunnerEnded, RunnerEnded, runnerEnded } from "./runnerEnded.js";
+import { acceptGatewayRecord, type GatewayRecordPort } from "./gatewayRecord.js";
 import { ADMIN_STEP_UP_HEADER, ADMIN_STEP_UP_TTL_MS, AdminPasskeyRefused, adminChallenge, adminPasskeyGate, adminSignIn, adminSignInChallenge, adminStepUp, registerAdminPasskey } from "./adminPasskeys.js";
 import { egressAllowed } from "./egress.js";
 import { readSecurityLog, recordSecurityEvent, refusedAtEdge, securityAlarms, standingFindings } from "./securityLog.js";
@@ -87,7 +99,7 @@ import { nextPart, ProofBody, ProofRefused, startProof } from "./proofPeriod.js"
 import { rolesFor, whoMay } from "./whoMay.js";
 import { IDLE_CHOICES, MAIL_DAYS_CHOICES, securityChoices, setSecurityChoice } from "./securityChoices.js";
 import { confirmWaiting, ConfirmWaitBody, loosensSetting, requireDecider, settingNow, stopWaiting, waitingList, waitOrNow, WaitRefused, type WaitSetting, type WaitValue } from "./looseningWait.js";
-import { cloudHealth, companyStatus, guardSilentMs, HealthReport, MonitorRefused, notify, receiveReport, removeWebhook, setWebhook, webhookOf, type Outbound } from "./monitor.js";
+import { cloudHealth, companyStatus, guardSilentMs, HealthReport, MonitorRefused, notify, receiveReport, removeWebhook, setWebhook, changeWebhookSecret, webhookOf, type Outbound } from "./monitor.js";
 import { runnerWord, type RunnerWord } from "./runnerStop.js";
 import type { EngineApi } from "./engine/api.js";
 import { probeWorkerTls } from "./tlsProbe.js";
@@ -97,7 +109,7 @@ import { COOLING_OFF_HOURS, ENGINE_BODIES, engineRoutes } from "./engine/routes.
 import { API_SCHEMAS, INTERNAL_TAGS, isInternal, operationIdOf, SDK_OPERATIONS, TAG_DESCRIPTIONS, tagOf } from "./apiSpec.js";
 import { mcpPublicAnswer, SERVER_VERSION } from "./claude/mcp.js";
 import { discoveryRoutes, isDiscoveryPath } from "./discovery.js";
-import { isEngineWrite, noteEngineCompany } from "./edge/autopilot.js";
+import { isEngineWrite, moneyHealth, noteEngineCompany } from "./edge/autopilot.js";
 import { edgeRoutes } from "./edge/routes.js";
 import { signedTrySession, tryGate } from "./try/gate.js";
 import { tryEngineRoutes } from "./try/engineRoutes.js";
@@ -144,7 +156,7 @@ import { guardGate, guardView, undoGuard } from "./guard.js";
 import { integrityWhats, runtimeSignals, SIGNAL_HOURS_MAX } from "./securitySignals.js";
 import { pilotProgress } from "./pilotProgress.js";
 import { newStarterLink, StarterLinkRefused } from "./starterLink.js";
-import { companyMode, intakeUsage, PILOT_DEFAULTS, pilotMoney, PilotRefused, raisedLimits, refuseLiveForSandbox, SANDBOX_LIVE_ROUTES, setCompanyMode, TEST_IBANS } from "./pilot.js";
+import { companyMode, intakeUsage, PILOT_DEFAULTS, pilotMoney, type PilotCaps, PilotRefused, raisedLimits, refuseLiveForSandbox, SANDBOX_LIVE_ROUTES, setCompanyMode, TEST_IBANS } from "./pilot.js";
 import { requireSandbox, sandboxRoutes } from "./sandboxRoutes.js";
 import { deskAsk, pilotNextRoutes } from "./pilotNext.js";
 import { pilotProgramRoutes } from "./pilotProgram.js";
@@ -199,9 +211,11 @@ export interface CloudEnv {
   /**
    * Platform admins' passkeys (./adminPasskeys.ts): "required" (every deployed Worker): every platform action needs
    * the named admin's own passkey step-up, and the legacy token is refused; otherwise ("registered", the default) an
-   * admin who registered a passkey always needs its step-up, and the legacy token still works.
+   * admin who registered a passkey always needs its step-up, and the legacy token works until the first one did.
    */
   adminPasskeys?: "required" | "registered";
+  /** The login in front of the platform's routes (./adminDoor.ts): Cloudflare Access, none, or shut because its settings are wrong. Absent: none. */
+  adminDoor?: AdminDoor;
   /** The Worker secret PURSER_CLOUD_CARD_KEY that signs the A2A Agent Card (./cardSignature.ts); absent: served unsigned. */
   agentCardKey?: string;
   /** The passkey relying party: the cloud's own host and origin. */
@@ -326,7 +340,7 @@ export interface CloudEnv {
    * The Airwallex gateway (kit11's AwxGateway entrypoint, the AWX_GATEWAY service binding), for /mcp/airwallex: GET reads
    * of the sandbox only (cloud/src/claude/awxCodemode.ts). Purser Cloud holds no Airwallex key. Absent: execute refuses.
    */
-  awxGateway?: AwxReadPort;
+  awxGateway?: AwxReadPort & GatewayRecordPort;
   /**
    * The security log's alarm thresholds (src/lib/securityEvents.ts alarmRules), e.g. "auth_failures=20,window=300"; a
    * Worker var. Unset: the defaults.
@@ -339,6 +353,8 @@ export interface CloudEnv {
    * tester's feedback pings it with the company's address and the kind of note, never the text. Unset: no ping.
    */
   operatorNtfy?: { url: string; token?: string };
+  /** A second topic, told only when a security alarm comes back unseen (Worker secret OPERATOR_SECOND_NTFY_URL; ./alarmPush.ts). */
+  operatorSecond?: { url: string };
   /** The ids of the honeytokens the owner planted (Worker secret PLANTED_HONEYTOKENS, comma-separated). Only these send a push (./alarmPush.ts). */
   plantedTokens?: string;
   /** 18 Dec 2026: a new company's mail address made on Cloudflare (./mailRoute.ts), from the Worker secret MAIL_ROUTE_TOKEN. */
@@ -358,7 +374,7 @@ export interface CloudEnv {
 }
 
 /** audit: what the request found out about its caller, for its security event (./securityAudit.ts); a route may add to it. */
-interface Ctx { env: CloudEnv; req: Request; url: URL; now: Date; params: string[]; caller: Caller | null; db: TenantDb | null; audit: Audit; /** A confirmed change's proposing key (./pendingChanges.ts): a key it makes stays that key's child. */ proposedBy?: string }
+interface Ctx { env: CloudEnv; req: Request; url: URL; now: Date; params: string[]; caller: Caller | null; db: TenantDb | null; audit: Audit; /** A confirmed change's proposing key (./pendingChanges.ts): a key it makes stays that key's child. */ proposedBy?: string; /** A platform act that waited runs now (./platformActs.ts): it does not wait again, and what it changes must be as it was then. */ waited?: { was: string } }
 type Need = "public" | "platform" | Scope;
 /** `was`: the scope the released API names here, still in the published file beside `need`: whoever the route lets in with it holds `need` too. */
 interface Route { method: "GET" | "POST" | "DELETE"; path: string; summary: string; need: Need; was?: Scope; run: (c: Ctx) => Promise<Response> }
@@ -391,6 +407,55 @@ async function openCompany(c: Ctx): Promise<string | null> {
   const t = await c.env.sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [id]);
   return t && !t.closed_at ? id : null;
 }
+/** One person, invite or key too many today (./companyQuota.ts): when it opens again. */
+function overQuota(why: string, now: Date): Response {
+  const r = json(429, { error: why, code: "company_quota" });
+  r.headers.set("retry-after", String(Math.ceil((Date.parse(`${now.toISOString().slice(0, 10)}T00:00:00Z`) + 86_400_000 - now.getTime()) / 1000)));
+  return r;
+}
+/** A platform act on this company that loosens (./platformActs.ts): the answer that it waits, or null to go on. Asked after every other check. */
+async function actWaits(c: Ctx, tenantId: string, route: string, what: ActWhat, sent: unknown, reason: string | null, now: Readonly<Record<string, string | number | null>>, to: Readonly<Record<string, string | number | null>> = {}): Promise<Response | null> {
+  const was = JSON.stringify(now);
+  if (c.waited) return c.waited.was === was ? null : json(409, { error: "what this changes was changed since it was asked for, so it is not made", code: "changed_since" });
+  const w = await holdAct(c.env, { tenantId, route, params: c.params, what, body: sent, reason, was, asks: asksOf(now, to), by: c.audit.admin ?? "legacy", now: c.now });
+  if (!w) return null;
+  c.audit.detail = { ...(c.audit.detail ?? {}), company: tenantId, act_waits: w.id, what };
+  return json(202, { waiting: { id: w.id, what, starts_at: w.starts_at, say: ASKED }, note: "nothing changed yet: a second named admin starts it at once (POST /v1/admin/acts/{id}/confirm), or it starts at that time; every owner and CFO of the company was told and can stop it" });
+}
+/** The acts that wait, for the platform's page, each with why this admin cannot be its second person, or null. */
+async function actsFor(c: Ctx) {
+  const items = [];
+  for (const r of await waitingActs(c.env.sql, null, c.now)) items.push({ id: r.id, say: sayAct(actOf(r).what, { name: (await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [r.tenant_id]))?.name ?? r.tenant_id, by: r.proposed_by.replace("platform:", ""), why: actOf(r).reason ?? "" }, actOf(r).asks), tenant: r.tenant_id, route: r.route, what: actOf(r).what, asks: actOf(r).asks, reason: actOf(r).reason, asked_by: r.proposed_by, asked_at: r.proposed_at, starts_at: startsAt(r), second_admin: await secondAdmin(c.env.sql, r, c.audit.admin ?? "legacy") });
+  return items;
+}
+/** Runs an act that waited through its own route, as the admin who asked for it, with every check of that route made again. */
+async function runAct(env: CloudEnv, r: ActRow, by: string, now: Date): Promise<{ status: number; answer: unknown }> {
+  const a = await takeAct(env, r, by, now), [method, path] = r.route.split(" ") as [string, string], hit = ROUTES.find((x) => x.method === method && x.path === path)!;
+  const url = new URL(path.replace("{id}", r.tenant_id), env.origin), audit: Audit = { platform: true, admin: r.proposed_by.replace(/^platform:/, "") };
+  // Who asked must still be an admin here: a key taken out of ADMIN_KEYS takes along what it asked for.
+  if (!(await liveAdminKeySha(env, audit.admin!, now))) {
+    await tellDropped(env, r, "admin_gone", now);
+    return { status: 409, answer: { error: "the admin who asked for this has no working key any more, so it is not made", code: "admin_gone" } };
+  }
+  const res = await hit.run({ env, req: new Request(url, { method, headers: { "content-type": "application/json" }, ...(a.body === null ? {} : { body: JSON.stringify(a.body) }) }), url, now, params: a.params, caller: null, db: null, audit, waited: { was: a.was } })
+    .catch((e: unknown) => { if (e instanceof PilotRefused) return json(e.status, { error: e.message, code: e.code }); throw e; });
+  const answer = await res.json().catch(() => null) as { code?: unknown } | null;
+  if (res.status < 400) await tellStarted(env, r, a.what, by, now); else await tellDropped(env, r, answer?.code === "changed_since" ? "changed_since" : "refused_now", now);
+  logEvent(res.status < 400 ? "info" : "warn", "platform.act_ran", { tenant: r.tenant_id, act: r.id, what: a.what, by, status: res.status }, now);
+  return { status: res.status, answer };
+}
+/** The five-minute job: platform acts whose day is over and that nobody stopped (./platformActs.ts). One that fails keeps no other from its turn. */
+export async function startDueActs(env: CloudEnv, now: Date): Promise<{ started: number; refused: number }> {
+  const out = { started: 0, refused: 0 };
+  for (const r of await dueActs(env, now)) {
+    try { if ((await runAct(env, r, "purser:wait_over", now)).status < 400) out.started++; else out.refused++; } catch (e) {
+      out.refused++;
+      logEvent("error", "platform.act_failed", { tenant: r.tenant_id, act: r.id, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }, now);
+    }
+  }
+  return out;
+}
+
 /** The caller's company as a sandbox (./pilot.ts), for GET /v1/me: { on, pilot }, or null for an ordinary company. */
 async function sandboxOf(c: { env: CloudEnv; caller: Caller | null }): Promise<{ on: true; pilot: boolean } | null> {
   const m = c.caller ? await companyMode(c.env.sql, c.caller.tenantId) : null;
@@ -491,7 +556,7 @@ const PROPOSAL_BODIES: Record<string, z.ZodType<unknown> | null> = {
   "POST /v1/users/{id}/enrolment": null, "POST /v1/users/{id}/erase": null,
 };
 /** A new API key's request: its name, its scopes (read, sync, admin, propose) and its life in days. */
-const KeyBody = z.object({ name: z.string().min(1).max(80), scopes: z.array(z.enum(SCOPES as [Scope, ...Scope[]])).min(1), expires_in_days: z.number().int().min(1).max(KEY_MAX_DAYS).optional() }).strict();
+const KeyBody = z.object({ name: z.string().min(1).max(80), scopes: z.array(z.enum(SCOPES as [Scope, ...Scope[]])).min(1), expires_in_days: z.number().int().min(1).max(KEY_MAX_DAYS).optional(), /** The RFC 7638 thumbprint of the program's P-256 public key: the key then works only with a DPoP proof (./dpop.ts). */ dpop_jkt: z.string().regex(JKT, "the thumbprint of a P-256 public key (RFC 7638): 43 letters and digits").optional() }).strict();
 /** The request bodies the OpenAPI document shows, from the zod schemas the routes parse them with. */
 /** An offboarding's request: the company's address typed again, and the staged export the owner downloaded. */
 // archive_years (30 Nov, compliance review item 4): the company's instruction to keep its books archived seven years after it leaves; without it they go after a 30-day grace period.
@@ -829,6 +894,10 @@ async function tellCorrected(c: Ctx, event: string | null, person: string, chang
 const tellExport = (c: Ctx, documents: string, exportId?: string): Promise<void> =>
   tellOwners(c, "company.exported", { with: c.caller!.kind === "key" ? "an API key" : "a signed-in session", documents, ...(exportId ? { export: exportId } : {}) });
 
+/** A person's passkey signed something that was taken (./keyUse.ts): counted, and every owner told when it is unusual. Never throws. */
+const passkeyUsed = (c: Ctx, kind: PasskeyUse, u: { keyId: string; person: string; ref: string }): Promise<void> =>
+  c.caller!.tenantId.startsWith("t_try_") ? Promise.resolve() : notePasskeyUse(c.env.sql, c.caller!.tenantId, kind, u, c.now, (what, detail) => tellOwners(c, what, detail));
+
 /** Tells every owner, as tellOwners; true only when the security event every owner reads was written, for a route that must fail closed untold. */
 async function toldOwners(c: Ctx, kind: string, detail: Record<string, string | null>, approvers?: string[]): Promise<boolean> {
   const r = await ownersNotice(c, kind, detail, approvers);
@@ -997,9 +1066,12 @@ export const ROUTES: Route[] = [
     // 21 Dec 2026: the official sanctions list the engines screen against (./sanctionsList.ts): ok: false while it is
     // missing (never uploaded) or stale; then payments above the limit to pay alone are held. A warning, not a 503.
     const sanctions = await sanctionsHealth(c.env.sql, c.now);
+    // 26 Dec 2026: money, whether every company's money SLIs were measured these two nights and met (./edge/autopilot.ts):
+    // a yes or a no. A database that does not answer is said by d1.
+    const money = await moneyHealth(c.env.sql, c.now).catch(() => ({ ok: false, measured: false }));
     // 26 Dec 2026: key_models, how the daily reading of the FIDO Alliance's list of unsafe kinds of approval key stands
     // (./keyModels.ts): ok: false since when it fails, and why. No key stops for a list that is late.
-    return json(h.status, { ...h.body, build: { sha: c.env.build?.sha ?? null, built_at: c.env.build?.built_at ?? null }, security, integrity: { ok: c.env.integrity?.ok ?? null }, mail: { ok: mailReady(c.env) }, ai: c.env.ai?.(await aiOutages(c.env.sql)) ?? null, sanctions, key_models: await keyModelsHealth(c.env.sql, c.now) });
+    return json(h.status, { ...h.body, build: { sha: c.env.build?.sha ?? null, built_at: c.env.build?.built_at ?? null }, security, integrity: { ok: c.env.integrity?.ok ?? null }, mail: { ok: mailReady(c.env) }, ai: c.env.ai?.(await aiOutages(c.env.sql)) ?? null, sanctions, admin_door: c.env.adminDoor?.state ?? "none", key_models: await keyModelsHealth(c.env.sql, c.now), money });
   } },
   { method: "GET", path: "/v1/status", summary: "Where the company stands, for its owners: the last push from the runner, the mail queue, today's mail quota, the runner's alert codes, the webhook (never its secret), and which integrity keys (the audit checkpoint secret, the passkey enrolment seal key) are unset where the engine runs and what is off for each (never a value).", need: "admin", run: async (c) => json(200, { ...(await companyStatus(c.env.sql, c.caller!.tenantId, c.now)), integrity: c.env.integrity ?? null }) },
   { method: "POST", path: "/v1/health/report", summary: "The runner reports its health: alert codes and severities (their words are dropped). Alerts raised or cleared since the last report go to the company's webhook.", need: "sync", run: async (c) => {
@@ -1020,6 +1092,13 @@ export const ROUTES: Route[] = [
     const set = await setWebhook(c.env.sql, c.caller!.tenantId, b.url, c.caller!.principal, c.now, { delayHours: activationHours(c.env), out: c.env.outbound, retryDelayMs: c.env.retryDelayMs });
     await tellWhoHears(c, "webhook.set", { active_from: set.active_from }, true);
     return json(200, { ...set, note: "the secret is shown once" });
+  } },
+  { method: "POST", path: "/v1/webhook/secret", summary: "A new signing secret for the same webhook, returned once: { end_old_now?: boolean }. For seven days every event carries both signatures in x-purser-signature (t=…,v1=<present>,v1=<new>): accept an event when one of them holds, put the new secret in, and nothing is missed; afterwards only the new one signs. end_old_now: true (the old one leaked): the old one signs nothing from now on. A session needs a fresh passkey assertion; every owner is told.", need: "admin", run: async (c) => {
+    const b = await body(c, z.object({ end_old_now: z.boolean().optional() }).strict(), 1_000);
+    const r = await changeWebhookSecret(c.env.sql, c.caller!.tenantId, c.caller!.principal, c.now, b.end_old_now === true);
+    if (!r) return notFound("webhook");
+    await tellWhoHears(c, "webhook.secret_changed", { both_until: r.both_until }, true);
+    return json(200, { ...r, note: "the secret is shown once" });
   } },
   { method: "DELETE", path: "/v1/webhook", summary: "Remove the alert webhook; it gets webhook.removed first, and every owner is told. A session needs a fresh passkey assertion.", need: "admin", run: async (c) => {
     const removed = await removeWebhook(c.env.sql, c.caller!.tenantId, { by: c.caller!.principal, now: c.now, out: c.env.outbound, retryDelayMs: c.env.retryDelayMs });
@@ -1311,9 +1390,28 @@ export const ROUTES: Route[] = [
   { method: "GET", path: "/v1/admin/freeze", summary: "The platform freeze (21 Dec 2026): { on, since, by, reason }. While it stands every write of Purser Cloud answers 503 platform_frozen (reads, the sign-in and the admin's routes excepted) and the bank gateways send nothing.", need: "platform", run: async (c) => json(200, await freezeState(c.env.sql)) },
   { method: "POST", path: "/v1/admin/freeze", summary: "Set or lift the platform freeze: { on: true|false, reason }. A named admin with a fresh passkey step-up (x-purser-admin-step-up), in every deployment. It only stops: it approves, releases and pays nothing; lifting it lets each request meet its own checks again. A security event, admin.action.", need: "platform", run: async (c) => {
     const b = await body(c, z.object({ on: z.boolean(), reason: z.string().min(3).max(300) }).strict());
+    // At once, whoever is alone; and somebody looks back on it within three days (./platformActs.ts).
+    if (b.on && !(await freezeState(c.env.sql)).on) await askLookBack(c.env.sql, { what: "platform_freeze", reason: b.reason, by: c.audit.admin ?? "admin", now: c.now });
     const st = await setFreeze(c.env.sql, { on: b.on, by: c.audit.admin ?? "admin", reason: b.reason, now: c.now });
     logEvent("warn", b.on ? "platform.frozen" : "platform.unfrozen", { admin: c.audit.admin ?? null }, c.now);
     return json(200, st);
+  } },
+  { method: "GET", path: "/v1/admin/acts", summary: "For the platform operator: the acts on a company that wait, because they loosen or open something (./platformActs.ts): { items: [{ id, tenant, route, what, asks (what exactly changes, { en, nl }, or null), reason, asked_by, asked_at, starts_at, second_admin (why you cannot start it now, or null) }] }.", need: "platform", run: async (c) => json(200, { items: await actsFor(c) }) },
+  { method: "POST", path: "/v1/admin/acts/{act}/confirm", summary: "The second named platform admin starts an act that waits, now: another person than who asked (403 not_second: the same admin, another key of theirs, or a passkey registered in the day before it was asked for), with their own fresh passkey step-up. It runs through its own route with every check made again; answers { act, status, answer }. 404 when it no longer waits.", need: "platform", run: async (c) => {
+    const by = c.audit.admin ?? "legacy", r = (await waitingActs(c.env.sql, null, c.now)).find((x) => x.id === c.params[0]);
+    if (!r) return json(404, { error: "this no longer waits: it started, or someone stopped it", code: "not_waiting" });
+    const why = await secondAdmin(c.env.sql, r, by);
+    if (why) return json(403, { error: why, code: "not_second" });
+    c.audit.detail = { act: r.id, company: r.tenant_id, asked_by: r.proposed_by };
+    const out = await runAct(c.env, r, `platform:${by}`, c.now);
+    return json(out.status < 400 ? 200 : 409, { act: r.id, ...out });
+  } },
+  { method: "POST", path: "/v1/admin/acts/{act}/stop", summary: "A platform admin stops an act that waits: it never starts, and the company is told. Its owners and CFO can too (POST /v1/waiting/{id}/stop).", need: "platform", run: async (c) => json(200, await stopAct(c.env, { tenantId: null, id: c.params[0]!, by: `platform:${c.audit.admin ?? "legacy"}`, now: c.now })) },
+  { method: "GET", path: "/v1/admin/look-backs", summary: "For the platform operator: each emergency act that started at once (the platform freeze), and whether somebody looked back on it: { items: [{ id, what, reason, by_admin, at, due_at, done_at, done_by, note, overdue }] }. Within three days; one that is late raises an alarm every day.", need: "platform", run: async (c) => json(200, { items: await listLookBacks(c.env.sql, c.now) }) },
+  { method: "POST", path: "/v1/admin/look-backs/{lookback}", summary: "Looks back on one emergency act: { note } (10 to 1000 characters: what happened, whether it was right, what changes), written once.", need: "platform", run: async (c) => {
+    const b = await body(c, z.object({ note: z.string().trim().min(10).max(1000) }).strict(), 4_000);
+    await lookedBack(c.env.sql, { id: c.params[0]!, note: b.note, by: c.audit.admin ?? "legacy", now: c.now });
+    return json(200, { done: true });
   } },
   { method: "POST", path: "/v1/admin/signin/challenge", summary: "A platform admin signs in with their passkey alone (18 Dec 2026): a challenge no admin owns yet, five minutes, used once. The admin key is needed once, to register the passkey; never here.", need: "public", run: async (c) => {
     try { return json(200, await adminSignInChallenge(c.env.sql, c.now, c.env.sessionSecret)); } catch (e) { return adminRefusal(e); }
@@ -1333,7 +1431,10 @@ export const ROUTES: Route[] = [
       return adminRefusal(e);
     }
   } },
-  { method: "GET", path: "/v1/admin/companies", summary: "The companies on this cloud for the platform operator: each one's Airwallex account and status, the supplier payouts that moved and those waiting, and Purser's fees taken, from what the runners pushed (never a key or an account number); and pilots_not_told, the ended pilots that stay open because no notice of the end has reached anyone.", need: "platform", run: async (c) => json(200, { ...(await platformCompanies(c.env.sql, c.now)), pilots_not_told: await pilotsNotTold(c.env.sql) }) },
+  { method: "GET", path: "/v1/admin/companies", summary: "The companies on this cloud for the platform operator: each one's Airwallex account and status, the supplier payouts that moved and those waiting, and Purser's fees taken, from what the runners pushed (never a key or an account number); and pilots_not_told, the ended pilots that stay open because no notice of the end has reached anyone; acts, those on a company that wait (GET /v1/admin/acts); look_backs, the emergency acts nobody looked back on yet; waits, the same three as lines for the platform's page; and engines_outside_eu, the open companies whose engine is not in the EU (since_rule: made after every company got its place written down, which is an alarm).", need: "platform", run: async (c) => {
+    const pilots_not_told = await pilotsNotTold(c.env.sql), acts = await actsFor(c), look_backs = (await listLookBacks(c.env.sql, c.now)).filter((x) => !x.done_at).map((x) => ({ ...x, say: sayAct(x.what, { name: x.what, by: x.by_admin, why: x.reason }) }));
+    return json(200, { ...(await platformCompanies(c.env.sql, c.now)), pilots_not_told, acts, look_backs, engines_outside_eu: await outsideEu(c.env.sql), waits: waitLines(acts, look_backs, pilots_not_told) });
+  } },
   // 23 Dec 2026 (./pilotKeyProgress.ts): how far each test company got. Steps, counts and times; never what is in an invoice.
   { method: "GET", path: "/v1/admin/progress", summary: "For the platform operator: how far each sandbox company got: { companies: [{ id, slug, name, made_at, key_until, started_at, invoices, held, signed, paid, last_seen }] }. key_until: until when its start key still works (null once used or run out). Counts and times only: never an invoice, a supplier, an amount or a person. A company that is not a sandbox is not listed.", need: "platform", run: async (c) => json(200, { companies: await keyProgress(c.env.sql, c.now) }) },
   { method: "GET", path: "/v1/admin/progress/{id}", summary: "For the platform operator: what was done at one sandbox company, newest first: { steps: [{ at, what, n }] }, each a word from a fixed list (key_used, login, made, asked, signed, code_paid, paid, refused, sign_key, api_key, reset, note) with its time and how often in a row. Never what is in an invoice, an amount or a name. 404 for a company that is not a sandbox.", need: "platform", run: async (c) => {
@@ -1344,6 +1445,12 @@ export const ROUTES: Route[] = [
     const since = c.url.searchParams.get("since");
     if (since && Number.isNaN(Date.parse(since))) throw new BadRequest("since must be a time like 2026-11-19T00:00:00Z");
     return json(200, await readSecurityLog(c.env.sql, { kind: c.url.searchParams.get("kind"), since, limit: Number(c.url.searchParams.get("limit") ?? 100) || 100 }, c.now));
+  } },
+  { method: "GET", path: "/v1/admin/browser-reports", summary: "For the platform operator: how often a browser refused something on a page of Purser Cloud, per day and per rule of the page's content security policy, over the last 90 days: { items: [{ day, rule, n }] }. Counts only: never a page's address, what was blocked or who.", need: "platform", run: async (c) => json(200, { items: await browserReports(c.env.sql, c.now) }) },
+  { method: "POST", path: BROWSER_REPORTS_PATH, summary: "Where a page's content security policy reports to: a browser posts what it refused (application/reports+json or application/csp-report). Counted per day and rule; nothing else of a report is kept. Limited per address and per day (429).", need: "public", run: async (c) => {
+    let sent: unknown = null;
+    try { sent = JSON.parse(await textBody(c, REPORT_TYPES, REPORT_MAX_BYTES)); } catch (e) { if (!(e instanceof SyntaxError)) throw e; }
+    return (await countReports(c.env.sql, edgeKey(c.req.headers.get("cf-connecting-ip") ?? "unknown"), sent, c.now)) ? new Response(null, { status: 204 }) : err(429, "too many reports; they are counted, not kept, and this one is not");
   } },
   { method: "GET", path: "/v1/admin/sealing-keys", summary: "For the platform operator: a planned change of this cloud's sealing keys (OAUTH_TOKEN_KEY, PURSER_DEK_PQ_KEY): { items: [{ setting, state (none, waiting, stopped, moving, free), why, now, old (the keys' public ids), data_keys, values (what still opens only with the old key), began_at, moved, old_key_may_go (from which day, or null), may_go_now }] }. Counted from what is stored now; never a key.", need: "platform", run: async (c) => json(200, { items: await sealingKeyReport(c.env.sql, c.now) }) },
   { method: "GET", path: "/v1/admin/tls-probe", summary: "For the platform operator: the key exchange this Worker's fetch() negotiates with each partner host, as each Cloudflare-fronted host's /cdn-cgi/trace reports it (kex=). A fixed list of hosts, a GET without credentials; never an address from the request.", need: "platform", run: async (c) => {
@@ -1407,6 +1514,10 @@ export const ROUTES: Route[] = [
   } },
   { method: "DELETE", path: "/v1/admin/tenants/{id}/legal-hold", summary: "For the platform operator: release a company's legal hold; the retention purge and erasures go on as before.", need: "platform", run: async (c) => {
     const tenantId = c.params[0]!;
+    const hold = await c.env.sql.first<{ set_at: string; reason: string }>("SELECT set_at, reason FROM legal_holds WHERE tenant_id = ?", [tenantId]);
+    if (!hold) return notFound("legal hold");
+    const waits = await actWaits(c, tenantId, "DELETE /v1/admin/tenants/{id}/legal-hold", "hold_released", null, null, { set_at: hold.set_at, reason: hold.reason });
+    if (waits) return waits;
     const r = await c.env.sql.run("DELETE FROM legal_holds WHERE tenant_id = ?", [tenantId]);
     if (!r.changes) return notFound("legal hold");
     logEvent("info", "legal_hold_released", { tenant: tenantId, by: `platform:${c.audit.admin ?? "legacy"}` }, c.now);
@@ -1436,6 +1547,11 @@ export const ROUTES: Route[] = [
     const leaves = b.pilot === false && was.pilot;
     if (leaves && !b.reason) throw new PilotRefused(400, "reason_required", "taking a company out of the pilot needs a reason (3 letters or more); nothing was changed");
     if (raised.length && !b.reason) throw new PilotRefused(400, "reason_required", `raising a pilot's limits needs a reason (3 letters or more): ${raised.join(", ")} would go up; nothing was changed`);
+    // What is asked, field by field: for whoever decides, and to see at its time that nobody changed one of them since.
+    const asked = (["invoice_max_eur", "day_eur", "month_eur", "budget_eur", "invoice_quota"] as const).filter((k) => b[k] !== undefined), limits = was.caps ?? PILOT_DEFAULTS;
+    const stands = Object.fromEntries(asked.map((k) => [k, k === "invoice_quota" ? was.invoice_quota : limits[k.replace("_eur", "_cents") as keyof PilotCaps] / 100]));
+    const waits = leaves || raised.length || c.waited ? await actWaits(c, tenantId, "POST /v1/admin/tenants/{id}/pilot", leaves ? "pilot_end_off" : "pilot_limits", b, b.reason ?? null, { ...stands, pilot: String(was.pilot) }, Object.fromEntries(asked.map((k) => [k, b[k]!]))) : null;
+    if (waits) return waits;
     const mode = await setCompanyMode(c.env.sql, tenantId, { sandbox: true, pilot: b.pilot ?? was?.pilot ?? false, ...(b.invoice_quota !== undefined ? { invoice_quota: b.invoice_quota } : {}), caps },
       `platform:${c.audit.admin ?? "legacy"}`, c.now);
     c.audit.detail = { ...(c.audit.detail ?? {}), company: tenantId, ...(raised.length ? { raised: raised.join(" ") } : {}), ...(leaves ? { pilot: "no" } : {}), ...(b.reason ? { change_reason: b.reason } : {}) };
@@ -1444,6 +1560,14 @@ export const ROUTES: Route[] = [
     return json(200, { mode });
   } },
 
+  { method: "POST", path: "/v1/admin/tenants/{id}/quota", summary: "For the platform operator: one company may make more people, invites and keys than usual for some days (./companyQuota.ts): { times (2 to 10: that many times each number), days (1 to 30), reason }. Every owner is told. Answers { times, until }. 404 for a company that is not there.", need: "platform", run: async (c) => {
+    const b = await body(c, z.object({ times: z.number().int().min(2).max(QUOTA_TIMES_MAX), days: z.number().int().min(1).max(QUOTA_DAYS_MAX), reason: z.string().trim().min(3).max(300) }).strict(), 2_000), id = await openCompany(c);
+    if (!id) return notFound("company");
+    const by = `platform:${c.audit.admin ?? "legacy"}`, out = await setQuota(c.env.sql, { tenantId: id, times: b.times, days: b.days, reason: b.reason, by, now: c.now });
+    c.audit.detail = { ...(c.audit.detail ?? {}), company: id, quota_times: b.times, until: out.until };
+    await tellEveryOwner(c.env, id, { kind: "company.quota_raised", actor: by, hook: "company.quota_raised", detail: { times: String(b.times), until: out.until, reason: b.reason } }, c.now);
+    return json(200, out);
+  } },
   { method: "POST", path: "/v1/admin/sanctions", summary: "For the platform owner, when a deployment did not take its own list by itself (GET /v1/health says so): the official sanctions list the engines screen every payee against (docs/security/sanctions-screening.md). The body is docs/evidence/sanctions/sanctions-list.json exactly as committed with the deployed code (Content-Type: application/json, at most 8,000,000 bytes); its SHA-256 must be the dataset hash in docs/evidence/sanctions/record.json, so a tampered, older or other list is refused (409 sanctions_list_mismatch) and nothing is written; it must pass the schema (400 sanctions_list_invalid); a newer list that is whole, such as one renewed by itself, stays (409 sanctions_list_older). Owner only: an admin key with every scope. Answers { sanctions: { sha256, version, built_at, entries, parts, uploaded_at } }; every company's engine uses it within minutes. One list for the deployment, not per company: it is public and holds no company's data.", need: "platform", run: async (c) => {
     const text = await rawJson(c, SANCTIONS_UPLOAD_MAX_BYTES);
     const by = `platform:${c.audit.admin ?? "legacy"}`;
@@ -1554,6 +1678,12 @@ export const ROUTES: Route[] = [
     const mode = await companyMode(c.env.sql, tenantId);
     if (!tenant || tenant.closed_at || !mode?.pilot) return notFound("company");
     if (!b.reason) throw new PilotRefused(400, "reason_required", "more days or invoices for a pilot need a reason (3 letters or more); nothing was changed");
+    // Two sides want it already when the company itself asked to go on and nobody answered yet (./pilotNext.ts).
+    const asked = await new TenantDb(c.env.sql, tenantId).count("pilot_next", { kind: "go_on", handled_at: null }) > 0;
+    // Only looked at (open: false): asking for more time never starts a pilot's days.
+    const last = (await pilotWindow(c.env.sql, tenantId, c.now, { open: false }))?.extended_at ?? null;
+    const waits = asked && !c.waited ? null : await actWaits(c, tenantId, "POST /v1/admin/tenants/{id}/pilot/window", "pilot_longer", b, b.reason, { extended_at: last }, { more_days: b.days, more_invoices: b.invoices });
+    if (waits) return waits;
     const by = `platform:${c.audit.admin ?? "legacy"}`;
     // 24 Dec 2026: more invoices need room in the month too, or the 101st is still refused. Raised first: if the extension
     // then fails, the window's own limit still stops every extra one. Only this number goes up; the money caps stay.
@@ -1600,6 +1730,26 @@ export const ROUTES: Route[] = [
     await tellEveryOwner(c.env, tenantId, { kind: "books.repaired", actor: by, hook: "books.repaired",
       detail: { repair: r.repair_id, reason: b.reason, rows_taken_out: String(r.taken_out), rows_put_right: String(r.put_right), books_up_to_date: r.fed && r.left === 0 ? "yes" : "not yet", ...(r.plan.engine_head === "unknown" ? { stated_by_purser: "the engine was not restored to an older copy" } : {}) } }, c.now);
     return json(200, { repair_id: r.repair_id, plan: r.plan, taken_out: r.taken_out, put_right: r.put_right, left: r.left, fed: r.fed, error: r.error });
+  } },
+  { method: "GET", path: "/v1/admin/tenants/{id}/gateway-record", summary: "The newest checkpoint of this company's signed record that the bank gateway has seen: { kept }, its number, or null. A payment that shows an older record, or another one, is refused there.", need: "platform", run: async (c) => {
+    if (!(await c.env.sql.first("SELECT 1 FROM tenants WHERE id = ?", [c.params[0]!]))) return json(404, { error: "no such company" });
+    let kept: number | null | undefined;
+    try { kept = await c.env.awxGateway?.record?.(c.params[0]!); } catch { kept = undefined; }
+    return kept === undefined ? json(503, { error: "the bank gateway did not answer", code: "gateway_unreachable" }) : json(200, { kept });
+  } },
+  { method: "POST", path: "/v1/admin/tenants/{id}/gateway-record", summary: "After a real restore of a company's data: accept its record as it stands now at the bank gateway, so payments go on from there: { kept, reason }, kept as GET answers it. A named platform admin with a fresh passkey step-up (x-purser-admin-step-up), in every deployment. The gateway writes it down, every owner is told with the reason; it pays, signs and approves nothing. 409 when the gateway keeps another number by now. Where admins are named it waits (202): a second named admin starts it at once, or it starts after a day; every owner and CFO is told and can stop it.", need: "platform", run: async (c) => {
+    const b = await body(c, z.object({ kept: z.number().int().min(1), reason: z.string().trim().min(10).max(300) }).strict(), 2_000);
+    if (!(await c.env.sql.first("SELECT 1 FROM tenants WHERE id = ?", [c.params[0]!]))) return json(404, { error: "no such company" });
+    // It loosens: the gateway takes an older record than the one it saw. So no admin does it alone (./platformActs.ts).
+    const seen = await c.env.awxGateway?.record?.(c.params[0]!).catch(() => undefined);
+    if (seen === undefined) return json(503, { error: "the bank gateway did not answer: nothing was accepted", code: "gateway_unreachable" });
+    if (seen !== b.kept) return json(409, { error: seen === null ? "the gateway has seen no record of this company: there is nothing to accept" : `the gateway has seen checkpoint ${seen} of this company, not ${b.kept}: look again before you accept`, code: "gateway_record" });
+    const waits = await actWaits(c, c.params[0]!, "POST /v1/admin/tenants/{id}/gateway-record", "payments_go_on", b, b.reason, { kept: seen });
+    if (waits) return waits;
+    const r = await acceptGatewayRecord(c.env, { tenantId: c.params[0]!, by: `platform:${c.audit.admin ?? "admin"}`, reason: b.reason, kept: b.kept }, c.now);
+    if (!r.ok) return json(r.status, { error: r.error, code: r.code });
+    c.audit.detail = { ...(c.audit.detail ?? {}), company: c.params[0]!, gateway_record_accepted_at: b.kept, change_reason: b.reason };
+    return json(200, { accepted: true, kept: r.kept });
   } },
   { method: "POST", path: "/v1/admin/tenants/{id}/recovery/{request}/approve", summary: "The second platform admin approves an owner's recovery request: a named admin key other than the one that asked, while the request is open. Only then is the one-time recovery key issued for that owner, good for one day and one passkey enrolment of that owner; redeemed, the owner's old passkeys, sessions and approval keys end (what those approval keys approved that has not run goes back for a new signature), and a new approval key they enrol cools off before it approves. One open recovery per company; the company's webhook and security events record both admins.", need: "platform", run: async (c) => {
     const by = namedAdmin(c.audit.admin);
@@ -2030,8 +2180,11 @@ export const ROUTES: Route[] = [
     const stopped = await stopRefusesCard(c, kind);
     if (stopped) return err(409, stopped);
     if (!cardActionThroughFreeze(kind)) { const fz = await freezeState(c.env.sql); if (fz.on) return json(503, frozenAnswer(fz)); }
-    try { return json(200, await signCardAction({ sql: c.env.sql, caller: c.caller!, ...(c.env.awxCards ? { gateway: c.env.awxCards } : {}), id: c.params[0]!, credentialId: b.credential_id, assertion: b.assertion, rpId: c.env.rpId, origin: c.env.origin, now: c.now })); }
-    catch (e) { if (e instanceof CardRefused) return err(e.status, e.message); throw e; }
+    try {
+      const done = await signCardAction({ sql: c.env.sql, caller: c.caller!, ...(c.env.awxCards ? { gateway: c.env.awxCards } : {}), id: c.params[0]!, credentialId: b.credential_id, assertion: b.assertion, rpId: c.env.rpId, origin: c.env.origin, now: c.now });
+      if (!("repeated" in done)) await passkeyUsed(c, "card", { keyId: b.credential_id, person: c.caller!.principal, ref: c.params[0]! });
+      return json(200, done);
+    } catch (e) { if (e instanceof CardRefused) return err(e.status, e.message); throw e; }
   } },
   { method: "GET", path: "/v1/partner-rails", summary: "T:0 at every payment and the agents' payment tokens: each settled payment's T:0 entry (its T:0 id, GL account, cost centre, agent and terms hash), the reconcile check of T:0 against the rails, and each agent's token (its id and last four, never the token) with its mandate, status, uses and refusals. From the company's own records when it has them, else the recorded live sandbox run, labelled. Also whether Apple Wallet passes are configured.", need: "read", run: async (c) => json(200, await partnerRailsOf(db(c), { walletPass: !!c.env.walletPass })) },
   { method: "GET", path: "/v1/agents/{id}/wallet-pass", summary: "The agent card as an Apple Wallet pass (application/vnd.apple.pkpass): the agent's name, its card's limits and last four, its status. Only when the owner configured passes (PASS_TYPE_ID, TEAM_ID and the signing certificate); 404 otherwise or for an agent without a card.", need: "read", run: async (c) => (await walletPassFor(c.env.walletPass, c.env.sql, c.caller!.tenantId, c.params[0]!, c.env.origin, wallClock(c))) ?? err(404, "no wallet pass for this agent") },
@@ -2129,6 +2282,40 @@ export const ROUTES: Route[] = [
     return json(200, { applied });
   } },
   { method: "GET", path: "/v1/sync/state", summary: "Where the cloud's copy stands: the heads of the audit and ledger chains, and the documents it holds.", need: "sync", run: async (c) => (await pqSyncGate(c, null)) ?? json(200, await syncState(db(c))) },
+  // X-PLAN-003 (./keyRenewal.ts): the runner's own key to this cloud renews itself.
+  { method: "POST", path: "/v1/runner/key", summary: "The runner renews the key it calls with: { next_secret_sha256 }, the SHA-256 of the 43 characters it made itself. Only a key with the sync scope (and at most read beside it) whose runner key is pinned, and signed by that key. Nothing changes until the first request with the next secret; that one takes the place of the present secret and the key lives 90 days more.", need: "sync", run: async (c) => {
+    const text = await rawJson(c, 1_000), refused = await pqSyncGate(c, text);
+    if (refused) return refused;
+    const b = await body(c, KeyRenewal, 1_000, text), who = c.caller!;
+    if (who.kind !== "key") return err(403, "a key renews itself: a person makes a new one under Settings");
+    const pinned = !!(await db(c).one("sync_channel_keys", { key_id: who.principal }));
+    try { await offerKeyRenewal(c.env.sql, { tenantId: who.tenantId, keyId: who.principal, scopes: who.scopes, purpose: who.purpose ?? null, signed: pinned, next: b.next_secret_sha256, now: c.now }); } catch (e) {
+      if (e instanceof RenewalRefused) return err(e.status, e.message);
+      throw e;
+    }
+    return json(200, { key_id: who.principal, offered: true, expires_at: who.expiresAt });
+  } },
+  // P07-023 (./runnerEnded.ts): what was ended on the company's own runner outlives its machine.
+  { method: "POST", path: "/v1/runner/ended", summary: "The runner's list of what was ended on it (a removed passkey, a revoked agent, a replaced agent key, a payment that was taken back): { ledger, lines: [{ n, kind, ref, at, prev, hash }] }, ids, hashes and times only. Only ever added to: a line that is here already comes back unchanged, one that differs or leaves a gap is refused (409). Answers { n, hash }, the last line kept.", need: "sync", run: async (c) => {
+    const text = await rawJson(c, 2_000_000), refused = await pqSyncGate(c, text);
+    if (refused) return refused;
+    const r = await keepRunnerEnded(c.env.sql, c.caller!.tenantId, await body(c, RunnerEnded, 2_000_000, text), c.now);
+    return "error" in r ? json(409, { error: r.error, code: "ended_list" }) : json(200, r);
+  } },
+  { method: "GET", path: "/v1/runner/ended", summary: "That list as kept, for a runner that starts on a new machine: ?ledger= and ?after= (the number of the last line it has), at most 1,000 lines an answer: { items, n, hash }.", need: "sync", run: async (c) => {
+    const refused = await pqSyncGate(c, null);
+    if (refused) return refused;
+    const ledger = c.url.searchParams.get("ledger") ?? "", after = c.url.searchParams.get("after") ?? "0";
+    if (!/^[0-9a-f]{64}$/.test(ledger) || !/^\d{1,9}$/.test(after)) return err(400, "ledger is a SHA-256 in hex, after a whole number");
+    return json(200, await runnerEnded(c.env.sql, c.caller!.tenantId, ledger, Number(after)));
+  } },
+  // P05-033 (../../src/notary/trustList.ts): laptops are enrolled and reported lost here; the runner signs that for the notaries.
+  { method: "GET", path: "/v1/runner/taken-back", summary: "What an owner took back in Purser Cloud, for the list the runner signs and sends to the approval notaries: { enrolled (how many laptops are pinned here), revocations: [{ key_id, kind (device or notary), device, revoked_at, report_sha256 }], withdrawn (SHA-256 of a release, a firmware value or a boot application) }. Reads only; this company's own.", need: "sync", run: async (c) => {
+    const refused = await pqSyncGate(c, null);
+    if (refused) return refused;
+    const engine = c.env.engine?.(c.caller!.tenantId);
+    return engine ? json(200, await engine.notaryTakenBack()) : err(404, "the engine is not switched on for this cloud");
+  } },
   { method: "GET", path: "/v1/mail/forwarding-confirmations", summary: "Gmail's forwarding confirmation codes that reached the company's Purser address in the last seven days (code and Gmail address only), for the owner who is setting up forwarding from Gmail.", need: "admin", run: async (c) => json(200, { items: await forwardingConfirmations(db(c), c.now) }) },
   // 24 Dec 2026 (./mailLeft.ts): e-mails that became no invoice, for the people who handle invoices; never for a key or an agent.
   { method: "GET", path: "/v1/mail/no-invoice", summary: "E-mails sent to the company's address that brought no invoice, or left a file out, until a person says what they were (a signed-in owner or AP clerk; never a key): the state, a code for the reason and how many files were left. What a mail says is not here.", need: "ap", run: async (c) => {
@@ -2299,6 +2486,9 @@ export const ROUTES: Route[] = [
     const row = await db(c).one<{ confirm_challenge: string | null }>("pending_changes", { id: c.params[0]! });
     if (!row) return notFound("change");
     if (row.confirm_challenge !== b.challenge_id) throw new ChangeRefused(409, "change_challenge_mismatch", "this confirmation was signed for another change, or no challenge was issued for this one (POST /v1/changes/{id}/challenge)");
+    // What it makes counts as if the owner asked for it now (./companyQuota.ts); refused, it goes on waiting.
+    const asked = await db(c).one<ChangeRow>("pending_changes", { id: c.params[0]! }), tooMany = asked && await quotaRefusal(c.env.sql, c.caller!, asked.route, viewOf(asked, c.now).params, c.now);
+    if (tooMany) return overQuota(tooMany, c.now);
     await stepUpAssertion(c.env.sql, { purpose: "change", caller: c.caller!, challengeId: b.challenge_id, credentialId: b.credential_id, assertion: b.assertion, rpId: c.env.rpId, origin: c.env.origin, now: c.now });
     const change = await takeChange(c.env.sql, c.caller!.tenantId, c.params[0]!, c.caller!.principal, c.now, { macKey: c.env.sessionSecret, challengeId: b.challenge_id });
     return runConfirmedChange(c, change);
@@ -2339,7 +2529,7 @@ export const ROUTES: Route[] = [
     return json(200, { aaguids: out.aaguids, enforced: out.aaguids.length > 0 });
   } },
   { method: "GET", path: "/v1/keys", summary: "The company's API keys (never their secrets); paginated (limit, cursor).", need: "admin", run: async (c) => json(200, await paged<Record<string, unknown>>(db(c), "api_keys", "id", {}, c.url.searchParams, withoutSecret)) },
-  { method: "POST", path: "/v1/keys", summary: "A new API key; returned once.", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/keys", summary: "A new API key; returned once. With dpop_jkt it is bound to a program's own key pair (RFC 9449): each request then sends Authorization: DPoP and a proof signed with the private half, and the key alone opens nothing.", need: "admin", run: async (c) => {
     const b = await body(c, KeyBody);
     // The person behind the new key is the person behind the caller (a key made by a key inherits it), so erasing that
     // person revokes the whole chain.
@@ -2350,8 +2540,8 @@ export const ROUTES: Route[] = [
       if (!p) return err(409, "the key that proposed this key no longer exists; no key was made");
       onBehalfOf = { keyId: c.proposedBy, scopes: new Set(p.scopes.split(" ").filter((x): x is Scope => (SCOPES as string[]).includes(x))) };
     }
-    const k = await newApiKey(db(c), { name: b.name, scopes: b.scopes, caller: c.caller!, ...(b.expires_in_days ? { expiresInDays: b.expires_in_days } : {}), now: c.now, ...(onBehalfOf ? { onBehalfOf } : {}) });
-    return json(201, { id: k.id, api_key: k.key, expires_at: k.expires_at, note: "shown once" });
+    const k = await newApiKey(db(c), { name: b.name, scopes: b.scopes, caller: c.caller!, ...(b.expires_in_days ? { expiresInDays: b.expires_in_days } : {}), now: c.now, ...(onBehalfOf ? { onBehalfOf } : {}), ...(b.dpop_jkt ? { jkt: b.dpop_jkt } : {}) });
+    return json(201, { id: k.id, api_key: k.key, expires_at: k.expires_at, note: "shown once", ...(b.dpop_jkt ? { dpop_jkt: b.dpop_jkt } : {}) });
   } },
   { method: "POST", path: "/v1/keys/{id}/pq-channel", summary: "Pin a runner's hybrid public key (Ed25519 and ML-DSA-65, base64url: { ed25519, ml_dsa_65 }) to one of the company's sync keys, once. From then on every sync request with that key must carry the runner's proof (x-purser-pq-channel). A new runner key means a new API key.", need: "admin", run: async (c) => {
     // The key first (404 for one this company does not hold), then the body.
@@ -2676,7 +2866,7 @@ export const ROUTES: Route[] = [
     res.headers.set("vary", "accept");
     return res;
   } },
-  { method: "GET", path: "/v1/export", summary: "Everything the cloud holds for the company; documents listed, each fetched from /v1/documents/{sha256}. does_not_open counts the papers that do not open and names their columns (null in their rows). 409 while only the key to them is away; ?incomplete=accept then answers with what opens now. Needs admin and read; with a key, the record of data breaches comes without its words.", need: "admin", run: async (c) => {
+  { method: "GET", path: "/v1/export", summary: "Everything the cloud holds for the company; documents listed, each fetched from /v1/documents/{sha256}. does_not_open counts the papers that do not open and names their columns (null in their rows), and data_loss_check the columns that still hold a card number or a credential as recorded, with in how many rows and never the value. 409 while only the key to them is away; ?incomplete=accept then answers with what opens now. Needs admin and read; with a key, the record of data breaches comes without its words.", need: "admin", run: async (c) => {
     need(c.caller!, "read");
     const all = await exportTenant(c.env.sql, c.caller!.tenantId, { incidentWords: readsRecord(c.caller!), incomplete: c.url.searchParams.get("incomplete") === "accept" });
     await tellExport(c, String((all.documents_to_fetch as unknown[]).length));
@@ -2727,7 +2917,11 @@ export const ROUTES: Route[] = [
       let ok = true;
       for (const { id: p, hears, passkey } of await cfosBeside(c.env.sql, c.caller!.tenantId, person, c.now)) if (hears && !mailed.includes(p) && await tellCfo(c.env.sql, c.env.alerts, { tenantId: c.caller!.tenantId, person: p, ...newKeyMail(until), key: `new-key:${c.caller!.tenantId}:${person}:${c.now.toISOString()}:${p}`, now: c.now }) === "failed" && passkey) ok = false;
       return ok;
-    }, untold: (c) => untoldRefusal(c.env, c.caller!.tenantId, c.now, COOLING_OFF_HOURS * 3_600_000), approvalKeyUsed: (c, u) => noteApprovalKeyUse(c.env.sql, c.caller!.tenantId, u, c.now, (kind, detail) => tellOwners(c, kind, detail)), confirmed: confirmApproval,
+    }, untold: (c) => untoldRefusal(c.env, c.caller!.tenantId, c.now, COOLING_OFF_HOURS * 3_600_000), approvalKeyUsed: async (c, u) => {
+      await passkeyUsed(c, u.kind, { keyId: u.keyId, person: u.person, ref: u.proposal });
+      // Two names on one browser (./sameBrowser.ts): told, never held up.
+      await noteApprovalBrowser(c.env.sql, c.env.sessionSecret, { tenantId: c.caller!.tenantId, proposal: u.proposal, person: u.person, mark: c.req.headers.get(BROWSER_HEADER), now: c.now }, (detail) => tellOwners(c, "approval.one_browser", detail));
+    }, passkeyUsed, confirmed: confirmApproval,
     legalHold: (c) => legalHold(c.env.sql, c.caller!.tenantId),
     // Sentinel Guard's restrictions (./guard.ts): refuses, never allows; a policy change that only tightens is never gated, one that loosens meets the step-up.
     guard: async (c, route, proposal) => {
@@ -2783,7 +2977,7 @@ export const ROUTES: Route[] = [
 
   // Agent passports (cloud/src/agentPassRoutes.ts): the CFO issues one with a passkey, an owner or the CFO revokes it; the
   // company's published trust, Know Your Agent and the spend check a receiving agent calls (public, reserved on one counter).
-  ...agentPassRoutes<Ctx>({ json, body, stopped: (c, tenantId) => companyStop(c, tenantId) }),
+  ...agentPassRoutes<Ctx>({ json, body, passkeyUsed, stopped: (c, tenantId) => companyStop(c, tenantId) }),
   // A2A for a company's counterparties (cloud/src/a2aCounterparty.ts, 21 Dec 2026): a supplier's agent, with the key an
   // owner made for that one supplier, files its own invoices and reads how they stand; nothing approves.
   ...counterpartyRoutes<Ctx>({ json, body, stopped: (c, tenantId) => companyStop(c, tenantId) }),
@@ -2793,7 +2987,7 @@ export const ROUTES: Route[] = [
   // Headless Purser (cloud/src/headless/routes.ts, docs/headless.md): asks from an AI, a chat, an e-mail or an ACP checkout,
   // the CFO's filing of one into the engine (approved with the passkey on /approve/{id}), the CFO's signed records of who may prepare, auditors' links,
   // the CFO app's stats and push. Nothing here approves a payment.
-  ...headlessRoutes<Ctx>({ json, body, raw: (c, types, max) => textBody(c, types, max), stopped: (c, tenantId) => companyStop(c, tenantId),
+  ...headlessRoutes<Ctx>({ json, body, passkeyUsed, raw: (c, types, max) => textBody(c, types, max), stopped: (c, tenantId) => companyStop(c, tenantId),
     freshPasskey: (c) => freshPasskey(c.env.sessionSecret, c.req, c.caller!, c.now),
     displayName: async (c, user) => (await c.db!.one<{ display_name: string }>("users", { id: user }))?.display_name ?? "the CFO",
     tellOwners: (c, kind, detail) => tellOwners(c, kind, detail) }),
@@ -2976,6 +3170,11 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     // The platform freeze (./platformFreeze.ts): while it stands, nothing but a read, the sign-in and the admin's own routes.
     if (!passesFreeze(req.method, hit.r.path)) { const fz = await freezeState(env.sql); if (fz.on) return json(503, frozenAnswer(fz, hit.r.path)); }
     audit.platform = hit.r.need === "platform";
+    // The platform's door (./adminDoor.ts), where one is set: before the admin key or a sign-in is even read.
+    if (audit.platform || hit.r.path.startsWith("/v1/admin/")) {
+      const shut = await adminDoorRefusal(env.adminDoor, req, now);
+      if (shut) { audit.platform = true; audit.detail = { door: env.adminDoor?.state ?? "none" }; return json(401, { error: shut, code: "admin_door" }); }
+    }
     const rate = env.rate ?? { perMinute: 600, signInPerMinute: 30 };
     if (hit.r.need === "public") {
       // The consent page, where a person pastes a token, is held to the sign-in limit per address; so is the token request
@@ -3012,7 +3211,10 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       let caller: Caller;
       try {
         // A page's own poll in the background (x-purser-background: 1) leaves a session's idle end where it was (./auth.ts).
-        caller = await callerOf(env.sql, env.sessionSecret, req.headers.get("authorization"), now, { slide: req.headers.get(BACKGROUND_HEADER) !== "1", previous: env.sessionSecretPrevious ?? null });
+        const cred = credentialOf(req.headers.get("authorization"));
+        caller = await callerOf(env.sql, env.sessionSecret, cred.bearer, now, { slide: req.headers.get(BACKGROUND_HEADER) !== "1", previous: env.sessionSecretPrevious ?? null });
+        // A key bound to a key pair works only with its proof (./dpop.ts); a failed one counts as a failed sign-in below.
+        await requireProof(env.sql, caller.jkt ?? null, { cred, proof: req.headers.get("dpop"), method: req.method, url: req.url, now });
       } catch (e) {
         // A planted honeytoken (./auth.ts HoneytokenUsed): answered as an unknown key; its event names it, with the address.
         if (e instanceof HoneytokenUsed) audit.honeytoken = e.tokenId;
@@ -3024,7 +3226,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
             // The page's own poller outliving its session (it renews once): logged, counted toward no alarm (2 Dec).
             audit.noAlarm = TRY_SESSION_NO_ALARM;
             if ((await noteTryFail(env.sql, tryTenant, now)) > DEAD_SESSIONS_PER_MINUTE) return tryError(json, 429, "limit", "This test company's old session was sent too often; renew the session, or wait a minute.");
-          } else if (!(isMcpPath(hit.r.path) && !req.headers.get("authorization"))) await noteFailedAuth(env.sql, ip, keyIdOf(/^Bearer (\S+)$/.exec(req.headers.get("authorization") ?? "")?.[1]), now);
+          } else if (!(isMcpPath(hit.r.path) && !req.headers.get("authorization"))) await noteFailedAuth(env.sql, ip, keyIdOf(credentialOf(req.headers.get("authorization")).token), now);
         }
         throw e;
       }
@@ -3100,6 +3302,17 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
           || (req.method === "POST" && hit.r.path === "/v1/users/{id}/enrolment" && hit.p![0] === caller.user);
         if (!ok) return err(403, "the starter key only makes the first owner's passkey; sign in with that passkey to do the rest");
       }
+      // A browser or a country new to this person, or another one than where they signed in (./newPlace.ts): told once, and
+      // then every sensitive route needs the passkey again, in this session. Not a visitor's test company, nor the demo.
+      if (caller.kind === "session" && !tryCaller && !isDemoTenant(caller.tenantId)) {
+        const who = caller;
+        caller = { ...caller, strange: await strangeSession(env.sql, who, placeOf(req.headers), now, async (p) => {
+          await tellEveryOwner(env, who.tenantId, { kind: "session.new_place", actor: who.principal, person: who.user, hook: "security.session_new_place", detail: { person: who.user, browser: p.browser, country: p.country || "not known" } }, now);
+        }) };
+      }
+      // How many people, invites and keys a company makes in a day (./companyQuota.ts).
+      const tooMany = await quotaRefusal(env.sql, caller, `${req.method} ${hit.r.path}`, hit.p!, now);
+      if (tooMany) return overQuota(tooMany, now);
       // Sensitive settings need a fresh passkey check of the signed-in person (cloud/src/stepUp.ts).
       await requireStepUp(env.sql, env.sessionSecret, `${req.method} ${hit.r.path}`, req, caller, now);
       // A try session's event polls write no rate bucket: the company's engine limits those reads itself.
@@ -3129,9 +3342,10 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     if (idemKey !== null) {
       const text = await readCapped(req, 1_000_000);
       ctx.req = new Request(req.url, { method: req.method, headers: req.headers, ...(text ? { body: text } : {}) });
-      return withSessionLeft(await idempotent(env.sql, { tenantId: ctx.caller!.tenantId, key: idemKey, route: op, fingerprint: await fingerprintOf(req.method, url.pathname, text), now }, () => hit.r.run(ctx)), ctx.caller, now);
+      return withSessionLeft(await accountsFor(await idempotent(env.sql, { tenantId: ctx.caller!.tenantId, key: idemKey, route: op, fingerprint: await fingerprintOf(req.method, url.pathname, text), now }, () => hit.r.run(ctx)), ctx.caller), ctx.caller, now);
     }
-    return withSessionLeft(await hit.r.run(ctx), ctx.caller, now);
+    // A viewer and a key that only reads get an account's last four, whichever route answers (./accountView.ts).
+    return withSessionLeft(await accountsFor(await hit.r.run(ctx), ctx.caller), ctx.caller, now);
   } catch (e) {
     if (e instanceof PasskeyRequired) return json(403, { error: e.message, code: e.code });
     if (e instanceof AuthError) {
@@ -3145,7 +3359,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     if (e instanceof ChangeRefused) return json(e.status, { error: e.message, code: e.code });
     if (e instanceof AlertRefused) return err(e.status, e.message);
     if (e instanceof ActivationRefused) return e.code ? json(e.status, { error: e.message, code: e.code }) : err(e.status, e.message);
-    if (e instanceof WaitRefused) return json(e.status, { error: e.message, code: e.code });
+    if (e instanceof WaitRefused || e instanceof ActRefused) return json(e.status, { error: e.message, code: e.code });
     if (e instanceof SinkRefused) return err(e.status, e.message);
     if (e instanceof ChatHookRefused) return err(e.status, e.message);
     if (e instanceof OidcRefused) return json(e.status, { error: e.message, code: e.code, ...(e.companies ? { companies: e.companies } : {}) });

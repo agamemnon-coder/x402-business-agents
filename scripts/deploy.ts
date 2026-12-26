@@ -38,6 +38,7 @@
 // code against the manifest the site serves.
 // npm run deploy -- --check-first: the new version is checked at 0% before it serves anybody (checkFirstAsked, P10-021).
 // npm run deploy -- --only <purser-try|kit11|purser-cloud>: that target alone (.github/workflows/deploy.yml runs one per environment).
+// npm run deploy -- --only purser-gateway: the bank gateway in a Worker of its own, alone (GATEWAY below).
 // npm run deploy -- --build-only <dir>: only build the bundles into <dir>/<target>/, twice, and compare (no credentials,
 //   nothing deployed); writes <dir>/build-report.json and exits 1 when the two builds differ.
 // npm run deploy -- --prebuilt <dir>: deploy the bundles already in <dir>/<target>/, as they are.
@@ -74,6 +75,57 @@ export const TARGETS: Target[] = [
  * before cannot read them. Once every version a rollback could reach encrypts files, `forwardOnly` can go.
  */
 export const FORWARD_ONLY = "a version from before file encryption hands out an encrypted invoice as if it were the file, stores new files in plain form, and does not know a stop a person set. Go forward: repair it on main and deploy again (docs/security/owner-actions.md, \"Deploying the version that encrypts files\"; docs/runbook.md, Deploy)";
+
+/**
+ * The bank gateway in a Worker of its own (25 Dec 2026, checklist P10-008; worker/src/gatewayWorker.ts). Apart from
+ * TARGETS: no address, so no health, page or manifest to read; deployed with --only purser-gateway, after kit11 (whose
+ * memory it asks) and before a Purser Cloud that binds to it. It is checked at Cloudflare (the commit of the version that
+ * serves alone) and goes back to the version from before when that is another.
+ */
+export const GATEWAY: Target = { name: "purser-gateway", config: "worker/wrangler.gateway.jsonc", health: "", url: "", entry: "gatewayWorker.js", named: true };
+/** The secrets the gateway needs before anything may bind to it. */
+export const GATEWAY_SECRETS = ["AWX_ACT_CLIENT_ID", "AWX_ACT_API_KEY", "AWX_GATEWAY_WRITE"] as const;
+
+/** Whether --only names the gateway. */
+export const gatewayAsked = (argv: readonly string[]): boolean => argv.some((a, i) => a === `--only=${GATEWAY.name}` || (a === "--only" && argv[i + 1] === GATEWAY.name));
+/** Whether a Worker's configuration binds the gateway's own Worker (one word in cloud/wrangler*.jsonc: "service"). */
+export const bindsGateway = (config: string): boolean => new RegExp(`^[^/\\n]*"service"\\s*:\\s*"${GATEWAY.name}"`, "m").test(config);
+
+/**
+ * Why a Worker that binds the gateway may not go out yet, or null: the gateway must serve and hold its secrets first, or
+ * the engine's payments would meet a gateway without a key. `secrets`: the names wrangler lists, null when it cannot say.
+ */
+export function gatewayNotReady(t: Target, o: { config: string; serving: string | null; secrets: readonly string[] | null }): string | null {
+  if (!bindsGateway(o.config)) return null;
+  const missing = o.secrets && GATEWAY_SECRETS.filter((s) => !o.secrets!.includes(s));
+  if (o.serving && missing && !missing.length) return null;
+  const why = !o.serving ? "does not serve yet, or not as one version" : missing ? `lacks ${missing.join(", ")}` : "could not be asked which secrets it holds";
+  return `${t.name} binds ${GATEWAY.name}, which ${why}. First: npm run deploy -- --only ${GATEWAY.name}, then its secrets (docs/runbook.md, "The bank gateway in a Worker of its own")`;
+}
+/** The names in `wrangler secret list --format json`, or null when it is not that. */
+export function secretNames(json: string | null): string[] | null {
+  try {
+    const v = JSON.parse(json ?? "") as { name?: unknown }[];
+    return Array.isArray(v) ? v.flatMap((x) => (typeof x?.name === "string" ? [x.name] : [])) : null;
+  } catch { return null; }
+}
+
+export interface GatewayDeployDeps { run(steps: Step[]): void; serving(): string | null; commit(): string | null; tries: number; wait(): Promise<void> }
+/** Deploys the gateway's bundle and looks at Cloudflare which commit serves alone; another one: back to the version from before. */
+export async function deployGateway(o: { dir: string; stamp: string[]; sha: string }, d: GatewayDeployDeps): Promise<{ ok: boolean; lines: string[] }> {
+  const before = d.serving();
+  d.run(deploySteps(GATEWAY, o.dir, o.stamp));
+  let got: string | null = null;
+  for (let i = 0; i < d.tries; i++) {
+    got = d.commit();
+    if (got && got === short(o.sha)) return { ok: true, lines: [`${GATEWAY.name}: ${got} serves alone. Way back: wrangler rollback ${before ?? "<version id>"} -c ${GATEWAY.config}, or the word kit11 again in cloud/wrangler*.jsonc`] };
+    await d.wait();
+  }
+  const why = `${GATEWAY.name}: ${got ?? "no single version"} serves, not ${short(o.sha)}`;
+  if (!before) return { ok: false, lines: [why, "nothing was rolled back: no version served before this one, and nothing binds to it yet"] };
+  d.run(rollbackSteps(GATEWAY, o.sha, before));
+  return { ok: false, lines: [why, d.serving() === before ? `rolled back to ${before}` : `the rollback to ${before} is not confirmed: wrangler deployments status -c ${GATEWAY.config}`] };
+}
 
 /** A commit as a health answer or a person names it: hexadecimal only, so nothing else ever reaches git. */
 const COMMIT = /^[0-9a-f]{7,40}$/;
@@ -161,7 +213,7 @@ export function buildSteps(t: Target, dir: string, node = process.execPath): Ste
   const out = bundlePaths(t, dir);
   const bundle: Step = { cmd: node, args: [WRANGLER, "deploy", "--dry-run", "--outdir", out.worker, "-c", t.config] };
   if (t.assets) return [{ cmd: "npm", args: ["run", "cloud:pdfjs"] }, bundle, { cmd: "copy", args: [], copy: { from: t.assets, to: out.assets } }];
-  return [{ cmd: "npm", args: ["run", "relay:pages"] }, bundle];
+  return t.name === GATEWAY.name ? [bundle] : [{ cmd: "npm", args: ["run", "relay:pages"] }, bundle];
 }
 
 /**
@@ -711,7 +763,33 @@ async function checkLiveCode(record: CodeLogRecord, trust: CodeTrust): Promise<s
   return last.problems.map((p) => `${record.signed.manifest.target}: ${p}`);
 }
 
-if (process.argv[1]?.endsWith("deploy.ts")) {
+/** npm run deploy -- --only purser-gateway: the same tree, toolchain, double build and signed commit as every target. */
+async function gatewayMain(argv: string[]): Promise<void> {
+  const stop = (why: string): never => { console.error(`deploy refused: ${why}`); process.exit(2); };
+  const odd = argv.find((a) => a.startsWith("--") && a !== "--only" && !a.startsWith("--only="));
+  if (odd) stop(`${GATEWAY.name} is deployed without ${odd}`);
+  const sha = git(["rev-parse", "HEAD"]).stdout.trim(), root = process.cwd();
+  git(["fetch", "--quiet", "origin", "main"]);
+  const no = deployRefusal({ dirty: git(["status", "--porcelain"]).stdout.split("\n").filter(Boolean), sha, onOriginMain: git(["merge-base", "--is-ancestor", sha, "origin/main"]).status === 0 }) ?? toolchainRefusal(root, toolchain(root));
+  if (no) stop(no);
+  const dir = mkdtempSync(join(tmpdir(), "purser-gateway-"));
+  try {
+    const report = doubleBuild([GATEWAY], dir, sha), diffs = report.targets.flatMap((t) => t.differences), signed = await commitSignature(sha);
+    if (diffs.length) stop(`the two builds differ: ${diffs.join("; ")}`);
+    if (!signed.verified) stop(`commit ${short(sha)} is not signed (${signed.how})`);
+    const missing = bundleProblems([GATEWAY], dir);
+    if (missing.length) stop(missing.join("; "));
+    const r = await deployGateway({ dir, stamp: stampArgs(sha, new Date()), sha }, { run: runSteps, serving: () => servingVersion(GATEWAY), commit: () => servingCommit(GATEWAY), tries: 12, wait: () => new Promise((ok) => setTimeout(ok, 5000)) });
+    for (const l of r.lines) (r.ok ? console.log : console.error)(l);
+    const have = secretNames(askWrangler(["secret", "list", "--format", "json", "-c", GATEWAY.config]));
+    const left = GATEWAY_SECRETS.filter((s) => !have?.includes(s));
+    if (left.length) console.log(`still to be set by you before anything binds to it: ${left.map((s) => `node ${WRANGLER} secret put ${s} -c ${GATEWAY.config}`).join("; ")}`);
+    if (!r.ok) process.exitCode = 1;
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+if (process.argv[1]?.endsWith("deploy.ts") && gatewayAsked(process.argv.slice(2))) await gatewayMain(process.argv.slice(2));
+else if (process.argv[1]?.endsWith("deploy.ts")) {
   const argv = process.argv.slice(2);
   const checkOnly = argv.includes("--check-only");
   let targets: Target[], buildOnly: string | undefined, prebuilt: string | undefined, manifestsDir: string | undefined;
@@ -757,6 +835,11 @@ if (process.argv[1]?.endsWith("deploy.ts")) {
     // since the build takes minutes and somebody else may deploy meanwhile.
     const stopIfOlder = async () => {
       if (buildOnly) return;
+      for (const t of chosen) {
+        const config = readFileSync(t.config, "utf8");
+        const no = bindsGateway(config) ? gatewayNotReady(t, { config, serving: servingVersion(GATEWAY), secrets: secretNames(askWrangler(["secret", "list", "--format", "json", "-c", GATEWAY.config])) }) : null;
+        if (no) { console.error(`deploy refused: ${no}`); process.exit(2); }
+      }
       for (const t of chosen.filter((x) => x.forwardOnly)) {
         const live = await liveCommit(t, { health: async (x) => (await healthNow(x)).sha, served: servingCommit, git: commitIn(), tries: 3 });
         const older = olderThanLive({ target: t, sha, live, named, git: commitIn() });

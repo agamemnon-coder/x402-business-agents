@@ -228,6 +228,13 @@ the laptop holds no admin key at all. A lost-laptop report for the device revoke
 batch as the report (`cloud/src/deviceLost.ts`), and none is made for a device reported lost (409). Tested:
 test/notary-attestation-feed.test.ts, test/cloud-device-attest-key.test.ts.
 
+**The firmware of extra cards (P05-014).** A network card, a graphics card or a dock brings firmware of its own that runs
+before the system (an option ROM), and the measured boot has its hash. When the laptop's proof covers PCR 2 and carries the
+boot log, the engine lists each one with its hash and the place the firmware gives for it, and compares them with the first
+known-good proof (`src/attest/eventLog.ts cardRoms`, `src/notary/deviceFeed.ts`). A new one is named in the refusal and on
+the Laptops page, where the owner is asked whether they added a card. The list is only believed when the log replays to
+the PCR 2 the TPM quoted; the place is what the firmware says, not something the TPM proves.
+
 ## 8. The local model
 
 Fedora 45 packages OpenVINO with the NPU plugin and the NPU user-space driver; OpenVINO GenAI is not packaged, so the
@@ -276,6 +283,24 @@ committed: the runner answers `no_model` until the owner installs one and pins i
   decay, or use the lost path's TPM2_Clear, which ends every sealed key. Nothing in Purser OS resets the counter.
   Tests: `test/purser-os-tpm-lockout.test.ts`. Not run on the ThinkPad yet.
 
+## 9e. A throwaway window shares nothing unless asked
+
+An untrusted file opens in a VM that can share nothing: `appliance/hardening/src/windowShare.ts` reads the VM's own start
+file before it starts and stops at anything but its three disks (a network, a vsock, a shared folder, a fourth disk, a word
+it does not know), and there is no option to ask for one. A remote desktop to the owner's own server is closed as well,
+in every direction the `.rdp` format knows; the owner may ask for a file that shares the clipboard, which says so in its name,
+and the next one is closed again. A file that was saved opens the same way each time: delete it after use. `test/purser-os-window-share.test.ts`; the VM itself has not run on the laptop yet.
+
+## 9d. No service can use up the machine
+
+Every unit of both images has a limit on memory and on processes, or a written reason why not
+(`test/purser-os-limits.test.ts` holds the list: one short step at a start or a stop, the initrd, the health check).
+What the approval needs has the opposite: `purser-shell`, `purser-lock`, `purser-browser` and `purser-settingsd` on the
+appliance, `purser-gated`, `purser-vault-broker` and the two secure screens on the workstation have a minimum of memory
+reserved (`MemoryMin=`, and 1 GB for the slice they are in) and more of the processor when it is scarce. There is no
+Landlock: systemd's own closing-in (what a unit sees, writes, reaches and calls) already covers these services. The
+numbers are chosen, not measured on the laptop.
+
 ## 10. A lost or stolen laptop
 
 The owner signs a `purser/device-lost/v1` report with their passkey, in the report's own domain, never the approval's
@@ -297,6 +322,9 @@ only the laptop's vault keys, or no key at all, still stops the N2 key pinned to
 (`deviceRefusal`), and the engine hands that laptop no attestation nonce and takes no quote from it
 (`src/notary/deviceFeed.ts`). Tested: test/notary-attestation-feed.test.ts and test/purser-os-followups.test.ts (a report
 with `notary_key_ids: []`).
+
+**N1 hears it at once.** With its trust list on and the sender running on the ledger the laptops are enrolled on, N1 gets the
+lost laptops and the withdrawn releases in a signed, numbered list, and stops working when that list is too old ([approval-notary.md](approval-notary.md#the-trust-list)).
 
 **A lost laptop is not enrolled again by one owner (P07-020, 12 Dec 2026).** The engine refuses to pin a device policy
 for a laptop reported lost, under its own name (the same or a new N2 key) and under a new name whose policy carries a

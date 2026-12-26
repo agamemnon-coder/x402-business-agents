@@ -30,6 +30,8 @@ export const PQ_SYNC_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/sync", "GET /v1/sync/state",
   "GET /v1/mail", "GET /v1/mail/{id}/raw", "POST /v1/mail/{id}/done",
   "POST /v1/health/report",
+  "POST /v1/runner/key",
+  "POST /v1/runner/ended", "GET /v1/runner/ended", "GET /v1/runner/taken-back",
   "GET /v1/connect/{provider}/token",
   "GET /v1/airwallex/binding",
 ]);

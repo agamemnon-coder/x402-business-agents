@@ -37,9 +37,11 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 120
     permissions:
       contents: read
+    outputs:
+      scanned: ${{ steps.scan.outputs.sha256 }}
     steps:
       - name: Harden the runner (block all but the listed hosts)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
@@ -154,6 +156,21 @@ jobs:
       - name: Save the image for the publish job
         if: github.event_name == 'workflow_dispatch' && inputs.publish
         run: podman save --format oci-archive -o "$RUNNER_TEMP/purser-os-workstation.tar" localhost/purser-os-workstation:ci
+      # An image is public once pushed, and so is the file kept for the publish job: every layer is read for keys and
+      # tokens first (src/ops/imageSecrets.ts). The base's layers and files exactly as Fedora ships them are counted; any
+      # other finding in our layers stops the run, named by its path, never by its value. The publish job takes only the
+      # file whose SHA-256 was scanned here.
+      - name: No key or token in any layer of the image
+        id: scan
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        run: |
+          base=$(sed -n 's/^ARG BASE=//p' appliance/workstation/Containerfile)
+          test -n "$base"
+          podman image inspect --format '{{json .RootFS.Layers}}' "$base" > "$RUNNER_TEMP/base-layers.json"
+          podman run --rm --network none --entrypoint rpm localhost/purser-os-workstation:ci -qa --qf '[%{FILEDIGESTS}\n]' > "$RUNNER_TEMP/rpm-digests.txt"
+          npm run --silent secret-scan:artifacts -- --image "$RUNNER_TEMP/purser-os-workstation.tar" --base-layers "$RUNNER_TEMP/base-layers.json" \
+            --rpm-digests "$RUNNER_TEMP/rpm-digests.txt" --allow security/policies/image-secrets-allow.json
+          echo "sha256=$(sha256sum "$RUNNER_TEMP/purser-os-workstation.tar" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'workflow_dispatch' && inputs.publish
         with:
@@ -208,6 +225,19 @@ jobs:
         with:
           name: purser-os-workstation-sbom
           path: ${{ runner.temp }}
+      # The image that was scanned, and a bill of materials that is this image's: exactly this version, exactly this commit.
+      - name: The scanned image and its own bill of materials
+        env:
+          SCANNED: ${{ needs.build.outputs.scanned }}
+          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('45.{0}', github.run_number) }}
+        run: |
+          [[ "$SCANNED" =~ ^[0-9a-f]{64}$ ]] || { echo "::error title=The image::it was not scanned for keys: nothing is published"; exit 1; }
+          echo "$SCANNED  $RUNNER_TEMP/purser-os-workstation.tar" | sha256sum -c - || { echo "::error title=The image::this is not the file that was scanned"; exit 1; }
+          jq -e --arg v "$VERSION" --arg c "$GITHUB_SHA" '
+            .bomFormat == "CycloneDX" and .metadata.component.name == "purser-os-workstation" and .metadata.component.version == $v
+            and ([.components[] | select(.name == "purser-workstation" and (.purl | contains($c)))] | length == 1)
+            and ([.components[] | select(.purl | startswith("pkg:rpm/"))] | length >= 200)' "$RUNNER_TEMP/purser-os-workstation.cdx.json" > /dev/null ||
+            { echo "::error title=Bill of materials::it is missing or is not this image's (version $VERSION, commit $GITHUB_SHA)"; exit 1; }
       - name: Sign with the owner's sigstore key and push (podman, sigstore attachments)
         id: push
         env:

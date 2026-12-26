@@ -1,13 +1,21 @@
 // The Airwallex gateway, Purser Cloud's side (the contract both Workers import is ./gatewayRules.ts): the same
 // call(method, path, body, query) as src/airwallex/client.ts, over the service binding to kit11's AwxGateway entrypoint.
 import { AirwallexAmbiguous, AirwallexError } from "./client.js";
-import type { PaymentProof } from "./gatewayProof.js";
+import type { CompanyKey, PaymentProof } from "./gatewayProof.js";
 import { gatewayCheck, GatewayRefused, type GatewayAnswer, type GatewayRequest, type GatewayRule } from "./gatewayRules.js";
 
 export * from "./gatewayRules.js";
 
 /** What the Cloud holds: the service binding's named entrypoint. */
-export interface GatewayPort { call(r: GatewayRequest): Promise<GatewayAnswer> }
+export interface GatewayPort {
+  call(r: GatewayRequest): Promise<GatewayAnswer>;
+  /** Makes a company's approval keys known (./gatewayProof.ts CompanyKey): why not, or null. A gateway from before it has none. */
+  keys?(a: { company: string; keys: CompanyKey[] }): Promise<string | null>;
+  /** The number of the company's highest checkpoint the gateway saw, or null (worker/src/awxHead.ts). */
+  record?(company: string): Promise<number | null>;
+  /** A named platform admin accepts the company's new line after a restore: the number given must be the one kept. Why not, or null. */
+  acceptRecord?(a: { company: string; kept: number; by: string; reason: string }): Promise<string | null>;
+}
 
 /** The gateway gives Airwallex 20 s, and may sign in first (worker/src/awxGateway.ts): it has nearly always answered before this. A money call that takes longer is looked up, as a lost answer is. */
 export const GATEWAY_TIMEOUT_MS = 60_000;

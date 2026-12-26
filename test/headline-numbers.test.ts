@@ -92,7 +92,7 @@ describe("one set of headline numbers", () => {
     // C16 counts Harden-Runner as the workflows have it (it said "every CI job (egress audit, not block)").
     const sc = supplyChain(), blocking = readdirSync(new URL("../.github/workflows/", import.meta.url)).filter((f) => /\.ya?ml$/.test(f))
       .reduce((n, f) => n + (read(`.github/workflows/${f}`).match(/^\s*egress-policy:\s*block\b/gm) ?? []).length, 0);
-    expect(read("docs/security/SECURITY-MAPPING.md")).toContain(`| C16 | Harden-Runner on ${sc.hardened} of ${sc.jobs} CI jobs (not on Windows): egress blocked to a list of hosts in ${blocking}, audited in the rest |`);
+    expect(read("docs/security/SECURITY-MAPPING.md")).toContain(`| C16 | Harden-Runner on ${sc.hardened} of ${sc.jobs} CI jobs (not on Windows or macOS): egress blocked to a list of hosts in ${blocking}, audited in the rest |`);
     const mu = mutation();
     expect(ev).toContain(`every behaviour change caught, ${mu.caught.toLocaleString("en-US")} of ${mu.killable.toLocaleString("en-US")}`);
   });

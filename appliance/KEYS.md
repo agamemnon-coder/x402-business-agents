@@ -193,10 +193,61 @@ cause): if it ever does, treat the key as leaked (part 7).
 | If this leaks | Do |
 |---|---|
 | `db` key | Make a new db key; sign a db update (new certificate) and a dbx update (old certificate) with the KEK; apply both from the firmware or `efi-updatevar`; rebuild. Images signed by the old key no longer boot. |
-| `verity` key | New verity key, new image (its certificate is inside the signed initrd), install it; then revoke the old images' UKIs by hash in dbx (KEK). |
-| `pcr` key | New pcr key, new image; boot it, then re-bind the disk: `systemd-cryptenroll --wipe-slot=tpm2 --tpm2-device=auto --tpm2-with-pin=yes --tpm2-public-key=<new> --tpm2-public-key-pcrs=11` (plus `--tpm2-pcrs=7` in dedicated mode). |
+| `verity` key | New verity key, new image (its certificate is inside the signed initrd), install it; then forbid the old images' UKIs ("A list of systems that may never start again" below). |
+| `pcr` key | New pcr key, new image, and a **fresh install** (INSTALL.md part C): the disk, notary N2's key pair and the approver's passkey are all sealed to the old one. |
 | `appliance-release` | Commit a new public key, build, and install that image from a USB stick **by a fresh install** (INSTALL.md part C): an update signed by the leaked key proves nothing. |
 | `appliance-hss` (or an index used twice) | Remove `appliance/pins/appliance-hss-key.pub` (or commit a new one), build, and fresh-install as for `appliance-release`. The SLH-DSA signature still stands alone meanwhile; that is why HSS is never the only one. |
 | `appliance-timestamp` | Commit a new `appliance/pins/appliance-timestamp-keys.json`, build, and fresh-install as for `appliance-release`; until then a leaked key can only keep an old release looking fresh, never sign an image (the release key's signature is still required). |
 | `PK` or `KEK` | Reset to Setup Mode, enrol new lists (part 3). |
 | Supervisor password | Change it in the firmware at once. |
+
+### One disk key per security version
+
+The disk's TPM slot opens for every system signed with the `pcr` key it names, old ones included. A release signed with a
+new `pcr` key can end that: `purser-disk-key` gives the new key a slot, proves it and takes the old one away.
+
+**Not on a laptop that is set up, yet.** Notary N2's key pair and the approver's passkey are sealed to the same `pcr` key, and
+nothing seals them anew. In a release with another key N2 would not start and the passkey would not open, so `purser-update`
+refuses that release while N2's sealed key is there. Until that step is built, raise `appliance/security-version` and keep the
+`pcr` key: the TPM's own number then turns an older system off before the disk opens (docs/security/appliance.md, "Known
+limits"). A new key goes with a fresh install.
+
+On a machine without N2's key, make `pcr.key` and `pcr.crt` as in part 2 on the offline machine, split and check them (part
+5), put them on `KEYS-BUILD` in place of the old pair, and keep the old pair's shares until every machine went over. The
+release carries the new public key in its signed manifest. Then:
+
+1. Install the release as always. `purser-update` says that it has a new disk key; automatic restarts wait.
+2. **Before the restart**: `run0 /usr/libexec/purser/purser-disk-key add`. It asks for the disk's PIN and gives the new
+   key a slot beside the old one. Forgotten? The new release then asks for the recovery key at its start; run
+   `add /usr/lib/purser/tpm2-pcr-public-key.pem` there.
+3. Restart. Once the new version passed its health check and was kept: `run0 /usr/libexec/purser/purser-disk-key retire`.
+   It proves with the PIN that this system's own slot opens the disk, and only then takes the old key's slot away. It
+   refuses while the version is on trial, without a recovery key, and when the proof fails; then nothing changed.
+
+From then on a system signed with the old key gets no disk, also with the right PIN. The previous version is therefore no
+way back any more after step 3; the recovery key and the rescue stick are. A power cut between two steps leaves at least
+one slot that opens. A copy of the disk's header made before step 3 still holds the old slot: with that copy, an old
+signed system, the PIN and this laptop's own TPM the disk could still be opened, and only a new volume key
+(`cryptsetup reencrypt`) ends that. Tried with systemd's own tools on a software TPM (`test/purser-os-disk-key.test.ts`);
+the first time on the laptop is still to come.
+
+### A list of systems that may never start again
+
+The disk key above keeps a withdrawn system away from the disk; the firmware's forbidden list (dbx) keeps it from
+starting at all. On the offline machine, with the withdrawn UKIs, the one that runs, the newest one and
+`systemd-bootx64.efi` copied beside the keys:
+
+```sh
+npx tsx appliance/hardening/scripts/make-dbx.ts make --withdraw purser-appliance_<old>.efi \
+  --keep purser-appliance_<running>.efi --keep purser-appliance_<newest>.efi --keep systemd-bootx64.efi \
+  --kek-key keys/KEK.key --kek-cert keys/KEK.crt --owner "$(cat keys/owner-guid.txt)" --out dbx.auth
+```
+
+It refuses to forbid a file that must keep starting, a file that is not one of Purser's systems and one whose security
+version is not lower than that of every system that stays. It says in words what it wrote. Before enrolling, on another
+machine, read the file back: `make-dbx.ts show dbx.auth --kek-cert KEK.crt --keep … --withdraw …`. Read each line; then,
+from the Fedora live USB on the laptop, `sudo efi-updatevar -a -f dbx.auth dbx`. Three things to know first: the entries
+are added and cannot be taken off again without resetting the Secure Boot keys in the firmware setup; the change moves
+PCR 7, so in dedicated mode the next start asks once for the recovery key (INSTALL.md, "Firmware and dbx"); and a slot
+that holds a forbidden system is no way back any more. The file's bytes are checked against the UEFI layout and with
+openssl (`test/purser-os-dbx.test.ts`); enrolling one on the laptop is still to come.

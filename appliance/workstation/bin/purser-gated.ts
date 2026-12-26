@@ -119,6 +119,7 @@ const gated = createGated({
       case "dns.filter": writeAtomic(FILTERED_DNS_STATE, JSON.stringify({ host: a.host }), 0o640); sys(["restart", FILTERED_DNS_UNIT]); return { summary: "filtered DNS on (Cloudflare Gateway, DNS over TLS)" };
       case "dns.unfilter": rmSync(FILTERED_DNS_STATE, { force: true }); sys(["start", FILTERED_DNS_OFF_UNIT]); return { summary: "filtered DNS off (the image's default resolver)" };
       case "vps.power": return { summary: `confirmed; purser-desk asks Contabo to ${a.action} server ${a.instance}` };
+      case "vps.rdp_only": return { summary: `confirmed; purser-desk asks Contabo to open the remote desktop of server ${a.instance} to ${a.address} only` };
       case "vps.snapshot": return { summary: `confirmed; purser-desk asks Contabo for a snapshot of server ${a.instance}` };
       case "radio.on": {
         // The grant first: the guard (shell/src/guard.ts, X-591-134) turns off any radio that comes on without one.

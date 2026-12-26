@@ -10,7 +10,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { scanForSecrets, SECRET_LIKE_NAME } from "../src/ops/bundleSecrets.js";
 import { aliasOf, cloudWranglerConfig, fromConfig, loadersOf, minifyOf, stripJsonComments } from "./support/wranglerConfig.js";
 
-const CLOUD = resolve("cloud/wrangler.jsonc"), TRY = resolve("cloud/wrangler.try.jsonc"), RELAY = resolve("worker/wrangler.jsonc");
+const CLOUD = resolve("cloud/wrangler.jsonc"), TRY = resolve("cloud/wrangler.try.jsonc"), RELAY = resolve("worker/wrangler.jsonc"), GATEWAY = resolve("worker/wrangler.gateway.jsonc");
 const WORKER_OPTS: BuildOptions & { write: false } = { bundle: true, write: false, format: "esm", target: "es2024", platform: "neutral", mainFields: ["browser", "module", "main"], conditions: ["workerd", "worker", "browser"], external: ["cloudflare:*", "node:*", ...builtinModules], logLevel: "silent" };
 
 const bundles = new Map<string, string>();
@@ -25,13 +25,15 @@ beforeAll(async () => {
   // worker/src/core.ts: the relay itself (index.ts adds the pages generated at deploy, from committed HTML).
   const relay = await build({ ...WORKER_OPTS, entryPoints: [resolve("worker/src/core.ts")] });
   bundles.set("the relay Worker", text(relay.outputFiles));
+  const gateway = await build({ ...WORKER_OPTS, entryPoints: [resolve("worker/src/gatewayWorker.ts")] });
+  bundles.set("the bank gateway", text(gateway.outputFiles));
   const client = await build({ entryPoints: [resolve("src/approve/client.ts")], bundle: true, write: false, format: "iife", platform: "browser", target: "es2022", logLevel: "silent" });
   bundles.set("the approval page's script", text(client.outputFiles));
 }, 240_000);
 
 describe("what is shipped carries no secret (P04-019)", () => {
   it("each bundle is built and is not empty", () => {
-    expect([...bundles.keys()].sort()).toEqual(["/try", "Purser Cloud", "the approval page's script", "the relay Worker"]);
+    expect([...bundles.keys()].sort()).toEqual(["/try", "Purser Cloud", "the approval page's script", "the bank gateway", "the relay Worker"]);
     for (const [name, body] of bundles) expect(body.length, name).toBeGreaterThan(10_000);
   });
 
@@ -40,7 +42,7 @@ describe("what is shipped carries no secret (P04-019)", () => {
   });
 
   it("no Worker configuration puts a secret-like name in its plain vars", () => {
-    for (const path of [CLOUD, TRY, RELAY]) {
+    for (const path of [CLOUD, TRY, RELAY, GATEWAY]) {
       const c = JSON.parse(stripJsonComments(readFileSync(path, "utf8"))) as { vars?: Record<string, unknown> };
       const names = Object.keys(c.vars ?? {}).filter((n) => SECRET_LIKE_NAME.test(n));
       expect(names, path).toEqual([]);

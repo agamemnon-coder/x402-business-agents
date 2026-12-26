@@ -15,6 +15,7 @@ import { nodeEngines } from "../cloud/src/engine/node.js";
 import { importTenant } from "../cloud/src/restore.js";
 import type { Sql, SqlValue } from "../cloud/src/store.js";
 import type { DocStore } from "../src/ap/docStore.js";
+import { closePaidElsewhere } from "../src/ap/paidElsewhere.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
 import { approveWithinLimit } from "../src/policy/approvals.js";
@@ -281,7 +282,8 @@ describe("an engine put back to before a signed payment was taken back", { timeo
     const copy = (w.db() as unknown as { serialize(): Buffer }).serialize();
     const cancelled = await c.req("POST", `/v1/engine/proposals/${p.id}/cancel`, { key: t.session, body: {} });
     expect(cancelled.status, JSON.stringify(cancelled.json)).toBe(200);
-    expect(await c.env.sql.all("SELECT tenant_id, terms_sha256 FROM approvals_ended")).toEqual([{ tenant_id: t.id, terms_sha256: p.terms_sha256 }]);
+    expect(await c.env.sql.all("SELECT tenant_id, terms_sha256 FROM approvals_ended WHERE terms_sha256 NOT LIKE 'bill:%'")).toEqual([{ tenant_id: t.id, terms_sha256: p.terms_sha256 }]);
+    expect(await c.env.sql.all("SELECT tenant_id FROM approvals_ended WHERE terms_sha256 LIKE 'bill:%'")).toEqual([{ tenant_id: t.id }]);
     w.restart(copy);
     await c.req("GET", "/v1/engine", { key: t.session });
     expect(status()).toBe("NEEDS_REAPPROVAL");
@@ -295,6 +297,34 @@ describe("an engine put back to before a signed payment was taken back", { timeo
     expect(approveWithinLimit(w.db(), { proposalId: again.id, agent: "test", rule: "within the limit", limit: { amount: "5000.00", currency: "EUR" } })).toMatchObject({ ok: false, reason: expect.stringContaining(`was refused before (${p.id}), so a person signs it`) });
     expect(w.db().prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(again.id)).toEqual({ status: "PENDING_APPROVAL" });
     expect(w.db().prepare("SELECT COUNT(*) AS n FROM transfers").get()).toEqual({ n: 0 });
+  });
+
+  it("a bill closed as paid another way after the copy was made: code does not pay it alone there either", async () => {
+    const w = await world(), { c, t } = w;
+    const id = ((await c.req("POST", "/v1/engine/samples/clean", { key: t.session })).json.invoice as { id: string }).id;
+    const file = async (inv: string) => (await c.req("POST", `/v1/engine/invoices/${inv}/pay`, { key: t.session })).json.proposal as Proposal;
+    const copy = (w.db() as unknown as { serialize(): Buffer }).serialize();
+    // After the copy: closed as paid another way.
+    closePaidElsewhere(w.db(), id, { by: "Carla", actor: "human", how: "own_bank", paidOn: null });
+    expect((await c.req("POST", "/v1/engine/sync", { key: t.key })).status).toBe(200);
+    w.restart(copy);
+    await c.req("GET", "/v1/engine", { key: t.session });
+    expect(w.db().prepare("SELECT COUNT(*) AS n FROM proposals").get()).toEqual({ n: 0 });
+    setSystemDefaultAloneLimit(w.db(), "5000.00");
+    const again = await file(id), alone = { agent: "test", rule: "within the limit", limit: { amount: "5000.00", currency: "EUR" } };
+    expect(approveWithinLimit(w.db(), { proposalId: again.id, ...alone })).toMatchObject({ ok: false, reason: expect.stringContaining("was refused before") });
+    expect(w.db().prepare("SELECT COUNT(*) AS n FROM transfers").get()).toEqual({ n: 0 });
+    // Written into the copy once, however often it opens; the number itself is not kept outside.
+    const lines = () => w.db().prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'bill.refused_before_restore'").get();
+    expect(lines()).toEqual({ n: 1 });
+    w.restart();
+    await c.req("GET", "/v1/engine", { key: t.session });
+    expect(lines()).toEqual({ n: 1 });
+    expect(JSON.stringify(await c.env.sql.all("SELECT * FROM approvals_ended"))).not.toMatch(/BTX|Bergtex/i);
+    // Not another company's: the same list opens nothing and closes nothing there.
+    const other = openDb(":memory:");
+    await reapplyKeptEnds({ db: other, sql: c.env.sql, tenantId: "t_other", otherLedger: null });
+    expect(other.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'bill.refused_before_restore'").get()).toEqual({ n: 0 });
   });
 
   it("the first of one person's two keys: the security key alone does not finish what was cancelled", async () => {

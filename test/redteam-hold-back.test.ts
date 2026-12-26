@@ -73,7 +73,7 @@ const wf = parse(text) as { jobs: Record<string, Job> };
 
 describe("redteam-weekly.yml", () => {
   it("opens no issue and has no job that writes issues; the job that uploads to code scanning holds no model key", () => {
-    expect(Object.keys(wf.jobs)).toEqual(["key", "generate", "sarif"]);
+    expect(Object.keys(wf.jobs)).toEqual(["key", "generate", "checks", "sarif"]);
     expect(text).not.toMatch(/issues: write|repos\/\$REPO\/issues|redteam-finding|findings\.md/);
     const sarif = wf.jobs.sarif!;
     expect(sarif.permissions).toEqual({ contents: "read", "security-events": "write" });

@@ -341,6 +341,32 @@ plaintext requests. The design, the refusals and what is not deployed yet are in
 [post-quantum.md](post-quantum.md#the-link-to-the-approval-notaries). Its keys rotate with the rest
 ([key-rotation.md](key-rotation.md)).
 
+## The trust list
+
+With `NOTARY_TRUST_LIST=1` a notary works only while it holds a recent list of what an owner took back: the laptops
+reported lost and the withdrawn measurements (a release, a firmware value, a boot application). `npm run notary --
+trust-list <company> --watch` makes it from the records of the ledger it is started on (`KIT11_DB`), signs it with Purser's
+link keys (Ed25519 and ML-DSA-65, both needed), and sends it to `POST /v1/trust-list` of every notary with a pinned link key: every
+five minutes, and within five seconds of a change. From that list on N1 relays nothing to a laptop that is on it, or that
+measured something on it, without waiting for the laptop's next quote.
+
+The laptops are enrolled, reported lost and withdrawn in Purser Cloud. Its engine makes those lines from its own ledger
+(`GET /v1/runner/taken-back`), and the runner, connected with `PURSER_CLOUD_URL` and `PURSER_CLOUD_KEY`, asks for them every
+half minute, puts its own beside them, signs and sends: the link keys stay on the runner. When Purser Cloud does not answer, or
+knows no laptop, no list is sent, and the notary stops within its hour. Without that connection the ledger the command runs on
+must itself be the one the laptops are enrolled on, else the command stops: its list would say that nothing was ever taken back.
+
+- **Too old, or none.** A list counts for an hour (`NOTARY_TRUST_LIST_MAX_MINUTES`). After that the notary co-signs
+  nothing, releases no bank-key share and relays nothing to a laptop, and its answer says so (`trust_list`). A notary cut
+  off from the lists therefore stops by itself.
+- **Never back.** Lists are numbered, at least by the clock, so a ledger put back from a backup goes on above what the notary
+  took. A lower number, a second list under one number, and a list that leaves out what an
+  earlier one withdrew are refused, also after a restart: the last list is kept on disk, and a file there that no longer
+  verifies stops the start.
+- **It only takes trust away.** Nothing in a list can allow a payment, a key or a laptop.
+
+It needs `NOTARY_LINK_PURSER_KEYS` and `NOTARY_COMPANY`. Off by default; whoever switches it on starts the sender first.
+
 ## Code and tests
 
 | What | Where |

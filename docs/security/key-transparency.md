@@ -114,6 +114,11 @@ Purser now does the same for approval keys.
   is told (`keylog.key_rotated`), and the re-signed head goes to the witness and the webhook. A client that pinned the
   old keys pins the new ones. Without the previous secret, the stored head does not verify under the new key: the log
   raises `bad_head` and no passkey approval counts until the previous secret is set.
+- **Two secrets** (since 26 December, optional): with `PURSER_CLOUD_CHECKPOINT_PQ_KEY` set, the ML-DSA-65 half of the log's
+  key comes from that one, so one leaked secret does not sign a head. The log is handed over once at the next start, and
+  never back: once D1 saw a head of the new keys, one of the keys before counts no more. The webhook's `keylog.head` then
+  carries `hand_over`, the new public keys signed with both of the old ones (`src/keylog/head.ts` `handOverHolds`), so a
+  client that pinned the old keys can take the new ones from it.
 - **Pinning (SDK):** fetch `GET /v1/engine/keylog` once. Keep `log_id` and `public_keys`, and after each check keep
   `{ size, root }` of the head. Pass them as `pins` and `previous` next time. Treat any reason `checkKeyLog` gives as an
   alarm.

@@ -214,7 +214,7 @@ describe("paying and the proposals", () => {
     const ok = await run({ method: "POST", path: "/v1/engine/proposals/{id}/approve", params: ["P-1"], body, engine: { proposal, approve: async () => ({ status: "approved", message: "paid" }) } as unknown as Partial<EngineApi> });
     expect(ok).toMatchObject({ status: 200, json: { status: "approved" } });
     expect(ok.heard.approved).toEqual([]);
-    expect(ok.heard.used).toEqual([{ keyId: "c", person: "u_cfo", proposal: "P-1" }]);
+    expect(ok.heard.used).toEqual([{ keyId: "c", person: "u_cfo", proposal: "P-1", kind: "approval" }]);
     const wrong = await run({ method: "POST", path: "/v1/engine/proposals/{id}/approve", params: ["P-1"], body, engine: { proposal, approve: async () => ({ status: "refused", message: "the signature does not match" }) } as unknown as Partial<EngineApi> });
     expect(wrong.heard.used).toBeUndefined();
     // A signed rule: the owners' notice says whether it is less strict, as the engine reads it; not said counts as less strict.

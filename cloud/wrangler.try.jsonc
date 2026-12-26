@@ -80,7 +80,9 @@
   // fontkit too (26 Nov, the bundle at 3,064 KiB gzipped of Cloudflare's 3,072): pdfkit calls it only to embed a font
   // file, and every PDF the engine writes uses pdfkit's standard fonts (Helvetica, Courier), which pdfkit lays out from
   // its own metrics without fontkit. Swapping it drops fontkit and its brotli dictionary from the Worker.
-  "alias": { "playwright": "./src/engine/stub.ts", "better-sqlite3": "./src/engine/stub.ts", "fontkit": "./src/engine/stub.ts" },
+  "alias": { "playwright": "./src/engine/stub.ts", "better-sqlite3": "./src/engine/stub.ts", "fontkit": "./src/engine/stub.ts",
+    // zod without its messages in fifty languages, which nothing reads (26 Dec 2026; ./src/zodAll.ts).
+    "zod": "./src/zodLean.ts", "zod/v4": "./src/zodLean.ts" },
   // The engine's schema (src/db/schema.sql, src/db/ledger.sql) as text modules.
   "rules": [{ "type": "Text", "globs": ["**/*.sql"], "fallthrough": true }],
   // Static assets (30 Nov): run_worker_first is the list of what the Worker answers itself (cloud/src/edgeAssets.ts

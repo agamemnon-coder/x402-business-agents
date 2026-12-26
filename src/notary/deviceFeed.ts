@@ -34,7 +34,14 @@ CREATE TABLE IF NOT EXISTS notary_device_policies (device TEXT PRIMARY KEY, poli
 CREATE TABLE IF NOT EXISTS notary_attest_nonces (nonce TEXT PRIMARY KEY, device TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT);
 CREATE TABLE IF NOT EXISTS notary_attest_evidence (device TEXT PRIMARY KEY, nonce TEXT NOT NULL, at TEXT NOT NULL, ok INTEGER NOT NULL, reason TEXT, evidence_json TEXT, measured_json TEXT NOT NULL, recovery_json TEXT);
 CREATE TABLE IF NOT EXISTS notary_device_recoveries (device TEXT NOT NULL, count INTEGER NOT NULL, reason TEXT NOT NULL, at TEXT, version TEXT, seen_at TEXT NOT NULL, PRIMARY KEY (device, count));
+CREATE TABLE IF NOT EXISTS notary_device_cards (device TEXT NOT NULL, sha256 TEXT NOT NULL, place TEXT, known INTEGER NOT NULL, first_at TEXT NOT NULL, last_at TEXT NOT NULL, PRIMARY KEY (device, sha256));
 CREATE TABLE IF NOT EXISTS notary_withdrawn_measurements (value TEXT PRIMARY KEY, reason TEXT NOT NULL, by_person TEXT NOT NULL, at TEXT NOT NULL);`;
+
+/** The tables, with the column a ledger from before it lacks (`cards_from`: when the first known-good cards were written down). */
+function tables(db: DB): void {
+  db.exec(TABLES);
+  if (!(db.prepare("PRAGMA table_info(notary_device_policies)").all() as { name: string }[]).some((c) => c.name === "cards_from")) db.exec("ALTER TABLE notary_device_policies ADD COLUMN cards_from TEXT");
+}
 
 export const RegisterDevice = z.strictObject({ key_id: z.string().regex(/^[0-9a-f]{16,64}$/), policy: DevicePolicy });
 type RegisterDevice = z.infer<typeof RegisterDevice>;
@@ -42,7 +49,7 @@ export const AttestInput = z.strictObject({ nonce: z.string().regex(/^[A-Za-z0-9
 const Device = z.string().regex(/^[a-z0-9-]{1,64}$/);
 
 const policyOf = (db: DB, device: string): DevicePolicy | null => {
-  db.exec(TABLES);
+  tables(db);
   const r = db.prepare("SELECT policy_json FROM notary_device_policies WHERE device = ?").get(device) as { policy_json: string } | undefined;
   return r ? DevicePolicy.parse(JSON.parse(r.policy_json)) : null;
 };
@@ -64,7 +71,7 @@ function lostTpms(db: DB): { device: string; ak_name: string; ek_name: string | 
  * Answers the lost laptop whose TPM this is, or null.
  */
 function checkPin(db: DB, r: RegisterDevice, o: { reenrolment: boolean }): { lostDevice: string | null; had: { policy_id: string } | undefined } {
-  db.exec(TABLES);
+  tables(db);
   const lost = deviceLostRefusal(db, r.policy.device);
   if (lost) throw new Error(`${lost}; a lost laptop is not enrolled again under its name`);
   const id = policyId(r.policy);
@@ -313,6 +320,32 @@ function keepRecoveries(db: DB, device: string, r: RecoveryEvidence, now: Date):
   return all.sort((a, b) => a.count - b.count).filter((e) => ins.run(device, e.count, e.reason, e.at, e.version, now.toISOString()).changes === 1);
 }
 
+/** The firmware of an extra card (a network card, a dock): its hash as the TPM proved it, and where the firmware says it sits. */
+export type DeviceCard = { sha256: string; place: string | null; first_at: string; last_at: string };
+/** At most so many cards are kept of one laptop; more is not a laptop, and the oldest unknown ones go. */
+const CARDS_KEPT = 64;
+
+/**
+ * P05-014: the cards' firmware against the first known-good state. What the first passing attestation with a boot log
+ * shows is known; so is what a later passing one shows while the owner's policy pins PCR 2 (the owner allowed that
+ * value). Anything else is new, and stays named as new. Answers the ones seen for the first time.
+ */
+function keepCards(db: DB, device: string, v: Attestation, policy: DevicePolicy, now: Date): DeviceCard[] {
+  if (!v.cards) return [];
+  const iso = now.toISOString(), first = (db.prepare("SELECT cards_from FROM notary_device_policies WHERE device = ?").get(device) as { cards_from: string | null }).cards_from === null;
+  if (first && !v.ok) return [];
+  const known = v.ok && (first || policy.pcrs[2] !== undefined) ? 1 : 0, fresh: DeviceCard[] = [];
+  if (first) db.prepare("UPDATE notary_device_policies SET cards_from = ? WHERE device = ?").run(iso, device);
+  for (const c of v.cards.slice(0, CARDS_KEPT)) {
+    const had = db.prepare("SELECT known FROM notary_device_cards WHERE device = ? AND sha256 = ?").get(device, c.sha256) as { known: number } | undefined;
+    if (had) { db.prepare("UPDATE notary_device_cards SET last_at = ?, place = COALESCE(?, place), known = MAX(known, ?) WHERE device = ? AND sha256 = ?").run(iso, c.place ?? null, known, device, c.sha256); continue; }
+    db.prepare("INSERT INTO notary_device_cards (device, sha256, place, known, first_at, last_at) VALUES (?, ?, ?, ?, ?, ?)").run(device, c.sha256, c.place ?? null, known, iso, iso);
+    if (!known) fresh.push({ sha256: c.sha256, place: c.place ?? null, first_at: iso, last_at: iso });
+  }
+  db.prepare("DELETE FROM notary_device_cards WHERE device = ? AND known = 0 AND sha256 NOT IN (SELECT sha256 FROM notary_device_cards WHERE device = ? AND known = 0 ORDER BY last_at DESC, sha256 LIMIT ?)").run(device, device, CARDS_KEPT);
+  return fresh;
+}
+
 /** Step 3: the laptop's quote over the engine's nonce, checked here and recorded for the guard. `recoveries`: the exceptions it told of for the first time. */
 export function feedAttestation(db: DB, device: string, input: unknown, now: Date): { ok: true; device: string; at: string; max_age_seconds: number; recoveries: DeviceRecovery[] } | { ok: false; device: string; reason: string; code: string } {
   const d = Device.parse(device);
@@ -335,6 +368,8 @@ export function feedAttestation(db: DB, device: string, input: unknown, now: Dat
   // Together or not at all: a recovery written down without its verdict would never be told to anyone.
   const recoveries = db.transaction(() => {
     const told = v.ok && v.recovery ? keepRecoveries(db, d, v.recovery, now) : [];
+    const cards = keepCards(db, d, v, policy, now);
+    if (!v.ok && v.cards) v = { ...v, reason: cards.length ? `${v.reason}; new since it was last good: the firmware of ${cards.length} card(s) (${cards.slice(0, 3).map((c) => `${c.sha256.slice(0, 12)}${c.place ? ` at ${c.place}` : ""}`).join(", ")})` : v.reason };
     db.prepare("INSERT INTO notary_attest_evidence (device, nonce, at, ok, reason, evidence_json, measured_json, recovery_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(device) DO UPDATE SET nonce = excluded.nonce, at = excluded.at, ok = excluded.ok, reason = excluded.reason, evidence_json = excluded.evidence_json, measured_json = excluded.measured_json, recovery_json = excluded.recovery_json")
       .run(d, a.nonce, now.toISOString(), v.ok ? 1 : 0, v.ok ? null : v.reason.slice(0, 300), Buffer.byteLength(text) <= EVIDENCE_KEPT_MAX ? text : null, JSON.stringify(v.ok ? v.measured : []), v.ok && v.recovery ? JSON.stringify(v.recovery) : null);
     recordDeviceAttestation(db, { device: d, ok: v.ok, at: now.toISOString(), max_age_seconds: policy.max_age_seconds, reason: v.ok ? null : `${v.code}: ${v.reason}`.slice(0, 300) });
@@ -354,7 +389,7 @@ export const WithdrawMeasurement = z.strictObject({ value: z.string().regex(/^[0
 export function withdrawMeasurement(db: DB, input: unknown, by: string, now: Date): { value: string; stopped: string[] } {
   const w = WithdrawMeasurement.parse(input);
   return db.transaction(() => {
-    db.exec(TABLES);
+    tables(db);
     db.prepare("INSERT INTO notary_withdrawn_measurements (value, reason, by_person, at) VALUES (?, ?, ?, ?) ON CONFLICT(value) DO NOTHING").run(w.value, w.reason, by, now.toISOString());
     const stopped: string[] = [];
     for (const r of db.prepare("SELECT device, measured_json FROM notary_attest_evidence WHERE ok = 1 ORDER BY device").all() as { device: string; measured_json: string }[]) {
@@ -387,6 +422,8 @@ export interface DeviceAttestationView {
   why_not: string | null;
   reported_lost: boolean;
   /** The exceptions to its trust checks (P07-009), the newest first. `told`: its last quote passed and carried the record; `count`: what its TPM counted then, null when the TPM did not say. */
+  /** P05-014: the firmware of extra cards that its proof showed. `new`: not there when it was first good; null: no proof with a boot log and PCR 2 yet. */
+  cards: { known: number; new: DeviceCard[] } | null;
   recovery: { told: boolean; count: number | null; events: DeviceRecovery[] };
 }
 
@@ -396,7 +433,7 @@ export interface DeviceAttestationView {
  * from the laptop's word, and a device the engine cannot read says so instead of looking healthy.
  */
 export function deviceAttestationView(db: DB, now: Date): DeviceAttestationView[] {
-  db.exec(TABLES);
+  tables(db);
   const rows = db.prepare("SELECT device, policy_id, registered_at FROM notary_device_policies ORDER BY device").all() as { device: string; policy_id: string; registered_at: string }[];
   const tableOr = <T>(f: () => T, empty: T): T => { try { return f(); } catch (e) { if (/no such table/i.test((e as Error).message)) return empty; throw e; } };
   return rows.map((r) => {
@@ -413,6 +450,8 @@ export function deviceAttestationView(db: DB, now: Date): DeviceAttestationView[
     const said = db.prepare("SELECT recovery_json FROM notary_attest_evidence WHERE device = ?").get(r.device) as { recovery_json: string | null } | undefined;
     const last = said?.recovery_json ? JSON.parse(said.recovery_json) as RecoveryEvidence : null;
     const events = db.prepare("SELECT count, reason, at, version FROM notary_device_recoveries WHERE device = ? ORDER BY count DESC LIMIT 32").all(r.device) as DeviceRecovery[];
-    return { recovery: { told: last !== null, count: last?.count ?? null, events }, device: r.device, policy_id: r.policy_id, registered_at: r.registered_at, key_ids: keys, latest, counts_now: why === null, why_not: why, reported_lost: lost !== null };
+    const from = (db.prepare("SELECT cards_from FROM notary_device_policies WHERE device = ?").get(r.device) as { cards_from: string | null }).cards_from;
+    const cards = db.prepare("SELECT sha256, place, known, first_at, last_at FROM notary_device_cards WHERE device = ? ORDER BY first_at, sha256").all(r.device) as (DeviceCard & { known: number })[];
+    return { cards: from === null ? null : { known: cards.filter((c) => c.known === 1).length, new: cards.filter((c) => c.known !== 1).map((c) => ({ sha256: c.sha256, place: c.place, first_at: c.first_at, last_at: c.last_at })) }, recovery: { told: last !== null, count: last?.count ?? null, events }, device: r.device, policy_id: r.policy_id, registered_at: r.registered_at, key_ids: keys, latest, counts_now: why === null, why_not: why, reported_lost: lost !== null };
   });
 }

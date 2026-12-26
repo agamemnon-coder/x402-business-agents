@@ -71,6 +71,7 @@ import { SIGN_CARD_JS } from "./consoleSignCard.js";
 import { BATCH_CARD_CSS } from "./batchCard.js";
 import { HOLDS_CSS, HOLDS_JS } from "./consoleHolds.js";
 import { MAIL_LEFT_CSS, MAIL_LEFT_JS } from "./consoleMailLeft.js";
+import { RECON_CSS, RECON_JS } from "./consoleRecon.js";
 import { OUTSIDE_CSS, OUTSIDE_JS } from "./consolePaidElsewhere.js";
 import { OWN_BANK_CSS, OWN_BANK_JS } from "./consoleOwnBank.js";
 import { PEOPLE_JS } from "./consolePeople.js";
@@ -124,6 +125,7 @@ import type { CloudEnv } from "./app.js";
 import { offered } from "./oidc.js";
 import { portalFile, portalPage } from "./parts/page.js";
 import { APP_ICON_LINKS, cloudAppResponse } from "./pwa.js";
+import { BROWSER_MARK_JS } from "./sameBrowser.js";
 import { approveViewCsp, approveViewId, approveViewPage } from "./approveView.js";
 import { INCIDENT_BAR, INCIDENT_CSS, INCIDENT_JS } from "./breach/consoleIncident.js";
 import { BREACH_DESK_PATH, breachDeskCsp, breachDeskPage } from "./breach/page.js";
@@ -617,6 +619,7 @@ let FLD=0;const fld=(text,ctrl)=>{if(!ctrl.id)ctrl.id='fld-'+(++FLD);const l=el(
 const dl=(pairs)=>{const d=el('dl','read');for(const [k,v,cls] of pairs){if(v===null||v===undefined||v==='')continue;d.append(el('dt','',k));const dd=el('dd',cls||'');if(v instanceof Node)dd.append(v);else dd.append(...evEnds(String(v)));d.append(dd)}return d};
 
 ${/* Base64url and the passkey: WebAuthn hands out ArrayBuffers; the API takes base64url. */""}
+` + BROWSER_MARK_JS + String.raw`
 const b64u=(buf)=>{let s='';for(const b of new Uint8Array(buf))s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const fromB64u=(s)=>{const n=s.replace(/-/g,'+').replace(/_/g,'/');const bin=atob(n+'==='.slice((n.length+3)%4));return Uint8Array.from(bin,(c)=>c.charCodeAt(0))};
 ${/* What a passkey signs to sign in, step up or prove a new key (30 Nov): SHA-256("purser/signin/v1" followed by the
@@ -657,7 +660,7 @@ async function api(path,o){
   ${/* A sensitive setting needs a fresh passkey check (cloud/src/stepUp.ts): the step-up token of this session, while it lasts. */""}
   if(!o.token&&S&&S.up&&S.up.exp>Date.now())headers['x-purser-step-up']=S.up.token;
   ${/* The page's own poll in the background (o.bg) is not the person acting: it does not keep the session open. */""}
-  if(o.bg)headers['x-purser-background']='1';
+  if(o.bg)headers['x-purser-background']='1';if(path.endsWith('/approve'))headers['x-purser-browser']=brMark();
   ${/* No answer at all (offline, or lost on the way): said in the page's words, never the browser's "Failed to fetch".
      Still a TypeError: an approval whose answer was lost is told by that name (./approvalAnswer.ts answerLost). */""}
   const r=await fetch(path,{method:o.method||'GET',headers,body:o.xml!==undefined?o.xml:o.body===undefined?undefined:JSON.stringify(o.body)}).catch(()=>{throw new TypeError(t('cs.no_answer'))});
@@ -1124,20 +1127,20 @@ function uploadRow(o){
       const s=await fed(r);engineStale();
       await o.filed();
       said.replaceChildren(note(inv?t('cs.eng.filed',{id:inv.id}):t('cs.eng.filed_other'),'ok'));
-      if(s&&s.error)said.append(note(s.error,'bad'));
+      if(s&&s.error)said.append(note(s.error,'bad'));if(r.hidden)said.append(note(r.hidden[L.lang],'info'));
     }catch(e){if(!(e instanceof Expired)){said.replaceChildren(note(e.message,'bad'));if(e.status===422)said.append(stoppedLink())}}
     finally{busy(false)}
   }
   async function sendMany(fs){
-    busy(true);said.replaceChildren();let filed=0,dup=0,last=null,held=false;const bad=[];
+    busy(true);said.replaceChildren();let filed=0,dup=0,last=null,held=false;const bad=[],hid=[];
     try{
       for(const [n,f] of fs.entries()){up.textContent=t('cs.eng.batch_busy',{n:n+1,of:fs.length});
         const name=String(f.name||'').replace(/[\u0000-\u001f\u007f]/g,'').slice(0,200)||'upload',mime=fileType(f);
         if(!mime||f.size>ENG_MAX||!f.size){bad.push(name+': '+(!mime?t('cs.eng.wrong_type'):f.size>ENG_MAX?t('cs.eng.too_big'):t('cs.eng.unreadable')));continue}
-        try{const base64=await readBase64(f);const r=await engineCall('/v1/engine/documents',{method:'POST',body:{filename:name,mime,base64}});if(r.kind==='duplicate_document')dup++;else{filed++;last=r}}
+        try{const base64=await readBase64(f);const r=await engineCall('/v1/engine/documents',{method:'POST',body:{filename:name,mime,base64}});if(r.kind==='duplicate_document')dup++;else{filed++;last=r;if(r.hidden)hid.push(name+': '+r.hidden[L.lang])}}
         catch(e){if(e instanceof Expired)throw e;if(e&&e.status===422)held=true;bad.push(name+': '+(e&&e.message?e.message:''))}}
       if(filed){const s=await fed(last);engineStale();await o.filed();if(s&&s.error)bad.push(s.error)}
-      said.replaceChildren(note(t('cs.eng.batch_done',{n:filed,d:dup,b:bad.length}),filed?'ok':'info'),...bad.slice(0,10).map((x)=>note(x,'bad')),...(held?[stoppedLink()]:[]));
+      said.replaceChildren(note(t('cs.eng.batch_done',{n:filed,d:dup,b:bad.length}),filed?'ok':'info'),...bad.slice(0,10).map((x)=>note(x,'bad')),...hid.slice(0,10).map((x)=>note(x,'info')),...(held?[stoppedLink()]:[]));
     }catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}
     finally{busy(false)}
   }
@@ -1493,7 +1496,7 @@ function payCard(o){
   ${/* The terms as the engine gives them (the phone page's facts): the first four in view and the rest in a fold, as the
      phone page shows first and details; the stand-in bank beside them; the fingerprint (hash and request id) last. */""}
   const factsDl=(fs)=>{const d=dl(fs);d.classList.add('facts');return d};
-  const terms=(p)=>{const f=factsIn(p),fs=f.facts||[];return [p.read_by_ai?aiLine(t('av.ai')):null,...warningsOf(p).map((w)=>note(w,'warn')),p.second_key?note(keyWords(p,myIds()),'warn'):null,...(f.batch_card?[batchView(p)]:[factsDl(fs.slice(0,4)),
+  const terms=(p)=>{const f=factsIn(p),fs=f.facts||[];return [p.read_by_ai?aiLine(t('av.ai')):null,p.one_browser?note(pmw('one_browser'),'warn'):null,...warningsOf(p).map((w)=>note(w,'warn')),p.second_key?note(keyWords(p,myIds()),'warn'):null,...(f.batch_card?[batchView(p)]:[factsDl(fs.slice(0,4)),
     fs.length>4?el('details','',[el('summary','',t('cs.eng.more_terms',{n:fs.length-4})),factsDl(fs.slice(4))]):null])]};
   const print=(p)=>el('details','',[el('summary','',t('cs.eng.terms_fold')),dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono'],[t('cs.eng.proposal_id'),p.id,'mono']])]);
   ${/* Decided already, and not on its way by itself: told, held or stopped (cloud/src/consoleHeld.ts). A line of a signed batch shows its batch. */""}
@@ -1675,7 +1678,7 @@ async function transactionsView(q0){const onPage=running();
   const railSel=sel(RAILS,'rail');railSel.value=q.get('rail')||'';from.value=q.get('from')||'';to.value=q.get('to')||'';
   ${/* Looking for one payment is the exception: the filters fold out, and stand open when a link already set one. */""}
   const filters=el('details','tx-filter',[el('summary','',[ic('search'),inLang(['Find a payment','Een betaling zoeken'])]),el('div','form-row',[fld(t('rail'),railSel),fld(t('tx.state'),sel(RECS,'reconciliation')),fld(t('tx.currency'),curIn),fld(t('cs.from'),from),fld(t('cs.to'),to)])]);filters.open=!!q.toString();
-  if(!onPage())return;view().replaceChildren(head(t('cs.nav.payments'),t('cs.tx_lede'),[csv]),tiles,allSaid,filters,list,feeNote);
+  if(!onPage())return;view().replaceChildren(head(t('cs.nav.payments'),t('cs.tx_lede'),[csv]),reconCard(),tiles,allSaid,filters,list,feeNote);
   async function load(){
     const [s,p]=await Promise.all([api('/v1/transactions/summary?'+q.toString()),api('/v1/transactions?limit=200&'+q.toString())]);
     const tot=s.totals||[];const inn={},out={},fee={};for(const t of tot){inn[t.currency]=Math.round(Number(t.in||0)*100);out[t.currency]=Math.round(Number(t.out||0)*100);if(t.fees)fee[t.currency]=Math.round(Number(t.fees)*100)}
@@ -2676,8 +2679,6 @@ function platformView(){
           lab(el('td','r',sum(c.fees)||t('cs.pf.no_fees')),t('cs.pf.fees')),lab(el('td','',c.last_push?stamp(c.last_push):t('cs.pf.never')),t('cs.pf.last_push'))]));
         ${/* Its start link while nobody started it, and a pilot's limits (./consolePilotOps.ts). */""}
         const more=opsRow(c,opsCall);if(more)tb.append(more)}
-      ${/* Ended pilots nobody could be told about: they stay open, and the operator has to reach their owners. */""}
-      const nt=j.pilots_not_told||[];const untold=nt.length?el('div','pfuntold',[note(t('cs.pf.not_told'),'warn'),el('ul','fine',nt.map((x)=>el('li','',t('cs.pf.not_told_row',{name:x.name,slug:x.slug,end:x.ended_on,n:x.tries}))))]):null;
       if(!cs.length)tb.append(el('tr','',[el('td','',t('cs.pf.none')),el('td',''),el('td',''),el('td',''),el('td','')]));
       tbl.append(tb);
       ${/* A new company and its first owner (POST /v1/admin/tenants), with this admin's passkey step-up like every platform
@@ -2701,6 +2702,14 @@ function platformView(){
           const said=[note(t('cs.pf.new.done',{slug:j.tenant.slug}),'ok'),el('p','',t('cs.pf.new.link_h')),el('div','row2',[lk,lcp]),el('p','fine',t('cs.pf.new.link_next')),j.mail?(j.mail.routed?note([ic('mail'),' ',t('cs.pf.new.mail_ok'),' ',el('b','mono',j.mail.address)],'ok'):note(t('cs.pf.new.mail_no',{why:j.mail.why}),'warn')):null,el('details','',[el('summary','',t('cs.pf.new.key_h')),el('div','row2',[key,cp]),el('p','fine',t('cs.pf.new.next'))])];
           const again=await adminCall('/v1/admin/companies');if(again.r.ok)draw(again.j,said);else nOut.replaceChildren(...said)}
         catch(e){nOut.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'))}finally{nBtn.disabled=false}};
+      ${/* 27 Dec 2026: why /v1/health says that security is not ok (GET /v1/admin/security-log): each alarm of the last day and
+         each finding that stands, with its company. The log's own words, never the event's address or person. */""}
+      const alarms=el('div','card pfnew',[el('div','l',[ic('shield-check'),t('cs.pf.al.h')])]);alarms.id='pf-alarms';
+      (async()=>{const from=new Date(Date.now()-864e5).toISOString(),log=async(k)=>opsCall('/v1/admin/security-log?limit=100&kind='+k+'&since='+encodeURIComponent(from)),who=(id)=>(cs.find((c)=>c.id===id)||{}).name||id||t('cs.pf.al.all'),said=(x)=>String(x||'').replace(/_/g,' ');
+        const raised=await log('alarm.raised'),seen=[...(await log('integrity.alarm')).items,...(await log('tamper.alarm')).items].filter((x)=>!x.standing),stand=raised.standing.filter((x)=>x.last_seen_at>from);
+        const rows=[...stand.map((x)=>[said(x.what),who(x.tenant_id),x.first_at,x.seen]),...seen.filter((x)=>!stand.some((y)=>y.what===x.detail.what&&y.tenant_id===x.tenant_id)).map((x)=>[said(x.detail.what||x.kind),who(x.tenant_id),x.at,1]),...raised.items.filter((x)=>!['integrity','tamper'].includes(x.detail.rule)).map((x)=>[said(x.detail.rule),who(null),x.at,1])];
+        alarms.append(rows.length?el('ul','plain',rows.slice(0,40).map(([w,c,at,k])=>el('li','',[el('b','',w),el('span','sub',c+' \u00B7 '+t('cs.pf.al.since',{when:stamp(at)})+(k>1?' \u00B7 '+k+'\u00D7':''))]))):note(t('cs.pf.al.none'),'ok'))
+      })().catch((e)=>{if(!(e instanceof Expired))alarms.append(note(e.message,'warn'))});
       const make=el('div','card pfnew',[el('div','l',[ic('users'),t('cs.pf.new.title')]),el('div','pfin',[nSlug,nName,nOwner]),fld(t('cs.pf.new.language'),nLang),el('label','fine',[nPilot,' ',t('cs.pf.new.pilot')]),kyb.box,el('div','row2',[nBtn]),nOut]);
       if(made)nOut.replaceChildren(...made);
       ${/* The testers' notes (18 Dec 2026, the tester portal): the operator reads them here, by company name. */""}
@@ -2711,7 +2720,8 @@ function platformView(){
       let ends=null;try{const e=await adminCall('/v1/admin/pilot/ends');if(e.r.ok)ends=e.j.items}catch(e){}
       const redraw=async()=>{const again=await adminCall('/v1/admin/companies');if(again.r.ok)await draw(again.j,null)};
       const notes=el('div','',fb?[fb]:[]);
-      out.replaceChildren(...(untold?[untold]:[]),...pkTabs([{k:'keys',box:el('div','',[...[pilotEndsCard(opsCall,ends,redraw)].filter(Boolean),pilotKeysCard(opsCall,cs.map((c)=>c.slug),redraw,keys),progressCard(opsCall,far,redraw)])},
+      const wts=opsWaits(j,opsCall,redraw);
+      out.replaceChildren(...(wts?[wts]:[]),alarms,...pkTabs([{k:'keys',box:el('div','',[...[pilotEndsCard(opsCall,ends,redraw)].filter(Boolean),pilotKeysCard(opsCall,cs.map((c)=>c.slug),redraw,keys),progressCard(opsCall,far,redraw)])},
         {k:'companies',n:cs.length,box:el('div','',[tiles,el('section','section',[leakContactsBox(opsCall),copiesBox(opsCall),subprocessorsBox(opsCall)]),el('section','section',[make]),el('section','section',[el('div','card list pfl',[el('div','scroll',tbl)])])])},...(fb?[{k:'notes',box:notes}]:[])]))};
       draw(j,null)}
     catch(e){token='';up=null;status.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'))}finally{b.disabled=false}};
@@ -3081,11 +3091,11 @@ const nonce = () => {
 const T0_CLOSE = t0CloseLine();
 
 /** The keys the console's script and HTML ask for by name: always in its catalogue, whatever the prefix rules say. */
-const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + EVENTS_JS + OPS_JS + PILOT_KEYS_JS + START_JS + WELCOME_JS + CLOSING_JS + OPENING_JS + TRACE_JS + HOLDS_JS + OUTSIDE_JS + MAIL_LEFT_JS + WAYS_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + STILL_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + ORDERS_JS + FINDER_JS + INCIDENT_JS + BOOK_CODES_JS + STOPPED_JS + BATCH_OUT_JS + STOPPED_LINE_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + BATCH_STEP_JS + CHANGE_STEP_JS + PROPOSED_CHANGE_JS + SPC_JS + DOSSIER_JS + RECORDS_JS + PEOPLE_JS + GOV_JS + WAIT_JS + LAPTOPS_JS + MAY_JS + PROOF_JS + PRINT_CHECKS_JS + BODY);
+const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + EVENTS_JS + OPS_JS + PILOT_KEYS_JS + START_JS + WELCOME_JS + CLOSING_JS + OPENING_JS + TRACE_JS + HOLDS_JS + OUTSIDE_JS + MAIL_LEFT_JS + RECON_JS + WAYS_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + STILL_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + ORDERS_JS + FINDER_JS + INCIDENT_JS + BOOK_CODES_JS + STOPPED_JS + BATCH_OUT_JS + STOPPED_LINE_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + BATCH_STEP_JS + CHANGE_STEP_JS + PROPOSED_CHANGE_JS + SPC_JS + DOSSIER_JS + RECORDS_JS + PEOPLE_JS + GOV_JS + WAIT_JS + LAPTOPS_JS + MAY_JS + PROOF_JS + PRINT_CHECKS_JS + BODY);
 
 /** The page's one stylesheet: each view's own rules on the look's scale (consoleLook.ts flatten), then the look. Made once per isolate. */
 let css = "";
-const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + BATCH_CARD_CSS + CLOUD_CSS + UI_CSS + CHARTS_CSS + COMPANY_CSS + WALLET_CSS + REGISTRY_CSS + TABLE_CSS + TOKEN_LIFE_CSS + AWX_UI_CSS + AWX_CSS + PROPOSED_CHANGE_CSS + PARTNER_VIEW_CSS + SHELL_CSS + VOICE_CSS + OVERVIEW_PLUS_CSS + COLOR_CSS + MONEY_CSS + PILOT_CSS + VALUE_CSS + EXIT_CSS + SUPPLIERS_CSS + FINDER_CSS + INCIDENT_CSS + BOOK_CODES_CSS + ONBOARD_CSS + SECURITY_CENTRE_CSS + KYB_CSS + AGREEMENT_CSS + EVENTS_CSS + OPS_CSS + PILOT_KEYS_CSS + HOLDS_CSS + OUTSIDE_CSS + MAIL_LEFT_CSS + WAYS_CSS + BILL_CALL_CSS + OWN_BANK_CSS + FIX_CSS + SECURITY_SETTINGS_CSS + ENCRYPTED_CSS + SETTINGS_CSS) + CONSOLE_LOOK + RECORDS_CSS + GOV_CSS + WAIT_CSS + LAPTOPS_CSS + MAY_CSS + PROOF_CSS + NEWS_CSS + START_CSS + WELCOME_CSS + CLOSING_CSS + OPENING_CSS + TRACE_CSS + FAQ_CSS + SEAL_CSS + EVERYONE_CONSOLE_CSS + PRINT_CHECKS_CSS + CARD_LIVE_CSS + STILL_CSS);
+const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + BATCH_CARD_CSS + CLOUD_CSS + UI_CSS + CHARTS_CSS + COMPANY_CSS + WALLET_CSS + REGISTRY_CSS + TABLE_CSS + TOKEN_LIFE_CSS + AWX_UI_CSS + AWX_CSS + PROPOSED_CHANGE_CSS + PARTNER_VIEW_CSS + SHELL_CSS + VOICE_CSS + OVERVIEW_PLUS_CSS + COLOR_CSS + MONEY_CSS + PILOT_CSS + VALUE_CSS + EXIT_CSS + SUPPLIERS_CSS + FINDER_CSS + INCIDENT_CSS + BOOK_CODES_CSS + ONBOARD_CSS + SECURITY_CENTRE_CSS + KYB_CSS + AGREEMENT_CSS + EVENTS_CSS + OPS_CSS + PILOT_KEYS_CSS + HOLDS_CSS + OUTSIDE_CSS + MAIL_LEFT_CSS + RECON_CSS + WAYS_CSS + BILL_CALL_CSS + OWN_BANK_CSS + FIX_CSS + SECURITY_SETTINGS_CSS + ENCRYPTED_CSS + SETTINGS_CSS) + CONSOLE_LOOK + RECORDS_CSS + GOV_CSS + WAIT_CSS + LAPTOPS_CSS + MAY_CSS + PROOF_CSS + NEWS_CSS + START_CSS + WELCOME_CSS + CLOSING_CSS + OPENING_CSS + TRACE_CSS + FAQ_CSS + SEAL_CSS + EVERYONE_CONSOLE_CSS + PRINT_CHECKS_CSS + CARD_LIVE_CSS + STILL_CSS);
 
 /**
  * What the page is told about this cloud, in its config tag: which accounts one may log in with, whether it holds the
@@ -3101,7 +3111,7 @@ export function consolePage(n: string, cfg: ConsoleConfig): string {
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
-  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS + SAY_JS + EASY_JS + KEEPER_JS + READ_JS + SIGN_SAY_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + EVENTS_JS + OPS_JS + PILOT_KEYS_JS + START_JS + WELCOME_JS + OPENING_STAGE_JS + OPENING_JS + CLOSING_JS + TRACE_JS + HOLDS_JS + OUTSIDE_JS + MAIL_LEFT_JS + WAYS_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + FAQ_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + STILL_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + ORDERS_JS + FINDER_JS + INCIDENT_JS + BOOK_CODES_JS + STOPPED_JS + BATCH_OUT_JS + STOPPED_LINE_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + BATCH_STEP_JS + CHANGE_STEP_JS + PROPOSED_CHANGE_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + DOSSIER_JS + RECORDS_JS + GOV_JS + WAIT_JS + LAPTOPS_JS + MAY_JS + PROOF_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_LOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + ENCRYPTED_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS + PRINT_CHECKS_JS + PEOPLE_JS);
+  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS + SAY_JS + EASY_JS + KEEPER_JS + READ_JS + SIGN_SAY_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + EVENTS_JS + OPS_JS + PILOT_KEYS_JS + START_JS + WELCOME_JS + OPENING_STAGE_JS + OPENING_JS + CLOSING_JS + TRACE_JS + HOLDS_JS + OUTSIDE_JS + MAIL_LEFT_JS + RECON_JS + WAYS_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + FAQ_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + STILL_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + ORDERS_JS + FINDER_JS + INCIDENT_JS + BOOK_CODES_JS + STOPPED_JS + BATCH_OUT_JS + STOPPED_LINE_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + BATCH_STEP_JS + CHANGE_STEP_JS + PROPOSED_CHANGE_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + DOSSIER_JS + RECORDS_JS + GOV_JS + WAIT_JS + LAPTOPS_JS + MAY_JS + PROOF_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_LOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + ENCRYPTED_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS + PRINT_CHECKS_JS + PEOPLE_JS);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
 <meta name="color-scheme" content="light dark"><meta name="robots" content="noindex, follow">

@@ -5,6 +5,7 @@
 // company's records), each numbered as a source it cites; and every sentence it writes is checked before a visitor sees
 // it: no secret, no link outside the pack and Purser's own sites, no figure that is not in the passages, the tools'
 // results or the question, no claim to have paid, approved or changed anything. Nothing here moves money.
+import { claimFault, type Cited } from "./claims.js";
 import type { AskChunk } from "../../../src/ask/chunk.js";
 import { accountsMasked } from "../../../src/lib/personalData.js";
 import { ASK_PACK } from "./pack.gen.js";
@@ -376,10 +377,13 @@ export function checkSentence(raw: string, ctx: CheckContext, known: Set<string>
  *
  * With `cited` (the text of each numbered source, in order; X-PLAN-110, 25 Dec 2026) a citation is checked too: a sentence
  * that cites [2] may only hold figures source 2, or the question, has. One that quotes another source's figure under it is
- * dropped as a figure found nowhere is, and a number no source carries is taken out of the sentence.
+ * dropped as a figure found nowhere is, and a number no source carries is taken out of the sentence. Since 26 Dec its
+ * names, its yes or no and its main words are looked for there as well (./claims.ts).
  */
 export function sentenceGate(ctx0: CheckContext, o: { lenientFigures?: boolean; cited?: readonly string[] } = {}) {
   const ctx = { ...ctx0 };
+  // What each numbered source says, for the check of a sentence's names, its yes or no and its main words (./claims.ts).
+  const texts: Cited[] | null = o.cited ? o.cited.map((text) => ({ text, prose: true })) : null;
   const bySource = o.cited ? o.cited.map(figuresIn) : null;
   const asked = figuresIn(ctx.question);
   const known = figuresIn(`${ctx.sources}\n${ctx.question}`);
@@ -388,6 +392,10 @@ export function sentenceGate(ctx0: CheckContext, o: { lenientFigures?: boolean; 
     if (stopped) return "";
     const v = checkSentence(s, ctx, known);
     if (v.ok && bySource && !o.lenientFigures && citesWrongly(v.text, bySource, asked)) { dropped++; return ""; }
+    if (v.ok && texts && !o.lenientFigures) {
+      const own = v.text.replace(/^\s*(?:\[\d{1,2}\][\s,.;]*)+/, ""), from = citedIn(own, texts.length).map((n) => texts[n - 1]!);
+      if (claimFault(own, from, ctx.question, words)) { dropped++; return ""; }
+    }
     if (v.ok) return bySource ? v.text.replace(CITE, (m, n: string) => (Number(n) >= 1 && Number(n) <= bySource.length ? m : "")) : v.text;
     if (v.why === "secret" || v.why === "rules" || v.why === "action") { stopped = v; return ""; }
     if (v.why === "figure" && o.lenientFigures) { unchecked++; return maskAccounts(s); }
@@ -412,7 +420,7 @@ export function sentenceGate(ctx0: CheckContext, o: { lenientFigures?: boolean; 
     end(): string { const rest = buf; buf = ""; return rest ? take(rest) : ""; },
     /** Drops what was buffered (a round that ended in tool calls: its words before them are not the answer). */
     clear(): void { buf = ""; },
-    learn(text: string, newSources: readonly string[] = []): void { ctx.sources += `\n${text}`; for (const f of figuresIn(text)) known.add(f); for (const s of newSources) bySource?.push(figuresIn(s)); },
+    learn(text: string, newSources: readonly string[] = [], prose: readonly boolean[] = []): void { newSources.forEach((s, i) => texts?.push({ text: s, prose: prose[i] === true })); ctx.sources += `\n${text}`; for (const f of figuresIn(text)) known.add(f); for (const s of newSources) bySource?.push(figuresIn(s)); },
     get stopped(): Verdict | null { return stopped; },
     get dropped(): number { return dropped; },
     get unchecked(): number { return unchecked; },

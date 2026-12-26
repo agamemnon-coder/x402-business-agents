@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: MIT
 # The signed UKI of a new version, from the staging copy purser-update verified (SLH-DSA + SHA256SUMS) into the ESP,
 # with boot counting: 3 tries, then systemd-boot falls back to the other version. At most two versions are kept.
+# LAST of the four (they run in the order of their names): with this file in place systemd-boot starts the new version, so
+# its /usr, verity and signature must be there first. Cut off at any step, the first choice is a version that is whole
+# (test/purser-os-update-cut.test.ts).
 [Transfer]
 ProtectVersion=%A
 Verify=no

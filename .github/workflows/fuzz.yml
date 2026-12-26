@@ -3,7 +3,8 @@
 # WebAuthn checks (DER, CBOR attestation objects and COSE keys, clientDataJSON), the invoice-text readers, the PDF
 # pre-check that inflates streams against a budget, and the phone's approval-terms decoder (fuzz/targets/). Since 25
 # December also bill files (e-mail, UBL, bank statements), device evidence, answers from outside, the approval machine,
-# the Cloud's routes, canonical JSON and the proof parsers: every target in fuzz/targets/. Each target
+# the Cloud's routes, canonical JSON and the proof parsers; since 26 December the sanctions lists as their publishers send
+# them, another agent's A2A messages and mail sent on to a company's address: every target in fuzz/targets/. Each target
 # starts from its committed seeds (fuzz/corpus/); a crash, a hang (10 s) or 2 GB of memory fails the job and the input
 # is kept as an artifact, to replay with fuzz/run.sh. On a pull request that changes a fuzzed parser: 60 s per target;
 # nightly: 10 minutes per target. What each target checks and the results: docs/evidence/fuzzing-coverage-guided.md.
@@ -29,6 +30,11 @@ on:
       - "src/crypto/lms/**"
       - "src/crypto/pqenc/**"
       - "src/lib/mailAuth.ts"
+      - "src/compliance/sanctions/**"
+      - "cloud/src/a2aEnvelope.ts"
+      - "cloud/src/a2aSkills.ts"
+      - "cloud/src/mail.ts"
+      - "cloud/src/mailRoute.ts"
       - "src/visa/tapSig.ts"
       - "src/eidas/**"
       - "src/ers/**"
@@ -58,7 +64,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [approval-machine, approval-terms, bill-files, cloud-routes, device-evidence, invoice-text, jcs-canonical, outside-answers, pdf-budget, proof-parsers, webauthn-runner, webauthn-worker]
+        target: [agent-messages, approval-machine, approval-terms, bill-files, cloud-routes, device-evidence, forwarded-mail, invoice-text, jcs-canonical, outside-answers, pdf-budget, proof-parsers, sanctions-lists, webauthn-runner, webauthn-worker]
     env:
       TARGET: ${{ matrix.target }}
       SECONDS_PER: ${{ github.event_name == 'pull_request' && '60' || inputs.seconds || '600' }}

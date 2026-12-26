@@ -109,6 +109,8 @@ describe("two companies", () => {
     expect(withId.length).toBeGreaterThanOrEqual(6);
     // The engine's routes that name an invoice or a proposal are in the walk.
     expect(withId.filter((r) => r.path.startsWith("/v1/engine/")).map((r) => `${r.method} ${r.path}`)).toEqual([
+      // 26 Dec 2026: a difference with the bank, by its id in the caller's own engine (test/cloud-recon-exceptions.test.ts tries another company's real one).
+      "POST /v1/engine/reconciliation/{id}/take", "POST /v1/engine/reconciliation/{id}/sign-off",
       // 30 Nov: the AP clerk's work on a held invoice (a note, a call-back asked for, a call-back recorded).
       "POST /v1/engine/invoices/{id}/notes", "POST /v1/engine/invoices/{id}/callback-request", "POST /v1/engine/invoices/{id}/callback-confirmed",
       // 22 Dec 2026: a person corrects what was read, or has it read again (test/correct-reading-routes.test.ts tries it across companies).
@@ -166,10 +168,11 @@ describe("two companies", () => {
       const recovery = r.path.startsWith("/v1/engine/passkey/pq/recovery/");
       // 12 Dec: a lost laptop's re-enrolment (P07-020) takes a fresh passkey assertion too.
       const reenrol = r.path.startsWith("/v1/engine/notary/devices/reenrolments/");
+      const recon = r.path.startsWith("/v1/engine/reconciliation/");
       // 22 Dec: a phone number an owner found for an account of a call-back takes one as well.
       const phone = r.path === "/v1/engine/callbacks/accounts/{id}/phone";
       const id = phone ? "C-0001" : r.path.includes("/keys/") ? bIds.key : r.path.includes("/users/") ? bIds.user : r.path.includes("/mail/") ? bIds.mail
-        : r.path.startsWith("/v1/engine/proposals/") ? bIds.proposal : r.path.startsWith("/v1/engine/payees/") ? bIds.payee : recovery ? "R-00000000000000b0" : reenrol ? "NR-00000000000000b0" : engine ? bIds.engineInvoice : bIds.invoice;
+        : r.path.startsWith("/v1/engine/proposals/") ? bIds.proposal : r.path.startsWith("/v1/engine/payees/") ? bIds.payee : recovery ? "R-00000000000000b0" : reenrol ? "NR-00000000000000b0" : recon ? "rx_00000000000000b0" : engine ? bIds.engineInvoice : bIds.invoice;
       // 24 Dec: a note of a call names a number and an outcome: ones that fit, so the lookup itself refuses.
       const billCall = r.path.startsWith("/v1/engine/bill-calls/");
       const path = r.path.replace(/\{\w+\}/, id!) + (billCall && r.method === "GET" ? "?contact=K-0001&outcome=THEIRS&note=BC-0001" : "");
@@ -201,11 +204,11 @@ describe("two companies", () => {
       // Reading it again takes an empty body.
       const correction = r.path === "/v1/engine/invoices/{id}/correction", again = r.path === "/v1/engine/invoices/{id}/read-again", stopped = r.path.startsWith("/v1/engine/stopped-files/");
       const up = recovery || reenrol || contactErase || release || phone || stopped ? await stepUpHeaders(c, A.session, A.ownerPasskey) : {};
-      const signedIn = await c.req(r.method, path, { key: A.session, headers: up, ...(r.method === "POST" ? { body: recovery ? { assertion: {} } : correction ? { invoice_no: "ANOTHER-1" } : r.path.endsWith("/booking") ? { reason: "the wrong account", lines: [{ line_no: 1, account: "6200", cost_centre: "OPS", vat_code: "P21" }] } : again ? {} : stopped ? (r.path.endsWith("/let-in") ? { note: "the supplier was called" } : {}) : phone ? { value: "+31 20 555 0133", where: "the company register" } : r.path.endsWith("/withdraw") ? { note_id: "BC-0001", recorded_at: "2026-11-08T12:00:00.000Z", credential: {} } : billCall ? { contact_id: "K-0001", outcome: "THEIRS", recorded_at: "2026-11-08T12:00:00.000Z", credential: {} } : { terms_sha256: "0".repeat(64), credential: {} } } : {}) });
+      const signedIn = await c.req(r.method, path, { key: A.session, headers: up, ...(r.method === "POST" ? { body: recovery ? { assertion: {} } : recon ? (r.path.endsWith("/sign-off") ? { note: "a fee of one cent" } : {}) : correction ? { invoice_no: "ANOTHER-1" } : r.path.endsWith("/booking") ? { reason: "the wrong account", lines: [{ line_no: 1, account: "6200", cost_centre: "OPS", vat_code: "P21" }] } : again ? {} : stopped ? (r.path.endsWith("/let-in") ? { note: "the supplier was called" } : {}) : phone ? { value: "+31 20 555 0133", where: "the company register" } : r.path.endsWith("/withdraw") ? { note_id: "BC-0001", recorded_at: "2026-11-08T12:00:00.000Z", credential: {} } : billCall ? { contact_id: "K-0001", outcome: "THEIRS", recorded_at: "2026-11-08T12:00:00.000Z", credential: {} } : { terms_sha256: "0".repeat(64), credential: {} } } : {}) });
       // The pay route is a test company's only: A (a product company) is turned away before any proposal is looked up.
       // A recovery that is not in A's engine is refused by the engine as unknown (409), as one that does not exist.
       if (reenrol) expect([404, 409], `${r.method} ${path} with A's session: ${JSON.stringify(signedIn.json)}`).toContain(signedIn.status);
-      else if (recovery || correction || again) expect(signedIn.status, `${r.method} ${path} with A's session: ${JSON.stringify(signedIn.json)}`).toBe(409);
+      else if (recovery || correction || again || recon) expect(signedIn.status, `${r.method} ${path} with A's session: ${JSON.stringify(signedIn.json)}`).toBe(409);
       else expect(signedIn.status, `${r.method} ${path} with A's session: ${JSON.stringify(signedIn.json)}`).toBe((r.path.endsWith("/pay") || r.path.endsWith("/payout/simulate")) && r.path.includes("/proposals/") ? 403 : 404);
       expect(JSON.stringify(signedIn.json)).not.toContain("Bergtex");
     }

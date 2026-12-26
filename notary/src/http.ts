@@ -27,6 +27,7 @@ import { enrolUpdate, notarize, type NotaryDeps } from "./notarize.js";
 import { partnerCosign, partnerEnrolUpdate, type PartnerStore } from "./partner.js";
 import { linkPublicKey, openLinkRequest, sealLinkResponse, type LinkKem, type PurserPin } from "./link.js";
 import { releaseShare, type BankKeyNotary } from "./bankKey.js";
+import type { TrustListHolder } from "./trustList.js";
 
 export type NotaryRole = "owner" | "partner";
 
@@ -39,7 +40,7 @@ export type NotaryRole = "owner" | "partner";
 export interface LinkConfig { kem: LinkKem; purser: PurserPin; required: boolean }
 
 /** The routes the link carries, and the plaintext routes `required` refuses. */
-export const LINKED_ROUTES: readonly string[] = ["/v1/notarize", "/v1/enrol", "/v1/bank-key/release"];
+export const LINKED_ROUTES: readonly string[] = ["/v1/notarize", "/v1/enrol", "/v1/bank-key/release", "/v1/trust-list"];
 
 export const MAX_BODY = 256 * 1024;
 
@@ -98,7 +99,7 @@ export function rateLimiter(limits: Limits, now: () => Date) {
 const str = (v: unknown, re: RegExp) => (typeof v === "string" && re.test(v) ? v : undefined);
 
 /** Answers one request. `body` is the raw body text (or null for GET). */
-export function handler(d: NotaryDeps, o: { log: Log; limits?: Limits; role?: NotaryRole; partners?: PartnerStore; link?: LinkConfig; bankKey?: BankKeyNotary }) {
+export function handler(d: NotaryDeps, o: { log: Log; limits?: Limits; role?: NotaryRole; partners?: PartnerStore; link?: LinkConfig; bankKey?: BankKeyNotary; trust?: TrustListHolder }) {
   const allow = rateLimiter(o.limits ?? DEFAULT_LIMITS, d.now);
   const role: NotaryRole = o.role ?? "owner";
   if (role === "partner" && !o.partners) throw new Error("a partner notary needs its partner store");
@@ -140,6 +141,12 @@ export function handler(d: NotaryDeps, o: { log: Log; limits?: Limits; role?: No
       // at every release, so the owner seals the bank key again with both keys.
       if (r.legacy) o.log({ ts: d.now().toISOString(), level: "warn", route: path, client, ...ids, outcome: "released_legacy_executor_key", reason: "the installed bank-key manifest pins no ML-DSA-65 executor key: this share was released on an Ed25519 signature alone; seal the bank key again with both keys" });
       return done(path, { status: 200, body: { ok: true, release: r.release, log: r.log } }, { ...ids, outcome: "released", key_id: r.release.key_id, log_seq: r.log.seq, ...(r.legacy ? { legacy_executor_key: true } : {}) });
+    }
+    if (role === "owner" && method === "POST" && path === "/v1/trust-list") {
+      if (!o.trust) return done(path, { status: 404, body: { ok: false, code: "no_trust_list", reason: "this notary keeps no trust list" } });
+      const r = o.trust.take(body ?? "");
+      if (!r.ok) return done(path, { status: r.code === "trust_list_back" || r.code === "trust_list_old" ? 409 : 400, body: { ok: false, code: r.code, reason: r.reason } }, { outcome: "refused", code: r.code, reason: r.reason.slice(0, 200) });
+      return done(path, { status: 200, body: { ok: true, number: r.number, key_id: d.keys.keyId } }, { outcome: "trust_list", number: r.number });
     }
     const routes = role === "partner" ? ["/v1/partner/cosign", "/v1/partner/enrol"] : ["/v1/notarize", "/v1/enrol"];
     if (method !== "POST" || !routes.includes(path)) return done(path, { status: 404, body: { ok: false, code: "not_found" } });
@@ -202,7 +209,7 @@ function readBody(req: IncomingMessage): Promise<string | null> {
 export type Relay = (peer: string, method: string, path: string, body: string | null, client: string) => Promise<Answer>;
 export const PEER_PATH = /^\/peer\/([a-z0-9][a-z0-9-]{0,15})(\/healthz|\/v1\/keys|\/v1\/notarize|\/v1\/enrol|\/v1\/link|\/v1\/link-key)$/;
 
-export function notaryServer(d: NotaryDeps, o: { log: Log; limits?: Limits; trustProxy: boolean; role?: NotaryRole; partners?: PartnerStore; relay?: Relay; link?: LinkConfig; bankKey?: BankKeyNotary }): Server {
+export function notaryServer(d: NotaryDeps, o: { log: Log; limits?: Limits; trustProxy: boolean; role?: NotaryRole; partners?: PartnerStore; relay?: Relay; link?: LinkConfig; bankKey?: BankKeyNotary; trust?: TrustListHolder }): Server {
   const handle = handler(d, o);
   // Relayed requests count against this server's own rate limit first (then against the linked notary's).
   const allowRelay = rateLimiter(o.limits ?? DEFAULT_LIMITS, d.now);

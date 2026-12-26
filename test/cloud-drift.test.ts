@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import { parse as parseYaml } from "yaml";
 import { TARGETS } from "../scripts/deploy.js";
 import { watchedWorkers, type RepoGit } from "../scripts/cloud-drift.js";
-import { addressFindings, briefly, cloudFindings, deployedScriptDrift, driftOf, expectationOf, parseJsonc, plain, queueFindings, workerFindings, zoneFindings, type LiveSettings, type WatchedWorker, type WorkerExpectation } from "../src/ops/cloudDrift.js";
+import { addressFindings, briefly, bucketFindings, edgeFindings, type LiveEdge, cloudFindings, deployedScriptDrift, driftOf, expectationOf, parseJsonc, plain, queueFindings, workerFindings, zoneFindings, type LiveSettings, type WatchedWorker, type WorkerExpectation } from "../src/ops/cloudDrift.js";
 import { ZONE } from "../src/ops/cloudSettings.js";
 
 const TOKEN = "test-only-token-not-a-secret";
@@ -33,9 +33,15 @@ function liveOf(e: WorkerExpectation) {
 }
 type Live = ReturnType<typeof liveOf>;
 const zoneLive = () => ({ settings: Object.fromEntries(Object.entries(ZONE.settings).map(([k, v]) => [k, v[0]])) as Record<string, unknown>, dnssec: "active" as unknown, routes: [] as { pattern?: string }[] });
+const edgeLive = (): LiveEdge => ({
+  firewall: [{ action: "block", enabled: true, expression: '(starts_with(http.request.uri.path, "/wp-")) or (http.request.uri.path eq "/.env") or (http.request.uri.path contains "/.git/") or (ends_with(http.request.uri.path, ".php")) or (http.request.uri.path contains "phpMyAdmin") or (starts_with(http.request.uri.path, "/cgi-bin/"))' }],
+  limits: [{ action: "block", enabled: true, expression: '(http.request.uri.path eq "/api/pilot-request" and http.request.method eq "POST")', ratelimit: { characteristics: ["ip.src", "cf.colo.id"], period: 10, requests_per_period: 10 } }],
+  redirects: [{ action: "redirect", enabled: true, expression: '(http.host eq "www.purseragent.com")', action_parameters: { from_value: { status_code: 301, target_url: { expression: 'concat("https://purseragent.com", http.request.uri.path)' } } } }],
+  access: [{ domain: "purseragent.com/inbox", self_hosted_domains: ["purseragent.com/inbox", "purseragent.com/tools/admin-key"], policies: [{ decision: "allow", include: [{ email: { email: "x" } }] }] }],
+});
 const queuesLive = (all: WorkerExpectation[]) => all.flatMap((e) => e.queues.flatMap((q) => [{ queue_name: q.queue, consumers: [{ type: "worker", script: e.name, dead_letter_queue: q.dead }] as Record<string, string>[] }, { queue_name: q.dead, consumers: [] }]));
 
-function fakeCloudflare(o: { live: Map<string, Live>; queues?: unknown; zone?: ReturnType<typeof zoneLive>; refuse?: RegExp; paged?: boolean }, seen: { url: string; auth: string | null }[] = []) {
+function fakeCloudflare(o: { live: Map<string, Live>; queues?: unknown; zone?: ReturnType<typeof zoneLive>; edge?: LiveEdge; r2?: Record<string, unknown>; refuse?: RegExp; paged?: boolean }, seen: { url: string; auth: string | null }[] = []) {
   return async (url: string, init?: RequestInit): Promise<Response> => {
     seen.push({ url, auth: new Headers(init?.headers).get("authorization") });
     expect(init?.redirect).toBe("error");
@@ -49,6 +55,11 @@ function fakeCloudflare(o: { live: Map<string, Live>; queues?: unknown; zone?: R
     if (p === `/accounts/${ACCOUNT}/workers/domains`) return ok(o.live.get(u.searchParams.get("service") ?? "")?.domains ?? []);
     if (p === `/accounts/${ACCOUNT}/queues`) return ok(o.queues ?? []);
     const z = o.zone ?? zoneLive();
+    const edge = o.edge ?? edgeLive(), phase = /\/rulesets\/phases\/([a-z_]+)\/entrypoint$/.exec(p)?.[1];
+    if (phase) return ok({ rules: ({ http_request_firewall_custom: edge.firewall, http_ratelimit: edge.limits, http_request_dynamic_redirect: edge.redirects } as Record<string, unknown>)[phase] });
+    if (p === `/accounts/${ACCOUNT}/access/apps`) return ok(edge.access);
+    const r2 = /\/r2\/buckets\/[^/]+\/(domains\/managed|domains\/custom|lock)$/.exec(p)?.[1];
+    if (r2) return ok(o.r2?.[r2] ?? {});
     if (p === `/zones/${ZONE.id}/dnssec`) return ok({ status: z.dnssec });
     if (p === `/zones/${ZONE.id}/workers/routes`) return ok(z.routes);
     const set = new RegExp(`^/zones/${ZONE.id}/settings/([a-z0-9_]+)$`).exec(p);
@@ -77,8 +88,8 @@ describe("live Cloudflare settings held to the repository (P10-005)", () => {
     const seen: { url: string; auth: string | null }[] = [];
     const r = await cloudFindings({ token: TOKEN, account: ACCOUNT, workers: watched(all), zone: ZONE, fetch: fakeCloudflare({ live, queues }, seen) });
     expect(r).toEqual({ findings: [], unread: [] });
-    // Four reads a Worker, the queues once, and the zone.
-    expect(seen).toHaveLength(all.length * 4 + 1 + Object.keys(ZONE.settings).length + 2);
+    // Four reads a Worker, the queues once, the zone, and what stands in front of it.
+    expect(seen).toHaveLength(all.length * 4 + 1 + Object.keys(ZONE.settings).length + 2 + 4);
     for (const s of seen) { expect(s.url.startsWith("https://api.cloudflare.com/client/v4/")).toBe(true); expect(s.auth).toBe(`Bearer ${TOKEN}`); }
   });
 
@@ -170,9 +181,46 @@ describe("live Cloudflare settings held to the repository (P10-005)", () => {
     ]);
   });
 
+  it("the front door (P10-024): a rule removed or switched off, a limit loosened, a redirect turned, Access gone or open", () => {
+    const say = (change: (e: LiveEdge) => void) => { const e = edgeLive(); change(e); return edgeFindings(ZONE.name, ZONE.edge, e).map((f) => f.text.replace("purseragent.com: ", "")); };
+    expect(say(() => {})).toEqual([]);
+    expect(say((e) => { e.firewall = []; })).toEqual(["no rule that is on blocks the scanners' addresses"]);
+    expect(say((e) => { e.firewall[0]!.enabled = false; })).toEqual(["no rule that is on blocks the scanners' addresses"]);
+    expect(say((e) => { e.firewall[0]!.action = "log"; })).toEqual(["no rule that is on blocks the scanners' addresses", "1 firewall rule(s) live that the repository does not say"]);
+    // The same words, but only for one address, or for all but one: it blocks (almost) nobody any more.
+    for (const more of [(x: string) => `(${x}) and ip.src eq 192.0.2.1`, (x: string) => `(${x}) && not ip.src in {192.0.2.0/24}`, (x: string) => `${x} AND(ip.src eq 192.0.2.1)`]) expect(say((e) => { e.firewall[0]!.expression = more(e.firewall[0]!.expression!); })).toEqual(["the rule that blocks the scanners' addresses holds only under a condition the repository does not say"]);
+    expect(say((e) => { e.firewall[0]!.expression += ' or (http.request.uri.path contains "/rock and roll!")'; })).toEqual([]);
+    expect(say((e) => { e.firewall.push({ action: "skip", expression: 'ip.src eq 192.0.2.1' }); })).toEqual(["1 firewall rule(s) live that the repository does not say"]);
+    for (const looser of [{ requests_per_period: 1000 }, { requests_per_period: 10, period: 1 }, { characteristics: ["cf.colo.id"] }, { requests_per_period: undefined }]) expect(say((e) => { Object.assign(e.limits[0]!.ratelimit!, looser); }), JSON.stringify(looser)).toEqual(["the limit on the pilot form is looser than the repository says"]);
+    expect(say((e) => { Object.assign(e.limits[0]!.ratelimit!, { requests_per_period: 5, period: 60 }); })).toEqual([]);
+    expect(say((e) => { e.limits = []; })).toEqual(["no limit that is on guards the pilot form"]);
+    expect(say((e) => { e.redirects[0]!.action_parameters!.from_value!.target_url = { expression: 'concat("https://purseragent.com.evil.example", http.request.uri.path)' }; })).toEqual(["the redirect www to the domain goes elsewhere than the repository says"]);
+    expect(say((e) => { e.redirects.push({ action: "redirect", expression: 'http.host eq "app.purseragent.com"' }); })).toEqual(["1 redirect(s) live that the repository does not say"]);
+    expect(say((e) => { e.access = []; })).toEqual(["nothing asks who you are in front of purseragent.com/inbox", "nothing asks who you are in front of purseragent.com/tools/admin-key"]);
+    for (const open of [{ decision: "bypass", include: [{ everyone: {} }] }, { decision: "allow", include: [{ everyone: {} }] }]) expect(say((e) => { e.access[0]!.policies!.push(open); })).toHaveLength(2);
+  });
+
+  it("no sentence about the front door holds a rule's own text, not even a stranger's", () => {
+    const e = edgeLive();
+    e.firewall.push({ action: "skip", expression: "SECRET-RULE-TEXT" }); e.redirects.push({ expression: "SECRET-RULE-TEXT" });
+    expect(JSON.stringify(edgeFindings(ZONE.name, ZONE.edge, e))).not.toMatch(/SECRET|wp-|\.env/);
+  });
+
+  it("storage (P10-018): a public address or no lock is a difference; asked only when a config names a bucket", async () => {
+    const good = { managed: { enabled: false }, custom: { domains: [] }, lock: { rules: [{ enabled: true }] } };
+    expect(bucketFindings("files", good)).toEqual([]);
+    expect(bucketFindings("files", { managed: { enabled: true }, custom: { domains: [{ enabled: true }] }, lock: {} }).map((f) => f.text)).toEqual(["files: its public r2.dev address is on", "files: it is served to the public on an address of its own", "files: no lock rule keeps its files from being deleted"]);
+    // An answer that does not say it is off is not off.
+    expect(bucketFindings("files", { ...good, managed: {} })).toHaveLength(1);
+    const e = expectationOf({ ...configs[2], r2_buckets: [{ binding: "BLOBS", bucket_name: "files" }] }), live = new Map([[e.name, liveOf(e)]]);
+    const look = (o: { r2: Record<string, unknown>; refuse?: RegExp }) => cloudFindings({ token: TOKEN, account: ACCOUNT, workers: watched([e]), fetch: fakeCloudflare({ live, queues: queuesLive([e]), ...o }) });
+    expect((await look({ r2: { "domains/managed": { enabled: true }, "domains/custom": { domains: [] }, lock: { rules: [{ enabled: true }] } } })).findings.map((f) => f.kind)).toEqual(["storage"]);
+    expect((await look({ r2: {}, refuse: /lock/ })).unread).toHaveLength(1);
+  });
+
   it("the zone's settings are the ones docs/security/domain.md names, and its id the one the config names", () => {
     const md = readFileSync("docs/security/domain.md", "utf8");
-    for (const row of ["| DNSSEC | active |", "| Always Use HTTPS | on |", "| Minimum TLS | 1.2 (TLS 1.3 on) |", "| SSL mode | Full (strict) |", "| Email obfuscation | off |"]) expect(md).toContain(row);
+    for (const row of ["| DNSSEC | active |", "| Always Use HTTPS | on |", "| Minimum TLS | 1.2 (TLS 1.3 on) |", "| SSL mode | Full (strict) |", "| Email obfuscation | off |", "10 per 10 s per address", "| Access | `/inbox` and `/tools/admin-key`"]) expect(md).toContain(row);
     expect((configs[2]!.vars as Record<string, string>).MAIL_ZONE_ID).toBe(ZONE.id);
   });
 
@@ -209,7 +257,7 @@ describe("live Cloudflare settings held to the repository (P10-005)", () => {
     await expect(cloudFindings({ token: TOKEN, account: "nope", workers: [] })).rejects.toThrow(/account id/);
     const { all, live, queues } = everything();
     const look = (o: { refuse?: RegExp; paged?: boolean }) => cloudFindings({ token: TOKEN, account: ACCOUNT, workers: watched(all), zone: ZONE, fetch: fakeCloudflare({ live, queues, ...o }) });
-    for (const refuse of [/purser-cloud\/settings/, /schedules/, /subdomain/, /workers\/domains/, /queues/, /dnssec/, /workers\/routes/, /min_tls_version/]) {
+    for (const refuse of [/purser-cloud\/settings/, /schedules/, /subdomain/, /workers\/domains/, /queues/, /dnssec/, /workers\/routes/, /min_tls_version/, /firewall_custom/, /http_ratelimit/, /dynamic_redirect/, /access\/apps/]) {
       const r = await look({ refuse });
       expect(r.findings, String(refuse)).toEqual([]);
       expect(r.unread.length, String(refuse)).toBeGreaterThan(0);

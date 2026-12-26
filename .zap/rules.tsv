@@ -26,6 +26,9 @@
 # parameter is exactly nl and "en" for anything else (cloud/src/try/pilotFivePage.ts); the parameter's text is never
 # written into the page. This one URL only; test/zap-rules.test.ts sends hostile values and finds none of them back.
 10031	OUTOFSCOPE	^https://purseragent\.com/pilot\?lang=nl$
+# Informational 10031 (27 Dec 2026): /try/full?lang=nl. The same: <html lang> is "nl" when the parameter is exactly nl and "en"
+# for anything else (cloud/src/tryPage.ts tryPageResponse). This one URL only, with the same test.
+10031	OUTOFSCOPE	^https://purseragent\.com/try/full\?lang=nl$
 # Medium (Low confidence) 10202: no anti-CSRF token in /business's pilot form. Not applicable (3 Dec): the form is
 # anonymous (no session, no cookie: nothing is done with a visitor's authority), and its endpoint refuses any POST,
 # JSON or plain form, whose Origin is not the site's own (worker/src/pilotDesk.ts; test/pilot-request.test.ts).

@@ -179,11 +179,12 @@ jq -n \
     --arg sde "${SOURCE_DATE_EPOCH:-1796342400}" \
     --rawfile roothash "$out/$base.roothash" \
     --rawfile pcrs "$out/$base.pcrs" \
+    --rawfile pcr_key "$INPUTS_DIR/tpm2-pcr-public-key.pem" \
     '{schema: $schema, version: $version, channel: $channel, security_version: ($svn | tonumber), source_commit: $commit, builder: $mkosi,
       fedora: {ga: {compose: $ga, repomd_sha256: $ga_repomd}, updates: {compose: $up, repomd_sha256: $up_repomd}},
       profiles: ($profiles | split(",") | map(select(. != ""))), placeholders: ($placeholders == "1"),
       source_date_epoch: ($sde | tonumber), usr_roothash: ($roothash | rtrimstr("\n")),
-      expected_pcrs: ($pcrs | fromjson)}' >"$out/$base.image.json"
+      pcr_public_key: $pcr_key, expected_pcrs: ($pcrs | fromjson)}' >"$out/$base.image.json"
 
 # 9. SHA256SUMS over every artifact (sysupdate's and purser-update's manifest; the PQ signature signs this file).
 (cd "$out" && find . -maxdepth 1 -type f -name "$base*" ! -name '*.SHA256SUMS' -printf '%f\n' | LC_ALL=C sort |

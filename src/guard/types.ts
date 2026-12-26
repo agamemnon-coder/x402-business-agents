@@ -43,6 +43,7 @@ export const FINDING_KINDS = [
   "control-change", // who controls the money changed: a person, a safeguard or a rule; then a new payee, or a payment the old limit stopped (24 Dec)
   "bank-outage", // the bank did not answer: calm, and never counted as a refusal (24 Dec)
   "unusual-behaviour", // a person, key or agent acted far outside their own usual way (25 Dec, ./behaviour.ts)
+  "agent-drift", // an agent drifts from its task: one tool after another refused, amounts that climb to the limit, payments outside its task (26 Dec)
   "agent-overreach", // an agent kept trying what it may not: refused cards, tools and calls, or a flood of requests (25 Dec)
   "connector-trouble", // a connected tool tried to give orders, or is not the one that was looked at (25 Dec)
   "reading-refused", // the model read documents otherwise than they say, again and again (25 Dec)
@@ -85,6 +86,8 @@ export const GuardEvent = z.strictObject({
   eur: z.number().min(0).optional(),
   /** The limit to pay alone before it went up, in euros (0: there was none); only on the change that raised it. */
   old_limit_eur: z.number().min(0).optional(),
+  /** The tool a refused call asked for, by its name; how many tries a row stands for (./refusedTries.ts). */
+  tool: z.string().regex(/^[a-z0-9_.-]{1,64}$/).optional(), tries: z.number().int().min(1).max(1_000_000).optional(),
   /** The document this is about (its SHA-256), only on what says something of a document. */
   doc: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   /** Whose act this is, and what kind of act: only of what ./behaviour.ts counts (a person's id, a key's, an agent's name). */
@@ -129,6 +132,7 @@ export function toGuardEvent(x: Record<string, unknown>): GuardEvent | null {
     score: typeof x.score === "number" && x.score >= 0 && x.score <= 1 ? x.score : null,
     severity: tok(x.severity, /^(critical|high|medium|low)$/),
     geo: tok(x.geo, /^[A-Z]{2}$/), ...(euros(x.eur) === null ? {} : { eur: euros(x.eur) }), ...(euros(x.old_limit_eur) === null ? {} : { old_limit_eur: euros(x.old_limit_eur) }),
+    ...(tok(x.tool, /^[a-z0-9_.-]{1,64}$/) ? { tool: x.tool } : {}), ...(typeof x.tries === "number" && Number.isInteger(x.tries) && x.tries >= 1 && x.tries <= 1_000_000 ? { tries: x.tries } : {}),
     ...(tok(x.doc, /^[0-9a-f]{64}$/) ? { doc: x.doc } : {}),
     ...(tok(x.who, id) && typeof x.act === "string" && (ACTS as readonly string[]).includes(x.act) ? { who: x.who, act: x.act } : {}),
     synthetic: x.synthetic === true,

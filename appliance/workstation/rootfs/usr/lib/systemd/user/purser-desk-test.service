@@ -1,6 +1,9 @@
 [Unit]
 Description=Purser test environment: every beta, on a home of its own (127.0.0.1:8471)
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=1G
+TasksMax=512
 Environment=HOME=%S/purser-test-home
 ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-desk-test.mjs
 NoNewPrivileges=yes

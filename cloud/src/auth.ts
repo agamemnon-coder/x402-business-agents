@@ -7,6 +7,7 @@ import { verifyAssertion, type AssertionB64 } from "../../worker/src/webauthn.js
 import { signInChallengeOf } from "../../src/lib/challengeDomain.js";
 import { cryptoRefusal } from "../../src/config/cryptoAgility.js";
 import { hmacB64u, randomToken, sameString, sha256Hex, signedPayload, toB64u } from "./crypto.js";
+import { offeredFor, takeRenewal } from "./keyRenewal.js";
 import { edgeKey } from "./netKey.js";
 import type { Sql } from "./store.js";
 import { endAllSessions, endSession, recordSession, touchSession } from "./sessions.js";
@@ -183,6 +184,10 @@ export interface Caller {
   expiresAt?: string | null;
   /** A passkey session's id (./sessions.ts; ASVS V3.3.4), when it has one. */
   sessionId?: string | null;
+  /** The key pair this key or access token works with (its RFC 7638 thumbprint; ./dpop.ts), when it is bound to one: a use without its proof is refused. */
+  jkt?: string;
+  /** This session is somewhere new to its person (./newPlace.ts): a sensitive route takes a passkey check made in it, its sign-in does not count. */
+  strange?: boolean;
   /** When this session ends if the person does nothing more (ms since the epoch): its idle end, never past its absolute one. */
   sessionEndsAt?: number;
 }
@@ -239,7 +244,7 @@ export const KEY_MAX_DAYS = 365;
  * key made a year-long read+sync+admin key that outlived its revoke). The insert commits only while the caller is still
  * live (a key minted while its person was being erased outlived the erasure).
  */
-export async function newApiKey(db: TenantDb, a: { name: string; scopes: Scope[]; caller: Caller; expiresInDays?: number; purpose?: ConnectorPurpose | typeof POSTURE_KEY_PURPOSE | typeof AUDITOR_KEY_PURPOSE | DeviceAttestPurpose | DeviceReadPurpose | A2aSupplierPurpose; now: Date; onBehalfOf?: { keyId: string; scopes: Set<Scope> } }): Promise<{ id: string; key: string; expires_at: string }> {
+export async function newApiKey(db: TenantDb, a: { name: string; scopes: Scope[]; caller: Caller; expiresInDays?: number; purpose?: ConnectorPurpose | typeof POSTURE_KEY_PURPOSE | typeof AUDITOR_KEY_PURPOSE | DeviceAttestPurpose | DeviceReadPurpose | A2aSupplierPurpose; now: Date; onBehalfOf?: { keyId: string; scopes: Set<Scope> }; /** Bound to this key pair (./dpop.ts). */ jkt?: string }): Promise<{ id: string; key: string; expires_at: string }> {
   if (!a.scopes.length || a.scopes.some((s) => !SCOPES.includes(s))) throw new AuthError(403, `scopes must be some of ${SCOPES.join(", ")}`);
   // A posture key reads and nothing else, and only a signed-in owner makes one (never a key, never a key's key).
   if (a.purpose === POSTURE_KEY_PURPOSE && (a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || a.caller.role !== "owner" || a.caller.via)) throw new AuthError(403, "a Sentinel posture key has the read scope only, and only a signed-in owner makes one");
@@ -271,7 +276,7 @@ export async function newApiKey(db: TenantDb, a: { name: string; scopes: Scope[]
     await db.apply([db.callerGuard(a.caller, iso), db.insert("api_keys", {
       id, name: a.name.slice(0, 80), scopes: a.scopes.join(" "), secret_sha256: await sha256Hex(secret), created_by: a.caller.principal, created_by_user: a.caller.user,
       parent_key: parent, purpose: a.purpose ?? null, created_at: iso, expires_at,
-    })]);
+    }), ...(a.jkt ? [{ sql: "INSERT INTO api_key_bindings (tenant_id, key_id, jkt, bound_at) VALUES (?, ?, ?, ?)", params: [db.tenantId, id, a.jkt, iso] }] : [])]);
   } catch (e) {
     if (e instanceof WriteConflict) throw new AuthError(401, "the key or person asking was revoked or erased meanwhile; no key was made");
     throw e;
@@ -349,10 +354,13 @@ async function fromApiKey(sql: Sql, token: string, now: Date): Promise<Caller> {
  * consent page (cloud/src/claude/oauth.ts). Either way a revoke ends it at once.
  */
 export async function liveKey(sql: Sql, keyId: string, secret: string | null, now: Date): Promise<Caller> {
-  const row = await sql.first<{ tenant_id: string; scopes: string; secret_sha256: string; revoked_at: string | null; expires_at: string | null; created_by_user: string | null; parent_key: string | null; purpose: string | null }>(
-    "SELECT tenant_id, scopes, secret_sha256, revoked_at, expires_at, created_by_user, parent_key, purpose FROM api_keys WHERE id = ?", [keyId]);
+  const row = await sql.first<{ tenant_id: string; scopes: string; secret_sha256: string; revoked_at: string | null; expires_at: string | null; created_by_user: string | null; parent_key: string | null; purpose: string | null; jkt: string | null }>(
+    "SELECT tenant_id, scopes, secret_sha256, revoked_at, expires_at, created_by_user, parent_key, purpose, (SELECT b.jkt FROM api_key_bindings b WHERE b.key_id = api_keys.id) AS jkt FROM api_keys WHERE id = ?", [keyId]);
   if (!row) throw new AuthError(401, "unknown API key");
-  if (secret !== null && !sameString(row.secret_sha256, await sha256Hex(secret))) throw new AuthError(401, "unknown API key");
+  // The next secret a runner offered for this key (./keyRenewal.ts) counts as its own, once every check below has passed.
+  const offered = secret !== null && !sameString(row.secret_sha256, await sha256Hex(secret));
+  const renews = offered ? await offeredFor(sql, { ...row, id: keyId }, secret) : false;
+  if (offered && !renews) throw new AuthError(401, "unknown API key");
   if (row.revoked_at) throw new AuthError(401, "this API key was revoked");
   if (!row.expires_at || row.expires_at <= now.toISOString()) throw new AuthError(401, "this API key expired; make a new one");
   // The person behind it erased, or a key up its chain revoked or expired: it is dead too (red team round 4).
@@ -371,10 +379,11 @@ export async function liveKey(sql: Sql, keyId: string, secret: string | null, no
   }
   const tenant = await sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [row.tenant_id]);
   if (!tenant || tenant.closed_at) throw new AuthError(401, "this company's account is closed");
+  if (renews) row.expires_at = await takeRenewal(sql, { ...row, id: keyId }, now) ?? row.expires_at;
   await sql.run("UPDATE api_keys SET last_used_at = ? WHERE id = ?", [now.toISOString(), keyId]);
   // Only the scopes a key may hold: a row that says "approve" (written by hand, or by code before 20 Nov) never approves.
   const scopes = row.scopes.split(" ").filter((x): x is Scope => (SCOPES as string[]).includes(x));
-  return { tenantId: row.tenant_id, kind: "key", principal: keyId, scopes: new Set(scopes), user: row.created_by_user, purpose: row.purpose, expiresAt: row.expires_at };
+  return { tenantId: row.tenant_id, kind: "key", principal: keyId, scopes: new Set(scopes), user: row.created_by_user, purpose: row.purpose, expiresAt: row.expires_at, ...(row.jkt ? { jkt: row.jkt } : {}) };
 }
 
 /**
@@ -589,18 +598,20 @@ export const ACCESS_TOKEN_TTL_MS = 30 * 86_400_000;
  * the client it was issued to, never holding the key's secret. Every use checks the key as a key's own use does, so
  * revoking the key in Purser Cloud ends the token at once.
  */
-export async function accessToken(secret: string, a: { keyId: string; clientId: string; expiresAt: number }): Promise<string> {
-  const body = toB64u(new TextEncoder().encode(JSON.stringify({ k: a.keyId, c: a.clientId, exp: a.expiresAt })));
+export async function accessToken(secret: string, a: { keyId: string; clientId: string; expiresAt: number; jkt?: string }): Promise<string> {
+  const body = toB64u(new TextEncoder().encode(JSON.stringify({ k: a.keyId, c: a.clientId, exp: a.expiresAt, ...(a.jkt ? { j: a.jkt } : {}) })));
   return `pca.${body}.${await hmacB64u(`access:${secret}`, body)}`;
 }
 
 async function fromAccessToken(sql: Sql, secret: string, token: string, now: Date): Promise<Caller> {
-  const p = await signedPayload(`access:${secret}`, "pca", token, Infinity) as { k: string; c: string; exp: number } | null;
+  const p = await signedPayload(`access:${secret}`, "pca", token, Infinity) as { k: string; c: string; exp: number; j?: unknown } | null;
   if (!p) throw new AuthError(401, "bad access token");
   if (typeof p.exp !== "number" || p.exp <= now.getTime() || typeof p.k !== "string") throw new AuthError(401, "the access token expired; connect again");
   const c = await liveKey(sql, p.k, null, now);
   if (!isConnector(c.purpose)) throw new AuthError(401, "bad access token");
-  return c;
+  // Bound to its client's key pair at the token request (./claude/oauth.ts), or to nothing: never to less than the key is.
+  if (p.j !== undefined && typeof p.j !== "string") throw new AuthError(401, "bad access token");
+  return typeof p.j === "string" ? { ...c, jkt: p.j } : c;
 }
 
 /**

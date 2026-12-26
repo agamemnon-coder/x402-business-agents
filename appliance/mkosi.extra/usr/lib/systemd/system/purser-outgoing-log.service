@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: MIT
+# P06-032: the journal, cleaned, into the namespace systemd-journal-upload sends from (appliance/shell/src/outgoing.ts):
+# keys, tokens, passkey ids, accounts, mail addresses and people's names cut out; a line that cannot be read is not sent.
+# Runs only once the Security agent's endpoint is configured, like the upload itself. No network of its own.
+[Unit]
+Description=Purser OS: the journal, cleaned, for the Security agent
+ConditionPathExists=/etc/purser/journal-upload/agent-ca.crt
+# systemd-cat only connects to the namespace's socket; nothing starts it by itself (a unit with LogNamespace= would).
+Requires=systemd-journald@outgoing.socket
+After=systemd-journald@outgoing.socket
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/purser/purser-fetchd --outgoing-log
+MemoryMax=256M
+TasksMax=64
+CPUQuota=50%
+DynamicUser=yes
+SupplementaryGroups=systemd-journal
+StateDirectory=purser-outgoing
+PrivateNetwork=yes
+IPAddressDeny=any
+SocketBindDeny=any
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources

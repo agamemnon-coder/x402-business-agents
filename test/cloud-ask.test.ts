@@ -6,6 +6,7 @@
 // acted); a file the visitor attaches is checked in code, sent to Claude and kept nowhere; the address limits, the day's
 // questions, the kill switches and the Claude budget hold, and each answer is settled at its cost; nothing of a question
 // is stored. Without Claude, the docs answer, or code reads the demo company's records, labelled.
+import { REPORT_TO } from "../cloud/src/baseHeaders.js";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { askPackChunks, askPackFile, ASK_SOURCES } from "../src/ask/pack.js";
@@ -583,7 +584,7 @@ describe("the page and its button", () => {
       expect(r.status).toBe(200);
       const csp = r.headers.get("content-security-policy")!;
       const n = /'nonce-([^']+)'/.exec(csp)![1]!;
-      expect(csp).toBe(askCsp(n));
+      expect(csp).toBe(`${askCsp(n)}; ${REPORT_TO}`);
       expect(csp).toContain("frame-ancestors 'self'");
       expect(csp).not.toMatch(/unsafe-inline|unsafe-eval/);
       const html = await r.text();

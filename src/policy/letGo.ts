@@ -7,7 +7,7 @@
 
 import type { DB } from "../db/open.js";
 import { CLONE_HELD, cloneHoldRefusal } from "./cloneHold.js";
-import { negotiatedOriginal, sameBill, type LedgerParty } from "../lib/invoiceKey.js";
+import { negotiatedOriginal, negotiatedOriginals, sameBill, type LedgerParty } from "../lib/invoiceKey.js";
 import { FILE_GIVEN_BACK } from "../lib/ownBankWords.js";
 import { directDebitRefusal } from "./debitHold.js";
 import { conflictForBill } from "../agents/euroBill.js";
@@ -42,7 +42,8 @@ function earlierFileRefusal(db: DB, proposalId: string): string | null {
     return i ? { vendor: i.vendor, accountSha256: i.iban_sha256 } : {};
   };
   const mine = { no: p.no, party: { ...party(p.no), ...(p.vendor ? { vendor: p.vendor } : {}) }, original: negotiatedOriginal(db, p.no) };
-  const r = shown.find((x) => sameBill({ no: x.no, party: party(x.no), original: negotiatedOriginal(db, x.no) }, mine));
+  const originalOf = negotiatedOriginals(db);
+  const r = shown.find((x) => sameBill({ no: x.no, party: party(x.no), original: originalOf(x.no) }, mine));
   return r ? `your bank's statement shows an earlier file of this bill (${r.old}), which an owner had recorded as unknown to the bank: nothing is sent, so it is not paid twice` : null;
 }
 

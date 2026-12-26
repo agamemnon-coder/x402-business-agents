@@ -32,7 +32,7 @@ export function auditRowEvents(tenant: string, r: AuditRowIn): GuardEvent[] {
     credential: str(p.credential_id) ?? str(p.credential), proposal: str(p.proposal_id) ?? (subjectIsProposal ? r.subject : null),
     // A tool refused inside Purser names its agent as the subject only (src/policy/principals.ts toolRefusal).
     agent: str(p.agent) ?? (r.event.startsWith("velocity.") || r.event === "principal.tool_refused" ? r.subject : r.event === "ask.received" && r.actor.startsWith("ext:") ? r.actor : null), payee,
-    eur: p.eur, ...(r.event === "policy.changed" ? raised(p) : {}),
+    eur: p.eur, ...(/refused$/.test(r.event) ? { tool: typeof p.tool === "string" ? p.tool.toLowerCase() : null } : {}), ...(r.event === "agent.refused_try" ? { tries: p.tries } : {}), ...(r.event === "policy.changed" ? raised(p) : {}),
     // A blocked payment's check (src/policy/blocked.ts blockedCheck: terms_changed, unsigned, ...) is its reason code.
     ...(arrived || r.event === "document.injection_flagged" ? { doc: p.document_sha256 ?? p.doc_sha256 } : {}),
     reason: arrived ? AT_INTAKE : r.event === "policy.changed" ? ruleReason(p) : str(p.code) ?? str(p.reason_code) ?? str(p.check), score: typeof p.score === "number" ? p.score : null, severity: str(p.severity),

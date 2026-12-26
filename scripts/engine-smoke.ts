@@ -41,7 +41,7 @@ const POLLED: readonly Step[] = ["file a practice invoice", "approve"];
 /** The practice pack's seed: the same ordinary invoice, of a supplier on file, on every run. */
 const PRACTICE_SEED = "smoke-1";
 /** What that invoice leaves in the ledger once it is paid: the bill and its VAT, then the payment. */
-const PRACTICE_ENTRIES = 5;
+const PRACTICE_ENTRIES = 4;
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 export interface SmokeResult { steps: { step: Step; ms: number }[]; failed: { step: Step; reason: string } | null }

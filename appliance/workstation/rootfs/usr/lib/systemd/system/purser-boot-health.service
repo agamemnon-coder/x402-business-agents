@@ -8,6 +8,9 @@ Description=Purser OS Workstation: health check after boot
 After=multi-user.target auditd.service usbguard.service firewalld.service
 ConditionPathExists=/run/ostree-booted
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=512M
+TasksMax=128
 Type=oneshot
 ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-boot-health.mjs
 # bootc's status as it is now (after a restart, or a rollback just queued), for the Updates page and the status bar.

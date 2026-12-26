@@ -31,17 +31,17 @@ const sha = (d: string | Buffer) => createHash("sha256").update(d).digest(), hex
 
 // --- A boot: its events, the log a firmware writes of them (TCG PFP 10) and the PCRs a TPM then holds ------------------
 const le = (n: number, size: 2 | 4) => { const b = Buffer.alloc(size); if (size === 4) b.writeUInt32LE(n >>> 0); else b.writeUInt16LE(n); return b; };
-interface Step { pcr: number; type: number; m: string }
+interface Step { pcr: number; type: number; m: string; data?: Buffer }
 const SHIM = "shimx64.efi", UKI = "purser-46.efi", OLD_UKI = "purser-44.efi, with a known hole";
 const boot = (uki = UKI): Step[] => [{ pcr: 0, type: EV.S_CRTM_VERSION, m: "firmware" }, { pcr: 7, type: EV.EFI_VARIABLE_DRIVER_CONFIG, m: "SecureBoot=1" }, { pcr: 4, type: EV.EFI_BOOT_SERVICES_APPLICATION, m: SHIM }, { pcr: 4, type: EV.EFI_BOOT_SERVICES_APPLICATION, m: uki }, ...[0, 4, 7].map((pcr) => ({ pcr, type: EV.SEPARATOR, m: "sep" }))];
 function logOf(steps: Step[]): string {
   const spec = Buffer.concat([Buffer.from("Spec ID Event03\0", "latin1"), le(0, 4), Buffer.from([0, 2, 0, 2]), le(1, 4), le(TPM_ALG.SHA256, 2), le(32, 2), Buffer.from([0])]);
   const first = Buffer.concat([le(0, 4), le(EV.NO_ACTION, 4), Buffer.alloc(20), le(spec.length, 4), spec]);
-  return Buffer.concat([first, ...steps.map((s) => Buffer.concat([le(s.pcr, 4), le(s.type, 4), le(1, 4), le(TPM_ALG.SHA256, 2), sha(s.m), le(4, 4), Buffer.from("data")]))]).toString("base64");
+  return Buffer.concat([first, ...steps.map((s) => Buffer.concat([le(s.pcr, 4), le(s.type, 4), le(1, 4), le(TPM_ALG.SHA256, 2), sha(s.m), le((s.data ?? Buffer.from("data")).length, 4), s.data ?? Buffer.from("data")]))]).toString("base64");
 }
 function pcrsOf(steps: Step[], pcr11: Buffer = ZERO): Record<number, Buffer> {
   const out: Record<number, Buffer> = { 0: ZERO, 4: ZERO, 7: ZERO };
-  for (const s of steps) out[s.pcr] = sha(Buffer.concat([out[s.pcr]!, sha(s.m)]));
+  for (const s of steps) out[s.pcr] = sha(Buffer.concat([out[s.pcr] ?? ZERO, sha(s.m)]));
   return { ...out, 11: pcr11 };
 }
 
@@ -358,4 +358,69 @@ describe("the laptop's side", () => {
       try { process.kill(Number(readFileSync(join(d, "pid"), "utf8"))); } catch { /* gone */ }
     }
   }, 60_000);
+});
+
+// P05-014: the firmware of extra cards (option ROMs) is named in the laptop's proof and compared with its first
+// known-good state. The hash is the TPM's; where the card sits is what the firmware wrote beside it.
+describe("P05-014: the firmware of extra cards in the laptop's proof", () => {
+  const node = (dev: number, fn: number) => Buffer.from([1, 1, 6, 0, fn, dev]);
+  const place = (...pci: [number, number][]) => { const path = Buffer.concat([Buffer.from([2, 1, 12, 0, 0xd0, 0x41, 3, 10, 0, 0, 0, 0]), ...pci.map(([d, f]) => node(d, f)), Buffer.from([0x7f, 0xff, 4, 0])]), head = Buffer.alloc(32); head.writeBigUInt64LE(BigInt(path.length), 24); return Buffer.concat([head, path]); };
+  const rom = (m: string, at?: Buffer): Step => ({ pcr: 2, type: EV.EFI_BOOT_SERVICES_DRIVER, m, ...(at ? { data: at } : {}) });
+  const NIC = rom("network card 1.0", place([0x1c, 0], [0, 0])), DOCK = rom("a dock nobody knows", place([0x1d, 4], [0, 0]));
+  const withPcr2 = (...allowed: Step[][]) => { const p = policy({}, allowed[0]!); return { ...p, boot_log: { ...p.boot_log!, refused_types: [] }, pcrs: { ...p.pcrs, 2: allowed.map((s) => (pcrsOf(s)[2] ?? ZERO).toString("hex")) } }; };
+  const quoting = (steps: Step[]) => steps.some((s) => s.pcr === 2) ? steps : [...steps, { pcr: 2, type: EV.SEPARATOR, m: "\0\0\0\0" }];
+
+  it("none, and one that is known: nothing to say", () => {
+    const none = quoting(boot()), e = engine(withPcr2(none));
+    expect(e.view().cards).toBeNull();
+    expect(e.attest({ steps: none }).v.ok).toBe(true);
+    expect(e.view().cards).toEqual({ known: 0, new: [] });
+    const one = [...boot(), NIC], f = engine(withPcr2(one));
+    expect(f.attest({ steps: one }).v.ok).toBe(true);
+    expect(f.attest({ steps: one }).v.ok).toBe(true);
+    expect(f.view().cards).toEqual({ known: 1, new: [] });
+  });
+
+  it("a new one is refused with its hash and its place, and stays named after it is gone", () => {
+    const one = [...boot(), NIC], two = [...one, DOCK], e = engine(withPcr2(one));
+    e.attest({ steps: one });
+    const later = new Date(NOW.getTime() + 60_000), { v } = e.attest({ steps: two, now: later });
+    expect(v).toMatchObject({ ok: false, code: "pcr_not_allowed", reason: expect.stringMatching(new RegExp(`new since it was last good: the firmware of 1 card\\(s\\) \\(${sha(DOCK.m).toString("hex").slice(0, 12)} at pci 1d\\.4 > 00\\.0\\)$`)) as string });
+    expect(e.view(later)).toMatchObject({ counts_now: false, cards: { known: 1, new: [{ sha256: sha(DOCK.m).toString("hex"), place: "pci 1d.4 > 00.0", first_at: later.toISOString() }] } });
+    // Said as new once; the second time the refusal is the plain one, and the view still names it.
+    expect((e.attest({ steps: two, now: later }).v as { reason: string }).reason).not.toMatch(/new since/);
+    e.attest({ steps: one, now: later });
+    expect(e.view(later).cards!.new).toHaveLength(1);
+  });
+
+  it("the owner who allows the new value makes it known; a first proof that fails makes nothing known", () => {
+    const one = [...boot(), NIC], two = [...one, DOCK], e = engine(withPcr2(one, two));
+    e.attest({ steps: one }); expect(e.attest({ steps: two }).v.ok).toBe(true);
+    expect(e.view().cards).toEqual({ known: 2, new: [] });
+    const f = engine(withPcr2(one));
+    expect(f.attest({ steps: two }).v.ok).toBe(false);
+    expect(f.view().cards).toBeNull();
+  });
+
+  it("a log that does not replay to the quoted PCR 2 is refused, and its list of cards is not believed", () => {
+    const one = [...boot(), NIC], e = engine(withPcr2(one));
+    e.attest({ steps: one });
+    const { v } = e.attest({ steps: one, log: logOf([...one, DOCK]) });
+    expect(v).toMatchObject({ ok: false, code: "boot_log_mismatch" });
+    // The dock is there, and the log keeps quiet about it: refused for the PCR, and no card is named from that log.
+    const hides = e.attest({ steps: [...one, DOCK], log: logOf(one) }).v as { ok: boolean; reason: string };
+    expect(hides.ok).toBe(false); expect(hides.reason).not.toMatch(/new since/);
+    // And a log that names another card in its place: that card is not named either.
+    const other = e.attest({ steps: [...one, DOCK], log: logOf([...one, rom("a card that is not there")]) }).v as { ok: boolean; reason: string };
+    expect(other.ok).toBe(false); expect(other.reason).not.toMatch(/new since/);
+    expect(e.view().cards).toEqual({ known: 1, new: [] });
+  });
+
+  it("a place that is no device path is left out, never guessed", () => {
+    for (const bad of [Buffer.from("data"), Buffer.alloc(40), place([1, 0]).subarray(0, 50), (() => { const b = place([1, 0]); b.writeUInt16LE(1, 46); return b; })()]) {
+      const steps = [...boot(), rom("x", bad)], e = engine(withPcr2(boot().concat({ pcr: 2, type: EV.SEPARATOR, m: "s" }), steps));
+      expect(e.attest({ steps }).v.ok).toBe(true);
+      expect(e.db.prepare("SELECT place FROM notary_device_cards").all()).toEqual([{ place: null }]);
+    }
+  });
 });

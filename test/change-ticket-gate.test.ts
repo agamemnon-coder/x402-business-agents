@@ -35,8 +35,8 @@ describe("the change-ticket gate", () => {
   it("the workflow reads the description only through the environment, checks digits only, and runs the base's script", () => {
     const wf = readFileSync(".github/workflows/change-ticket.yml", "utf8");
     expect(wf).toMatch(/on:\n {2}pull_request:\n {4}types: \[opened, edited, synchronize, reopened\]/);
-    expect(wf).toContain("PR_BODY: ${{ github.event.pull_request.body }}");
-    expect(wf).toContain("ref: ${{ github.event.pull_request.base.sha }}");
+    expect(wf).toContain("PR_BODY: ${{ github.event.pull_request.body || steps.pr.outputs.body }}");
+    expect(wf).toContain("ref: ${{ github.event.pull_request.base.sha || steps.pr.outputs.base }}");
     expect(wf).toContain("case \"$n\" in (*[!0-9]*|'') continue;; esac");
     expect(wf).not.toMatch(/run: [^\n]*\$\{\{ github\.event/);
     expect(wf).toMatch(/^permissions: \{\}$/m);

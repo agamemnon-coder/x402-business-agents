@@ -244,6 +244,9 @@ longer opens the disk (PCR 7 changed); turn Secure Boot back on.
    `purser-health-check` (Purser: the key host runs; N2's key unseals under this boot's signed PCR 11 policy and N2
    stays up; not below the floor) must pass, or the try is not blessed and the machine reboots; after the third,
    systemd-boot boots the previous version. `run0 purser-status` shows `Boot counting  blessed` once it is kept.
+   A power cut during the installation leaves the running version as the first choice: the new boot file is written last,
+   when the rest of that version is there. Run `purser-update` again; it starts that slot anew. It refuses while the
+   running version is itself still on trial.
    Firmware's own downgrades are refused by the BIOS's "Secure Rollback Prevention" (Part C).
 
 With a release host set (Settings, Updates; empty by default), `purser-update-check` fetches only a release's signed

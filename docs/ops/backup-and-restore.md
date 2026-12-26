@@ -52,7 +52,8 @@ records what a restore actually takes.
 
 | **Who and what was removed** | **Gets no access back** (25 December). `npm run cloud:time-travel` reads who has access right before the restore (ids and roles only) and ends, right after it, every person, passkey, API key, invite, linked sign-in, passport, deputy, auditor's link, alert and webhook that was not there, and every session. A restore only ever takes access away. A CFO whose passkey is younger than the restore point keeps their place with a passkey that signs nothing, so no owner approves alone because of a restore; they get a new passkey by an invite. A company imported from its backup follows the same rule: where the company still stands, its people of now decide, and elsewhere the import is refused until the operator names who is still there ([cloud/src/accessKept.ts](../../cloud/src/accessKept.ts), `test/cloud-access-after-restore.test.ts`, `test/offsite-backup.test.ts`). An undo of a restore is a restore too: it also ends the access given after the restore point, so those people are invited again (the first restore's `.access` file lists them). **Not covered**: a D1 put back by hand, past that command | A list read before the restore, applied after it |
 | **A signed payment that was taken back** | **Does not run again.** A payment cancelled in the cancel window, one whose approval stopped counting, or one taken back after the first of two signatures (of two people, or one person's passkey before their security key), is written to D1 (`approvals_ended`, by the SHA-256 of its terms) after the action that ended it, and goes back again when an older engine opens. Its bill then takes a person's signature, also within the limit to pay alone ([cloud/src/engine/approvalsKept.ts](../../cloud/src/engine/approvalsKept.ts)). `npm run cloud:time-travel` carries the rows over a restore of D1 | The engine's rows, mirrored to D1 |
-| **The same on a company's own runner** | A file beside the runner's keys, `ended-access.jsonl`, names every passkey, agent, agent key, token and signed payment that ended, by ledger. It is read when the runner (`npm run relay`) starts, before it does anything, and a runner whose file does not read does not start ([src/ops/endedKept.ts](../../src/ops/endedKept.ts), `test/ended-kept.test.ts`). **Not covered**: a machine lost with its keys folder; what ended while the runner was off and never ran again | That file, never in the ledger's backup |
+| **A bill a person said no to** | **Is not paid by code alone.** A refused payment, a rejected bill and one closed as paid another way are kept in the same list, by the SHA-256 of the bill's number. An older copy that does not know of the no writes it into its log when it opens, and the bill then takes a person's signature ([src/policy/refusedBefore.ts](../../src/policy/refusedBefore.ts)). By number alone, so another supplier's bill with that number waits for a person there too. On a company's own runner the list is the file beside its keys | The engine's rows, mirrored to D1 |
+| **The same on a company's own runner** | A file beside the runner's keys, `ended-access.jsonl`, names every passkey, agent, agent key, token and signed payment that ended, by ledger. A runner only goes forward: one of an older version does not read a line of a kind that came later, and then does not start. It is read when the runner (`npm run relay`) starts, before it does anything, and a runner whose file does not read does not start ([src/ops/endedKept.ts](../../src/ops/endedKept.ts), `test/ended-kept.test.ts`). With Purser Cloud connected the same lines go there too, only ever added to, and a new machine without the file, or with an older one, takes them from there before it starts; when they cannot be read, or do not hold together, the start waits for a person. A machine that asked once starts without the cloud from then on ([src/cloudsync/ended.ts](../../src/cloudsync/ended.ts), `test/ended-kept-cloud.test.ts`). **Not covered**: what ended while the runner was off and never ran again; a runner without Purser Cloud whose keys folder is lost | That file, never in the ledger's backup, and the company's rows in Purser Cloud |
 
 ### Before real money
 
@@ -109,6 +110,23 @@ step is recorded in the [drill record](#drill-record).
    a test passkey. Record the times: that is the measured RTO; the bookmark's age is the RPO.
 7. **Clean up.** Delete the scratch database, company and object.
 
+### The whole rehearsal
+
+`npm run drill:whole` does a whole restore in one go, on made-up data, in seconds and with no network
+([src/ops/restoreRehearsal.ts](../../src/ops/restoreRehearsal.ts), `test/restore-rehearsal.test.ts`). A company with 5,000 paid bills copies itself
+as it does at night, is lost, and is put back from that copy. Then it says, each as passed or failed:
+
+1. the copy opens with the owner's key, and every row and the audit chain are as they were sealed;
+2. bill by bill, what the ledger says is paid is what the bank paid. One bill lost, changed or doubled fails it. What was
+   paid after the copy is named: look at those first, and pay nothing before;
+3. who lost access after the copy gets none back;
+4. a payment that was cut off is finished with one transfer, never two;
+5. how old the copy was and how long it took, beside the targets above, with the commit and the versions.
+
+`-- --record <file.json>` keeps the answer. `-- --database purser-drill` adds the platform's own restore to a minute, on that scratch
+database; `purser-cloud` and `purser-try` are refused before anything runs. A copy of last night is hours old, so the one-hour
+target rests on the platform's restore, not on the copy. The time of a real restore also holds what a person does.
+
 ## Off-site sealed backups
 
 Since 5 December (`src/ops/offsiteBackup.ts`; [runbook.md](../runbook.md#recovery)):
@@ -129,6 +147,19 @@ owner's recipient key with its facts in a sealed manifest, pushed, and read back
 `npm run backup:offsite -- restore --kind ledger|d1 --name <backup> --key <owner.key> --scratch <new file>` refuses a
 changed byte, another backup's manifest, another key and a database whose rows or chains are not the manifest's.
 Rehearsed on test data: `npm run drill:backup -- record` ([backup-drill.md](../evidence/backup-drill.md)).
+
+### Copies nobody can replace
+
+A copy that the machine it came from can also delete is gone with that machine. So each backup says which kind its
+destination is, tried and not assumed: after the push `npm run backup:offsite` writes a small object of its own there and
+tries, with the same token, to replace and to delete it. Only a destination where the first bytes still stand afterwards
+counts as locked (`src/ops/offsiteBackup.ts` `lockOf`, `test/offsite-backup-lock.test.ts`).
+
+| Setting | What it does |
+|---|---|
+| `PURSER_BACKUP_LOCK_DAYS` | Each copy is sent with S3's object lock (mode COMPLIANCE) for so many days: nobody replaces or deletes it before, the bucket's owner included. The bucket has to be made with object lock |
+| `PURSER_BACKUP_LOCK` | `required`: a destination where the test object could be replaced or deleted fails the run (exit 1), although the copy was made |
+| `PURSER_BACKUP_MAX_AGE_HOURS` | 48 by default: once the last copy that was read back whole is older, the runner's health raises `offsite_copy_old` (`src/ops/backupFreshness.ts`) |
 
 ## Your own copy
 
@@ -182,6 +213,49 @@ Linux it is `npm`. `--database purser-try` takes the demo's.
 - **What it does not hold**: the Worker's secrets. Fields and files that Purser keeps encrypted stay encrypted in the copy,
   and open only with `OAUTH_TOKEN_KEY` ([key-management.md](../security/key-management.md)). There is no R2 bucket today; if one is added, the copy names it as missing.
 - **What is not built**: putting an engine back into Purser Cloud from this copy.
+
+### Each engine's own nightly copy
+
+Since 26 December each company's engine can make a sealed copy of itself every night, from its own alarm, with nobody at a
+computer ([cloud/src/engine/nightlyCopy.ts](../../cloud/src/engine/nightlyCopy.ts), `test/engine-nightly-copy.test.ts`). It is **off until its place is set**, and it has
+not run live.
+
+- **How.** After everything a payment needs, the ledger is read in one step, so no payment is half in it. It is sealed to
+  your public key, signed, and put in your bucket. Purser cannot open it: it has the public half only. The key it sends
+  with should only be able to add files; it never writes over one.
+- **Set it** with one Worker secret, `PURSER_NIGHTLY_COPY`, as JSON: `worker` (`purser-cloud`), `to` (the text of
+  `recipient.pub`), `signing_seed` (32 random bytes in base64url, a pair of its own), `endpoint`, `bucket`, `prefix`, `region`,
+  `access_key_id`, `secret_access_key`, and `lock_days` (1 to 55) where the bucket has object lock. Half of it is refused
+  and said in the log by the field's name, never by its value.
+- **When.** Between one and four at night (UTC), each company at its own minute. A night on which nothing changed makes no
+  new copy, but once a week it does. A filed document goes in files of its own, again after a month.
+- **When it fails** no payment waits for it: it is tried again, later each time, at most hourly. Three nights without a
+  copy are an alarm of the platform, once a day.
+- **Give the bucket a rule that deletes everything older than two months.** What a company that left had then goes too.
+  Purser cannot delete there. These copies are sealed to your own key, so `copy:forget` does not close them.
+- **Check them**, with the bucket's files in a folder: `npm.cmd run copy:nightly -- --from E:\nightly --key
+  $HOME\purser-keys\recipient.key --signer-pub $HOME\purser-keys\nightly-signing.pub.json --company <id>`. It opens the newest
+  copy in memory, counts everything again and brings the documents beside it. It ends with 1 when a copy is older than eight
+  days (a quiet week has one), changed, or lacks a document.
+- **What it does not hold**: the database (take that with `copy:take`), the Worker's secrets, and a ledger of more than 16 MB
+  of text, which is refused and said. The test opens the engine again on such a copy: its chains hold, and the bill that
+  was paid stays paid. Putting one back into Purser Cloud is not built.
+
+## A copy of the code
+
+The repository itself, with every branch, tag and commit, in one sealed file of the owner's: if the account that hosts it is
+lost or locked, the code is not. In a clone that has everything (`git fetch --all --tags`):
+
+```sh
+npm run repo:copy -- <folder outside any repository> --to <recipient.pub>
+npm run repo:copy -- check <the same folder> --key <recipient.key> --signer-pub <backup-signing.pub.json>
+```
+
+The first command seals it to the owner's key and signs it as the off-site copies are, with the key in
+`PURSER_BACKUP_SIGNING_KEY_FILE`. The second proves it: it opens the newest copy, lets git verify it, makes a repository from
+it and compares every branch and tag with the list inside; with `--out <new folder>` it keeps that repository. A copy counts
+once it was checked. A changed byte, a missing branch, another signer and a clone with only part of the history are refused
+([test/repo-copy.test.ts](../../test/repo-copy.test.ts)).
 
 ## Break-glass
 

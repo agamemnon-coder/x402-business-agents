@@ -5,6 +5,9 @@
 Description=Purser OS: reboot after a long time locked
 
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=256M
+TasksMax=64
 Type=oneshot
 ExecStart=/usr/libexec/purser/purser-hardening auto-reboot
 PrivateNetwork=yes

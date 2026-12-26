@@ -11,16 +11,19 @@ import { CANARY_TENANT } from "../src/guard/canary.js";
 import { revocationMirroring } from "../cloud/src/keylog/revocations.js";
 import { newHoneytoken } from "../cloud/src/auth.js";
 import { alarmRules, SECURITY_KINDS } from "../src/lib/securityEvents.js";
+import { auditRequest } from "../cloud/src/securityAudit.js";
+import { topicsOf, type Bindings } from "../cloud/src/worker.js";
 import { ADMIN_TOKEN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 const MIN = 60_000, HOUR = 3_600_000, T0 = new Date("2026-12-24T01:00:00Z").getTime();
 const at = (ms: number) => new Date(T0 + ms);
-let c: TestCloud, A: TestTenant, sent: { url: string; init: RequestInit }[], answer: () => Promise<Response>, env: AlarmPushEnv;
+let c: TestCloud, A: TestTenant, sent: { url: string; init: RequestInit }[], again: { url: string; init: RequestInit }[], answer: () => Promise<Response>, env: AlarmPushEnv;
 
 beforeEach(async () => {
   c = testCloud(); A = await c.tenant("hearthside-dairy");
-  sent = []; answer = () => Promise.resolve(new Response("{}"));
-  env = { sql: c.env.sql, operatorNtfy: { url: "https://ntfy.sh/purser-alarm-test", token: "tk_test" }, outbound: (url, init) => { sent.push({ url, init }); return answer(); } };
+  // `sent`: an alarm's own push. `again`: one that comes back because nobody saw it (P20-031, the last part of this file).
+  sent = []; again = []; answer = () => Promise.resolve(new Response("{}"));
+  env = { sql: c.env.sql, operatorNtfy: { url: "https://ntfy.sh/purser-alarm-test", token: "tk_test" }, outbound: (url, init) => { ((init.headers as Record<string, string>).title?.endsWith("not seen yet") ? again : sent).push({ url, init }); return answer(); } };
   for (const k of ["log", "info", "warn", "error"] as const) vi.spyOn(console, k).mockImplementation(() => undefined);
 });
 afterEach(() => { useCloudPqSecret(null); vi.restoreAllMocks(); c.close(); });
@@ -246,5 +249,95 @@ describe("what does", () => {
     answer = () => Promise.reject(new Error("away"));
     expect((await c.req("GET", "/v1/invoices", { key: newHoneytoken() })).status).toBe(401);
     expect((await c.req("GET", "/v1/admin/security-log", { key: ADMIN_TOKEN })).status).toBe(200);
+  });
+});
+
+describe("an alarm nobody has seen comes back (P20-031)", () => {
+  const PASSKEY = { route: "POST /v1/admin/step-up", tenant: null, actor: "platform:owner" }, LAST = 3;
+  const minutes = async (from: number, to: number) => { for (let m = from; m <= to; m += 5) await push(m * MIN); };
+  const watch = () => c.env.sql.all<{ rule: string; again: number; seen_at: string | null; seen_by: string | null }>("SELECT rule, again, seen_at, seen_by FROM alarm_watch ORDER BY since, rule");
+
+  it("forgotten: every half hour, a fixed number of times, then silence; the words are fixed and name nothing", async () => {
+    await record(event("tamper.alarm", CHANGED), 0);
+    await push(0);
+    await minutes(5, 25);
+    expect(again).toEqual([]);
+    await minutes(30, 6 * 60);
+    expect([sent.length, again.length]).toEqual([1, LAST]);
+    expect(new Set(again.map((a) => a.init.body)).size).toBe(1);
+    expect(again[0]!.init.body).toBe("Something signed was changed. Read the security log. Nobody has said they have seen this. Sign in to Purser's console with your admin passkey, and it stops.");
+    expect(JSON.stringify(again)).not.toMatch(new RegExp(`hearthside|${A.id}|checkpoint|payer`));
+  });
+
+  it("seen: a named admin's passkey stops it, and how long it took and who is kept", async () => {
+    await record(event("integrity.alarm"), 0);
+    await push(0);
+    await push(30 * MIN);
+    await record(event("admin.action", PASSKEY), 40 * MIN);
+    await minutes(45, 4 * 60);
+    expect(again).toHaveLength(1);
+    expect(await watch()).toEqual([{ rule: "integrity", again: 1, seen_at: at(40 * MIN).toISOString(), seen_by: "owner" }]);
+    expect(logged()).toMatch(/alarm_seen.*"after_minutes":40/);
+    // The next one is a new alarm, and a new watch.
+    await record(event("integrity.alarm"), 5 * HOUR);
+    await minutes(5 * 60, 5 * 60 + 30);
+    expect([sent.length, again.length]).toEqual([2, 2]);
+  });
+
+  it("not stopped by an admin's other work, an admin without a name, a company's sign-in or a failed one", async () => {
+    await record(event("tamper.alarm", CHANGED), 0);
+    await push(0);
+    for (const e of [event("admin.action", { ...PASSKEY, route: "GET /v1/admin/security-log" }), event("admin.action", { ...PASSKEY, actor: "platform" }), event("admin.action", { ...PASSKEY, actor: null }), event("passkey.success", { route: "POST /v1/admin/step-up", actor: "platform:owner" }), event("admin.auth_failure", PASSKEY)]) await record(e, 10 * MIN);
+    await minutes(15, 30);
+    expect(again).toHaveLength(1);
+    expect((await watch())[0]!.seen_at).toBeNull();
+  });
+
+  it("a change to who is an admin comes back once whoever signs in: the one who made it cannot quiet it", async () => {
+    await record(event("admin.action", NEW_PASSKEY), 0);
+    await push(0);
+    await record(event("admin.action", PASSKEY), 5 * MIN);
+    await minutes(10, 5 * 60);
+    expect(again).toHaveLength(1);
+    expect(again[0]!.init.body).toContain("whoever signs in");
+  });
+
+  it("the same alarm twice is one watch; two runs at the same moment tell once", async () => {
+    await record(event("tamper.alarm", CHANGED), 0);
+    await push(0);
+    await record(event("tamper.alarm", { detail: { what: "again" } }), 65 * MIN);
+    await push(30 * MIN);
+    await push(65 * MIN);
+    expect([sent.length, again.length, (await watch()).length]).toEqual([2, 1, 1]);
+    await Promise.all([push(95 * MIN), push(95 * MIN), push(95 * MIN)]);
+    expect(again).toHaveLength(2);
+  });
+
+  it("goes to the second topic too, if there is one, and only when it comes back; one that took it is enough", async () => {
+    env = { ...env, operatorSecond: { url: "https://ntfy.sh/second-person" } };
+    await record(event("honeytoken.used"), 0);
+    await push(0);
+    expect(sent.map((s) => s.url)).toEqual(["https://ntfy.sh/purser-alarm-test"]);
+    let n = 0;
+    answer = () => Promise.resolve(new Response("", { status: n++ % 2 ? 200 : 500 }));
+    await push(30 * MIN);
+    expect(again.map((a) => a.url)).toEqual(["https://ntfy.sh/purser-alarm-test", "https://ntfy.sh/second-person"]);
+    await push(35 * MIN);
+    expect(again).toHaveLength(2);
+    // A second address that is not a public one is never called; one no topic took is tried again.
+    env = { ...env, operatorSecond: { url: "http://10.0.0.1/x" } };
+    answer = () => Promise.resolve(new Response("", { status: 500 }));
+    await push(60 * MIN); await push(65 * MIN);
+    expect(again.slice(2).map((a) => a.url)).toEqual(["https://ntfy.sh/purser-alarm-test", "https://ntfy.sh/purser-alarm-test"]);
+    expect((await watch())[0]!.again).toBe(1);
+  });
+
+  it("the second topic is told also when an admin's request, not the clock, is what sends the reminder", async () => {
+    const topics = topicsOf({ OPERATOR_NTFY_URL: "https://ntfy.sh/purser-alarm-test", OPERATOR_SECOND_NTFY_URL: "https://ntfy.sh/second-person" } as Bindings);
+    expect(topicsOf({ OPERATOR_SECOND_NTFY_URL: "https://ntfy.sh/second-person" } as Bindings)).toEqual({ operatorSecond: { url: "https://ntfy.sh/second-person" } });
+    await record(event("tamper.alarm", CHANGED), 0);
+    await push(0);
+    await auditRequest({ sql: c.env.sql, outbound: env.outbound!, ...topics }, new Request("https://purser.example/v1/admin/security-log"), Response.json({}), "/v1/admin/security-log", { platform: true, admin: "owner" }, at(30 * MIN));
+    expect(again.map((a) => a.url)).toEqual(["https://ntfy.sh/purser-alarm-test", "https://ntfy.sh/second-person"]);
   });
 });

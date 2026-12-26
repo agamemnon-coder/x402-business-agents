@@ -2,7 +2,8 @@
 // where the company's engine is opened, beside the key log (../keylog/setup.ts), with no new secret:
 //
 //   the key      derived from the Worker secret PURSER_CLOUD_CHECKPOINT_KEY and the company's id, with this log's own
-//                salt: Ed25519 + ML-DSA-65, and a blinded log id of its own. Without the secret the log is off.
+//                salt: Ed25519 + ML-DSA-65, and a blinded log id of its own. Without the secret the log is off. The ML-DSA
+//                half comes from PURSER_CLOUD_CHECKPOINT_PQ_KEY where that is set, as the key log's.
 //   the store    the entries and their keys in the company's own SQLite; in D1 the head last seen (approval_log_anchors)
 //                and the blinded leaves (approval_log_leaves): what anybody may read who holds the log's id
 //                (./public.ts), and what a copy of the engine cut back or rewritten is held against.
@@ -17,7 +18,7 @@
 import { loadPq } from "../../../src/audit/pq.js";
 import type { DB } from "../../../src/db/open.js";
 import { APPROVAL_LOG_SALT, approvalHeads, CATCH_UP_MAX, catchUpApprovalLog, publishedApprovals, useApprovalLog, type ApprovalLogAlarm } from "../../../src/approvallog/log.js";
-import { keyLogSigner, type KeyLogSigner } from "../../../src/keylog/head.js";
+import { handsOver, logSigners, type KeyLogSigner, type LogSecrets } from "../../../src/keylog/head.js";
 import { alarmRules } from "../../../src/lib/securityEvents.js";
 import type { OtherLedger } from "../engine/heldAtOpen.js";
 import type { CompanyKeyLog } from "../keylog/setup.js";
@@ -33,14 +34,14 @@ export const FLUSH_MS = 2_000;
 
 const OFF: CompanyKeyLog = { on: false, flush: async () => undefined };
 
-/** The head signed by the previous secret's key, signed again over the same tree with the new one; as the key log's (../keylog/setup.ts). */
-function handOver(db: DB, tenantId: string, old: KeyLogSigner, next: KeyLogSigner, now: Date): boolean {
+/** The head signed by a key before, signed again over the same tree with the new one; as the key log's (../keylog/setup.ts). */
+function handOver(db: DB, tenantId: string, s: ReturnType<typeof logSigners>, next: KeyLogSigner, seen: string | null, now: Date): boolean {
   let row: { size: number; head_json: string } | undefined;
   try { row = db.prepare("SELECT size, head_json FROM approval_log_heads WHERE tenant_id = ? ORDER BY size DESC LIMIT 1").get(tenantId) as typeof row; } catch { return false; /* no log yet */ }
   if (!row) return false;
   try {
-    const head = JSON.parse(row.head_json) as { size: number; root: string };
-    if (approvalHeads.refusal(head, next, next.logId) === null || approvalHeads.refusal(head, old, old.logId) !== null) return false;
+    const head = JSON.parse(row.head_json) as { size: number; root: string }, old = handsOver(approvalHeads, head, s, next.logId, seen);
+    if (!old) return false;
     db.prepare("UPDATE approval_log_heads SET head_json = ? WHERE tenant_id = ? AND size = ?").run(JSON.stringify(approvalHeads.sign(next, head.size, head.root, now.toISOString())), tenantId, row.size);
     logEvent("info", "approval_log_key_rotated", { tenant: tenantId, from: old.keyId, to: next.keyId, size: head.size });
     return true;
@@ -51,19 +52,19 @@ function handOver(db: DB, tenantId: string, old: KeyLogSigner, next: KeyLogSigne
 }
 
 /** Sets the company's approval log up on its ledger. Off without the secret, or when it cannot be set up: that never stops the engine. */
-export async function companyApprovalLog(a: { db: DB; sql: Sql; tenantId: string; secret: string | undefined; previousSecret?: string | undefined; otherLedger: OtherLedger | null; now?: () => Date; notice?: Omit<OwnerNoticeEnv, "sql"> }): Promise<CompanyKeyLog> {
+export async function companyApprovalLog(a: { db: DB; sql: Sql; tenantId: string; otherLedger: OtherLedger | null; now?: () => Date; notice?: Omit<OwnerNoticeEnv, "sql"> } & LogSecrets): Promise<CompanyKeyLog> {
   const { db, sql, tenantId } = a, now = a.now ?? (() => new Date());
   if (!a.secret) return OFF;
   const alarms: ApprovalLogAlarm[] = [];
   let signer: KeyLogSigner, published: number, again: boolean;
   try {
     if (!(await loadPq())) throw new Error("the ML-DSA-65 code did not load");
-    const derived = keyLogSigner(a.secret, tenantId, undefined, APPROVAL_LOG_SALT);
+    const signers = logSigners({ ...a, secret: a.secret }, tenantId, APPROVAL_LOG_SALT);
     await sql.exec(APPROVAL_LOG_TABLES);
-    const anchor = await sql.first<{ size: number; root: string; log_id: string }>("SELECT size, root, log_id FROM approval_log_anchors WHERE tenant_id = ?", [tenantId]);
+    const anchor = await sql.first<{ size: number; root: string; log_id: string; head_json: string }>("SELECT size, root, log_id, head_json FROM approval_log_anchors WHERE tenant_id = ?", [tenantId]);
     // The log keeps the id it started with, so a new secret signs on under it.
-    signer = { ...derived, logId: anchor?.log_id ?? derived.logId };
-    again = !!a.previousSecret && handOver(db, tenantId, { ...keyLogSigner(a.previousSecret, tenantId, "PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS", APPROVAL_LOG_SALT), logId: signer.logId }, signer, now());
+    signer = { ...signers.now, logId: anchor?.log_id ?? signers.now.logId };
+    again = handOver(db, tenantId, signers, signer, anchor?.head_json ?? null, now());
     useApprovalLog(db, { tenantId, logId: signer.logId, pinned: signer, signer, lastSeen: anchor ? { size: anchor.size, root: anchor.root } : null, onAlarm: (x) => alarms.push(x) });
     published = anchor?.size ?? 0;
   } catch (e) {

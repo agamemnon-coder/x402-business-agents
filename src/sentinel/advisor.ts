@@ -16,7 +16,7 @@
 
 import { z } from "zod";
 import type { AgentRun, AgentSpec, AgentTool } from "../agents/loop.js";
-import { looksLikeKeyMaterial, stripKeyMaterial } from "../crypto/steward/agentInput.js";
+import { looksLikeKeyMaterial, stripKeyMaterial, keepTight, LOOSE_NOTE, tightSummary } from "../crypto/steward/agentInput.js";
 import { SENTINEL_MAX_TOKENS, SENTINEL_MAX_TURNS, SENTINEL_MODEL, SENTINEL_RUN_CAP_MICROS } from "./briefing.js";
 import type { PostureRecord } from "./posture.js";
 import { REGISTRY } from "./registry.js";
@@ -109,13 +109,14 @@ export function keepKnownAdvice(a: AdviceAnswer, record: PostureRecord, model: s
   const ids = new Set(record.layers.map((l) => l.id));
   const step = new Map(REGISTRY.map((l) => [l.id, l.ownerStep]));
   for (const l of record.layers) step.set(l.id, l.owner_step);
-  const weakest = a.weakest.filter((w) => ids.has(w.layer_id)).map((w) => ({ layer_id: w.layer_id, in_plain_words: scrub(w.in_plain_words) }));
-  const next_actions = a.next_actions.filter((x) => ids.has(x.layer_id)).slice(0, 3)
+  const said = keepTight(a.weakest.filter((w) => ids.has(w.layer_id)), (w) => [w.in_plain_words]), next = keepTight(a.next_actions.filter((x) => ids.has(x.layer_id)), (x) => [x.title, x.why, x.owner_step]), loose = said.loose + next.loose;
+  const weakest = said.kept.map((w) => ({ layer_id: w.layer_id, in_plain_words: scrub(w.in_plain_words) }));
+  const next_actions = next.kept.slice(0, 3)
     .map((x) => ({ title: scrub(x.title), layer_id: x.layer_id, why: scrub(x.why), owner_step: scrub(x.owner_step), registry_owner_step: step.get(x.layer_id) ?? "" }));
-  const dropped = a.weakest.length - weakest.length + a.next_actions.length - next_actions.length;
+  const dropped = a.weakest.length - weakest.length + a.next_actions.length - next_actions.length - loose;
   const stripped = [a.summary, ...a.weakest.map((w) => w.in_plain_words), ...a.next_actions.flatMap((x) => [x.title, x.why, x.owner_step])].some((t) => scrub(t) !== t);
-  const notes = [dropped ? `${dropped} item(s) naming no layer of the record were dropped` : "", stripped ? "key- or token-shaped text in the answer was removed" : ""].filter(Boolean);
-  return { source: "claude", model, as_of: record.as_of, summary: scrub(a.summary), weakest, next_actions, note: notes.length ? notes.join("; ") : null };
+  const notes = [dropped ? `${dropped} item(s) naming no layer of the record were dropped` : "", stripped ? "key- or token-shaped text in the answer was removed" : "", LOOSE_NOTE(loose)].filter(Boolean);
+  return { source: "claude", model, as_of: record.as_of, summary: tightSummary(scrub(a.summary)), weakest, next_actions, note: notes.length ? notes.join("; ") : null };
 }
 
 export function formatAdvice(a: Advice): string {

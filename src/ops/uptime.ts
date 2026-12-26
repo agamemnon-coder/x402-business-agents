@@ -26,9 +26,10 @@ export interface UptimeTarget extends CheckTarget {
   p95_ms: number;
   /**
    * 22 Dec 2026: an alarm read from an address that is probed anyway, not an address of its own: it fires at the first
-   * probe that names it (the page keeps it as a row, so there is no blip to wait out) and counts in no objective.
+   * probe that names it (the page keeps it as a row, so there is no blip to wait out) and counts in no objective. Only
+   * "guard" waits for several (GUARD_LOOKS): a pass that runs late is ordinary.
    */
-  alarm?: "claude" | "list" | "keys";
+  alarm?: "claude" | "list" | "keys" | "guard";
 }
 
 const parsed = (body: string): unknown => { try { return JSON.parse(body); } catch { return null; } };
@@ -87,6 +88,15 @@ const keysOf = (status: number, body: string): { said: boolean; late: string | n
   return { said: k.ok === true || typeof age === "number", late: late ? `${KEYS_LATE.en}${isKeyModelsCode(k.code) ? ` ${KEY_MODELS_WHY[k.code].en}` : ""}` : null };
 };
 
+/** Sentinel Guard in Purser Cloud is quiet when this many looks in a row say `guard_ok: false` on /v1/health (cloud/src/monitor.ts), never for one. */
+export const GUARD_LOOKS = 3;
+const GUARD_QUIET = {
+  en: "Sentinel Guard finished no round in Purser Cloud. Payments go on under every other check, but nobody is told of what only the guard sees. Look in the Worker's log for guard_failed and guard_company_failed.",
+  nl: "Sentinel Guard maakte in Purser Cloud geen ronde af. Betalingen gaan door onder elke andere controle, maar niemand krijgt bericht van wat alleen de bewaking ziet. Kijk in het log van de Worker naar guard_failed en guard_company_failed.",
+};
+/** Whether the page says it: true or false, or null when it does not (no answer, no such field, its database down). */
+const guardOf = (status: number, body: string): boolean | null => { const b = status === 200 ? obj(parsed(body)) : null; return b?.ok === true && typeof b.guard_ok === "boolean" ? b.guard_ok : null; };
+
 /** The addresses probed every five minutes: each host's front page, its security page, its health routes. */
 export const UPTIME_TARGETS: readonly UptimeTarget[] = [
   { key: "kit11_home", host: "kit11", label: "kit11 /", method: "GET", url: `${STATUS_PAGES}/`, expect: "200, an HTML page", pass: isHtml, p95_ms: PAGE_P95_MS },
@@ -139,6 +149,11 @@ export const ALARM_TARGETS: readonly UptimeTarget[] = [
     key, host, label: `Unsafe keys list, ${name}`, method: "GET", url: `${at}/v1/health`, p95_ms: API_P95_MS, alarm: "keys",
     expect: `200, JSON whose list of unsafe kinds of key was read in the last ${KEYS_LATE_DAYS} days`, pass: (status, _t, body) => { const k = keysOf(status, body); return k.said && k.late === null; }, why: (status, body) => keysOf(status, body).late,
   })),
+  // Purser Cloud's own: the demo's guard passes by the hour, and nobody's money waits there.
+  {
+    key: "guard_app", host: "purser-cloud", label: "Sentinel Guard, the portal", method: "GET", url: `${STATUS_APP}/v1/health`, p95_ms: API_P95_MS, alarm: "guard",
+    expect: "200, JSON that says the guard finished a round lately (guard_ok)", pass: (status, _t, body) => guardOf(status, body) === true, why: (status, body) => (guardOf(status, body) === false ? GUARD_QUIET.en : null),
+  },
 ];
 /** What the Worker's cron asks each round. */
 const ROUND_TARGETS: readonly UptimeTarget[] = [...UPTIME_TARGETS, ...ALARM_TARGETS];
@@ -161,7 +176,7 @@ export const SLO = {
 export const PROBE_INTERVAL = "every 5 minutes";
 export const RECORD_FORMAT = "purser-uptime-record/v1";
 
-export type ConditionKind = "down" | "budget" | "burn" | "latency" | "refuses" | "list" | "keys";
+export type ConditionKind = "down" | "budget" | "burn" | "latency" | "refuses" | "list" | "keys" | "guard";
 export interface Condition {
   /** Stable: an alert's identity across runs, e.g. down:kit11_home, budget:kit11. */
   key: string;
@@ -204,6 +219,16 @@ function keysCondition(t: UptimeTarget, last: CheckRow | undefined): Condition {
   };
 }
 
+/** The guard went quiet: the last GUARD_LOOKS looks that said anything all say so. One good look, and it is over. */
+function guardCondition(t: UptimeTarget, mine: readonly CheckRow[]): Condition {
+  const said = mine.filter((r) => r.ok || r.error === GUARD_QUIET.en).slice(-GUARD_LOOKS), last = said.at(-1), firing = said.length === GUARD_LOOKS && said.every((r) => !r.ok);
+  return {
+    key: `${t.key}:quiet`, kind: "guard", firing, insufficient: !firing && !(last?.ok && last === mine.at(-1)),
+    subject: firing ? "Sentinel Guard has gone quiet / Sentinel Guard is stil" : "Sentinel Guard runs again / Sentinel Guard draait weer",
+    summary: firing ? `${t.label}: ${GUARD_QUIET.en}\nSentinel Guard, het portaal: ${GUARD_QUIET.nl}` : last?.ok ? `${t.label}: it finishes its rounds (${last.at})` : `${t.label}: not known, or not for long enough`,
+  };
+}
+
 /** The objectives evaluated over the stored probes, as of `nowMs`. Rows in the future are ignored. */
 export function evaluate(all: readonly CheckRow[], nowMs: number, targets: readonly UptimeTarget[] = ROUND_TARGETS): Condition[] {
   const rows = all.filter((r) => { const t = Date.parse(r.at); return Number.isFinite(t) && t <= nowMs; }).sort((a, b) => a.at.localeCompare(b.at));
@@ -211,6 +236,7 @@ export function evaluate(all: readonly CheckRow[], nowMs: number, targets: reado
   const out: Condition[] = [];
   for (const t of targets) {
     const mine = rows.filter((r) => r.target === t.key);
+    if (t.alarm === "guard") { out.push(guardCondition(t, mine)); continue; }
     if (t.alarm === "keys") { out.push(keysCondition(t, mine.at(-1))); continue; }
     if (t.alarm === "list") { out.push(...listConditions(t, mine.at(-1))); continue; }
     if (t.alarm) {
@@ -267,7 +293,7 @@ export interface AlertState { key: string; firing: boolean; since: string; summa
 export type NoticeKind = "alert" | "recovery" | "info";
 export interface Notice { id: string; key: string; kind: NoticeKind; at: string; subject: string; text: string }
 
-const KIND_WORDS: Record<ConditionKind, string> = { down: "DOWN", budget: "SLO missed (availability)", burn: "SLO at risk (error budget burning)", latency: "SLO missed (latency)", refuses: "ALARM", list: "ALARM", keys: "ALARM" };
+const KIND_WORDS: Record<ConditionKind, string> = { down: "DOWN", budget: "SLO missed (availability)", burn: "SLO at risk (error budget burning)", latency: "SLO missed (latency)", refuses: "ALARM", list: "ALARM", keys: "ALARM", guard: "ALARM" };
 
 /**
  * The alerts after this run, and the notices to send: one when an alert starts firing, one when it stops. An alert

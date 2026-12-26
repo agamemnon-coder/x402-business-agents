@@ -59,6 +59,8 @@ export interface Signals {
   svn_ok?: boolean | null;
   /** P06-031: the managed files that differ from what settingsd writes for settings.json; null when unknown. */
   drift?: string[] | null;
+  /** P06-031: what changed in /etc outside Settings (the appliance, etcBaseline.ts), one line for this pass; null: nothing, or unknown. */
+  etc?: { severity: Severity; summary: string } | null;
   /** P20-008: the protections that should run and do not (the workstation, src/drift.ts); null when unknown. */
   off?: string[] | null;
   /** X-591-134: the radio types that are on now (rfkill: neither soft- nor hard-blocked); null when unknown. */
@@ -149,6 +151,7 @@ export function detect(s: Signals, last: State["last"]): Finding[] {
   // P06-031: a managed file changed by anyone but settingsd. An alert: the owner looks, and Settings writes it again.
   const drifted = (s.drift ?? []).filter((x) => !(last.drift ?? []).includes(x));
   if (drifted.length) f("config-drift", "high", `${s.drift!.length} managed file(s) changed outside Settings: ${drifted.slice(0, 5).join(", ")}`);
+  if (s.etc) f("config-drift", s.etc.severity, s.etc.summary);
   // P20-008: a protection that stopped and stayed off for two passes. An alert here; the workstation pauses its agents.
   const off = (s.off ?? []).filter((x) => (last.off ?? []).includes(x) && !(last.off_told ?? []).includes(x));
   if (off.length) f("protection-off", "critical", `not running: ${off.join(", ")}`);

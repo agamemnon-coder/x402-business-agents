@@ -91,6 +91,8 @@ export interface PassOptions {
   startedAt?: (tenant: string) => string | null;
   /** How a company's people, keys and agents normally act (./behaviour.ts); absent: that detector stays dormant. */
   baselines?: (tenant: string) => Baselines | null;
+  /** The CFO's limit to pay alone, in euros (./detectors.ts agentDrift); absent: the rule on climbing amounts stays dormant. */
+  aloneEur?: (tenant: string) => number | null;
 }
 
 export interface TenantResult {
@@ -173,7 +175,7 @@ async function act(port: GuardPort, planned: PlannedAction, f: GuardFinding, t: 
 
 /** One pass over these events. Each company apart: its findings, its triage, its plan, its cap. */
 export async function guardPass(port: GuardPort, events: readonly GuardEvent[], now: Date, o: PassOptions = {}): Promise<PassReport> {
-  const all = runDetectors(events, now, { ...(o.workHours ? { workHours: o.workHours } : {}), ...(o.startedAt ? { startedAt: o.startedAt } : {}), ...(o.baselines ? { baselines: o.baselines } : {}) });
+  const all = runDetectors(events, now, { ...(o.workHours ? { workHours: o.workHours } : {}), ...(o.startedAt ? { startedAt: o.startedAt } : {}), ...(o.baselines ? { baselines: o.baselines } : {}), ...(o.aloneEur ? { aloneEur: o.aloneEur } : {}) });
   const synthetic = all.filter((f) => f.synthetic);
   const tenants = [...new Set(all.filter((f) => !f.synthetic).map((f) => f.tenant))].sort();
   const out: TenantResult[] = [];

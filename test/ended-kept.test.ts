@@ -34,6 +34,21 @@ function ledger(note = "one"): DB {
 const one = (db: DB, sql: string) => (db.prepare(sql).get() as { v: string }).v;
 
 describe("an older copy of the runner's ledger", () => {
+  it("holds the no to a bill it never heard of, by the bill's number however it is written; a bill nobody refused stays free", () => {
+    const db = ledger(), kept = new EndedKept(db, file);
+    kept.open(now);
+    const backup = copyOf(db);
+    db.prepare("INSERT INTO proposals (proposal_id, kind, terms_json, terms_sha256, created_by, status, expires_at, created_at) VALUES ('P-0002', 'supplier_payment', ?, ?, 'x', 'REJECTED', 'x', 'x')").run(JSON.stringify({ invoice_no: "BTX-2026-021 · Bergtex Textil GmbH", vendor: "Bergtex Textil GmbH" }), "b".repeat(64));
+    audit(db, "human", "proposal.rejected", "P-0002", {}, now);
+    expect(kept.keep(now)).toBe(1);
+    expect(readFileSync(file, "utf8")).not.toMatch(/BTX|Bergtex/);
+    expect(refusedBefore(backup, { invoice_no: "BTX/2026/21", vendor: "Bergtex Textil GmbH" })).toBeNull();
+    expect(new EndedKept(backup, file).open(now)).toEqual([{ kind: "bill", ref: expect.stringMatching(/^[0-9a-f]{64}$/) }]);
+    expect(refusedBefore(backup, { invoice_no: "BTX/2026/21", vendor: "Bergtex Textil GmbH" })).toMatchObject({ status: "REFUSED" });
+    expect(refusedBefore(backup, { invoice_no: "BTX-2026-22", vendor: "Bergtex Textil GmbH" })).toBeNull();
+    expect(new EndedKept(backup, file).open(now)).toEqual([]);
+  });
+
   it("brings back nothing that was ended since, and the rest is as it was", () => {
     const db = ledger(), leaked = rotatePrincipalKey(db, "sourcing", "max", now).key;
     const kept = new EndedKept(db, file);

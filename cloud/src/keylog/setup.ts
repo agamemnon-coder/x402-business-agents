@@ -5,6 +5,8 @@
 //   the key        derived from the Worker secret PURSER_CLOUD_CHECKPOINT_KEY and the company's id, with the key log's
 //                  own salt (src/keylog/head.ts keyLogSigner): Ed25519 + ML-DSA-65, and the company's blinded log id.
 //                  Without the secret the log is off, exactly as the checkpoints are, and the engine is as before.
+//                  PURSER_CLOUD_CHECKPOINT_PQ_KEY (26 Dec, optional), where it is set, makes the ML-DSA half, as the
+//                  checkpoints': the log is handed over once at the next start, and never back.
 //   the store      the log's entries and heads in the company's own SQLite (the Durable Object's), by tenant id.
 //   the anchor     the latest head the cloud saw, in D1 (keylog_anchors, one row per company, by tenant id), outside
 //                  the company's SQLite: read when the engine opens (the guard's "last seen"), written after each action
@@ -25,7 +27,7 @@
 import { audit } from "../../../src/audit/log.js";
 import { loadPq } from "../../../src/audit/pq.js";
 import type { DB } from "../../../src/db/open.js";
-import { headRefusal, keyLogSigner, signTreeHead, type KeyLogSigner } from "../../../src/keylog/head.js";
+import { handOverHolds, handsOver, headRefusal, logSigners, signTreeHead, type HandOver, type KeyLogSigner, type LogSecrets } from "../../../src/keylog/head.js";
 import { adoptActiveKeys, keyLogView, useKeyLog, verifiedKeyLog, type KeyLogAlarm } from "../../../src/keylog/log.js";
 import { alarmRules } from "../../../src/lib/securityEvents.js";
 import { loadPasskeyMlDsa } from "../../../src/passkey/mlDsa.js";
@@ -40,25 +42,26 @@ import { publishKeyLogHead } from "./witness.js";
 const ANCHORS = "CREATE TABLE IF NOT EXISTS keylog_anchors (tenant_id TEXT PRIMARY KEY, log_id TEXT NOT NULL, size INTEGER NOT NULL, root TEXT NOT NULL, head_json TEXT NOT NULL, alerted INTEGER NOT NULL, at TEXT NOT NULL)";
 
 /**
- * A rotated secret (PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS set, the old one): when the latest head was signed by the old
- * log key, the same tree (size and root, nothing else) is signed again with the new one, so the guard, which pins the
+ * A rotated secret (PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS or PURSER_CLOUD_CHECKPOINT_PQ_KEY_PREVIOUS set, the old one), or
+ * the ML-DSA half's own secret set for the first time: when the latest head was signed by the old log key, the same tree (size and root, nothing else) is signed again with the new one, so the guard, which pins the
  * new key only, goes on verifying it. The entries, their log id and every proof stay as they were; a client that pinned
- * the old keys re-pins (the head names the new key ids). Answers whether it handed over.
+ * the old keys re-pins (the head names the new key ids), or takes the old keys' own word for them (handOverHolds). Answers
+ * that word when it handed over. `seen`: the head D1 last saw; one of the keys before counts only while D1 saw no other.
  */
-function handOver(db: DB, tenantId: string, old: KeyLogSigner, next: KeyLogSigner, now: Date): boolean {
+function handOver(db: DB, tenantId: string, s: ReturnType<typeof logSigners>, next: KeyLogSigner, seen: string | null, now: Date): HandOver | null {
   try {
     db.exec("CREATE TABLE IF NOT EXISTS keylog_heads (tenant_id TEXT NOT NULL, size INTEGER NOT NULL, head_json TEXT NOT NULL, PRIMARY KEY (tenant_id, size))");
     const row = db.prepare("SELECT size, head_json FROM keylog_heads WHERE tenant_id = ? ORDER BY size DESC LIMIT 1").get(tenantId) as { size: number; head_json: string } | undefined;
-    if (!row) return false;
-    const head = JSON.parse(row.head_json) as unknown;
-    if (headRefusal(head, next, next.logId) === null || headRefusal(head, old, old.logId) !== null) return false;
+    if (!row) return null;
+    const head = JSON.parse(row.head_json) as unknown, old = handsOver({ refusal: headRefusal }, head, s, next.logId, seen);
+    if (!old) return null;
     const h = head as { size: number; root: string };
     db.prepare("UPDATE keylog_heads SET head_json = ? WHERE tenant_id = ? AND size = ?").run(JSON.stringify(signTreeHead(next, h.size, h.root, now.toISOString())), tenantId, row.size);
-    logEvent("info", "keylog_key_rotated", { tenant: tenantId, from: old.keyId, to: next.keyId, size: h.size });
-    return true;
+    logEvent("info", "keylog_key_rotated", { tenant: tenantId, from: old.keyId, to: next.keyId, pq_from: old.pq.keyId, pq_to: next.pq.keyId, size: h.size });
+    return handOverHolds.sign(old, next, h, now.toISOString());
   } catch (e) {
     logEvent("error", "keylog_rotation_failed", { tenant: tenantId, error: (e as Error).message.slice(0, 200) });
-    return false;
+    return null;
   }
 }
 
@@ -82,7 +85,7 @@ function keyLogState(db: DB, tenantId: string): Record<string, string | number |
 }
 
 /** Sets the company's key log up on its ledger; call before the engine acts. Off without the secret. */
-export async function companyKeyLog(a: { db: DB; sql: Sql; tenantId: string; secret: string | undefined; previousSecret?: string | undefined; otherLedger: OtherLedger | null; now?: () => Date; notice?: Omit<OwnerNoticeEnv, "sql"> }): Promise<CompanyKeyLog> {
+export async function companyKeyLog(a: { db: DB; sql: Sql; tenantId: string; otherLedger: OtherLedger | null; now?: () => Date; notice?: Omit<OwnerNoticeEnv, "sql"> } & LogSecrets): Promise<CompanyKeyLog> {
   const { db, sql, tenantId } = a;
   const now = a.now ?? (() => new Date());
   if (!a.secret) return OFF;
@@ -93,21 +96,21 @@ export async function companyKeyLog(a: { db: DB; sql: Sql; tenantId: string; sec
     logEvent("error", "keylog_off_no_ml_dsa", { tenant: tenantId });
     return OFF;
   }
-  let derived: ReturnType<typeof keyLogSigner>, previous: ReturnType<typeof keyLogSigner> | null;
+  let signers: ReturnType<typeof logSigners>;
   try {
-    derived = keyLogSigner(a.secret, tenantId);
-    previous = a.previousSecret ? keyLogSigner(a.previousSecret, tenantId, "PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS") : null;
+    signers = logSigners({ ...a, secret: a.secret }, tenantId);
   } catch (e) {
     logEvent("error", "keylog_off_bad_secret", { tenant: tenantId, error: (e as Error).message.slice(0, 200) });
     return OFF;
   }
   const notice: OwnerNoticeEnv = { sql, ...(a.notice ?? {}) };
   await sql.exec(ANCHORS);
-  const anchor = await sql.first<{ size: number; root: string; alerted: number; log_id: string }>("SELECT size, root, alerted, log_id FROM keylog_anchors WHERE tenant_id = ?", [tenantId]);
+  const anchor = await sql.first<{ size: number; root: string; alerted: number; log_id: string; head_json: string }>("SELECT size, root, alerted, log_id, head_json FROM keylog_anchors WHERE tenant_id = ?", [tenantId]);
   // The log id is the one the log started with (kept in D1), so a new secret signs on under the same id.
-  const signer = { ...derived, logId: anchor?.log_id ?? derived.logId };
+  const signer = { ...signers.now, logId: anchor?.log_id ?? signers.now.logId };
   const alarms: KeyLogAlarm[] = [];
-  const rotated = previous ? handOver(db, tenantId, { ...previous, logId: signer.logId }, signer, now()) : false;
+  let word = handOver(db, tenantId, signers, signer, anchor?.head_json ?? null, now());
+  const rotated = word !== null;
   useKeyLog(db, { tenantId, logId: signer.logId, pinned: signer, signer, lastSeen: anchor ? { size: anchor.size, root: anchor.root } : null, onAlarm: (x) => alarms.push(x) });
   let published = anchor?.size ?? 0;
   let alerted = anchor?.alerted ?? 0;
@@ -135,7 +138,7 @@ export async function companyKeyLog(a: { db: DB; sql: Sql; tenantId: string; sec
     if (await a.otherLedger?.()) return;
     if (tellRotated) {
       tellRotated = false;
-      await tell("keylog.key_rotated", { key_id: signer.keyId, pq_key_id: signer.pq.keyId, note: "the key log's signing key changed with the Worker secret: clients that pinned the old keys pin the new ones" });
+      await tell("keylog.key_rotated", { key_id: signer.keyId, pq_key_id: signer.pq.keyId, note: "the key log's signing key changed with the Worker secret: clients that pinned the old keys pin the new ones, or take them from the hand-over the old keys signed (the webhook keylog.head)" });
     }
     try {
       const v = verifiedKeyLog(db);
@@ -152,7 +155,8 @@ export async function companyKeyLog(a: { db: DB; sql: Sql; tenantId: string; sec
             if (n) audit(db, "system", kind, null, { size: head.size, witnesses: n }, now());
           }
           try {
-            await notify(sql, tenantId, "keylog.head", { log: head.log, size: String(head.size), root: head.root, ts: head.ts, key_id: head.key_id, pq_key_id: head.pq_key_id, sig: head.sig }, now(), notice.outbound, notice.retryDelayMs);
+            await notify(sql, tenantId, "keylog.head", { log: head.log, size: String(head.size), root: head.root, ts: head.ts, key_id: head.key_id, pq_key_id: head.pq_key_id, sig: head.sig, ...(word ? { hand_over: JSON.stringify(word) } : {}) }, now(), notice.outbound, notice.retryDelayMs);
+            word = null;
           } catch (e) { logEvent("warn", "keylog_head_not_published", { tenant: tenantId, error: (e as Error).message.slice(0, 200) }); }
           published = head.size;
         }

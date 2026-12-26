@@ -330,4 +330,17 @@ mod tests {
         let Ok(Member::Raw(check)) = member(t, "payee_check") else { panic!("payee_check is an object") };
         assert_eq!(member(check, "result"), Ok(Member::Text("match")));
     }
+
+    /// Every input of up to 3 bytes (16.8 million): an answer or an error, never a stop; two bytes is the least there is.
+    #[test]
+    fn every_short_input() {
+        for n in 0..=3usize {
+            for v in 0..1u32 << (8 * n) {
+                let b = v.to_be_bytes();
+                if check_canonical(&b[4 - n..]).is_ok() {
+                    assert!(n >= 2);
+                }
+            }
+        }
+    }
 }

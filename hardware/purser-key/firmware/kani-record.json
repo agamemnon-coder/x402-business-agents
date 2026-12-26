@@ -1,0 +1,87 @@
+{
+  "what": "Kani bounded model checking of the Purser Key's core (hardware/purser-key/firmware/purser-key-core/src/proofs). Written by hardware/purser-key/firmware/kani.sh; never by hand.",
+  "kani": "Kani Rust Verifier 0.68.0 (cargo plugin)",
+  "source_sha256": "e50783bfabcc0604d9149613e040bf1c0a8538c33fa4e124c6cc53f3146339e2",
+  "date": "2026-12-26T10:00:49Z",
+  "harnesses": [
+    {
+      "harness": "no_signature_without_the_button",
+      "holds": "a confirmation exists exactly when the panel showed this request, the person was verified and pressed, and the screen was up long enough; what may be signed is what was drawn; every hash and every action",
+      "result": "verified",
+      "seconds": 5,
+      "failed_of_checks": "0 of 97"
+    },
+    {
+      "harness": "only_the_challenge_of_the_drawn_hash",
+      "holds": "a text is taken for the challenge exactly when it is the one of the hash made from what is drawn, and never for another hash; every pair of hashes, every text of up to 44 bytes",
+      "result": "verified",
+      "seconds": 80,
+      "failed_of_checks": "0 of 243"
+    },
+    {
+      "harness": "the_counter_never_goes_back",
+      "holds": "each value given is above every one before it and written before it is used; every state, five uses in a row, a power cut at any write",
+      "result": "verified",
+      "seconds": 3,
+      "failed_of_checks": "0 of 56"
+    },
+    {
+      "harness": "the_pin_limit_holds",
+      "holds": "a try is written off before the PIN is compared, and only the right PIN gives tries back; every state, every PIN, a power cut at any write",
+      "result": "verified",
+      "seconds": 10,
+      "failed_of_checks": "0 of 297"
+    },
+    {
+      "harness": "a_length_never_reads_past_the_end",
+      "holds": "the head of an item and as many bytes as it says are read within the input, or refused; any place in every input of up to 12 bytes, every length up to 2^64",
+      "result": "verified",
+      "seconds": 8,
+      "failed_of_checks": "0 of 158"
+    }
+  ],
+  "faults": [
+    {
+      "fault": "mut_no_button",
+      "harness": "no_signature_without_the_button",
+      "result": "failed",
+      "caught": true,
+      "seconds": 7
+    },
+    {
+      "fault": "mut_other_hash",
+      "harness": "no_signature_without_the_button",
+      "result": "failed",
+      "caught": true,
+      "seconds": 7
+    },
+    {
+      "fault": "mut_any_challenge",
+      "harness": "only_the_challenge_of_the_drawn_hash",
+      "result": "failed",
+      "caught": true,
+      "seconds": 121
+    },
+    {
+      "fault": "mut_counter_unwritten",
+      "harness": "the_counter_never_goes_back",
+      "result": "failed",
+      "caught": true,
+      "seconds": 2
+    },
+    {
+      "fault": "mut_try_unspent",
+      "harness": "the_pin_limit_holds",
+      "result": "failed",
+      "caught": true,
+      "seconds": 9
+    },
+    {
+      "fault": "mut_reader_no_end",
+      "harness": "a_length_never_reads_past_the_end",
+      "result": "failed",
+      "caught": true,
+      "seconds": 6
+    }
+  ]
+}

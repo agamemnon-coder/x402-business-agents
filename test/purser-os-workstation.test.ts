@@ -675,7 +675,7 @@ describe("no dead zones: every button, palette entry and app is a working action
     });
     it("every call of the registry answers: done, or a refusal that says why (the gate), never 'no such action'", async () => {
       for (const id of CALL_IDS) {
-        const body = id === "kb.open" ? { path: "Vault.md" } : id === "kb.search" ? { q: "vault" } : id === "social.edit" ? { id: "d-7c1e9a42b0", text: "x" } : {};
+        const body = id === "kb.open" ? { path: "Vault.md" } : id === "kb.search" ? { q: "vault" } : id === "social.edit" ? { id: "d-7c1e9a42b0", text: "x" } : id === "vps.rdp_only" ? { address: "203.0.113.7" } : {};
         const r = await req("POST", "/api/call", { id, body });
         expect(r.status, id).toBe(200);
         expect(r.json.ok === true || r.json.code === "gate", `${id}: ${JSON.stringify(r.json)}`).toBe(true);

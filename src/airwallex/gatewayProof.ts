@@ -18,12 +18,40 @@ export interface ProofSignature {
   assertion: { authenticatorData: string; clientDataJSON: string; signature: string };
   key: { credential_id: string; public_key: string; rp_id: string; origin: string };
 }
+/**
+ * The company's own signed record (src/audit/checkpoint.ts) as a money call shows it: its newest checkpoint, the ones
+ * that handed the chain to another key since the gateway last looked, and the one it has at the number the gateway kept.
+ */
+export interface RecordShown { newest: string; hand_overs: string[]; at: { n: number; id: string } | null }
+/** How a refusal for that record begins: the engine raises an alarm for it (cloud/src/engine/proofForGateway.ts). */
+export const RECORD_REFUSED = "the company's record is not where the gateway last saw it";
+/** How the refusal of a key begins that the gateway does not count yet. */
+export const KEY_NEW = "this passkey is new to the gateway";
+
 export interface PaymentProof {
   company: string;
+  record?: RecordShown;
   terms: Record<string, unknown>;
   /** Absent for a payment made alone, within the company's limit. */
   signature?: ProofSignature;
 }
+
+/**
+ * An approval key as the engine makes it known to the gateway, right after it is enrolled (cloud/src/engine/proofForGateway.ts).
+ * `vouch`: the signature with which another key of the same company let it in (vouchText), when that is how it came.
+ */
+export interface CompanyKey {
+  credential_id: string; public_key: string;
+  vouch?: { by: string; rp_id: string; origin: string; assertion: ProofSignature["assertion"] };
+}
+/** What a key signs to let another one in: the new key's id and the SHA-256 of its public key (SPKI), and nothing else. */
+export const vouchText = (credentialId: string, spkiSha256: string): string => `purser.approval-key.endorse/v1\n${credentialId}\n${spkiSha256}`;
+
+/** The most the gateway moves in a UTC day, signed or not, in hundredths: one company, and all of them. The highest the engine's own caps can be set to (cloud/src/try/switches.ts; test/awx-gateway-rules.test.ts). */
+export const GATEWAY_COMPANY_DAY = 20_000_00;
+export const GATEWAY_ALL_DAY = 200_000_00;
+/** How long a key nobody vouched for waits at the gateway: the engine's 72 hours, less an hour for the time between its enrolment and the gateway hearing of it. */
+export const KEY_WAIT_MS = 71 * 3_600_000;
 
 type J = Record<string, unknown>;
 const obj = (v: unknown): J | null => (v !== null && typeof v === "object" && !Array.isArray(v) ? v as J : null);

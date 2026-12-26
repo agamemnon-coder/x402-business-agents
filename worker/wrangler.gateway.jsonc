@@ -1,0 +1,20 @@
+// The bank gateway in a Worker of its own (worker/src/gatewayWorker.ts; docs/runbook.md, "The bank gateway in a Worker of
+// its own"): the key that moves money and nothing else. Its secrets AWX_ACT_CLIENT_ID, AWX_ACT_API_KEY and the
+// switch AWX_GATEWAY_WRITE (off until it says "on") are set by the owner, never here. Deploy: npm run deploy -- --only purser-gateway, after kit11 and before a Purser Cloud that binds to it.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "purser-gateway",
+  "main": "src/gatewayWorker.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  // No public address of any kind: no route, no workers.dev, no preview. Reached by service binding only.
+  "workers_dev": false,
+  "preview_urls": false,
+  "minify": true,
+  "durable_objects": { "bindings": [{ "name": "MEMORY", "class_name": "GatewayMemory" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GatewayMemory"] }],
+  // What the site Worker's gateway let through before the move (worker/src/siteGateway.ts): asked, never written.
+  "services": [{ "binding": "OLD_PROOFS", "service": "kit11", "entrypoint": "AwxProofMemory" }],
+  "ratelimits": [{ "name": "AWX_GATEWAY_LIMIT", "namespace_id": "4412", "simple": { "limit": 120, "period": 60 } }],
+  "observability": { "enabled": true, "head_sampling_rate": 1, "logs": { "enabled": true, "invocation_logs": false } }
+}

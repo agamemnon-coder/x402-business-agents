@@ -888,7 +888,7 @@ CREATE TABLE IF NOT EXISTS approvals_ended (tenant_id TEXT NOT NULL, terms_sha25
 CREATE TABLE IF NOT EXISTS sealing_key_changes (setting TEXT NOT NULL CHECK (setting IN ('OAUTH_TOKEN_KEY', 'PURSER_DEK_PQ_KEY')), to_id TEXT NOT NULL, from_id TEXT NOT NULL, began_at TEXT NOT NULL, moved INTEGER NOT NULL DEFAULT 0 CHECK (moved >= 0), free_since TEXT, PRIMARY KEY (setting, to_id, from_id));
 -- How often the keys that matter were used (25 Dec 2026, 0111_key_uses.sql; cloud/src/keyUse.ts): per company, key and hour
 -- a count, for an approval key and for the key that opens the company's data keys. No person, amount or address.
-CREATE TABLE IF NOT EXISTS key_uses (tenant_id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('approval', 'sealing')), key_id TEXT NOT NULL, hour TEXT NOT NULL, n INTEGER NOT NULL CHECK (n >= 1), last_at TEXT NOT NULL, unusual TEXT, PRIMARY KEY (tenant_id, kind, key_id, hour));
+CREATE TABLE IF NOT EXISTS key_uses (tenant_id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('approval', 'policy', 'agreement', 'callback', 'card', 'action', 'sealing')), key_id TEXT NOT NULL, hour TEXT NOT NULL, n INTEGER NOT NULL CHECK (n >= 1), last_at TEXT NOT NULL, unusual TEXT, PRIMARY KEY (tenant_id, kind, key_id, hour));
 -- Two choices an owner makes for the company on its Security settings page (25 Dec 2026, cloud/src/securityChoices.ts):
 -- how soon a session nobody uses ends (idle_minutes; 0: as the role says, and never longer), and how many days an e-mail
 -- stays that brought no invoice (mail_days). One row per company, id 'main'; every query carries tenant_id.
@@ -910,3 +910,27 @@ CREATE TABLE IF NOT EXISTS cfo_old_passkeys (tenant_id TEXT NOT NULL, credential
 -- company, id 'current'. When its list was last tried and how that went, and the last list that was read well: its number,
 -- when the next is due, and the models it stops (JSON: model id, status, name). No company's data.
 CREATE TABLE IF NOT EXISTS key_models (id TEXT PRIMARY KEY CHECK (id = 'current'), tried_at TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('running', 'read', 'failed')), code TEXT, failing_since TEXT, read_at TEXT, list_no INTEGER, next_update TEXT, models TEXT);
+-- What was ended on a company's own runner (0150_runner_ended.sql; cloud/src/runnerEnded.ts).
+CREATE TABLE IF NOT EXISTS runner_ended (tenant_id TEXT NOT NULL, ledger TEXT NOT NULL, n INTEGER NOT NULL CHECK (n >= 1), kind TEXT NOT NULL, ref TEXT NOT NULL, at TEXT NOT NULL, prev TEXT NOT NULL, hash TEXT NOT NULL, received_at TEXT NOT NULL, PRIMARY KEY (tenant_id, ledger, n));
+-- The next secret of a runner's key, as its SHA-256 (0151_key_renewals.sql; cloud/src/keyRenewal.ts).
+CREATE TABLE IF NOT EXISTS key_renewals (tenant_id TEXT NOT NULL, key_id TEXT NOT NULL, secret_sha256 TEXT NOT NULL, offered_at TEXT NOT NULL, PRIMARY KEY (tenant_id, key_id));
+-- What a browser refused on a page of Purser Cloud, counted (26 Dec 2026, cloud/src/browserReports.ts): the day, the rule of
+-- the content security policy and how often. No page, no address, no person.
+CREATE TABLE IF NOT EXISTS browser_reports (day TEXT NOT NULL, rule TEXT NOT NULL, n INTEGER NOT NULL CHECK (n >= 1), PRIMARY KEY (day, rule));
+-- An emergency act of a platform admin that started at once (26 Dec 2026, cloud/src/platformActs.ts): what, why and who, and
+-- what somebody wrote within three days when they looked back on it. No company's data.
+CREATE TABLE IF NOT EXISTS platform_look_backs (id TEXT PRIMARY KEY, what TEXT NOT NULL, reason TEXT NOT NULL, by_admin TEXT NOT NULL, at TEXT NOT NULL, due_at TEXT NOT NULL, done_at TEXT, done_by TEXT, note TEXT);
+-- Which browser a payment was signed on, as a mark that says nothing by itself (cloud/src/sameBrowser.ts): two people's
+-- signatures from one browser are told to the owners. Kept 30 days.
+CREATE TABLE IF NOT EXISTS approval_browsers (tenant_id TEXT NOT NULL, proposal_id TEXT NOT NULL, user_id TEXT NOT NULL, mark TEXT NOT NULL, at TEXT NOT NULL, same_as TEXT, PRIMARY KEY (tenant_id, proposal_id, user_id));
+-- Where each person signs in, as coarse as a browser's name and a country, 90 days; and where a live session was signed in
+-- (cloud/src/newPlace.ts).
+CREATE TABLE IF NOT EXISTS sign_in_places (tenant_id TEXT NOT NULL, user_id TEXT NOT NULL, browser TEXT NOT NULL, country TEXT NOT NULL, first_at TEXT NOT NULL, last_at TEXT NOT NULL, first_session TEXT NOT NULL, strange INTEGER NOT NULL CHECK (strange IN (0, 1)), PRIMARY KEY (tenant_id, user_id, browser, country));
+CREATE TABLE IF NOT EXISTS session_places (session_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, user_id TEXT NOT NULL, browser TEXT NOT NULL, country TEXT NOT NULL, at TEXT NOT NULL);
+-- How many people, invites and keys one company may make in a day, raised for some days by the platform (26 Dec 2026,
+-- cloud/src/companyQuota.ts). Without a row the usual numbers hold.
+CREATE TABLE IF NOT EXISTS company_quotas (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), times INTEGER NOT NULL CHECK (times BETWEEN 2 AND 10), until TEXT NOT NULL, set_by TEXT NOT NULL, set_at TEXT NOT NULL, reason TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+-- API keys bound to a program's own key pair (26 Dec 2026, RFC 9449; cloud/src/dpop.ts): the public key's thumbprint, and the
+-- hashed ids of proofs used in the last minutes, so none is used twice.
+CREATE TABLE IF NOT EXISTS api_key_bindings (tenant_id TEXT NOT NULL, key_id TEXT PRIMARY KEY, jkt TEXT NOT NULL, bound_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS dpop_proofs (id TEXT PRIMARY KEY, until TEXT NOT NULL);

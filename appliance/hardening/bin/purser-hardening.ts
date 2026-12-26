@@ -109,7 +109,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       const idle = autoReboot({ hours: LOCKED_HOURS, now, sessions, state: lock, installing, uptimeSeconds: Number((text("/proc/uptime") ?? "0").split(" ")[0]) });
       writeAtomic(APATHS.lock, JSON.stringify(idle.state));
       const v = autoUpdate({ on: c.get("AUTO_SECURITY") === "yes", restartHour: Number(c.get("RESTART_HOUR") ?? 2), now: new Date(now), running, found: found.success ? found.data : null,
-        slots: slotsOf(existsSync(APATHS.uki) ? readdirSync(APATHS.uki) : []), state: kept.success ? kept.data : EMPTY, installing, onMains: onMains("/sys/class/power_supply"), lockedLongEnough: idle.reboot });
+        slots: slotsOf(existsSync(APATHS.uki) ? readdirSync(APATHS.uki) : []), state: kept.success ? kept.data : EMPTY, installing, onMains: onMains("/sys/class/power_supply"), lockedLongEnough: idle.reboot, diskKeyMissing: existsSync(APATHS.diskKey) });
       const what = v.do === "nothing" ? v.what : v.do;
       if (what === "off" || what === "none") { if (kept.success && JSON.stringify(v.state) !== JSON.stringify(kept.data)) writeAtomic(APATHS.state, `${JSON.stringify(v.state)}\n`); return 0; }
       if (v.state.last?.why !== v.why) log({ event: "update.auto", do: what, why: v.why });

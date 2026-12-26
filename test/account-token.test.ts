@@ -2,6 +2,7 @@
 // account, looked for in every row; what a token says and what it does not; and the supplier list that is compared with it.
 import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { tokenOldAccounts } from "../cloud/src/accountMarks.js";
 import { FULL_GIVEN } from "../cloud/src/valueRoutes.js";
 import { ibanSha } from "../src/agents/invoice.js";
 import { accountTokens } from "../src/ap/accountToken.js";
@@ -90,6 +91,41 @@ describe("in Purser Cloud", () => {
     expect((await list(T, `Nieuw BV,${OTHER},NL`)).json).toMatchObject({ added: 1 });
     expect((await kept(T)).every((v) => ACCOUNT_TOKEN.test(v!))).toBe(true);
     expect(await account(T, "Bergtex Textil GmbH")).toBe("matches");
+  });
+
+  it("the daily job makes tokens of the hashes from before: no old hash is left, the same account is still recognised and a changed one too, a run cut off goes on, and another company is not touched (P15-007)", async () => {
+    const U = await c.tenant("tokens-untouched"), engine = c.env.engine!;
+    await c.env.sql.run("INSERT INTO supplier_list (tenant_id, id, name, name_key, country, iban_last4, iban_sha256, imported_at, imported_by) SELECT ?, id, name, name_key, country, iban_last4, ?, imported_at, imported_by FROM supplier_list WHERE tenant_id = ?", [U.id, SHA, T.id]);
+    await c.env.sql.run("UPDATE supplier_list SET iban_sha256 = ? WHERE tenant_id = ?", [SHA, T.id]);
+    const old = async () => {
+      const r = (await c.env.sql.first<{ b: string }>("SELECT body_json AS b FROM invoices WHERE tenant_id = ?", [T.id]))!, b = JSON.parse(r.b) as { reading: Record<string, unknown> };
+      const { account_token: _t, ...reading } = b.reading;
+      await c.env.sql.run("UPDATE invoices SET body_json = ? WHERE tenant_id = ?", [JSON.stringify({ ...b, reading: { ...reading, account_sha256: SHA } }), T.id]);
+    };
+    const was = (await c.env.sql.first<{ b: string; h: string }>("SELECT body_json AS b, body_sha256 AS h FROM invoices WHERE tenant_id = ?", [T.id]))!;
+    await old();
+    await c.env.sql.run("INSERT OR IGNORE INTO engine_companies (tenant_id, first_at) VALUES (?, 'x')", [T.id]);
+    // The engine away: nothing changes, and nothing is lost.
+    const away = await tokenOldAccounts(c.env.sql, () => ({ accountTokens: async () => { throw new Error("away"); } }));
+    expect(away).toMatchObject({ companies: 1, moved: 0, failed: 1 });
+    expect((await kept(T)).every((v) => v === SHA)).toBe(true);
+    // One row a run, as a run that is cut off.
+    const total = away.left;
+    for (let i = 1; i < total; i++) expect(await tokenOldAccounts(c.env.sql, engine, 1)).toMatchObject({ moved: 1, left: total - i });
+    expect(await tokenOldAccounts(c.env.sql, engine)).toMatchObject({ moved: 1, left: 0, failed: 0 });
+    expect(await tokenOldAccounts(c.env.sql, engine)).toMatchObject({ companies: 0, moved: 0 });
+    expect((await kept(T)).every((v) => ACCOUNT_TOKEN.test(v!))).toBe(true);
+    // The very body the engine sends today, its hash with it.
+    const now = (await c.env.sql.first<{ b: string; h: string }>("SELECT body_json AS b, body_sha256 AS h FROM invoices WHERE tenant_id = ?", [T.id]))!;
+    expect(JSON.parse(now.b)).toEqual(JSON.parse(was.b));
+    expect(now.h).toBe(createHash("sha256").update(now.b).digest("hex"));
+    expect(await account(T, "Bergtex Textil GmbH")).toBe("matches");
+    // Another company, which has no engine on record: as it was. An answer that is no token is not written.
+    expect((await kept(U)).every((v) => v === SHA)).toBe(true);
+    await c.env.sql.run("UPDATE supplier_list SET iban_sha256 = ? WHERE tenant_id = ?", [SHA, T.id]);
+    expect(await tokenOldAccounts(c.env.sql, () => ({ accountTokens: async (h) => h }))).toMatchObject({ moved: 0, failed: 1 });
+    await tokenOldAccounts(c.env.sql, engine);
+    await c.env.sql.run("DELETE FROM supplier_list WHERE tenant_id = ?", [U.id]);
   });
 
   it("the engine does not answer: nothing is imported, and no hash is kept in its place", async () => {

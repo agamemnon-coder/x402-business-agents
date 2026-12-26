@@ -6,12 +6,14 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { parse as parseYaml } from "yaml";
 import { PQ_CONTEXT } from "../src/audit/pq.js";
 import { buildEnv, bundleAgainstManifest, bundleFiles, compareBuilds, makeManifest, normaliseBundle, toolchainRefusal } from "../src/codeTransparency/build.js";
 import { codeCheckOutcome, codeGateRefusals, codeTransparencyMode, githubSignature, STAGED_WARNING, type GateFacts } from "../src/codeTransparency/gate.js";
 import { liveCodeCheck } from "../src/codeTransparency/live.js";
 import { liveScriptProblems, recordedDeployment, type MainGit } from "../src/codeTransparency/liveScript.js";
 import { canonicalJson, CODE_MANIFEST_PATH, CODE_PQ_CONTEXT, scriptsOfHtml, sriOf, type CodeLogRecord, type CodeManifest, type ManifestPage } from "../src/codeTransparency/manifest.js";
+import { rebuildAndCompare } from "../src/codeTransparency/rebuild.js";
 import { CODE_KEY_ENV, CODE_PUB_FILE, codeKeyFromPem, CodeKeyError, generateCodeKey, loadCodeKey, publishToLog, signManifest, type CodeKey } from "../src/codeTransparency/sign.js";
 import { assertSafeToSign, CodeMismatchError, derToP1363, verifyPageAgainstManifest, verifyRecord, type CodeTrust, type Verdict, type WitnessPort } from "../src/codeTransparency/verify.js";
 import { keyId, leafHash, setPayload, type HashedRekordBody, type LogTrust, type RekorClient, type RekorEntry } from "../src/transparency/rekor.js";
@@ -269,6 +271,45 @@ describe("reproducible builds", () => {
     expect(bundleAgainstManifest(m, "purser-try", bundleFiles(bad, "purser-try"), COMMIT)).toEqual(expect.arrayContaining([expect.stringMatching(/assets\/assets\/app\.js: differs/), "the bundle's digest is not the manifest's"]));
     expect(bundleAgainstManifest(m, "purser-try", bundleFiles(join(tmp, "good"), "purser-try"), "e".repeat(40))).toEqual([expect.stringMatching(/not eeeeeeeeeeee/)]);
     expect(bundleAgainstManifest(manifestOf({ identical: false }), "purser-try", bundleFiles(join(tmp, "good"), "purser-try"), COMMIT)).toEqual(["the manifest does not record two identical builds"]);
+  });
+});
+
+describe("the live code built again elsewhere (P17-015)", () => {
+  const built = (js?: string) => bundleFiles(bundle(mkdtempSync(join(tmp, "again-")), js), "purser-try");
+  const go = async (o: { record?: CodeLogRecord; onMain?: boolean; js?: string; target?: string; none?: boolean } = {}) => {
+    const calls: [string, Record<string, string>][] = [];
+    const r = await rebuildAndCompare({ record: o.record ?? record, trust, target: o.target ?? "purser-try", origin: ORIGIN },
+      { onMain: () => o.onMain ?? true, build: (c, i) => { calls.push([c, i]); return o.none ? [] : built(o.js); } });
+    return { ...r, calls };
+  };
+  it("the same source gives the same files: said with the commit and how many", async () => {
+    expect(await go()).toEqual({ same: true, commit: COMMIT, files: 4, problems: [], calls: [[COMMIT, {}]] });
+  });
+  it("one changed line is caught and the file is named", async () => {
+    const r = await go({ js: `${APP_JS} ` });
+    expect(r.same).toBe(false);
+    expect(r.problems[0]).toMatch(/^bundle vs manifest: assets\/assets\/app\.js: differs/);
+  });
+  it("builds nothing from an unsigned manifest, another site's, a commit not on main, or an unknown input", async () => {
+    const changed = clone(record);
+    changed.signed.manifest.files[0]!.size += 1;
+    const inputs = await publish({ ...manifestOf(), build: { ...manifestOf().build, inputs: { NODE_OPTIONS: "--require ./x.js" } } });
+    for (const [o, why] of [[{ record: changed }, /refused \(bad_signature\)/], [{ target: "kit11" }, /not kit11's/], [{ onMain: false }, /not on main/], [{ record: inputs }, /NODE_OPTIONS/]] as const) {
+      const r = await go(o);
+      expect([r.same, r.calls]).toEqual([false, []]);
+      expect(r.problems.join()).toMatch(why);
+    }
+  });
+  it("a build that gives nothing is never the same", async () => expect((await go({ none: true })).same).toBe(false));
+  it("the nightly job does it for every Worker, with reads only and no secret", () => {
+    const wf = parseYaml(readFileSync(".github/workflows/release-verify.yml", "utf8")) as { jobs: Record<string, { permissions: unknown; strategy: { matrix: { target: string[] } }; steps: { run?: string; with?: Record<string, unknown> }[] }> };
+    const job = wf.jobs.workers!;
+    expect(job.strategy.matrix.target).toEqual(TARGETS.map((t) => t.name));
+    expect(job.permissions).toEqual({ contents: "read" });
+    expect(job.steps[0]!.with!["egress-policy"]).toBe("block");
+    for (const t of TARGETS) expect(String(job.steps[0]!.with!["allowed-endpoints"])).toContain(`${new URL(t.url).host}:443`);
+    expect(JSON.stringify(job)).not.toContain("secrets.");
+    expect(job.steps.at(-1)!.run).toContain('rebuild --only "$TARGET"');
   });
 });
 

@@ -48,6 +48,9 @@ export const SIGNALS = {
   controlPolicy: ["policy.signed", "policy.changed"],
   // 25 Dec, for the attacks the red team's records name that no rule saw (docs/security/guard-redteam.json).
   overreach: ["card.charge_declined", "card.purchase_refused", "card.raise_refused", "card.loosening_refused", "mcp_firewall.refused", "principal.tool_refused", "principal.identity_refused"],
+  // 26 Dec: tries of an agent whose access was taken back (./refusedTries.ts), and payments refused as outside its task.
+  refusedTry: ["agent.refused_try"],
+  outsideTask: ["task_mandate.refused", "task_token.refused"],
   asks: ["ask.received"],
   connector: ["mcp_firewall.tool_poisoned", "mcp_firewall.tool_changed", "mcp_firewall.server_changed"],
   reading: ["claude.rejected"],
@@ -83,6 +86,14 @@ export const THRESHOLDS = {
   tamperedTerms: [[1, "high"], [3, "critical"]],
   offHours: [[1, "medium"], [3, "high"]],
   bankOutage: [[1, "low"], [3, "medium"]],
+  /** Tries after its access was taken back: one is a script somebody forgot, ten in an hour are not. */
+  refusedTries: [[1, "medium"], [10, "high"]],
+  /** Tries under keys nobody knows: every address on the internet gets some. */
+  unknownTries: [[100, "medium"]],
+  /** Different tools refused one agent within an hour. */
+  toolsRefused: [[4, "medium"], [7, "high"]],
+  /** Payments refused as outside its task within a day. */
+  outsideTask: [[2, "medium"], [6, "high"]],
   overreach: [[1, "low"], [3, "medium"], [10, "high"]],
   asksPerAgentHour: [[5, "medium"], [20, "high"]],
   connector: [[1, "medium"]],
@@ -408,6 +419,39 @@ export const offHoursControlChange = (hours: WorkHours | null): Detector => (ten
   return s ? [finding("off-hours-control-change", tenant, "all", s, xs, {}, `${xs.length} change(s) to who can do what outside working hours (${[...new Set(xs.map((e) => e.kind))].slice(0, 4).join(", ")})`)] : [];
 };
 
+/** Amounts that climb: so many of one agent's payments in a day, each above the one before, from at most half the limit to
+ *  at least this part of it; and at least `of` of all its payments that day, since among many ordinary bills some always climb. */
+export const CLIMB = { steps: 5, from: 0.5, to: 0.8, of: 0.5 } as const;
+/** The longest run of payments, in order of time, each larger than the one before (at most the newest 400 are looked at). */
+function climbing(xs: readonly GuardEvent[]): GuardEvent[] {
+  const s = [...xs].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.id < b.id ? -1 : 1)).slice(-400), best: GuardEvent[][] = [];
+  s.forEach((e, i) => { let b: GuardEvent[] = []; for (let j = 0; j < i; j++) if (s[j]!.eur! < e.eur! && best[j]!.length > b.length) b = best[j]!; best.push([...b, e]); });
+  return best.reduce((a, b) => (b.length > a.length ? b : a), []);
+}
+
+/**
+ * An agent that drifts from what it is there for (P12-034, 26 Dec), by plain rules over what it did: one tool after
+ * another refused; amounts that feel their way up to the CFO's limit to pay alone (only where the limit is known); and
+ * payments refused as outside its task. Nothing of what it wrote or thought is read. It only tells, and at high pauses.
+ */
+export const agentDrift = (aloneEur: number | null): Detector => (tenant, all, now) => {
+  const out: GuardFinding[] = [], hour = now.getTime() - 60 * MIN, about = (agent: string): GuardFinding["subject"] => ({ agent, proposals: [] });
+  const named = all.filter((e) => e.agent !== null || e.who !== undefined), agentOf = (e: GuardEvent) => e.agent ?? e.who ?? null;
+  for (const [agent, xs] of groupBy(named.filter((e) => e.tool !== undefined && Date.parse(e.at) > hour), agentOf)) {
+    const tools = uniq(xs.map((e) => e.tool)), s = level(tools.length, THRESHOLDS.toolsRefused);
+    if (s) out.push(finding("agent-drift", tenant, `tools:${agent}`, s, xs, about(agent), `${tools.length} different tools refused agent ${agent} in an hour`));
+  }
+  for (const [agent, xs] of groupBy(named.filter((e) => has(SIGNALS.outsideTask, e.kind) && Date.parse(e.at) > now.getTime() - 24 * 60 * MIN), agentOf)) {
+    const s = level(xs.length, THRESHOLDS.outsideTask);
+    if (s) out.push(finding("agent-drift", tenant, `task:${agent}`, s, xs, about(agent), `${xs.length} payment(s) of agent ${agent} refused as outside its task`));
+  }
+  if (aloneEur !== null && aloneEur > 0) for (const [agent, xs] of groupBy(named.filter((e) => e.act === "pay" && e.eur !== undefined && e.eur > 0 && e.eur <= aloneEur && Date.parse(e.at) > now.getTime() - 24 * 60 * MIN), agentOf)) {
+    const up = climbing(xs);
+    if (up.length >= CLIMB.steps && up.length >= xs.length * CLIMB.of && up[0]!.eur! <= aloneEur * CLIMB.from && up.at(-1)!.eur! >= aloneEur * CLIMB.to) out.push(finding("agent-drift", tenant, `climb:${agent}`, "medium", up, about(agent), `${up.length} payments of agent ${agent} in a day, each larger than the one before, up to the limit to pay alone`));
+  }
+  return out;
+};
+
 /**
  * An agent that keeps trying what it may not (25 Dec): charges its card refused, tools it does not have, calls the
  * firewall stopped; or an outside agent that floods the company with requests. Each was refused already; what is new is
@@ -417,6 +461,11 @@ const agentOverreach: Detector = (tenant, all, now) => {
   const out: GuardFinding[] = [], about = (agent: string): GuardFinding["subject"] => (agent === "unknown" ? {} : { agent, proposals: [] });
   for (const [agent, xs] of groupBy(all.filter((e) => has(SIGNALS.overreach, e.kind)), (e) => e.agent ?? "unknown")) {
     out.push(finding("agent-overreach", tenant, `agent:${agent}`, level(xs.length, THRESHOLDS.overreach)!, xs, about(agent), `${xs.length} thing(s) refused that agent ${agent} may not do`));
+  }
+  // 26 Dec: its access was taken back and it tries on. A row stands for as many tries as it says.
+  for (const [agent, xs] of groupBy(all.filter((e) => has(SIGNALS.refusedTry, e.kind)), (e) => e.agent ?? "unknown")) {
+    const tries = Math.max(...xs.map((e) => e.tries ?? 1)), s = level(tries, agent === "unknown" ? THRESHOLDS.unknownTries : THRESHOLDS.refusedTries);
+    if (s) out.push(finding("agent-overreach", tenant, `tries:${agent}`, s, xs, about(agent), agent === "unknown" ? `${tries} or more tries in an hour with a key nobody knows` : `agent ${agent} tried ${tries} time(s) or more in an hour after its access was taken back`));
   }
   for (const [agent, xs] of groupBy(all.filter((e) => has(SIGNALS.asks, e.kind) && Date.parse(e.at) > now.getTime() - 60 * MIN), (e) => e.agent)) {
     const s = level(xs.length, THRESHOLDS.asksPerAgentHour);
@@ -474,6 +523,8 @@ export const DETECTORS: Readonly<Record<FindingKind, Detector>> = {
   "impossible-travel": impossibleTravel,
   "control-change": controlChange,
   "bank-outage": countRule("bank-outage", SIGNALS.bankOutage, THRESHOLDS.bankOutage, "time(s) the bank did not answer"),
+  // Its rule on amounts is dormant here: runDetectors runs it with the company's limit when its adapter gives it.
+  "agent-drift": agentDrift(null),
   "agent-overreach": agentOverreach,
   "connector-trouble": countRule("connector-trouble", SIGNALS.connector, THRESHOLDS.connector, "connected tool(s) that tried to give orders or changed"),
   "reading-refused": countRule("reading-refused", SIGNALS.reading, THRESHOLDS.reading, "document(s) the model read otherwise than they say"),
@@ -488,11 +539,11 @@ export const DETECTORS: Readonly<Record<FindingKind, Detector>> = {
  * Every detector over every company's events: split by company first, so each finding holds one company's evidence.
  * Events of another shape are dropped before (toGuardEvent); the order of the output is stable.
  */
-export function runDetectors(events: readonly GuardEvent[], now: Date, o: { workHours?: (tenant: string) => WorkHours | null; /** When the company started, when its adapter knows (FIRST_WEEK_MS). */ startedAt?: (tenant: string) => string | null; /** How its people, keys and agents normally act (./behaviour.ts). */ baselines?: (tenant: string) => Baselines | null } = {}): GuardFinding[] {
+export function runDetectors(events: readonly GuardEvent[], now: Date, o: { /** The CFO's limit to pay alone, in euros, when its adapter knows it (agentDrift). */ aloneEur?: (tenant: string) => number | null; workHours?: (tenant: string) => WorkHours | null; /** When the company started, when its adapter knows (FIRST_WEEK_MS). */ startedAt?: (tenant: string) => string | null; /** How its people, keys and agents normally act (./behaviour.ts). */ baselines?: (tenant: string) => Baselines | null } = {}): GuardFinding[] {
   const out: GuardFinding[] = [];
   for (const [tenant, es] of [...groupBy(events, (e) => e.tenant)].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const hours = o.workHours?.(tenant) ?? null, started = o.startedAt?.(tenant) ?? null, usual = o.baselines?.(tenant) ?? null;
-    const ds = Object.entries(DETECTORS).map(([k, d]) => (k === "off-hours-control-change" ? offHoursControlChange(hours) : k === "unusual-behaviour" ? unusualBehaviour(usual) : d));
+    const ds = Object.entries(DETECTORS).map(([k, d]) => (k === "off-hours-control-change" ? offHoursControlChange(hours) : k === "unusual-behaviour" ? unusualBehaviour(usual) : k === "agent-drift" ? agentDrift(o.aloneEur?.(tenant) ?? null) : d));
     for (const d of ds) out.push(...d(tenant, es, now, started).filter((f) => f.tenant === tenant && f.evidence.every((id) => es.some((e) => e.id === id))));
   }
   return out;

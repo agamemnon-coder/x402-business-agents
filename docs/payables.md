@@ -349,9 +349,16 @@ Points the documentation leaves open; each is a setting or a single line, not a 
   scanner with `PURSER_AV_URL`) is not dropped unseen: its bytes are kept apart in the payables folder's `quarantine/`
   (folder 0700, file 0600, named `<sha256>.quarantined`), never filed, parsed or served, and `npm run payables --
   quarantine` lists them for a person, who deletes one or keeps it as evidence (`-- quarantine delete|keep <Q-id> --by
-  <name> --note "<why>"`). The command line releases none: the supplier sends a clean copy. Held files are purged
+  <name> --note "<why>"`). The way on is a clean copy from the supplier. Held files are purged
   after 30 days, kept ones after a year, and at most 200 files and 200 MB are held (the oldest go first).
-  `src/ap/fileQuarantine.ts`, `test/ap-file-quarantine.test.ts`. **In Purser Cloud (25 December)** the bytes are kept in
+  `src/ap/fileQuarantine.ts`, `test/ap-file-quarantine.test.ts`. A file that only could not be checked in full (another file
+  inside it, a lock) may be let in on the runner since 26 December, signed: `-- quarantine let-in <Q-id> --note "<why>"` prints a
+  statement that names the file by its SHA-256, a passkey enrolled here signs it, and the same command with `--signed` checks it.
+  Its invoice is held all the same and its payment needs its own signature; a file in which something was found is never let in
+  (`src/ap/letInSigned.ts`). The hold ends when the bill is rejected or gone, or when a person looked and carries on:
+  `-- quarantine carry-on <AP-id> --note "<how you checked it>"` prints what holds the bill, a passkey enrolled here signs exactly
+  that, and the same command with `--signed` checks it. The bill can then be paid, only with the CFO's own signature. Letting one
+  file in opens no other: every other file, also one that looks the same, is stopped and kept apart as before. **In Purser Cloud (25 December)** the bytes are kept in
   the company's engine, encrypted as its documents are, and Invoices has a page "Stopped files": each with why in plain
   words and the day it is deleted (a visitor's test company has no such page: only that a file was refused is written down, its bytes are not kept). An owner may let one in, with a fresh passkey check, only where the file could not be
   checked in full (another file inside it, a lock, a part that does not open). Its invoice is then always held (finding

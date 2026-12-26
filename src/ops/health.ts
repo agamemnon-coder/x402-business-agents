@@ -3,6 +3,7 @@
 // runner has not synced for two minutes (it cannot report its own outage), so an uptime monitor pointed at it pages a
 // person. Locally the dashboard server serves the same as /health and as Prometheus metrics on /metrics.
 
+import { copyTooOld } from "./backupFreshness.js";
 import type { DB } from "../db/open.js";
 import { heldRefunds, heldThenRefused, lastReconciliation } from "../finance/reconcile.js";
 import { frozen } from "../policy/rules.js";
@@ -188,6 +189,9 @@ export function health(db: DB, now = new Date()): Health {
 
   // P02-023: a certificate this repository pins ends within a month (src/lib/tlsPolicy.ts): what then stops, in words.
   const ending = anchorsEnding(now, 30);
+  // P15-024: a copy off this machine that is older than planned is no way back from today.
+  const copy = typeof process === "undefined" ? null : copyTooOld(now);
+  if (copy) alerts.push({ code: "offsite_copy_old", severity: "warning", since: copy.since, words: copy.words });
   if (ending.length) alerts.push({ code: "pinned_certificate_ends", severity: "warning", since: null, words: `${ending.join("; ")}.` });
 
   // P20-032: the runner's daily money SLI measurement (./moneySli.ts recordMoneySli) missed one: a payment executed on

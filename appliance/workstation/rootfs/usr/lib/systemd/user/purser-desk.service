@@ -7,6 +7,9 @@ Requires=purser-desk.socket
 StartLimitIntervalSec=120
 StartLimitBurst=5
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=75%
+TasksMax=4096
 ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-desk.mjs
 Restart=on-failure
 RestartSec=2

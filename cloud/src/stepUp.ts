@@ -49,7 +49,7 @@ const TRY_TENANT_PREFIX = "t_try_";
 export const STEP_UP_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}",
   "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}",
-  "POST /v1/webhook", "DELETE /v1/webhook",
+  "POST /v1/webhook", "DELETE /v1/webhook", "POST /v1/webhook/secret",
   "POST /v1/evidence-sink", "DELETE /v1/evidence-sink",
   // The company's own key (./tenantKeys.ts, 4 Dec): which key seals every secret Purser keeps for it.
   "POST /v1/security/customer-key", "POST /v1/security/customer-key/check",
@@ -116,7 +116,7 @@ export const PROPOSE_EXEMPT_PURPOSES: ReadonlySet<string> = new Set(["first-owne
  * told to every owner and waits out its activation, ./activation.ts.)
  */
 export const ASSERTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}",
-  "POST /v1/webhook", "DELETE /v1/webhook", "POST /v1/security/settings", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink",
+  "POST /v1/webhook", "DELETE /v1/webhook", "POST /v1/webhook/secret", "POST /v1/security/settings", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink",
   "POST /v1/security/customer-key",
   // Sentinel Guard (./guard.ts): undoing what it did is a person's, with a fresh passkey assertion.
   "POST /v1/security/guard/{id}/undo",
@@ -184,6 +184,8 @@ export const SESSION_WRITE_ROUTES: ReadonlySet<string> = new Set(["POST /v1/find
   "POST /v1/engine/invoices/{id}/paid-elsewhere", "POST /v1/engine/invoices/{id}/paid-elsewhere/reopen",
   // The mails that brought no invoice (./mailLeft.ts): what they say is read by people only.
   "GET /v1/mail/no-invoice", "GET /v1/mail/{id}/summary", "POST /v1/mail/{id}/settle",
+  // 26 Dec 2026: who looks into a difference with the bank, and who closes it (P25-027): records of two people, nothing moves.
+  "POST /v1/engine/reconciliation/{id}/take", "POST /v1/engine/reconciliation/{id}/sign-off",
   // 25 Dec 2026: a purchase order and what arrived against it (P13-011): records of a person; a bill they let through is paid as any other, signed above the limit.
   "POST /v1/engine/purchase-orders", "POST /v1/engine/purchase-orders/receipt", "POST /v1/engine/purchase-orders/close", "POST /v1/engine/purchase-orders/import",
   // 25 Dec 2026: a file the malware scan refused, deleted before its time (src/ap/fileQuarantine.ts).
@@ -323,7 +325,8 @@ export const CONTROL_APPROVER_ROUTES: ReadonlySet<string> = new Set(["POST /v1/e
 /**
  * The gate the router runs on a step-up route, after the route's scope check. A key never calls a session-only route;
  * a session needs a fresh passkey check on the setting itself always, and on the other sensitive routes when the
- * company switched "Ask again before sensitive changes" on.
+ * company switched "Ask again before sensitive changes" on. A session somewhere new to its person (./newPlace.ts) needs
+ * one on every such route, whatever the setting says, and its own sign-in does not count as one.
  */
 export async function requireStepUp(sql: Sql, secret: string, routeKey: string, req: Request, caller: Caller, now: Date): Promise<void> {
   if (SESSION_WRITE_ROUTES.has(routeKey) && caller.kind === "key") throw new AuthError(403, "only a signed-in person records this; a key cannot");
@@ -334,8 +337,8 @@ export async function requireStepUp(sql: Sql, secret: string, routeKey: string, 
     if (SESSION_ONLY_ROUTES.has(routeKey)) throw new AuthError(403, "only a signed-in owner changes this, with their passkey; a key cannot");
     return;
   }
-  if (!always && !(await stepUpOn(sql, caller.tenantId))) return;
-  if (!(await freshPasskey(secret, req, caller, now, { signIn: !ASSERTION_ROUTES.has(routeKey) }))) throw new StepUpRequired();
+  if (!always && !caller.strange && !(await stepUpOn(sql, caller.tenantId))) return;
+  if (!(await freshPasskey(secret, req, caller, now, { signIn: !ASSERTION_ROUTES.has(routeKey) && !caller.strange }))) throw new StepUpRequired();
 }
 
 /**

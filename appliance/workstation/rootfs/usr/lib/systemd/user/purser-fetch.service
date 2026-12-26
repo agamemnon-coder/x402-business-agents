@@ -2,5 +2,8 @@
 Description=Purser fetch proxy: only the switched-on integrations' hosts
 Requires=purser-fetch.socket
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=512M
+TasksMax=64
 ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-fetch.mjs
 NoNewPrivileges=yes

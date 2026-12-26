@@ -4,6 +4,9 @@
 [Unit]
 Description=Purser: stage the newest signed Workstation image
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=4G
+TasksMax=1024
 Type=oneshot
 ExecCondition=/usr/libexec/purser/purser-update-may
 ExecStart=/usr/bin/bootc upgrade --quiet

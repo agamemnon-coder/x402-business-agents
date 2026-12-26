@@ -19,7 +19,7 @@ export const API = "https://api.anthropic.com";
 export const VERSION = "2023-06-01";
 export const CREDENTIAL = "purser-claude";
 
-export type Http = (req: { method: "GET" | "POST"; url: string; headers: Record<string, string>; body?: string }) => Promise<{ status: number; body: string }>;
+export type Http = (req: { method: "GET" | "POST" | "PUT"; url: string; headers: Record<string, string>; body?: string }) => Promise<{ status: number; body: string }>;
 
 const ModelsPage = z.object({
   data: z.array(z.object({ id: z.string(), display_name: z.string().max(200).optional(), created_at: z.string().optional() }).passthrough()),

@@ -1,0 +1,7 @@
+[Unit]
+Description=Purser: is it the quiet hour for a ready security update (every 10 minutes)
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=10min
+[Install]
+WantedBy=timers.target

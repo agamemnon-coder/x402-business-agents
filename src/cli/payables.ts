@@ -30,7 +30,15 @@
 //                                       the supplier corrected its name or account): asks you to type its last four back
 // npm run payables -- quarantine [delete|keep <Q-id> --by <name> --note "<why>"]
 //                                       the files the malware scan refused, kept apart (never filed or read): list them,
-//                                       delete one, or keep it as evidence (src/ap/fileQuarantine.ts); none is released
+//                                       delete one, or keep it as evidence (src/ap/fileQuarantine.ts)
+// npm run payables -- quarantine let-in <Q-id> --note "<why>" [--at <time> --signed <file.json>]
+//                                       one that only could not be checked in full: first without --signed, which prints
+//                                       what a passkey enrolled here signs over its SHA-256 (src/ap/letInSigned.ts), then
+//                                       with it. Its invoice is held all the same; a file with a virus is never let in
+// npm run payables -- quarantine carry-on <AP-id> --note "<how you checked it>" [--at <time> --signed <file.json>]
+//                                       ends the hold of a bill whose file was let in: first without --signed, which prints
+//                                       what holds it and what a passkey enrolled here signs, then with it. Its payment
+//                                       still needs the CFO's own signature
 // npm run payables -- export journal|invoices [--out <file>]
 // Test money only: the Airwallex sandbox. Every payment and every new supplier needs the CFO's Face ID.
 
@@ -51,6 +59,7 @@ import { apInvoice, apInvoices } from "../ap/store.js";
 import { checkThenProposePayeeAdd, openedAdd, readBackOf, recordPayeeAddVerification, requestPayeeAddForInvoice } from "../ap/vendors.js";
 import { scanFolder } from "../ap/watch.js";
 import { decideQuarantined, purgeQuarantine, quarantinedFiles } from "../ap/fileQuarantine.js";
+import { carryOnSigned, carryOnToSign, letFileInSigned, letInEnds, letInToSign, signLine } from "../ap/letInSigned.js";
 import { ClaudeReader } from "../claude/reader.js";
 import { openDb } from "../db/open.js";
 import { payablesApp } from "../servers/payables.js";
@@ -65,6 +74,8 @@ const db = openDb();
 const dir = process.env.KIT11_AP_DIR ?? "data/ap";
 const deps: InboxDeps = { dir, reader: new ClaudeReader(db), sink: payablesSink() };
 
+/** How the hold of a file that was let in ended. */
+const ENDED = { no: "still held", carried_on: "a person looked and carried on", paid: "paid", rejected: "rejected", gone: "its bill is gone" } as const;
 const line = (r: IngestResult): string => r.kind === "invoice"
   ? `${r.invoice.id}  ${r.invoice.status.replace(/_/g, " ").padEnd(13)} ${r.invoice.vendor} ${r.invoice.invoice_no} ${r.invoice.currency} ${r.invoice.total}`
   : r.kind === "duplicate_document" ? `already filed (${r.invoice_id ?? r.sha256.slice(0, 12)})` : r.results.map(line).join("\n") || "an e-mail with no PDF attached";
@@ -207,7 +218,25 @@ async function main(): Promise<void> {
     console.log(`${row.check_id}  ${row.result.replace(/_/g, " ")}${row.matched_name ? ` (the bank holds "${row.matched_name}")` : ""}`);
   } else if (cmd === "quarantine") {
     const sub = args[1];
-    if (sub === "delete" || sub === "keep") {
+    if (sub === "let-in" || sub === "carry-on") {
+      const letIn = sub === "let-in", id = args[2] ?? "", note = flag("--note") ?? "", signed = flag("--signed");
+      if (!signed) {
+        const on = letIn ? null : carryOnToSign(db, { id, note }, new Date()), s = on ?? letInToSign(db, { id, note }, new Date());
+        for (const r of on?.reasons ?? []) console.log(`${id}: ${r.detail}`);
+        console.log(`${JSON.stringify(s.statement, null, 2)}\nSHA-256 of it: ${s.statement_sha256}\n`);
+        const keys = db.prepare("SELECT DISTINCT rp_id, origin FROM passkeys WHERE status = 'ACTIVE'").all() as { rp_id: string; origin: string }[];
+        if (!keys.length) throw new Error("no passkey is enrolled here: nobody can sign this");
+        for (const k of keys) console.log(`On ${k.origin}, in the browser's console, sign it with this line (it copies the answer):\n\n${signLine(s.challenge, k.rp_id)}\n`);
+        console.log(`Save the answer in a file, then within 15 minutes, with the same --note:\n  npm run payables -- quarantine ${sub} ${id} --note "..." --at ${s.at} --signed <file.json>`);
+      } else {
+        loadRunnerSealKey(); // only a passkey this runner enrolled signs (src/passkey/seal.ts)
+        const given = { id, note, at: flag("--at") ?? "", response: JSON.parse(readFileSync(signed, "utf8")) as unknown };
+        if (letIn) {
+          console.log(line(await letFileInSigned(db, deps, given, new Date())));
+          console.log("held: compare the supplier, the account and the amount, then: npm run payables -- quarantine carry-on <AP-id>, or reject <AP-id>");
+        } else { const next = await carryOnSigned(db, deps, given, new Date()); console.log(`${next.id}  ${next.status.replace(/_/g, " ")}; its payment needs the CFO's own signature`); }
+      }
+    } else if (sub === "delete" || sub === "keep") {
       const q = decideQuarantined(db, dir, args[2] ?? "", { decision: sub, by: flag("--by") ?? "", note: flag("--note") ?? "" }, new Date());
       console.log(`${q.id}  ${q.status.toLowerCase()}${q.status === "KEPT" ? ` until ${q.purge_after.slice(0, 10)}` : ""}`);
     } else {
@@ -216,7 +245,7 @@ async function main(): Promise<void> {
       const rows = quarantinedFiles(db);
       if (!rows.length) console.log("nothing in quarantine");
       // The name and sender are text anyone could write: printed as JSON strings, never as they are.
-      for (const q of rows) console.log(`${q.id}  ${q.status.padEnd(7)} ${q.received_at.slice(0, 16)}  ${JSON.stringify(q.filename)} from ${JSON.stringify(q.sender ?? q.source)}: ${q.finding}${q.purged_at ? " (bytes purged)" : ""}`);
+      for (const q of rows) console.log(`${q.id}  ${q.status.padEnd(7)} ${q.received_at.slice(0, 16)}  ${JSON.stringify(q.filename)} from ${JSON.stringify(q.sender ?? q.source)}: ${q.finding}${q.status === "RELEASED" ? ` (${q.invoice_id ?? "no bill"}: ${ENDED[letInEnds(db, q).by ?? "no"]})` : q.purged_at ? " (bytes purged)" : ""}`);
     }
   } else if (cmd === "export") {
     const what = args[1] ?? "journal";

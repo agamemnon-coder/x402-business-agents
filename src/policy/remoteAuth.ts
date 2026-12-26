@@ -27,6 +27,7 @@
 // something are declined. Airwallex waits 2.5 s and then takes its default action, which Purser sets to DECLINED and
 // checks (src/airwallex/remoteAuthConfig.ts); the relay answers DECLINED for a runner that does not answer in time
 // (worker/src/cardAsk.ts), and such an approval, given too late, does not use the window (LATE_EVENT).
+import { allRailsRefusal } from "./allRails.js";
 import { createHmac, createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { audit } from "../audit/log.js";
@@ -110,6 +111,8 @@ export function decideRemoteAuth(db: DB, raw: unknown, now: Date): Decided {
   if (outsideCardHours(db, card.agent, now)) return { ...out, decision: "DECLINED", reason: "outside the card's hours" };
   if (card.agent.startsWith("task:")) return { ...out, decision: "DECLINED", reason: "a task card is authorised by its own single-use limit, not here" };
   if (!windowExpects(db, card.agent, r.transaction_id, amountCents, base.merchant, now)) return { ...out, decision: "DECLINED", reason: "no purchase window Purser opened expects this charge (its merchant, its amount, its time, or used already)" };
+  const together = allRailsRefusal(db, { rail: "card", amount: fromCents(amountCents), currency: r.transaction_currency, card: { agent: card.agent, cents: amountCents, transactionId: r.transaction_id } }, now);
+  if (together) return { ...out, decision: "DECLINED", reason: together };
   return { ...out, decision: "APPROVED", reason: "the purchase a window Purser opened expects" };
 }
 
@@ -209,18 +212,20 @@ const Ask = z.object({ version: z.literal(2), card_id: id, card_transaction_even
   transaction_amount: amount, transaction_currency: z.string(), merchant: z.object({ name: z.string().max(200).nullish(), category_code: z.string().max(8).nullish() }).nullish() });
 
 /** The time in the nonce when the signature is Airwallex's over it (HMAC-SHA256, base64), else null. */
-function askSignedAt(a: Pick<CardAsk, "nonce" | "signature">, secret: string): number | null {
+/** `secret`: Airwallex's, or during a change both (../lib/secretOverlap.ts). */
+function askSignedAt(a: Pick<CardAsk, "nonce" | "signature">, secret: string | readonly string[]): number | null {
   const m = /^(\d{13})\.[\x21-\x7e]{8,200}$/.exec(a.nonce);
-  if (!m || !secret) return null;
-  const want = createHmac("sha256", secret).update(a.nonce).digest(), got = /^[A-Za-z0-9+/]{43}=$/.test(a.signature) ? Buffer.from(a.signature, "base64") : Buffer.alloc(0);
-  return got.length === want.length && timingSafeEqual(got, want) ? Number(m[1]) : null;
+  const secrets = (typeof secret === "string" ? [secret] : secret).filter(Boolean);
+  if (!m || !secrets.length) return null;
+  const got = /^[A-Za-z0-9+/]{43}=$/.test(a.signature) ? Buffer.from(a.signature, "base64") : Buffer.alloc(0);
+  return secrets.map((s) => createHmac("sha256", s).update(a.nonce).digest()).some((want) => got.length === want.length && timingSafeEqual(got, want)) ? Number(m[1]) : null;
 }
 
 /**
  * Airwallex's question about one charge, answered in its own words. Never throws. Null: the request names no event, so
  * there is nothing to answer under (Airwallex then takes its default action, DECLINED).
  */
-export async function answerCardAsk(db: DB, a: CardAsk, secret: string, o: AnswerOptions = {}): Promise<CardAnswer | null> {
+export async function answerCardAsk(db: DB, a: CardAsk, secret: string | readonly string[], o: AnswerOptions = {}): Promise<CardAnswer | null> {
   const now = o.now ?? (() => new Date());
   let raw: unknown = null;
   try { raw = JSON.parse(a.body); } catch { /* no event to name */ }

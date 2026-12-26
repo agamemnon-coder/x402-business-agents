@@ -42,7 +42,7 @@
 //              in with Apple key (a Worker secret), five minutes long, made for each token request.
 // Off unless the cloud has a client for the provider (OIDC_GOOGLE_*, OIDC_MICROSOFT_*, OIDC_GITHUB_*, OIDC_APPLE_*; cloud/src/worker.ts).
 
-import { fromB64, hmacB64u, randomToken, sameString, sha256Hex, toB64u } from "./crypto.js";
+import { fromB64, hmacB64u, keyOnce, randomToken, sameString, sha256Hex, toB64u } from "./crypto.js";
 import { egressAllowed } from "./egress.js";
 import { logEvent } from "./log.js";
 import type { Sql } from "./store.js";
@@ -235,7 +235,7 @@ const TENANT_ROOM = 66;
 const SEALED_LEN = 12 + 1 + 6 + 16 + 1 + TENANT_ROOM + 16;
 
 async function stateKey(secret: string): Promise<CryptoKey> {
-  return crypto.subtle.importKey("raw", fromB64(await hmacB64u(secret, "purser/oidc-state/v1/key")), "AES-GCM", false, ["encrypt", "decrypt"]);
+  return keyOnce(fromB64(await hmacB64u(secret, "purser/oidc-state/v1/key")), "AES-GCM", ["encrypt", "decrypt"]);
 }
 const derived = async (secret: string, state: string) => ({ nonce: await hmacB64u(secret, `purser/oidc-state/v1/nonce|${state}`), verifier: await hmacB64u(secret, `purser/oidc-state/v1/verifier|${state}`) });
 

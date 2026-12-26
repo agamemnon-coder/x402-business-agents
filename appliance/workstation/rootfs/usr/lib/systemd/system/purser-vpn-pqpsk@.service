@@ -11,6 +11,9 @@ ConditionPathExists=/etc/purser/vpn-pq/%i.json
 After=network-online.target NetworkManager.service
 Wants=network-online.target
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=256M
+TasksMax=64
 Type=simple
 ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-vpn-pqpsk.mjs run %i
 Restart=always

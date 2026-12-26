@@ -13,7 +13,7 @@
 // With no API key there is no triage, the report says so, and the detectors' playbook runs alone.
 
 import { z } from "zod";
-import { looksLikeKeyMaterial, stripKeyMaterial } from "../crypto/steward/agentInput.js";
+import { looksLikeKeyMaterial, stripKeyMaterial, LOOSE_NOTE, loosensSafety, tightSummary } from "../crypto/steward/agentInput.js";
 import { gateSuggestions, type Suggestion } from "./plan.js";
 import { GUARD_ACTIONS, GUARD_MODEL_DEFAULT, GUARD_PROPOSALS, type GuardFinding, type PlannedAction } from "./types.js";
 
@@ -144,11 +144,15 @@ export function keepKnown(a: TriageAnswer, tenant: string, findings: readonly Gu
   const ids = new Set(findings.filter((f) => f.tenant === tenant).map((f) => f.id));
   const incidents = a.incidents.map((i) => ({ title: scrubText(i.title), rank: i.rank, finding_ids: i.finding_ids.filter((id) => ids.has(id)), explanation: scrubText(i.explanation) }))
     .filter((i) => i.finding_ids.length).sort((x, y) => x.rank - y.rank);
+  // An incident stays (its findings are real); words of its that would loosen something do not.
+  let loose = 0;
+  for (const i of incidents) if (loosensSafety(i.title) || loosensSafety(i.explanation)) { loose++; i.title = "An incident"; i.explanation = "Code did not show this explanation: it advised to loosen one of Purser's own controls."; }
+  const known = a.incidents.length !== incidents.length ? "incidents naming no finding of this company were dropped" : "";
   const sugs: Suggestion[] = a.suggestions.map((s) => ({ action: s.action, target: s.target, finding_id: s.finding_id }));
   const { kept, dropped } = gateSuggestions(sugs, tenant, findings);
   return {
-    source: "claude", model, summary: scrubText(a.summary), incidents, accepted: kept,
+    source: "claude", model, summary: tightSummary(scrubText(a.summary)), incidents, accepted: kept,
     dropped: dropped.map((d) => ({ ...d.suggestion, why: d.why })),
-    note: a.incidents.length !== incidents.length ? "incidents naming no finding of this company were dropped" : null,
+    note: [known, LOOSE_NOTE(loose)].filter(Boolean).join("; ") || null,
   };
 }

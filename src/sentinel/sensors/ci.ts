@@ -47,7 +47,7 @@ export function ciSensor(root: string): SensorResult {
     for (const [job, j] of Object.entries(wf.jobs ?? {})) {
       if (!Array.isArray(j.steps)) continue;
       c.jobsWithSteps++;
-      if (/windows/i.test(String(j["runs-on"] ?? ""))) continue;
+      if (/windows|macos/i.test(String(j["runs-on"] ?? ""))) continue;
       const first = j.steps[0];
       if (!first?.uses?.startsWith("step-security/harden-runner@")) {
         f.push({ id: `ci-unhardened:${name}:${job}`, layer: "supply-chain", sensor: "ci", kind: "job-unhardened", severity: "high", subject: `${name} ${job}`, title: `${name}'s job ${job} does not start with Harden-Runner`, evidence: [`${WORKFLOWS_DIR}/${name}: jobs.${job}.steps[0] is ${first?.uses ?? "a run step"}`], proposal: { action: "harden-job", summary: "Start the job with Harden-Runner, egress blocked but for the hosts it lists", steps: ["Add step-security/harden-runner (pinned) as its first step with egress-policy: block and its allowed-endpoints, in a reviewed pull request"], approvedBy: APPROVED_BY.pr } });

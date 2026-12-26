@@ -3,6 +3,9 @@
 Description=Purser: one question to your key
 CollectMode=inactive-or-failed
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=384M
+TasksMax=64
 ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-key-open.mjs %i
 ExecStopPost=/usr/libexec/purser/purser-key-tidy
 StandardInput=socket

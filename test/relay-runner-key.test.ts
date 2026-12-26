@@ -8,6 +8,9 @@ import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openDb } from "../src/db/open.js";
 import { sqlOver } from "../src/relay/local.js";
+import { enrolLink, relayConfig, viewerLink } from "../src/relay/config.js";
+import { buildRelayState } from "../src/relay/state.js";
+import { openEnrolment } from "../src/passkey/ledger.js";
 import { RelayRunner } from "../src/relay/runner.js";
 import { RELAY_KEY_DAYS_ENV, RELAY_KEY_FILE_ENV, RunnerKeyFile } from "../src/relay/runnerKey.js";
 import { Relay } from "../worker/src/core.js";
@@ -89,10 +92,41 @@ describe("the runner's own sync key", () => {
     expect(w.pin()!.key).toBe(mine);
   });
 
-  it("refuse: the runner's key without the relay token", async () => {
+  it("the token is needed once: after the first meeting the runner's key alone syncs, with no token on its computer; a token alone, and a replay, are refused", async () => {
     const w = world();
+    await expect(runnerOn(w, "").syncOnce()).rejects.toThrow(/401/); // it never met this relay: nothing introduces it
+    expect(w.pin()).toBeNull();
     await runnerOn(w).syncOnce();
-    await expect(runnerOn(w, "another-token-for-tests-000000000").syncOnce()).rejects.toThrow(/401/);
+    const first = w.pin()!.key, bare = runnerOn(w, "");
+    await bare.syncOnce();
+    const last = w.sent.at(-1)!;
+    expect(last.headers.get(RELAY_SIG_HEADER)).toMatch(/mac=0{64}$/);
+    // Sent again as it was, with another body, and later than the window.
+    const again = async (body = last.body) => (await w.relay.fetch(new Request(`${URL_}${PATH}`, { method: "POST", body, headers: last.headers }))).status;
+    expect(await again()).toBe(401);
+    expect(await again(`${last.body} `)).toBe(401);
+    expect((await tokenOnly(w)).status).toBe(401);
+    // The keys go on changing by themselves without it, and an old one is refused.
+    const before = readFileSync(file, "utf8");
+    later(8);
+    await bare.syncOnce();
+    expect(w.pin()!.key).not.toBe(first);
+    writeFileSync(file, before, { mode: 0o600 });
+    await expect(runnerOn(w, "").syncOnce()).rejects.toThrow(/401/);
+  });
+
+  it("the runner finds its relay without a token only when it has a key file; it then prints no link and opens no enrolment", async () => {
+    const env = { KIT11_RELAY_URL: URL_, [RELAY_KEY_FILE_ENV]: file };
+    await expect(relayConfig(env)).rejects.toThrow(/needs a token/);
+    await runnerOn(world()).syncOnce();
+    const cfg = await relayConfig(env);
+    expect(cfg.token).toBe("");
+    expect(viewerLink(cfg)).not.toMatch(/#view=/);
+    expect(() => enrolLink(cfg)).toThrow(/KIT11_RELAY_TOKEN/);
+    const db = openDb(":memory:");
+    openEnrolment(db, { rpId: cfg.rpId, origin: cfg.origin }, clock);
+    expect(buildRelayState(db, { rpId: cfg.rpId, relayToken: "" }, clock).enrolment).toBeNull();
+    expect(buildRelayState(db, { rpId: cfg.rpId, relayToken: T }, clock).enrolment).not.toBeNull();
   });
 
   it("refuse: a key whose holder did not sign for it", async () => {

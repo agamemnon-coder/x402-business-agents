@@ -18,7 +18,7 @@ export interface SupportRule { kinds: readonly FindingKind[] | "any"; min: Guard
 
 export const SUPPORT: Readonly<Record<GuardAction, SupportRule>> = {
   hold_payment: { kinds: ["signature-burst", "new-payee", "bank-details-change", "anomaly-score", "injection-campaign", "payment-refusals", "account-takeover", "alert-silencing", "signed-terms-tamper", "unusual-behaviour"], min: "high", target: "proposal" },
-  pause_agent: { kinds: ["velocity-spike", "injection-campaign", "anomaly-score", "agent-overreach"], min: "high", target: "agent" },
+  pause_agent: { kinds: ["velocity-spike", "injection-campaign", "anomaly-score", "agent-overreach", "agent-drift"], min: "high", target: "agent" },
   freeze_payee: { kinds: ["new-payee", "bank-details-change", "account-takeover", "alert-silencing"], min: "high", target: "payee" },
   require_step_up: { kinds: ["signature-burst", "api-abuse", "key-log-event", "account-takeover", "signed-terms-tamper", "impossible-travel", "off-hours-control-change", "control-change", "unusual-behaviour"], min: "high", target: "tenant",
     // An agent's own unusual payment is held; nobody's approval has to prove more for it.

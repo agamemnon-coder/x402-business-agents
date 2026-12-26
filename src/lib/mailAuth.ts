@@ -169,7 +169,9 @@ function readField(h: { name: string; value: string }): ResultField {
   const parts = (text ?? h.value).split(";").map((p) => p.trim());
   if (arc) parts.shift();
   const methods = parts.flatMap((p) => { const m = p && /^(spf|dkim|dmarc)\s*(?:\/\s*\d+\s*)?=\s*([a-z]+)/i.exec(p); return m ? [{ name: m[1]!.toLowerCase(), result: m[2]!.toLowerCase(), text: p }] : []; });
-  return { arc, by: (parts[0] ?? "").split(/\s/)[0]!.toLowerCase(), methods: text === null ? null : methods };
+  // A server writes its name in one piece, bare or in quotes: one put together from pieces around quotes is nobody's.
+  const by = (parts[0] ?? "").split(/\s/)[0]!.toLowerCase();
+  return { arc, by: h.value.toLowerCase().includes(by) ? by : "", methods: text === null ? null : methods };
 }
 /** The properties read of a result: each pattern made once, since a sender can write tens of thousands of results. */
 const PROPS = { "smtp.mailfrom": /\ssmtp\.mailfrom\s*=\s*(\S*)/gi, "header.from": /\sheader\.from\s*=\s*(\S*)/gi, "header.d": /\sheader\.d\s*=\s*(\S*)/gi, "header.i": /\sheader\.i\s*=\s*(\S*)/gi } as const;

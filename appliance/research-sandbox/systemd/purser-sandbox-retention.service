@@ -5,6 +5,9 @@
 Description=Purser research sandbox: retention
 
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=256M
+TasksMax=64
 Type=oneshot
 ExecStart=/usr/bin/node /usr/lib/purser/sandbox/tools/purser-sandbox-cli.mjs prune
 IPAddressDeny=any

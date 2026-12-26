@@ -30,10 +30,30 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Harden the runner (audit outbound calls)
+      - name: Harden the runner (block all but the listed hosts)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
-          egress-policy: audit
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            nodejs.org:443
+            kit11.max-31b.workers.dev:443
+            purser-try.max-31b.workers.dev:443
+            purseragent.com:443
+            app.purseragent.com:443
+            api.sandbox.airwallex.com:443
+            files.sandbox.airwallex.com:443
+            api.anthropic.com:443
+            x402-testnet.metalntwx.com:443
+            testnet.metalntwx.com:443
+            rekor.sigstore.dev:443
+            rpc-testnet.metalntwx.com:443
+            gateway.ai.cloudflare.com:443
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
