@@ -7,6 +7,7 @@
 //                                     systemd-creds right after), print its public keys; refuses if any key file exists
 //   node notary-n2.mjs public <dir>   print the public keys of the key pair in <dir>; never makes one
 //   node notary-n2.mjs check-pin <f>  check Purser's link keys file as the running notary would; print its key_id
+//   node notary-n2.mjs check-ca <f>   check the private CA's roots file (HUB_CA_FILE) the same way; print how many roots
 //   node notary-n2.mjs run            serve over the link. Environment:
 //       NOTARY_KEYS_DIR     the two key files (the unit's RuntimeDirectory, filled from its encrypted credentials)
 //       NOTARY_DATA_DIR     the store (enrolments.jsonl, notarized.jsonl), on the encrypted state partition
@@ -35,23 +36,27 @@ import { ED25519_FILE, loadOrCreateKeys, ML_DSA_FILE, publicKeys, type NotaryKey
 import { keySha256 } from "./dialout.js";
 import { startLinkClient } from "./dialoutClient.js";
 import { NotaryStore } from "./store.js";
+import { CrlMemory, DEFAULT_HUB_NAME, parseRoots } from "./linkPki.js";
 import { certPem } from "./selfCert.js";
 import { linkPublicKey, loadOrCreateLinkKey, parsePurserPin, type LinkKem, type PurserPin } from "./link.js";
 import { BankKeyStore, loadOrCreateBankKeyKem, type BankKeyNotary } from "./bankKey.js";
 
-export interface LinkConf { host: string; port: number; keySha256: string; cert: string }
+export type LinkConf = { host: string; port: number; keySha256: string } & ({ cert: string; caFile?: undefined } | { cert?: undefined; caFile: string; hubName: string });
 
 /** /etc/purser/notary-link.conf: HUB_ADDRESS (an IP literal: the firewall allows that address only, and no DNS is
  * needed outside a tunnel), HUB_PORT, HUB_KEY_SHA256 (the hub's key hash, 64 hex), and the hub's pinned TLS certificate:
  * HUB_CERT (base64 of its DER) or HUB_CERT_FILE (an absolute path to a file holding that base64, or the PEM, as N1's
- * `cli.js hub-cert --out` writes it). Comments with #; nothing else. */
+ * `cli.js hub-cert --out` writes it), or, instead of one certificate, Purser's private CA: HUB_CA_FILE (an absolute path
+ * to its root certificate, PEM; two during a root rollover) and optionally HUB_NAME (the name in the hub's certificate,
+ * n1-hub). Under the CA the hub's certificate is short-lived and renewed without touching this file, and a current
+ * revocation list is required (./linkPki.ts). Comments with #; nothing else. */
 export function parseLinkConf(text: string, readFile: (path: string) => string = (p) => readFileSync(p, "utf8")): LinkConf {
   const v: Record<string, string> = {};
   for (const raw of text.split("\n")) {
     const line = raw.trim();
     if (!line || line.startsWith("#")) continue;
-    const m = /^(HUB_ADDRESS|HUB_PORT|HUB_KEY_SHA256|HUB_CERT|HUB_CERT_FILE)=(\S+)$/.exec(line);
-    if (!m) throw new Error(`notary-link.conf: an unknown or malformed line (only HUB_ADDRESS=, HUB_PORT=, HUB_KEY_SHA256=, HUB_CERT= or HUB_CERT_FILE=)`);
+    const m = /^(HUB_ADDRESS|HUB_PORT|HUB_KEY_SHA256|HUB_CERT|HUB_CERT_FILE|HUB_CA_FILE|HUB_NAME)=(\S+)$/.exec(line);
+    if (!m) throw new Error(`notary-link.conf: an unknown or malformed line (only HUB_ADDRESS=, HUB_PORT=, HUB_KEY_SHA256=, HUB_CERT=, HUB_CERT_FILE=, HUB_CA_FILE= or HUB_NAME=)`);
     if (v[m[1]!] !== undefined) throw new Error(`notary-link.conf: ${m[1]} twice`);
     v[m[1]!] = m[2]!;
   }
@@ -64,6 +69,17 @@ export function parseLinkConf(text: string, readFile: (path: string) => string =
   // (event "notary.link_tls_cert", hub_cert) and at install (cli.js hub-cert). Required: the link never connects with
   // certificate validation off. One source only: both lines is a refusal, not a choice.
   if (v.HUB_CERT !== undefined && v.HUB_CERT_FILE !== undefined) throw new Error("notary-link.conf: HUB_CERT and HUB_CERT_FILE both set: keep one");
+  if (v.HUB_CA_FILE !== undefined) {
+    if (v.HUB_CERT !== undefined || v.HUB_CERT_FILE !== undefined) throw new Error("notary-link.conf: HUB_CA_FILE beside HUB_CERT or HUB_CERT_FILE: keep one (one pinned certificate, or the CA)");
+    if (!isAbsolute(v.HUB_CA_FILE)) throw new Error("notary-link.conf: HUB_CA_FILE must be an absolute path");
+    const hubName = v.HUB_NAME ?? DEFAULT_HUB_NAME;
+    if (!/^[a-z0-9][a-z0-9:._-]{0,59}$/.test(hubName)) throw new Error("notary-link.conf: HUB_NAME is the name in the hub's certificate, such as n1-hub");
+    let pem: string;
+    try { pem = readFile(v.HUB_CA_FILE); } catch { throw new Error("notary-link.conf: HUB_CA_FILE cannot be read"); }
+    try { parseRoots(pem); } catch (e) { throw new Error(`notary-link.conf: HUB_CA_FILE: ${(e as Error).message}`, { cause: e }); }
+    return { host, port, keySha256: v.HUB_KEY_SHA256!, caFile: v.HUB_CA_FILE, hubName };
+  }
+  if (v.HUB_NAME !== undefined) throw new Error("notary-link.conf: HUB_NAME goes with HUB_CA_FILE");
   let certB64 = v.HUB_CERT ?? "";
   if (v.HUB_CERT_FILE !== undefined) {
     if (!isAbsolute(v.HUB_CERT_FILE)) throw new Error("notary-link.conf: HUB_CERT_FILE must be an absolute path");
@@ -151,7 +167,11 @@ function run(env: NodeJS.ProcessEnv): void {
   });
   const statusFile = env.NOTARY_STATUS_FILE;
   const client = startLinkClient({
-    keys, hub: conf, handle, log,
+    keys, handle, log,
+    hub: conf.caFile === undefined ? conf : {
+      host: conf.host, port: conf.port, keySha256: conf.keySha256,
+      ca: { pem: () => readFileSync(conf.caFile, "utf8"), name: conf.hubName, memory: new CrlMemory(join(dataDir, "link-crls.json")) },
+    },
     ...(features.attest ? { attest: features.attest } : {}),
     onStatus: (s) => {
       if (!statusFile) return;
@@ -180,8 +200,13 @@ function main(argv: string[]): void {
     process.stdout.write(`${parsePurserPin(readFileSync(dir, "utf8")).key_id}\n`);
     return;
   }
+  if (cmd === "check-ca" && dir) {
+    // notary-n2 --configure-link ... --ca: the CA's roots, read as the link reads them.
+    process.stdout.write(`${parseRoots(readFileSync(dir, "utf8")).length}\n`);
+    return;
+  }
   if (cmd === "run") return run(process.env);
-  process.stderr.write("usage: notary-n2.mjs keys <dir> | public <dir> | check-pin <file> | run\n");
+  process.stderr.write("usage: notary-n2.mjs keys <dir> | public <dir> | check-pin <file> | check-ca <file> | run\n");
   process.exitCode = 2;
 }
 

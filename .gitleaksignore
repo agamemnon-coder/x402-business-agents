@@ -737,3 +737,8 @@ af77d150d00a909250e726bb4480beccc2074f3d:.gitleaksignore:generic-api-key:732
 # A passkey's authenticatorData in the bank check's two example proofs (made-up company, software key): public by design, no secret.
 755aaf43b0eff5fbaa6367c3acff6e6087aab170:docs/bank-check/proof-other-signer.json:generic-api-key:52
 4caeaf51ed14a3cfc82ee2e4241d328075078457:docs/bank-check/proof.json:generic-api-key:52
+# The demo company's account tokens in 8471eae: made with a fixed key of all sevens (cloud/scripts/guestSeed.ts), from made-up accounts; not secrets.
+8471eae9728fa7d943019c4f260750bc18d310c4:cloud/src/guest/seed.gen.ts:generic-api-key:5
+# Two tests in 8471eae: a value that says in base64 that it is for a test only, and a made-up key's id.
+8471eae9728fa7d943019c4f260750bc18d310c4:test/cloud-approval-log.test.ts:generic-api-key:17
+8471eae9728fa7d943019c4f260750bc18d310c4:test/guard-behaviour.test.ts:generic-api-key:295

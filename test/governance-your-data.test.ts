@@ -2,6 +2,7 @@
 // order, is shown to an owner only, and another company's hold never; nothing here deletes or exports by itself. Then:
 // who processes the data is the register the compliance documents use, how long it stays is the purge's own constants
 // (never a second list), and what an erasure keeps says which and how long. No network.
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CLOSE_DAYS } from "../cloud/src/pilotEnd.js";
 import { ARCHIVE_YEARS, KEPT_PAST_PURGE, OFFBOARD_GRACE_DAYS, STATUTORY_TABLES } from "../cloud/src/privacy.js";
@@ -10,6 +11,7 @@ import { SECURITY_LOG_KEEP_DAYS } from "../cloud/src/securityLog.js";
 import { IDEMPOTENCY_HOURS } from "../cloud/src/idempotency.js";
 import { RECOVERY_APPROVED_KEEP_DAYS } from "../cloud/src/recovery.js";
 import { BACKUP_DAYS, erasureKeeps, retention, SEALED_SAID, sealedData } from "../cloud/src/yourData.js";
+import { USUAL_WAY_LINE } from "../src/redesign/privacy.js";
 import { ADMIN_TOKEN, addPerson, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 let c: TestCloud, A: TestTenant, B: TestTenant;
@@ -80,5 +82,16 @@ describe("the facts, from the code's own sources", () => {
     expect(sealedData(true)).toHaveLength(s.length);
     const r = (await c.req("GET", "/v1/records/data?lang=nl", { key: A.session })).json as { sealed: unknown[]; sealed_said: string };
     expect([r.sealed.length, r.sealed_said]).toEqual([s.length, SEALED_SAID.nl]);
+  });
+
+  it("how a person normally works: says when it starts, and never that the guard always sees somebody else", () => {
+    const { attacks, limits } = JSON.parse(readFileSync("docs/security/behaviour-eval.json", "utf8")) as { attacks: Record<string, { planted: number; found: number }>; limits: { min_span_days: number } };
+    // The committed measurement misses some: while it does, the words say so.
+    expect(Object.values(attacks).some((a) => a.found < a.planted)).toBe(true);
+    const kind = (nl: boolean) => retention(nl).find((r) => r.kind.startsWith(nl ? "Hoe iemand, een API-sleutel" : "How a person, an API key"))!.kind;
+    const weeks = limits.min_span_days / 7;
+    for (const words of [USUAL_WAY_LINE, kind(false)]) { expect(words).toMatch(/can notice .*not always/); expect(words).toContain(`after about ${weeks} weeks of use`); expect(words).not.toMatch(/So it sees|lets the guard see/); }
+    expect(kind(true)).toMatch(/kan de bewaker merken .*niet altijd/);
+    expect(kind(true)).toContain(`na ongeveer ${weeks} weken gebruik`);
   });
 });

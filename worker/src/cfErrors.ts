@@ -18,6 +18,7 @@
 
 import { SITE_URL } from "../../src/ui/siteUrl.js";
 import { markSvg } from "../../src/ui/brand/mark.js";
+import { TT_NONE_CSP } from "../../src/ui/trustedTypes.js";
 import { PAGE_HEADERS } from "./core.js";
 
 /** Where the error pages are served; one path per kind of Cloudflare error page. */
@@ -119,7 +120,7 @@ let cspKept: string | undefined;
 export async function cfErrorCsp(): Promise<string> {
   if (cspKept) return cspKept;
   const b64 = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(STYLE)))));
-  return (cspKept = `default-src 'none'; style-src 'sha256-${b64}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`);
+  return (cspKept = `default-src 'none'; style-src 'sha256-${b64}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; ${TT_NONE_CSP}`);
 }
 
 /** GET or HEAD on /cf-errors/<kind>: the page, 200, noindex; null for any other request. */

@@ -117,7 +117,8 @@
         "test/pq-required-default.test.ts",
         "test/pq-leg.test.ts",
         "test/practice-limit.test.ts",
-        "test/practice-now.test.ts"
+        "test/practice-now.test.ts",
+        "test/authority-search.test.ts"
       ],
       "ci_jobs": [
         "test"
@@ -148,7 +149,7 @@
         },
         {
           "file": "src/passkey/pqLeg.ts",
-          "last_commit": "555c4ce22712688cdfcc56a37018e6fa2fd9b42a",
+          "last_commit": "1c1cfc96941ee8f55e997144e0d82919020e7e9d",
           "release": null
         },
         {
@@ -183,12 +184,12 @@
         },
         {
           "file": "src/policy/secondChannel.ts",
-          "last_commit": "cf04ffe52a3d14c28f3d861a29262cafecd8b548",
+          "last_commit": "70a7ec107917dfc2414e2ef499a818cdaec45e4e",
           "release": null
         },
         {
           "file": "src/policy/signedApproval.ts",
-          "last_commit": "18e457bbfb3951e3ed2a61c59f0b2a8464ba8a72",
+          "last_commit": "12c0a5a814de33e5a92342225eec20e1a513390a",
           "release": null
         },
         {
@@ -423,7 +424,8 @@
       ],
       "tests": [
         "test/cloud-engine-reconcile.test.ts",
-        "test/payout-never-sent.test.ts"
+        "test/payout-never-sent.test.ts",
+        "test/payment-life-random.test.ts"
       ],
       "ci_jobs": [
         "test"
@@ -584,7 +586,7 @@
         },
         {
           "file": "src/ops/health.ts",
-          "last_commit": "e632d0cc87271e7ea087e60ec7394745ca143ecc",
+          "last_commit": "d137697f89e4552967581607b6f61ce01bb0c296",
           "release": null
         },
         {
@@ -805,7 +807,7 @@
         },
         {
           "file": "src/policy/callbackVerify.ts",
-          "last_commit": "0d8e4d6793ba508b5db92de03c3ff90b2e531eec",
+          "last_commit": "70a7ec107917dfc2414e2ef499a818cdaec45e4e",
           "release": null
         },
         {
@@ -989,7 +991,7 @@
         },
         {
           "file": "cloud/src/engine/routes.ts",
-          "last_commit": "dac08f0bece12ba3ceeb8bdd4f5bb8c72612be52",
+          "last_commit": "cd4c9b6de17b7f12001ee968ccaf792c1ad81519",
           "release": null
         }
       ],
@@ -1267,12 +1269,12 @@
         },
         {
           "file": "src/guard/guard.ts",
-          "last_commit": "e60fe8a81439643f758ff9fd9fba06549385351c",
+          "last_commit": "54b19f52ca618a516b44992b5354361ad828e714",
           "release": null
         },
         {
           "file": "src/guard/runner.ts",
-          "last_commit": "5bc16bcd9e2f19f791f1a9857a5a495558cff65f",
+          "last_commit": "11fc814247d5138f020cc2af98baacfbb29b619a",
           "release": null
         },
         {

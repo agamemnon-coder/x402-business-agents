@@ -8,6 +8,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { onWelcome } from "./pilotEnter.js";
 import { chromium, type Page } from "playwright";
 import { handle, type CloudEnv } from "../../cloud/src/app.js";
 import { newAdminKey } from "../../cloud/src/adminKeys.js";
@@ -83,7 +84,7 @@ const endsIn = async (id: string, days: number) => {
 };
 const signIn = async (key: string) => {
   const p = await person(); await p.page.goto(`${ORIGIN}/login`); await p.page.waitForSelector("#pilot-key"); await p.page.fill("#pilot-key", key); await p.page.press("#pilot-key", "Enter");
-  await p.page.waitForSelector(".wl-s .now", { timeout: 20_000 }); return p;
+  await onWelcome(p.page); return p;
 };
 const open = async (p: Page, at: string, sel: string) => { await p.goto(`${ORIGIN}/`); await p.goto(`${ORIGIN}/#${at}`); await p.waitForSelector(sel, { timeout: 25_000 }); await p.waitForTimeout(900); };
 const text = async (p: Page, sel: string) => (await p.innerText(sel)).replace(/\s+/g, " ");
@@ -92,11 +93,13 @@ try {
   await seedCommittedSanctionsList(env.sql);
   const a = await company("pilot-een", "Bakker Techniek", "en"); await recordTestAgreement(env.sql, a.id, new Date());
   const { page, errors } = await signIn(a.key);
-  await page.fill("#wl-n", "120"); await page.fill("#wl-h", "26"); await page.click(".wl-q button[type=submit]");
-  await page.waitForSelector("#wl-get", { timeout: 15_000 }); await page.click("#wl-get"); await page.waitForSelector("#wl-small", { timeout: 60_000 });
+  // The ten practice invoices came in while the first minute played; the two questions come last on the Welcome page now
+  // (./pilot-welcome.check.ts walks them), so the answer is given here by the route the form sends it to.
+  await page.waitForSelector("#wl-small", { timeout: 60_000 });
   await page.click("#wl-small"); await page.check("#privacy-ok"); await page.click("#pk-first"); await page.waitForSelector("#wl-small-step.done", { timeout: 60_000 });
   // Four invoices of its own, one of them twice, with the person's own session (the first passkey ends the key).
   const mine = await page.evaluate("Object.values(sessionStorage).map((v) => { try { return JSON.parse(v).token } catch { return null } }).find(Boolean)") as string;
+  ok((await call("POST", "/v1/sandbox/time", mine, { invoices: 120, invoices_per: "month", hours: 26, hours_per: "month" })).status < 300, "the two questions are answered");
   const day = (n: number) => new Date(Date.now() + n * DAY).toISOString().slice(0, 10);
   for (const [no, name, price] of [["2026-118", "Van Dijk Elektra", "640.00"], ["F-3301", "Kantoorhuis Noord", "129.50"], ["F-3301", "Kantoorhuis Noord", "129.50"], ["88-204", "Schoonmaak Plus", "415.00"]] as const) {
     const r = await call("POST", "/v1/sandbox/invoices", mine, { supplier: { name, iban: TEST_IBANS.find((x) => x.iban.startsWith("NL"))!.iban, city: "Utrecht", country: "NL", language: "nl" }, invoice_no: no, issue_date: day(-4), due_date: day(20), lines: [{ description: "Work", quantity: 1, unit_price: price }] });
@@ -109,8 +112,9 @@ try {
   ok(/5 days left in your pilot/.test(await text(page, "#td-end")), `a week before, one line (${await text(page, "#td-end")})`); await look(page, "1-home-week", true);
   await page.click("#td-closing"); await page.waitForSelector("#pc-next", { timeout: 20_000 }); await page.waitForTimeout(900);
   const said = await text(page, ".pc .wl-hero"), own = await text(page, "#pc-own");
-  ok(/5 days left/.test(said) && /as your \d+ practice invoices did, Purser saves you/.test(said), `the closing page opens with its own figures (${said.slice(0, 260)})`);
-  ok(/not measured yet/.test(own) && !/\b0 h/.test(await text(page, ".pc")), `its own invoices are apart, their time not measured (${own})`);
+  ok(/5 days left/.test(said) && /It checked 3 invoices of your own/.test(said), `the closing page opens with its own figures (${said.slice(0, 260)})`);
+  ok(/3 finished is too few to say/.test(own) && !/\b0 h/.test(await text(page, ".pc")), `its own invoices are apart, and too few of them are said to be too few (${own})`);
+  // Under five finished invoices of its own no month is reckoned from them (./pilotNext.ts): said, never guessed.
   await look(page, "2-closing-week", true);
   const file = page.waitForEvent("download"); await page.click("#pc-pdf"); const pdf = await file;
   ok(pdf.suggestedFilename() === "purser-hours-saved.pdf", "the report is a PDF"); if (shots) await pdf.saveAs(join(shots, "report-from-the-page.pdf"));

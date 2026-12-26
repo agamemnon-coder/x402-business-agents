@@ -101,7 +101,9 @@ describe("P06-030: sent on only when the owner chose it", () => {
     for (const w of [`ConditionPathExists=${SEND_CONF}`, `LoadCredential=purser-guard-choice:${SEND_CONF}`, "LoadCredential=purser-guard-log:/var/lib/purser/guard/events.jsonl", "DynamicUser=yes", "InaccessiblePaths=-/var/lib/purser ", "ProtectHome=yes", "SocketBindDeny=any", "SELinuxContext=-system_u:system_r:purserws_send_t:s0"]) expect(unit).toContain(w);
     const cli = R("bin/purser-guard-events.ts");
     expect(cli.indexOf('root("on <host>")')).toBeGreaterThan(0); expect(cli.indexOf('root("on <host>")')).toBeLessThan(cli.indexOf("writeAtomic(SEND_CONF"));
-    expect(cli).not.toMatch(/rejectUnauthorized|NODE_TLS/);
+    // It says that it checks the certificate, and from which TLS version (test/no-tls-disable.test.ts), and nothing that could switch that off.
+    expect(cli).toContain('rejectUnauthorized: true, minVersion: "TLSv1.2"');
+    expect(cli.replaceAll("rejectUnauthorized: true", "")).not.toMatch(/rejectUnauthorized|NODE_TLS/);
     expect(existsSync("appliance/workstation/rootfs/etc/purser/guard-events.json")).toBe(false);
     expect((PROGRAMS as readonly string[]).includes("purser-guard-events")).toBe(true);
     expect(R("Containerfile")).toMatch(/systemctl enable [^;]*purser-guard-send\.timer/s);

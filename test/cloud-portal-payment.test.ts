@@ -44,6 +44,8 @@ describe("which keys sign, in the engine's own state", () => {
     expect(keys({ my_passkeys: [key("hybrid"), key("p256")] })).toEqual({ k: "some", n: 1, m: 2 });
     expect(keys({ my_passkeys: [key("p256"), key("hybrid", "2026-12-23T00:00:00Z")] })).toEqual({ k: "one", off: true });
     expect(keys({ my_passkeys: [key("hybrid")] })).toEqual({ k: "both" });
+    // Nor does one of a kind reported unsafe: it signs nothing here.
+    expect(keys({ my_passkeys: [{ ...key("hybrid"), model_stopped: { model: "Bad Key 5", status: "REVOKED" } }, key("p256")] })).toEqual({ k: "one", off: true });
   });
   it("an invoice held as a possible copy never reads as one that only waits for a signature", () => {
     const i = { id: "AP-1", status: "waiting_cfo", currency: "EUR", total: "1.00", findings: [], unsettled: [] };

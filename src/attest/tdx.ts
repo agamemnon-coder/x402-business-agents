@@ -33,6 +33,7 @@
 
 import { createHash, createPublicKey, verify as nodeVerify, X509Certificate, type KeyObject } from "node:crypto";
 import { z } from "zod";
+import { crlScopeRefusal } from "./crlScope.js";
 import { children, crlParts, DerError, oidOf, parseDer, smallIntOf, type Tlv } from "./der.js";
 import { INTEL_ROOT_SPKI_SHA256S } from "./intelRoot.js";
 import { AttestError } from "./sevSnp.js";
@@ -214,14 +215,19 @@ function signedBy(what: string, cert: X509Certificate, issuer: X509Certificate, 
   validNow(what, cert, now);
 }
 
-/** A CRL signed by `issuer`, current at `now`; returns the serials it revokes. */
-function checkedCrl(what: string, der: Uint8Array, issuer: X509Certificate, now: Date): Set<string> {
+/** A CRL signed by `issuer`, current at `now`, that covers `certs` (./crlScope.ts) unless it lists them; the serials it revokes. */
+function checkedCrl(what: string, der: Uint8Array, issuer: X509Certificate, now: Date, certs: readonly X509Certificate[]): Set<string> {
   let c;
   try { c = crlParts(der); } catch (e) { throw new AttestError("bad_collateral", `the ${what} does not parse (${e instanceof DerError ? e.message : "DER"})`); }
   if (c.signatureAlgorithm !== OID_ECDSA_SHA256) throw new AttestError("bad_collateral", `the ${what} is not signed with ecdsa-with-SHA256`);
   if (!nodeVerify("sha256", c.tbs, issuer.publicKey, c.signature)) throw new AttestError("bad_collateral", `the ${what} is not signed by its CA`);
   if (c.thisUpdate.getTime() > now.getTime() || (c.nextUpdate && c.nextUpdate.getTime() < now.getTime())) throw new AttestError("collateral_expired", `the ${what} is not current on ${now.toISOString()}`);
-  return new Set(c.revoked);
+  const revoked = new Set(c.revoked);
+  for (const x of certs) {
+    const scope = revoked.has(serialOf(x)) ? null : crlScopeRefusal(c, new Uint8Array(x.raw));
+    if (scope) throw new AttestError("bad_collateral", `the ${what} does not cover a certificate it is asked about: ${scope}`);
+  }
+  return revoked;
 }
 
 /** What the PCK certificate says about its platform (the SGX extensions). */
@@ -394,12 +400,12 @@ export function verifyTdxQuote(quoteBytes: Uint8Array, collateral: TdxCollateral
   // Revocation: the root's CRL (the PCK CA, the TCB Signing cert) and the PCK CA's CRL (the PCK certificate).
   if (o.requireCrls !== false && (!collateral.rootCrl || !collateral.pckCrl)) throw new AttestError("collateral_missing", "the PCK CRL and the root CA CRL are required: without them a revoked PCK is not seen");
   if (collateral.rootCrl) {
-    const revoked = checkedCrl("root CA CRL", collateral.rootCrl, root, o.now);
+    const revoked = checkedCrl("root CA CRL", collateral.rootCrl, root, o.now, [ca, tcbSigner]);
     if (revoked.has(serialOf(ca))) throw new AttestError("pck_revoked", "Intel revoked the PCK CA");
     if (revoked.has(serialOf(tcbSigner))) throw new AttestError("bad_collateral", "Intel revoked the TCB Signing certificate");
   }
   if (collateral.pckCrl) {
-    const revoked = checkedCrl("PCK CRL", collateral.pckCrl, ca, o.now);
+    const revoked = checkedCrl("PCK CRL", collateral.pckCrl, ca, o.now, [leaf]);
     if (revoked.has(serialOf(leaf))) throw new AttestError("pck_revoked", "Intel revoked this platform's PCK certificate");
   }
 

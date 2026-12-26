@@ -5,6 +5,7 @@
 // the same bill (whichever route came first), another company's proposal, a statement line with another amount, a bill
 // agreed by negotiation, a payee without a BIC, and who may not read the company's full account number. Published test
 // IBANs only, test money, the Node engine; nothing reaches the network.
+import { tenantTag } from "../src/audit/ledgerTenant.js";
 import { BANK_EVENTS, paymentLogOf, readLog } from "../cloud/src/paymentLog.js";
 import { TenantDb } from "../cloud/src/tenant.js";
 import { readFileSync } from "node:fs";
@@ -220,7 +221,7 @@ describe("a bill paid from the company's own bank", () => {
     const taken = db().prepare("SELECT actor, payload_json FROM audit_log WHERE event = 'bank_file.downloaded'").all() as { actor: string; payload_json: string }[];
     expect(taken).toHaveLength(2);
     expect(taken[0]!.actor).toBe("human");
-    expect(JSON.parse(taken[0]!.payload_json)).toEqual({ proposal_id: p.id, msg_id: (f.json.bank_file as { msg_id: string }).msg_id, by: `session:${A.owner}` });
+    expect(JSON.parse(taken[0]!.payload_json)).toEqual({ proposal_id: p.id, msg_id: (f.json.bank_file as { msg_id: string }).msg_id, by: `session:${A.owner}`, ledger_tenant: tenantTag(A.id) });
     expect((await get(`/v1/engine/proposals/${p.id}/bank-file`, A.key)).status).toBe(403);
     await sign(p);
     expect(db().prepare("SELECT COUNT(*) AS n FROM bank_files WHERE proposal_id = ?").get(p.id)).toEqual({ n: 1 });
@@ -360,7 +361,7 @@ describe("a bill paid from the company's own bank", () => {
     expect(rows()).toEqual(before);
     const row = db().prepare("SELECT actor, payload_json FROM audit_log WHERE event = 'bank_statement.check_cleared'").get() as { actor: string; payload_json: string };
     expect(row.actor).toBe("human");
-    expect(JSON.parse(row.payload_json)).toEqual({ proposal_id: q.id, lines: expect.arrayContaining(["amount_mismatch", "duplicate_booking"]) as string[], answer: "paid", reason: REASON, by: A.owner, moves_money: false });
+    expect(JSON.parse(row.payload_json)).toEqual({ proposal_id: q.id, lines: expect.arrayContaining(["amount_mismatch", "duplicate_booking"]) as string[], answer: "paid", reason: REASON, by: A.owner, moves_money: false, ledger_tenant: tenantTag(A.id) });
     expect(await c.env.sql!.all("SELECT kind FROM security_events WHERE tenant_id = ? AND kind = 'own_bank.check_cleared'", [A.id])).toHaveLength(1);
     // The bill still has its one file: no second one, and no payment on the usual route.
     for (const from of [{ from: "own_bank" }, undefined]) expect((await pay(i.id, from)).status).toBe(409);

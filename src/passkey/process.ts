@@ -20,6 +20,7 @@ import { takeCounter } from "./counter.js";
 import { ML_DSA_COSE } from "./mlDsa.js";
 import { carriesPrfOutput, PRF_OUTPUT_SENT } from "./pqLegGuard.js";
 import { approvalRule, assertionSha256, verifyApprovalSignature, verifyEnrolmentResponse } from "./webauthn.js";
+import { stoppedModelRefusal } from "./modelStatus.js";
 import { securityKeyById } from "./securityKey.js";
 import { ensureSecondKeyTables, factorsOf, secondKeyMessage, secondKeyReasons } from "../policy/secondKey.js";
 import { personName } from "../lib/personName.js";
@@ -91,6 +92,8 @@ export interface AssertionOutcome {
   message: string;
   /** For "already": the verdict the phone should see, the first outcome of this very signature if it was handled. */
   ack?: "approved" | "cosigned" | "rejected" | "executed" | "failed" | "too_late" | "already";
+  /** For a refused approval: why, as its code (./failures.ts). */
+  failure?: FailureCode;
 }
 
 const DECIDED = new Set(["APPROVED", "EXECUTING", "EXECUTED", "FAILED"]);
@@ -114,7 +117,7 @@ export const RATIONALE_NOT_VIEWED = "approval.rationale_not_viewed";
 export async function processAssertion(db: DB, item: InboxItem, now = new Date(), withPasskey?: (proposalId: string) => void): Promise<AssertionOutcome> {
   // Anyone can post to the relay, so a submission whose signature was not verified never reaches the hash-chained
   // audit log (it would let strangers fill it, with their own text). The phone still gets the reason.
-  const refuse = (code: FailureCode, proposalId: string | null, reason: string): AssertionOutcome => { countFailure(db, code, now); return { status: "refused", proposalId, message: reason }; };
+  const refuse = (code: FailureCode, proposalId: string | null, reason: string): AssertionOutcome => { countFailure(db, code, now); return { status: "refused", proposalId, message: reason, failure: code }; };
   // Refusals that say something about the ledger or about a verified signature are audited, in our own words.
   const refuseAudited = (code: FailureCode, proposalId: string, reason: string, credentialId?: string): AssertionOutcome => {
     audit(db, "system", "passkey.refused", proposalId, { reason, ticket: item.ticket, credential: credentialId ? credentialId.slice(0, 8) : null }, now);
@@ -195,6 +198,9 @@ export async function processAssertion(db: DB, item: InboxItem, now = new Date()
   // A synced passkey approves nothing where the company requires device-bound approval keys (30 Nov, finding 5).
   const synced = deviceBoundRefusal(db, pk, v.backupEligible);
   if (synced) return refuseAudited("not_device_bound", p.proposal_id, synced, pk.credential_id);
+  // A key of a model the FIDO Metadata Service reports revoked or compromised approves nothing new (P08-007).
+  const stoppedModel = stoppedModelRefusal(db, pk.aaguid);
+  if (stoppedModel) return refuseAudited("model_revoked", p.proposal_id, stoppedModel, pk.credential_id);
   // Above the company's amount, only a passkey signature the browser itself confirmed (SPC) approves a payment; a
   // security key, which cannot do SPC, is the second key of a high-risk payment and never the first (src/policy/browserConfirmed.ts).
   if (!sk && !isSpcAssertion(response) && browserConfirmRequired(db, p)) return refuseAudited("not_browser_confirmed", p.proposal_id, notBrowserConfirmed(db), pk.credential_id);
@@ -407,6 +413,8 @@ export async function processRegistration(db: DB, item: InboxItem, opts: { label
   // A phone may make another kind whatever the page asked for; it is refused here, before anything is kept.
   if (passkeyOwnersOn() && !isEs256CoseKey(v.publicKey)) return refuseAudited("owner_needs_es256", OWNER_NEEDS_ES256);
   // Device-bound approval keys and the allowlist of authenticator models (30 Nov, finding 5): checked before it is kept.
+  const unsafe = stoppedModelRefusal(db, v.aaguid);
+  if (unsafe) return refuseAudited("model_revoked", unsafe);
   const unfit = enrolmentRefusal(db, { backupEligible: v.backupEligible, aaguid: v.aaguid });
   if (unfit) return refuseAudited(unfit.startsWith("this passkey is backup") ? "not_device_bound" : "aaguid_not_allowed", unfit);
   let fingerprint: string;

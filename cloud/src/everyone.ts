@@ -37,42 +37,42 @@ export const EVERYONE_WORDS = {
 
 /** The one way a voice is chosen, here and for the spoken answers (./ask/extras.ts, ./consoleVoice.ts). */
 export const PICK_VOICE_JS = String.raw`
-// A voice of the device itself for this language, or null: some browsers list voices that send the text to a server
-// (localService false), and a payment is never read by one.
+${/* A voice of the device itself for this language, or null: some browsers list voices that send the text to a server */""}
+${/* (localService false), and a payment is never read by one. */""}
 function pickVoice(voices,lang){const own=(voices||[]).filter((v)=>v.localService===true&&String(v.lang).toLowerCase().replace('_','-').split('-')[0]===lang);return own.find((v)=>v.default)||own[0]||null}
 `;
 
 /** The sentences of a payment, and the voice that may say them: plain script with no DOM. Declares only say* names, SAY_W and pickVoice. */
 export const SAY_JS = `const SAY_W=${JSON.stringify(EVERYONE_WORDS).replace(/</g, "\\u003c")};` + String.raw`
 function sayw(lang,k,v){return SAY_W[lang==='nl'?'nl':'en'][k].replace(/\{(\w+)\}/g,(m,x)=>v&&v[x]!==undefined?String(v[x]):m)}
-// "1,850 euros and 56 cents", "1850 euro en 56 cent": the Dutch number without its points, which some voices read as
-// decimals. null for what is not a plain decimal amount: it is never guessed.
+${/* "1,850 euros and 56 cents", "1850 euro en 56 cent": the Dutch number without its points, which some voices read as */""}
+${/* decimals. null for what is not a plain decimal amount: it is never guessed. */""}
 const SAY_CUR={en:{EUR:['euro','euros','cent','cents'],USD:['US dollar','US dollars','cent','cents'],GBP:['pound','pounds','penny','pence']},nl:{EUR:['euro','euro','cent','cent'],USD:['Amerikaanse dollar','Amerikaanse dollar','cent','cent'],GBP:['Britse pond','Britse pond','penny','pence']}};
 function sayAmount(cur,value,lang){if(typeof value!=='string'||!/^(0|[1-9][0-9]{0,14})\.[0-9]{2}$/.test(value)||!/^[A-Z]{3}$/.test(cur||''))return null;
   const nl=lang==='nl',[i,c]=value.split('.'),n=nl?i:i.replace(/\B(?=(\d{3})+(?!\d))/g,','),w=SAY_CUR[nl?'nl':'en'][cur];
   if(!w)return n+(c==='00'?'':(nl?',':'.')+c)+' '+cur;
   return n+' '+w[i==='1'?0:1]+(c==='00'?'':(nl?' en ':' and ')+Number(c)+' '+w[c==='01'?2:3])}
-// Characters that hide or reorder text are said by their code, as the approval screen shows them (./approveView.ts).
+${/* Characters that hide or reorder text are said by their code, as the approval screen shows them (./approveView.ts). */""}
 const sayPlain=(s)=>String(s).replace(/[\u0000-\u001F\u007F-\u009F\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200F\u2028-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0]/g,(c)=>'\u27E8U+'+c.charCodeAt(0).toString(16).toUpperCase().padStart(4,'0')+'\u27E9');
 const saySigns=(s)=>s.split('').join(' ');
-// An account number digit by digit, in groups of four; "ends in" when only its last four are known. {see, say}.
+${/* An account number digit by digit, in groups of four; "ends in" when only its last four are known. {see, say}. */""}
 function sayAccount(raw,lang){const s=sayPlain(raw).trim(),bare=s.replace(/ /g,'');if(!bare)return null;
   const last=/^(?:IBAN)?(?:\u2026|\u2022+|\.{2,}|\*+)?([0-9A-Za-z]{4})$/.exec(bare),mask=/^(?:IBAN [0-9A-Z]{4}|account )\u2026([0-9A-Za-z]{1,4})((?:, .+)?)$/.exec(s);
-  // Its last four and its bank: "account \u20266789, ABA 021000021 (US)".
+  ${/* Its last four and its bank: "account \u20266789, ABA 021000021 (US)". */""}
   if(mask)return {see:sayw(lang,'ends',{last4:mask[1]+mask[2]}),say:sayw(lang,'ends',{last4:saySigns(mask[1])+mask[2].replace(/\d{2,}/g,saySigns)})};
   if(last)return {see:sayw(lang,'ends',{last4:last[1]}),say:sayw(lang,'ends',{last4:saySigns(last[1])})};
   const g=/^[0-9A-Za-z]+$/.test(bare)?bare.match(/.{1,4}/g):null;
   return {see:sayw(lang,'account',{account:g?g.join(' '):s}),say:sayw(lang,'account',{account:g?g.map(saySigns).join(', '):s})}}
-// The account on file for the supplier (f, the server's answer beside the terms), next to the signed one (raw): its whole
-// number only when it ends in the signed last four, else a sentence that says why not. {state, see, say, short}; null: not told.
+${/* The account on file for the supplier (f, the server's answer beside the terms), next to the signed one (raw): its whole */""}
+${/* number only when it ends in the signed last four, else a sentence that says why not. {state, see, say, short}; null: not told. */""}
 function sayFile(raw,f,lang){if(!f||typeof raw!=='string')return null;const n=typeof f.account==='string'?f.account.replace(/ /g,''):'',last=/\u2026([0-9A-Za-z]{1,4})(?![0-9A-Za-z])/.exec(raw)||/([0-9A-Za-z]{4})$/.exec(raw.trim());
   const ok=f.state==='match'&&!!last&&/^[0-9A-Za-z]{1,34}$/.test(n)&&(last[1].length<4?n:n.slice(-4))===last[1],k=ok?'file':f.state==='none'?'file_none':'file_differs';
   if(!ok){const s=sayw(lang,k);return {state:k,see:s,say:s,short:s}}
   const g=n.match(/.{1,4}/g),see=g.join(' ');return {state:k,see:sayw(lang,k,{account:see}),say:sayw(lang,k,{account:g.map(saySigns).join(', ')}),short:sayw(lang,'file_short',{account:see})}}
 const sayDay=(iso,lang)=>{const d=new Date(String(iso).length===10?iso+'T12:00:00':iso);return isNaN(d)?null:d.toLocaleDateString(lang==='nl'?'nl-NL':'en-GB',{day:'numeric',month:'long',year:'numeric'})};
 const sayTime=(iso,lang)=>new Date(iso).toLocaleTimeString(lang==='nl'?'nl-NL':'en-GB',{hour:'2-digit',minute:'2-digit'});
-// The payment in short sentences, from its signed terms (t). more: due (the invoice's date), file (the
-// account on file for each payment, in order: sayFile; without it, that it could not be read). Empty when the amount or the payee cannot be read: half a payment is not said.
+${/* The payment in short sentences, from its signed terms (t). more: due (the invoice's date), file (the */""}
+${/* account on file for each payment, in order: sayFile; without it, that it could not be read). Empty when the amount or the payee cannot be read: half a payment is not said. */""}
 function sayTerms(t,lang,more){const x=more||{},out=[],put=(k,v)=>{const s=sayw(lang,k,v);out.push({see:s,say:s})};
   if(!t||typeof t!=='object')return out;
   const of=(p)=>{const cr=p&&p.kind==='bank_file_payment'&&p.creditor?p.creditor:null,name=p?(cr?cr.name:p.beneficiary_name||p.payee||p.vendor):null,acct=p?(cr?cr.iban_last4:p.account||p.iban_last4):null;
@@ -95,17 +95,17 @@ function sayTerms(t,lang,more){const x=more||{},out=[],put=(k,v)=>{const s=sayw(
  * browser only, for each person by their id; "last" is what a page with nobody signed in goes by.
  */
 export const EASY_JS = String.raw`
-// --- Easy reading (cloud/src/everyone.ts) --------------------------------------------------------------------------------
+${/* --- Easy reading (cloud/src/everyone.ts) -------------------------------------------------------------------------------- */""}
 const EV_KEY='purser.easy',evLang=()=>document.documentElement.lang==='nl'?'nl':'en',evw=(k,v)=>sayw(evLang(),k,v);let EV_WHO=null;
 const evKept=()=>{try{const o=JSON.parse(localStorage.getItem(EV_KEY)||'{}');return o&&typeof o==='object'?o:{}}catch(e){return {}}};
 const easyOn=()=>document.documentElement.dataset.easy==='on';
 function easyShow(on){document.documentElement.dataset.easy=on?'on':'off';
   for(const b of document.querySelectorAll('.ev-easy'))b.setAttribute('aria-pressed',String(on));for(const c of document.querySelectorAll('#set-easy'))c.checked=on;
   for(const l of document.querySelectorAll('.ev-lines'))l.hidden=!on&&l.dataset.reading!=='on'}
-/** Whose choice counts from here on: a person's id, or null for nobody signed in. */
+${/** Whose choice counts from here on: a person's id, or null for nobody signed in. */ ""}
 function easyFor(who){EV_WHO=who||null;const o=evKept();easyShow(EV_WHO?o[EV_WHO]===true:o.last===true)}
 function easySet(on){const o=evKept();o.last=on;if(EV_WHO)o[EV_WHO]=on;try{localStorage.setItem(EV_KEY,JSON.stringify(o))}catch(e){}easyShow(on)}
-// Nothing moves while it is on, as for a device that asks for less motion: the page's own scripts ask here.
+${/* Nothing moves while it is on, as for a device that asks for less motion: the page's own scripts ask here. */""}
 {const ask=window.matchMedia.bind(window);window.matchMedia=(q)=>{const m=/prefers-reduced-motion:\s*(reduce|no-preference)/.exec(q);
   return m&&easyOn()?{matches:m[1]==='reduce',media:q,onchange:null,addEventListener(){},removeEventListener(){},addListener(){},removeListener(){},dispatchEvent:()=>false}:ask(q)}}
 easyFor(null);
@@ -116,7 +116,7 @@ easyFor(null);
  * approval screen's main), which is itself no live region: a reader would be read every redraw whole.
  */
 export const KEEPER_JS = String.raw`
-// --- The focus stays on the page, and what happened is said once (cloud/src/everyone.ts) -----------------------------------
+${/* --- The focus stays on the page, and what happened is said once (cloud/src/everyone.ts) ----------------------------------- */""}
 const evLive=(()=>{const p=document.createElement('p');p.className='vh';p.id='ev-live';p.setAttribute('role','status');document.body.append(p);return p})();
 function sayOnce(text){evLive.textContent='';setTimeout(()=>{evLive.textContent=text},60)}
 const evText=(e)=>e.textContent.replace(/\s+/g,' ').trim(),evSeen=(e)=>e.isConnected&&e.getClientRects().length>0;
@@ -126,10 +126,10 @@ function keepFocus(root){
   const NOTES='[class^="note-"],.note',LIVE='[role=status],[role=alert],[aria-live]';
   const lost=()=>!document.activeElement||document.activeElement===document.body;
   document.addEventListener('focusin',(e)=>{last={e:e.target,tag:e.target.tagName,text:evText(e.target)};ups=[];for(let n=e.target.parentElement;n&&n!==document.body;n=n.parentElement)ups.push(n)});
-  // A press on the page itself lets go of the focus on purpose.
+  ${/* A press on the page itself lets go of the focus on purpose. */""}
   document.addEventListener('pointerdown',()=>{last=null});
-  // The signed note is the receipt, read when a person goes to it: that it is signed is said already.
-  // What a press leads to is said; what stood there already is not.
+  ${/* The signed note is the receipt, read when a person goes to it: that it is signed is said already. */""}
+  ${/* What a press leads to is said; what stood there already is not. */""}
   root.addEventListener('click',(e)=>{if(!e.target.closest('button'))return;pressed=true;known=new Set([...root.querySelectorAll(NOTES)].map(evText))},true);
   window.addEventListener('hashchange',()=>{const now=location.hash.split('?')[0];if(now===page)return;page=now;opened=true;pressed=false;state=null;queue=[]});
   const heading=(box)=>[...box.querySelectorAll('h1,h2,h3')].find(evSeen);
@@ -139,7 +139,7 @@ function keepFocus(root){
     if(last.e.isConnected){if(!last.e.disabled&&evSeen(last.e))last.e.focus({preventScroll:true});else if(!last.e.disabled)last=null;return}
     const box=ups.find((n)=>n.isConnected);if(!box||!(root===box||root.contains(box)))return;
     const same=[...box.querySelectorAll(last.tag)].find((n)=>!n.disabled&&evSeen(n)&&evText(n)===last.text&&n.matches('a[href],button,input,select,textarea,summary'));
-    // Else the title of the nearest part that is left, or a link in it (never a button: a key held down would press it).
+    ${/* Else the title of the nearest part that is left, or a link in it (never a button: a key held down would press it). */""}
     const to=same||ups.filter((n)=>n.isConnected&&root.contains(n)).map((n)=>heading(n)||[...n.querySelectorAll('a[href]')].find(evSeen)).find(Boolean)||root;evFocus(to)}
   function tell(){later=0;const d=root.querySelector('.dst'),now=d?evText(d):null,out=queue.filter((n)=>evSeen(n)&&!n.closest(LIVE)&&!n.querySelector('.signed-note')).map(evText).filter((x)=>x&&!known.has(x));queue=[];
     if(now&&state&&now!==state&&!opened)out.push(now);if(now)state=now;
@@ -160,33 +160,33 @@ function keepFocus(root){
  * once: it stops nobody who presses again. box.off: why there is no button (a payee's account on file is another one).
  */
 export const READ_JS = String.raw`
-// --- What you sign, in short sentences, and aloud (cloud/src/everyone.ts) ----------------------------------------------------
+${/* --- What you sign, in short sentences, and aloud (cloud/src/everyone.ts) ---------------------------------------------------- */""}
 const evEl=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
 let evStop=()=>{};window.addEventListener('hashchange',()=>evStop());window.addEventListener('pagehide',()=>evStop());
-// The device's voices: some browsers have them only after a moment.
+${/* The device's voices: some browsers have them only after a moment. */""}
 const evVoices=()=>new Promise((ok)=>{const s=window.speechSynthesis;if(!s)return ok([]);const v=s.getVoices();if(v.length)return ok(v);const done=()=>ok(s.getVoices());s.addEventListener('voiceschanged',done,{once:true});setTimeout(done,1000)});
-// "…3000" to the eye, "ending in 3 0 0 0" to the ear: the nodes of a line of text with an account's last four in it.
+${/* "…3000" to the eye, "ending in 3 0 0 0" to the ear: the nodes of a line of text with an account's last four in it. */""}
 const evEnds=(text)=>text.split(/(\u2026[0-9A-Z]{1,4}\b)/).filter(Boolean).flatMap((x)=>{if(!/^\u2026[0-9A-Z]{1,4}$/.test(x))return [document.createTextNode(x)];const s=evEl('span','',x);s.setAttribute('aria-hidden','true');return [s,evEl('span','vh',' '+evw('ending',{last4:saySigns(x.slice(1))})+' ')]});
 function easyBtn(){const b=evEl('button','ev-btn ev-easy',evw('easy'));b.type='button';b.setAttribute('aria-pressed',String(easyOn()));b.onclick=()=>easySet(!easyOn());return b}
 const otherWay=()=>evEl('p','fine ev-other',evw('other_way'));
-// The account on file, in sight beside the payee of the terms (at: an element for each payment), its height kept while it is read.
+${/* The account on file, in sight beside the payee of the terms (at: an element for each payment), its height kept while it is read. */""}
 const fileSlots=(at)=>at.map((e)=>{const s=evEl('span','ev-file');e.append(s);return s});
 function fillFile(s,raw,f){const x=f?sayFile(raw,f,evLang()):{state:'file_error',short:evw('file_error'),say:evw('file_error')};if(!x)return s.remove();
   const eye=evEl('span','',x.short);eye.setAttribute('aria-hidden','true');s.dataset.state=x.state;s.replaceChildren(eye,evEl('span','vh',' '+x.say))}
-// The signed last four of each payment, as sayTerms reads them.
+${/* The signed last four of each payment, as sayTerms reads them. */""}
 const signedEnds=(t)=>(t.kind==='payment_batch'?(t.lines||[]).map((l)=>l&&l.terms):[t]).map((p)=>{const c=p&&p.kind==='bank_file_payment'&&p.creditor?p.creditor:p;return c?c.account||c.iban_last4:null});
 function signSay(terms,button,more){const box=evEl('div','ev-say'),lang=evLang();box.id=(more&&more.id)||'sign-say';
   const said=evEl('div','vh'),seen=evEl('ol','ev-lines'),why=evEl('p','ev-why'),read=evEl('button','ev-btn ev-read',evw('read'));said.id=box.id+'-text';seen.setAttribute('aria-hidden','true');seen.hidden=!easyOn();why.setAttribute('role','status');read.type='button';
   const row=evEl('div','ev-row');row.append(read,easyBtn());if(more&&more.apart){row.append(why);box.tools=row}box.append(evEl((more&&more.h)||'h3','vh',evw('h')),said,seen,...(box.tools?[]:[row,why]));let lines=[];
   let shown=null,last=null;const slots=(more&&more.slots)||[],fill=(tm,file)=>{const f=shown=file||null;last=tm;lines=sayTerms(tm,lang,Object.assign({},more,{file:f}));const ends=signedEnds(tm);slots.forEach((s,i)=>f&&!f[i]?s.remove():fillFile(s,ends[i],f&&f[i]));if(f)stop(tm,ends,f);read.hidden=!lines.length;said.replaceChildren(...lines.map((l)=>evEl('p','',l.say)));seen.replaceChildren(...lines.map((l)=>evEl('li','',l.see)));if(lines.length)button.setAttribute('aria-describedby',said.id)};
-  // A payment whose payee has another account on file, alone or in a batch, is not signed: it has no button (nor the bar
-  // that leads to it), for as long as this card stands. An account that is not on file or could not be read changes nothing.
+  ${/* A payment whose payee has another account on file, alone or in a batch, is not signed: it has no button (nor the bar */""}
+  ${/* that leads to it), for as long as this card stands. An account that is not on file or could not be read changes nothing. */""}
   const stop=(tm,ends,f)=>{const many=tm.kind==='payment_batch',who=(many?(tm.lines||[]).map((l)=>l.terms):[tm]).map((x,i)=>(sayFile(ends[i],f[i],lang)||{}).state==='file_differs'?sayPlain(x.beneficiary_name||(x.creditor&&x.creditor.name)||x.vendor||'?'):null);if(!who.some(Boolean))return;
     const day=sayDay(tm.expires_at,lang),time=day?sayTime(tm.expires_at,lang)+(new Date(tm.expires_at).toDateString()===new Date().toDateString()?'':', '+day):null;
-    // "After that ..." is said only to somebody whose page may free the others then (ranOut below); the rest is so for everyone.
+    ${/* "After that ..." is said only to somebody whose page may free the others then (ranOut below); the rest is so for everyone. */""}
     const then=[time?evw(many?'file_stops_batch':'file_stops',{time}):'',!many?evw('file_one_then'):more&&more.frees&&more.frees()?evw('file_batch_then'):''].filter(Boolean).map((x)=>' '+x).join(''),line=(name)=>evw(many?'file_batch':'file_one',{name});box.off=[...new Set(who.filter(Boolean))].map(line).join(' ')+then;lines.push({say:box.off,see:box.off});if(button.bar)button.bar.remove();button.remove();
     who.forEach((name,i)=>{if(!name)return;const s=slots[i]||box.appendChild(evEl('p','ev-file'));const a=evEl('a','',evw('file_open'));a.href='/#/suppliers';s.dataset.state='file_differs';s.replaceChildren(line(name)+then+' ',a);
-      // Its page is the one of the record on file now, not of the one in the terms; two of one name: the list of suppliers.
+      ${/* Its page is the one of the record on file now, not of the one in the terms; two of one name: the list of suppliers. */""}
       api('/v1/engine/payees').then((P)=>{const x=(P.items||[]).filter((y)=>y.name.trim().toLowerCase()===name.trim().toLowerCase());if(x.length===1)a.href='/#/suppliers/'+encodeURIComponent(x[0].beneficiary_id)}).catch(()=>{})})};
   let run=0;const quiet=()=>{run++;if(window.speechSynthesis)speechSynthesis.cancel();read.textContent=evw('read');seen.dataset.reading='off';seen.hidden=!easyOn();for(const li of seen.children)li.classList.remove('on');evStop=()=>{}};
   read.onclick=async()=>{if(seen.dataset.reading==='on')return quiet();evStop();const mine=++run;why.textContent='';const v=pickVoice(await evVoices(),lang);if(mine!==run||!box.isConnected)return;
@@ -194,7 +194,7 @@ function signSay(terms,button,more){const box=evEl('div','ev-say'),lang=evLang()
     evStop=quiet;read.textContent=evw('stop');seen.dataset.reading='on';seen.hidden=false;speechSynthesis.cancel();
     const next=(i)=>{if(mine!==run)return;if(i>=lines.length||!box.isConnected)return quiet();[...seen.children].forEach((li,k)=>li.classList.toggle('on',k===i));
       const u=new SpeechSynthesisUtterance(lines[i].say);u.voice=v;u.lang=v.lang;u.rate=.95;u.onend=()=>next(i+1);u.onerror=()=>{if(mine===run)quiet()};box._u=u;speechSynthesis.speak(u)};next(0)};
-  // A press on the button that signs ends the voice: the device's own prompt may speak.
+  ${/* A press on the button that signs ends the voice: the device's own prompt may speak. */""}
   button.addEventListener('click',()=>evStop());
   const inTime=(ask,ms)=>Promise.race([ask,new Promise((ok,no)=>setTimeout(()=>no(new Error('no answer in time')),ms))]);
   if(terms&&typeof terms.then==='function'){const off=button.disabled,wait=evw('file_wait');read.hidden=true;button.disabled=true;slots.forEach((s)=>{s.textContent=wait});if(!slots.length)why.textContent=wait;
@@ -241,19 +241,19 @@ html { scroll-padding-top: calc(var(--top) + 12px); }
 
 /** The console's own part: the terms of a payment to sign, read and hashed here, so what is said is what the passkey signs. */
 export const SIGN_SAY_JS = String.raw`
-// The server's own messages are English on every page. On a Dutch one they are marked as English inside the sentence, so a
-// Dutch voice does not read them as Dutch (WCAG 3.1.2).
+${/* The server's own messages are English on every page. On a Dutch one they are marked as English inside the sentence, so a */""}
+${/* Dutch voice does not read them as Dutch (WCAG 3.1.2). */""}
 const EV_SRV=new Set(),srvSaid=(x)=>{if(typeof x==='string'&&x.trim())EV_SRV.add(x);return x};
 const srvMark=(text)=>{if(L.lang==='en'||typeof text!=='string')return text;const m=[...EV_SRV].filter((x)=>text.includes(x)).sort((a,b)=>b.length-a.length)[0];if(!m)return text;
   const i=text.indexOf(m),s=evEl('span','',m);s.lang='en';return [text.slice(0,i),s,text.slice(i+m.length)].filter(Boolean)};
-// Read again each time the card is drawn, never kept: the account on file may have changed since.
+${/* Read again each time the card is drawn, never kept: the account on file may have changed since. */""}
 async function signTerms(p){const [v]=await Promise.all([engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/terms'),me().catch(()=>null)]),h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v.canonical));
   if([...new Uint8Array(h)].map((x)=>x.toString(16).padStart(2,'0')).join('')!==p.terms_sha256)throw new Error('not these terms');return {terms:JSON.parse(v.canonical),file:v.payee_on_file}}
-// A request nobody signed in its time holds its invoices until the engine looks again (POST /v1/engine/sync). The page that
-// shows one (ps) asks for that itself, when its time has passed while the page still shows it (live), and only for somebody
-// whose role may ask. A clock that runs ahead asks too early, and an answer can stay away: so again a minute later while the
-// request still waits, three times at most for each request (ASKED: how often, and not before when), however often it is drawn.
-// after(): read again, once it no longer waits; until then nothing is said.
+${/* A request nobody signed in its time holds its invoices until the engine looks again (POST /v1/engine/sync). The page that */""}
+${/* shows one (ps) asks for that itself, when its time has passed while the page still shows it (live), and only for somebody */""}
+${/* whose role may ask. A clock that runs ahead asks too early, and an answer can stay away: so again a minute later while the */""}
+${/* request still waits, three times at most for each request (ASKED: how often, and not before when), however often it is drawn. */""}
+${/* after(): read again, once it no longer waits; until then nothing is said. */""}
 const ASKED=new Map(),mayFree=()=>!!ME&&!ME.demo&&(ME.scopes||[]).includes('admin');
 async function ranOut(ps,live,after){
   try{await me()}catch(e){return}
@@ -262,11 +262,11 @@ async function ranOut(ps,live,after){
   const over=left().filter((p)=>due(p)<=Date.now());
   if(over.length){
     for(const p of over)ASKED.set(p.id,{n:(ASKED.get(p.id)||{n:0}).n+1,next:Date.now()+60000});
-    // In the background: it neither keeps the session open nor asks for a passkey.
+    ${/* In the background: it neither keeps the session open nor asks for a passkey. */""}
     const free=await api('/v1/engine/sync',{method:'POST',bg:true,stepped:true}).then(()=>Promise.all(over.map((p)=>api('/v1/engine/proposals/'+encodeURIComponent(p.id),{bg:true}).then((r)=>r.proposal.status!=='PENDING_APPROVAL',()=>false))),()=>[]);
     over.forEach((p,i)=>{if(free[i])ASKED.set(p.id,{n:3})});
     if(free.includes(true)){engineStale();if(live())await after()}}
   const next=left();if(next.length&&live())setTimeout(()=>ranOut(ps,live,after),Math.max(1000,Math.min(864e5,...next.map((p)=>due(p)-Date.now()+(ASKED.has(p.id)?0:1000)))))}
-// The first stop of the Tab key: past the menu, to the page's title.
+${/* The first stop of the Tab key: past the menu, to the page's title. */""}
 {const a=document.getElementById('skip');a.textContent=sayw(L.lang,'skip');a.onclick=(e)=>{e.preventDefault();const v=document.getElementById('view');evFocus([...v.querySelectorAll('h1,h2')].find(evSeen)||v)}}
 `;

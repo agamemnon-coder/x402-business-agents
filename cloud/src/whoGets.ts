@@ -107,6 +107,7 @@ export const NEVER: Readonly<Record<string, string>> = {
   opentimestamps: "gets a hash that says nothing about a company",
   indexnow: "gets the addresses of Purser's own public pages",
   "eu-sanctions-list": PUBLIC_LIST, "un-sanctions-list": PUBLIC_LIST, "ofac-sdn-list": PUBLIC_LIST,
+  "fido-metadata": PUBLIC_LIST, "globalsign-crl": PUBLIC_LIST,
 };
 
 const CLAUDE_SWITCH = "#/pilot", CLAUDE = ["anthropic", "aws-bedrock"];

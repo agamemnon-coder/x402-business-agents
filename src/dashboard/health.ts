@@ -20,6 +20,7 @@ import { originsCheck } from "../provenance/check.js";
 import { invoiceKey } from "../agents/euroBill.js";
 import { agentStats } from "./agentStats.js";
 import { agentTraces } from "./trace.js";
+import { TT_NONE_CSP } from "../ui/trustedTypes.js";
 import { EVALUATED_MODELS } from "../claude/models.js";
 import { MODEL_RETIREMENTS, type ModelRetirement } from "../claude/deprecations.js";
 
@@ -355,4 +356,4 @@ export function systemHealthPage(h: SystemHealth): string {
 const styleHash = `'sha256-${createHash("sha256").update(STYLE, "utf8").digest("base64")}'`;
 
 /** No script at all: a style-only policy, as for /visa and the evidence report. */
-export const SYSTEM_HEALTH_CSP = ["default-src 'none'", `style-src ${styleHash}`, "img-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"].join("; ");
+export const SYSTEM_HEALTH_CSP = ["default-src 'none'", `style-src ${styleHash}`, "img-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'", TT_NONE_CSP].join("; ");

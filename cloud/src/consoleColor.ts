@@ -45,7 +45,7 @@ const MORE_CSS = `
 .pill.tmoney,.ovs-run.sandbox,.ovs-run.testnet{background:var(--warn-soft);color:var(--warn)}
 .pill.ok,.pill.bad,.pill.warn,.pill.tmoney{box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 22%,transparent)}
 .st{box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 20%,transparent)}
-/* Tables: a blue zebra and hover, the header in blue's own ground, a coloured edge per state. */
+${/* Tables: a blue zebra and hover, the header in blue's own ground, a coloured edge per state. */ ""}
 .signed-in .card.list>.row:not(.th):nth-child(odd),.signed-in .card.list>.trow:not(.th):nth-child(odd),.ov-tbl>a.ov-tr:nth-of-type(even),table.table.jt tbody tr:nth-child(even){background-color:color-mix(in srgb,var(--accent) 3.5%,transparent)}
 .signed-in .card.list>a.row:hover,.signed-in .card.list>.trow:not(.th):hover,.ov-tbl>a.ov-tr:hover,table.table.jt tbody tr:hover{background-color:color-mix(in srgb,var(--accent) 8%,transparent)}
 .signed-in .card.list>.row.th,.signed-in .card.list>.trow.th,.ov-th{background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 10%,var(--surface)),color-mix(in srgb,var(--sky) 6%,var(--surface)));color:color-mix(in srgb,var(--accent) 45%,var(--muted))}
@@ -60,7 +60,7 @@ a.row.s-paid .why .ic{color:var(--ok)}a.row.s-waiting_cfo .why .ic{color:var(--a
 .trow .rail .rc::before{content:"";display:inline-block;width:7px;height:7px;margin-right:6px;vertical-align:1px;border-radius:2px;background:var(--rc,var(--accent))}
 .trow .rail.r-awx{--rc:var(--awx)}.trow .rail.r-metal{--rc:var(--metal)}.trow .rail .sub{display:block;margin-top:3px}
 .stx .pill.ok{--pi:var(--i-ok)}
-/* Tiles: a wash in the tile's hue, its icon chip filled, a band at the top. */
+${/* Tiles: a wash in the tile's hue, its icon chip filled, a band at the top. */ ""}
 .tile[class*=k-],.tile.calm,.tile.alert{position:relative;overflow:hidden;background-image:linear-gradient(160deg,color-mix(in srgb,var(--kc) 16%,transparent),transparent 58%);border-color:color-mix(in srgb,var(--kc) 28%,var(--border));box-shadow:inset 0 2px 0 var(--kc)}
 .tile .l .ic{background:var(--kc,var(--faint));color:var(--bg);box-shadow:0 6px 14px -8px var(--kc,transparent)}
 .tile.k-in{--kc:var(--sky)}.tile.k-out{--kc:var(--accent)}.tile.calm .v{color:color-mix(in srgb,var(--ok) 85%,var(--text))}.tile.alert .v{color:color-mix(in srgb,var(--bad) 85%,var(--text))}
@@ -77,7 +77,7 @@ a.ovk.sp .ovk-b{padding-bottom:40px}
 .ovk-s.pos::before,.ovk-s.neg::before{content:"";width:13px;height:13px;background:currentColor;-webkit-mask:var(--i-up) center/contain no-repeat;mask:var(--i-up) center/contain no-repeat}.ovk-s.neg::before{-webkit-mask-image:var(--i-down);mask-image:var(--i-down)}
 .ovk-m{height:7px}
 @media (max-width:640px){.ovk-s.pos,.ovk-s.neg{display:block;padding:0;margin-top:2px;background:none;box-shadow:none}.ovk-s.pos::before,.ovk-s.neg::before{display:inline-block;vertical-align:-2px;margin-right:4px}}
-/* The Overview's cards: each its own soft corner light in the colour of what it holds. */
+${/* The Overview's cards: each its own soft corner light in the colour of what it holds. */ ""}
 .dash.ov2 section.dcard,.dash.bcharts section.dcard{--dc:var(--accent);background-image:radial-gradient(120% 70% at 100% 0,color-mix(in srgb,var(--dc) 9%,transparent),transparent 60%)}
 .dash section.dcard.ov-cash,.dash section.dcard.cash,.dash section.dcard.opw,.dash section.dcard.flows{--dc:var(--sky)}.dash section.dcard.ov-ag,.dash section.dcard.spend{--dc:var(--ind)}.dash section.dcard.ov-par{--dc:var(--ok)}.dash section.dcard.ops,.dash section.dcard.due{--dc:var(--warn)}.dash section.dcard.rails{--dc:var(--awx)}
 .ov-appr{background:radial-gradient(130% 90% at 100% 0,color-mix(in srgb,var(--accent) 20%,transparent),transparent 62%),var(--surface);border-color:color-mix(in srgb,var(--accent) 30%,var(--border))}
@@ -100,16 +100,16 @@ svg.chart .b.fin{fill:var(--sky)}.klegend i.fin,.chtip .sw.fin{background:var(--
 .pf-st.zero .pf-dot{background:var(--sunken);color:var(--faint)}
 .pf-in .pf-n{color:color-mix(in srgb,var(--sky) 80%,var(--text))}.pf-rv .pf-n{color:color-mix(in srgb,var(--warn) 80%,var(--text))}.pf-fid .pf-n{color:color-mix(in srgb,var(--accent) 80%,var(--text))}.pf-pd .pf-n{color:color-mix(in srgb,var(--ok) 80%,var(--text))}
 .awov{background-image:radial-gradient(120% 80% at 100% 0,color-mix(in srgb,var(--awx) 10%,transparent),transparent 60%);box-shadow:inset 0 2px 0 var(--awx)}
-/* Invoices: the summary cards as filled tiles. */
+${/* Invoices: the summary cards as filled tiles. */ ""}
 .isc{background:linear-gradient(155deg,color-mix(in srgb,var(--c) 20%,var(--surface)),color-mix(in srgb,var(--c) 4%,var(--surface)) 70%);border-color:color-mix(in srgb,var(--c) 30%,var(--border));box-shadow:inset 0 2px 0 var(--c),0 16px 34px -26px var(--c)}
 .isl i{width:10px;height:10px;border-radius:50%;box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 22%,transparent)}
 .isb{height:8px}
 .signed-in .chip[aria-pressed="true"]{background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 24%,var(--surface)),color-mix(in srgb,var(--accent) 10%,var(--surface)));border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
-/* The sidebar: the page in a blue pill, each section's icons in its colour, the integrations' state as a dot. */
+${/* The sidebar: the page in a blue pill, each section's icons in its colour, the integrations' state as a dot. */ ""}
 .dk-stat:nth-child(1) b{color:color-mix(in srgb,var(--accent) 80%,var(--text))}.dk-stat:nth-child(2) b{color:color-mix(in srgb,var(--ok) 80%,var(--text))}.dk-stat:nth-child(3) b{color:color-mix(in srgb,var(--ind) 80%,var(--text))}
 .dk-tick{background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 10%,var(--surface)),var(--surface) 60%);border-color:color-mix(in srgb,var(--accent) 28%,var(--border))}
 .dk-nego{background-image:radial-gradient(110% 80% at 100% 0,color-mix(in srgb,var(--accent) 12%,transparent),transparent 60%)}
-/* Connections: a band at the top of each card by its honest label, a dot of health by its name. */
+${/* Connections: a band at the top of each card by its honest label, a dot of health by its name. */ ""}
 .cx-stat{--sc:var(--sky);position:relative;overflow:hidden;background:linear-gradient(160deg,color-mix(in srgb,var(--sc) 15%,var(--surface)),var(--surface) 65%);border-color:color-mix(in srgb,var(--sc) 30%,var(--border));box-shadow:inset 0 2px 0 var(--sc)}
 .cx-stat.ok{--sc:var(--ok)}.cx-stat.tmoney{--sc:var(--warn)}.cx-stat.warn{--sc:var(--ind)}.cx-stat.plan{--sc:var(--faint);background:var(--surface);border-style:dashed;box-shadow:none}
 .cx-stat b{color:color-mix(in srgb,var(--sc) 85%,var(--text))}.cx-stat.tmoney b{color:color-mix(in srgb,var(--warn) 85%,var(--text))}.cx-stat.warn b{color:color-mix(in srgb,var(--ind) 85%,var(--text))}
@@ -121,7 +121,7 @@ ul.cx-grid>li.cx-card:hover{border-color:color-mix(in srgb,var(--bc) 50%,var(--b
 .cx-card.planned .cx-nm>b::after{background:transparent;box-shadow:inset 0 0 0 1.5px var(--faint)}
 .cx-jump button{border-color:color-mix(in srgb,var(--accent) 22%,var(--border))}.cx-jump button:hover{background:color-mix(in srgb,var(--accent) 10%,transparent)}.cx-jump .num{color:color-mix(in srgb,var(--accent) 80%,var(--text))}
 .cx-more summary{color:color-mix(in srgb,var(--accent) 80%,var(--text))}
-/* Airwallex, Claude, Settings: a band at the top of each card in the colour of what it holds. */
+${/* Airwallex, Claude, Settings: a band at the top of each card in the colour of what it holds. */ ""}
 .awcard{--bc:var(--awx);box-shadow:inset 0 2px 0 var(--bc);background-image:linear-gradient(180deg,color-mix(in srgb,var(--bc) 7%,transparent),transparent 36%)}
 .awcard.aw-balances,.awcard.aw-accounts,.awcard.aw-financial{--bc:var(--sky)}.awcard.aw-transfers,.awcard.aw-beneficiaries{--bc:var(--ok)}.awcard.aw-reconcile,.awcard.aw-calls{--bc:var(--accent)}.awcard.aw-issuing{--bc:var(--ind)}.awcard.aw-rates,.awcard.aw-events{--bc:var(--warn)}
 .awpill.down{--pi:var(--i-wait)}
@@ -135,8 +135,8 @@ section.dcard:has(.cl-list.no){--dc:var(--bad)}section.dcard.cl-addr{--dc:var(--
 #view .split2.set2>.card.panel:not(.set-you):not(.set-pol):not(.set-danger){--bc:var(--ok);box-shadow:inset 0 2px 0 var(--bc);background-image:radial-gradient(120% 70% at 100% 0,color-mix(in srgb,var(--bc) 8%,transparent),transparent 60%)}
 #view .set-pol li .ic,#view .set-pol p .ic{color:var(--accent)}
 table.table.jt thead th,table.table.vat thead th,table.table.ctab thead th{color:color-mix(in srgb,var(--accent) 45%,var(--muted))}
-/* Agents: the card itself glows faintly in its agent's colour. */
-/* The sign-up ("Set it up") and a passkey's enrolment: the steps in blue, done in green, test money in amber. */
+${/* Agents: the card itself glows faintly in its agent's colour. */ ""}
+${/* The sign-up ("Set it up") and a passkey's enrolment: the steps in blue, done in green, test money in amber. */ ""}
 .auth p.tm-chip{display:inline-flex;align-items:center;gap:7px;margin:2px 0 4px;font-size:14px;color:var(--muted)}
 .auth p.tm-chip .ic,.auth p.tm-chip svg{width:13px;height:13px;display:inline-flex}
 .auth.start ol.stepper{margin-top:14px;gap:4px}

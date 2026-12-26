@@ -64,6 +64,7 @@ interface Allowed { file: string; rule: Rule; line: RegExp; reason: string }
  */
 const ALLOWED: Allowed[] = [
   // Not a truncated MAC: the first three characters of a session token are its format name ("pcs"/"pca"), named in a refusal.
+  { file: "src/ap/accountToken.ts", rule: "short-hmac", line: /kid = mac\("purser\/account-token\/v1\/key-id", "hex"\)\.slice\(0, 8\)/, reason: "the short name of the key a token was made with, so tokens of two keys are never compared; the token itself is the whole HMAC-SHA256" },
   { file: "cloud/src/auth.ts", rule: "short-hmac", line: /cryptoRefusal\("session-mac", `\$\{token\.slice\(0, 3\)\}\/hmac-sha256`\)/, reason: "the token's three-letter format prefix in a crypto-agility refusal, not a MAC" },
   // SHA-1 fixed by a format we must produce, not chosen by us for security.
   { file: "cloud/src/walletPass.ts", rule: "sha1", line: /digest = async \(alg: "SHA-1" \| "SHA-256"/, reason: "Apple Wallet .pkpass manifest.json lists each file's SHA-1, as Apple's format fixes it; the pass is signed separately" },
@@ -91,7 +92,7 @@ const ALLOWED: Allowed[] = [
   // TPM 2.0 attestation of a Purser OS laptop (purser-os-hardening, 4 Dec; src/attest/tpm2.ts): formats the TPM fixes.
   { file: "src/attest/tpm2.ts", rule: "sha1", line: /const HASH: Record<number, \{ name: string; size: number \}> = \{ \[TPM_ALG\.SHA1\]: \{ name: "sha1"/, reason: "the TPM's hash algorithm table, to read a structure that names SHA-1; a quote signed with SHA-1 is refused (line 120: sig.hash === TPM_ALG.SHA1 returns false)" },
   { file: "src/attest/eventLog.ts", rule: "sha1", line: /const SIZES: Record<number, \{ name: string; size: number \}> = \{|\[TPM_ALG\.SHA1\]: \{ name: "sha1", size: 20 \}/, reason: "the TCG event log's digest sizes, to read a log that also carries a SHA-1 bank (most firmware writes one beside SHA-256); the boot check replays and compares only the SHA-256 bank (verifyBootLog's default, its one caller src/attest/deviceAttestation.ts passes none)" },
-  { file: "src/attest/tpm2.ts", rule: "weak-cipher", line: /createCipheriv\(`aes-\$\{bits\}-cfb`, symKey, Buffer\.alloc\(16\)\)/, reason: "TPM2_MakeCredential's credential blob: TPM 2.0 Part 1, 24.4, fixes AES in CFB mode with a zero IV under a one-time key from KDFa, integrity by the outer HMAC beside it; the EK's own symmetric size sets the bits" },
+  { file: "src/attest/tpm2.ts", rule: "weak-cipher", line: /createCipheriv\(`aes-\$\{key\.length \* 8\}-ctr`, key, vector\)/, reason: "TPM2_MakeCredential's credential blob: TPM 2.0 Part 1, 24.4, fixes AES in CFB mode with a zero IV under a one-time key from KDFa, integrity by the outer HMAC beside it; the EK's own symmetric size sets the bits" },
   // FAEST-128s (pq-families-extra, experimental, off): a signature whose security rests on AES-128 as a one-way function
   // inside a VOLE-in-the-head proof; nothing is encrypted with AES-128. The words describe the scheme; nothing computes here.
   { file: "src/crypto/pqzoo/families.ts", rule: "aes-128", line: /assumption: "AES-128 as a one-way function"/, reason: "FAEST-128s's description: AES-128 is the one-way function its signature proves knowledge of a key for, not a cipher used on data" },

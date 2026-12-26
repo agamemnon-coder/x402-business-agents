@@ -6,7 +6,7 @@
 // along; the verifier works the digest out from the quoted PCR 11 itself, so the laptop can only send a signature the
 // release key really made over what it really booted. An older release the key once signed is a signed release too: an
 // owner takes one out by withdrawing it (src/notary/deviceFeed.ts withdrawMeasurement).
-import { constants, createHash, createPublicKey, verify, type KeyObject } from "node:crypto";
+import { createHash, createPublicKey, verify, type KeyObject } from "node:crypto";
 import { z } from "zod";
 import { policyPcrDigest } from "./tpm2.js";
 
@@ -25,7 +25,8 @@ export function releaseSigned(digest: string, proof: ReleaseProof, pinnedKeySha2
   let key: KeyObject;
   try { key = createPublicKey({ key: der, format: "der", type: "spki" }); } catch { return false; }
   if (key.asymmetricKeyType !== "rsa" || (key.asymmetricKeyDetails?.modulusLength ?? 0) < 2048) return false;
-  return verify("sha256", Buffer.from(digest, "hex"), { key, padding: constants.RSA_PKCS1_PADDING }, Buffer.from(proof.sig, "base64"));
+  // The key itself: PKCS #1 is the default, and Cloudflare's runtime takes no key object beside an option.
+  return verify("sha256", Buffer.from(digest, "hex"), key, Buffer.from(proof.sig, "base64"));
 }
 
 const Signatures = z.object({ sha256: z.array(z.object({ pcrs: z.array(z.number().int()), pol: z.string(), sig: z.string() })).max(256) });

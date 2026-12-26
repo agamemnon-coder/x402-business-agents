@@ -41,6 +41,8 @@ export interface Audit {
   noAlarm?: string;
   /** A planted honeytoken's id, when the request carried one (X-PLAN-051). */
   honeytoken?: string;
+  /** An approval that was answered (200) and refused: the signature was not a right one of a right key, or anything else. "unread": decided already, so nobody looked at the signature. */
+  refused?: "signature" | "other" | "unread";
   /** The person whose own live session made the request (P08-033: only their failures can sign them out). */
   sessionUser?: string | null;
 }
@@ -79,7 +81,7 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   // 21 Dec 2026 (GDPR Art. 16): an owner's correction of a person's name or e-mail is a change to who is reached.
   "POST /v1/users/{id}/profile": "access.change",
   "POST /v1/users/{id}/deactivate": "access.change",
-  "POST /v1/security/cfo-gone/confirm": "access.change",
+  "POST /v1/auth/cfo-stop": "access.change",
   "POST /v1/users/{id}/reactivate": "access.change",
   "POST /v1/users/{id}/role": "access.change",
   "GET /v1/access-review.csv": "data.export", "POST /v1/records/proof": "data.export",
@@ -130,7 +132,7 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
 };
 
 /** Routes whose 401 is a passkey that did not verify, and inbound webhooks whose 401 is a bad signature. */
-const PASSKEY_ROUTES = new Set(["POST /v1/auth/login", "POST /v1/auth/enrol", "POST /v1/auth/step-up", "POST /v1/engine/proposals/{id}/approve", "POST /v1/engine/passkey/finish", "POST /v1/engine/security-key/finish"]);
+const PASSKEY_ROUTES = new Set(["POST /v1/auth/login", "POST /v1/auth/cfo-stop", "POST /v1/auth/enrol", "POST /v1/auth/step-up", "POST /v1/engine/proposals/{id}/approve", "POST /v1/engine/passkey/finish", "POST /v1/engine/security-key/finish"]);
 const WEBHOOK_ROUTES = new Set(["POST /v1/airwallex/webhook", "POST /v1/connect/airwallex/webhook"]);
 /** Told to the company's owners (ASVS V2.2.3, V2.5.5): a passkey or a key added or taken away. */
 const TOLD_TO_OWNERS = new Set<SecurityKind>(["passkey.enrolled", "passkey.removed", "key.created", "key.revoked"]);
@@ -157,6 +159,8 @@ export function securityKindOf(method: string, pattern: string, status: number, 
   // An API key's proposal (./pendingChanges.ts, A4f): nothing changed yet, so not the route's own kind (a key created,
   // a person added); the route's kind is recorded when an owner confirms it.
   if (status === 202 && typeof audit.detail?.pending_change === "string" && typeof audit.detail?.proposed === "string") return "access.change";
+  if (status === 200 && audit.refused === "unread") return null;
+  if (status === 200 && audit.refused) return audit.refused === "signature" ? "passkey.failure" : "access.denied";
   if (status >= 200 && status < 300) return audit.platform ? "admin.action" : SECURITY_ROUTES[key] ?? null;
   return null;
 }

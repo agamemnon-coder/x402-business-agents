@@ -88,22 +88,22 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 /** Needs of the page: LANG, MOVES_NOTHING (./batchCard.ts), avVisible (./approveView.ts). */
 export const AFTER_SIGN_JS = String.raw`
-// --- Where it stands after a signature (cloud/src/afterSign.ts) ---------------------------------------------------------
+${/* --- Where it stands after a signature (cloud/src/afterSign.ts) --------------------------------------------------------- */""}
 const AF_W=` + json(AFTER_WORDS) + String.raw`;
 const afw=(k,v)=>AF_W[LANG==='nl'?'nl':'en'][k].replace(/\{(\w+)\}/g,(_,x)=>v&&v[x]!==undefined?String(v[x]):'');
 const AF_PAYS=['invoice_payment','supplier_payment','payment_batch'],AF_LIVE=['IN_APPROVAL','SCHEDULED','OVERDUE','PROCESSING','SENT'],AF_BACK=['CANCELLED','FAILED','RETURNED','REFUNDED'];
-// What the refusing check found (src/policy/blocked.ts; the portal's own two lists: ./consolePilotOps.ts OP_OTHER, OP_ANEW).
+${/* What the refusing check found (src/policy/blocked.ts; the portal's own two lists: ./consolePilotOps.ts OP_OTHER, OP_ANEW). */""}
 const AF_OTHER=['already_paid','payout_underway','filed_at_own_bank','paid_before_restore'],AF_ANEW=['payee_changed','payee_no_match','quote'];
-// A reason from the engine or the bank: text only, hidden characters shown, never longer than a screen can hold.
+${/* A reason from the engine or the bank: text only, hidden characters shown, never longer than a screen can hold. */""}
 const afterWhy=(s)=>{const x=typeof s==='string'?s.trim():'';return x?avVisible(x.length>280?x.slice(0,280)+'…':x):''};
-// Where it stands: { key (the words), tone, why, later (a fault from after it) }. q: the proposal, read again (null when it
-// could not be read); s: the engine's settled (null when no answer came); kind: the signed terms' kind. Pure.
+${/* Where it stands: { key (the words), tone, why, later (a fault from after it) }. q: the proposal, read again (null when it */""}
+${/* could not be read); s: the engine's settled (null when no answer came); kind: the signed terms' kind. Pure. */""}
 function afterState(q,s,kind){
   const st=q&&typeof q.status==='string'?q.status:'',ag=q&&q.again||{},fault=afterWhy(s&&s.error),why=fault||afterWhy(ag.why);
   const good=(key)=>({key,tone:key==='paid'||key==='done'?'ok':'info',why:'',later:fault}),bad=(key,tone)=>({key,tone:why?'warn':tone||'warn',why,later:''});
   const shut={EXPIRED:'expired',REJECTED:'rejected',SUPERSEDED:'replaced',NEEDS_REAPPROVAL:'anew'}[st];
   const row=s&&typeof s.transfer_status==='string'?s.transfer_status:null,pays=AF_PAYS.includes(kind);
-  // Refused before it began. The check decides the words: only for these three may the bill be paid anew, and in Purser.
+  ${/* Refused before it began. The check decides the words: only for these three may the bill be paid anew, and in Purser. */""}
   const check=ag.check||(q&&q.blocked||{}).check||'',held=ag.state==='stopped'||ag.state==='dead'||!!check;
   if(row===null&&['APPROVED','EXPIRED'].includes(st)&&held&&(pays||kind==='bank_file_payment')){
     if(AF_OTHER.includes(check))return bad('other_paid');
@@ -114,21 +114,21 @@ function afterState(q,s,kind){
   if(!pays)return st==='EXECUTED'?good('done'):shut?bad(shut,'info'):st==='APPROVED'||st==='FAILED'&&MOVES_NOTHING.includes(kind)?bad('not_done'):!q&&s&&!fault&&MOVES_NOTHING.includes(kind)?good('done'):bad('other_unclear');
   if(row==='PAID'||row===null&&s&&s.invoice_status==='paid')return good('paid');
   if(AF_LIVE.includes(row))return good('sent');
-  // Closed by Purser before the bank was called (src/engine/host.ts Settled.never_asked): no bank refused anything.
+  ${/* Closed by Purser before the bank was called (src/engine/host.ts Settled.never_asked): no bank refused anything. */""}
   if(AF_BACK.includes(row))return bad(s.never_asked===true?'held_here':'refused');
   if(row!==null||['unknown','mismatch'].includes(ag.state))return bad('unclear');
-  // Approved, and nothing holds it: the engine pays it by itself. Never "not sent", and never another way to pay.
+  ${/* Approved, and nothing holds it: the engine pays it by itself. Never "not sent", and never another way to pay. */""}
   if(ag.state==='not_started')return bad('starting','info');
   if(ag.state==='expired')return bad('not_sent');
   if(st==='EXECUTED')return good(kind==='payment_batch'?'batch_sent':'sent');
   if(st==='EXECUTING')return bad('executing','info');
   if(st==='APPROVED')return bad('approved','info');
-  // A batch is closed like this too when it is at the bank and not as it was signed (src/executors/airwallexBatch.ts).
+  ${/* A batch is closed like this too when it is at the bank and not as it was signed (src/executors/airwallexBatch.ts). */""}
   if(kind==='payment_batch'&&['NEEDS_REAPPROVAL','FAILED'].includes(st))return bad('batch_unclear');
   if(shut)return bad(shut,'info');
-  // Failed, and the engine's answer says that no payment was ever written for the bank.
+  ${/* Failed, and the engine's answer says that no payment was ever written for the bank. */""}
   return bad(st==='FAILED'&&kind!=='payment_batch'&&s&&s.transfer_status===null?'not_sent':'unclear')}
-// The lines for it, the state first: what is wrong stands above "you signed", never under it. signed: that line, or ''.
+${/* The lines for it, the state first: what is wrong stands above "you signed", never under it. signed: that line, or ''. */""}
 function afterLines(x,signed,kind){const out=[];
   out.push([afw(x.key)+(x.why?' '+afw('reason',{why:x.why}):''),x.tone]);
   if(x.later)out.push([afw(AF_PAYS.includes(kind)?'later':'later_other',{why:x.later}),'warn']);

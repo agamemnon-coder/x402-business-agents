@@ -85,7 +85,9 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
     const lazyEdges = Object.entries(meta.inputs).flatMap(([from, input]) => input.imports.filter((e) => e.kind === "dynamic-import" && !e.external && eager.has(from) && !pkg(from) && !pkg(e.path)).map((e) => `${from} -> ${e.path}`));
     expect(lazyEdges.sort()).toEqual([`cloud/src/engine/object.ts -> ${HOST}`,
       // The daily renewal of the sanctions list (24 Dec): its XML parser is loaded only when the job runs.
-      "cloud/src/sanctionsRenewal.ts -> cloud/src/sanctionsFetch.ts", "cloud/src/sandboxRoutes.ts -> cloud/src/keepsFile.ts", "cloud/src/sandboxRoutes.ts -> cloud/src/savingsPdf.ts"].sort());
+      "cloud/src/sanctionsRenewal.ts -> cloud/src/sanctionsFetch.ts",
+      // The daily reading of the FIDO Alliance's list of unsafe kinds of key (26 Dec): its certificate reader, only then.
+      "cloud/src/keyModels.ts -> cloud/src/keyModelsFetch.ts", "cloud/src/sandboxRoutes.ts -> cloud/src/keepsFile.ts", "cloud/src/sandboxRoutes.ts -> cloud/src/savingsPdf.ts"].sort());
     const engine = [...reach(HOST, true)];
     for (const part of ["src/engine/host.ts", "src/ap/inbox.ts", "src/executors/index.ts", "src/ledger/core.ts", "src/ledger/feed.ts", "src/vault/build.ts", "src/passkey/process.ts", "src/db/doSql.ts", "src/db/migrate.ts", "src/db/schema.sql", "src/db/ledger.sql"]) expect(engine, part).toContain(part);
     // A package by its node_modules path wherever node_modules is (a symbolic link to another checkout's included).

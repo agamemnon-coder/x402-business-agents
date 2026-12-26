@@ -108,20 +108,20 @@ function ssHears(a,h){if(!a||!h)return null;const wait=(a.pending||[]).map((x)=>
 `;
 
 export const SECURITY_SETTINGS_JS = String.raw`
-// --- Security settings (#/security-settings; ./securitySettingsView.ts) -------------------------------------------------
+${/* --- Security settings (#/security-settings; ./securitySettingsView.ts) ------------------------------------------------- */""}
 const SS_W=` + json(SS_WORDS) + String.raw`;
 const SS_K=` + json({ en: keyWords(0), nl: keyWords(1) }) + String.raw`;
 function ssw(k,v){let s=SS_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s}
 const ssOff=(v)=>v===''||v==='off'||v==='0'||v===false;
-// A setting's title, what it does and what "off" leaves open: a card's or an agent's own name in the shared words.
+${/* A setting's title, what it does and what "off" leaves open: a card's or an agent's own name in the shared words. */""}
 function ssText(key){const m=/^(?:cap|card)\.([^.]+)(?:\.(\w+))?$/.exec(key),w=SS_K[NL?'nl':'en'][m?m[2]||'cap':key];if(!w)return null;const who=m?m[1].charAt(0).toUpperCase()+m[1].slice(1):'';return w.map((x)=>x.split('{who}').join(who))}
 const ssChoice=(key,c)=>c==='off'||c==='on'||c==='hold'||c==='allow'||c==='auto'?ssw(c):c==='0'?ssw('off'):key==='payee.cooling_hours'?ssw('hours',{n:c}):key==='approval.cooldown_minutes'?ssw('minutes',{n:c}):ssw('times',{n:c});
 `+COPY_CHECK_JS+SS_HEARS_JS+String.raw`
-// A row with its message under it, and what it leaves open while it is off (say() again after a change).
+${/* A row with its message under it, and what it leaves open while it is off (say() again after a change). */""}
 function ssRow(title,desc,control,o){o=o||{};const msg=el('div','');msg.setAttribute('role','status');const open=o.off?el('p','ss-off',o.off):null;
   const one=control instanceof Element&&control.classList.contains('btn'),row=el('div','ss-row',[settingsRow(title,desc||null,control,{for:o.for,cls:one?'set-sw-row':''}),open,msg]);if(o.id)row.id=o.id;row.say=(off)=>{if(open)open.hidden=!off};row.said=(...n)=>msg.replaceChildren(...n.filter(Boolean));return row}
 const ssLink=(href,words)=>{const a=el('a','btn',words);a.href=href;if(/^https:/.test(href)){a.target='_blank';a.rel='noopener noreferrer'}return a};
-// One policy setting: a switch or a list is sent as it is turned; an amount when Save is pressed.
+${/* One policy setting: a switch or a list is sent as it is turned; an amount when Save is pressed. */""}
 function ssPolicy(s,V,may,m,after){
   const w=ssText(s.key)||[s.label,'',''],id='ss-'+s.key.replace(/[^a-z0-9]/gi,'-'),onOff=s.kind==='choice'&&(s.choices||[]).join()==='off,on';let input,row,save=null;
   const show=(v)=>{if(onOff)input.checked=v==='on';else input.value=v;if(save)save.hidden=true;row.say(ssOff(v))};
@@ -139,7 +139,7 @@ function ssPolicy(s,V,may,m,after){
     save.onclick=()=>{const v=input.value.trim();if(v?!/^\d{1,12}\.\d{2}$/.test(v):s.kind!=='optional_money'){row.said(note(ssw('amount'),'bad'));input.focus();return}send(v)};input.onkeydown=(e)=>{if(e.key==='Enter'&&!save.hidden)save.click()}}
   input.id=id;input.dataset.key=s.key;input.disabled=!may;
   row=ssRow(w[0],w[1],save?[s.unit?el('span','ss-u',s.unit):null,input,save]:input,{for:id,off:w[2]});show(s.value);return row}
-// One of the company's own settings: less strict may wait (202), and then the old value stands.
+${/* One of the company's own settings: less strict may wait (202), and then the old value stands. */""}
 function ssOwn(id,title,desc,input,o){
   const row=ssRow(title,desc,input,{for:id,off:o.off});input.id=id;
   input.onchange=async()=>{input.disabled=true;row.said();
@@ -147,7 +147,7 @@ function ssOwn(id,title,desc,input,o){
     catch(e){if(e instanceof Expired)throw e;o.got(null);row.said(note(e.message,'bad'))}finally{input.disabled=false}};
   return row}
 const ssSelect=(list,value)=>{const s=el('select','field');for(const [v,l] of list){const o=el('option','',l);o.value=String(v);if(v===value)o.selected=true;s.append(o)}return s};
-// The networks the company's API keys may call from: a list behind a button.
+${/* The networks the company's API keys may call from: a list behind a button. */""}
 function ssNetworks(cidrs,waits){let now=cidrs;
   const b=btn(ssw('change'),''),row=ssRow(ssw('net'),'\u00a0',b),desc=row.querySelector('.set-rd'),box=el('div','ss-form');box.hidden=true;row.append(box);
   const say=()=>{desc.textContent=now.length?ssw('net_some',{list:now.join(', ')}):ssw('net_any')};say();
@@ -156,7 +156,7 @@ function ssNetworks(cidrs,waits){let now=cidrs;
       if(r.waiting){row.said(note(wtw('set',{at:wtAt(r.waiting.starts_at)}),'info'));waits()}else{now=r.cidrs;say();row.said(note(ssw('done'),'ok'))}close()}catch(e){if(e instanceof Expired)throw e;row.said(note(e.message,'bad'))}finally{go.disabled=false}};
     box.replaceChildren(fld(ssw('net_f'),ta),el('div','row2',[go,no]));box.hidden=false;b.hidden=true;ta.focus()};
   return row}
-// The copy outside Purser (/v1/evidence-sink): where it goes and whether the last record arrived; set and removed here.
+${/* The copy outside Purser (/v1/evidence-sink): where it goes and whether the last record arrived; set and removed here. */""}
 function ssSink(sink,waits,after){let now=sink;
   const set=btn('',''),rm=btn(ssw('sink_rm'),'danger'),row=ssRow(ssw('sink'),'\u00a0',[set,rm]),desc=row.querySelector('.set-rd'),box=el('form','ss-form');box.hidden=true;row.append(box);
   const place=(s)=>s.bucket+(s.prefix?'/'+s.prefix:''),bad=()=>now&&now.last_status!==null&&!(now.last_status>=200&&now.last_status<300)&&now.last_status!==412;
@@ -169,7 +169,7 @@ function ssSink(sink,waits,after){let now=sink;
       row.said(note(ssw(r.signing_secret?'s_done':'s_same'),'ok'),r.signing_secret?el('code','cmd',r.signing_secret):null)}catch(e){if(e instanceof Expired)throw e;row.said(note(e.message,'bad'))}finally{go.disabled=false}};
     box.replaceChildren(el('p','',ssw('s_help')),...Object.entries(f).map(([k,i])=>fld(ssw('s_'+k),i)),el('div','row2',[go,no]));box.hidden=false;set.hidden=true;f.endpoint.focus()};
   return row}
-// What the company's own ledger says of its last 30 days (GET /v1/engine/slo). Pure.
+${/* What the company's own ledger says of its last 30 days (GET /v1/engine/slo). Pure. */""}
 function ssSlo(r){if(!r)return [[ssw('slo_x'),true]];const a=r.approval_correctness,b=r.reconciliation,p=r.pay_once,d=b.with_differences.length;
   return [a.executed?a.misses.length?[ssw('slo_bad',{n:a.misses.length,all:a.executed,list:a.misses.join(', ')}),true]:[ssw('slo_ok',{n:a.executed})]:[ssw('slo_0')],
     p.paid_twice.length?[ssw('slo_twice',{list:p.paid_twice.join(', ')}),true]:a.executed?[ssw('slo_twice0')]:null,
@@ -192,7 +192,7 @@ async function securitySettingsView(){const onPage=running();
     for(const [k,on] of [['payee.cooling_small_eur','payee.cooling_hours'],['payee.vop_not_possible','payee.vop']])if(R[k])R[k].hidden=ssOff(V[on])};
   const R={},pol=(...keys)=>keys.filter((k)=>S1[k]).map((k)=>R[k]=ssPolicy(S1[k],V,mine,m,seen));
   const settings=(id)=>(area.groups.find((g)=>g.id===id)||{settings:[]}).settings.map((s)=>s.key);
-  // Who hears of a payment: counted from what the API says, never guessed when it did not answer (then, and for who may not see it, nothing is said of the three together).
+  ${/* Who hears of a payment: counted from what the API says, never guessed when it did not answer (then, and for who may not see it, nothing is said of the three together). */""}
   let tell=null;if(mine){const who=ssHears(alerts,hooks);hears=who&&who.n;
     tell=ssRow(ssw('tell'),(hears?ssw(hears===1?'tell_1':'tell_n',{n:hears}):ssw('tell_p'))+(who&&who.soon?' '+ssw('tell_soon'):''),ssLink('#/connections?at=alerts',ssw(hears?'change':'add')),{id:'ss-tell',off:ssw(hears===null?'tell_x':'tell_0')});tell.say(!hears)}
   const top=settingsCard([...pol('approval.four_eyes_eur','payee.callback_verify'),tell],{id:'ss-three',cls:'ss-card'});

@@ -4,7 +4,7 @@
 
 import { createHash } from "node:crypto";
 import express from "express";
-import type { NextFunction, Request, Response } from "express";
+import type { Request, Response } from "express";
 import { secureRandomHex } from "../crypto/random.js";
 import type { DB } from "../db/open.js";
 import { PREFIX_LENGTH, termsHash, type Terms } from "../lib/terms.js";
@@ -12,6 +12,7 @@ import { closeBlocked, decide, expireDue, type ProposalRow } from "../policy/app
 import { BLOCKED_STATUS, blockedApprovals, isBlocked, type Blocked } from "../policy/blocked.js";
 import { termsFacts } from "../policy/termsFacts.js";
 import { PASSKEY_ONLY } from "../policy/typedApproval.js";
+import { localBaseline, localEnd } from "./localHeaders.js";
 
 export interface ApprovalsOptions {
   approver: string;
@@ -253,6 +254,7 @@ const FORM_TTL_MS = 30 * 60 * 1000;
 export function approvalsApp(db: DB, opts: ApprovalsOptions) {
   const app = express();
   app.disable("x-powered-by");
+  app.use(localBaseline);
   // One random token per render, usable once: a page elsewhere cannot read it, so it cannot post a decision here
   // even if a browser sends a form without an Origin we can check (security review H2).
   const tokens = new Map<string, number>();
@@ -285,9 +287,6 @@ export function approvalsApp(db: DB, opts: ApprovalsOptions) {
       return;
     }
     res.setHeader("Content-Security-Policy", APPROVALS_CSP);
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Referrer-Policy", "no-referrer");
-    res.setHeader("Cache-Control", "no-store");
     next();
   });
 
@@ -346,9 +345,7 @@ export function approvalsApp(db: DB, opts: ApprovalsOptions) {
   });
 
   // Last resort for anything unexpected (e.g. an unreadable ledger); no stack trace on the page.
-  app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
-    res.status(500).type("text/plain").send(`error: ${err.message}`);
-  });
+  localEnd(app);
 
   return app;
 }

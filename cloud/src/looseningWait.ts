@@ -10,7 +10,8 @@
 // person: the asker's name as it was when they asked is kept in the row, and a new name for either of them, in the day
 // before or since, makes nobody a second person sooner. Who asked is held to the same day (asker_new): a new account, or a
 // colleague's old one with a new passkey in it, may be the confirmer's own, so what it asks starts sooner for nobody. For them the change simply waits its day. Tightening is never held up. The CFO's payment rules do the same inside the signed terms
-// (src/policy/loosenWait.ts); GET /v1/waiting lists both.
+// (src/policy/loosenWait.ts); GET /v1/waiting lists both, and with them the removal of a CFO, which waits 72 hours and
+// which nobody starts sooner (./cfoGone.ts).
 //
 // Who else there is counts the last 24 hours: an owner who first deactivates, demotes or erases the colleague, or takes
 // their passkey away, still waits. One person alone changes a setting at once, as before: there is nobody to ask.
@@ -24,6 +25,7 @@ import { verifyAssertion, type AssertionB64 } from "../../worker/src/webauthn.js
 import { SECOND_PERSON_TAG, secondPersonChallengeOf } from "../../src/lib/challengeDomain.js";
 import { LOOSEN_LATE_MS, LOOSEN_WAIT_MS } from "../../src/lib/loosenWaitTime.js";
 import type { Caller } from "./auth.js";
+import { endLeave, openLeaves } from "./cfoGone.js";
 import { randomToken } from "./crypto.js";
 import { decidedBefore, DECIDES, noSecond, otherDeciders, type NoSecond } from "./deciders.js";
 import type { EngineApi } from "./engine/api.js";
@@ -50,7 +52,7 @@ export class WaitRefused extends Error {
 
 /** What an owner can stop or confirm, or a rule of the engine that waits the same way. */
 export interface Waiting {
-  id: string; kind: "setting" | "rule"; what: string; changes: { key: string; label?: string; from: WaitValue; to: WaitValue }[];
+  id: string; kind: "setting" | "rule" | "removal"; what: string; changes: { key: string; label?: string; from: WaitValue; to: WaitValue }[];
   asked_by: string | null; asked_by_name: string | null; asked_at: string; starts_at: string;
   /** What a second person's passkey signs, one line each; the page derives the challenge from it. */
   statement: string;
@@ -156,6 +158,10 @@ export async function waitingList(env: WaitEnv, c: Caller, now: Date): Promise<{
     await add({ id: w.proposal_id, kind: "rule", what: "rule", changes: w.changes, asked_by: w.signed_by_id, asked_by_name: (w.signed_by_id && names.get(w.signed_by_id)) || w.signed_by,
       asked_at: w.signed_at, starts_at: w.not_before, statement: statementOf(c.tenantId, w.proposal_id, w.terms_sha256) }, [w.signed_by], { at: w.signed_at, new_key: w.signer_new });
   }
+  for (const l of await openLeaves(env.sql, c.tenantId)) {
+    items.push({ id: l.id, kind: "removal", what: "cfo", changes: [{ key: "cfo", label: l.person === c.user ? "you" : "other", from: names.get(l.person) ?? l.person, to: "" }], asked_by: l.asked_by_user ?? l.asked_by, asked_by_name: (l.asked_by_user && names.get(l.asked_by_user)) || null,
+      asked_at: l.asked_at, starts_at: l.until, statement: "", mine: l.asked_by_user === c.user, can_confirm: false, why_not: null });
+  }
   const others = await otherDeciders(env.sql, c.tenantId, c.user, now);
   return { items: items.sort((x, y) => x.starts_at.localeCompare(y.starts_at)), others: others.map((id) => ({ id, name: names.get(id) ?? id })) };
 }
@@ -175,6 +181,7 @@ const refuse = (why: NoSecond) => new WaitRefused(409, why, NOT_SECOND[why]);
 export async function confirmWaiting(env: WaitEnv, c: Caller, id: string, b: { credential_id: string; assertion: AssertionB64 }, o: { rpId: string; origin: string; now: Date }): Promise<{ started: string }> {
   const item = (await waitingList(env, c, o.now)).items.find((x) => x.id === id);
   if (!item) throw gone();
+  if (item.kind === "removal") throw new WaitRefused(409, "waits_72_hours", "the removal of a CFO waits its 72 hours, whoever confirms it: the CFO can stop it until then");
   const db = new TenantDb(env.sql, c.tenantId), me = c.user!;
   const my = (await db.one<{ display_name: string }>("users", { id: me }))!.display_name;
   if (item.why_not === "own_change") throw refuse("own_change");
@@ -206,6 +213,12 @@ export async function stopWaiting(env: WaitEnv, c: Caller, id: string, now: Date
   const item = (await waitingList(env, c, now)).items.find((x) => x.id === id);
   if (!item) throw gone();
   const db = new TenantDb(env.sql, c.tenantId);
+  if (item.kind === "removal") {
+    const person = (await openLeaves(env.sql, c.tenantId)).find((l) => l.id === id)?.person ?? null;
+    if (!(await endLeave(db, id, "cfo.leaves_stopped", { by: c.user!, at: now.toISOString(), detail: { person } }))) throw new WaitRefused(409, "not_waiting", "this no longer waits: it was carried out, or someone stopped it");
+    await tellEveryOwner(env, c.tenantId, { kind: "cfo.leaves_stopped", actor: c.user!, hook: "security.cfo_leaves_stopped", detail: { change: id, person }, event: false }, now);
+    return { stopped: id };
+  }
   if (item.kind === "rule") {
     const out = await env.engine!(c.tenantId).policyWaitStop({ proposal_id: id, by: (await db.one<{ display_name: string }>("users", { id: c.user! }))?.display_name ?? c.user!, by_id: c.user! });
     if (!out.ok) throw new WaitRefused(409, "not_waiting", out.reason);

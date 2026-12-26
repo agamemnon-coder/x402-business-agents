@@ -1,0 +1,16 @@
+{
+ "schema": "purser.advisories-waiting/v1",
+ "note": "Open advisories no lockfile can take a fix for today: why, what holds until then, and the day a person looks again (90 days at most). An entry moves no date and hides nothing: the advisory stays in the list with its day passed. npm run open-advisories -- --check fails when an entry has ended.",
+ "entries": [
+  {
+   "id": "RUSTSEC-2026-0387",
+   "package": "crypto-bigint",
+   "version": "0.5.5",
+   "lockfile": "mpctls/Cargo.lock",
+   "why": "crypto-bigint 0.5.5 is the last 0.5, and elliptic-curve 0.13 asks for it. TLSNotary's tlsn, pinned at 40a06956 (v0.1.0-beta.1), asks for p256 and k256 0.13, and so did its main branch when read on 25 December 2026; 0.14, on a fixed crypto-bigint, is another major version with another interface, so cargo update cannot choose it, and a [patch] would mean porting TLSNotary. The Purser Key firmware's copy (0.2.5) could be replaced, and was, that day.",
+   "until_then": "The MPC-TLS prototype stays research, off by default and off the payment path; its demo may use only throwaway keys. The WebAssembly verifier Purser ships from this lockfile checks public presentations and holds no secret.",
+   "looked_at": "2026-12-25",
+   "look_again": "2027-03-05"
+  }
+ ]
+}

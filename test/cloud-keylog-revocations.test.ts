@@ -11,6 +11,7 @@ import { useDocStore } from "../src/ap/docStore.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { EngineHost, parserOnly } from "../src/engine/host.js";
 import { bankToText, standInBank } from "../src/engine/standInBank.js";
+import { ensureLegRecoveryTables } from "../src/passkey/pqLegRecovery.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { ORIGIN, RP, testCloud } from "./support/cloud.js";
 
@@ -98,6 +99,30 @@ describe("revocations mirrored from the engine's own rows (P07-023)", () => {
       expect(status(db, phone.credentialId)).toBe("REVOKED");
       const told = await c.env.sql.all<{ kind: string; detail_json: string }>("SELECT kind, detail_json FROM security_events WHERE tenant_id = ?", [t.id]);
       expect(told.some((e) => e.kind === "keylog.alarm" && e.detail_json.includes("revocation_reapplied"))).toBe(true);
+    } finally { c.close(); }
+  });
+
+  it("a wait for a lost post-quantum key that somebody stopped, or that was used, is kept outside too: the restored copy does not go on with it", async () => {
+    const c = testCloud();
+    try {
+      const t = (await c.tenant("acme")).id, other = (await c.tenant("beta")).id;
+      const ledger = (rows: Record<string, string>) => {
+        const db = openDb(":memory:");
+        ensureLegRecoveryTables(db);
+        useDocStore(db, { put: () => "mem:none", get: () => Buffer.alloc(0) });
+        for (const [id, status] of Object.entries(rows)) db.prepare("INSERT INTO pq_leg_recoveries (recovery_id, partner_credential_id, nonce, reason, requested_by, requested_at, confirm_by, not_before, use_until, status) VALUES (?, 'phone', '00', 'a new laptop', 'Carla', '2026-12-20T00:00:00Z', '2026-12-21T00:00:00Z', '2026-12-23T00:00:00Z', '2026-12-30T00:00:00Z', ?)").run(id, status);
+        return db;
+      };
+      const now = ledger({ "R-stopped": "CANCELLED", "R-used": "USED", "R-runs": "COOLING" });
+      const host = (db: DB) => { const bank = standInBank({ load: () => null, save: () => undefined }); return new EngineHost({ db, reader: parserOnly, rails: { rail: bank, sim: bank }, afterMoney: () => bankToText(bank), rp: { rpId: RP, origin: ORIGIN }, company: { name: "Acme", lang: "en" }, vault: null, feed: null }); };
+      await reapplyKeptRevocations({ db: now, sql: c.env.sql, tenantId: t, otherLedger: null, host: host(now) });
+      expect((await revocationsKeptOutside(c.env.sql, t)).sort()).toEqual(["R-stopped", "R-used"]);
+      const states = (db: DB) => Object.fromEntries((db.prepare("SELECT recovery_id, status FROM pq_leg_recoveries").all() as { recovery_id: string; status: string }[]).map((r) => [r.recovery_id, r.status]));
+      for (const [tenantId, stopped, used] of [[t, "CANCELLED", "CANCELLED"], [other, "COOLING", "COOLING"]] as const) {
+        const before = ledger({ "R-stopped": "COOLING", "R-used": "COOLING", "R-runs": "COOLING" });
+        expect(await reapplyKeptRevocations({ db: before, sql: c.env.sql, tenantId, otherLedger: null, host: host(before) })).toMatchObject({ revoked: [] });
+        expect(states(before)).toEqual({ "R-stopped": stopped, "R-used": used, "R-runs": "COOLING" });
+      }
     } finally { c.close(); }
   });
 

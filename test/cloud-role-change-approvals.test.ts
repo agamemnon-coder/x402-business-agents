@@ -8,7 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EmailProvider } from "../cloud/src/alerts.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
-import { addPerson, ORIGIN, RP, signIn, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { addPerson, ORIGIN, RP, signIn, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
 // The engine loads on first use; each test files, signs and changes people on it.
 vi.setConfig({ testTimeout: 60_000 });
@@ -46,6 +46,19 @@ async function filed(): Promise<Proposal> {
 }
 const approve = (session: string, phone: FakeAuthenticator, p: Proposal) =>
   c.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key: session, body: { terms_sha256: p.terms_sha256, credential: phone.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: ++counter }) } });
+/** A CFO who signs: their approval key confirmed by the owner's (the company's first key otherwise) and past its cooling-off. */
+async function signingCfo(name: string, by?: FakeAuthenticator): Promise<TestPerson & { phone: FakeAuthenticator }> {
+  const p = await addPerson(c, SLUG, A.session, "cfo", name), phone = new FakeAuthenticator("platform");
+  const s = await c.req("POST", "/v1/engine/passkey/start", { key: p.session, headers: await stepUpHeaders(c, p.session, p.passkey) });
+  const body = { code: s.json.code, credential: phone.register({ challenge: s.json.challenge as string, origin: ORIGIN, rpId: RP }) };
+  let f = await c.req("POST", "/v1/engine/passkey/finish", { key: p.session, body });
+  if (by) f = await c.req("POST", "/v1/engine/passkey/finish", { key: p.session, body: { ...body, endorsement: by.sign({ challenge: (f.json.endorse as { challenge: string }).challenge, origin: ORIGIN, rpId: RP, counter: ++counter }) } });
+  expect(f.status, JSON.stringify(f.json)).toBe(200);
+  vi.setSystemTime(Date.now() + 73 * 3_600_000);
+  c.clock.now = new Date(c.clock.now.getTime() + 73 * 3_600_000);
+  A.session = await signIn(c, SLUG, A.ownerPasskey);
+  return { ...p, phone };
+}
 const statusOf = async (id: string) => ((await c.req("GET", `/v1/engine/proposals/${id}`, { key: A.session })).json.proposal as Proposal).status;
 const asOwner = async (method: string, path: string, body: unknown) => c.req(method, path, { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey), ...(body === undefined ? {} : { body }) });
 
@@ -128,7 +141,8 @@ describe("a CFO who becomes an owner while a second CFO stays", () => {
   it("loses their approval keys, and what they signed that has not run goes back for a new signature", async () => {
     const c1 = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
     const c1Phone = await enrolApprovalKey({ session: c1.session, passkey: c1.passkey });
-    await addPerson(c, SLUG, A.session, "cfo", "Dana CFO");
+    await signingCfo("Dana CFO", c1Phone);
+    c1.session = await signIn(c, SLUG, c1.passkey);
     const p = await filed();
     const a = await approve(c1.session, c1Phone, p);
     expect(a.json, JSON.stringify(a.json)).toMatchObject({ status: "approved", settled: null });
@@ -151,7 +165,7 @@ describe("the company's last CFO keeps the role (money-path review, 12 Dec 2026)
       const r = await asOwner("POST", `/v1/users/${cfo.id}/role`, { role });
       expect(r.status, role).toBe(409);
       expect(r.json).toMatchObject({ code: "last_cfo" });
-      expect(r.json.error).toMatch(/erase them \(an owner then approves 72 hours later\), or add another CFO who signs in first/);
+      expect(r.json.error).toMatch(/erase them \(that waits 72 hours, and the CFO can stop it\)/);
     }
     // Refused before the engine was asked: the CFO's role, session and approval stand; the owner approves nothing.
     expect((await c.req("GET", "/v1/me", { key: cfo.session })).json).toMatchObject({ role: "cfo", approves: "cfo" });
@@ -163,22 +177,24 @@ describe("the company's last CFO keeps the role (money-path review, 12 Dec 2026)
     expect((await approve(A.session, ownerPhone, p)).status).toBe(403);
   });
 
-  it("with a second CFO who signs in, the demotion goes through, and the owner still cannot approve", async () => {
+  it("with a second CFO who signs, the demotion goes through, and the owner still cannot approve; one who only signs in is not enough", async () => {
     const ownerPhone = await enrolApprovalKey({ session: A.session, passkey: A.ownerPasskey });
     const c1 = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
-    await addPerson(c, SLUG, A.session, "cfo", "Dana CFO");
+    await addPerson(c, SLUG, A.session, "cfo", "Sock Puppet");
+    expect((await asOwner("POST", `/v1/users/${c1.id}/role`, { role: "viewer" })).json).toMatchObject({ code: "last_cfo" });
+    await signingCfo("Dana CFO", ownerPhone);
     const r = await asOwner("POST", `/v1/users/${c1.id}/role`, { role: "viewer" });
     expect(r.status, JSON.stringify(r.json)).toBe(200);
     const p = await filed();
     expect((await approve(A.session, ownerPhone, p)).status).toBe(403);
-    // Dana is now the last CFO: her demotion is refused.
+    // Dana is now the last CFO who signs: her demotion is refused.
     const dana = (await c.env.sql.first<{ id: string }>("SELECT id FROM users WHERE tenant_id = ? AND display_name = ?", [A.id, "Dana CFO"]))!;
     expect((await asOwner("POST", `/v1/users/${dana.id}/role`, { role: "owner" })).json).toMatchObject({ code: "last_cfo" });
   });
 
   it("two demotions at once of the last two CFOs: one goes through, the other is refused; a CFO remains", async () => {
-    const c1 = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
-    const c2 = await addPerson(c, SLUG, A.session, "cfo", "Dana CFO");
+    const owner1 = await enrolApprovalKey({ session: A.session, passkey: A.ownerPasskey });
+    const c1 = await signingCfo("Cleo CFO", owner1), c2 = await signingCfo("Dana CFO", c1.phone);
     const [h1, h2] = [await stepUpHeaders(c, A.session, A.ownerPasskey), await stepUpHeaders(c, A.session, A.ownerPasskey)];
     const both = await Promise.all([
       c.req("POST", `/v1/users/${c1.id}/role`, { key: A.session, headers: h1, body: { role: "viewer" } }),
@@ -217,10 +233,10 @@ describe("the company's last CFO keeps a passkey (DELETE /v1/users/{id}/passkeys
     expect((await approve(A.session, ownerPhone, p)).status).toBe(403);
   });
 
-  it("with a second CFO who signs in, the removal goes through, and the owner still cannot approve", async () => {
+  it("with a second CFO who signs, the removal goes through, and the owner still cannot approve", async () => {
     const ownerPhone = await enrolApprovalKey({ session: A.session, passkey: A.ownerPasskey });
     const c1 = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
-    await addPerson(c, SLUG, A.session, "cfo", "Dana CFO");
+    await signingCfo("Dana CFO", ownerPhone);
     const r = await asOwner("DELETE", `/v1/users/${c1.id}/passkeys/${c1.passkey.credential_id}`, undefined);
     expect(r.status, JSON.stringify(r.json)).toBe(200);
     expect((await c.req("GET", "/v1/me", { key: c1.session })).status).toBe(401);
@@ -229,8 +245,8 @@ describe("the company's last CFO keeps a passkey (DELETE /v1/users/{id}/passkeys
   });
 
   it("two removals at once of the last two CFOs' passkeys: one goes through, the other is refused; a CFO remains", async () => {
-    const c1 = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
-    const c2 = await addPerson(c, SLUG, A.session, "cfo", "Dana CFO");
+    const owner1 = await enrolApprovalKey({ session: A.session, passkey: A.ownerPasskey });
+    const c1 = await signingCfo("Cleo CFO", owner1), c2 = await signingCfo("Dana CFO", c1.phone);
     const [h1, h2] = [await stepUpHeaders(c, A.session, A.ownerPasskey), await stepUpHeaders(c, A.session, A.ownerPasskey)];
     const both = await Promise.all([
       c.req("DELETE", `/v1/users/${c1.id}/passkeys/${c1.passkey.credential_id}`, { key: A.session, headers: h1 }),
@@ -312,7 +328,7 @@ describe("the approval key of someone whose access ended (24 Dec 2026)", () => {
     const s = await started(cfo);
     expect(s.status, JSON.stringify(s.json)).toBe(403);
     expect(s.json.error).toMatch(/does not approve payments/);
-    const dana = await addPerson(c, SLUG, A.session, "cfo", "Dana CFO");
+    const dana = await signingCfo("Dana CFO");
     // Another role that approves: they enrol; one that does not: the engine goes on refusing.
     expect((await asOwner("POST", `/v1/users/${cfo.id}/role`, { role: "viewer" })).status).toBe(200);
     expect(await c.env.engine!(A.id).admitPasskey(cfo.id)).toEqual({ admitted: true });

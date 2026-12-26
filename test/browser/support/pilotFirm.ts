@@ -269,6 +269,9 @@ export async function openCompany(browser: Browser, o: { slug: string; name: str
     for (const b of bills) files_.push(await paper(f, b));
     const was = await p.page.locator(".note-ok, .note, [role=status]").allInnerTexts();
     await input.setInputFiles(files_); p.cost.taps += 3 + bills.length;
+    // They go in one after another, and the page counts them ("Uploading 3 of 5…"): done when it stops counting, however busy this machine is.
+    await p.page.waitForTimeout(400);
+    await p.page.waitForFunction(() => !/(Uploading|Uploaden) \d+ (of|van) \d+/.test(document.querySelector("main")?.innerText ?? ""), undefined, { timeout: 120_000 });
     await settle(p, 500);
     return flat((await p.page.locator(".note-ok, .note, [role=status]").allInnerTexts()).filter((x) => !was.includes(x)).join(" "));
   }

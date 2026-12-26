@@ -5,6 +5,7 @@
 // handed; the console carries it as it is and signs an approval with any of the person's keys past its cooling-off.
 import { describe, expect, it } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
+import { approveViewPage } from "../cloud/src/approveView.js";
 import { CONTINUITY_VIEW_JS } from "../cloud/src/continuityView.js";
 import { MESSAGES } from "../src/ui/i18n.js";
 import { scriptBlocks, scriptBody } from "./support/scriptBlocks.js";
@@ -72,6 +73,30 @@ describe("the continuity card", () => {
     expect(continuityShown(CFO, null)).toBe(false);
   });
 
+  it("a key of a kind reported unsafe: which one, that it approves nothing, and the way back, in both languages; never offered to sign", () => {
+    const off = { credential_id: "k-bad", label: "Carla CFO", person: "u_carla", cooling_until: null, model_stopped: { model: "Bad Key 5", status: "REVOKED" } };
+    const codes = ["stopped_other", "stopped_leaves", "stopped_waits", "stopped_cfo_soon", "stopped_cfo_asks", "stopped_cfo_alone", "stopped_cfo_each", "stopped_asks", "stopped_alone", "stopped_unused", "stopped_second"];
+    for (const lang of ["en", "nl"] as const) {
+      const eng = { continuity: { ready: false, warnings: codes.map((code) => ({ code, name: "Carla", key: "Carla CFO", model: "Bad Key 5", until: "2026-12-05T09:00:00Z", message: "x" })) }, my_passkeys: [off], passkeys: [off], my_security_keys: [{ ...off, credential_id: "k-usb" }] };
+      const said = text(render(CFO, eng, lang, [])!);
+      expect(said).not.toMatch(/MISSING:|\{\w+\}/);
+      expect(said.split(lang === "en" ? "is on the FIDO Alliance's list of unsafe keys. What it signed before stands." : "staat op de lijst van onveilige sleutels van de FIDO Alliance. Wat er eerder mee getekend is, blijft gelden.")).toHaveLength(codes.length + 1);
+      expect(said).toContain(lang === "en" ? "Carla CFO · approves nothing: this kind of key is unsafe" : "Carla CFO · keurt niets goed: deze soort sleutel is onveilig");
+      expect(said).not.toContain(` · ${MESSAGES[lang]["cs.cont.active"]} · `);
+      // The only approval key cannot be removed here (nothing would be left to go back to); the security key can.
+      expect(ids(render(CFO, eng, lang, [])!).filter((i) => i.startsWith("cont-remove"))).toEqual(["cont-remove-k-usb"]);
+      // Beside one that works, the stopped one goes and the working one stays.
+      expect(ids(render(CFO, { ...eng, my_passkeys: [off, one], my_security_keys: [] }, lang, [])!).filter((i) => i.startsWith("cont-remove"))).toEqual(["cont-remove-k-bad"]);
+    }
+    const { myAllow } = new Function("fromB64u", `${CONTINUITY_VIEW_JS}\nreturn { myAllow };`)((x: string) => x) as { myAllow: (eng: unknown, mine: unknown) => { id: string }[] };
+    expect(myAllow({ my_passkeys: [off, one] }, null).map((k) => k.id)).toEqual(["k-phone"]);
+    // The approval page of one payment has a copy of its own.
+    const page = approveViewPage("n", { rpId: RP } as never), own = /function myAllow\(eng,mine\)\{.*\}/.exec(page)![0];
+    const there = (new Function("fromB64u", `${own}\nreturn myAllow;`)((x: string) => x)) as typeof myAllow;
+    expect(there({ my_passkeys: [off, one] }, null).map((k) => k.id)).toEqual(["k-phone"]);
+    expect(there({ my_passkeys: [off] }, null).map((k) => k.id)).toEqual(["k-bad"]);
+  });
+
   it("says each warning in plain advice, in English and Dutch, every word from the catalogue", () => {
     for (const lang of ["en", "nl"] as const) {
       const words = text(render(CFO, ENG, lang)!);
@@ -107,6 +132,55 @@ describe("the continuity card", () => {
     expect(text(find(card, (n) => n.id === "cont-remove-k-planted")[0]!)).toBe("Stop this key");
     await find(card, (n) => n.id === "cont-remove-k-planted")[0]!.onclick!();
     expect(calls).toEqual(["revoke k-planted", "reload"]);
+  });
+
+  it("a lost post-quantum key: the button where a payment needs that key, the wait with Stop for every owner and the CFO, and the new key after it", async () => {
+    calls.length = 0;
+    const NEED = { ...ENG, require_hybrid: { on: true, enforced: true, large_above: "10000.00" } };
+    const pq = { pqEnrol: async () => { calls.push("make"); return {}; }, pqRemove: async () => ({}), pqLost: async (id: string) => { calls.push(`lost ${id}`); return { not_before: "2026-12-29T09:00:00Z" }; }, pqLostStop: async (id: string) => { calls.push(`stop ${id}`); return {}; } };
+    const card = (m: unknown, eng: unknown, lang: "en" | "nl" = "en") => el("div", "", continuityViewOf(m, eng, [], tr(lang), el, btn, { ...acts, ...pq } as Acts, fmt)!);
+    const lostIds = (n: Node) => ids(n).filter((i) => /^cont-pq-(lost|stop|make)$/.test(i));
+    const run = { recovery_id: "R-1", partner_credential_id: "k-phone", confirmed_by: ["Carla CFO"], not_before: "2026-12-29T09:00:00Z", use_until: "2027-01-05T09:00:00Z", ready: false };
+    expect([ENG, NEED].map((e) => lostIds(card(CFO, e)))).toEqual([[], ["cont-pq-lost"]]);
+    // An owner who does not approve is not stuck; a viewer sees nothing of it, also while it runs.
+    expect(lostIds(card(OWNER, { ...NEED, my_passkeys: [] }))).toEqual([]);
+    const waits = { ...NEED, pq_recovery: run }, ready = { ...NEED, pq_recovery: { ...run, ready: true } };
+    expect([CFO, OWNER, VIEWER].map((m) => lostIds(card(m, waits)))).toEqual([["cont-pq-stop"], ["cont-pq-stop"], []]);
+    expect(lostIds(card(CFO, ready))).toEqual(["cont-pq-make", "cont-pq-stop"]);
+    expect(lostIds(card(OWNER, { ...ready, my_passkeys: [] }))).toEqual(["cont-pq-stop"]);
+    for (const lang of ["en", "nl"] as const) for (const e of [NEED, waits, ready]) expect(text(card(CFO, e, lang))).not.toMatch(/MISSING:|\{\w+\}/);
+    expect(text(card(CFO, NEED))).toMatch(/72 hours later you can make a new one/);
+    expect(text(card(CFO, NEED, "nl"))).toMatch(/Na 72 uur kun je een nieuwe maken/);
+    for (const [e, id] of [[NEED, "cont-pq-lost"], [waits, "cont-pq-stop"], [ready, "cont-pq-make"]] as const) await find(card(CFO, e), (n) => n.id === id)[0]!.onclick!();
+    expect(calls).toEqual(["lost k-phone", "reload", "stop R-1", "reload", "make", "reload"]);
+  });
+
+  it("a lost post-quantum key beside a key that takes no new one: asked for the key that does, else the card says what comes first", async () => {
+    calls.length = 0;
+    const acts2 = { ...acts, pqEnrol: async () => ({}), pqRemove: async () => ({}), pqLost: async (id: string) => { calls.push(`lost ${id}`); return { not_before: "2026-12-29T09:00:00Z" }; }, pqLostStop: async () => ({}) } as Acts;
+    const card = (mine: unknown[], lang: "en" | "nl" = "en") => el("div", "", continuityViewOf(CFO, { ...ENG, my_passkeys: mine, require_hybrid: { on: true, enforced: true } }, [], tr(lang), el, btn, acts2, fmt)!);
+    const off = { ...one, credential_id: "k-bad", model_stopped: { model: "Bad Key 5", status: "REVOKED" }, no_leg: true }, cosigned = { ...one, credential_id: "k-new", no_leg: true }, waits = { ...one, credential_id: "k-soon", cooling_until: "2026-12-05T09:00:00Z" };
+    await find(card([off, one]), (n) => n.id === "cont-pq-lost")[0]!.onclick!();
+    expect(calls).toEqual(["lost k-phone", "reload"]);
+    for (const [mine, en, nl] of [[[off], /First you need an approval key that approves/, /Eerst heb je een goedkeuringssleutel nodig/], [[off, waits], /First you need an approval key that approves/, /Eerst heb je/], [[off, cosigned], /First add another approval key here, and confirm it with the one you have/, /Voeg hier eerst nog een goedkeuringssleutel toe/]] as const) {
+      expect(ids(card([...mine]))).not.toContain("cont-pq-lost");
+      expect(text(card([...mine]))).toMatch(en);
+      expect(text(card([...mine], "nl"))).toMatch(nl);
+    }
+    // The stopped one still has its post-quantum key: it signs for the other's first, and only then goes.
+    const first = [/First add post-quantum protection to your other key/, /Voeg eerst post-kwantumbescherming toe aan je andere sleutel/] as const;
+    for (const [i, lang] of (["en", "nl"] as const).entries()) {
+      expect(text(card([{ ...off, kind: "hybrid" }, one], lang))).toMatch(first[i]!);
+      for (const mine of [[off, one], [{ ...off, kind: "hybrid" }, { ...one, kind: "hybrid" }], [{ ...off, kind: "hybrid" }, cosigned]]) expect(text(card(mine, lang))).not.toMatch(first[i]!);
+    }
+  });
+
+  it("a CFO whose own key is of a kind reported unsafe still stops somebody else's new key", async () => {
+    const off = { ...one, model_stopped: { model: "Bad Key 5", status: "REVOKED" } };
+    calls.length = 0;
+    const card = render(CFO, { ...ENG, my_passkeys: [off] })!;
+    await find(card, (n) => n.id === "cont-stop-k-sock")[0]!.onclick!();
+    expect(calls).toEqual(["revoke k-sock", "reload"]);
   });
 
   it("one's own security key is shown and removed, also with no approval key left (a lost phone) and without the approve scope", async () => {

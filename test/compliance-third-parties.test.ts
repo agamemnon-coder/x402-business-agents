@@ -97,7 +97,6 @@ const NOT_CALLED: Record<string, string> = {
   "www.apple.com": "where Apple's App Attestation root was downloaded from, in a comment; the root is pinned in the code",
   "www.w3.org": "links to the WebAuthn and Secure Payment Confirmation specifications, in comments",
   "fidoalliance.org": "a link to the FIDO Metadata Service specification, in a comment",
-  "mds3.fidoalliance.org": "where the owner downloads the MDS BLOB, in a comment; the code reads a file and fetches nothing",
   "secure.globalsign.com": "where the MDS root certificate was downloaded from, in a comment; the root is pinned in the code",
   "opentimestamps.org": "a link to OpenTimestamps' site, in a comment; the calendars it calls are in the register",
   // pq-closeout (4 Dec): the final NIST IR 8547 cited by the Crypto Steward's policy v4, in a comment.

@@ -124,6 +124,16 @@ describe("the day's counters, after the answer", () => {
   });
 });
 
+describe("a caller who hangs up", () => {
+  it("does not cut a write off before it told whoever can stop what it started: the whole request is handed to ctx.waitUntil before it answers", async () => {
+    const b = bindings({ STATS: "off" }), waits: Promise<unknown>[] = [];
+    const answer = worker.fetch(new Request("https://cloud.test/v1/auth/cfo-stop/challenge", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }), b, { waitUntil: (p) => { waits.push(p); } });
+    while (!waits.length && (await Promise.race([answer.then(() => "answered"), new Promise((r) => setTimeout(() => r("busy"), 5))])) === "busy");
+    expect(waits).toHaveLength(1);
+    expect(await waits[0]).toBe(await answer);
+  });
+});
+
 describe("approval alerts and OAuth, only with every setting they need", () => {
   it("WhatsApp needs the SID, the token and the sender; e-mail the key and the From; live money only when switched on", () => {
     expect(alertsOf(bindings())).toEqual({ testMoney: true });
@@ -349,7 +359,7 @@ describe("the Worker with its bindings", () => {
     const xml = `<export xmlns="http://eu.europa.ec/fpi/fsd/export" generationDate="${new Date().toISOString()}">${[...(JSON.parse(list) as SanctionsDataset).entries, { id: "EU.99999.01", type: "entity", names: ["Quorvin Talbeck Trading"] }]
       .map((e) => `<sanctionEntity euReferenceNumber="${esc(e.id)}"><subjectType code="${e.type === "person" ? "person" : "enterprise"}"/>${e.names.map((n) => `<nameAlias wholeName="${esc(n)}"/>`).join("")}</sanctionEntity>`).join("\n")}</export>`;
     const net = vi.spyOn(globalThis, "fetch").mockImplementation(async (u) => { if (String(u) === SOURCES.EU.url) return new Response(xml); throw new Error("no network in a test"); });
-    const asked = () => net.mock.calls.filter(([u]) => new URL(String(u)).host === "webgate.ec.europa.eu").length;
+    const at = (host: string) => net.mock.calls.filter(([u]) => new URL(String(u)).host === host).length, asked = () => at("webgate.ec.europa.eu");
     const { ns } = engineNs(), ASSETS = { fetch: async (r: Request) => (new URL(r.url).pathname === SANCTIONS_ASSET_PATH ? new Response(list) : new Response("no", { status: 404 })) } as never;
     const b = bindings({ ENGINE: ns as never, ENGINE_MODE, ASSETS, AUTOPILOT: "off" });
     await worker.fetch(new Request("https://cloud.test/v1/health"), b);
@@ -362,10 +372,16 @@ describe("the Worker with its bindings", () => {
     await worker.fetch(new Request("https://cloud.test/v1/health"), plain);
     await worker.scheduled({}, plain);
     expect(asked()).toBe(0);
+    expect(at("mds3.fidoalliance.org")).toBe(0);
     await worker.scheduled({}, b);
     // The demo's cron runs every hour: the second run asks nothing.
     await worker.scheduled({}, b);
     expect(asked()).toBe(1);
+    // So does the FIDO Alliance's list of unsafe kinds of approval key (cloud/src/keyModels.ts): asked once, not reached here, and said so.
+    expect(at("mds3.fidoalliance.org")).toBe(1);
+    expect(b.DB.db.prepare("SELECT state, code, list_no FROM key_models").all()).toEqual([{ state: "failed", code: "source_down", list_no: null }]);
+    const health = await (await worker.fetch(new Request("https://cloud.test/v1/health"), b)).json() as { ok: boolean; key_models: object };
+    expect(health).toMatchObject({ ok: true, key_models: { ok: false, code: "source_down" } });
     expect(b.DB.db.prepare("SELECT state, code FROM sanctions_renewal").all()).toEqual([{ state: "renewed", code: null }]);
     expect(b.DB.db.prepare("SELECT uploaded_by, entries FROM sanctions_list").all()).toEqual([{ uploaded_by: "platform:webgate.ec.europa.eu", entries: COMMITTED + 1 }]);
     expect(b.DB.db.prepare("SELECT entries, gone_entries, gone_names FROM sanctions_renewals").all()).toEqual([{ entries: COMMITTED + 1, gone_entries: 0, gone_names: 0 }]);

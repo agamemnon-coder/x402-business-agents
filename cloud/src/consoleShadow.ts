@@ -93,16 +93,16 @@ export const VALUE_TABS = {
 } as const;
 
 export const SHADOW_JS = String.raw`
-// --- The value pages' shared parts (12 Dec 2026) ---------------------------------------------------------------------
-// The menu's names of the four pages in the page's language (the shell put an icon before each name already).
+${/* --- The value pages' shared parts (12 Dec 2026) --------------------------------------------------------------------- */""}
+${/* The menu's names of the four pages in the page's language (the shell put an icon before each name already). */""}
 {const VT=` + json(VALUE_TABS) + String.raw`[NL?'nl':'en'];for(const [k,w] of Object.entries(VT)){const a=document.querySelector('#tabs a[data-tab='+k+']');if(!a)continue;
   const tn=[...a.childNodes].find((n)=>n.nodeType===3);if(tn)tn.textContent=w;a.title=w}}
-// Words: a page's own table, in the page's language, English when a word is missing; {name} filled in.
+${/* Words: a page's own table, in the page's language, English when a word is missing; {name} filled in. */""}
 const vxw=(W,k,v)=>{let s=(W[NL?'nl':'en']||{})[k]??W.en[k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
-// A figure: a small caps label, a light large number, a line under it.
+${/* A figure: a small caps label, a light large number, a line under it. */""}
 const vxFig=(label,value,sub)=>el('div','vx-fig',[el('span','vx-l',label),el('b','vx-v num',value==null?'–':String(value)),sub?el('span','vx-s',sub):null]);
 const vxPill=(text,tone)=>el('span','vx-pill'+(tone?' '+tone:''),text);
-// A thin bar of parts, drawn in SVG (its widths are attributes, never a style): [[n, tone], ...].
+${/* A thin bar of parts, drawn in SVG (its widths are attributes, never a style): [[n, tone], ...]. */""}
 function vxBar(parts,label){const NS='http://www.w3.org/2000/svg',tot=parts.reduce((s,p)=>s+p[0],0),s=document.createElementNS(NS,'svg');
   s.setAttribute('viewBox','0 0 1000 6');s.setAttribute('preserveAspectRatio','none');s.setAttribute('class','vx-bar');s.setAttribute('role','img');s.setAttribute('aria-label',label);
   let x=0;for(const [n,tone] of parts){if(!n||!tot)continue;const r=document.createElementNS(NS,'rect'),w=n/tot*1000;r.setAttribute('x',x.toFixed(2));r.setAttribute('y','0');r.setAttribute('width',w.toFixed(2));r.setAttribute('height','6');r.setAttribute('class',tone);s.append(r);x+=w}
@@ -112,20 +112,20 @@ const vxMoney=(c,n)=>n==null?'–':mc(c,n);
 const vxLink=(id,text)=>{const a=el('a','',text||id);a.href='#/invoices/'+encodeURIComponent(id);return a};
 const vxSeg=(label,opts,on,pick)=>{const g=el('div','vx-seg');g.setAttribute('role','group');g.setAttribute('aria-label',label);
   for(const [v,words] of opts){const b=el('button','',words);b.type='button';b.setAttribute('aria-pressed',String(v===on));b.onclick=()=>{for(const x of g.children)x.setAttribute('aria-pressed','false');b.setAttribute('aria-pressed','true');pick(v)};g.append(b)}return g};
-// The checks' figures and the period: one set of words for every page (FIGURE_WORDS), the counts from ./pilotFigures.ts.
+${/* The checks' figures and the period: one set of words for every page (FIGURE_WORDS), the counts from ./pilotFigures.ts. */""}
 const VFW=` + json(FIGURE_WORDS) + String.raw`;
 const vfw=(k,v)=>vxw(VFW,k,v);
-// The checks as one table: rows held for review and its parts, columns your invoices, practice invoices, all.
+${/* The checks as one table: rows held for review and its parts, columns your invoices, practice invoices, all. */""}
 function vxChecks(C){const cols=[['yours',C.yours],['practice',C.practice],['all',C.all]];
   const row=(k,sub,cls)=>el('tr',cls||'',[el('th','',[el('span','',vfw(k)),sub?el('span','vx-sub',vfw(sub)):null]),...cols.map(([,f])=>el('td','r num',String(f[k])))]);
   return el('div','scroll',[el('table','table vx-table vx-checks',[el('thead','',el('tr','',[el('th','',''),...cols.map(([g])=>el('th','r',vfw(g)))])),
     el('tbody','',[row('invoices'),row('held_for_review','held_for_review_s'),row('stopped','stopped_s','vx-part'),...(C.all.collected?[row('collected','collected_s','vx-part')]:[]),...(C.all.real_account?[row('real_account','real_account_s','vx-part')]:[]),row('new_supplier','new_supplier_s','vx-part'),row('other_review',null,'vx-part'),C.all.failed?row('failed','failed_s'):null])]),el('p','fine',vfw('yours')+': '+vfw('yours_s')+'. '+vfw('practice')+': '+vfw('practice_s')+'.'+(C.all.credits?' '+vfw('credits',{n:C.all.credits}):''))])}
-// The pilot's period in one sentence, the same on the pilot page and the report: its start, the real days since (the
-// server's clock), and where the practice schedule stands at its own pace.
+${/* The pilot's period in one sentence, the same on the pilot page and the report: its start, the real days since (the */""}
+${/* server's clock), and where the practice schedule stands at its own pace. */""}
 const vxPeriod=(p)=>p?vfw(p.day===1?'period_1':'period',{start:day(p.started_at),day:p.day,pace:vfw('pace_'+p.pace),s:p.schedule_day,n:p.schedule_days}):'';
-// The practice invoices released, and how many of them became invoices: the difference said, never left to be guessed.
+${/* The practice invoices released, and how many of them became invoices: the difference said, never left to be guessed. */""}
 const vxReleased=(P)=>{const r=P.practice_released;return r?vfw(r.not_filed?'released_nf':'released',{r:r.released,total:P.total,f:r.filed,nf:r.not_filed}):''};
-// A CSV file picked and sent as text (at most 200 KB): the route reads every cell as text and refuses a file that does not read.
+${/* A CSV file picked and sent as text (at most 200 KB): the route reads every cell as text and refuses a file that does not read. */""}
 function vxCsv(label,go,path,done,after){const f=el('input','field');f.type='file';f.accept='.csv,text/csv';const b=btn(go,'','file-check');const said=el('div','');said.setAttribute('role','status');
   b.onclick=async()=>{const file=f.files&&f.files[0];said.replaceChildren();if(!file)return;const live=running();if(file.size>200000){said.replaceChildren(note('200 KB','bad'));return}
     b.disabled=true;try{const r=await api(path,{method:'POST',body:{csv:await file.text()}});said.replaceChildren(note(done(r),'ok'));if(after)setTimeout(()=>{if(live())after()},900)}
@@ -133,10 +133,10 @@ function vxCsv(label,go,path,done,after){const f=el('input','field');f.type='fil
   return el('div','vx-csv',[el('div','vx-tools',[fld(label,f),b]),said])}
 const vxWriter=(m)=>!!m&&((m.scopes||[]).includes('ap')||(m.scopes||[]).includes('admin'));
 
-// --- Shadow mode -----------------------------------------------------------------------------------------------------
+${/* --- Shadow mode ----------------------------------------------------------------------------------------------------- */""}
 const SDW=` + json(SHADOW_WORDS) + String.raw`;
 const sdw=(k,v)=>vxw(SDW,k,v);
-// 13 Dec 2026 (Max: "Shadow mode nobody will use, I think"): out of the menu; Settings keeps one quiet way in.
+${/* 13 Dec 2026 (Max: "Shadow mode nobody will use, I think"): out of the menu; Settings keeps one quiet way in. */""}
 function shadowCard(){const a=el('a','btn',[ic('scan-face'),sdw('set_go')]);a.href='#/shadow';
   return settingsCard([settingsRow(sdw('h'),sdw('set_sub'),a)])}
 async function shadowView(){const onPage=running();
@@ -152,7 +152,7 @@ async function shadowView(){const onPage=running();
     would.replaceChildren(vxFig(sdw('payable'),s.would.payable),vxFig(sdw('held'),s.would.held),vxFig(sdw('needs_cfo'),s.would.needs_cfo))};
   const tone={agree:'ok',differs:'warn',pending:'quiet',unverified:'quiet'};
   const said=el('div','');said.setAttribute('role','status');
-  // What a person says the company did in its own process: one per invoice, a new one replaces it.
+  ${/* What a person says the company did in its own process: one per invoice, a new one replaces it. */""}
   const markSel=(r)=>{const s=el('select','field vx-mark');s.setAttribute('aria-label',sdw('mark')+': '+(r.invoice_no||r.invoice_id));
     for(const [v,k] of [['','mark_none'],['paid','m_paid'],['would_pay','m_would_pay'],['rejected','m_rejected']]){const o=el('option','',sdw(k));o.value=v;if((r.mark||'')===v)o.selected=true;if(!v)o.disabled=true;s.append(o)}
     s.onchange=async()=>{s.disabled=true;said.replaceChildren();try{await api('/v1/shadow/marks',{method:'POST',body:{invoice_id:r.invoice_id,did:s.value}});said.replaceChildren(note(sdw('marked'),'ok'));setTimeout(shadowView,600)}
@@ -198,7 +198,7 @@ export const VALUE_CSS = `
 .vx-s { font-size: 12px; color: var(--faint); }
 .vx-bar { display: block; width: 100%; height: 4px; margin: 16px 0 2px; }
 .vx-bar rect.ok { fill: color-mix(in srgb, var(--ok) 70%, var(--text) 10%); } .vx-bar rect.warn { fill: #d9a24a; } .vx-bar rect.quiet, .vx-bar rect.none { fill: color-mix(in srgb, var(--border) 80%, transparent); }
-/* A state is a word, not a pill (24 Dec 2026). */
+${/* A state is a word, not a pill (24 Dec 2026). */ ""}
 .vx-pill { font-size: 15px; color: var(--muted); } .vx-pill.ok { color: var(--ok); } .vx-pill.bad { color: var(--bad); } .vx-pill.warn { color: var(--text); }
 .vx-sub { display: block; font-size: 11.5px; color: var(--faint); margin-top: 2px; }
 .vx-fine { font-size: 12px; color: var(--faint); margin: 6px 0; max-width: 820px; }

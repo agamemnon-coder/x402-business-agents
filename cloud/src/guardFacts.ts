@@ -2,7 +2,8 @@
 // stands stopped now (guard_actions), what the ledger says was approved or sent since it began (audit_rows), and the
 // company's own names for the suppliers. Every read carries the company's id (invariant 4). It reads; it changes nothing.
 
-import { SIGNALS } from "../../src/guard/detectors.js";
+import { ODDITIES, whoIs } from "../../src/guard/behaviour.js";
+import { ODD_WORDS, SIGNALS } from "../../src/guard/detectors.js";
 import { payeeKey, type GuardFinding, type GuardSeverity } from "../../src/guard/types.js";
 import { noLinks } from "./alerts.js";
 import { ENGINE_FROZEN, FINDING_WORDS, fourLines, shownName, titleOf, type Paid, type Stopped, type WordFacts, type WordKind } from "./guardWords.js";
@@ -71,16 +72,31 @@ const controlIn = (kind: string, id: string, summary: string) => (kind === "cont
 /** What a summary of code's says (src/guard/detectors.ts): a payment that followed, the number it begins with, the countries it names. */
 const paidIn = (summary: string) => { const m = /, the first after (\d+) min$/.exec(summary); return { paidAfter: /payment\(s\) to it/.test(summary), minutes: m ? Number(m[1]) : null }; };
 const numberIn = (summary: string) => { const m = /^(\d+) /.exec(summary); return m ? Number(m[1]) : null; };
-const countriesIn = (summary: string) => /\(([A-Z]{2}(?:, [A-Z]{2})+)\)/.exec(summary)?.[1]?.split(", ") ?? [];
+const countriesIn = (summary: string) => /\(([A-Z]{2}(?:, [A-Z]{2})+)\)/.exec(summary)?.[1]?.split(", ") ?? /\[([A-Z]{2}(?: [A-Z]{2})*)\]/.exec(summary)?.[1]?.split(" ") ?? [];
+/** Whose act an unusual-behaviour finding is about: the last part of its id. */
+const whoIn = (id: string): string | null => /^unusual-behaviour:t_[A-Za-z0-9_-]+:who:(.+)$/.exec(id)?.[1] ?? null;
+/** Whose it is as the owners read it, and in what it was unlike them, from the id and code's summary. */
+const unusualIn = (id: string, summary: string, name: (who: string) => string | null) => {
+  const who = whoIn(id);
+  return who ? { agent: who, unusual: { is: whoIs(who), name: name(who), odd: ODDITIES.filter((o) => summary.includes(ODD_WORDS[o])) } } : {};
+};
+/** The names of these people of the company, as they may stand in a sentence. */
+async function peopleNames(sql: Sql, tenantId: string, ids: readonly (string | null)[]): Promise<(who: string) => string | null> {
+  const people = [...new Set(ids.filter((x): x is string => !!x?.startsWith("u_")))].slice(0, 60), names = new Map<string, string>();
+  if (people.length) try { for (const r of await new TenantDb(sql, tenantId).select<{ id: string; display_name: string }>("users", { id: { in: people }, erased_at: null })) names.set(r.id, shownName(r.display_name, noLinks)); } catch { /* "somebody in your company" */ }
+  return (who) => names.get(who) || null;
+}
 
 /** What the owners' words are filled in with: the finding, what stands stopped for it, and what the ledger says went on. */
 export async function factsOf(sql: Sql, tenantId: string, fs: readonly GuardFinding[], now: Date): Promise<WordFacts[]> {
   const rows = await standing(sql, tenantId), name = await payeeNames(sql, tenantId, fs.flatMap((f) => f.subject.payees ?? f.subject.payee ?? []));
   const paid = await paymentsSince(sql, tenantId, fs.map((f) => f.since ?? now.toISOString()));
+  // A message also goes to channels a whole team reads: it never names the person, the Security page does (casesOf).
+  const person = () => null;
   return fs.map((f, i): WordFacts => {
     const mine = rows.filter((r) => r.action === "alarm_pause" || r.finding === f.id.slice(0, 200) || (r.action === "freeze_payee" && (f.subject.payees ?? [f.subject.payee]).includes(r.target)) || (r.action === "hold_payment" && (f.subject.proposals ?? []).includes(r.target)));
     return { kind: f.kind, severity: f.severity, payee: f.subject.payee ? named((f.subject.payees ?? [f.subject.payee]).map(name)) : null, agent: f.subject.agent ?? null, n: numberIn(f.summary), countries: countriesIn(f.summary),
-      ...paidIn(f.summary), ...controlIn(f.kind, f.id, f.summary), stopped: { ...stoppedBy(mine, name), ...(f.unfrozen ? { unfrozen: true } : {}) }, paid: paid[i] ?? null };
+      ...paidIn(f.summary), ...controlIn(f.kind, f.id, f.summary), ...unusualIn(f.id, f.summary, person), stopped: { ...stoppedBy(mine, name), ...(f.unfrozen ? { unfrozen: true } : {}) }, paid: paid[i] ?? null };
   });
 }
 
@@ -122,12 +138,12 @@ export async function casesOf(sql: Sql, tenantId: string, since: string): Promis
     return { finding, kind, stops, incident, alert, payee, summary, severity, since: began.reduce((a, b) => (b < a ? b : a)), at: [...stops.map((r) => r.at), ...(incident ? [incident.at] : [])].reduce((a, b) => (b > a ? b : a)) };
   }).filter((p) => Object.hasOwn(FINDING_WORDS.en, p.kind));
   const name = await payeeNames(sql, tenantId, [...new Set(parts.flatMap((p) => [p.payee, ...p.stops.filter((r) => r.action === "freeze_payee").map((r) => r.target)]).filter((x): x is string => !!x))]);
-  const paid = await paymentsSince(sql, tenantId, parts.map((p) => p.since));
+  const paid = await paymentsSince(sql, tenantId, parts.map((p) => p.since)), person = await peopleNames(sql, tenantId, parts.map((p) => whoIn(p.finding)));
   return parts.map((p, i): GuardCase => {
-    const agent = p.stops.find((r) => r.action === "pause_agent")?.target ?? /^[a-z-]+:t_[A-Za-z0-9_-]+:(?:agent|rate):(.+)$/.exec(p.finding)?.[1] ?? null;
+    const agent = p.stops.find((r) => r.action === "pause_agent")?.target ?? /^[a-z-]+:t_[A-Za-z0-9_-]+:(?:agent|rate|asks):(?!unknown$)(.+)$/.exec(p.finding)?.[1] ?? null;
     const frozen = p.stops.filter((r) => r.action === "freeze_payee").map((r) => name(r.target));
     const f: WordFacts = { kind: p.kind as WordKind, severity: p.severity, payee: frozen.length > 1 ? named(frozen) : p.payee ? name(p.payee) : null, agent, n: numberIn(p.summary), countries: countriesIn(p.summary),
-      ...paidIn(p.summary), ...controlIn(p.kind, p.finding, p.summary), // What stands for this supplier, also when another finding stopped it: the buttons stay with that one.
+      ...paidIn(p.summary), ...controlIn(p.kind, p.finding, p.summary), ...unusualIn(p.finding, p.summary, person), // What stands for this supplier, also when another finding stopped it: the buttons stay with that one.
       stopped: stoppedBy(active.filter((r) => p.stops.includes(r) || r.action === "alarm_pause" || (r.action === "freeze_payee" && r.target === p.payee)), name), paid: paid[i] ?? null };
     return {
       finding: p.finding, kind: p.kind, severity: p.severity, at: p.at, title: { en: titleOf(p.kind, "en"), nl: titleOf(p.kind, "nl") }, lines: { en: fourLines(f, "en"), nl: fourLines(f, "nl") },

@@ -13,6 +13,7 @@
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
 import { isIntent, keyIdOf, normalisePublicKey, signatureFailure, splitTrusted, type Checkpoint } from "../audit/checkpoint.js";
 import { verifyAuditRowsFrom, type AuditRowStored } from "../audit/log.js";
+import { foreignRow } from "../lib/ledgerTag.js";
 import { levelOfScheme, pqAvailable, PQ_LIBRARY } from "../audit/pq.js";
 import { canonicalTerms, verifyReceipt, type ReceiptCheck } from "../try/receipt.js";
 import { createHash } from "node:crypto";
@@ -119,6 +120,8 @@ function checkDossier(input: unknown, o: { trusted?: string[] }): DossierResult 
     if (!c.ok) rowsBad = `row ${r.seq}: ${c.reason}`;
     else if (i > 0 && rows[i - 1]!.seq === r.seq - 1 && rows[i - 1]!.row_hash !== r.prev_hash) rowsBad = `row ${r.seq} does not follow row ${r.seq - 1}`;
   }
+  // P14-002: rows of two companies in one dossier, whichever way each was chained.
+  if (!rowsBad) { const f = foreignRow(rows.map((r) => ({ seq: r.seq, payload_json: jcs(r.payload as Json) }))); if (f) rowsBad = `row ${f.seq}: ${f.reason}`; }
   add("audit rows", !rowsBad && rows.length > 0, rowsBad ?? (rows.length ? `${rows.length} rows, each hashing to its row_hash` : "no audit rows"));
   // A batch and its lines name each other: the row that approves these terms, not the first one of the others.
   const approvals = rows.filter((r) => r.event === "proposal.approved" || r.event === "proposal.within_limit");

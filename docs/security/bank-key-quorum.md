@@ -197,6 +197,11 @@ misconfiguration, not "no link"), a seed readable by others or not 32 bytes of h
 an entry point that installed nothing (the autopilot, the approvals page, a switch-on) gets the link from the
 environment the first time it asks a notary, so no path through `execute()` reaches plaintext while the link is
 configured. The runner prints which at start (`notaries over the post-quantum link` or `over HTTPS`).
+**Changing a link key, with an overlap (25 Dec 2026).** For Purser's own seed: give each notary
+`NOTARY_LINK_PURSER_KEYS` as a list of two, `[<the keys in use>, <the next>]`, restart it, then put the new seed on the
+executor, then take the first set out again. For a notary's link key: give its base a list of two in the pins file, the
+one in use and the next; the next is asked only when the notary says the first is no longer its own, which it says
+before it reads or signs anything. No step leaves a payment without its notaries.
 **Owner steps:** make the seed (`openssl rand -hex 32 > notary-link.seed && chmod 600 notary-link.seed`) on each
 executor; `npm run notary -- link-keys` prints `NOTARY_LINK_PURSER_KEYS` for each notary (public keys only); set it on
 each notary, restart it, copy its keys into the pins file; restart the runner; once a payment has

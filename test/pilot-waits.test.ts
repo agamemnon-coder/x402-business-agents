@@ -103,7 +103,7 @@ describe("a firm that goes on by another way than the form", () => {
     const nl = new Function("L", `const NL=true;${NL_JS};return nx`)({ lang: "nl", x: NL_EXACT, p: NL_PATTERNS, data: {} }) as (s: string) => string;
     for (const what of ["intake", "pay", "practice"] as const) {
       const said = await requireOpenPilot(c.env.sql, p.id, c.clock.now, what).then(() => "", (e: Error) => e.message);
-      expect(said).toContain(`open Home and press "${TODAY_WORDS.en.p_next_b}"`); expect(nl(said)).toContain(`open dan Home en druk op "${TODAY_WORDS.nl.p_next_b}"`);
+      expect(said).toContain(`open Home and press "${TODAY_WORDS.en.p_next_b}"`); expect(nl(said)).toContain(`open dan Start en druk op "${TODAY_WORDS.nl.p_next_b}"`);
       expect(said + nl(said)).not.toMatch(/desk/i);
     }
     // The same on the payment's page and on the pilot page, and the button is there also while the pilot still runs.

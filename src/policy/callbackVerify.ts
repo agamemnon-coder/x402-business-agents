@@ -36,6 +36,7 @@ import type { DB } from "../db/open.js";
 import { ibanSha } from "../agents/invoice.js";
 import { personName } from "../lib/personName.js";
 import { passkeyById } from "../passkey/ledger.js";
+import { stoppedModelRefusal } from "../passkey/modelStatus.js";
 import { sealRefusal } from "../passkey/seal.js";
 import { assertionSha256, verifyStoredSignature } from "../passkey/storedSignature.js";
 import { BATCH_KIND } from "./batchLines.js";
@@ -592,8 +593,8 @@ const RecordSchema = z.object({
   response: AssertionSchema,
 }).strict();
 
-/** Why a stored or offered assertion does not stand for this task's outcome, or the person it names. */
-function assertionProblem(db: DB, t: CallbackTask, outcome: CallbackOutcome, recordedAt: string, response: AuthenticationResponseJSON, live: boolean): { problem: string } | { person: string; outcome_sha256: string } {
+/** Why a stored or offered assertion does not stand for this task's outcome, or the person it names. `stored`: it was recorded at `recordedAt`; else it is offered now. */
+function assertionProblem(db: DB, t: CallbackTask, outcome: CallbackOutcome, recordedAt: string, response: AuthenticationResponseJSON, live: boolean, stored = false): { problem: string } | { person: string; outcome_sha256: string } {
   const c = contactOf(db, t.contact_id);
   if (!c) return { problem: "the task's contact is gone" };
   if (outcome === "CONFIRMED_ON_KNOWN_CONTACT") {
@@ -611,6 +612,9 @@ function assertionProblem(db: DB, t: CallbackTask, outcome: CallbackOutcome, rec
   if (live && pk.status !== "ACTIVE") return { problem: "the passkey that recorded the outcome was revoked" };
   const sealed = sealRefusal(db, pk);
   if (sealed) return { problem: sealed };
+  // A key of a model reported unsafe says "yes" to no account; a "no" only ever holds, so it may. What it said before stands (src/passkey/modelStatus.ts).
+  const unsafe = outcome === "CONFIRMED_ON_KNOWN_CONTACT" ? stoppedModelRefusal(db, pk.aaguid, stored ? recordedAt : undefined) : null;
+  if (unsafe) return { problem: unsafe };
   const s = callbackStatement(t, c, outcome, recordedAt);
   const v = verifyStoredSignature(response, s.outcome_sha256, { credential_id: pk.credential_id, public_key: pk.public_key, rp_id: pk.rp_id, origin: pk.origin }, { exact: s.challenge });
   return v.ok ? { person: personName(pk.label), outcome_sha256: s.outcome_sha256 } : { problem: v.reason };
@@ -715,7 +719,7 @@ function storedProblem(db: DB, x: CallbackTask): string | null {
   let resp: AuthenticationResponseJSON;
   try { resp = JSON.parse(x.assertion_json ?? "") as AuthenticationResponseJSON; } catch { return `${x.task_id}'s stored assertion cannot be read`; }
   if (assertionSha256(resp) !== x.assertion_sha256 || resp.id !== x.credential_id) return `${x.task_id}'s stored assertion was changed`;
-  const v = assertionProblem(db, x, x.outcome!, x.recorded_at!, resp, true);
+  const v = assertionProblem(db, x, x.outcome!, x.recorded_at!, resp, true, true);
   if ("problem" in v) return `${x.task_id}: ${v.problem}`;
   return v.outcome_sha256 === x.outcome_sha256 ? null : `${x.task_id}: the stored outcome hash is not its statement's`;
 }

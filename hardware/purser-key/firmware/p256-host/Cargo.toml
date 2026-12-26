@@ -1,0 +1,22 @@
+[package]
+# The name Trussed asks for: the workspace's [patch.crates-io] puts this crate in place of p256-cortex-m4 0.1.0-alpha.6,
+# whose software path is p256 0.9 on crypto-bigint 0.2.5 (RUSTSEC-2026-0387, and no newer release).
+name = "p256-cortex-m4"
+version = "0.1.0-alpha.6+purser.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "P-256 for the Purser Key emulator: the interface of p256-cortex-m4 that Trussed calls, on RustCrypto's p256 0.14. No Cortex-M assembly."
+
+[dependencies]
+p256 = { version = "=0.14.0", default-features = false, features = ["ecdsa", "ecdh"] }
+# Trussed's keystore hands over a rand_core 0.6 generator.
+rand_core = { version = "=0.6.4", default-features = false }
+zeroize.workspace = true
+
+[features]
+default = []
+# Trussed turns both on; everything they stand for is always here.
+prehash = []
+sec1-signatures = []

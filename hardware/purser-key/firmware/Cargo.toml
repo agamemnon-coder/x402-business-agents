@@ -2,7 +2,7 @@
 # no_std), and the emulator that runs that firmware on a computer (purser-key-emulator, std). Test money only.
 [workspace]
 resolver = "2"
-members = ["purser-key-core", "purser-key-app", "purser-key-emulator"]
+members = ["purser-key-core", "purser-key-app", "purser-key-emulator", "p256-host"]
 # Built inside other workspaces (the Solo 2 runner) or alone (the probes).
 exclude = ["targets", "size-probe", "stack-probe"]
 
@@ -29,6 +29,11 @@ embedded-graphics = { version = "=0.8.2", default-features = false }
 trussed-core = { version = "0.2", default-features = false, features = ["crypto-client", "counter-client", "filesystem-client", "p256", "sha256", "trng", "serde-extensions"] }
 trussed = { version = "0.2", default-features = false, features = ["crypto-client", "counter-client", "filesystem-client", "p256", "sha256", "trng", "serde-extensions"] }
 serde = { version = "1", default-features = false, features = ["derive"] }
+
+# Trussed's P-256 calls p256-cortex-m4, whose newest release brings crypto-bigint 0.2.5 (RUSTSEC-2026-0387) for every
+# machine that is not a Cortex-M4. p256-host/ has the same calls on p256 0.14 and its fixed crypto-bigint.
+[patch.crates-io]
+p256-cortex-m4 = { path = "p256-host" }
 
 [profile.release]
 opt-level = "s"

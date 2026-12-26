@@ -61,7 +61,7 @@ const repoLinks = (html: string) => [...html.matchAll(new RegExp(`href="${reEsca
 const anchorOf = (heading: string) => heading.toLowerCase().replace(/[^a-z0-9 -]/g, "").replace(/ /g, "-");
 const headings = (file: string) => read(file).split("\n").filter((l) => /^#{1,6} /.test(l)).map((l) => anchorOf(l.replace(/^#+ /, "")));
 const nav = (html: string) => /<nav class="tabs" aria-label="Main">([\s\S]*?)<\/nav>/.exec(html)![1]!;
-const STYLE_ONLY = /^default-src 'none'; style-src 'sha256-[A-Za-z0-9+/=]+'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'$/;
+const STYLE_ONLY = /^default-src 'none'; style-src 'sha256-[A-Za-z0-9+/=]+'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'$/;
 
 /** The agent API's tools as an MCP client is told them: the server itself, asked over the protocol. */
 async function toolsOverMcp(): Promise<{ name: string; title: string; description: string }[]> {

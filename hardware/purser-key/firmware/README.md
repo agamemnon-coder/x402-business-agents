@@ -9,6 +9,7 @@ on a board. Test money only.
 | [purser-key-core](purser-key-core/src/lib.rs) | yes, no allocator, no floating point | The decision to sign, the screen, the bytes signed |
 | [purser-key-app](purser-key-app/src/lib.rs) | yes | The authenticator as a Trussed app, the Purser ML-DSA extension and its backend |
 | [purser-key-emulator](purser-key-emulator/src/lib.rs) | no | The app on Trussed's service on a computer; PNG screens; framed stdio |
+| [p256-host](p256-host/src/lib.rs) | yes | P-256 for the emulator: the calls Trussed makes to `p256-cortex-m4`, on RustCrypto's `p256` 0.14 (RUSTSEC-2026-0387) |
 | [size-probe](size-probe/src/main.rs) | yes | Not firmware: a Cortex-M33 binary linked only to measure the core's flash size |
 | [stack-probe](stack-probe/src/main.rs) | yes | Not firmware: the core's jobs on an emulated Cortex-M33 (QEMU), peak stack by painting |
 | [targets/solo2](targets/solo2/README.md) | yes | The Purser app in the SoloKeys Solo 2 firmware (a Hacker key): patch, build script, flash steps, checklist |

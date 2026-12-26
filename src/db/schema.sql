@@ -976,6 +976,14 @@ CREATE TABLE IF NOT EXISTS ap_documents (
   received_at TEXT NOT NULL
 );
 
+-- The key of the account tokens this ledger sends to the cloud in the place of an account's hash (25 Dec 2026;
+-- src/ap/accountToken.ts): one random key, made on first use, never sent anywhere. Without it the tokens say nothing.
+CREATE TABLE IF NOT EXISTS account_token_key (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  key TEXT NOT NULL,
+  made_at TEXT NOT NULL
+);
+
 -- What the Finder read from a document to compare it with others (24 Dec 2026; src/finder/ledger.ts): its lines, the months
 -- it bills for, a discount, a renewal. Made from the document by code and made again when `basis` changes (the reader's
 -- version, or a person corrected the invoice): nothing else reads it. Encrypted where the ledger has a key (ledgerSeal.ts).

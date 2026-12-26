@@ -38,6 +38,7 @@
  */
 
 /** On every note, always: there is no setting for it. */
+import { scriptJson } from "../lib/scriptJson.js";
 export const NOTE_SANDBOX = "Sandbox. Test money, not legal tender.";
 export const NOTE_CHECK = "Check it with its proof file at purseragent.com/verify";
 /** Which signatures a note may name, in the words of what a proof file shows. */
@@ -60,11 +61,11 @@ export interface NoteFields {
 export const SEAL_MAX_PX = 1700;
 
 /** From a hash to the rings and lines of its seal, and nothing else. A drawing elsewhere (src/ui/railScenes.ts) prints this same text, so there is one formula. It needs TAU. */
-export const SEAL_RINGS_JS = String.raw`  /** A SHA-256 in hex as 32 numbers; anything else is null: no drawing rather than a wrong one. */
+export const SEAL_RINGS_JS = String.raw`  ${/** A SHA-256 in hex as 32 numbers; anything else is null: no drawing rather than a wrong one. */ ""}
   const bytes = (hex) => (/^[0-9a-f]{64}$/.test(String(hex)) ? String(hex).match(/../g).map((x) => parseInt(x, 16)) : null);
-  /** The families a payment's signatures draw: "a" the passkey's, "b" the post-quantum key's. */
+  ${/** The families a payment's signatures draw: "a" the passkey's, "b" the post-quantum key's. */ ""}
   const families = (signatures) => { const s = String(signatures || "passkey").split(","); return s.includes("pq") ? (s.includes("passkey") ? "ab" : "b") : "a"; };
-  /** The rings of a hash: ink, radius, swing, lobes, lines. Every frequency is a whole number, so each line closes on itself. */
+  ${/** The rings of a hash: ink, radius, swing, lobes, lines. Every frequency is a whole number, so each line closes on itself. */ ""}
   const rings = (h, which) => {
     const q = (i) => h[i] / 255, out = [];
     const add = (ink, r, amp, n, p, pa, lines, tw, ph) => out.push({ ink, r, amp, n, p, pa, lines, tw, ph });
@@ -78,12 +79,12 @@ export const SEAL_RINGS_JS = String.raw`  /** A SHA-256 in hex as 32 numbers; an
     }
     return out;
   };
-  /** How far line i of a ring is from the middle at angle t, as a share of the seal's radius. */
+  ${/** How far line i of a ring is from the middle at angle t, as a share of the seal's radius. */ ""}
   const radius = (g, i, t) => {
     const f = i / g.lines * TAU;
     return g.r + g.amp * (1 + 2 * g.pa * Math.sin(g.p * t + g.ph)) * Math.sin(g.n * t + f) * Math.cos(g.tw * f / 2 + (g.p >> 1) * t + g.ph) + .018 * Math.sin(3 * g.n * t + f * 2);
   };
-  /** The same for all lines of a ring at once: what does not depend on the line is reckoned once a ring, so a line costs sums and no sines. line(i) fills xy with x and y at each step, for a radius of 1. */
+  ${/** The same for all lines of a ring at once: what does not depend on the line is reckoned once a ring, so a line costs sums and no sines. line(i) fills xy with x and y at each step, for a radius of 1. */ ""}
   const tracer = (g, steps) => {
     const n = steps + 1, T = new Float64Array(n * 8), xy = new Float64Array(n * 2);
     for (let k = 0; k < n; k++) { const t = k / steps * TAU, m = (g.p >> 1) * t + g.ph; T.set([Math.cos(t), Math.sin(t), g.amp * (1 + 2 * g.pa * Math.sin(g.p * t + g.ph)), Math.sin(g.n * t), Math.cos(g.n * t), Math.cos(m), Math.sin(m), Math.sin(3 * g.n * t)], k * 8); }
@@ -102,22 +103,22 @@ const PurserSeal = (() => {
   ${/* In the dark the inks glow, and so does the note, like a banknote under ultraviolet light. */""}
   const DARK = { a: ["#7d95ff", "#b184ff", "#ff6fb0"], b: ["#2fd0c0", "#4cc4ee", "#7d95ff"], badA: ["#ff6a3d", "#ff9152", "#ff5c86"], badB: ["#ff9152", "#ff6a3d", "#ffb45c"], ink: "#eef4f6", bad: "#ff7a52", soft: "#a5b8c5", paper: "10,23,36", weave: ["#2fd0c0", "#7d95ff", "#b184ff", "#ff6fb0"], quill: ["#7d95ff", "#ffffff", "#b184ff"], faint: .34, blank: "#6d879c", blankA: .55 };
   const NIGHT = ["#ffffff", "#9fd8ff", "#c9b6ff"];
-  const SIGNED = ${JSON.stringify(NOTE_SIGNED)}, SANDBOX = ${JSON.stringify(NOTE_SANDBOX)}, CHECK = ${JSON.stringify(NOTE_CHECK)};
+  const SIGNED = ${scriptJson(NOTE_SIGNED)}, SANDBOX = ${scriptJson(NOTE_SANDBOX)}, CHECK = ${scriptJson(NOTE_CHECK)};
 
   ${/* ---- The drawing, pure: a hash in, numbers out ---- */""}
 
 ${SEAL_RINGS_JS}
-  /** The microprint's words: the payment's own terms, in capitals. The same words stand as text beside the seal. */
+  ${/** The microprint's words: the payment's own terms, in capitals. The same words stand as text beside the seal. */ ""}
   const micro = (o) => [o.payee, o.amount, o.invoice, o.due && "due " + o.due, "test money"].filter(Boolean).join("  ").toUpperCase();
-  /** How many whole times the words go round: an estimate from their length is enough, the letters are spaced to close. */
+  ${/** How many whole times the words go round: an estimate from their length is enough, the letters are spaced to close. */ ""}
   const repeats = (text, R, px) => Math.max(1, Math.round(TAU * R / ((text.length + 5) * px * .74)));
-  /** A ring's lines in its quarter turns' colours are one conic gradient on a canvas; in SVG, short arcs of one colour each. */
+  ${/** A ring's lines in its quarter turns' colours are one conic gradient on a canvas; in SVG, short arcs of one colour each. */ ""}
   const mix = (cols, u) => { const n = cols.length, x = ((u % 1) + 1) % 1 * n, i = Math.floor(x), k = x - i, c = (z) => [1, 3, 5].map((j) => parseInt(cols[z % n].slice(j, j + 2), 16)), a = c(i), b = c(i + 1); return "#" + a.map((v, j) => Math.round(v + (b[j] - v) * k).toString(16).padStart(2, "0")).join(""); };
 
   ${/* ---- The note's own parts, in units of 1200 by 530 ---- */""}
 
   const NW = 1200, NH = 530, NR = NH * .405, NX = NW - NH * .5, NY = NH * .5;
-  /** Two sets of waves that cross, in the hash's own rhythm: y at x of each line. */
+  ${/** Two sets of waves that cross, in the hash's own rhythm: y at x of each line. */ ""}
   const weave = (h) => {
     const f1 = 2 + h[20] % 3, f2 = 5 + h[21] % 4, f3 = 3 + h[23] % 4, out = [];
     for (const dir of [1, -1]) for (let y = -60; y < NH + 60; y += 8.4) {
@@ -138,7 +139,7 @@ ${SEAL_RINGS_JS}
     for (let i = 0, j = Q.length - 2; i < Q.length; j = i, i += 2) if ((Q[i + 1] > y) !== (Q[j + 1] > y) && x < (Q[j] - Q[i]) * (y - Q[i + 1]) / (Q[j + 1] - Q[i + 1]) + Q[i]) on = !on;
     return on;
   };
-  /** The portrait: engraved lines that swell inside the quill. Closed shapes, around (0, 0). */
+  ${/** The portrait: engraved lines that swell inside the quill. Closed shapes, around (0, 0). */ ""}
   let engraved = null;
   const engraving = () => {
     if (engraved) return engraved; const S = 5.6, out = [];
@@ -156,7 +157,7 @@ ${SEAL_RINGS_JS}
   };
   const wide = (text) => [...String(text)].reduce((n, ch) => n + (/[.,:;'il|I1 -]/.test(ch) ? .32 : /[mwMW@]/.test(ch) ? .9 : /[A-Z0-9€$£]/.test(ch) ? .68 : .56), 0);
   const fits = (text, size, room) => Math.min(size, room / Math.max(1, wide(text)));
-  /** The note's words, each with its place; the same list for the canvas and for the SVG. */
+  ${/** The note's words, each with its place; the same list for the canvas and for the SVG. */ ""}
   const words = (f) => {
     const line = "Invoice " + f.invoice + (f.due ? ", due " + f.due : "") + (/^[0-9A-Z]{4}$/.test(f.account || "") ? ", account ending " + f.account : "");
     const h = bytes(f.sha) ? f.sha.slice(0, 12).toUpperCase().replace(/(.{4})(?=.)/g, "$1 ") : "";
@@ -202,22 +203,22 @@ ${SEAL_RINGS_JS}
 
   ${/* ---- Canvas ---- */""}
 
-  /** What stands in an element: its seal or its note. */
+  ${/** What stands in an element: its seal or its note. */ ""}
   const mounted = new WeakMap();
   const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
   const inks = (el) => { const t = ((el && el.closest && el.closest("[data-theme]")) || document.documentElement).dataset.theme; return (t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches) ? DARK : LIGHT; };
   const scale = (w, h) => Math.min(2, devicePixelRatio || 1, MAX / Math.max(w, h));
   ${/* A sheet that is only drawn on, then copied or handed to a drawing, is inked by the processor (willReadFrequently): thousands of long fine lines hold the graphics card up for longer than a frame, and every other movement on the page with it. */""}
   const sheet = (w, h, d, cv) => { const c = cv || document.createElement("canvas"); c.width = Math.round(w * d); c.height = Math.round(h * d); const g = c.getContext("2d", { willReadFrequently: !cv }); g.setTransform(d, 0, 0, d, 0, 0); return [c, g]; };
-  /** The rings' lines in black, around (x, y): the mask the ink is laid over. */
+  ${/** The rings' lines in black, around (x, y): the mask the ink is laid over. */ ""}
   const drain = (job) => { let x; do x = job.next(); while (!x.done); return x.value; };
   ${/* Drawing that nobody waits for goes in slices of a few milliseconds between two frames, so that a page being scrolled never stands still for it. */""}
   const jobs = [], SLICE = 4; let working = false, slicing = false;
-  /** A canvas keeps a list of what it is told and draws it all later, at once: in slices each one draws its own part, so that the clock sees it. */
+  ${/** A canvas keeps a list of what it is told and draws it all later, at once: in slices each one draws its own part, so that the clock sees it. */ ""}
   const ink = (g) => { if (slicing) g.getImageData(0, 0, 1, 1); };
   const between = (f) => { if (typeof requestIdleCallback === "function") requestIdleCallback(f, { timeout: 100 }); else setTimeout(f, 8); };
   const work = () => { const until = performance.now() + SLICE; slicing = true; while (jobs.length && performance.now() < until) { const j = jobs[0]; let x; try { x = j.off() ? { done: true } : j.job.next(); } catch (e) { jobs.shift(); j.no(e); continue; } if (x.done) { jobs.splice(jobs.indexOf(j), 1); j.ok(x.value); } } slicing = false; if (jobs.length) between(work); else working = false; };
-  /** Runs a job (a generator) in slices; answers its value, or undefined once off() says that nobody wants it. */
+  ${/** Runs a job (a generator) in slices; answers its value, or undefined once off() says that nobody wants it. */ ""}
   const slowly = (job, off = () => false) => new Promise((ok, no) => { jobs.push({ job, off, ok, no }); if (!working) { working = true; between(work); } });
   const strokeRings = (...a) => drain(ringSteps(...a));
   const ringSteps = function* (g, list, x, y, R, width, colour = "#000") {
@@ -226,11 +227,11 @@ ${SEAL_RINGS_JS}
     for (const r of list) { const line = tracer(r, steps); for (let i = 0, m = 0; i < r.lines; i += every) { const p = line(i); g.beginPath(); g.moveTo(R * p[0], R * p[1]); for (let k = 2; k < p.length; k += 2) g.lineTo(R * p[k], R * p[k + 1]); g.stroke(); if (++m % 3 === 0) { ink(g); yield; } } ink(g); yield; }
     g.restore();
   };
-  /** The empty rings of a payment nobody signed: evenly spaced, one for every four lines, the same whatever the
-   *  hash. A small seal carries as many as stay apart (2.6 px), or they would run together into a grey disc. */
+  ${/** The empty rings of a payment nobody signed: evenly spaced, one for every four lines, the same whatever the
+   *  hash. A small seal carries as many as stay apart (2.6 px), or they would run together into a grey disc. */ ""}
   const BLANK = [.43, .985];
   const strokeBlanks = (g, lines, x, y, R, I) => { const n = Math.max(4, Math.min(Math.round(lines / 4), Math.floor(R * (BLANK[1] - BLANK[0]) / 2.6) + 1)); g.save(); g.lineWidth = R < 60 ? .7 : .9; g.strokeStyle = I.blank; g.globalAlpha = I.blankA; for (let k = 0; k < n; k++) { g.beginPath(); g.arc(x, y, R * (BLANK[0] + (BLANK[1] - BLANK[0]) * k / (n - 1)), 0, TAU); g.stroke(); } g.restore(); };
-  /** Ink over whatever is drawn: a turn of colours around (x, y), from angle ph. */
+  ${/** Ink over whatever is drawn: a turn of colours around (x, y), from angle ph. */ ""}
   const lay = (g, cols, x, y, w, h, ph) => {
     let s = cols[0];
     if (g.createConicGradient) { s = g.createConicGradient(ph, x, y); cols.concat(cols[0]).forEach((k, i) => s.addColorStop(i / cols.length, k)); }
@@ -248,9 +249,9 @@ ${SEAL_RINGS_JS}
   const lit = new Set(); let eye = null, wired = false, asked = 0, lx = 0, ly = 0;
   const shine = () => { asked = 0; const s = (1 - Math.cos((lx + ly * .5) * 2.1)) / 2; for (const o of lit) if (o.near) o.light(s, lx, ly); };
   const move = (x, y) => { lx = x; ly = y; if (!asked) asked = requestAnimationFrame(shine); };
-  /** Without a pointer the light moves with the scroll. Where the browser can tie a movement to the scroll itself, it does so without this script and at the screen's own rate. */
+  ${/** Without a pointer the light moves with the scroll. Where the browser can tie a movement to the scroll itself, it does so without this script and at the screen's own rate. */ ""}
   const ties = () => typeof ViewTimeline === "function" && matchMedia("(hover: none)").matches && !still();
-  /** Ties each [element, frames] to el's way across the screen; answers how to let go. */
+  ${/** Ties each [element, frames] to el's way across the screen; answers how to let go. */ ""}
   const tie = (el, list) => { const timeline = new ViewTimeline({ subject: el, axis: "block" }), all = list.map(([c, frames]) => { c.style.transition = "none"; return c.animate(frames, { timeline, fill: "both", easing: "linear" }); }); return () => all.forEach((x) => x.cancel()); };
   const light = (el, fn) => {
     if (still() || ties() || typeof IntersectionObserver !== "function") return () => {};
@@ -265,7 +266,7 @@ ${SEAL_RINGS_JS}
   };
   const EASE = "transform .36s cubic-bezier(.2,.7,.2,1), opacity .36s cubic-bezier(.2,.7,.2,1)";
   const layer = (el, moves) => { const c = document.createElement("canvas"); c.setAttribute("aria-hidden", "true"); Object.assign(c.style, { position: "absolute", left: "0", top: "0", width: "100%", height: "100%", pointerEvents: "none" }); if (moves && !still()) c.style.transition = EASE; el.append(c); return c; };
-  /** Redraw after the element's own size, the theme or the typeface changed. */
+  ${/** Redraw after the element's own size, the theme or the typeface changed. */ ""}
   const watch = (el, draw) => {
     let id = 0, w = el.clientWidth, h = el.clientHeight; const later = () => { cancelAnimationFrame(id); id = requestAnimationFrame(draw); }, dark = matchMedia("(prefers-color-scheme: dark)");
     const size = typeof ResizeObserver === "function" ? new ResizeObserver(() => { if (el.clientWidth !== w || el.clientHeight !== h) { w = el.clientWidth; h = el.clientHeight; later(); } }) : null;
@@ -274,19 +275,19 @@ ${SEAL_RINGS_JS}
     return () => { if (size) size.disconnect(); dark.removeEventListener("change", later); theme.disconnect(); cancelAnimationFrame(id); };
   };
 
-  /** One payment's seal in el, a square box with a position of its own; what already stands in el stays above it. */
+  ${/** One payment's seal in el, a square box with a position of its own; what already stands in el stays above it. */ ""}
   const seal = (el, first, lazy) => {
     const base = layer(el), fam = { b: [layer(el, true), layer(el, true)], a: [layer(el, true), layer(el, true)] }, all = [base, ...fam.b, ...fam.a]; el.prepend(...all);
     let o = {}, stopRun = null, living = null, turn = 0, loose = null;
     const untie = () => { if (loose) loose(); loose = null; };
-    /** The scroll's own way to move the light: the two families drift apart and the second printing shows a little halfway. */
+    ${/** The scroll's own way to move the light: the two families drift apart and the second printing shows a little halfway. */ ""}
     const tieAll = () => { untie(); if (!ties() || living || o.state === "waiting") return; const far = o.state === "refused" ? 0 : Math.min(5, el.clientWidth / 90), list = []; for (const [k, dir] of [["a", 1], ["b", -1]]) fam[k].forEach((c, i) => { const go = (q) => "translateY(" + (q * far * dir).toFixed(2) + "px)"; list.push([c, i ? [{ transform: go(-1), opacity: 0 }, { opacity: .4 }, { transform: go(1), opacity: 0 }] : [{ transform: go(-1) }, { transform: go(1) }]]); }); loose = tie(el, list); };
     ${/* A few pixels on a large seal, less on a small one, and none on a refused one: its halves belong on their own side. */""}
     const shift = (s, x, y) => { const far = o.state === "refused" ? 0 : Math.min(5, el.clientWidth / 90); for (const [k, dir] of [["a", 1], ["b", -1]]) { fam[k].forEach((c) => { c.style.transform = "translate(" + (x * far * dir).toFixed(2) + "px," + (y * far * dir).toFixed(2) + "px)"; }); fam[k][1].style.opacity = s.toFixed(3); } };
     fam.a[1].style.opacity = fam.b[1].style.opacity = "0";
-    /** Draws the state as it stands; print: the ink arrives. */
+    ${/** Draws the state as it stands; print: the ink arrives. */ ""}
     const draw = (print) => { turn++; drain(drawing(print)); };
-    /** The same between two frames, for a seal nobody waits for; one drawn at once meanwhile stands. */
+    ${/** The same between two frames, for a seal nobody waits for; one drawn at once meanwhile stands. */ ""}
     const drawLater = () => { const mine = ++turn; slowly(drawing(false), () => mine !== turn); };
     const drawing = function* (print) {
       if (stopRun) stopRun(); stopRun = null; untie(); if (living) { living(o, false); return; }
@@ -294,10 +295,10 @@ ${SEAL_RINGS_JS}
       const d = scale(w, h), cx = w / 2, cy = h / 2, R = Math.min(w, h) * .436, I = inks(el), which = families(o.signatures === "pq-passkey" ? "passkey" : o.signatures), big = R > 130, width = big ? .8 : .7, rest = o.state === "waiting";
       const [, g] = sheet(w, h, d, base);
       const half = (q, right, fn) => { q.save(); q.beginPath(); q.rect(right ? cx + 1 : 0, 0, cx - 1, h); q.clip(); fn(); q.restore(); };
-      /** One family's lines, stroked once: the two printings are the same lines in other inks. */
+      ${/** One family's lines, stroked once: the two printings are the same lines in other inks. */ ""}
       const lines = function* (b, k) { const [c, q] = sheet(w, h, d); yield* ringSteps(q, rings(b, which).filter((r) => r.ink === k), cx, cy, R, width); return c; };
       const inked = (c, cols, ph) => { const [e, q] = sheet(w, h, d); q.drawImage(c, 0, 0, w, h); lay(q, cols, cx, cy, w, h, ph); return e; };
-      /** One family in one printing; ph turns its colours. */
+      ${/** One family in one printing; ph turns its colours. */ ""}
       const printing = (k, ph) => {
         const c = inked(plain[k][0], I[k], ph); if (!no) return c;
         const c2 = inked(plain[k][1], I[k === "a" ? "badA" : "badB"], ph), [c3, q3] = sheet(w, h, d); half(q3, false, () => q3.drawImage(c, 0, 0, w, h)); half(q3, true, () => q3.drawImage(c2, 0, 0, w, h)); return c3;
@@ -323,14 +324,14 @@ ${SEAL_RINGS_JS}
     };
     const set = (next, print) => { const was = JSON.stringify(o); o = { ...o, ...next }; if (print && was === JSON.stringify(o)) return; if (living) living(o, !!print); else draw(print); };
     const unlight = light(el, shift), unwatch = watch(el, () => draw()); if (lazy) { o = { ...first }; drawLater(); } else set(first || {});
-    /** Another drawing in this one's place: told every state, now and from now on; null: this one again. */
+    ${/** Another drawing in this one's place: told every state, now and from now on; null: this one again. */ ""}
     const live = (fn) => { living = fn; if (stopRun) stopRun(); stopRun = null; untie(); for (const c of all) c.style.display = fn ? "none" : ""; if (fn) fn(o, false); else draw(); };
     const api = { set, live, print: (next) => set(next || {}, true), stop: () => { turn++; if (stopRun) stopRun(); untie(); unlight(); unwatch(); mounted.delete(el); all.forEach((c) => c.remove()); } };
     mounted.set(el, api); return api;
   };
 
   const writeWords = (g, f, I) => { g.textBaseline = "alphabetic"; for (const t of words(f)) { g.font = t.w + " " + t.s + "px " + FONT; g.fillStyle = I[t.c]; g.textAlign = t.end ? "right" : "left"; if ("letterSpacing" in g) g.letterSpacing = (t.sp || 0) + "px"; g.fillText(t.t, t.x, t.y); } };
-  /** The whole note on one canvas of w by h; ph turns its inks. White paper unless the page asks for its dark inks: a picture that leaves the page and a print always are. */
+  ${/** The whole note on one canvas of w by h; ph turns its inks. White paper unless the page asks for its dark inks: a picture that leaves the page and a print always are. */ ""}
   const paintNote = (...a) => drain(noteSteps(...a));
   const noteSteps = function* (g, f, w, h, d, ph, I = LIGHT) {
     const PAPER = I.paper, b = bytes(f.sha), k = w / NW; if (!b) return;
@@ -345,10 +346,10 @@ ${SEAL_RINGS_JS}
     g.save(); g.scale(k, k); strokeMicro(g, micro(f), NX, NY, NR * 1.05, 8.2, I.ink); yield;
     writeWords(g, f, I); g.restore();
   };
-  /**
+  ${/**
    * The note's plates, for a drawing that inks and lights it itself: one sheet with the lines (red: the waves, and the
    * quill inside the seal; green: the passkey's family; blue: the post-quantum key's) and one with the words.
-   */
+   */ ""}
   const plates = (...a) => drain(plateSteps(...a));
   const plateSteps = function* (f, k, I) {
     const b = bytes(f.sha), [lines, q] = sheet(NW, NH, k), [text, g] = sheet(NW, NH, k); if (!b) return null;
@@ -360,7 +361,7 @@ ${SEAL_RINGS_JS}
     strokeMicro(g, micro(f), NX, NY, NR * 1.05, 8.2, I.ink); writeWords(g, f, I); return { lines, text };
   };
   const fontsReady = () => (document.fonts && document.fonts.load ? Promise.all(["640 20px", "760 112px"].map((s) => document.fonts.load(s + " " + FONT))).catch(() => {}) : Promise.resolve());
-  /** The note in el: two printings on top of each other, whose opacity trades places as the light moves; the paper tilts a little. */
+  ${/** The note in el: two printings on top of each other, whose opacity trades places as the light moves; the paper tilts a little. */ ""}
   const note = (el, first) => {
     let f = first, living = null, turn = 0, loose = null; const untie = () => { if (loose) loose(); loose = null; }; const sheets = [layer(el), layer(el, true)]; sheets[1].style.opacity = "0"; el.setAttribute("role", "img");
     if (!still()) el.style.transition = EASE;
@@ -370,25 +371,25 @@ ${SEAL_RINGS_JS}
     const unwatch = watch(el, draw); draw();
     const api = {
       set: (next) => { f = { ...f, ...next }; draw(); },
-      /** Another drawing in this one's place (told the fields, now and at each change); null: this one again. What is saved and printed stays this one's. */
+      ${/** Another drawing in this one's place (told the fields, now and at each change); null: this one again. What is saved and printed stays this one's. */ ""}
       live: (fn) => { living = fn; untie(); el.style.transform = ""; for (const c of sheets) c.style.display = fn ? "none" : ""; draw(!fn); },
-      /** A picture of it, 180 mm wide at 300 dots an inch and a little more. */
+      ${/** A picture of it, 180 mm wide at 300 dots an inch and a little more. */ ""}
       png: async () => { await fontsReady(); const [c, g] = sheet(NW, NH, 2); paintNote(g, f, NW, NH, 2, .9); return new Promise((done) => c.toBlob(done, "image/png")); },
-      /** The browser's own print window, with the note alone on the page, as vectors. */
+      ${/** The browser's own print window, with the note alone on the page, as vectors. */ ""}
       print: () => { const t = noteTree(f); if (!t) return; const box = document.createElement("div"); box.className = "purser-print"; box.append(treeEl(t)); document.body.append(box); document.body.classList.add("purser-printing"); const end = () => { box.remove(); document.body.classList.remove("purser-printing"); }; addEventListener("afterprint", end, { once: true }); print(); },
       stop: () => { turn++; untie(); unlight(); unwatch(); mounted.delete(el); sheets.forEach((c) => c.remove()); },
     };
     mounted.set(el, api); return api;
   };
 
-  /** A large detail of a payment's seal in one night ink, still. */
+  ${/** A large detail of a payment's seal in one night ink, still. */ ""}
   const detail = (cv, sha) => { const b = bytes(sha); if (!b) return () => {}; let turn = 0; const draw = () => { const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return; const d = scale(w, h), x = w * .5, y = h * 1.02; const mine = ++turn, [c, q] = sheet(w, h, d); slowly((function* () { yield* ringSteps(q, rings(b, "ab"), x, y, Math.max(w * .62, 620), .8); lay(q, NIGHT, x, y, w, h, 0); const [, g] = sheet(w, h, d, cv); g.drawImage(c, 0, 0, w, h); })(), () => mine !== turn); }; draw(); return watch(cv, draw); };
 
-  /**
+  ${/**
    * Many small seals on one canvas, each broken in two: one for every hash, in rows of cols, in the night inks (it stands
    * on a dark band in both themes). Drawn once, a few between two frames; hot(i) moves one seal's halves further apart and redraws
    * only the two cells that change. at(x, y) is the seal under a point of the canvas, or -1.
-   */
+   */ ""}
   const broken = (cv, hashes, cols = 9) => {
     const list = hashes.map(bytes).filter(Boolean); let on = -1, turn = 0, g = null, side = 0, d = 1, cells = [];
     const cell = function* (i) { const [c, q] = sheet(side, side, d); yield* ringSteps(q, rings(list[i], "ab"), side / 2, side / 2, side * .4, .6); lay(q, DARK.badA, side / 2, side / 2, side, side, i); return c; };
@@ -410,7 +411,7 @@ ${SEAL_RINGS_JS}
     };
   };
 
-  /** Fills or refills every slot under root. The words beside a slot say what it shows. */
+  ${/** Fills or refills every slot under root. The words beside a slot say what it shows. */ ""}
   const slots = (root = document) => {
     for (const el of root.querySelectorAll("[data-purser-seal]")) {
       const s = el.dataset, o = { sha: s.termsSha256, signatures: s.signatures || "passkey", state: s.state || "signed", asked: s.askedSha256, text: s.text };

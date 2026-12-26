@@ -14,13 +14,15 @@
 import { atLeast, GUARD_ACTIONS_PER_HOUR, SEVERITY_RANK, type FindingKind, type GuardAction, type GuardFinding, type GuardSeverity, type PlannedAction, type PlannedProposal } from "./types.js";
 
 type Target = "proposal" | "agent" | "payee" | "tenant" | "finding";
-export interface SupportRule { kinds: readonly FindingKind[] | "any"; min: GuardSeverity; target: Target }
+export interface SupportRule { kinds: readonly FindingKind[] | "any"; min: GuardSeverity; target: Target; /** A finding of these kinds that supports it all the same not. */ unless?: (f: GuardFinding) => boolean }
 
 export const SUPPORT: Readonly<Record<GuardAction, SupportRule>> = {
-  hold_payment: { kinds: ["signature-burst", "new-payee", "bank-details-change", "anomaly-score", "injection-campaign", "payment-refusals", "account-takeover", "alert-silencing", "signed-terms-tamper"], min: "high", target: "proposal" },
-  pause_agent: { kinds: ["velocity-spike", "injection-campaign", "anomaly-score"], min: "high", target: "agent" },
+  hold_payment: { kinds: ["signature-burst", "new-payee", "bank-details-change", "anomaly-score", "injection-campaign", "payment-refusals", "account-takeover", "alert-silencing", "signed-terms-tamper", "unusual-behaviour"], min: "high", target: "proposal" },
+  pause_agent: { kinds: ["velocity-spike", "injection-campaign", "anomaly-score", "agent-overreach"], min: "high", target: "agent" },
   freeze_payee: { kinds: ["new-payee", "bank-details-change", "account-takeover", "alert-silencing"], min: "high", target: "payee" },
-  require_step_up: { kinds: ["signature-burst", "api-abuse", "key-log-event", "account-takeover", "signed-terms-tamper", "impossible-travel", "off-hours-control-change", "control-change"], min: "high", target: "tenant" },
+  require_step_up: { kinds: ["signature-burst", "api-abuse", "key-log-event", "account-takeover", "signed-terms-tamper", "impossible-travel", "off-hours-control-change", "control-change", "unusual-behaviour"], min: "high", target: "tenant",
+    // An agent's own unusual payment is held; nobody's approval has to prove more for it.
+    unless: (f) => f.kind === "unusual-behaviour" && !!f.subject.agent },
   alert_owners: { kinds: "any", min: "medium", target: "tenant" },
   open_incident: { kinds: "any", min: "medium", target: "finding" },
 };
@@ -29,6 +31,8 @@ export const SUPPORT: Readonly<Record<GuardAction, SupportRule>> = {
 export const STOP_SUPPORT: { kinds: readonly FindingKind[]; min: GuardSeverity } = {
   kinds: ["pq-verify-disagreement", "csprng-failure", "code-transparency-mismatch", "key-log-event", "injection-campaign", "tamper-alarm", "signed-terms-tamper"], min: "critical",
 };
+
+const covers = (rule: SupportRule, f: GuardFinding): boolean => (rule.kinds === "any" || rule.kinds.includes(f.kind)) && atLeast(f.severity, rule.min) && !rule.unless?.(f);
 
 function targetsOf(f: GuardFinding, t: Target): string[] {
   switch (t) {
@@ -49,8 +53,7 @@ export function supportFor(action: GuardAction, target: string, tenant: string, 
   const rule = SUPPORT[action];
   return findings.find((f) =>
     f.tenant === tenant && f.synthetic === (o.synthetic === true) && (findingId === undefined || f.id === findingId)
-    && (rule.kinds === "any" || rule.kinds.includes(f.kind)) && atLeast(f.severity, rule.min)
-    && targetsOf(f, rule.target).includes(target)) ?? null;
+    && covers(rule, f) && targetsOf(f, rule.target).includes(target)) ?? null;
 }
 
 /** What comes first, whatever the finding: the whole company's check, a paused agent, money that waits, the suppliers without a payment, then the records. */
@@ -69,7 +72,7 @@ export function playbook(findings: readonly GuardFinding[], o: { synthetic?: boo
     const holds: PlannedAction[] = [], freezes: PlannedAction[] = [];
     for (const action of Object.keys(SUPPORT) as GuardAction[]) {
       const rule = SUPPORT[action];
-      if (!(rule.kinds === "any" || rule.kinds.includes(f.kind)) || !atLeast(f.severity, rule.min)) continue;
+      if (!covers(rule, f)) continue;
       for (const target of targetsOf(f, rule.target)) {
         // An alert for every finding (24 Dec: one per company and pass lost the second): the pass sends them as one message.
         const key = `${f.tenant}|${action}|${target}${action === "alert_owners" ? `|${f.id}` : ""}`;

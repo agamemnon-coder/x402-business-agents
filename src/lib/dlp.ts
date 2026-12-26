@@ -50,6 +50,7 @@ export const OUTBOUND_SITES: Readonly<Record<string, string>> = {
   "cloud/src/monitor.ts": "message (the company's signed webhook: the rule runs before it is signed)",
   "cloud/src/app.ts": "message (the platform owner's topic: which company, never what it wrote)",
   "cloud/src/pilotEnd.ts": "message (the same topic)",
+  "cloud/src/copiesElsewhere.ts": "a number of open tasks and fixed words, to the platform owner's topic; no company, no name",
   "cloud/src/alarmPush.ts": "fixed sentences, no word of anybody's (WORDS)",
   "cloud/src/headless/push.ts": "a number of waiting payments and fixed words, encrypted for the device (pushPayload)",
   "cloud/src/logShip.ts": "the platform's own security log to the log store its owner set (src/ops/logShip.ts sends it): events as recorded, with the rule not run on them",

@@ -104,40 +104,40 @@ export const BOOK_CODES_NL: readonly (readonly [string, string])[] = [
 ];
 
 export const BOOK_CODES_JS = String.raw`
-// --- The company's own accounts and codes, and "Change booking" (22 Dec 2026) -----------------------------------------
+${/* --- The company's own accounts and codes, and "Change booking" (22 Dec 2026) ----------------------------------------- */""}
 const BKW=` + json(BOOK_CODES_WORDS) + String.raw`,BKV=` + json(VAT_PICK) + String.raw`,BKT=` + json(SPLIT_PICK) + String.raw`,BKS=Object.keys(BKT.en);
 const bkw=(k,v)=>vxw(BKW,k,v);
 const bkVat=(c,fall)=>(BKV[NL?'nl':'en']||BKV.en)[c]||(BKT[NL?'nl':'en']||BKT.en)[c]||fall||c;
 const bkBy=(s)=>s==='a person no longer here'?bkw('gone'):s==='an erased person'?bkw('erased'):s;
 const bkRated=(c)=>/^P(21|9)N?$/.test(c);
-// The engine's own sums (src/ap/changeBooking.ts isRate, splitLine), so the form offers what fits; the engine decides again.
+${/* The engine's own sums (src/ap/changeBooking.ts isRate, splitLine), so the form offers what fits; the engine decides again. */""}
 const bkNear=(l,r)=>Math.abs(Math.round(l.net_cents*r/100)-l.vat_cents)<=Math.min(5,1+Math.floor(l.net_cents/100));
-/** The two parts of a line under a split, [rate, net in cents] each, or null when it does not fit. */
+${/** The two parts of a line under a split, [rate, net in cents] each, or null when it does not fit. */ ""}
 function bkParts(code,net,vat){const [a,b]=code.split('+');if(!b||vat<=0)return null;
   if(b==='P0'){const r=Number(a.replace(/\D/g,'')),t=Math.round(vat*100/r);return t<net&&!bkNear({net_cents:net,vat_cents:vat},r)?[[r,t],[0,net-t]]:null}
   const h=Math.round((100*vat-9*net)/12);if(h<=0||h>=net)return null;const low=vat-Math.round(h*21/100);
   return low>0&&Math.abs(Math.round((net-h)*9/100)-low)<=1?[[9,net-h],[21,h]]:null}
-/** The codes a line can have. country: of the supplier's VAT id, null when none was read. A supplier abroad is never offered a split. */
+${/** The codes a line can have. country: of the supplier's VAT id, null when none was read. A supplier abroad is never offered a split. */ ""}
 function bkVats(l,vats,country){
   if(!l.vat_cents)return vats.filter((x)=>x.code===l.vat_code||x.code.charAt(0)==='P'&&!bkRated(x.code)&&!/^PF/.test(x.code)).map((x)=>x.code);
   const whole=bkNear(l,21)||bkNear(l,9);
   const fits=(x)=>x.code===l.vat_code||(bkRated(x.code)?bkNear(l,x.rate):x.code==='PF_DE19'?bkNear(l,19)&&(country===null||country==='DE'):x.code==='PF'&&!(country==='NL'&&whole));
   return [...vats.filter(fits).map((x)=>x.code),...(whole||country!==null&&country!=='NL'?[]:BKS.filter((c)=>bkParts(c,l.net_cents,l.vat_cents)))]}
-/** Whether a choice needs the person's word that this bill charges Dutch VAT. fresh: the form starts from Purser's own booking, and the one that stands is not Dutch. */
+${/** Whether a choice needs the person's word that this bill charges Dutch VAT. fresh: the form starts from Purser's own booking, and the one that stands is not Dutch. */ ""}
 const bkAsks=(l,code,country,fresh)=>country!=='NL'&&(fresh===true||code!==(l.vat_code||''))&&(BKS.includes(code)||bkRated(code)||!code&&country===null&&l.vat_cents>0&&(bkNear(l,21)||bkNear(l,9)));
 const bkFresh=(lines)=>lines.some((l)=>l.vat_cents>0&&!bkRated(l.vat_code||''));
-/** A supplier abroad where no Dutch choice fits (one Dutch rate and a part without VAT, two rates): it is booked by hand, and the form says so. */
+${/** A supplier abroad where no Dutch choice fits (one Dutch rate and a part without VAT, two rates): it is booked by hand, and the form says so. */ ""}
 const bkHand=(l,country)=>country!==null&&country!=='NL'&&l.vat_cents>0&&!bkNear(l,21)&&!bkNear(l,9);
-/** The amounts a split makes, in words, to lay beside the bill; empty for a code that splits nothing. */
+${/** The amounts a split makes, in words, to lay beside the bill; empty for a code that splits nothing. */ ""}
 function bkHint(l,code,cur){const p=bkParts(code,l.net_cents,l.vat_cents);if(!p)return '';const v={a:vxMoney(cur,p[0][1]),b:vxMoney(cur,p[1][1]),r:p[0][0]};return bkw(p[1][0]===0?'b_rest':'b_parts',v)}
-// XI is what a VAT id from Northern Ireland starts with; no list of countries has it.
+${/* XI is what a VAT id from Northern Ireland starts with; no list of countries has it. */""}
 const bkLand=(c)=>{if(c==='XI')return NL?'Noord-Ierland':'Northern Ireland';try{return new Intl.DisplayNames([NL?'nl':'en'],{type:'region'}).of(c)||c}catch(e){return c}};
 const bkFrom=(c)=>c?bkw('b_from',{c:bkLand(c)}):bkw('b_unknown');
 const bkMay=(m)=>!!m&&m.kind==='session'&&!m.demo&&((m.scopes||[]).includes('books')||(m.scopes||[]).includes('admin'));
 const bkOurs=(kind,o)=>kind==='vat'?bkVat(o.code,o.name):kind==='account'?((typeof ACCT==='object'&&ACCT[o.code])||o.name):o.name;
 const bkMonth=(m)=>{const d=new Date(m+'-15T12:00:00Z');return d.toLocaleDateString(NL?'nl-NL':'en-GB',{month:'long',year:'numeric',timeZone:'UTC'})};
 const bkWhy=(n)=>n.needs.map((w)=>w==='vat'?bkw('need_vat'):bkw('need_'+w,{c:n.codes.filter((c)=>/^\d/.test(c)===(w==='your_account')).map((c)=>w==='your_vat'?bkVat(c):c).join(', ')})).join(' · ');
-/** The bills left out of the files, or that none is. */
+${/** The bills left out of the files, or that none is. */ ""}
 function bkNeeds(D){
   const box=el('section','vx-card rise bk-needs');
   if(!D.needs_total&&!D.ready){box.append(el('h2','',bkw('need_h')),el('p','vx-fine',bkw('need_zero')));return box}
@@ -146,13 +146,13 @@ function bkNeeds(D){
   for(const n of D.needs){const a=el('a','bk-row');a.href='#/invoices/'+encodeURIComponent(n.invoice_id);
     a.append(el('span','bk-who',[el('b','',n.vendor),el('span','vx-sub',(n.invoice_no||n.invoice_id)+(n.issue_date?' · '+day(n.issue_date):''))]),el('span','bk-why',bkWhy(n)),el('span','bk-amt num',ma(n.currency,n.total)),ic('chevron-right'));ul.append(el('li','',a))}
   box.append(...[el('h2','',bkw('need_h')),el('p','vx-fine',bkw('need_lede')),ul,D.needs_total>D.needs.length?el('p','vx-fine',bkw('need_more',{n:D.needs.length,t:D.needs_total})):null].filter(Boolean));return box}
-/** One kind of codes: Purser's beside the company's, one field a row. */
+${/** One kind of codes: Purser's beside the company's, one field a row. */ ""}
 function bkCodes(D,kind,may,said){
   const own=D.own[kind],list=el('datalist','');list.id='bk-list-'+kind;
   for(const c of own.codes){const o=el('option','');o.value=c.code;o.label=c.name;list.append(o)}
   const nameOf=(c)=>(own.codes.find((x)=>x.code===c)||{}).name||'';
   const fields=[];const rows=el('div','bk-map');
-  // The cost accounts first, what a bill needs; the bank, VAT and creditors are only in the journals.
+  ${/* The cost accounts first, what a bill needs; the bank, VAT and creditors are only in the journals. */""}
   const all=D.ours[kind],costs=kind==='account'?all.filter((o)=>o.cost):all,rest=all.filter((o)=>!costs.includes(o));
   for(const o of [...costs,...rest]){
     if(o===rest[0])rows.append(el('div','bk-pair bk-sub',el('span','',bkw('journal'))));
@@ -165,12 +165,12 @@ function bkCodes(D,kind,may,said){
   const save=btn(bkw('save'),'primary','check');
   save.onclick=async()=>{save.disabled=true;said.replaceChildren();
     const map=fields.map(([ours,f])=>({ours,theirs:f.value.trim()})).filter((x)=>x.theirs),used=new Set(map.map((x)=>x.theirs));
-    // A code typed here joins the list without a name; one with neither a name nor a use, here or on a booked bill, is nothing.
+    ${/* A code typed here joins the list without a name; one with neither a name nor a use, here or on a booked bill, is nothing. */""}
     const codes=own.codes.filter((c)=>c.name||used.has(c.code)||kind==='account'&&D.booked.includes(c.code));for(const c of used)if(!codes.some((x)=>x.code===c))codes.push({code:c,name:''});
     try{const r=await api('/v1/books/codes',{method:'POST',body:{kind,codes,map}});await codesView(kind,note(bkw('saved',{n:r.linked}),'ok'))}
     catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{save.disabled=false}};
   box.append(el('div','row2',[save]));return box}
-/** #/books/codes. */
+${/** #/books/codes. */ ""}
 async function codesView(open,told){
   title(bkw('h'));
   const [D,who]=await Promise.all([api('/v1/books/codes'),me()]),may=bkMay(who);
@@ -192,32 +192,32 @@ async function codesView(open,told){
     imp=el('section','vx-card rise',[el('h2','',bkw('imp_h')),el('p','vx-fine',bkw('imp_lede')),el('div','form-row',[fld(bkw('imp_kind'),pick),fld(bkw('imp_file'),f)]),el('div','row2',[go]),out])}
   view().replaceChildren(el('div','vx bk',[back,head(bkw('h'),bkw('lede')),bkNeeds(D),codes,imp]));riseIn();
 }
-/** One booked line in words: the account, the VAT, the cost centre. */
+${/** One booked line in words: the account, the VAT, the cost centre. */ ""}
 const bkLine=(l,own,cur)=>{const acct=l.own_account||own.account.map[l.account]||l.account,nm=((own.account.codes.find((c)=>c.code===acct))||{}).name||(typeof ACCT==='object'&&ACCT[l.account])||'';
   return el('div','bk-line',[el('span','',[el('b','',acct+(nm?' '+nm:'')),el('span','vx-sub',[l.vat_code?bkVat(l.vat_code):bkw('b_none'),own.cost_centre.map[l.cost_centre]||l.cost_centre].filter(Boolean).join(' · '))]),el('span','num bk-amt',l.vat_cents?bkw('b_net',{net:vxMoney(cur,l.net_cents),vat:vxMoney(cur,l.vat_cents)}):bkw('b_novat',{net:vxMoney(cur,l.net_cents)}))])};
-/** The card on a bill's own page: how it is booked, the change, and the bookings before it. Null where there is nothing to say. */
+${/** The card on a bill's own page: how it is booked, the change, and the bookings before it. Null where there is nothing to say. */ ""}
 async function bookingCard(id,moved){
   if(!await engineStatus())return null;
   const [B,D,who]=await Promise.all([api('/v1/engine/invoices/'+encodeURIComponent(id)+'/booking').catch((e)=>{if(e instanceof Expired)throw e;return null}),api('/v1/books/codes?only=codes'),me()]);
   if(!B||!B.lines.length)return null;
   const card=el('section','card panel bk-card'),own=D.own;
   const option=(v,text)=>{const o=el('option','',text);o.value=v;return o};
-  // again: from Purser's own booking of the bill, to undo a split that was wrong.
+  ${/* again: from Purser's own booking of the bill, to undo a split that was wrong. */""}
   function form(again){
     const from=again===true&&B.first?B.first:B.lines,fresh=again===true&&bkFresh(B.lines);
     const lines=from.map((l,i)=>{
       const a=el('select','field'),v=el('select','field'),c=el('select','field');
-      // The company's own accounts when it keeps a list; Purser's otherwise. What it is booked to now stays first when it is not among them.
+      ${/* The company's own accounts when it keeps a list; Purser's otherwise. What it is booked to now stays first when it is not among them. */""}
       if(own.account.codes.length){const now=l.own_account||own.account.map[l.account];if(now&&!own.account.codes.some((x)=>x.code===now))a.append(option('o:'+now,now));if(!now)a.append(option('p:'+l.account,l.account+' '+((D.ours.account.find((x)=>x.code===l.account)||{}).name||'')));
         for(const x of own.account.codes)a.append(option('o:'+x.code,x.code+(x.name?' '+x.name:'')));a.value=now?'o:'+now:'p:'+l.account}
       else{for(const x of D.ours.account.filter((y)=>y.cost))a.append(option('p:'+x.code,x.code+' '+bkOurs('account',x)));a.value='p:'+l.account}
       if(!l.vat_code)v.append(option('',bkw('b_none')));
-      // Only codes this line can have: a rate the bill charges, or one without VAT. The engine checks it again.
+      ${/* Only codes this line can have: a rate the bill charges, or one without VAT. The engine checks it again. */""}
       for(const c of bkVats(l,D.ours.vat,B.vat_country))v.append(option(c,bkVat(c,(D.ours.vat.find((x)=>x.code===c)||{}).name)));
       v.value=l.vat_code||'';
       const cc=own.cost_centre.codes.length?own.cost_centre.codes:D.ours.cost_centre,nowC=own.cost_centre.map[l.cost_centre]||l.cost_centre;
       if(!cc.some((x)=>x.code===nowC))c.append(option(l.cost_centre,l.cost_centre));for(const x of cc)c.append(option(x.code===nowC?l.cost_centre:x.code,x.code+(x.name?' '+x.name:'')));c.value=l.cost_centre;
-      // Which country's VAT this is, where Purser does not know it is Dutch: asked, never guessed.
+      ${/* Which country's VAT this is, where Purser does not know it is Dutch: asked, never guessed. */""}
       const tick=el('input','');tick.type='checkbox';tick.id='bk-dutch-'+l.line_no;const said=el('label','check',[tick,' ',bkw('b_dutch')]);said.htmlFor=tick.id;
       const hint=el('p','vx-fine',''),ask=el('div','bk-ask',[el('p','vx-fine',bkFrom(B.vat_country)),said]);
       const turn=()=>{hint.textContent=bkHint(l,v.value,B.currency);hint.hidden=!hint.textContent;ask.hidden=!bkAsks(l,v.value,B.vat_country,fresh);if(ask.hidden)tick.checked=false};v.onchange=turn;tick.onchange=()=>tick.removeAttribute('aria-invalid');turn();
@@ -239,7 +239,7 @@ async function bookingCard(id,moved){
     const link=el('a','',bkw('b_list'));link.href='#/books/codes';
     card.replaceChildren(...[el('h2','',B.in_books?bkw('b_h'):bkw('b_h_not')),B.in_books?null:el('p','vx-fine',bkw('b_not')),...(B.in_books?B.lines.map((l)=>bkLine(l,own,B.currency)):[]),told||null,go?el('div','row2',[go,link]):null,was].filter(Boolean))}
   show();return card}
-/** On the Books page, under the files: how many bills are not in them, and the way to the codes. */
+${/** On the Books page, under the files: how many bills are not in them, and the way to the codes. */ ""}
 function codesLine(){const p=el('p','bk-left');const a=el('a','',bkw('codes_link'));a.href='#/books/codes';p.append(a);
   api('/v1/books/codes').then((D)=>{if(D.needs_total)p.prepend(el('span','',[ic('triangle-alert'),' '+bkw(D.needs_total===1?'left_1':'left',{n:D.needs_total})+' ']))}).catch(()=>{});return p}
 `;

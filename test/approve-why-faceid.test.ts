@@ -6,6 +6,8 @@ import { describe, expect, it } from "vitest";
 import { MESSAGES } from "../src/ui/i18n.js";
 import { consolePage } from "../cloud/src/console.js";
 import { approveViewPage } from "../cloud/src/approveView.js";
+import { WAITS_KINDS } from "../cloud/src/batchCard.js";
+import { COOLDOWN_KINDS } from "../src/policy/cooldown.js";
 import { SIGN_CARD_JS, TIMING_JS } from "../cloud/src/consoleSignCard.js";
 
 const KEYS = ["cs.eng.why_h", "cs.eng.why_1", "cs.eng.why_2", "cs.eng.why_3"] as const;
@@ -33,6 +35,16 @@ describe("why Face ID", () => {
     // The screen carries the words it needs, and no <details open>: the terms stay first.
     expect(view).toContain("cs.eng.why_h");
     expect(view).not.toMatch(/<details[^>]*\bopen\b/);
+  });
+
+  it("says that a second confirmation follows only for what waits for one: never for a new supplier, which is on file at once", () => {
+    expect([...WAITS_KINDS].sort()).toEqual([...COOLDOWN_KINDS].sort());
+    const page = consolePage("n", { ...cfg, mailDomain: "", engine: true }), line = /const noChannel=.*;/.exec(page)![0];
+    const said = new Function("eng", "t", "el", "note", "channelLink", "WAITS_KINDS", `${line}return noChannel`)({ cancel_window: { minutes: 10 }, alert_channels: 0 }, (k: string) => k, (_t: string, _c: string, x: string[]) => x[0], (x: string) => x, () => "", WAITS_KINDS) as (p: object) => string | null;
+    for (const kind of COOLDOWN_KINDS) expect(said({ kind }), kind).toBe("cs.eng.no_channel ");
+    for (const kind of ["payee_add", "payee_change", "policy_change", "agent_onboard", "fx_conversion"]) expect(said({ kind }), kind).toBeNull();
+    expect(approveViewPage("n", cfg)).toContain("else if(WAITS_KINDS.includes(p.kind)&&eng.cancel_window&&eng.cancel_window.minutes>0&&eng.alert_channels===0)");
+    expect(approveViewPage("n", cfg)).toMatch(/WAITS_KINDS=\[/);
   });
 
   it("the fold hides nothing a signer has to know: a warning, a hold, a waiting time and a needed payment window stay above the button", () => {

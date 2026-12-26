@@ -5,6 +5,7 @@ import { continuityOf } from "../cloud/src/continuity.js";
 import { scopesOf, type Role, type Scope } from "../cloud/src/auth.js";
 import { MAY_SAYS, MAY_WORDS } from "../cloud/src/consoleMay.js";
 import { MAY, mayNow, mayOf, ROLES, type May } from "../cloud/src/whoMay.js";
+import { eraseUser } from "../cloud/src/privacy.js";
 import { addPerson, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 const COMPANIES = [{ companyHasCfo: true }, { companyHasCfo: false }, { companyHasCfo: false, waits: true }, { companyHasCfo: true, waits: true }];
@@ -66,10 +67,10 @@ describe("who reads it", () => {
     expect(MAY_SAYS.en.approve_no_key).toMatch(/not yet/);
   }, 60_000);
 
-  it("in the 72 hours after the last CFO was erased nobody is said to approve, an owner or a new CFO, and the day it ends is named", async () => {
+  it("in the 72 hours after a CFO was erased that did not wait first (cloud/src/cfoGone.ts ownersWait) nobody is said to approve, an owner or a new CFO, and the day it ends is named", async () => {
     c.close(); c = testCloud({ engine: true }); A = await c.tenant("may-a");
     const cfo = await addPerson(c, "may-a", A.session, "cfo", "Cleo");
-    expect((await c.req("POST", `/v1/users/${cfo.id}/erase`, { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey) })).status).toBe(200);
+    await eraseUser(c.env.sql, A.id, cfo.id, A.owner, c.clock.now, A.owner);
     const until = new Date(c.clock.now.getTime() + 72 * 3_600_000).toISOString();
     const alone = await review();
     expect(alone.may.people[A.owner]).toEqual(["manage", "read", "not_approve_wait"]);

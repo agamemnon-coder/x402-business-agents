@@ -28,10 +28,11 @@ import {
 import { fromB64u, prfExtension, prfOutputOf, toB64u, withoutPrf, type LegRecord } from "../src/passkey/pqClient.js";
 import { PQ_PRF_LABEL, PQ_PRF_SALT_HEX, PQ_PRF_WORKER_AAGUID as WORKER_AAGUID_SHARED, PQ_WRAPPED_BYTES } from "../src/passkey/pqShared.js";
 import { handle, pendingKeys, type PqResponse } from "../src/passkey/pqWorker.js";
+import { applyModelList } from "../src/passkey/pqSecurityKeyLeg.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
 import { beginExecution, createProposal } from "../src/policy/approvals.js";
 import { consoleCsp } from "../cloud/src/console.js";
-import { PQ_PRF_SALT_HEX_UI } from "../cloud/src/pqHybridUi.js";
+import { PQ_LEG_JS, PQ_PRF_SALT_HEX_UI } from "../cloud/src/pqHybridUi.js";
 import { PAY_BODY_MAX_BYTES } from "../cloud/src/try/engineRoutes.js";
 import { ADMIN_TOKEN, ORIGIN as CLOUD_ORIGIN, RP as CLOUD_RP, testCloud, type TestCloud } from "./support/cloud.js";
 import { PrfAuthenticator } from "./support/prfAuthenticator.js";
@@ -333,8 +334,8 @@ const requireHybrid = (db: DB) => db.prepare("INSERT INTO settings (key, value, 
 describe("Purser Cloud: a worker leg bound over the routes, both signatures to approve and pay", () => {
   let c: TestCloud;
   const ledgers = new Map<string, DB>();
-  let s: string;
-  const phone = new PrfAuthenticator();
+  let s: string, tenant: string;
+  const phone = new PrfAuthenticator({ aaguid: "6a5f1c3e-1111-4222-8333-444455556666" });
   const cc = { origin: CLOUD_ORIGIN, rpId: CLOUD_RP };
   const rp = { rpId: CLOUD_RP, origin: CLOUD_ORIGIN };
   let n = 0;
@@ -344,7 +345,7 @@ describe("Purser Cloud: a worker leg bound over the routes, both signatures to a
     c = testCloud({ engine: true, tryIt: {}, onLedger: (tenantId, db) => { ledgers.set(tenantId, db); } });
     expect((await c.req("POST", "/v1/try/admin", { key: ADMIN_TOKEN, body: { op: "set", key: "starts", value: "on" } })).status).toBe(200);
     const started = (await c.req("POST", "/v1/try/start", { body: {}, headers: { "cf-connecting-ip": "203.0.113.79" } })).json;
-    s = started.session as string;
+    s = started.session as string; tenant = started.tenant as string;
     expect((await c.req("GET", "/v1/engine", { key: s })).status).toBe(200);
     requireHybrid(ledgers.get(started.tenant as string)!);
     const st = await c.req("POST", "/v1/engine/passkey/start", { key: s });
@@ -388,6 +389,31 @@ describe("Purser Cloud: a worker leg bound over the routes, both signatures to a
     expect((await c.req("POST", `/v1/engine/proposals/${p.id}/pay`, { key: s, body: { terms: { ...terms, amount: "1850.01" }, credential, pq } })).json.outcome).toBe("refused");
     const paid = await c.req("POST", `/v1/engine/proposals/${p.id}/pay`, { key: s, body: { terms, credential, pq } });
     expect(paid.json.outcome, JSON.stringify(paid.json).slice(0, 400)).toBe("paid");
+  });
+
+  it("beside a passkey of a kind reported unsafe, the page binds the new passkey's leg itself: the old leg signs for it after one ceremony of the old passkey", { timeout: 60_000 }, async () => {
+    const next = new PrfAuthenticator({ aaguid: "7b5f1c3e-1111-4222-8333-444455556666" }), keys = [phone, next];
+    const st = await c.req("POST", "/v1/engine/passkey/start", { key: s, body: { add: true } });
+    const made = { code: st.json.code, credential: withoutPrf(next.registerWithPrf({ challenge: st.json.challenge as string, ...cc })) };
+    const asked = await c.req("POST", "/v1/engine/passkey/finish", { key: s, body: made });
+    const fin = await c.req("POST", "/v1/engine/passkey/finish", { key: s, body: { ...made, endorsement: withoutPrf(phone.assert({ challenge: (asked.json.endorse as { challenge: string }).challenge, ...cc, counter: ++n })) } });
+    expect(fin.status, JSON.stringify(fin.json)).toBe(200);
+    applyModelList(ledgers.get(tenant)!, { no: 1, nextUpdate: "2027-01-20", models: [{ aaguid: phone.aaguid, status: "REVOKED", description: null }] }, new Date());
+    // The page's own script, with the browser's passkeys and worker played here.
+    const asks: string[] = [];
+    const get = async ({ publicKey: o }: { publicKey: { challenge: Uint8Array; allowCredentials: { id: Uint8Array }[]; extensions: { prf: { eval: { first: Uint8Array } } } } }) => {
+      const k = keys.find((x) => x.credentialId === toB64u(o.allowCredentials[0]!.id))!;
+      asks.push(k === phone ? "old" : "new");
+      const a = k.assert({ challenge: toB64u(o.challenge), ...cc, counter: ++n }, o.extensions.prf.eval.first), first = new Uint8Array(prfBuf(a)!);
+      return { signed: withoutPrf(a), getClientExtensionResults: () => ({ prf: { results: { first } } }) };
+    };
+    class PageWorker { onmessage: ((e: { data: unknown }) => void) | null = null; postMessage(m: never) { void handle(m).then((data) => this.onmessage?.({ data })); } terminate() { /* nothing runs */ } }
+    const engineCall = async (path: string, o?: { method: string; body?: unknown }) => { const r = await c.req(o?.method ?? "GET", path, { key: s, ...(o?.body ? { body: o.body } : {}) }); if (r.status > 299) throw new Error(String(r.json.error)); return r.json; };
+    const page = { CFG: rp, location: { origin: CLOUD_ORIGIN }, navigator: { credentials: { get } }, Worker: PageWorker, engineCall, engineStale: () => undefined, t: (k: string) => k, Expired: class extends Error {}, b64u: toB64u, fromB64u, signedOf: (x: { signed: unknown }) => x.signed };
+    const { pqEnrol } = new Function(...Object.keys(page), `${PQ_LEG_JS}\nreturn { pqEnrol };`)(...Object.values(page)) as { pqEnrol: () => Promise<Record<string, unknown>> };
+    expect(await pqEnrol()).toMatchObject({ partner_credential_id: next.credentialId, replaced: null });
+    expect(asks).toEqual(["new", "old"]);
+    expect((await engine()).passkeys.map((k) => k.kind)).toEqual(["hybrid", "hybrid"]);
   });
 
   it("the committed worker is what npm run pq:worker builds, served from this origin under a CSP of its own; the console's CSP stays strict", async () => {

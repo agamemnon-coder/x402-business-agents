@@ -11,7 +11,7 @@ export const WAIT_WORDS = {
     today: "today at {t}", tomorrow: "tomorrow at {t}", b_go: "Start it now", b_stop: "Stop it", went: "Done. It started now.", stopped: "Stopped. Nothing changed.", again: "This changed meanwhile. Look again.",
     step_up: "“Ask again before sensitive changes” goes off", ip_all: "API keys may be used from any network", ip_more: "API keys may be used from: {list}", aa_all: "Any make of passkey may approve", aa_more: "More makes of passkey may approve: {list}",
     sync_pq: "Your runner no longer has to show its second proof", sink: "Your proof is no longer copied to {from}", idle: "Signed out after {n} minutes without use", mail: "E-mail without an invoice is deleted after {n} days", rule: "{label}: from {from} to {to}", unset: "not set",
-    home1: "A rule gets less strict {at}", homen: "{n} rules get less strict, the first {at}", home_b: "Look", home_unread: "We could not see whether a less strict rule is waiting.",
+    cfo_you: "You are removed as CFO", cfo_other: "{who} is removed as CFO", cfo_till: "Until then nothing changes. The CFO can stop this with their own passkey. Is it not right? Stop it.", cfo_n: "{n} changes wait, the first starts {at}", home1: "A rule gets less strict {at}", homen: "{n} rules get less strict, the first {at}", home_b: "Look", home_unread: "We could not see whether a less strict rule is waiting.",
     set: "This starts {at}. Someone else can stop it. If you both have decided here for more than a day, they can also start it sooner.",
   },
   nl: {
@@ -21,7 +21,7 @@ export const WAIT_WORDS = {
     today: "vandaag om {t}", tomorrow: "morgen om {t}", b_go: "Nu laten ingaan", b_stop: "Stoppen", went: "Klaar. Het is nu ingegaan.", stopped: "Gestopt. Er is niets veranderd.", again: "Dit is intussen veranderd. Kijk opnieuw.",
     step_up: "“Opnieuw vragen voor gevoelige wijzigingen” gaat uit", ip_all: "API-sleutels werken vanaf elk netwerk", ip_more: "API-sleutels werken vanaf: {list}", aa_all: "Elk merk passkey mag goedkeuren", aa_more: "Meer merken passkeys mogen goedkeuren: {list}",
     sync_pq: "Je runner hoeft zijn tweede bewijs niet meer te tonen", sink: "Je bewijs wordt niet meer gekopieerd naar {from}", idle: "Uitgelogd na {n} minuten zonder gebruik", mail: "E-mail zonder factuur wordt na {n} dagen verwijderd", rule: "{label}: van {from} naar {to}", unset: "niet ingesteld",
-    home1: "Een regel wordt {at} minder streng", homen: "{n} regels worden minder streng, de eerste {at}", home_b: "Bekijken", home_unread: "We konden niet zien of er een minder strenge regel wacht.",
+    cfo_you: "Jij wordt verwijderd als CFO", cfo_other: "{who} wordt verwijderd als CFO", cfo_till: "Tot dan verandert er niets. De CFO kan dit stoppen met de eigen passkey. Klopt het niet? Stop het dan.", cfo_n: "{n} wijzigingen wachten, de eerste gaat {at} in", home1: "Een regel wordt {at} minder streng", homen: "{n} regels worden minder streng, de eerste {at}", home_b: "Bekijken", home_unread: "We konden niet zien of er een minder strenge regel wacht.",
     set: "Dit gaat {at} in. Iemand anders kan het stoppen. Beslissen jullie hier allebei al langer dan een dag, dan kan die het ook eerder laten ingaan.",
   },
 };
@@ -29,16 +29,16 @@ export const WAIT_WORDS = {
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const WAIT_JS = String.raw`
-// --- What one person made less strict (cloud/src/consoleWait.ts) ---------------------------------------------------------
+${/* --- What one person made less strict (cloud/src/consoleWait.ts) --------------------------------------------------------- */""}
 const WT_W=` + json(WAIT_WORDS) + String.raw`;
 const wtw=(k,v)=>{let s=WT_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
-/** When it starts, as people say it: today, tomorrow, else the day. */
+${/** When it starts, as people say it: today, tomorrow, else the day. */ ""}
 const wtAt=(iso)=>{const d=new Date(iso),t=d.toLocaleTimeString(NL?'nl-NL':'en-GB',{hour:'2-digit',minute:'2-digit'}),day=(x)=>new Date(x).toDateString(),n=Date.now();
   return day(d)===day(n)?wtw('today',{t}):day(d)===day(n+86400000)?wtw('tomorrow',{t}):d.toLocaleString(NL?'nl-NL':'en-GB',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})};
 const wtNames=(l)=>{const n=l.map((x)=>x.name);return n.length<2?n.join(''):n.slice(0,-1).join(', ')+' '+wtw('or')+' '+n[n.length-1]};
-/** One change in a sentence. Pure. */
-const wtSay=(x,c)=>x.kind==='rule'?wtw('rule',{label:c.label||c.key,from:c.from||wtw('unset'),to:c.to||wtw('unset')}):c.key==='ip_allowlist'?(c.to.length?wtw('ip_more',{list:c.to.join(', ')}):wtw('ip_all')):c.key==='passkey_aaguids'?(c.to.length?wtw('aa_more',{list:c.to.join(', ')}):wtw('aa_all')):c.key==='session_idle'?wtw('idle',{n:c.to||'15/30'}):c.key==='mail_days'?wtw('mail',{n:c.to}):c.key==='evidence_sink'?wtw('sink',{from:c.from}):wtw(c.key);
-/** The second person's own passkey over this one change: SHA-256(tag, SHA-256(the statement)), the statement naming it. */
+${/** One change in a sentence. Pure. */ ""}
+const wtSay=(x,c)=>x.kind==='removal'?wtw(c.label==='you'?'cfo_you':'cfo_other',{who:c.from}):x.kind==='rule'?wtw('rule',{label:c.label||c.key,from:c.from||wtw('unset'),to:c.to||wtw('unset')}):c.key==='ip_allowlist'?(c.to.length?wtw('ip_more',{list:c.to.join(', ')}):wtw('ip_all')):c.key==='passkey_aaguids'?(c.to.length?wtw('aa_more',{list:c.to.join(', ')}):wtw('aa_all')):c.key==='session_idle'?wtw('idle',{n:c.to||'15/30'}):c.key==='mail_days'?wtw('mail',{n:c.to}):c.key==='evidence_sink'?wtw('sink',{from:c.from}):wtw(c.key);
+${/** The second person's own passkey over this one change: SHA-256(tag, SHA-256(the statement)), the statement naming it. */ ""}
 async function wtSign(x){
   if(x.statement.split('\n')[2]!==x.id)throw new Error(wtw('again'));
   const enc=new TextEncoder(),h=new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(x.statement))),tag=enc.encode('purser/second-person/v1'),u=new Uint8Array(tag.length+h.length);u.set(tag,0);u.set(h,tag.length);
@@ -52,18 +52,18 @@ function wtRow(x,redraw){
   const at='/v1/waiting/'+encodeURIComponent(x.id);
   if(go)run(go,async()=>api(at+'/confirm',{method:'POST',body:await wtSign(x)}),'went');
   run(stop,()=>api(at+'/stop',{method:'POST'}),'stopped');
-  return el('li','wt-i',[el('div','wt-t',[...x.changes.map((c)=>el('b','',wtSay(x,c))),el('p','',[wtw('starts',{at:wtAt(x.starts_at)}),x.mine?wtw('you')+' '+wtw('can'):wtw('by',{who:x.asked_by_name||'?'}),wtw('till'),...(!x.mine&&x.why_not&&x.asked_by?[wtw(x.why_not)]:[])].join(' '))]),el('div','acts',[go,stop]),msg])}
-/** The card: what waits, or the rule in one line. Null for who does not decide, and where it cannot be read. */
+  return el('li','wt-i',[el('div','wt-t',[...x.changes.map((c)=>el('b','',wtSay(x,c))),el('p','',x.kind==='removal'?[wtw('starts',{at:wtAt(x.starts_at)}),x.mine?wtw('you'):wtw('by',{who:x.asked_by_name||'?'}),wtw('cfo_till')].join(' '):[wtw('starts',{at:wtAt(x.starts_at)}),x.mine?wtw('you')+' '+wtw('can'):wtw('by',{who:x.asked_by_name||'?'}),wtw('till'),...(!x.mine&&x.why_not&&x.asked_by?[wtw(x.why_not)]:[])].join(' '))]),el('div','acts',[go,stop]),msg])}
+${/** The card: what waits, or the rule in one line. Null for who does not decide, and where it cannot be read. */ ""}
 async function waitCard(m){
   if(!gvMay(m))return null;let r;try{r=await api('/v1/waiting')}catch(e){if(e instanceof Expired)throw e;return null}
   const c=el('div','card panel wt');c.id='waiting';
   const draw=(r,said)=>{c.replaceChildren(el('h2','',wtw('h')),el('p','wt-p',r.others.length?wtw('others',{who:wtNames(r.others)}):wtw('alone')),...(said?[note(said,'ok')]:[]),r.items.length?el('ul','wt-l',r.items.map((x)=>wtRow(x,async(s)=>draw(await api('/v1/waiting'),s)))):r.others.length?el('p','wt-p',wtw('none')):'')};
   draw(r);return c}
-/** Home's one line: what waits, or that it could not be read (r null); null when nothing does. */
+${/** Home's one line: what waits, or that it could not be read (r null); null when nothing does. */ ""}
 function waitLine(m,r){
   if(!gvMay(m)||r===undefined)return null;const x=r&&r.items[0];if(r&&!x)return null;
   const a=el('a','btn gv-go',wtw('home_b'));a.href='#/settings?at=waiting';
-  const box=el('div','card rows',[el('div','row-s',[tdMark('clock'),el('div','',[el('b','',!r?wtw('home_unread'):r.items.length===1?wtw('home1',{at:wtAt(x.starts_at)}):wtw('homen',{n:r.items.length,at:wtAt(x.starts_at)})),x?el('span','m',wtSay(x,x.changes[0])):null]),a])]);box.id='td-waiting';return box}
+  const box=el('div','card rows',[el('div','row-s',[tdMark('clock'),el('div','',[el('b','',!r?wtw('home_unread'):r.items.some((y)=>y.kind==='removal')?(r.items.length===1?wtSay(x,x.changes[0]):wtw('cfo_n',{n:r.items.length,at:wtAt(x.starts_at)})):r.items.length===1?wtw('home1',{at:wtAt(x.starts_at)}):wtw('homen',{n:r.items.length,at:wtAt(x.starts_at)})),!x?null:el('span','m',x.kind==='removal'&&r.items.length===1?wtw('starts',{at:wtAt(x.starts_at)}):wtSay(x,x.changes[0]))]),a])]);box.id='td-waiting';return box}
 `;
 
 export const WAIT_CSS = `

@@ -26,6 +26,7 @@ import type { DB } from "../db/open.js";
 import { holdWays } from "../lib/holdClear.js";
 import { personName } from "../lib/personName.js";
 import { passkeyById } from "../passkey/ledger.js";
+import { stoppedModelRefusal } from "../passkey/modelStatus.js";
 import { sealRefusal } from "../passkey/seal.js";
 import { assertionSha256, verifyStoredSignature } from "../passkey/storedSignature.js";
 import { contactRefusal, ensureCallbackTables, namesTheBill, normaliseContact, STATEMENT_TTL_MS, type ContactRow } from "./callbackVerify.js";
@@ -194,6 +195,9 @@ function signatureProblem(db: DB, s: Signable, response: AuthenticationResponseJ
   return v.ok ? null : v.reason;
 }
 
+/** Why this key may not say so now: one of a model reported unsafe notes no "yes" and takes no "no" back (src/passkey/modelStatus.ts). What it signed before stands. */
+const unsafeKey = (db: DB, keyId: string): string | null => stoppedModelRefusal(db, passkeyById(db, keyId)?.aaguid);
+
 /**
  * A person notes what the supplier said, with their passkey over the statement recomputed here. An agent, a tool or a
  * model never does. `signed`: SHA-256 of what the ceremony signed (src/engine/callbacks.ts signedSha256), so the same
@@ -214,7 +218,7 @@ export function recordBillCall(db: DB, input: unknown, signed: string, actor: Ac
   try { bill = billOf(db, r.tenant, r.invoiceId); s = billCallStatement(bill.bill, callable(db, bill.inv, r.contactId), r.outcome, r.recordedAt); } catch (e) { return refuse((e as Error).message); }
   const sha = assertionSha256(response);
   if (db.prepare("SELECT 1 FROM bill_calls WHERE assertion_sha256 = ? OR signed_sha256 = ?").get(sha, signed)) refuse("this signature was already used: a note is never written twice with one");
-  const problem = signatureProblem(db, s, response);
+  const problem = signatureProblem(db, s, response) ?? (r.outcome === "THEIRS" ? unsafeKey(db, response.id) : null);
   if (problem) refuse(problem);
   return db.transaction(() => {
     const n = (db.prepare("SELECT COUNT(*) AS n FROM bill_calls").get() as { n: number }).n, id = `BC-${String(n + 1).padStart(4, "0")}`, end = last4(ibanOf(bill.inv)!);
@@ -274,7 +278,7 @@ export function recordWithdrawal(db: DB, input: unknown, signed: string, actor: 
   if (n.tenant_id !== r.tenant) refuse(`no note ${r.noteId} in this company`);
   const sha = assertionSha256(response);
   if (db.prepare("SELECT 1 FROM bill_call_withdrawals WHERE assertion_sha256 = ? OR signed_sha256 = ?").get(sha, signed)) refuse("this signature was already used");
-  const s = withdrawStatement(n, r.recordedAt), problem = signatureProblem(db, s, response) ?? ownNote(db, n, response.id);
+  const s = withdrawStatement(n, r.recordedAt), problem = signatureProblem(db, s, response) ?? unsafeKey(db, response.id) ?? ownNote(db, n, response.id);
   if (problem) refuse(problem);
   return db.transaction(() => {
     const count = (db.prepare("SELECT COUNT(*) AS n FROM bill_call_withdrawals").get() as { n: number }).n, id = `BW-${String(count + 1).padStart(4, "0")}`;

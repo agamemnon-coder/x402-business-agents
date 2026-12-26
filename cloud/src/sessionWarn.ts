@@ -33,9 +33,9 @@ export const SESSION_JS = String.raw`const SESSION_WARN_MS=${SESSION_WARN_MS},RE
 function sessionPhase(exp,now,warnMs){if(typeof exp!=='number'||!Number.isFinite(exp))return {phase:'none',left:0};const left=exp-now;if(left<=0)return {phase:'ended',left:0};return {phase:left<=warnMs?'warn':'live',left}}
 function returnAfterSignIn(saved,slug,now,keepMs){if(!saved||typeof saved!=='object')return null;const own=saved.path!==undefined,h=own?saved.path:saved.hash;
   if(typeof h!=='string'||typeof saved.slug!=='string'||typeof saved.at!=='number')return null;
-  // An agent ask from the phone ping opens after any sign-in (its company is the one signed in; another's is not found).
+  ${/* An agent ask from the phone ping opens after any sign-in (its company is the one signed in; another's is not found). */""}
   const ask=saved.slug==='*'&&/^#\/passports\?ask=ask_[0-9a-f]{32}$/.test(h);
-  // The approval page: exactly its path, whole. It approves nothing by opening, and shows only what this session may read.
+  ${/* The approval page: exactly its path, whole. It approves nothing by opening, and shows only what this session may read. */""}
   const approval=own&&APPROVE_PATH.test(h);
   if((saved.slug!==slug&&!ask&&!(approval&&saved.slug==='*'))||now<saved.at||now-saved.at>keepMs)return null;
   if(own)return approval?h:null;

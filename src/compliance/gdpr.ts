@@ -64,7 +64,8 @@ export const ACTIVITIES: readonly Activity[] = [
     // pending_changes (5 Dec): a person, key, invite or erasure an API key proposed, until an owner confirms or refuses it.
     // people_access (12 Dec): whether a person was deactivated, by whom and when, and their last sign-in (cloud/src/people.ts).
     // sealed_files (22 Dec): the keys of the company's files, kept only wrapped (cloud/src/sealedFiles.ts); its row names the engine's too.
-    rows: ["users", "identity_links", "api_keys", "tenant_keys", "tenant_deks", "sealed_files", "sync_channel_keys", "pending_changes", "platform_admin_passkeys", "admin_keys_seen", "people_access"], recipients: ["cloudflare", "google", "microsoft", "github", "apple"],
+    // cfo_old_passkeys (26 Dec): the public half of a CFO's passkey an owner removed, so the CFO can still say no (cloud/src/cfoStop.ts).
+    rows: ["users", "identity_links", "api_keys", "tenant_keys", "tenant_deks", "sealed_files", "sync_channel_keys", "pending_changes", "platform_admin_passkeys", "admin_keys_seen", "people_access", "cfo_old_passkeys"], recipients: ["cloudflare", "google", "microsoft", "github", "apple"],
     retention: "while the person has access; erased or pseudonymised at once on erasure or offboarding ([Cloud](../privacy/retention.md))",
   },
   {
@@ -73,7 +74,7 @@ export const ACTIVITIES: readonly Activity[] = [
     data: "A label per passkey, its public key, each signature over a terms hash, the approver's name on the approval",
     // 4 Dec: the post-quantum legs' wrapped seeds and the approval channel, the second channel's devices and its
     // confirmations, the approver-key log and the rotation of approval keys.
-    rows: ["passkeys", "pq_channels", "pq_leg_wraps", "second_channel_devices", "second_channel_challenges", "keylog_entries", "rotation_keys", "pq_leg_recoveries", "notary_reenrolments", "engine_refused_open", "awx_proof_keys"], recipients: ["cloudflare"], retention: BOOKS,
+    rows: ["passkeys", "pq_channels", "pq_leg_wraps", "second_channel_devices", "second_channel_challenges", "keylog_entries", "approval_log_entries", "rotation_keys", "pq_leg_recoveries", "notary_reenrolments", "engine_refused_open", "awx_proof_keys"], recipients: ["cloudflare"], retention: BOOKS,
   },
   {
     id: "R3", controller: "customer", name: "Accounts payable and bookkeeping", purpose: "Read supplier invoices, check them, pay them and keep the books",
@@ -88,7 +89,7 @@ export const ACTIVITIES: readonly Activity[] = [
     // 21 Dec: two invoices that look like copies of each other: their ids, who released the pair and that person's note.
     // 22 Dec: what a person corrected in an invoice's reading, by the name they sign in with (src/ap/correct.ts).
     // 24 Dec: rows a sync key wrote into a company's books, taken out by the platform and set aside.
-    rows: ["invoices", "books_set_aside", "pilot_program", "documents", "do_sealed_docs", "ap_invoices", "ap_finder_facts", "finder_answers", "ap_corrections", "ap_file_quarantine", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "callback_restarts", "bill_calls", "bill_call_withdrawals", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks", "a2a_tasks", "engine_events", "a2a_corrections", "ap_clone_holds", "ap_booking_changes"],
+    rows: ["invoices", "books_set_aside", "pilot_program", "documents", "do_sealed_docs", "ap_invoices", "ap_finder_facts", "account_token_key", "finder_answers", "ap_corrections", "ap_file_quarantine", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "callback_restarts", "bill_calls", "bill_call_withdrawals", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks", "a2a_tasks", "engine_events", "a2a_corrections", "ap_clone_holds", "ap_booking_changes"],
     recipients: ["anthropic", "airwallex", "cloudflare", "t0", "moneybird", "xero", "intuit", "exact", "odoo", "microsoft", "google"],
     retention: BOOKS,
   },
@@ -117,8 +118,9 @@ export const ACTIVITIES: readonly Activity[] = [
   {
     id: "R6", controller: "purser", name: "Security monitoring", purpose: "Detect and slow attacks, and keep the security log",
     basis: "Art. 6(1)(f) security of the service (Recital 49)", interests: "Keeping Purser and the companies' books safe from attacks and abuse, and being able to investigate an incident afterwards (Recital 49: network and information security)", subjects: "Users and visitors",
-    data: "Network address (cut to its network where kept), route, outcome, user agent",
-    rows: ["security_log", "hits", "guard_actions", "key_uses"], recipients: ["cloudflare"], retention: "the platform's security log a year; how often each key was used 400 days, an approval key's last use until the company's purge; rate windows a day ([Cloud](../privacy/retention.md))",
+    // 25 Dec: how each person, key and agent normally acts, as counts of days (src/guard/behaviour.ts).
+    data: "Network address (cut to its network where kept), route, outcome, user agent; how a person normally acts, as counts only (hours, country, kinds of act, class of the highest amount)",
+    rows: ["security_log", "hits", "guard_actions", "key_uses"], recipients: ["cloudflare"], retention: "the platform's security log a year; how often each key was used 400 days, an approval key's last use until the company's purge; rate windows a day; the counts of how a person normally acts over 56 days, made anew daily ([Cloud](../privacy/retention.md))",
   },
   {
     id: "R7", controller: "customer", name: "Approval alerts", purpose: "Tell the approver a payment waits, with a link and nothing that approves",

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import * as dashboard from "../src/servers/dashboard.js";
 import { ICONS } from "../src/ui/icons.js";
 import { iconSet } from "../src/redesign/ui.js";
-import { TT_CSP, isIconHtml, ttDefaultJs } from "../src/ui/trustedTypes.js";
+import { TT_CSP, TT_NONE_CSP, isIconHtml, ttDefaultJs } from "../src/ui/trustedTypes.js";
 import { consoleCsp, consolePage } from "../cloud/src/console.js";
 import { PQ_WORKER_PATH } from "../cloud/src/pqHybridUi.js";
 
@@ -69,9 +69,10 @@ describe("the default policy", () => {
 describe("the pages", () => {
   const csps = Object.entries(dashboard).filter(([k, v]) => /_CSP$|^CSP$/.test(k) && typeof v === "string" && (v as string).includes("script-src")) as [string, string][];
 
+  // "default" only on a page that makes that policy (test/support/domSinks.ts pageFaults); the others may make none.
   it("every site CSP that allows a script requires Trusted Types", () => {
     expect(csps.length).toBeGreaterThan(10);
-    for (const [name, csp] of csps) expect({ name, tt: csp.includes(TT_CSP) }).toEqual({ name, tt: true });
+    for (const [name, csp] of csps) expect({ name, tt: csp.includes(TT_CSP) || csp.includes(TT_NONE_CSP) }).toEqual({ name, tt: true });
   });
 
   it("every site page whose script reaches a sink starts that script with the policy", () => {

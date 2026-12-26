@@ -32,7 +32,7 @@ let HELP=null,HELP_ASKED=null;
 const helpGet=()=>HELP_ASKED||(HELP_ASKED=fetch(HELP_URL,{signal:AbortSignal.timeout(15000)}).then((r)=>{if(!r.ok)throw new Error('help');return r.json()}).then((d)=>{HELP=d},(e)=>{HELP_ASKED=null;throw e}));
 function helpOne(id,tab){const [q,a,w,u]=HELP.q[id],here=u.startsWith('#/'),l=el('a','',[w]);if(here||u.startsWith('https://'))l.href=u;if(!here){l.target='_blank';l.rel='noopener noreferrer'}
   return el('details','',[el('summary','',q),el('p','',a),here&&u==='#/'+tab?null:el('p','',l)])}
-// The menu's first part, as things are: the questions of this page, or one line while they come or when they did not.
+${/* The menu's first part, as things are: the questions of this page, or one line while they come or when they did not. */""}
 function helpDraw(failed){const m=$('#helpmenu');if(!m)return;const tab=(location.hash.split('/')[1]||'').split('?')[0],old=m.querySelector('.hq'),on=document.activeElement,held=!!(on&&on.closest&&on.closest('.hq'));
   const name=NL?'Vragen bij deze pagina':'Questions about this page',box=el('div','hq',[el('p','hq-h',name)]);box.tabIndex=-1;box.setAttribute('role','group');box.setAttribute('aria-label',name);
   if(HELP)box.append(...(Object.prototype.hasOwnProperty.call(HELP.at,tab)?HELP.at[tab]:HELP.rest).map((id)=>helpOne(id,tab)));
@@ -40,7 +40,7 @@ function helpDraw(failed){const m=$('#helpmenu');if(!m)return;const tab=(locatio
     if(failed){const b=btn(NL?'Opnieuw proberen':'Try again');b.setAttribute('aria-describedby','hq-say');b.onclick=(e)=>{e.stopPropagation();b.focus();helpOpen()};box.append(b)}}
   if(old)old.replaceWith(box);else{const all=outLink(NL?'Alle vragen':'All questions',HELP_ALL);all.className='hq-all';m.prepend(box,all)}
   if(held)(box.querySelector('summary,button')||box).focus()}
-// Opened: the focus waits in the part that is loading, and goes to the first question once it is there.
+${/* Opened: the focus waits in the part that is loading, and goes to the first question once it is there. */""}
 function helpOpen(){const m=$('#helpmenu');if(HELP)return;helpDraw();const box=m.querySelector('.hq');if(!m.hidden)box.focus();helpGet().then(()=>helpDraw(),()=>helpDraw(true))}
 {const b=$('#helpbtn');if(b&&$('#helpmenu')){helpDraw();for(const k of ['pointerenter','focus','touchstart'])b.addEventListener(k,()=>{if(!HELP)helpGet().then(()=>helpDraw(),()=>{})},{passive:true});
   b.addEventListener('click',()=>{if(!$('#helpmenu').hidden)helpOpen()});addEventListener('hashchange',()=>helpDraw())}}

@@ -3,6 +3,7 @@
 // passkey, another file, another reason, another company, any statement line that names it, an unnamed line that may be
 // it. Then: never handed out again, the next payment under a new request id and a new signature, and a line that names
 // the file afterwards closes the bill and says so. Published test IBANs, test money; nothing reaches the network.
+import { tenantTag } from "../src/audit/ledgerTenant.js";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import type { DB } from "../src/db/open.js";
@@ -127,7 +128,7 @@ describe("a bank file that was thrown away", () => {
     expect(paidBefore(w.db())).toHaveLength(1);
     await w.thrown();
     expect(w.row()).toMatchObject({ status: "CANCELLED", failure_type: "file_thrown_away" });
-    expect(w.events("bank_file.thrown_away")).toEqual([{ proposal_id: w.p.id, xml_sha256: w.sha, downloads: 1, reason: REASON, by: w.A.owner, moves_money: false }]);
+    expect(w.events("bank_file.thrown_away")).toEqual([{ proposal_id: w.p.id, xml_sha256: w.sha, downloads: 1, reason: REASON, by: w.A.owner, moves_money: false, ledger_tenant: tenantTag(w.A.id) }]);
     expect(await w.c.env.sql!.all("SELECT kind FROM security_events WHERE tenant_id = ? AND kind = 'own_bank.file_thrown_away'", [w.A.id])).toHaveLength(1);
     expect(paidBefore(w.db())).toEqual([]);
     expect(await w.file()).toMatchObject({ status: 409, json: { error: expect.stringMatching(/thrown away: it is not handed out again/) as string } });

@@ -43,8 +43,8 @@ je bevalt.
 
 ## Het einde (na 30 dagen)
 
-- **Op Start staat hoeveel dagen je nog hebt.** Kijk in de laatste week bij **Meer**, **Pilotrapport**. Let op: het
-  rapport telt nu ook je gewone eigen facturen mee bij "Fraudegevallen tegengehouden". Dat zijn ze niet.
+- **Op Start staat hoeveel dagen je nog hebt.** Kijk in de laatste week bij **Meer**, **Pilotrapport**. Bij wat Purser
+  tegenhield staat hoeveel er van jou waren, en hoeveel oefenfacturen.
 - **Doorgaan of stoppen?** Vraag jezelf drie dingen. Las Purser mijn facturen goed? Hield het tegen wat ik ook had
   tegengehouden? Kostte het mij minder werk?
 - **Doorgaan:** vraag om meer tijd bij **Meer**, **Pilotdesk**.

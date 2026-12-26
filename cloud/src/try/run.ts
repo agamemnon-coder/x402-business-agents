@@ -51,12 +51,12 @@ const runKit=(()=>{
   };
   const stamp=(t)=>typeof t==='number'&&isFinite(t)&&t>0;
   const elapsed=(t0,t1,now)=>stamp(t0)?Math.max(0,(stamp(t1)?t1:now)-t0):null;
-  // The steps the visit passed (read, checked, signed, paid); the one-cent refusal is its own line, never counted twice.
-  // A visit left open for hours is not a run time: up to two hours only, everywhere (the clock, the score, the share text).
+  ${/* The steps the visit passed (read, checked, signed, paid); the one-cent refusal is its own line, never counted twice. */""}
+  ${/* A visit left open for hours is not a run time: up to two hours only, everywhere (the clock, the score, the share text). */""}
   const CAP=7200000;
   const runTime=(t0,t1,now)=>{const ms=elapsed(t0,t1,now);return ms!==null&&ms<CAP?ms:null};
   const score=(passed,t0,t1,now)=>{const p=mark(passed,'');return {steps:p.filter((x)=>x!=='refuse').length,refused:p.indexOf('refuse')>=0,ms:runTime(t0,t1,now)}};
-  // Whether a refused payment differed from the signed terms only by one cent of the amount.
+  ${/* Whether a refused payment differed from the signed terms only by one cent of the amount. */""}
   const cents=(v)=>{const m=/^(\d+)\.(\d{2})$/.exec(String(v));return m?Number(m[1])*100+Number(m[2]):null};
   const oneCent=(signed,sent)=>{if(!signed||!sent)return false;const a=cents(signed.amount),b=cents(sent.amount);
     return a!==null&&b!==null&&Math.abs(a-b)===1&&['currency','beneficiary_name','iban_last4','bic','invoice_no'].every((k)=>String(signed[k])===String(sent[k]))};
@@ -70,18 +70,18 @@ const runKit=(()=>{
 
 /** The start screen (screen 0), in the page's script: its words from C.start. */
 export const START_JS = String.raw`
-// 0 Start: the choice between the two demos is drawn by cloud/src/try/entry.ts (13 Dec 2026), which starts the company
-// below on a card's click.
-// A test company for the visitor, the one both demos share. Only after a card's click: never on load or on hover, which would
-// start a company for every crawler and spend the start limits.
+${/* 0 Start: the choice between the two demos is drawn by cloud/src/try/entry.ts (13 Dec 2026), which starts the company */""}
+${/* below on a card's click. */""}
+${/* A test company for the visitor, the one both demos share. Only after a card's click: never on load or on hover, which would */""}
+${/* start a company for every crawler and spend the start limits. */""}
 async function startCompany(){
   const r=await call('POST','/v1/try/start',TOKEN?{token:TOKEN}:{});
   if((r.status===201||r.status===200)&&typeof r.json.session==='string'){
     for(const k of ['tenant','session','visitor_token','expires_at','pool','mode'])S[k]=r.json[k]??null;
-    // The run's clock starts with the company.
+    ${/* The run's clock starts with the company. */""}
     S.t0=Date.now();S.t1=null;S.passed=[];S.proposal=null;S.settled=null;S.cred=null;S.awx=null;S.proof=null;S.refusedProof=null;S.cost=null;S.ag=null;
-    // Warm the company's engine while screen 1 is read: its status (which loads the engine object) and the samples, in
-    // parallel and not awaited, so the engine is warm when the visitor files an invoice.
+    ${/* Warm the company's engine while screen 1 is read: its status (which loads the engine object) and the samples, in */""}
+    ${/* parallel and not awaited, so the engine is warm when the visitor files an invoice. */""}
     S.after=0;save();armRenewal();WARM.engine=api('GET','/v1/engine');WARM.samples=api('GET','/v1/engine/samples');
     return {ok:true,status:r.status,json:r.json};
   }
@@ -95,7 +95,7 @@ async function startCompany(){
  * the finish. Called from the page's show(), steps() and band(), and screen 6.
  */
 export const RUN_UI_JS = String.raw`
-// The clock: figures only, ticking once a second while the run is on (started, not finished).
+${/* The clock: figures only, ticking once a second while the run is on (started, not finished). */""}
 let runTimer=null;
 const runMs=()=>runKit.runTime(S.t0,S.t1,Date.now());
 function runTick(){const ms=runMs();for(const t of document.querySelectorAll('#main .clock .t'))t.textContent=ms===null?'':runKit.clock(ms);if(ms===null||S.t1){clearInterval(runTimer);runTimer=null}}
@@ -105,26 +105,26 @@ function runClock(){
   if(!S.t1&&!runTimer)runTimer=setInterval(runTick,1000);
   return c;
 }
-// "Same step, live": this step in a live run on /proof, in a new tab.
+${/* "Same step, live": this step in a live run on /proof, in a new tab. */""}
 function sameStep(name){
   const href=runKit.proofHref(PROOF,STEP_PROOF,name);if(!href)return null;
   const a=el('a','same',[C.same.label,icon('external-link',13)]);a.href=href;a.target='_blank';a.rel='noopener';return a;
 }
-// The steps passed, as the visit reaches them; the clock stops when the finish is first shown.
+${/* The steps passed, as the visit reaches them; the clock stops when the finish is first shown. */""}
 function runMark(name,arg){
   if(name==='approve')S.passed=runKit.mark(S.passed,'check');
   if(name==='books')S.passed=runKit.mark(S.passed,'pay');
   if(name==='company'&&S.t0&&!S.t1){S.t1=Date.now();runTick()}
 }
-// The finish's score: the time, the steps passed, the one-cent change (refused, or a way to try it), and Share.
-// "Proof in numbers" (15 Nov, owner): only figures measured in a recorded run, each a link to its record (PROOF_FIGS,
-// cloud/src/try/proof.gen.ts), and the suite's count from its last full run (TESTS_PASSING). Never a fraction.
+${/* The finish's score: the time, the steps passed, the one-cent change (refused, or a way to try it), and Share. */""}
+${/* "Proof in numbers" (15 Nov, owner): only figures measured in a recorded run, each a link to its record (PROOF_FIGS, */""}
+${/* cloud/src/try/proof.gen.ts), and the suite's count from its last full run (TESTS_PASSING). Never a fraction. */""}
 function proofBand(){
   const P=C.proofBand;const ul=el('ul','rl');
   const item=(n,label,href)=>{const a=el('a','',[el('span','pv',n),el('span','pk',label)]);a.href=href;a.target='_blank';a.rel='noopener';ul.append(el('li','',a))};
   for(const f of PROOF_FIGS)if(P.labels[f.key])item(String(f.n),P.labels[f.key],f.href);
   if(TESTS_PASSING)item(TESTS_PASSING,P.labels.tests,TESTS_HREF);
-  // One more line from a record, across the band, when there is one (BAND_LINE: a slot, empty until it lands).
+  ${/* One more line from a record, across the band, when there is one (BAND_LINE: a slot, empty until it lands). */""}
   if(BAND_LINE){const a=el('a','',[el('span','ph2',BAND_LINE.head),el('span','pk',BAND_LINE.line)]);a.href=BAND_LINE.href;a.target='_blank';a.rel='noopener';ul.append(el('li','wide',a))}
   const s=el('section','real proofband',[el('p','rh',P.head),ul]);s.setAttribute('aria-label',P.head);return s;
 }
@@ -165,21 +165,21 @@ const tour=(()=>{
   document.body.append(card);
   let on=true,lit=null;
   const refusedNow=()=>!!$('#main .refusal');
-  // The control a screen's tip means: its main button, or the try-to-cheat link after paid; none once refused.
+  ${/* The control a screen's tip means: its main button, or the try-to-cheat link after paid; none once refused. */""}
   const target=()=>{
     const s=S.screen;
-    // The control must be on screen (the try-to-cheat link waits in a hidden tail until Paid's blocks are drawn).
+    ${/* The control must be on screen (the try-to-cheat link waits in a hidden tail until Paid's blocks are drawn). */""}
     const shown=(n)=>n&&n.offsetParent!==null?n:null;
-    // On Paid the tip means the try-to-cheat link: Next waits for it; only without it (a failed payment) the main button.
+    ${/* On Paid the tip means the try-to-cheat link: Next waits for it; only without it (a failed payment) the main button. */""}
     if(s==='books'){const ch=$('#main .cheat');return ch?shown(ch):shown($('#main .btn.primary:not([disabled])'))}
     if(s==='pay'&&refusedNow())return null;
     if(s==='company')return $('#main .score');
-    // On screen 2, only Pay or Try another invoice: the tour never presses a sandbox override for the visitor.
+    ${/* On screen 2, only Pay or Try another invoice: the tour never presses a sandbox override for the visitor. */""}
     if(s==='work'){const b=[...document.querySelectorAll('#main .btn.primary:not([disabled])')].find((x)=>x.textContent===C.work.pay||x.textContent===C.work.another);return shown(b||null)}
     return shown($('#main .btn.primary:not([disabled])'));
   };
   const light=(t)=>{if(lit===t)return;if(lit)lit.classList.remove('tour-hl');lit=t;if(t)t.classList.add('tour-hl')};
-  // After Next, keyboard focus comes back to Next once the page has answered (show() puts it on the new heading).
+  ${/* After Next, keyboard focus comes back to Next once the page has answered (show() puts it on the new heading). */""}
   let refocus=false;
   function update(){
     if(!on)return;
@@ -196,8 +196,8 @@ const tour=(()=>{
     refocus=true;
     if(s==='pay'&&refusedNow()){show('company');return}
     if(s==='pay'&&t){
-      // One cent less than what was signed, as a person would type it, then Pay.
-      // The panel opens with the one-cent change filled in (15 Nov); only a field put back is changed here.
+      ${/* One cent less than what was signed, as a person would type it, then Pay. */""}
+      ${/* The panel opens with the one-cent change filled in (15 Nov); only a field put back is changed here. */""}
       const f=$('#main .screen.pay input');const v=f&&!f.closest('.f.changed')&&runKit.oneCentLess(normAmount(f.value));
       if(f&&v){f.value=v;f.dispatchEvent(new Event('input',{bubbles:true}))}
     }
@@ -212,8 +212,8 @@ const tour=(()=>{
 
 /** The start screen's look, the rail's clock and live link, the score and the tour card. Existing tokens only. */
 export const START_CSS = `
-/* 21 Nov (Max, mockup 175: "the demo, central, on the same high flow background"): the pill, the headline and one line
-   centred; one glass card that is the demo; three key numbers; one tiny line. The site's wave behind it (tryPage.ts). */
+${/* 21 Nov (Max, mockup 175: "the demo, central, on the same high flow background"): the pill, the headline and one line
+   centred; one glass card that is the demo; three key numbers; one tiny line. The site's wave behind it (tryPage.ts). */ ""}
 body:has(.screen.start) { min-height: 100vh; min-height: 100svh; }
 body:has(.screen.start) main { max-width: 760px !important; padding-top: clamp(16px, 5vh, 56px) !important; padding-bottom: 32px; display: flex !important; flex-direction: column; align-items: stretch; text-align: center; zoom: 1 !important; }
 .screen.start.v3 { display: contents; animation: none; }
@@ -223,7 +223,7 @@ body:has(.screen.start) main > h1 .pv-grad { color: inherit; background: none; -
 .start.v3 .eyebrow { display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--glass-line, var(--border)); background: var(--glass, var(--surface)); color: var(--muted); font-size: 14px; font-weight: 600; }
 .start.v3 .eyebrow .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .start.v3 .lede { max-width: 40em; margin: 0 auto 22px; color: var(--muted); font-size: clamp(15.5px, 1.4vw, 18px); line-height: 1.5; text-wrap: balance; }
-/* The card that is the demo. */
+${/* The card that is the demo. */ ""}
 .start.v3 .dcard { text-align: left; padding: clamp(16px, 2.4vw, 26px); border-radius: 24px; border: 1px solid var(--glass-line, var(--border)); background: var(--glass, var(--surface));  }
 .start.v3 ol.stp { list-style: none; margin: 0 0 18px; padding: 0; display: flex; align-items: center; justify-content: center; gap: 0; }
 .start.v3 ol.stp li { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; font-weight: 600; }
@@ -245,7 +245,7 @@ body:has(.screen.start) main > h1 .pv-grad { color: inherit; background: none; -
 .start.v3 .cta { display: grid; }
 .start.v3 .cta .btn.big { width: 100%; margin: 0; min-height: 54px; border-radius: 999px; font-size: 16px; }
 .start.v3 .fine { margin: 14px 0 0; color: var(--faint); font-size: 14px; }
-/* Key numbers: three, each from the evidence wall, each a link to its proof. */
+${/* Key numbers: three, each from the evidence wall, each a link to its proof. */ ""}
 .start.v3 ul.keys { list-style: none; margin: 22px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .start.v3 ul.keys a { display: grid; gap: 2px; height: 100%; box-sizing: border-box; padding: 12px 10px; border-radius: 16px; border: 1px solid var(--glass-line, var(--border)); background: var(--glass, var(--surface)); color: var(--text); text-decoration: none; }
 .start.v3 ul.keys a:hover, .start.v3 ul.keys a:focus-visible { border-color: var(--track); }
@@ -267,7 +267,7 @@ body:has(.screen.start) main > h1 .pv-grad { color: inherit; background: none; -
 @media (min-width: 1920px) { body:has(.screen.start) main { max-width: 900px !important; } }
 @media (max-width: 420px) { .score .tile { padding: 9px 10px; } .score .tile .v { font-size: 18px; } }
 
-/* Proof in numbers (15 Nov, owner): one band of measured figures under the partners (and on the finish), each a link. */
+${/* Proof in numbers (15 Nov, owner): one band of measured figures under the partners (and on the finish), each a link. */ ""}
 
 .proofband { margin: 18px 0 0;  }
 .proofband .rh { margin: 0 0 8px; color: var(--faint); font-size: 14px; font-weight: 600; text-align: center; }
@@ -281,15 +281,15 @@ body:has(.screen.start) main > h1 .pv-grad { color: inherit; background: none; -
 .proofband li.wide .ph2 { font-size: 16px; font-weight: 600; line-height: 1.3; }
 .proofband li.wide .pk { font-size: 14px; }
 @media (min-width: 1024px) { .proofband .rl { grid-template-columns: repeat(5, minmax(0, 1fr)); } .proofband li:last-child:nth-child(odd):not(.wide) { grid-column: auto; } .proofband .pv { font-size: 24px; } }
-/* The band's clock and "Same step, live" (screens after the start). */
+${/* The band's clock and "Same step, live" (screens after the start). */ ""}
 .band .clock { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); color: var(--muted); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .band .bx { margin-left: auto; display: inline-flex; align-items: center; gap: 10px; }
 .band:not(:has(.same)) .bx { margin-left: 8px; }
-/* Recording mode (/try?present=1, cloud/src/try/presentMode.ts) shows its own run figures and fits 1080p: no clock or link here. */
+${/* Recording mode (/try?present=1, cloud/src/try/presentMode.ts) shows its own run figures and fits 1080p: no clock or link here. */ ""}
 body.present .band .bx { display: none; }
 .band .bx:empty { display: none; }
 .band .same { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; text-decoration: none; white-space: nowrap; }
-/* The finish's score. */
+${/* The finish's score. */ ""}
 .score { margin: 0 0 16px; padding: 14px; border-radius: 16px; background: var(--bg); border: 1px solid var(--border);  }
 .score .sh { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; }
 .score .st { margin: 0; font-weight: 600; font-size: 16px; }
@@ -301,7 +301,7 @@ body.present .band .bx { display: none; }
 .score .tile.ok .v { color: var(--ok); } .score .tile.ok .v .i { vertical-align: -4px; }
 .score .tile.go { place-items: center; }
 .score .shared { margin: 8px 0 0; overflow-wrap: anywhere; }
-/* ?tour=1: the card, and the control it means lit. */
+${/* ?tour=1: the card, and the control it means lit. */ ""}
 .guide { position: fixed; z-index: 60; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(420px, calc(100% - 24px)); padding: 14px 16px; border-radius: 16px;
   background: var(--text); color: var(--bg);  }
 .guide[hidden] { display: none; }

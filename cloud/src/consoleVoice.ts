@@ -61,14 +61,14 @@ const VW = ${JSON.stringify(WORDS)}[document.documentElement.lang === 'nl' ? 'nl
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const STILL = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 const mk = (tag, cls, kids) => { const e = document.createElement(tag); if (cls) e.className = cls; for (const k of [].concat(kids || [])) if (k != null) e.append(k); return e; };
-// The microphone, drawn with DOM calls (no markup string: the console runs under Trusted Types).
+${/* The microphone, drawn with DOM calls (no markup string: the console runs under Trusted Types). */""}
 const micIcon = () => { const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'); for (const [k, v] of [['viewBox', '0 0 24 24'], ['width', '22'], ['height', '22'], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '2'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round'], ['aria-hidden', 'true']]) s.setAttribute(k, v);
   const r = document.createElementNS(NS, 'rect'); for (const [k, v] of [['x', '9'], ['y', '2'], ['width', '6'], ['height', '12'], ['rx', '3']]) r.setAttribute(k, v); s.append(r);
   for (const d of ['M5 10a7 7 0 0 0 14 0', 'M12 17v5']) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); s.append(p); } return s; };
 if (!document.getElementById('pvoice-fab')) {
   const fab = mk('button'); fab.type = 'button'; fab.id = 'pvoice-fab'; fab.setAttribute('aria-label', VW.fab); fab.title = VW.fab; fab.setAttribute('aria-expanded', 'false'); fab.setAttribute('aria-controls', 'pvoice');
   fab.append(micIcon());
-  // The orb: dots on a turning sphere, Purser's agents' look. State: idle, listening, thinking, speaking.
+  ${/* The orb: dots on a turning sphere, Purser's agents' look. State: idle, listening, thinking, speaking. */""}
   const canvas = mk('canvas'); canvas.setAttribute('aria-hidden', 'true');
   const orb = mk('button', 'pv-orb', canvas); orb.type = 'button'; orb.setAttribute('aria-label', VW.orb); orb.title = VW.orb;
   const cap = mk('p', 'pv-cap'); cap.setAttribute('role', 'status'); cap.setAttribute('aria-live', 'polite'); cap.textContent = VW.first;
@@ -123,12 +123,12 @@ if (!document.getElementById('pvoice-fab')) {
   });
   const open = (on) => { panel.hidden = !on; fab.setAttribute('aria-expanded', String(on)); if (on) { set('idle'); if (!STILL) raf = requestAnimationFrame(draw); (SR ? orb : input).focus({ focusVisible: false }); } else { stop(); set('idle'); cancelAnimationFrame(raf); } };
   fab.addEventListener('click', () => open(panel.hidden));
-  // Only for a signed-in person: the sign-in screen stays as it is (the owner, 13 Dec: "only Purser Cloud and sign in").
-  // In the page's top line beside Ask Purser (#top-slot), on a laptop and a phone alike: it covers nothing.
+  ${/* Only for a signed-in person: the sign-in screen stays as it is (the owner, 13 Dec: "only Purser Cloud and sign in"). */""}
+  ${/* In the page's top line beside Ask Purser (#top-slot), on a laptop and a phone alike: it covers nothing. */""}
   const place = () => { const to = document.body.classList.contains('signed-in') ? document.getElementById('top-slot') : null; if (to ? fab.parentElement !== to : fab.parentElement !== document.body) (to || document.body).prepend(fab); };
   const sync = () => { const on = !!(S && S.token); fab.hidden = !on; if (!on && !panel.hidden) open(false); place(); };
   sync(); addEventListener('hashchange', sync); addEventListener('storage', sync); setTimeout(sync, 0);
-  // Signing in sets body.signed-in after the hash moves: follow the class itself.
+  ${/* Signing in sets body.signed-in after the hash moves: follow the class itself. */""}
   new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) { open(false); fab.focus(); } });
 }

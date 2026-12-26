@@ -27,18 +27,19 @@
  * where nobody has signed, and in the head of a list: it has to be true of a signature and of a limit alike.
  */
 import { familyTokens } from "./family.js";
+import { scriptJson } from "../lib/scriptJson.js";
 
 /** The six steps in an address: #/invoices/<id>/<step>. */
 export const THREAD_STEPS = ["invoice", "checked", "signed", "paid", "booked", "proof"] as const;
 
 export const THREAD_JS = String.raw`
 const PurserThread = (() => {
-  const NS = "http://www.w3.org/2000/svg", PI = Math.PI, TAU = PI * 2, KEYS = ` + JSON.stringify(THREAD_STEPS) + String.raw`;
+  const NS = "http://www.w3.org/2000/svg", PI = Math.PI, TAU = PI * 2, KEYS = ` + scriptJson(THREAD_STEPS) + String.raw`;
   const svg = (t, a, kids) => { const e = document.createElementNS(NS, t); for (const k of Object.keys(a || {})) if (a[k] != null) e.setAttribute(k, a[k]); e.append(...(kids || [])); return e; };
   const path = (d, c, more) => svg("path", { d, class: c, ...more });
   const html = (t, c, kids) => { const e = document.createElement(t); if (c) e.className = c; e.append(...(kids || [])); return e; };
 
-  // A pen that only makes points: [x, y, f], f is 1 on the open yarn and 0 inside a drawing.
+  ${/* A pen that only makes points: [x, y, f], f is 1 on the open yarn and 0 inside a drawing. */""}
   class Pen {
     constructor() { this.pts = []; this.o = [0, 0, 1]; this.f = 1; }
     at(x, y, s) { this.o = [x, y, s || 1]; return this; }
@@ -48,8 +49,8 @@ const PurserThread = (() => {
     e(cx, cy, rx, ry, a, b) { const n = Math.max(6, Math.ceil(Math.abs(b - a) * Math.max(rx, ry) * this.o[2] / 1.6)); for (let i = 0; i <= n; i++) { const t = a + (b - a) * i / n; this.l(cx + rx * Math.cos(t), cy + ry * Math.sin(t)); } return this; }
     b(...c) { const [ax, ay] = this.p, q = [0, 2, 4].map((i) => this.tr(c[i], c[i + 1])), far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), n = Math.max(8, Math.ceil((far(q[0], [ax, ay]) + far(q[1], q[0]) + far(q[2], q[1])) / 2)); for (let i = 1; i <= n; i++) { const t = i / n, u = 1 - t, m = (k, p) => u * u * u * p + 3 * u * u * t * q[0][k] + 3 * u * t * t * q[1][k] + t * t * t * q[2][k]; this.raw(m(0, ax), m(1, ay)); } return this; }
   }
-  // Each drawing is 56 wide and stands on the yarn (y is 0, up is minus): d the line that comes in and goes out, b its
-  // body, s its one solid part, l lines on the body, c lines cut out of the solid part.
+  ${/* Each drawing is 56 wide and stands on the yarn (y is 0, up is minus): d the line that comes in and goes out, b its */""}
+  ${/* body, s its one solid part, l lines on the body, c lines cut out of the solid part. */""}
   const C = (x, y, r) => "M" + (x - r) + " " + y + "a" + r + " " + r + " 0 1 0 " + 2 * r + " 0a" + r + " " + r + " 0 1 0 " + -2 * r + " 0z";
   const DRAW = {
     invoice: { d: (p) => p.l(13, 0, 13, -37, 34, -37, 43, -28, 43, 0, 13, 0, 56, 0), b: "M13 0V-37H34L43 -28V0z", s: "M34 -37V-28H43z", l: "M19 -27h9M19 -19h18M19 -11h12" },
@@ -64,7 +65,7 @@ const PurserThread = (() => {
   };
   const layer = (places, keys) => svg("g", {}, places.map(([n, x, y, s]) => svg("g", { transform: "translate(" + x.toFixed(1) + " " + y + ") scale(" + s.toFixed(3) + ")", class: n === "you" ? "pt-you" : null }, keys.filter((k) => DRAW[n][k]).map((k) => path(DRAW[n][k], "pt-" + k)))));
 
-  // ---- From points to strands ------------------------------------------------------------------------------------
+  ${/* ---- From points to strands ------------------------------------------------------------------------------------ */""}
   const D = (pts) => "M" + pts.map((p) => +p[0].toFixed(1) + " " + +p[1].toFixed(1)).join("L");
   const strands = (pts, n, amp, wl, ease) => {
     const N = pts.length, w = Math.max(1, Math.round(ease / 1.6)), sum = [0]; for (const p of pts) sum.push(sum[sum.length - 1] + p[2]);
@@ -72,7 +73,7 @@ const PurserThread = (() => {
     return Array.from({ length: n }, (_, k) => { let s = 0; return D(pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(N - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1; if (i) s += Math.hypot(p[0] - a[0], p[1] - a[1]); const o = amp * env[i] * Math.sin(s / wl * TAU + k * TAU / n); return [p[0] - dy / L * o, p[1] + dx / L * o]; })); });
   };
   const INK = ["pt-y", "pt-y", "pt-y"], SEAL = ["pt-1", "pt-2", "pt-3"];
-  /** One yarn with its drawings: bodies under it, solid parts over it. late: what follows the seal, drawn on once after a signature. */
+  ${/** One yarn with its drawings: bodies under it, solid parts over it. late: what follows the seal, drawn on once after a signature. */ ""}
   const yarn = (pen, places, inks, late, amp, wl) => {
     const g = svg("g"), c = late ? " pt-late" : "", one = { pathLength: 1 }; g.append(layer(places, ["b"]));
     strands(pen.pts, 3, amp || 2.7, wl || 46, 13).forEach((d, i) => g.append(path(d, inks[i] + c, one)));
@@ -80,19 +81,19 @@ const PurserThread = (() => {
     const top = layer(places, ["s", "l", "c"]); if (late) top.setAttribute("class", "pt-late-d"); g.append(top); return g;
   };
   const fray = (x, y, len, k) => [-9, -3.5, 2.5, 8].map((o, i) => "M" + x + " " + y + "C" + (x + len * .4) + " " + y + " " + (x + len * .5) + " " + (y + o * k * .4) + " " + (x + len * (.82 + .06 * (i % 3))) + " " + (y + o * k)).join("");
-  /** What lies between the drawn pieces [from, to] of a line of length W. */
+  ${/** What lies between the drawn pieces [from, to] of a line of length W. */ ""}
   const gaps = (solid, W) => { const out = []; let x = 0; for (const [a, b] of [...solid].sort((p, q) => p[0] - q[0])) { if (a - x > 20) out.push([x, a]); x = Math.max(x, b); } if (W - x > 6) out.push([x, W]); return out; };
 
-  // ---- What the record says ----------------------------------------------------------------------------------------
-  /** A step's state. A third step that is done, and nobody said by whom, is not known. */
-  /** Money that did not stay with the supplier: it came back, or it never went through. Open at its end, never cut: a cut is a no. */
+  ${/* ---- What the record says ---------------------------------------------------------------------------------------- */""}
+  ${/** A step's state. A third step that is done, and nobody said by whom, is not known. */ ""}
+  ${/** Money that did not stay with the supplier: it came back, or it never went through. Open at its end, never cut: a cut is a no. */ ""}
   const OFF = ["back", "failed"], hook = (x, y, k) => "M" + x.toFixed(1) + " " + y + "h" + 14 * k + "c" + 15 * k + " 0 " + 15 * k + " " + 20 * k + " 0 " + 20 * k + "h" + -26 * k, ends = (s) => OFF.includes(s) || s === "bank";
   const at = (p, i) => (i === 2 && p.steps[2] === "done" && !p.by ? "unknown" : p.steps[i] || "unknown");
   const seal = (p) => ({ done: p.by === "alone" || p.by === "other" ? "alone" : "signed", refused: "broken", unknown: "unknown" })[at(p, 2)] || (p.part ? "half" : "empty");
   const name = (p, i, w) => { const s = at(p, i); return s === "wait" ? (p.part ? w.half : p.yours === false ? w.to_sign : w.you) : w[s] && s !== "unknown" ? w[s] : i !== 2 ? w.steps[i] : s !== "done" ? w.head : p.by === "alone" ? w.alone : p.by === "you" ? w.steps[2] : w.head; };
   const say = (p, w) => KEYS.map((_, i) => { const s = at(p, i); return s === "next" ? "" : name(p, i, w) + (s === "unknown" ? ": " + w.unknown.toLowerCase() : ""); }).filter(Boolean).join(", ");
 
-  // ---- The seal, small: a few of its own lines. Above 40 px PurserSeal draws it ---------------------------------------
+  ${/* ---- The seal, small: a few of its own lines. Above 40 px PurserSeal draws it --------------------------------------- */""}
   const tiny = (sha, state, s) => {
     const c = s / 2, R = s * .47, S = svg("svg", { width: s, height: s, viewBox: "0 0 " + s + " " + s, "aria-hidden": "true", class: "pt-tiny" }), ring = (r, k) => S.append(svg("circle", { cx: c, cy: c, r: +(R * r).toFixed(1), class: k })), hash = PurserSeal.bytes(sha), half = state === "half", bad = state === "broken";
     if (state === "alone") { ring(.62, "pt-gate"); return S; } if (state === "unknown") { ring(.78, "pt-dots"); return S; }
@@ -103,7 +104,7 @@ const PurserThread = (() => {
     PurserSeal.rings(hash, "a").forEach((q, j) => { for (let i = 0; i < many[j]; i++) { const k = i * q.lines / many[j]; if (bad) S.append(path(line(q, k, PI / 2, 1.5 * PI, -w) + line(q, k, -PI / 2, PI / 2, w), "pt-cut")); else S.append(path(line(q, k, half ? PI / 2 : 0, half ? 1.5 * PI : TAU, half ? -1 : 0), SEAL[(i + j) % 3])); } });
     return S;
   };
-  /** The seal at its own size in el: the real drawing for a signature, plain rings for anything else. */
+  ${/** The seal at its own size in el: the real drawing for a signature, plain rings for anything else. */ ""}
   const sealIn = (el, p, size) => {
     const st = seal(p), real = (st === "signed" || st === "half") && size > 40 && PurserSeal.bytes(p.sha); let m = PurserSeal.at(el);
     if (!real) { if (m) m.stop(); el.replaceChildren(tiny(p.sha, st, size)); return; }
@@ -115,7 +116,7 @@ const PurserThread = (() => {
     h.style.left = x - size / 2 + "px"; h.style.top = y - size / 2 + "px"; h.style.width = h.style.height = size + "px"; const k = [seal(p), p.sha, p.signatures, Math.round(size)].join(); if (h.dataset.k !== k) { h.dataset.k = k; sealIn(h, p, size); }
   };
 
-  // ---- Lying ---------------------------------------------------------------------------------------------------------
+  ${/* ---- Lying --------------------------------------------------------------------------------------------------------- */""}
   const COLS = [1, 2.5, 1.45, 1, 1, 1], SUM = 7.95;
   const big = (el, p, wide) => {
     const W = wide || el.clientWidth; if (!W) return; const u = W / SUM, y = 88, s = Math.min(1.22, W / 900 * 1.22), gw = 56 * s, R = Math.min(56, u * .52);
@@ -136,7 +137,7 @@ const PurserThread = (() => {
     S.append(...over); if (at(p, 2) === "wait") S.append(layer([["you", mid[2] - R * .34, y + 5, R / 36]], ["s", "c"])); hang(el, S, p, mid[2], y, R * 2);
   };
 
-  // ---- Standing: the same yarn on a phone, straight down with the drawings on it ----------------------------------------
+  ${/* ---- Standing: the same yarn on a phone, straight down with the drawings on it ---------------------------------------- */""}
   const tall = (el, p, _w, high) => {
     const rows = [...el.children].filter((e) => e.tagName.toLowerCase() === "li"), H = high || el.clientHeight; if (!H || rows.length < 6) return; const x = 36, s = .88, R = 31, NAMES = ["invoice", "checker", 0, "payer", "books", "proof"], base = rows.map((r) => r.offsetTop + 52), S = svg("svg", { width: 72, height: H, class: "pt-svg", "aria-hidden": "true" }), top = svg("g"), c2 = base[2] - 10, solid = [[c2 - R, c2 + R]];
     let run = null; const open = (y, inks, late) => { run = { pen: new Pen().raw(x, y), inks: inks || INK, late, y }; }, close = (y) => { if (!run) return; run.pen.raw(x, y); S.append(yarn(run.pen, [], run.inks, run.late, 2.4, 38)); solid.push([run.y, y]); run = null; };
@@ -152,7 +153,7 @@ const PurserThread = (() => {
     const free = gaps(solid, base[5]); if (free.length) S.prepend(path(free.map(([a, b]) => "M" + x + " " + (a + 8) + "V" + (b - 4)).join(""), "pt-next")); S.append(top); hang(el, S, p, x, c2, R * 2);
   };
 
-  // ---- In a row: one plain line; the only colour is the seal --------------------------------------------------------------
+  ${/* ---- In a row: one plain line; the only colour is the seal -------------------------------------------------------------- */""}
   const mini = (el, p, label, wide) => {
     const W = wide || el.clientWidth, y = 16; if (!W) return; const X = KEYS.map((_, i) => (W < 330 ? 5 + i * (W - 10) / 5 : W / 6 * (i + .5))), S = svg("svg", { width: W, height: 32, viewBox: "0 0 " + W + " 32", class: "pt-svg pt-mini", role: "img", "aria-label": label }), st = KEYS.map((_, i) => at(p, i)), drawn = (i) => i < 6 && st[i] !== "next" && st[i] !== "unknown", r = seal(p) === "alone" ? 7.5 : 12.5, solid = [[0, X[0]], [X[2] - 13, X[2] + 13]], over = []; let d = "";
     for (let i = 0; i < 6; i++) {
@@ -166,14 +167,14 @@ const PurserThread = (() => {
     const t = tiny(p.sha, seal(p), 26); t.setAttribute("x", (X[2] - 13).toFixed(1)); t.setAttribute("y", y - 13); S.append(t); el.replaceChildren(S);
   };
 
-  /** A drawing on its own, off the yarn: h high; full: with the yarn's room on both sides. */
+  ${/** A drawing on its own, off the yarn: h high; full: with the yarn's room on both sides. */ ""}
   const glyph = (n, h, full) => {
     const p = new Pen(); p.raw(0, 0); DRAW[n].d(p); const q = p.pts, up = q.filter((c) => c[1] < -.6).map((c) => c[0]), lo = Math.min(...up) - .8, hi = Math.max(...up) + .8; let a = 0, b = q.length - 1; while (a < b && q[a][1] > -.6 && q[a][0] < lo) a++; while (b > a && q[b][1] > -.6 && q[b][0] > hi) b--;
     const x0 = full ? 0 : lo - .6, w = full ? 56 : hi - lo + 1.2, g = DRAW[n], S = svg("svg", { width: (w * h / 44).toFixed(1), height: h, viewBox: x0.toFixed(1) + " -42.500 " + w.toFixed(1) + " 44", class: "pt-gl" + (n === "you" ? " pt-you" : ""), "aria-hidden": "true" }), one = (k) => { if (g[k]) S.append(path(g[k], "pt-" + k)); }; one("b"); S.append(path(D(q.slice(a, b + 1)), "pt-o")); ["s", "l", "c"].forEach(one); return S;
   };
 
-  // ---- The names of the steps ----------------------------------------------------------------------------------------------
-  // "Not yet" is in sight once, at the first step to come. The later ones have their dots, and the same words for a screen reader.
+  ${/* ---- The names of the steps ---------------------------------------------------------------------------------------------- */""}
+  ${/* "Not yet" is in sight once, at the first step to come. The later ones have their dots, and the same words for a screen reader. */""}
   const under = (p, i, w, o) => { const s = at(p, i), t = (o.subs || [])[i] || (s === "unknown" ? w.unknown : s === "next" ? (p.closed || p.steps.some((x) => x === "refused" || OFF.includes(x)) ? w.not_done : w.not_yet) : ""); return [html("b", "", [name(p, i, w)]), html("span", s === "next" && i > p.steps.indexOf("next") && !(o.subs || [])[i] ? "pt-sr" : "", [t])]; };
   const part = (e, p, i) => { e.dataset.step = KEYS[i]; e.dataset.state = at(p, i); return e; };
   const steps = (p, w, o) => {
@@ -184,10 +185,10 @@ const PurserThread = (() => {
     o = o || {}; const box = html("ol", "pt-tall", KEYS.map((k, i) => { const b = html(o.href ? "a" : "button", "pt-row", [html("span", "", under(p, i, w, o)), svg("svg", { width: 18, height: 18, viewBox: "0 0 24 24", class: "pt-more", "aria-hidden": "true" }, [path(o.href ? "M9 6l6 6-6 6" : "M6 9l6 6 6-6")])]), li = part(html("li", "is-" + at(p, i), [b]), p, i); if (o.href) b.href = o.href(k); else { b.type = "button"; b.setAttribute("aria-expanded", "false"); const d = html("div", "pt-in"); d.hidden = true; li.append(d); } return li; }));
     box.setAttribute("aria-label", w.steps_of); return box;
   };
-  /** One tab in the tab order; Left, Right, Home and End move. */
+  ${/** One tab in the tab order; Left, Right, Home and End move. */ ""}
   const tabs = (list, pick) => { const t = [...list.children], set = (i, move) => { t.forEach((b, k) => { b.setAttribute("aria-selected", String(k === i)); b.tabIndex = k === i ? 0 : -1; }); if (move) t[i].focus(); if (pick) pick(i, move); }; t.forEach((b, i) => { b.addEventListener("click", () => set(i)); b.addEventListener("keydown", (e) => { const k = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: t.length - 1 }[e.key]; if (k === undefined) return; e.preventDefault(); set((k + t.length) % t.length, true); }); }); return set; };
 
-  // ---- Draws what stands on a page, again when its size changes. One watcher for all, told the sizes, so a long list is one layout --
+  ${/* ---- Draws what stands on a page, again when its size changes. One watcher for all, told the sizes, so a long list is one layout -- */""}
   const FORMS = { big, tall, mini: (el, p, w, _h, label) => mini(el, p, label, w) }, mounted = new WeakMap(); let watcher = null;
   const paint = (el, w, h) => { const m = mounted.get(el); if (!m || (m.w === w && (m.form !== "tall" || m.h === h))) return; m.w = w; m.h = h; FORMS[m.form](el, m.p, w, h, m.label); };
   const on = (el, form, p, label) => { mounted.set(el, { form, p, label, w: 0, h: 0 }); if (typeof ResizeObserver !== "function") { paint(el, el.clientWidth, el.clientHeight); return el; } if (!watcher) watcher = new ResizeObserver((es) => es.forEach((e) => paint(e.target, Math.round(e.contentRect.width), Math.round(e.contentRect.height)))); watcher.unobserve(el); watcher.observe(el); return el; };

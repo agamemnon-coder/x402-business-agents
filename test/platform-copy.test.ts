@@ -4,7 +4,7 @@
 // SQL). Refusals first: an export marked incomplete, a changed byte, a wrong key, another company's file, a folder in a
 // repository. And after every run, also a failed one: nothing readable on disk, and no key in what it prints.
 import Database from "better-sqlite3";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -14,8 +14,8 @@ import { run } from "../src/cli/platformCopy.js";
 import { generateRecipient, publicKeyFile, secretKeyFile } from "../src/crypto/pqenc/keys.js";
 import { useLedgerSeal } from "../src/db/ledgerSeal.js";
 import { openDb } from "../src/db/open.js";
-import { backupSigner, loadSql, sqlDump } from "../src/ops/offsiteBackup.js";
-import { bucketsIn, CF_VERSION, entryOf, type Tool } from "../src/ops/platformCopy.js";
+import { backupSigner, dirDestination, loadSql, openBackup, sqlDump } from "../src/ops/offsiteBackup.js";
+import { bucketsIn, CF_VERSION, entryOf, takeCopy, type Tool } from "../src/ops/platformCopy.js";
 
 const base = mkdtempSync(join(tmpdir(), "platform-copy-test-"));
 afterAll(() => rmSync(base, { recursive: true, force: true }));
@@ -181,6 +181,106 @@ describe("refused", () => {
     writeFileSync(join(at, "package.json"), JSON.stringify({ version: CF_VERSION, bin: { cf: "./bin/cf" } }));
     expect(entryOf(at, "cf", CF_VERSION)).toBe(join(at, "bin", "cf"));
   });
+});
+
+describe("one company is erased (25 Dec 2026, P15-018)", () => {
+  const forget = (company: string, more: string[] = []) => cli(["forget", "--company", company, "--company-keys", join(dir, "company-keys"), "--from", folder, "--signing-key", join(dir, "signing.key"), ...more]);
+
+  it("refused: a company without a key here, keys beside or around the copies, a record nobody signed, a lost key", async () => {
+    expect((await take(platform())).code).toBe(0);
+    const no = await forget("t_other");
+    expect(no.code).toBe(1);
+    expect(no.said).toMatch(/no key of that company in .*: nothing was destroyed/);
+    for (const at of [folder, join(folder, "keys"), dir]) expect((await take(platform(), ["--company-keys", at])).said, at).toMatch(/keep them apart/);
+    const keys = join(dir, "company-keys"), all = readdirSync(keys);
+    // One file lost: never replaced by a new key without a word, and a check does not pass it over.
+    const [a] = all.filter((f) => f.endsWith(".key.pqenc")).sort(), kept = readFileSync(join(keys, a!));
+    rmSync(join(keys, a!));
+    expect((await check()).code).toBe(1);
+    expect((await cli(["take", "--to", join(dir, "owner.pub"), "--out", join(dir, "copy-2"), "--signing-key", join(dir, "signing.key")], platform())).said).toMatch(/one of the two files of its key is missing/);
+    // Somebody deletes a key and writes a record of it that the owner never signed.
+    writeFileSync(join(keys, a!.replace(".key.pqenc", ".destroyed.json")), JSON.stringify({ format: "purser-copy-key-destroyed/v1", company_sha256: "0".repeat(64), kid: "0".repeat(64), destroyed_at: NOW.toISOString(), signature: { signer: "0".repeat(64), ed25519: "x", ml_dsa_65: "x" } }));
+    const c = await check();
+    expect(c.code).toBe(1);
+    expect(c.said).toMatch(/does not carry your signature/);
+    rmSync(join(keys, a!.replace(".key.pqenc", ".destroyed.json")));
+    writeFileSync(join(keys, a!), kept);
+    expect((await check()).code).toBe(0);
+  }, 120_000);
+
+  it("stopped while a company's key was being written: the next run goes on, whichever file it had got to, and the copy opens", async () => {
+    const keys = join(dir, "company-keys");
+    expect((await take(platform())).code).toBe(0);
+    const pubs = readdirSync(keys).filter((f) => f.endsWith(".pub")).sort();
+    expect(pubs).toHaveLength(2);
+    // The first: its secret half stands, its public half still has the name it is written under. The second: only half a file.
+    renameSync(join(keys, pubs[0]!), join(keys, `${pubs[0]!}.new`));
+    for (const f of [pubs[1]!, pubs[1]!.replace(".pub", ".key.pqenc")]) rmSync(join(keys, f));
+    writeFileSync(join(keys, pubs[1]!.replace(".pub", ".key.pqenc.new")), "half");
+    rmSync(folder, { recursive: true });
+    const r = await take(platform());
+    expect(r.said).not.toMatch(/Missing/);
+    expect(r.code).toBe(0);
+    expect((await check()).code).toBe(0);
+    expect(readdirSync(keys).filter((f) => f.endsWith(".new"))).toEqual([]);
+  }, 120_000);
+
+  it("a copy from before companies had keys of their own: it still checks, and forgetting names it as one that still opens", async () => {
+    // As on 24 December: every engine sealed to the owner's key.
+    const old = join(dir, "older");
+    await takeCopy({ database: "purser-cloud", root: ".", dest: dirDestination(old), recipient: owner, signer: sign, tool: standIn(platform()), companyKeys: { dir: "", sealTo: () => owner, open: () => null }, now: () => new Date("2026-12-23T09:00:00Z"), wait: async () => undefined, tempRoot: temp });
+    for (const f of readdirSync(old)) { mkdirSync(folder, { recursive: true }); cpSync(join(old, f), join(folder, f)); }
+    expect((await take(platform())).code).toBe(0);
+    const checkOld = () => cli(["check", "--from", old, "--key", join(dir, "owner.key"), "--signer-pub", join(dir, "signing.pub.json")]);
+    const before = await checkOld();
+    expect(before.said).toMatch(/engine of t_a: opened/);
+    expect(before.code).toBe(0);
+    const r = await forget("t_a"), name = readdirSync(old).filter((f) => /^engine-.*index\.json$/.test(f)).map((f) => f.slice(0, -".index.json".length));
+    expect(r.said).toMatch(/still opens? with your own key/);
+    expect(name.filter((n) => r.said.includes(n))).toHaveLength(1);
+    // Never called unreadable: it is not.
+    const after = await checkOld();
+    expect(after.said).toMatch(/engine of t_a: still opens with your own key[^\n]*delete it/);
+    expect(after.said).not.toMatch(/does not open any more|unreadable on purpose/);
+  }, 120_000);
+
+  it("the owner made a new key: no copy is taken that this key could not open, and it says what to do", async () => {
+    expect((await take(platform())).code).toBe(0);
+    writeFileSync(join(dir, "owner.pub"), publicKeyFile(other));
+    const r = await cli(["take", "--to", join(dir, "owner.pub"), "--out", join(dir, "copy-3"), "--signing-key", join(dir, "signing.key")], platform());
+    expect(r.code).toBe(1);
+    expect(r.said).toMatch(/Missing: the engine of t_a \(its own key is sealed to another key of yours/);
+  }, 120_000);
+
+  it("its key destroyed: its engine opens in no copy, not with the owner's key either; the others do; it is not copied again", async () => {
+    expect((await take(platform())).code).toBe(0);
+    const away = join(dir, "second-place");
+    cpSync(folder, away, { recursive: true });
+    // Every engine has a key of its own; none is sealed to the owner's.
+    const kids = readdirSync(folder).filter((f) => /^engine-.*index\.json$/.test(f)).map((f) => (JSON.parse(readFileSync(join(folder, f), "utf8")) as { recipient_kid: string }).recipient_kid);
+    expect(new Set([...kids, owner.kid]).size).toBe(3);
+    const r = await forget("t_a");
+    expect(r.code).toBe(0);
+    expect(r.said).toMatch(/The key of t_a is destroyed, on 2026-12-24[\s\S]*Proof to write down: record [0-9a-f]{64}[\s\S]*still hold its rows[\s\S]*d1-purser-cloud-/);
+    const keys = readdirSync(join(dir, "company-keys"));
+    expect(keys.filter((f) => f.endsWith(".key.pqenc"))).toHaveLength(1);
+    expect(keys.join(" ")).not.toMatch(/t_a|t_b/);
+    for (const at of [folder, away]) {
+      const c = await cli(["check", "--from", at, "--key", join(dir, "owner.key"), "--signer-pub", join(dir, "signing.pub.json")]);
+      expect(c.code).toBe(0);
+      expect(c.said).toMatch(/engine of t_a: does not open any more; its key was destroyed on 2026-12-24/);
+      expect(c.said).toMatch(/engine of t_b: opened/);
+      expect(c.said).toMatch(/1 engine is of a company that was erased: unreadable on purpose/);
+    }
+    // With the owner's own key, straight at the file: refused.
+    const mine = readdirSync(away).filter((f) => /^engine-.*index\.json$/.test(f)).map((f) => f.slice(0, -".index.json".length));
+    for (const n of mine) expect(() => openBackup({ index: new Uint8Array(readFileSync(join(away, `${n}.index.json`))), data: new Uint8Array(readFileSync(join(away, `${n}.data.pqenc`))), manifest: new Uint8Array(readFileSync(join(away, `${n}.manifest.pqenc`))) }, owner, { kind: "engine", source: "purser-cloud.t_a", signer: sign })).toThrow(/this secret key does not open it/);
+    const again = await forget("t_a");
+    expect(again.said).toMatch(/was already destroyed/);
+    expect(/record ([0-9a-f]{64})/.exec(again.said)![1]).toBe(/record ([0-9a-f]{64})/.exec(r.said)![1]);
+    rmSync(folder, { recursive: true });
+    expect((await take(platform())).said).toMatch(/Missing: the engine of t_a \(its key was destroyed when the company was erased/);
+  }, 120_000);
 });
 
 describe("the copy", () => {

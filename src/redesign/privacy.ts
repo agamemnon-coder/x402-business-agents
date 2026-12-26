@@ -20,6 +20,7 @@ import { REGISTER_FILE, type Register } from "../compliance/thirdParties.js";
 import { foldHtml, labelPill, outLink, productPage, repoHref, repoText } from "./productPage.js";
 import { KIT_CSS, column, diagramHtml, headHtml, heroHtml, type DNode, type Layout } from "./siteKit.js";
 import { esc, icon } from "./ui.js";
+import { BASELINE_DAYS, MIN_SPAN_DAYS } from "../guard/behaviour.js";
 import { legalRegion } from "../lib/legalEntity.js";
 import { CLOUD_RUNS_LINE } from "../ui/more.js";
 
@@ -281,6 +282,7 @@ export const DUTCH_SUMMARY: readonly string[] = [
   "Inloggen met GitHub, Google of Microsoft is optioneel: de dienst stuurt ons alleen je naam en geverifieerde e-mailadres, en inloggen verstuurt je aanvraag meteen. We bewaren geen token.",
   "Geen trackingcookies en geen advertenties. Alleen cookies die nodig zijn voor wat je zelf doet (inloggen, de demo), elk hooguit 12 uur. Bezoekers tellen we, als dat aanstaat, zonder cookies met Cloudflare Web Analytics.",
   "Serverlogs: per verzoek de methode, het pad, de status en de duur; geen IP-adres, geen browser, geen locatie; hooguit 7 dagen. Aanvallen leggen we wel vast met een ingekort IP-adres, een jaar lang (beveiliging).",
+  `Beveiliging in Purser Cloud telt hoe een persoon, sleutel of agent normaal werkt: uren, land, soort handeling en de hoogte van het hoogste bedrag. Alleen aantallen, over ${BASELINE_DAYS} dagen, elke dag opnieuw; geen beoordeling van iemands werk, nooit naar een AI-model.`,
   "Ask Purser in de demo stuurt je vraag naar Anthropic (Claude) in de Verenigde Staten; voor die doorgifte noemen de voorwaarden van Anthropic de modelcontractbepalingen van de EU, en onze eigen beoordeling daarvan is nog een concept. Zet er geen echte persoonsgegevens in.",
   "Je rechten: inzage, correctie, verwijdering, beperking, bezwaar en overdraagbaarheid. Mail privacy@purseragent.com; we antwoorden binnen een maand, op het e-mailadres dat we al van je hebben. In Purser Cloud download je je eigen gegevens zelf (GET /v1/me/data) en pas je je naam zelf aan.",
   "Klacht? Bij de Autoriteit Persoonsgegevens (autoriteitpersoonsgegevens.nl).",
@@ -335,6 +337,9 @@ export const PRINCIPLES: readonly { icon: string; title: string; line: string }[
   { icon: "credit-card", title: "No card numbers", line: "None asked; documents read as sent" },
 ];
 
+/** How people normally act, counted for security (25 Dec 2026, src/guard/behaviour.ts): the same as "Your data" in Purser Cloud says (cloud/src/yourData.ts). It misses some, by its own measurement (docs/security/behaviour-eval.json), and judges nobody who is new: the line says both. */
+export const USUAL_WAY_LINE = `Security in Purser Cloud counts how a person, an API key or an agent normally works: on how many days at which hour, from which country, with which kinds of act, and roughly how high the highest amount was. So it can notice when somebody else acts in your name, but not always, and only after about ${MIN_SPAN_DAYS / 7} weeks of use. Then the owners are told, or an approval asks one more passkey check. Only counts, over ${BASELINE_DAYS} days, made anew every day; no judgement of anybody's work, never sent to an AI model, in your own data copy, and gone on erasure or leaving.`;
+
 /** What is kept, where and for how long: the retention rules in one table. */
 export function keptRows(): { icon: string; what: string; where: string; how: string }[] {
   const signin = BROWSER_STORAGE[0]!, minutes = /\((?:[^)]*?)(\d+ minutes)\)/.exec(signin.what)?.[1];
@@ -387,7 +392,7 @@ export function privacyPage(): string {
     ${foldHtml("The legal basis of every table (GDPR Art. 6(1))", [outLink(repoHref(INVENTORY_DOC, LEGAL_BASES_ANCHOR), "Legal bases, in the data inventory")])}`);
   // 30 Nov (compliance review item 4): the books are the company's; Purser keeps them seven years only on its instruction.
   const howLong = sec("how-long", "clock", "What is kept, and for how long", `<table class="sk-table pv-kept"><thead><tr><th scope="col">${esc("What")}</th><th scope="col">${esc("Where")}</th><th scope="col">${esc("How long")}</th></tr></thead><tbody>${keptRows().map((r) => `<tr><th scope="row"><span class="sk-ic">${icon(r.icon, 17)}</span>${esc(r.what)}</th><td class="m">${esc(r.where)}</td><td>${esc(r.how)}</td></tr>`).join("")}</tbody></table>
-    ${foldHtml("The rules", ["The books and the audit chain stay unchanged while kept, then are deleted whole: hash chains are never edited.", `When a company leaves, it takes its export; ${LEAVE_GRACE_DAYS} days later Purser deletes its books, unless the company instructs Purser to archive them for the seven years Dutch bookkeeping law asks of it. The instruction is recorded.`, SUPPLIERS_KEPT, "Every deletion touches one company only.", outLink(repoHref(RETENTION_DOC), "Retention and deletion")])}`);
+    ${foldHtml("The rules", ["The books and the audit chain stay unchanged while kept, then are deleted whole: hash chains are never edited.", `When a company leaves, it takes its export; ${LEAVE_GRACE_DAYS} days later Purser deletes its books, unless the company instructs Purser to archive them for the seven years Dutch bookkeeping law asks of it. The instruction is recorded.`, SUPPLIERS_KEPT, USUAL_WAY_LINE, "Every deletion touches one company only.", outLink(repoHref(RETENTION_DOC), "Retention and deletion")])}`);
   const group = (optional: boolean, title: string) => `<p class="pv-names"><span>${esc(title)}</span> ${SUBPROCESSORS.filter((s) => s.optional === optional).map((s) => `<b>${esc(s.name)}</b>`).join(", ")}</p>`;
   // The page names Alta (formerly Metal) once, at its first mention (src/ui/formerly.ts), so the table uses the short name.
   const table = `<details class="fold"><summary>${esc("What each receives, and where")}</summary><table class="pv-sp"><thead><tr><th scope="col">${esc("Service")}</th><th scope="col">${esc("Receives")}</th><th scope="col">${esc("Where")}</th></tr></thead><tbody>${SUBPROCESSORS.map((s) => `<tr><th scope="row"><b>${esc(s.full.replace(" (formerly Metal)", ""))}</b></th><td>${esc(s.receives)}</td><td class="w">${esc(s.where)}</td></tr>`).join("")}</tbody></table></details>`;

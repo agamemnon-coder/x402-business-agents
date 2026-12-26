@@ -15,6 +15,7 @@
 //   - policyPcrDigest    the TPM2_PolicyPCR digest of PCR values (for systemd-measure's signed PCR 11 policies)
 //   - replayIma          the IMA measurement list replayed into PCR 10
 import { createCipheriv, createHash, createHmac, createPublicKey, constants, publicEncrypt, randomBytes, verify as cryptoVerify, X509Certificate, type KeyObject } from "node:crypto";
+import { ecdsaRawToDer } from "../eidas/der.js";
 
 export class Tpm2Error extends Error {
   constructor(readonly code: "malformed" | "not_a_quote" | "nonce_mismatch" | "bad_signature" | "pcr_digest_mismatch" | "weak_key" | "unsupported" | "ek_untrusted", message: string) { super(message); }
@@ -45,6 +46,11 @@ const u16 = (n: number) => { const b = Buffer.alloc(2); b.writeUInt16BE(n); retu
 const u32 = (n: number) => { const b = Buffer.alloc(4); b.writeUInt32BE(n); return b; };
 const b64u = (b: Buffer) => b.toString("base64url");
 
+/** The key these numbers name, or a refusal: no modulus, or a point that is not on its curve, is no key. */
+function keyOf(jwk: Record<string, string>): KeyObject {
+  try { return createPublicKey({ key: jwk, format: "jwk" }); } catch (e) { throw new Tpm2Error("malformed", `the public area holds no ${jwk.kty} key (${(e as Error).message.slice(0, 80)})`); }
+}
+
 export interface TpmPublic { type: "rsa" | "ecc"; nameAlg: number; attributes: number; authPolicy: Buffer; key: KeyObject; name: Buffer; rsaBits?: number; curve?: string; symmetric: { alg: number; bits: number; mode: number } | null }
 
 /** A TPMT_PUBLIC (accepts a TPM2B_PUBLIC too, as tpm2_readpublic -f tss writes it). */
@@ -60,13 +66,13 @@ export function parsePublic(bytes: Uint8Array): TpmPublic {
   if (type === TPM_ALG.RSA) {
     rsaBits = r.u16(); const exp = r.u32(); const n = r.tpm2b(512);
     const e = Buffer.from((exp === 0 ? 65537 : exp).toString(16).padStart(6, "0"), "hex");
-    key = createPublicKey({ key: { kty: "RSA", n: b64u(n), e: b64u(e.subarray(e.findIndex((x) => x !== 0))) }, format: "jwk" });
+    key = keyOf({ kty: "RSA", n: b64u(n), e: b64u(e.subarray(e.findIndex((x) => x !== 0))) });
   } else if (type === TPM_ALG.ECC) {
     const curveId = r.u16(); const kdf = r.u16(); if (kdf !== TPM_ALG.NULL) r.u16();
     const c = CURVE[curveId]; if (!c) throw new Tpm2Error("unsupported", `ECC curve 0x${curveId.toString(16)}`);
     const x = r.tpm2b(66), y = r.tpm2b(66);
     curve = c.crv;
-    key = createPublicKey({ key: { kty: "EC", crv: c.crv, x: b64u(x.length < c.size ? Buffer.concat([Buffer.alloc(c.size - x.length), x]) : x), y: b64u(y.length < c.size ? Buffer.concat([Buffer.alloc(c.size - y.length), y]) : y) }, format: "jwk" });
+    key = keyOf({ kty: "EC", crv: c.crv, x: b64u(x.length < c.size ? Buffer.concat([Buffer.alloc(c.size - x.length), x]) : x), y: b64u(y.length < c.size ? Buffer.concat([Buffer.alloc(c.size - y.length), y]) : y) });
   } else throw new Tpm2Error("unsupported", `key type 0x${type.toString(16)}`);
   r.end();
   return { type: type === TPM_ALG.RSA ? "rsa" : "ecc", nameAlg, attributes, authPolicy, key, name: Buffer.concat([u16(nameAlg), hashOf(nameAlg, buf)]), rsaBits, curve, symmetric };
@@ -118,11 +124,14 @@ export function checkAkAttributes(ak: TpmPublic): void {
 
 export function verifyTpmSignature(key: TpmPublic, sig: TpmSignature, message: Uint8Array): boolean {
   const h = HASH[sig.hash]; if (!h || sig.hash === TPM_ALG.SHA1) return false;
-  if (sig.alg === TPM_ALG.RSASSA) return cryptoVerify(h.name, message, { key: key.key, padding: constants.RSA_PKCS1_PADDING }, sig.sig);
+  // The key itself for PKCS #1, and an elliptic-curve signature as DER: Node's own defaults, and Cloudflare's runtime, where
+  // a company's engine judges a laptop, takes no key object beside an option (test/cloud-laptop-attest-workerd.test.ts).
+  if (sig.alg === TPM_ALG.RSASSA) return cryptoVerify(h.name, message, key.key, sig.sig);
   if (sig.alg === TPM_ALG.RSAPSS) return cryptoVerify(h.name, message, { key: key.key, padding: constants.RSA_PKCS1_PSS_PADDING, saltLength: constants.RSA_PSS_SALTLEN_AUTO }, sig.sig);
   const size = key.curve === "P-384" ? 48 : 32;
   const pad = (b: Buffer) => b.length < size ? Buffer.concat([Buffer.alloc(size - b.length), b]) : b;
-  return cryptoVerify(h.name, message, { key: key.key, dsaEncoding: "ieee-p1363" }, Buffer.concat([pad(sig.r!), pad(sig.s!)]));
+  if (sig.r!.length > size || sig.s!.length > size) return false;
+  return cryptoVerify(h.name, message, key.key, ecdsaRawToDer(Buffer.concat([pad(sig.r!), pad(sig.s!)])));
 }
 
 export interface Quote { attest: Attest; pcrs: Map<number, Map<number, Buffer>> }
@@ -186,6 +195,21 @@ export function kdfa(hash: number, key: Buffer, label: string, contextU: Buffer,
 }
 
 /**
+ * AES in CFB mode from a zero vector, as a TPM reads it. Block by block in counter mode, whose first block is the
+ * vector's own: Cloudflare's runtime has no CFB cipher (test/cloud-laptop-attest-workerd.test.ts).
+ */
+function aesCfb(key: Buffer, plain: Buffer): Buffer {
+  const out: Buffer[] = [];
+  let vector: Buffer = Buffer.alloc(16);
+  for (let i = 0; i < plain.length; i += 16) {
+    const c = createCipheriv(`aes-${key.length * 8}-ctr`, key, vector);
+    vector = Buffer.concat([c.update(plain.subarray(i, i + 16)), c.final()]);
+    out.push(vector);
+  }
+  return Buffer.concat(out);
+}
+
+/**
  * TPM2_MakeCredential in software, for an RSA EK with the TCG default template (AES-128-CFB, SHA-256, OAEP): the
  * credential blob (TPM2B_ID_OBJECT) and the encrypted seed (TPM2B_ENCRYPTED_SECRET) that only this EK's TPM can open
  * with TPM2_ActivateCredential, and only for the object whose Name is `akName`. Returns also tpm2-tools' file format.
@@ -199,8 +223,7 @@ export function makeCredential(ek: TpmPublic, akName: Buffer, credential: Buffer
   const bits = ek.symmetric?.bits ?? 128;
   const symKey = kdfa(nameAlg, seed, "STORAGE", akName, Buffer.alloc(0), bits);
   const plain = Buffer.concat([u16(credential.length), credential]);
-  const c = createCipheriv(`aes-${bits}-cfb`, symKey, Buffer.alloc(16));
-  const encIdentity = Buffer.concat([c.update(plain), c.final()]);
+  const encIdentity = aesCfb(symKey, plain);
   const hmacKey = kdfa(nameAlg, seed, "INTEGRITY", Buffer.alloc(0), Buffer.alloc(0), hsize * 8);
   const outerHmac = createHmac(HASH[nameAlg]!.name, hmacKey).update(encIdentity).update(akName).digest();
   const idBody = Buffer.concat([u16(outerHmac.length), outerHmac, encIdentity]);

@@ -35,38 +35,32 @@ export const MAY_WORDS = {
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const MAY_JS = String.raw`
-// --- Who may do what, and what the AI gets wrong (cloud/src/consoleMay.ts) -----------------------------------------------
+${/* --- Who may do what, and what the AI gets wrong (cloud/src/consoleMay.ts) ----------------------------------------------- */""}
 const MY_S=` + json(MAY_SAYS) + ",MY_W=" + json(MAY_WORDS) + ",AI_T=" + json(AI_TOLD) + String.raw`;
 const myw=(k,v)=>{let s=MY_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
-/** A moment as the wait after the last CFO names it: day and minute, UTC. Pure. */
+${/** A moment as the wait after the last CFO names it: day and minute, UTC. Pure. */ ""}
 const myAt=(iso)=>String(iso||'').slice(0,16).replace('T',' ');
-/** The sentences of a person or a role, in one line; from is the amount from which a second person signs too, at until when nobody approves. Pure. */
+${/** The sentences of a person or a role, in one line; from is the amount from which a second person signs too, at until when nobody approves. Pure. */ ""}
 const mySay=(may,from,at)=>(may||[]).map((k)=>(MY_S[NL?'nl':'en'][k]||'').split('{second}').join(from?myw('second',{n:Number(from).toLocaleString(NL?'nl-NL':'en-GB')}):'').split('{at}').join(myAt(at))).filter(Boolean).join(' ');
-/** In the access review: what this person may do, and when they were told of the AI's mistakes. */
+${/** In the access review: what this person may do, and when they were told of the AI's mistakes. */ ""}
 function myRow(li,p,r){
   if(r.may)li.append(el('p','may',mySay(r.may.people[p.id],r.may.second_from_eur,r.may.approves_from)));
   if(r.ai_told&&p.status==='active'){const x=r.ai_told[p.id];li.append(el('p','may',x?myw(x.version===r.ai_told_version?'told':'told_old',{at:recDay(x.at)}):myw('told_not')))}
   return li}
-/** After the last CFO was removed (./cfoGone.ts): until when nobody approves and, for an owner who did not remove them, the button that confirms it sooner. Null when nothing waits. */
-function cfoWait(from){
-  const w=(ME&&ME.cfo_wait)||{},at=w.until||(ME&&ME.approves_from)||from;if(!at)return null;
-  const said=note(t('cs.eng.owner_waits',{at:myAt(at)}));if(!w.may_confirm)return said;
-  const b=btn(t('cs.eng.owner_confirm'),'primary'),msg=el('div','');msg.setAttribute('role','status');
-  b.onclick=async()=>{b.disabled=true;try{await api('/v1/security/cfo-gone/confirm',{method:'POST'});ME=null;msg.replaceChildren(note(t('cs.eng.owner_confirmed'),'ok'));route()}
-    catch(e){if(e instanceof Expired)return;b.disabled=false;msg.replaceChildren(note(e.message,'bad'))}};
-  return el('div','',[said,b,msg])}
-/** Above the people: one person alone approves, or nobody can. Null when neither. */
+${/** After the last CFO was removed (./cfoGone.ts): until when nobody approves. Null when nothing waits. */ ""}
+function cfoWait(from){const w=(ME&&ME.cfo_wait)||{},at=w.until||(ME&&ME.approves_from)||from;return at?note(t('cs.eng.owner_waits',{at:myAt(at)})):null}
+${/** Above the people: one person alone approves, or nobody can. Null when neither. */ ""}
 function myOne(r){
   if(!r.may||(!r.may.one_approver&&!r.may.no_approver))return null;
   if(r.may.approves_from)return el('div','may-one',[cfoWait(r.may.approves_from)]);
   const no=r.may.no_approver,a=el('a','btn',myw(no?'none_b':'one_b'));a.href='#/settings?at='+(no?'passkeys':'people');
   return el('div','may-one',[el('p','',no?myw('none'):myw('one',{who:r.may.one_approver})),a])}
-/** Before a role is changed: what they could do in it, and the button that changes it. */
+${/** Before a role is changed: what they could do in it, and the button that changes it. */ ""}
 async function myRole(p,to,box,yes,no){
   box.replaceChildren();let r;try{r=await api('/v1/users/'+encodeURIComponent(p.id)+'/role-rights')}catch(e){if(e instanceof Expired)throw e;box.replaceChildren(note(myw('unread'),'bad'));no();return}
   const go=btn(myw('to_b'),'primary'),stop=btn(myw('to_x'));go.onclick=()=>yes(go);stop.onclick=()=>{box.replaceChildren();no()};
   box.replaceChildren(el('div','may-to',[el('b','',myw('to',{role:tk('cs.role.'+to,to),name:p.display_name})),el('p','',mySay(r.roles[to],null,r.approves_from)),el('p','',t('cs.role_q',{name:p.display_name,role:tk('cs.role.'+to,to)})),el('div','acts',[go,stop])]));go.focus()}
-/** Once after signing in: what the AI can get wrong. It blocks nothing; gone once read. */
+${/** Once after signing in: what the AI can get wrong. It blocks nothing; gone once read. */ ""}
 function aiCard(m){
   if(!m.ai_told_due||m.ai_told_due!==AI_T.version)return null;
   const b=btn(myw('ai_b'),'primary'),msg=el('div','');msg.setAttribute('role','status');

@@ -82,15 +82,15 @@ export function windowHtml(): string {
 }
 
 export const DEMO_CSS = `
-/* The live demo: the payment inside its seal. The stage is a square; its sizes follow it (cqw), so it holds at any width.
-   The words end, and the button starts, at one fixed height: nothing jumps when a line changes. */
+${/* The live demo: the payment inside its seal. The stage is a square; its sizes follow it (cqw), so it holds at any width.
+   The words end, and the button starts, at one fixed height: nothing jumps when a line changes. */ ""}
 .demo { position: relative; min-width: 0; scroll-margin-top: 16px; container-type: inline-size; }
 .d-stage { position: relative; aspect-ratio: 1; }${PLATE_CSS}
 .pay { position: absolute; z-index: 2; left: 50%; bottom: 45.3cqw; transform: translateX(-50%); width: 42cqw; text-align: center; }
 .pay p { margin: 0; }
-/* "Example" is for a screen reader; the eye has the button that says Try it yourself (23 Dec 2026, the owner: no small grey text). */
+${/* "Example" is for a screen reader; the eye has the button that says Try it yourself (23 Dec 2026, the owner: no small grey text). */ ""}
 .pay .ex { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-/* The example's one control: what moves by itself can be stopped. */
+${/* The example's one control: what moves by itself can be stopped. */ ""}
 .d-pause { position: absolute; z-index: 4; right: 1%; bottom: 1%; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--muted); cursor: pointer; display: grid; place-items: center; } .d-pause[hidden] { display: none; }
 .d-pause::before { content: ""; box-sizing: border-box; width: 12px; height: 14px; border: solid currentColor; border-width: 0 4px; } .d-pause[data-stopped]::before { width: 0; height: 0; border-width: 7px 0 7px 12px; border-color: transparent transparent transparent currentColor; }
 .d-pause:hover { color: var(--text); } .d-pause:focus-visible { outline: 3px solid var(--text); outline-offset: -2px; }
@@ -98,7 +98,7 @@ export const DEMO_CSS = `
 .pay .am { font-size: 6.75cqw; font-stretch: 104%; font-weight: 740; letter-spacing: -.045em; line-height: 1.1; margin: 1px 0 3px; white-space: nowrap; font-variant-numeric: lining-nums; }
 .pay .am u { text-decoration-thickness: .08em; text-underline-offset: .1em; }
 .pay .d { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: clamp(17px, 2.75cqw, 21px); font-weight: 640; letter-spacing: -.015em; line-height: 1.6; white-space: nowrap; }
-/* The sign of what happens, beside its words. */
+${/* The sign of what happens, beside its words. */ ""}
 .d-mk { display: none; } .d-mk svg { display: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .demo[data-show="sign"] .d-mk, .demo[data-show="pay"] .d-mk, .demo[data-show="refuse"] .d-mk { display: block; line-height: 0; } .demo[data-show="sign"] .d-mk svg:nth-child(1), .demo[data-show="pay"] .d-mk svg:nth-child(2), .demo[data-show="refuse"] .d-mk svg:nth-child(3) { display: block; }
 .demo[data-show="pay"] .pay .d { color: var(--ok); } .demo:is([data-show="refuse"], [data-show="cent"]) .pay :is(.d, .am) { color: var(--bad); }
@@ -109,19 +109,19 @@ export const DEMO_CSS = `
 @keyframes d-in { from { opacity: 0; transform: translateY(8px); } } @keyframes d-look { to { opacity: .35; transform: scale(.88); } } @keyframes d-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } } @keyframes d-nudge { 25% { transform: translateX(-5px); } 50% { transform: translateX(4px); } 75% { transform: translateX(-2px); } }
 .go { position: absolute; z-index: 3; left: 50%; top: 56.2cqw; transform: translateX(-50%); }
 .go .btn { height: clamp(44px, 6.7cqw, 50px); padding: 0 clamp(14px, 6cqw - 20px, 24px); font-size: clamp(15px, 2.3cqw, 17px); white-space: nowrap; }
-/* A narrow window: the button leaves the seal and stands under it, as wide as a thumb needs. */
+${/* A narrow window: the button leaves the seal and stands under it, as wide as a thumb needs. */ ""}
 @media (max-width: 1180px) {
   .pay { width: 60cqw; bottom: auto; top: 48.6cqw; transform: translate(-50%, -50%); } .pay .who { font-size: max(14px, 2.9cqw); } .pay .am { font-size: 9.1cqw; margin: 0 0 2px; } .pay .d { font-size: max(16px, 4.2cqw); }
   .go { position: relative; left: auto; top: auto; transform: none; display: flex; justify-content: center; margin-top: 12px; padding: 0 10px; } .go .btn { flex: 0 1 350px; height: 54px; font-size: 17px; }
 }
 
-/* The product window, on the night band. */
+${/* The product window, on the night band. */ ""}
 .win { background: #fff; --text: #0b1c2c; --muted: #46596a; --line: #e2e9ec; color: var(--text); border-radius: 20px; overflow: hidden; display: grid; grid-template-columns: 330px minmax(0, 1fr); font-size: 17px; }
 .w-lim { background: #f3f6f7; padding: 34px 32px; border-right: 1px solid var(--line); }
 .w-lim label { display: block; } .w-lim p { margin: 0; font-size: 16px; color: var(--muted); }
 .w-lim output { display: block; font-size: 54px; font-stretch: 104%; font-weight: 740; letter-spacing: -.045em; line-height: 1.1; margin: 4px 0 14px; }
 .w-lim input { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; margin: 0 0 10px; padding: 0; background: none; cursor: pointer; --f: ${(DEMO_LIMIT.start / DEMO_LIMIT.max) * 100}%; --rail: #cbd6da; --face: #fff; }
-/* The slider's track: two flat colours that meet at the thumb. */
+${/* The slider's track: two flat colours that meet at the thumb. */ ""}
 .w-lim input::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--text) var(--f), var(--rail) var(--f)); }
 .w-lim input::-moz-range-track { height: 8px; border-radius: 4px; background: var(--rail); }
 .w-lim input::-moz-range-progress { height: 8px; border-radius: 4px; background: var(--text); }

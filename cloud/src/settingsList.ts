@@ -20,8 +20,8 @@ import { EVERYONE_WORDS } from "./everyone.js";
 
 /** Words as [English, Dutch]. */
 export type Both = readonly [string, string];
-export type See = "all" | "person" | "account" | "real" | "owner" | "notOwner" | "ownerHere" | "ownerReal" | "approver" | "keyInSecurity" | "passkey" | "engine" | "engineHere" | "centre" | "decides" | "laptops" | "leave";
-export type Ask = "identities" | "engine" | "continuity" | "keylog";
+export type See = "all" | "person" | "account" | "real" | "owner" | "notOwner" | "ownerHere" | "ownerReal" | "approver" | "keyInSecurity" | "passkey" | "engine" | "engineHere" | "engineReal" | "centre" | "decides" | "laptops" | "leave";
+export type Ask = "identities" | "engine" | "continuity" | "logs";
 export interface Setting { id: string; h: Both | null; see: See; ask?: Ask; find?: string; row?: true }
 export interface SettingsGroup { key: string; group: "you" | "company" | "safety" | "advanced"; icon: string; h: Both; /** What is in it, on the overview. */ sub: Both; cards: readonly Setting[] }
 
@@ -40,7 +40,7 @@ export const SETTINGS: readonly SettingsGroup[] = [
   { key: "passkeys", group: "you", icon: "key-round", h: k("cs.set.s.passkeys"), sub: ["The keys that approve for you", "De sleutels waarmee jij goedkeurt"], cards: [
     { id: "security-key", h: k("cs.sec.key_h"), see: "approver", find: "passkey yubikey hardware key sleutel" },
     { id: "continuity", h: k("cs.cont.title"), see: "passkey", ask: "continuity", find: "recovery lost phone second passkey herstel telefoon kwijt tweede passkey" },
-    { id: "keylog", h: k("cs.kt.title"), see: "account", ask: "keylog", find: "passkey key log sleutellogboek" },
+    { id: "keylog", h: k("cs.kt.title"), see: "engineReal", ask: "logs", find: "passkey key log approvals sleutellogboek goedkeuringen" },
   ] },
   { key: "sessions", group: "you", icon: "clock", h: k("cs.set.s.sessions"), sub: ["Where you are signed in", "Waar je bent ingelogd"], cards: [
     { id: "sessions", h: k("cs.set.s.sessions"), see: "account", find: "devices signed in sign out elsewhere apparaten ingelogd uitloggen" },

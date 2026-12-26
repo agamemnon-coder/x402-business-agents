@@ -146,7 +146,7 @@ const CONSOLE_LABEL = `        if (fit) { placed.push([lx, ly, w]);
 `;
 /** The console's ring (see GlobeOptions.console): endpoints by scope and service, the arcs to them, the refusals. */
 const ORBIT_JS = `    // The operations console: the live connections as arcs to a ring of endpoints, placed by scope and service (nothing is
-    // geolocated), and the firewall's refusals as pulses that stop at the shield. Eased by the clock, not by the frame.
+    ${/* geolocated), and the firewall's refusals as pulses that stop at the shield. Eased by the clock, not by the frame. */""}
     if (OREL) { var os2 = OREL.getAttribute("data-orbit") || ""; if (os2 !== orbS) { orbS = os2; try { var nv = JSON.parse(os2); ORB = nv && Array.isArray(nv.ends) && Array.isArray(nv.refused) ? nv : null; } catch (e) { ORB = null; } } }
     var odt = orbT ? Math.min(0.1, (now - orbT) / 1000) : 0; orbT = now; var oe = still ? 1 : 1 - Math.exp(-odt * 5);
     var OR = R * 1.36, SH = R * 1.13, TAU = Math.PI * 2, mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
@@ -195,18 +195,18 @@ export const globeScript = (o: GlobeOptions): string => `
   var LAND = ${lit(LAND)}, PLACES = ${lit(o.places)}, ARCL = ${lit(o.arcLabel ?? "")}, AVOID = ${lit(o.avoid ?? "")}, MAXR = ${num(o.maxR ?? 320)};
   var VIEW = ${lit(o.view ?? [-58, 20, 14])}, HOR = ${lit(o.horizon ?? null)}, DIM = ${num(o.dim ?? 1)}, LIFT = ${num(o.lift ?? 0.5)}, LABELS = ${o.labels !== false}, LINKS = ${lit(o.links ?? "")}, lk = [];
   var SIG = ${o.signals === true}, TWI = SIG${o.console ? " || true" : ""} ? [124, 196, 255] : [255, 130, 90], LIVE = ${lit(o.live ?? "")}, liveS = null, LV = [], LIVEEL = LIVE ? document.querySelector(LIVE) : null;${on(o, "\n  var OREL = document.querySelector(" + lit(o.console ?? "") + "), orbS = null, ORB = null, OA = {}, orbT = 0;")}
-  // Day and night as they are now (subsolar, above): the Sun's direction, again each minute; the cities' lights at night.
+  ${/* Day and night as they are now (subsolar, above): the Sun's direction, again each minute; the cities' lights at night. */""}
   var SUN = ${SUBSOLAR_JS}, CITY = ${lit(CITIES)}, STARS = ${lit(o.stars ?? null)}, sunV = [1, 0, 0], sunAt = -1e9, sky = [], off = document.createElement("canvas"), og = off.getContext("2d"), oimg = null, OW = 0, OH = 0;
   var boxes = LAND.map(function (p) { var b = [999, 999, -999, -999]; p.forEach(function (q) { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); }); return b; });
   function inside(p, x, y) { var o = false; for (var i = 0, j = p.length - 1; i < p.length; j = i++) { var a = p[i], b = p[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) o = !o; } return o; }
   function land(lon, lat) { for (var k = 0; k < LAND.length; k++) { var b = boxes[k]; if (lon < b[0] || lon > b[2] || lat < b[1] || lat > b[3]) continue; if (inside(LAND[k], lon, lat)) return true; } return false; }
-  // The view: by default centred on 58 degrees west (between the places), tilted 20 degrees, turning 14 degrees each way over 70 s.
+  ${/* The view: by default centred on 58 degrees west (between the places), tilted 20 degrees, turning 14 degrees each way over 70 s. */""}
   var D2R = Math.PI / 180, ROT = (VIEW[0] - 90) * D2R, SWAY = VIEW[2] * D2R, PERIOD = 70000, TILT = VIEW[1] * D2R, ct = Math.cos(TILT), st = Math.sin(TILT);
   var unit = function (lon, lat) { return [Math.cos(lon * D2R) * Math.cos(lat * D2R), Math.sin(lat * D2R), Math.sin(lon * D2R) * Math.cos(lat * D2R)]; };
   var GRID = [], gl, s3;
   for (var lo = -180; lo < 180; lo += 30) { gl = []; for (var la = -84; la <= 84; la += 3) { s3 = unit(lo, la); gl.push(s3[0], s3[1], s3[2]); } GRID.push(gl); }
   [-60, -30, 0, 30, 60].forEach(function (la) { gl = []; for (var lo2 = -180; lo2 <= 180; lo2 += 3) { s3 = unit(lo2, la); gl.push(s3[0], s3[1], s3[2]); } GRID.push(gl); });
-  // The arcs: from the first green place to each other, a great circle lifted off the sphere in the middle.
+  ${/* The arcs: from the first green place to each other, a great circle lifted off the sphere in the middle. */""}
   var ARCS = [], ARCI = [], O = LIVE ? PLACES[0] : PLACES.filter(function (p) { return p[3]; })[0], lifted = -1;
   function arcs(lift) { if (lift === lifted) return; lifted = lift; ARCS = []; ARCI = []; if (O) PLACES.forEach(function (p, pi) { if (p === O) return; ARCI.push(pi); var a = unit(O[0], O[1]), b = unit(p[0], p[1]), d = Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))), pts = [];
     for (var i = 0; i <= 48; i++) { var t = i / 48, sa = Math.sin((1 - t) * d) / Math.sin(d), sb = Math.sin(t * d) / Math.sin(d), h = 1 + lift * Math.sin(Math.PI * t); pts.push([(a[0] * sa + b[0] * sb) * h, (a[1] * sa + b[1] * sb) * h, (a[2] * sa + b[2] * sb) * h]); }
@@ -227,8 +227,8 @@ export const globeScript = (o: GlobeOptions): string => `
     for (var i = 0; i < n; i++) { var y = 1 - 2 * (i + 0.5) / n, r = Math.sqrt(1 - y * y), th = i * gold, x = Math.cos(th) * r, z = Math.sin(th) * r;
       if (land(Math.atan2(z, x) / D2R, Math.asin(y) / D2R)) pts.push([x, y, z, (i * 9301 + 49297) % 233280 / 233280]); }
   }
-  // Where the globe goes: with words to avoid, the larger of the free box right of them and the free box under them
-  // (a little margin all round, room for the glow); else the canvas's own middle.
+  ${/* Where the globe goes: with words to avoid, the larger of the free box right of them and the free box under them */""}
+  ${/* (a little margin all round, room for the glow); else the canvas's own middle. */""}
   function place() {
     var cr = c.getBoundingClientRect(), mg = W >= 700 ? 14 : 6; txt = [];
     if (AVOID && c.parentElement) c.parentElement.querySelectorAll(AVOID).forEach(function (e) { var r = e.getBoundingClientRect(); if (r.width && r.height) txt.push([r.left - cr.left - mg, r.top - cr.top - mg, r.right - cr.left + mg, r.bottom - cr.top + mg]); });
@@ -247,7 +247,7 @@ export const globeScript = (o: GlobeOptions): string => `
       if (b.width) lk.push([b.left - r.left - 3, b.top - r.top + b.height / 2, m ? m[1] + "," + m[2] + "," + m[3] : ink.join(","), !LIVE || e.getAttribute("data-state") === "up"]); });
     var n = Math.max(2500, Math.min(HOR ? 60000 : 30000, Math.round(4 * Math.PI * R * R / 4.2))); if (Math.abs(n - sampled) > sampled * 0.15) sample(n);
     OW = Math.min(200, Math.ceil(W / 6)); OH = Math.max(1, Math.ceil(H * OW / W)); off.width = OW; off.height = OH; oimg = og && og.createImageData(OW, OH);
-    // The stars: seeded, so the same sky each time; none on the Earth, near its limb, or on the elements named.
+    ${/* The stars: seeded, so the same sky each time; none on the Earth, near its limb, or on the elements named. */""}
     sky = []; if (STARS && !lite) { var no = [], sd = 7; document.querySelectorAll(STARS[1]).forEach(function (e) { var b = e.getBoundingClientRect(); if (b.width) no.push([b.left - r.left - 24, b.top - r.top - 24, b.right - r.left + 24, b.bottom - r.top + 24]); });
       for (var k = 0, N = Math.min(STARS[0], Math.round(W * H / 2400)); k < N * 3 && sky.length < N; k++) { sd = (sd * 16807) % 2147483647; var sx = sd % 10007 / 10007 * W; sd = (sd * 16807) % 2147483647; var sy = sd % 10009 / 10009 * H, e2 = Math.hypot(sx - cx, sy - cy) - R, hid = e2 < 30;
         for (var b2 = 0; b2 < no.length && !hid; b2++) hid = sx > no[b2][0] && sx < no[b2][2] && sy > no[b2][1] && sy < no[b2][3];
@@ -262,9 +262,9 @@ export const globeScript = (o: GlobeOptions): string => `
     if (HOR) { rim = g.createRadialGradient(cx, cy - R, 0, cx, cy - R, Math.max(W, H) * 0.7); rim.addColorStop(0, lite ? "rgba(255,255,255,.95)" : "rgba(230,240,255,.95)"); rim.addColorStop(0.25, col + (lite ? ".7)" : ".75)")); rim.addColorStop(1, col + "0)"); }
     else { rim = g.createLinearGradient(cx - R, cy - R, cx + R * 0.6, cy + R); rim.addColorStop(0, col + (lite ? ".7)" : ".95)")); rim.addColorStop(0.5, col + ".08)"); rim.addColorStop(1, col + ".3)"); }
   }
-  // One point of the sphere (or above it) in the view: [x, y, z] with z toward the viewer.
+  ${/* One point of the sphere (or above it) in the view: [x, y, z] with z toward the viewer. */""}
   function view(p, cr, sr) { var x = p[0] * cr + p[2] * sr, z0 = -p[0] * sr + p[2] * cr; return [x, p[1] * ct - z0 * st, p[1] * st + z0 * ct]; }
-  // Under the words: an arc passes behind them, never over them.
+  ${/* Under the words: an arc passes behind them, never over them. */""}
   function under(x, y) { for (var k = 0; k < txt.length; k++) { var T = txt[k]; if (x > T[0] && x < T[2] && y > T[1] && y < T[3]) return true; } return false; }
   function frame(now) {
     raf = 0;
@@ -276,7 +276,7 @@ export const globeScript = (o: GlobeOptions): string => `
     var wide = R >= 90, rot = ROT + SWAY * Math.sin(el * 2 * Math.PI / PERIOD), cr = Math.cos(rot), sr = Math.sin(rot), i, v;
     for (i = 0; i < sky.length; i++) { var S = sky[i]; g.fillStyle = "rgba(222,235,255," + (S[3] * (S[4] < 0 ? 1 : 0.55 + 0.45 * Math.sin(el / 1400 + S[4]))).toFixed(3) + ")"; g.fillRect(S[0], S[1], S[2], S[2]); }
 ${off(o, "    g.fillStyle = at; g.beginPath(); g.arc(cx, cy, R * 1.2, 0, Math.PI * 2); g.fill();\n")}    g.fillStyle = body; g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fill();
-    // The night side: the Sun's direction in the view, the shade drawn small and smoothly scaled (a soft twilight).
+    ${/* The night side: the Sun's direction in the view, the shade drawn small and smoothly scaled (a soft twilight). */""}
     if (now - sunAt > 60000) { sunAt = now; var s0 = SUN(Date.now()); sunV = unit(s0[0], s0[1]); }
     var sv = view(sunV, cr, sr);
     if (oimg) { var Dd = oimg.data, fx = W / OW, fy = H / OH, nc = lite ? [44, 77, 130, 72] : [2, 3, 12, 175], lc = lite ? [255, 255, 255, 150] : [ink[0], ink[1], ink[2], 78];
@@ -290,7 +290,7 @@ ${off(o, "    g.fillStyle = at; g.beginPath(); g.arc(cx, cy, R * 1.2, 0, Math.PI
       for (var m = 0; m < line.length; m += 3) { v = view([line[m], line[m + 1], line[m + 2]], cr, sr);
         if (v[2] <= 0) { pen = false; continue; } if (pen) g.lineTo(cx - v[0] * R, cy - v[1] * R); else { g.moveTo(cx - v[0] * R, cy - v[1] * R); pen = true; } } }
     g.stroke();
-    // The land: lit from the upper left, smaller and fainter toward the rim, dimmer and cooler at night, in 3 x 16 buckets (one fill each).
+    ${/* The land: lit from the upper left, smaller and fainter toward the rim, dimmer and cooler at night, in 3 x 16 buckets (one fill each). */""}
     for (var q = 0; q < 48; q++) bk[q].length = 0;
     for (i = 0; i < pts.length; i++) {
       var p = pts[i]; v = view(p, cr, sr); var z = v[2];
@@ -301,12 +301,12 @@ ${off(o, "    g.fillStyle = at; g.beginPath(); g.arc(cx, cy, R * 1.2, 0, Math.PI
     }
     for (q = 0; q < 48; q++) { var B = bk[q]; if (!B.length) continue; g.fillStyle = (q >= 32 ? (lite ? "rgba(0, 127, 120," : "rgba(63, 208, 191,") : q >= 16 ? "rgba(236,243,255," : (lite ? "rgba(" + Math.round(ink[0] * 0.62) + "," + Math.round(ink[1] * 0.5) + "," + Math.round(ink[2] * 0.85) + "," : col)) + (((q & 15) + 0.5) / 16).toFixed(3) + ")"; g.beginPath();
       for (var j = 0; j < B.length; j += 3) g.rect(B[j], B[j + 1], B[j + 2], B[j + 2]); g.fill(); }
-    // The cities' lights on the night side: small and warm.
+    ${/* The cities' lights on the night side: small and warm. */""}
     for (i = 0; i < CITY.length; i++) { var C = CITY[i], cn = night(C[0] * sunV[0] + C[1] * sunV[1] + C[2] * sunV[2]); v = view(C, cr, sr); if (cn < 0.3 || v[2] < 0.08) continue;
       var lx2 = cx - v[0] * R, ly2 = cy - v[1] * R, f2 = cn * Math.min(1, v[2] * 3); if (ly2 > H + 4) continue;
       g.fillStyle = (SIG${o.console ? " || true" : ""} ? "rgba(63, 208, 191," : "rgba(255,170,90,") + (0.16 * f2).toFixed(3) + ")"; g.beginPath(); g.arc(lx2, ly2, wide ? 4 : 2.6, 0, Math.PI * 2); g.fill();
       g.fillStyle = (lite ? "rgba(217,119,6," : SIG${o.console ? " || true" : ""} ? "rgba(226, 234, 236," : "rgba(255,214,150,") + (0.9 * f2).toFixed(3) + ")"; g.beginPath(); g.arc(lx2, ly2, wide ? 1.3 : 0.9, 0, Math.PI * 2); g.fill(); }
-    // Signals (the opening screen): a meridian sweeping across the disc, and the land dots near it glinting as it passes.
+    ${/* Signals (the opening screen): a meridian sweeping across the disc, and the land dots near it glinting as it passes. */""}
     if (SIG && !still) {
       var sw = (el % 9000) / 9000, sx = cx + (sw * 2.4 - 1.2) * R;
       if (Math.abs(sx - cx) < R) { var hh = Math.sqrt(R * R - (sx - cx) * (sx - cx)), sg = g.createLinearGradient(sx - 18, 0, sx + 2, 0);
@@ -314,13 +314,13 @@ ${off(o, "    g.fillStyle = at; g.beginPath(); g.arc(cx, cy, R * 1.2, 0, Math.PI
         g.strokeStyle = "rgba(94,234,212,.55)"; g.lineWidth = 1; g.beginPath(); g.moveTo(sx, cy - hh); g.lineTo(sx, cy + hh); g.stroke();
         g.fillStyle = "rgba(190,255,240,.9)";
         for (i = 0; i < pts.length; i += 3) { v = view(pts[i], cr, sr); if (v[2] <= 0.05) continue; var gx = cx - v[0] * R; if (Math.abs(gx - sx) > 3) continue; g.fillRect(gx - 1, cy - v[1] * R - 1, 2, 2); } }
-      // A few dots glint at random, seeded by the second, so they move without a timer of their own.
+      ${/* A few dots glint at random, seeded by the second, so they move without a timer of their own. */""}
       var seed = Math.floor(el / 700) * 7919;
       for (var tw = 0; tw < 14; tw++) { seed = (seed * 16807 + 11) % 2147483647; var pt = pts[seed % pts.length]; v = view(pt, cr, sr); if (v[2] <= 0.15) continue;
         var ph = ((el % 700) / 700), gx2 = cx - v[0] * R, gy2 = cy - v[1] * R; g.fillStyle = "rgba(63, 208, 191," + (0.85 * Math.sin(Math.PI * ph)).toFixed(3) + ")"; g.beginPath(); g.arc(gx2, gy2, 1.6, 0, Math.PI * 2); g.fill(); }
     }
     g.strokeStyle = rim; g.lineWidth = HOR ? 1.6 : wide ? 1.4 : 1; g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.stroke();
-    // The arcs: drawn where they are in front of the globe or off its disc, a light running along each.
+    ${/* The arcs: drawn where they are in front of the globe or off its disc, a light running along each. */""}
     var green = lite ? "22,163,74" : "74,222,128", vio = lite ? "81,140,235" : "180,208,254", red = "248,113,113", grey = "148,163,184";
     function liveState(i) { var x = LV[i]; return x === "up" || x === "down" ? x : "unknown"; }
     function liveRgb(i) { var x = liveState(i); return x === "up" ? green : x === "down" ? red : grey; }
@@ -328,36 +328,36 @@ ${off(o, "    g.fillStyle = at; g.beginPath(); g.arc(cx, cy, R * 1.2, 0, Math.PI
       if (LIVE && ast !== "up") run = -9;
       g.lineWidth = wide ? 1.5 : 1;
       for (i = 0; i < arc.length; i++) { v = view(arc[i], cr, sr); var ok = v[2] > 0 || Math.hypot(v[0], v[1]) > 1.0, X = cx - v[0] * R, Y = cy - v[1] * R;
-        // 26 Nov (Max: "the line stops in the middle"): behind the words the arc fades to a whisper rather than breaking off,
-        // so it reads as one line from Amsterdam over the horizon; its light runs only where the arc is clear.
+        ${/* 26 Nov (Max: "the line stops in the middle"): behind the words the arc fades to a whisper rather than breaking off, */""}
+        ${/* so it reads as one line from Amsterdam over the horizon; its light runs only where the arc is clear. */""}
         var dim = ok && under(X, Y);
         if (prev && ok && prev[2]) { var t = i / (arc.length - 1); g.strokeStyle = "rgba(" + (LIVE ? acol : t < 0.5 ? green : vio) + "," + ((LIVE && ast === "unknown" ? 0.35 : 0.55 + 0.4 * Math.sin(Math.PI * t)) * (dim || prev[3] ? 0.14 : 1)).toFixed(3) + ")"; g.beginPath(); g.moveTo(prev[0], prev[1]); g.lineTo(X, Y); g.stroke(); }
         prev = [X, Y, ok, dim];
         if (ok && !dim && Math.abs(i / (arc.length - 1) - run) < 0.5 / (arc.length - 1)) { g.fillStyle = lite ? "rgba(0, 127, 120,.95)" : "rgba(255,255,255,.95)"; g.beginPath(); g.arc(X, Y, wide ? 2.2 : 1.6, 0, Math.PI * 2); g.fill(); }
-        // Signals: two more lights out, one coming back, each with a fading tail.
+        ${/* Signals: two more lights out, one coming back, each with a fading tail. */""}
         if (SIG && run >= 0 && ok && !dim) { var tpos = i / (arc.length - 1), stp = 1 / (arc.length - 1), runs = [(run + 0.33) % 1, (run + 0.66) % 1, 1 - run];
           for (var rr = 0; rr < runs.length; rr++) for (var tl = 0; tl < 6; tl++) { var at2 = rr === 2 ? runs[rr] + tl * stp : runs[rr] - tl * stp; if (Math.abs(tpos - at2) < 0.5 * stp) { g.fillStyle = "rgba(" + (rr === 2 ? "94,234,212" : "255,255,255") + "," + (0.9 * (1 - tl / 6)).toFixed(3) + ")"; g.beginPath(); g.arc(X, Y, (wide ? 2 : 1.4) * (1 - tl / 9), 0, Math.PI * 2); g.fill(); } } }
       } }
-    // The route's label at the top of the first arc, small and quiet, when it is in front and clear of the words.
+    ${/* The route's label at the top of the first arc, small and quiet, when it is in front and clear of the words. */""}
     if (ARCL && ARCS.length && R >= 120) { v = view(ARCS[0][24], cr, sr); if (v[2] > 0 || Math.hypot(v[0], v[1]) > 1) { var ax = cx - v[0] * R, ay = cy - v[1] * R - 12, aw = 0, clear = true;
       g.font = "600 11px ui-monospace, SFMono-Regular, Menlo, monospace"; aw = g.measureText(ARCL).width;
       for (var t2 = 0; t2 < txt.length; t2++) { var T2 = txt[t2]; if (ax - aw / 2 < T2[2] && ax + aw / 2 > T2[0] && ay - 8 < T2[3] && ay + 8 > T2[1]) clear = false; }
       if (clear) { g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = lite ? "rgba(19, 37, 54,.75)" : "rgba(226, 234, 236,.72)"; g.fillText(ARCL, ax, ay); g.textAlign = "start"; } } }
-    // The links: a thin curve from the first green place to each element named, a light running along each.
+    ${/* The links: a thin curve from the first green place to each element named, a light running along each. */""}
     if (O && lk.length) { v = view(unit(O[0], O[1]), cr, sr); if (v[2] > 0.06) { var ox = cx - v[0] * R, oy = cy - v[1] * R;
       for (var n2 = 0; n2 < lk.length; n2++) { var Q = lk[n2], mx = (ox + Q[0]) / 2, my = (oy + Q[1]) / 2 - Math.abs(Q[0] - ox) * 0.22 - (Q[1] - oy) * 0.15, lg = g.createLinearGradient(ox, oy, Q[0], Q[1]);
         lg.addColorStop(0, "rgba(" + (LIVE ? liveRgb(0) : green) + ",.75)"); lg.addColorStop(1, "rgba(" + Q[2] + ",.7)"); g.strokeStyle = lg; g.lineWidth = 1.1; g.beginPath(); g.moveTo(ox, oy); g.quadraticCurveTo(mx, my, Q[0], Q[1]); g.stroke();
         if (!Q[3]) continue;
         var u2 = still ? 0.55 : ((el / 2800) + n2 * 0.27) % 1, w1 = 1 - u2; g.fillStyle = lite ? "rgba(" + Q[2] + ",1)" : "rgba(255,255,255,.95)"; g.beginPath();
         g.arc(w1 * w1 * ox + 2 * w1 * u2 * mx + u2 * u2 * Q[0], w1 * w1 * oy + 2 * w1 * u2 * my + u2 * u2 * Q[1], 1.6, 0, Math.PI * 2); g.fill(); } } }
-    // The places: the green one pulses (still under reduced motion), each with a label on a plate, clear of the words.
+    ${/* The places: the green one pulses (still under reduced motion), each with a label on a plate, clear of the words. */""}
     var pulse = still ? 0.45 : (el % 2400) / 2400, placed = [];
     ${o.console ? 'g.font = "500 10px ui-monospace, SFMono-Regular, Menlo, monospace"; g.textBaseline = "middle";' : 'g.font = "600 " + (R >= 140 ? 12 : 11) + "px Inter, system-ui, sans-serif"; g.textBaseline = "middle";'}
     for (var k2 = 0; k2 < PLACES.length; k2++) {
       var P = PLACES[k2]; v = view(unit(P[0], P[1]), cr, sr);
       if (v[2] <= 0.06) continue;
       var vx = cx - v[0] * R, vy = cy - v[1] * R, fade = Math.min(1, (v[2] - 0.06) / 0.2), rgb = LIVE ? liveRgb(k2) : P[3] ? green : vio, hot = LIVE ? k2 === 0 && liveState(0) === "up" : P[3];
-      // Signals: a wide radar ping around every place that is up, a second ring half a beat later.
+      ${/* Signals: a wide radar ping around every place that is up, a second ring half a beat later. */""}
       if (SIG && !still && (LIVE ? liveState(k2) === "up" : P[3])) for (var pg = 0; pg < 2; pg++) { var pp = ((el + pg * 1300) % 2600) / 2600; g.globalAlpha = fade * (1 - pp) * 0.7; g.strokeStyle = "rgb(" + rgb + ")"; g.lineWidth = 1; g.beginPath(); g.arc(vx, vy, 6 + pp * Math.min(46, R * 0.3), 0, Math.PI * 2); g.stroke(); }
       g.globalAlpha = 1;
       if (hot) { g.globalAlpha = fade * (1 - pulse); g.strokeStyle = "rgb(" + rgb + ")"; g.lineWidth = 1.5; g.beginPath(); g.arc(vx, vy, 4 + pulse * Math.min(16, R * 0.18), 0, Math.PI * 2); g.stroke();
@@ -365,7 +365,7 @@ ${off(o, "    g.fillStyle = at; g.beginPath(); g.arc(cx, cy, R * 1.2, 0, Math.PI
       g.globalAlpha = fade; g.fillStyle = lite ? "#fff" : "rgba(10,18,32,.95)"; g.beginPath(); g.arc(vx, vy, hot ? 5 : 4, 0, Math.PI * 2); g.fill();
       g.fillStyle = "rgb(" + rgb + ")"; g.beginPath(); g.arc(vx, vy, hot ? 3.5 : 2.8, 0, Math.PI * 2); g.fill();
       if (LABELS && R >= 80 && P[2]) {
-        // Outward from the globe's middle first, then the other side, below, above; never on words or another label.
+        ${/* Outward from the globe's middle first, then the other side, below, above; never on words or another label. */""}
         var w = g.measureText(P[2]).width + 16, out = vx >= cx, tries = [[out ? vx + 12 : vx - 12 - w, vy], [out ? vx - 12 - w : vx + 12, vy], [vx - w / 2, vy + 22], [vx - w / 2, vy - 22]], lx = 0, ly = 0, fit = false;
         for (var u = 0; u < tries.length && !fit; u++) { lx = Math.max(12, Math.min(W - w - 12, tries[u][0])); ly = Math.max(14, Math.min(H - 14, tries[u][1])); var hit = false;
           for (var v1 = 0; v1 < placed.length; v1++) { var o2 = placed[v1]; if (lx < o2[0] + o2[2] + 4 && lx + w + 4 > o2[0] && Math.abs(ly - o2[1]) < 24) hit = true; }
@@ -380,7 +380,7 @@ ${o.console ? CONSOLE_LABEL : `        if (fit) { placed.push([lx, ly, w]);
     }
 ${on(o, ORBIT_JS)}    if (!still) go();
   }
-  // Whether the canvas has a box is kept from size() (a ResizeObserver calls it), so the loop never reads the layout.
+  ${/* Whether the canvas has a box is kept from size() (a ResizeObserver calls it), so the loop never reads the layout. */""}
   function go() { if (!raf && seen && !document.hidden && boxed) raf = requestAnimationFrame(frame); }
   size();
   if (still) { frame(performance.now()); if ("ResizeObserver" in window) new ResizeObserver(function () { size(); frame(performance.now()); }).observe(c); return; }

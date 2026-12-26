@@ -221,7 +221,12 @@ describe("with PURSER_CLOUD_CHECKPOINT_KEY: each company's checkpoints, signed w
     // A's object, made a copy of B's (ledger and checkpoints together), opened as A.
     const o = object(new Database(ob.raw.serialize()));
     const api = await open(o, db, A, { PURSER_CLOUD_CHECKPOINT_KEY: SECRET });
-    expect((await api.status()).audit_checkpoints).toMatchObject({ state: "mismatch", words: expect.stringContaining(`no checkpoint is signed by this runner's key ${derived(SECRET, A).keyId}`) });
+    // Two things give it away: its rows name the other company (P14-002), and no key of this one signed its checkpoints.
+    expect((await api.status()).audit_checkpoints).toMatchObject({ state: "mismatch", words: expect.stringContaining("the row names another company") });
+    const rows = ob.raw.prepare("SELECT * FROM audit_log ORDER BY seq").all() as AuditRowStored[];
+    const checkpoints = (ob.raw.prepare(`SELECT line FROM ${TABLE} ORDER BY seq`).all() as { line: string }[]).map((r) => r.line).join("\n");
+    expect(verifyCheckpointedLedger({ rows, checkpoints, trusted: [derived(SECRET, B).publicKey] }).problems).toEqual([]);
+    expect(verifyCheckpointedLedger({ rows, checkpoints, trusted: [derived(SECRET, A).publicKey] }).problems.map((p) => p.code)).toEqual(["untrusted"]);
   });
 
   it("the ledger and its checkpoints cut back together to an earlier state, or the checkpoints deleted: found on the next start against D1", async () => {

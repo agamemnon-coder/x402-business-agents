@@ -3,7 +3,7 @@
 // passkey (with the time from the invite to PAID on the page), an invoice she typed in signed and its waiting time, a question to Ask Purser, the payment paid, the books, the report, and all her data in one file.
 // It fails on a console error, an answer of 4xx or 5xx nobody asked for, a page wider than the phone, and on a page that
 // says something was paid when the ledger does not. Fakes only: no network, test money.
-// Run: npx tsx test/browser/pilot-whole.check.ts [screenshot dir]   (NL=1 for Dutch, DARK=1 for dark)
+// Run: npx tsx test/browser/pilot-whole.check.ts [screenshot dir]   (NL=1 for Dutch, DARK=1 for dark, WIDE=1 for a laptop)
 import { mkdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
@@ -16,7 +16,7 @@ import { pdfOf } from "../../src/e2e/documents.js";
 import { MESSAGES } from "../../src/ui/i18n.js";
 import { testCloud } from "../support/cloud.js";
 
-const shots = process.argv[2] ?? "", nl = process.env.NL === "1", dark = process.env.DARK === "1", began = performance.now();
+const shots = process.argv[2] ?? "", nl = process.env.NL === "1", dark = process.env.DARK === "1", wide = process.env.WIDE === "1", began = performance.now();
 if (shots) mkdirSync(shots, { recursive: true });
 const W = nl
   ? { passkey: "Maak mijn passkey", generate: "Genereer", ask: "Wat wacht er op mij?", tap: /nog een keer bevestigt/i, paid: /\b(is|zijn) betaald\b/i, not: /\b(niets|niet|voordat|voor|nooit|geen|pas|dan|zodra|tot|na|als|wat)\b/i }
@@ -54,7 +54,7 @@ const server = createServer(async (req, res) => {
 await new Promise<void>((done) => server.listen(PORT, "127.0.0.1", () => done()));
 
 const browser = await chromium.launch();
-const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: shots ? 2 : 1, isMobile: true, hasTouch: true, locale: nl ? "nl-NL" : "en-GB", colorScheme: dark ? "dark" : "light", reducedMotion: "reduce", acceptDownloads: true });
+const ctx = await browser.newContext({ viewport: wide ? { width: 1440, height: 900 } : { width: 390, height: 844 }, deviceScaleFactor: shots && !wide ? 2 : 1, isMobile: !wide, hasTouch: !wide, locale: nl ? "nl-NL" : "en-GB", colorScheme: dark ? "dark" : "light", reducedMotion: "reduce", acceptDownloads: true });
 await ctx.route((u) => !u.toString().startsWith(ORIGIN), (r) => r.abort());
 const page = await ctx.newPage(), errors: string[] = [];
 page.on("console", (m) => { if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) errors.push(m.text()); });
@@ -71,12 +71,18 @@ const seen = async (name: string) => {
   if (shots) await page.screenshot({ path: join(shots, `${name}.png`), fullPage: true });
   at = name;
   const now = await page.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, text: (document.querySelector("main") ?? document.body).innerText }));
-  if (now.over > 0) ok(false, `${name}: the page is ${now.over} px wider than the phone`);
+  if (now.over > 0) ok(false, `${name}: the page is ${now.over} px wider than the screen`);
+  const tight = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>("main .btn")].filter((b) => b.checkVisibility() && b.scrollWidth > b.clientWidth + 1).map((b) => b.innerText.trim()));
+  if (tight.length) ok(false, `${name}: a button is too narrow for its words: ${tight.join(" | ")}`);
   // A sentence that says it is not, or not yet, paid is right.
   const said = now.text.split(/(?<=[.!?])\s|\n/).find((x) => W.paid.test(x) && !W.not.test(x));
   if (said && !(await paidInLedger())) ok(false, `${name}: says "${said.slice(0, 160)}" while nothing is paid`);
   return now.text;
 };
+/** The line on top, and the head of the invoice as received: read whole, never cut to a letter and three dots. */
+const cut = (sel: string) => page.evaluate((q) => { const e = document.querySelector(q) as HTMLElement | null; return !e || !e.innerText.trim() ? `${q} is empty` : e.scrollWidth > e.clientWidth + 1 ? `${e.innerText} is cut` : null; }, sel);
+/** The number beside Invoices in the menu. */
+const beside = () => page.evaluate(() => (document.querySelector("#tabs a[data-tab=invoices]") as HTMLElement | null)?.dataset.n ?? "0");
 const go = async (hash: string, wait: string) => { await page.goto(`${ORIGIN}/#/${hash}`); await page.locator(wait).first().waitFor({ timeout: 20_000 }); await page.waitForTimeout(700); };
 const token = () => page.evaluate(() => (JSON.parse(sessionStorage.getItem("purser.cloud.session")!) as { token: string }).token);
 const answer = (path: RegExp) => page.waitForResponse((r) => path.test(new URL(r.url()).pathname) && r.request().method() === "POST", { timeout: 60_000 });
@@ -102,6 +108,20 @@ try {
   ok((await mine())?.total === "1210.00", `her own invoice is read: ${JSON.stringify(await mine())}`);
   await go(`invoices/${(await mine())!.id}`, "main .card:visible");
   ok(/1[.,]210[.,]00/.test(await seen("03-own-invoice")), "its page shows the amount on the paper");
+  ok(!(await cut("#crumbs b")), `the line on top can be read: ${await cut("#crumbs b") ?? (await page.locator("#crumbs b").innerText())}`);
+  await page.waitForSelector("#as-received .fn"); ok(!(await cut("#as-received .fn")), "so can the heading of the invoice as received");
+  // A supplier she never paid before: who she called and the address, then the bank's answer and the supplier to sign for.
+  const form = page.locator(".awx-form"), asks = flat(await form.innerText());
+  ok(!/\b[Uu]w?\b|CFO/.test(asks), `the card for a new supplier speaks to her, and names no CFO in a firm of one: ${asks.slice(0, 80)}`);
+  for (const [name, v] of [["how", "Kees, 040 555 01 42"], ["street", "Havenstraat 12"], ["city", "Eindhoven"], ["postcode", "5611 AB"]] as const) await form.locator(`input[name=${name}]`).fill(v);
+  // Too short an answer is said in her language with an example, before anything is asked; her words stay.
+  await form.locator(".btn.primary").click(); const hint = flat(await form.locator(".note-bad").innerText());
+  ok((nl ? /Schrijf wie je belde.*zoals: Kim/ : /Write who you called.*such as: Kim/).test(hint) && await form.locator("input[name=how]").inputValue() !== "", `a short answer is met with what to write: ${hint}`);
+  await form.locator("input[name=how]").fill("Kees, 040 555 01 42, uit ons contract");
+  const checked = answer(/\/supplier$/); await form.locator(".btn.primary").click();
+  ok((await checked).ok(), "the supplier is checked, and put to her"); await page.waitForSelector("#pay .btn", { timeout: 20_000 }); const bank = flat(await seen("03b-supplier-to-sign"));
+  ok((nl ? /op naam van de leverancier staat.*geen echte bank/ : /in the supplier's name.*no real bank/).test(bank) && !/FULL_MATCH|VERIFIED/.test(bank), "what the bank said is told in words, without its codes");
+  ok(!/nog een keer bevestigt|confirm it once more/.test(bank), "a new supplier is on file once it is signed: no second confirmation is promised");
 
   // 3. Practice invoices, and one that is held.
   await go("sandbox", `button:has-text('${W.generate}')`);
@@ -154,6 +174,9 @@ try {
   const a = await answered.json() as { status: string; settled: unknown; cooldown_until?: string };
   ok(a.status === "approved" && !a.settled && !!a.cooldown_until, "signed, and it waits so she can still cancel");
   await page.waitForSelector("#held-look", { timeout: 20_000 }); ok(W.tap.test(await seen("07-signed")), "after she signed, it says so again");
+  // The number in the menu follows what she did, without Home being opened: the same as read afresh.
+  await page.waitForTimeout(2500); const stood = await beside(); await page.reload(); await page.waitForSelector("#held-look", { timeout: 20_000 }); await page.waitForTimeout(2500);
+  ok(stood === await beside() && stood !== "0", `the number beside Invoices is right at once: ${stood}, and ${await beside()} read afresh`);
   ok(await paidInLedger() === 1, "it is not paid in the waiting time");
   await go("overview", "main .card, main h1"); await seen("08-home");
   const row = page.locator("#td-need .td-r", { has: page.locator(`a[href='#/invoices/${ready}']`) });
@@ -166,6 +189,7 @@ try {
   await f.locator(".msg.bot:not([aria-busy]) .meta").first().waitFor({ timeout: 20_000 });
   const said = await f.locator(".msg.bot").first().innerText();
   ok(!/Northwind/i.test(said) && said.length > 20, `Ask Purser answers from her own books: ${said.replace(/\s+/g, " ").slice(0, 120)}`);
+  ok(W.tap.test(said) && !/meldkanaal|alert channel/i.test(said), "and says that a signed one waits for her, not about a channel nobody set up");
   await seen("09-ask"); await f.locator(".cx, #x, button[aria-label]").last().press("Escape").catch(() => {});
 
   // 6. She lets it go: what she signed is shown again, a double tap does nothing, and after the waiting time it is paid, once.
@@ -194,10 +218,13 @@ try {
   ok(nl ? /betaald/i.test(now) : /\bpaid\b/i.test(now.replace(/Nothing real is paid\./, "")), `its page says so: ${now.slice(0, 200)}`);
   await go("transactions", "main .rows.tx"); await seen("13-payments");
   await go("books", "main .balance .bsc"); await seen("14-books");
-  await go("exit", ".xr-meta"); await seen("15-report");
+  await go("exit", ".xr-meta"); const report = flat(await seen("15-report"));
+  ok(!(await cut("#crumbs b")) && (nl ? /Dag 1 van 30/ : /Day 1 of 30/).test(report) && !/niet gestart|not started|parser|zonder Claude|without Claude/i.test(report), `the report names her pilot's days, and no word of the builders: ${report.slice(0, 300)}`);
 
   // 7. All her data in one file.
   await go("settings?at=offboarding", "#off-export");
+  const box = await page.evaluate(() => { const i = document.querySelector("#off-archive")!, s = i.nextElementSibling!; return s.getBoundingClientRect().left - i.getBoundingClientRect().right; });
+  ok(box >= 4, `the box to keep the books stands clear of its words (${Math.round(box)} px)`);
   const file = page.waitForEvent("download", { timeout: 60_000 }); await page.click("#off-export");
   const d = await file, bytes = readFileSync((await d.path())!);
   ok(bytes.length > 1000 && bytes.includes("2026-0412") || /\.(zip|tar|jsonl?)/.test(d.suggestedFilename()), `the export is one file: ${d.suggestedFilename()}, ${bytes.length} bytes`);

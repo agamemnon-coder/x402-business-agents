@@ -20,6 +20,7 @@
 // otherwise lead an owner to a page of theirs). Telling never fails the request it is about: a failure is logged.
 import type { AlertProviders } from "./alerts.js";
 import { flattened, noLinks } from "./alertWords.js";
+import { HOW_TO_STOP } from "./cfoGone.js";
 import { maskTarget } from "./alerts.js";
 import { randomToken } from "./crypto.js";
 import { logEvent } from "./log.js";
@@ -38,6 +39,10 @@ const NOTICE_NEXT: Record<string, string> = {
   "incident.clock_moved": "Someone wrote down another time at which your company knew of it, so the hours to tell the authority end at another time. Sign in to Purser Cloud, open Records, Incidents, and read it there.",
   "security.loosening_waits": "If this is not right, sign in to Purser Cloud and stop it: Settings, Security, or Home. The stricter setting holds until it starts.",
   "policy.waits": "If this is not right, sign in to Purser Cloud and stop it: Settings, Security, or Home. The stricter rule holds until it starts.",
+  "cfo.leaves": "Until then the CFO keeps their place, and can stop it with their own passkey. An owner can stop it too: Settings, Security, or Home.",
+  "cfo.leaves_stopped": "Nothing changed: the CFO keeps their place. An owner can ask for it again.",
+  "cfo.none_left": "Whoever approves now signs with their own approval key. Add a new CFO in Settings, People, if the company gets one.",
+  "approval_key.pq_recovery_confirmed": "If this is not right, sign in to Purser Cloud and stop it: Settings, If a passkey or a person is lost. Every owner and the CFO can. Before it starts no new key can be made, so nothing that needs both signatures is paid with one.",
   "notary.device_reenrol_requested": "If this is not right, sign in to Purser Cloud and stop it: Settings, Security, Laptops. After three days the person who asked can let it in alone.",
   "notary.device_recovered": "Did nobody in your company reset or repair this laptop? Then sign in to Purser Cloud and lock it out: Settings, Security, Laptops.",
   "mail.no_room": "Ask your suppliers to send again later, or upload the invoice yourself. E-mails that hold no invoice take room too: mark them as no invoice, and Purser deletes them 30 days later. If it goes on, tell Purser.",
@@ -47,6 +52,8 @@ const NOTICE_NEXT: Record<string, string> = {
 NOTICE_NEXT["key.ended_with_passkey"] = "Whatever used a stopped key, such as the import from your own computer or a connected assistant, does nothing until it gets a new one: sign in to Purser Cloud, open Settings, API keys, and make it there. Revoke a key that goes on if you do not know it.";
 const BOOKS_NEXT = "No payment is made or signed by this: what you sign on the approval page comes from the engine itself. Until it is put right, do not go by the invoices, payments and books on the other pages. Look in Settings, API keys, and revoke a sync key you do not know. Purser sees this alarm too and can put the books back.";
 NOTICE_NEXT["approval_key.unusual_use"] = "Ask the person this key belongs to whether they signed. If they did not, stop all payments on the Home page of Purser Cloud and remove the key in Settings. A payment that is approved already may still be cancelled before it is paid.";
+const STOPPED_NEXT = "What this key signed before stands; it approves nothing new and confirms no other key. Another approval key goes on working. To get a new one, sign in to Purser Cloud and open Settings, If a passkey or a person is lost: it says what to do, also when this was the only key.";
+NOTICE_NEXT["approval_key.model_stopped"] = STOPPED_NEXT;
 NOTICE_NEXT["books.feed_refused"] = BOOKS_NEXT;
 NOTICE_NEXT["books.feed_changed"] = BOOKS_NEXT;
 NOTICE_NEXT["books.repaired"] = "Nothing was paid, signed or approved by it, and the rows taken out are kept. Look in Settings, API keys, and revoke a sync key you do not know.";
@@ -86,7 +93,11 @@ export const NOTICE_WORDS: Record<string, string> = {
   "approval_key.removed": "An approval key was removed",
   "approval_key.revoke_pending": "An approval key from before a recovery is not revoked yet",
   "approval_key.refused": "A new approval key was refused",
+  "approval_key.pq_recovery_requested": "A post-quantum key was lost",
+  "approval_key.pq_recovery_confirmed": "A lost post-quantum key is replaced",
+  "approval_key.pq_recovery_cancelled": "A lost post-quantum key is not replaced",
   "approval_key.unusual_use": "An approval key was used in an unusual way",
+  "approval_key.model_stopped": "An approval key stopped: the FIDO Alliance reports its kind as unsafe",
   "approval_key.vetoed": "An approval key in its cooling-off was stopped by another person",
   "approval.voided": "Approvals signed by a key that stopped went back for a new signature",
   "approval.refused_cooling_off": "An approval by a key in its cooling-off was refused",
@@ -111,8 +122,10 @@ export const NOTICE_WORDS: Record<string, string> = {
   "service.announced": "A change in who handles your company's data",
   "person.data_copied": "An owner took a copy of a person's data",
   "person.role_changed": "A person's role was changed: their sessions and keys stopped",
-  "cfo.none_left": "The company's last CFO was erased: an owner's approval counts 72 hours later",
-  "cfo.none_left_confirmed": "A second owner confirmed that the company has no CFO: the owners approve now",
+  "cfo.leaves": "The CFO is removed in 72 hours",
+  "cfo.leaves_stopped": "The CFO is not removed",
+  "cfo.leaves_done": "The CFO was removed",
+  "cfo.none_left": "No CFO is left: the owners approve",
   "person.contact_corrected": "A person's name or e-mail address was corrected",
   "person.name_left": "A person was erased, but API key labels or proposed changes still hold their name: look at each",
   "change.proposed": "An API key proposed a change that waits for an owner's passkey",
@@ -149,6 +162,7 @@ export const NOTICE_WORDS: Record<string, string> = {
   "audit.checkpoint_reset": "The audit checkpoints of the company's engine started afresh",
   "approval_key.logged": "An approval key event was written to the company's key log",
   "keylog.alarm": "The company's approval key log raised an alarm",
+  "approval_log.alarm": "The company's log of approvals does not add up, or holds an approval without a right signature",
   "keylog.key_rotated": "The signing key of the company's approval key log changed",
   "evidence_sink.set": "The company's evidence sink was set or changed",
   "evidence_sink.removed": "The company's evidence sink was removed",
@@ -185,7 +199,7 @@ export interface NoticeResult { event_id: string | null; owners: string[]; /** T
 const NO_MAIL = { no_provider: "no e-mail was sent: this cloud has no mail provider", no_address: "no e-mail was sent: no owner has an address" } as const;
 
 /** Facts whose words someone else chose: a supplier's name from a bill, the name a key was given, a typed reason. */
-const FREE_WORDS = new Set(["name", "vendor", "reason", "why", "detail", "note", "stopped", "go_on"]);
+const FREE_WORDS = new Set(["name", "vendor", "reason", "why", "detail", "note", "stopped", "go_on", "key", "model"]);
 /**
  * A fact as it goes into the e-mail (24 Dec 2026): on one line, so nobody's words can pass for a sentence of Purser's own
  * below it, and in words someone else chose no link either, as the e-mail itself says.
@@ -196,8 +210,11 @@ const factLine = (k: string, v: string): string => {
 };
 
 /** Notices that wait for a second person: told to everyone who can stop or confirm, the CFO too, not to the owners alone. */
-const DECIDERS_TOLD = /^(security\.loosening_|policy\.waits$|notary\.device_reenrol_requested$)/;
+const DECIDERS_TOLD = /^(security\.loosening_|policy\.waits$|notary\.device_reenrol_requested$|approval_key\.pq_recovery_|cfo\.leaves)/;
 interface Told { id: string; email: string | null }
+/** Words somebody typed (a person's name, a key's) in a notice that says it carries no link: on one line, and none in them. */
+const shown = (s: string): string => noLinks(flattened(s, /(?!)/g));
+
 /** Who hears a notice: every owner not erased; `deciders`: every owner and CFO not erased or deactivated. */
 async function whoIsTold(sql: Sql, tenantId: string, deciders: boolean): Promise<Told[]> {
   return sql.all<Told>(`SELECT u.id AS id, u.email AS email FROM users u LEFT JOIN people_access a ON a.tenant_id = u.tenant_id AND a.user_id = u.id
@@ -213,7 +230,22 @@ export async function noticeEvent(sql: Sql, tenantId: string, n: { kind: string;
   return { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: now.toISOString(), kind: n.kind, actor: n.actor, detail_json: JSON.stringify({ ...n.detail, owners_told: told.map((o) => o.id).join(" ") }) };
 }
 
-export interface NoticeResult { event_id: string | null; owners: string[]; /** The security event every owner reads was written (a caller that must not go on untold checks it). */ recorded?: boolean; emails: { owner: string; to: string; status: "sent" | "failed" }[]; person_told?: "sent" | "failed" | "no_address" | "no_provider" | "owner" | "unknown" }
+export interface NoticeResult { event_id: string | null; owners: string[]; /** The security event every owner reads was written (a caller that must not go on untold checks it). */ recorded?: boolean; emails: { owner: string; to: string; status: "sent" | "failed" }[]; /** The `approvers` whose e-mail went. */ approvers_mailed?: string[]; person_told?: "sent" | "failed" | "no_address" | "no_provider" | "owner" | "unknown" }
+
+/**
+ * Why nobody could be told of what one person alone starts, or null (26 Dec 2026): this cloud sends no e-mail, no owner or
+ * CFO has an address, or an address of one of them changed less than `waitMs` ago, so the notice could go to whoever
+ * changed it. For a wait whose only guard is that the others hear of it.
+ */
+export async function untoldRefusal(env: OwnerNoticeEnv, tenantId: string, now: Date, waitMs: number): Promise<string | null> {
+  if (!env.alerts?.email) return "nobody can be told: this Purser Cloud sends no e-mail, so one person alone cannot start this";
+  const who = await whoIsTold(env.sql, tenantId, true);
+  if (!who.some((o) => o.email)) return "nobody can be told: no owner or CFO has an e-mail address here. Add yours in Settings, People, and ask again 72 hours later";
+  const since = new Date(now.getTime() - waitMs).toISOString(), told = new Set(who.map((o) => o.id));
+  const moved = (await env.sql.all<{ at: string; detail_json: string }>("SELECT at, detail_json FROM security_events WHERE tenant_id = ? AND at > ? AND kind = 'person.contact_corrected' ORDER BY at DESC", [tenantId, since]))
+    .find((e) => { const d = JSON.parse(e.detail_json) as { person?: unknown; fields?: unknown }; return told.has(String(d.person)) && String(d.fields).split(",").includes("email"); });
+  return moved ? `an owner's or the CFO's e-mail address changed less than 72 hours ago, so the notice might not reach them: ask again from ${new Date(Date.parse(moved.at) + waitMs).toISOString().slice(0, 16).replace("T", " ")} UTC` : null;
+}
 
 /** Notices about a person's own authentication factor: that person is told too (ASVS V2.5.5). */
 export const PERSON_TOLD = /^(passkey\.|approval_key\.|security_key\.|recovery\.completed$)/;
@@ -234,7 +266,7 @@ export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: {
     const owners = await whoIsTold(env.sql, tenantId, deciders);
     out.owners = owners.map((o) => o.id);
     const asked = [...new Set(n.approvers ?? [])].filter((p) => !gone.has(p) && p !== n.person && !out.owners.includes(p));
-    const approvers = asked.length ? (await t.select<{ id: string; email: string | null; erased_at: string | null }>("users", { id: { in: asked } }, { order: ["id"] })).filter((p) => !p.erased_at) : [];
+    const approvers = asked.length ? (await t.select<{ id: string; email: string | null; role: string; erased_at: string | null }>("users", { id: { in: asked } }, { order: ["id"] })).filter((p) => !p.erased_at) : [];
     const iso = now.toISOString();
     const email = env.alerts?.email;
     if (!email) out.no_mail = "no_provider"; else if (!owners.some((o) => o.email)) out.no_mail = "no_address";
@@ -269,8 +301,9 @@ export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: {
         let ok = false;
         try {
           ok = (await email.send({ to: p.email, subject: `[Purser] ${words}`, idempotencyKey: `${out.event_id ?? `${n.kind}:${iso}`}:approver:${p.id}`,
-            text: `${words} for ${whose} in your company on Purser Cloud, at ${iso.slice(0, 16).replace("T", " ")} UTC.${n.detail.cooling_until ? ` It approves nothing before ${n.detail.cooling_until.slice(0, 16).replace("T", " ")} UTC.` : ""}\n\nYou get this because you hold an approval key yourself. If you did not expect another one, tell an owner of your company, and have the key stopped in Settings before then: an owner can, and so can you once your own key approves.\nThis notice approves nothing and carries no link.` })).ok;
+            text: `${words} for ${shown(whose)} in your company on Purser Cloud, at ${iso.slice(0, 16).replace("T", " ")} UTC.${n.detail.cooling_until ? ` It approves nothing before ${n.detail.cooling_until.slice(0, 16).replace("T", " ")} UTC.` : ""}\n\nYou get this because you hold an approval key yourself. If you did not expect another one, tell an owner of your company, and have the key stopped in Settings before then: an owner can, and so can you once your own key approves.${p.role === "cfo" && n.kind === "approval_key.added" && n.detail.confirmed_by_role !== "cfo" ? ` You are the CFO, so you need not wait for either. ${HOW_TO_STOP}` : ""}\nThis notice approves nothing and carries no link.` })).ok;
         } catch { ok = false; }
+        if (ok) (out.approvers_mailed ??= []).push(p.id);
         logEvent(ok ? "info" : "warn", "security_notice_email", { kind: n.kind, approver: p.id, to: maskTarget("email", p.email), status: ok ? "sent" : "failed" }, now);
       }
     }
@@ -300,6 +333,7 @@ async function tellThePerson(t: TenantDb, env: OwnerNoticeEnv, n: { kind: string
   const words = NOTICE_WORDS[n.kind] ?? "A security setting changed";
   const text = n.kind === "person.deactivated"
     ? `Your access to your company on Purser Cloud was stopped at ${iso.slice(0, 16).replace("T", " ")} UTC, by ${n.actor}: your sessions and keys ended, and you get no more notices about the company.\n\nIf you did not expect it, tell another owner of your company, or Purser, at once.\nThis notice carries no link.`
+    : n.kind === "approval_key.model_stopped" ? `${words}. It is your key "${shown(n.detail.key ?? "")}" (${shown(n.detail.model ?? "")}).\n\n${STOPPED_NEXT}\nThis notice approves nothing and carries no link.`
     : `${words} on your own Purser Cloud sign-in, at ${iso.slice(0, 16).replace("T", " ")} UTC, by ${n.actor}.\n\nIf you did not expect it, tell an owner of your company at once: they can remove the passkey in Settings.\nThis notice approves nothing and carries no link.`;
   let ok: boolean;
   try { ok = (await email.send({ to: p.email, subject: `[Purser] ${words}`, text, idempotencyKey: `${out.event_id ?? `${n.kind}:${iso}`}:person:${n.person}` })).ok; } catch { ok = false; }

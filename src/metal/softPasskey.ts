@@ -18,7 +18,10 @@ export function softPasskey(privateKey?: KeyObject): SoftPasskey {
     assert(digest, o = {}) {
       const rpIdHash = createHash("sha256").update(o.rpId ?? "purser.test").digest();
       const flags = 0x01 | (o.uv === false ? 0 : 0x04) | (o.backupEligible ? 0x08 : 0);
-      const authenticatorData = Buffer.concat([rpIdHash, Buffer.from([flags]), Buffer.from([0, 0, 0, ++counter])]);
+      // Four bytes, as WebAuthn counts: in one byte it was back at 0 after 255 signatures, and refused from then on.
+      const count = Buffer.alloc(4);
+      count.writeUInt32BE(++counter);
+      const authenticatorData = Buffer.concat([rpIdHash, Buffer.from([flags]), count]);
       const clientDataJSON = Buffer.from(JSON.stringify({ type: "webauthn.get", challenge: o.challenge ?? challengeOf(digest), origin: o.origin ?? "https://purser.test", crossOrigin: false }));
       const signature = sign("sha256", Buffer.concat([authenticatorData, createHash("sha256").update(clientDataJSON).digest()]), pk);
       return { authenticatorData: new Uint8Array(authenticatorData), clientDataJSON: new Uint8Array(clientDataJSON), signature: new Uint8Array(signature) };

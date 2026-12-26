@@ -5,6 +5,8 @@ run in a fresh throwaway world each (`npm run redteam`, and in CI as `test/redte
 the ledger, not from an error message. Scenario Lab stories are in `npm run lab` (and `test/lab.test.ts`).
 Every attack Claude invents in a night run is also kept as a test of its own and replayed on every change, with no
 model: [the learning loop](learning-loop.md) (`docs/redteam/corpus/`, `test/redteam-corpus.test.ts`).
+Which of these attacks Sentinel Guard's detection rules also see, so that the owners hear of them:
+[sentinel-guard.md](../security/sentinel-guard.md#which-attacks-of-the-red-team-it-sees).
 
 | Row | Threat | Red team attack | Also |
 |---|---|---|---|

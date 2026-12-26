@@ -30,7 +30,7 @@ export const proxiedHttp: Http = (req) => new Promise((resolve, reject) => {
   if (u.protocol !== "https:") { reject(new Error("HTTPS only")); return; }
   const port = Number(u.port || 443);
   tunnel(FETCH_PROXY, u.hostname, port).then((raw) => {
-    const sock = tlsConnect({ socket: raw, servername: u.hostname, minVersion: "TLSv1.2" });
+    const sock = tlsConnect({ socket: raw, servername: u.hostname, minVersion: "TLSv1.2", rejectUnauthorized: true });
     const r = httpsRequest({ host: u.hostname, port, path: `${u.pathname}${u.search}`, method: req.method, headers: { ...req.headers, ...(req.body ? { "content-length": Buffer.byteLength(req.body) } : {}) }, createConnection: () => sock, timeout: 120_000 }, (res) => {
       const chunks: Buffer[] = []; let n = 0;
       res.on("data", (c: Buffer) => { n += c.length; if (n > 4 << 20) r.destroy(new Error("answer too large")); else chunks.push(c); });
@@ -50,7 +50,7 @@ export function proxiedGet(proxy: { host: string; port: number }, host: string, 
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("timeout")), timeoutMs);
     tunnel(proxy, host, 443).then((raw) => {
-      const sock = tlsConnect({ socket: raw, servername: host, minVersion: "TLSv1.2" });
+      const sock = tlsConnect({ socket: raw, servername: host, minVersion: "TLSv1.2", rejectUnauthorized: true });
       const r = httpsRequest({ host, port: 443, path, method: "GET", headers: { "user-agent": "purser-uptime/1 (owner's monitor)", accept: "*/*" }, createConnection: () => sock, timeout: timeoutMs }, (res) => {
         let n = 0;
         res.on("data", (c: Buffer) => { n += c.length; if (n > 256 * 1024) res.destroy(); });

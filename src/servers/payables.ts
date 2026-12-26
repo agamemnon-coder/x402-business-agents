@@ -29,6 +29,7 @@ import type { DB } from "../db/open.js";
 import { filterRows, registerCsv, transactionRegister, type RegisterFilter } from "../money/register.js";
 import { FONT, PDFJS, detailPage, overviewPage } from "./payablesPage.js";
 import { transactionsPage } from "./transactionsPage.js";
+import { localBaseline, localEnd } from "./localHeaders.js";
 import { isLang, pickLang, type Lang } from "../ui/i18n.js";
 import { COMPANY } from "../config/brand.js";
 import { latestReconciliations } from "../accounting/reconcileBooks.js";
@@ -36,6 +37,7 @@ import { accountantCsv, accountantExport, accountantJson } from "../ledger/accou
 import { assertMonthLocks, PeriodLockBreach } from "../ledger/periodLock.js";
 import { monthPack } from "../ledger/pack.js";
 import { monthPackPdf } from "../vault/pdf.js";
+import { TT_CSP } from "../ui/trustedTypes.js";
 
 export interface PayablesOptions {
   inbox: InboxDeps;
@@ -102,6 +104,7 @@ export function inboxAddressOf(v: string | undefined): string | null {
 export function payablesApp(db: DB, opts: PayablesOptions) {
   const app = express();
   app.disable("x-powered-by");
+  app.use(localBaseline);
   // A page token, valid for half an hour and for several posts (the page uploads many files): a page elsewhere cannot
   // read it, so it cannot post here even where a browser sends no Origin we can check.
   const tokens = new Map<string, number>();
@@ -127,15 +130,12 @@ export function payablesApp(db: DB, opts: PayablesOptions) {
       if (req.headers.origin !== `http://${req.headers.host}`) { res.status(403).json({ error: "forbidden origin" }); return; }
       if (!valid(req.headers["x-csrf"])) { res.status(403).json({ error: "this page's token is missing or expired; reload the page" }); return; }
     }
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Referrer-Policy", "no-referrer");
-    res.setHeader("Cache-Control", "no-store");
     next();
   });
   /** A page's policy: only the script with this response's nonce, and pdf.js from this origin (the document viewer). */
   const pageCsp = (res: Response): string => {
     const nonce = Buffer.from(secureRandomBytes(18)).toString("base64");
-    res.setHeader("Content-Security-Policy", `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}' 'self'; connect-src 'self'; font-src 'self'; img-src 'self' data: blob:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`);
+    res.setHeader("Content-Security-Policy", `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}' 'self'; connect-src 'self'; font-src 'self'; img-src 'self' data: blob:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; ${TT_CSP}`);
     return nonce;
   };
   const fail = (res: Response, e: unknown) => { const m = (e as Error).message; res.status(statusFor(m)).json({ error: m }); };
@@ -472,5 +472,6 @@ export function payablesApp(db: DB, opts: PayablesOptions) {
       res.json({ changed: [...paid, ...checked.filter((x) => x.status !== "needs_vendor")].map((x) => ({ id: x.id, status: x.status })) });
     } catch (e) { fail(res, e); }
   });
+  localEnd(app);
   return app;
 }

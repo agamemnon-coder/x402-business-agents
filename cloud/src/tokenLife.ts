@@ -79,7 +79,7 @@ export function tokenLifeOf(v: VicRecord = VIC as unknown as VicRecord): TokenLi
 
 /** The browser side: the page's words (English and Dutch) and the drawing. */
 export const TOKEN_LIFE_JS = String.raw`
-// --- One purchase, one token (23 Nov) ---------------------------------------------------------------------------------
+${/* --- One purchase, one token (23 Nov) --------------------------------------------------------------------------------- */""}
 const TL_W={en:{
   lede:'How an agent pays without ever holding your card. One recorded purchase, with test money.',
   h:'One purchase, one credential',sub:'Airi\'s single-use credential (Airi reports token_type DPAN; sandbox test card), one recorded run (vic-5): bound to one amount and one merchant, it worked once.',
@@ -127,28 +127,28 @@ nl:{
 function tw(k,v){const W=TL_W[NL?'nl':'en'];let s=k.split('.').reduce((o,p)=>o&&o[p],W);if(s===undefined)s=k.split('.').reduce((o,p)=>o&&o[p],TL_W.en);s=String(s);for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s}
 const TL_IC={issue:'scan-face',bind:'lock',use:'circle-check',reuse:'ban'};
 const tlMoney=(c,a)=>cur(c)+gap(c)+a;
-// The lifecycle: four stops on a track, a token travelling along it, lit in turn once the panel is in view.
+${/* The lifecycle: four stops on a track, a token travelling along it, lit in turn once the panel is in view. */""}
 function tlTrack(V){
   const amt=tlMoney(V.purchase.currency,V.purchase.amount);
   const stops=V.steps.map((s,k)=>{const li=el('li','tl-stop '+s.key+(s.ok?' ok':''),[el('span','tl-dot',ic(TL_IC[s.key])),el('b','',tw('s.'+s.key)),el('span','tl-d',tw('sh.'+s.key,{amt}))]);li.style.setProperty('--i',String(k));return li});
   const ol=el('ol','tl-track',[el('span','tl-rail',el('span','tl-tok')),...stops]);
   return ol}
-// The same four steps as the record has them: the ids (masked), the codes and the times, with the run's own label.
+${/* The same four steps as the record has them: the ids (masked), the codes and the times, with the run's own label. */""}
 function tlSteps(V){const amt=tlMoney(V.purchase.currency,V.purchase.amount);
   return el('section','flat tl-sec',[el('h2','',tw('h')),el('p','',tw('sub')),el('dl','tl-steps',V.steps.flatMap((s)=>[el('dt','',tw('s.'+s.key)),el('dd','',[tw('sd.'+s.key,{amt}),s.id||s.code?el('code','tl-id',s.code&&s.key==='reuse'?s.code.replace(/^PURSER_/,''):s.id+(s.code?' · '+s.code:'')):null,s.at?el('time','tl-t',stamp(s.at)):null])])),
     el('p','',tw('not_kept')+(V.token.deleted?'. '+tw('deleted'):'')+'.'),el('p','tl-label',[V.label+' · ',ext(V.record,tw('record')),' ',ext(V.story,tw('story'))])])}
-// The credential, as the same card as everywhere (cloud/src/agentWallet.ts metalCard): what it was bound to is on its back.
+${/* The credential, as the same card as everywhere (cloud/src/agentWallet.ts metalCard): what it was bound to is on its back. */""}
 function tlTokenCard(V){
   return metalCard({id:'',name:tw('ntok'),last4:V.card.last4,net:tw('card_net'),statusText:tw('used_once'),frozen:false,foot:tw('sandbox'),
     facts:[[tw('bound'),tlMoney(V.purchase.currency,V.purchase.amount)],[tw('at_m'),V.purchase.merchant],[tw('uses'),tw('once')],['token_type',V.token.type||'DPAN']]})}
 function tlHero(V){
   const sec=el('section','flat tl-hero',[el('div','tl-body',[el('div','tl-cardw',tlTokenCard(V)),el('div','',[el('p','tl-why',tw('why')),tlTrack(V)])])]);
-  // Lit in turn once in view; at once with reduced motion or without an observer.
+  ${/* Lit in turn once in view; at once with reduced motion or without an observer. */""}
   const go=()=>sec.classList.add('play');
   if(RM()||!('IntersectionObserver' in window))go();else{const io=new IntersectionObserver((es)=>{if(es.some((e)=>e.isIntersecting)){go();io.disconnect()}},{threshold:.35});io.observe(sec)}
   return sec}
 function tlMisuse(V){
-  // A row on the ground: what was tried, for how much, and that it was refused; the record's own code folds out.
+  ${/* A row on the ground: what was tried, for how much, and that it was refused; the record's own code folds out. */""}
   const tile=(title,amt,code,by)=>el('li','tl-mis',el('details','',[el('summary','',[el('span','tl-x',ic('ban')),el('span','rw',[el('b','',title),el('span','tl-calls',by)]),el('span','re',[el('b','num',amt),el('span','bad',tw('refused'))]),ic('chevron-down')]),el('dl','',[el('dt','',tw('record')),el('dd','',el('code','',code.replace(/^PURSER_/,'')))])]));
   const order=['F1','F2','C','D'];
   const items=order.map((k)=>V.misuse.find((m)=>m.key===k)).filter(Boolean).map((m)=>tile(tw('mis.'+m.key),tlMoney(m.currency,m.amount),m.code,m.calls===0?tw('calls0'):''));
@@ -168,7 +168,7 @@ function tlTokens(V,A){
 function tlNow(V){
   const col=(h,cls,icon,items)=>el('div','tl-nc '+cls,[el('h3','',[ic(icon),' '+h]),el('ul','',items.map((x)=>el('li','',x)))]);
   return el('section','flat tl-sec',[el('h2','',tw('now_h')),el('div','tl-now',[col(tw('proven'),'ok','circle-check',[tw('p1'),tw('p2'),tw('p3')]),col(tw('notyet'),'wait','clock',[tw('n1'),tw('n2',{cli:'airi-cli '+V.cli}),tw('n3')])])])}
-// The page: the purchase, then what happens when somebody tries to misuse it. Codes, ids and the rest stand behind one door.
+${/* The page: the purchase, then what happens when somebody tries to misuse it. Codes, ids and the rest stand behind one door. */""}
 function tokenLifeSections(L,invoice){
   if(!L||!L.vic)return invoice?[invoice]:[];
   const door=(h,line,kids)=>el('details','tl-door',[el('summary','',[el('span','rw',[el('b','',h),line?el('span','',line):null]),ic('chevron-down')]),...kids]);

@@ -8,35 +8,35 @@
 // dossier's own, never a figure of this page's; a supplier's words (vendor, invoice number, findings) are text, never markup.
 export const DOSSIER_JS = String.raw`
 function dossierLines(d,t,ma,dy){
-  // Dates for people ("16 Nov 2026"), in the dossier's own words too.
+  ${/* Dates for people ("16 Nov 2026"), in the dossier's own words too. */""}
   const human=(x)=>String(x||'').replace(/\b(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?)?/g,(m,d0,tm)=>{const v=typeof dy==='function'?dy(d0):d0;return v?(tm?v+', '+tm:v):m});
   const out=[],p=d.payment||{},inv=((d.checks||{}).invoices||[])[0]||null,ap=(d.approvals||[]).filter((a)=>a&&a.decision);
   const money=(cur,v)=>{try{return ma(cur,v)}catch(e){return cur+' '+v}};
   const said=(x)=>{x=human(String(x||'').trim().replace(/^([\s\S]{1,320})\s[\s\S]*$/,(m,h)=>m.length>330?h+' …':m));return x?x[0].toUpperCase()+x.slice(1)+(/[.!?…]$/.test(x)?'':'.'):x};
-  // What was read, and by what: a model only when the record names one (read_by); Purser's code, a structured
-  // e-invoice or no reading at all said as such.
+  ${/* What was read, and by what: a model only when the record names one (read_by); Purser's code, a structured */""}
+  ${/* e-invoice or no reading at all said as such. */""}
   const by=inv&&inv.read_by?String(inv.read_by):'';
   const ai=/^(claude|anthropic|gpt|o[0-9]|gemini|mistral|llama|@cf\/)/i.test(by);
   const how=!inv?'':ai?t('cs.dos.by_model',{model:by}):by==='parser'?t('cs.dos.by_parser'):!by||by==='none'?t('cs.dos.by_none'):t('cs.dos.by_struct',{format:by});
   out.push([t(ai?'cs.dos.read':'cs.dos.read_code'),inv?t('cs.dos.read_inv',{no:String(inv.invoice_no||inv.id||''),vendor:String(inv.vendor||p.payee||''),amount:money(inv.currency||p.currency,inv.total||p.amount)})+' '+how+(inv.mail_auth==='pass'?' '+t('cs.dos.mail_ok'):''):t('cs.dos.read_none',{payee:String(p.payee||''),amount:money(p.currency,p.amount)})]);
-  // What the checks found: those that ask for a person or stop it, in their own words; "every check passed" only when an
-  // invoice was checked.
+  ${/* What the checks found: those that ask for a person or stop it, in their own words; "every check passed" only when an */""}
+  ${/* invoice was checked. */""}
   const fs=inv?(inv.findings||[]).filter((f)=>f&&f.level&&f.level!=='ok'&&f.level!=='pass'&&f.level!=='info'):[];
   out.push([t('cs.dos.checks'),!inv?t('cs.dos.checks_none'):fs.length?fs.slice(0,2).map((f)=>said(f.detail||f.code)).join(' ')+(fs.length>2?' '+t('cs.dos.more',{n:String(fs.length-2)}):''):t('cs.dos.checks_ok')]);
-  // Which rule applied: Purser's code's own rule when it approved alone; else the limit to pay alone in force, with the
-  // amount on the right side of it (below it and signed all the same is said so).
+  ${/* Which rule applied: Purser's code's own rule when it approved alone; else the limit to pay alone in force, with the */""}
+  ${/* amount on the right side of it (below it and signed all the same is said so). */""}
   const code=ap.find((a)=>a.approver==="Purser's code");
   const persons=ap.filter((a)=>a.approver!=="Purser's code");
   const pol=(d.policy&&(d.policy.at_approval||d.policy.at_proposal))||null;const alone=pol&&pol.values?String(pol.values['ap.alone_eur']||''):'';
   const ver=pol?' '+t('cs.dos.policy',{v:String(pol.version)}):'';
   const below=alone&&Number(alone)>0&&p.currency==='EUR'&&Number(p.amount)<=Number(alone);
   out.push([t('cs.dos.rule'),code&&code.note?said(code.note):!(alone&&Number(alone)>0)?t('cs.dos.rule_all')+ver:below?t(persons.length?'cs.dos.rule_below_signed':'cs.dos.rule_below',{limit:money('EUR',alone)})+ver:t('cs.dos.rule_over',{limit:money('EUR',alone)})+ver]);
-  // Who signed: the person and the passkey, and whether the signature stands now as the execution guard checks it.
+  ${/* Who signed: the person and the passkey, and whether the signature stands now as the execution guard checks it. */""}
   const signed=persons.map((a)=>{const pk=(a.passkeys||[])[0];return t(a.decision==='REJECTED'?'cs.dos.rejected_by':'cs.dos.signed_by',{who:String(a.approver||''),key:pk&&pk.label?String(pk.label):t('cs.dos.passkey'),at:human(String(a.at||''))})});
   out.push([t('cs.dos.who'),signed.length?signed.join(' · ')+(persons.some((a)=>a.decision!=='REJECTED')?' '+t(d.signature&&d.signature.verifies?'cs.dos.sig_ok':'cs.dos.sig_not'):''):code?t('cs.dos.by_code'):t('cs.dos.nobody')]);
-  // What happened: one true sentence per status. Paid only on the bank's PAID; a bank file (FILED) is made, not sent:
-  // the company uploads it at its own bank, and only its statement says it was paid (review a6246, M3); the reason a payment was stopped from
-  // the engine's own rationale (payment.rationale refused), else the last step of the guard.
+  ${/* What happened: one true sentence per status. Paid only on the bank's PAID; a bank file (FILED) is made, not sent: */""}
+  ${/* the company uploads it at its own bank, and only its statement says it was paid (review a6246, M3); the reason a payment was stopped from */""}
+  ${/* the engine's own rationale (payment.rationale refused), else the last step of the guard. */""}
   const tr=((d.rail||{}).transfers||[])[0]||null,steps=((d.checks||{}).guard||[]),last=steps.length?steps[steps.length-1]:null;
   const rat=((d.audit||{}).rows||[]).filter((r)=>r&&r.event==='payment.rationale').pop();
   const why=human(String((rat&&rat.payload&&rat.payload.refused)||(last&&(last.detail||last.event))||'').slice(0,160));
@@ -48,7 +48,7 @@ function dossierLines(d,t,ma,dy){
   out.push([t('cs.dos.outcome'),what]);
   return out.slice(0,5);
 }
-// The card: drawn only once the dossier answers; nothing at all for someone who may not read it, or before a payment exists.
+${/* The card: drawn only once the dossier answers; nothing at all for someone who may not read it, or before a payment exists. */""}
 function dossierCard(id){
   const card=el('div','card panel why-dossier');card.hidden=true;
   api('/v1/engine/proposals/'+encodeURIComponent(id)+'/dossier',{bg:true}).then((r)=>{

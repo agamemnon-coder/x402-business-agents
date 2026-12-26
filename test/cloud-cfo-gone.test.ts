@@ -1,16 +1,22 @@
-// One owner erases the company's last CFO and then approves alone, with the approval key made before the CFO came
-// (cloud/src/cfoGone.ts, 24 Dec 2026): refused for 72 hours, a payment and a policy change alike, unless a second owner
-// who was there before confirms. Honest: after the wait it works; another CFO, or never having had one, changes nothing.
+// Taking the CFO's say away (cloud/src/cfoGone.ts, cfoStop.ts, eraseNow.ts; 24 and 26 Dec 2026). One owner erases the
+// company's last CFO and then approves alone, with the approval key made before the CFO came: that waits 72 hours, with
+// one owner and with two alike. The CFO keeps their place in those hours, is told at every address, and stops it with
+// their own passkey, also when an owner shut them out first. The roads round it, a CFO of the owner's own, another role,
+// a passkey taken away, wait as long and are stopped the same way. Honest: after the wait it works; another CFO who
+// signs, or never having had one, changes nothing.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { randomBytes } from "node:crypto";
 import { passportChallenge, passportSha256, signSpend, type PassportBody } from "../src/agentpass/passport.js";
 import type { EmailProvider } from "../cloud/src/alerts.js";
-import { oidcSession } from "../cloud/src/auth.js";
 import { useCloudPqSecret } from "../cloud/src/pqSigning.js";
 import { compositeSigner } from "../src/crypto/compositeSig.js";
 import { challengeFor } from "../src/passkey/storedSignature.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
-import { addPerson, cloudAssertion, ORIGIN, RP, signIn, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
+import { eraseUser } from "../cloud/src/privacy.js";
+import { landLeaves } from "../cloud/src/eraseNow.js";
+import { cfoStopPage } from "../cloud/src/cfoStop.js";
+import { cfoStopChallengeOf, signInChallengeOf } from "../src/lib/challengeDomain.js";
+import { addPasskey, addPerson, cloudAssertion, ORIGIN, RP, signIn, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 interface Proposal { id: string; status: string; terms_sha256: string; challenge: string }
@@ -36,14 +42,17 @@ const owner = (): Who => ({ session: A.session, passkey: A.ownerPasskey });
 async function later(ms: number): Promise<void> {
   vi.setSystemTime(Date.now() + ms);
   c.clock.now = new Date(c.clock.now.getTime() + ms);
+  await landLeaves(c.env, c.clock.now);
   A.session = await signIn(c, SLUG, A.ownerPasskey);
 }
 const as = async (w: Who, method: string, path: string, body?: unknown) => c.req(method, path, { key: w.session, headers: await stepUpHeaders(c, w.session, w.passkey), ...(body === undefined ? {} : { body }) });
-async function approvalKey(w: Who): Promise<FakeAuthenticator> {
+async function approvalKey(w: Who, by?: FakeAuthenticator): Promise<FakeAuthenticator> {
   const phone = new FakeAuthenticator("platform");
   const s = await as(w, "POST", "/v1/engine/passkey/start");
   expect(s.status, JSON.stringify(s.json)).toBe(200);
-  const f = await as(w, "POST", "/v1/engine/passkey/finish", { code: s.json.code, credential: phone.register({ challenge: s.json.challenge as string, origin: ORIGIN, rpId: RP }) });
+  const body = { code: s.json.code, credential: phone.register({ challenge: s.json.challenge as string, origin: ORIGIN, rpId: RP }) };
+  let f = await as(w, "POST", "/v1/engine/passkey/finish", body);
+  if (by && f.json.endorse) f = await as(w, "POST", "/v1/engine/passkey/finish", { ...body, endorsement: by.sign({ challenge: (f.json.endorse as { challenge: string }).challenge, origin: ORIGIN, rpId: RP, counter: ++counter }) });
   expect(f.status, JSON.stringify(f.json)).toBe(200);
   return phone;
 }
@@ -56,82 +65,261 @@ async function filed(): Promise<Proposal> {
 const approve = (session: string, phone: FakeAuthenticator, p: Proposal) =>
   c.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key: session, body: { terms_sha256: p.terms_sha256, credential: phone.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: ++counter }) } });
 const statusOf = async (id: string) => ((await c.req("GET", `/v1/engine/proposals/${id}`, { key: A.session })).json.proposal as Proposal).status;
-const erase = (p: TestPerson) => as(owner(), "POST", `/v1/users/${p.id}/erase`);
-const confirm = (w: Who) => as(w, "POST", "/v1/security/cfo-gone/confirm");
+const erase = (p: { id: string }, by: Who = owner()) => as(by, "POST", `/v1/users/${p.id}/erase`);
+/** The page /cfo-stop: this passkey, no session. `tag`: signed as another ceremony's. */
+async function stop(p: TestPerson["passkey"], o: { tag?: "signin"; challenge?: Record<string, unknown> } = {}) {
+  const ch = o.challenge ?? (await c.req("POST", "/v1/auth/cfo-stop/challenge", { body: {} })).json;
+  return c.req("POST", "/v1/auth/cfo-stop", { body: { challenge_id: ch.challenge_id, credential_id: p.credential_id, assertion: cloudAssertion(p, await (o.tag ? signInChallengeOf : cfoStopChallengeOf)(ch.challenge as string)) } });
+}
+/** An erasure that did not wait: one from before 26 Dec 2026, or a database put back in time. Its own 72 hours still hold (ownersWait). */
+async function goneAtOnce(p: { id: string }): Promise<void> {
+  await eraseUser(c.env.sql, A.id, p.id, A.owner, c.clock.now, A.owner);
+  await c.env.engine!(A.id).forgetPasskey(p.id);
+}
+const waits = async (session = A.session) => (await c.req("GET", "/v1/waiting", { key: session })).json.items as { id: string; kind: string; starts_at: string; can_confirm: boolean }[];
+const erased = async (id: string) => (await c.env.sql.first<{ e: string | null }>("SELECT erased_at AS e FROM users WHERE id = ?", [id]))!.e;
 const me = async (session = A.session) => (await c.req("GET", "/v1/me", { key: session })).json as { approves: unknown; approves_from?: string };
 
 describe("an owner erases the last CFO and approves alone", () => {
-  it("refused before the 72 hours end, a payment and a policy change; after them it works", async () => {
+  it("waits 72 hours: until then the CFO is there and signs, and the owner's payment and policy change are refused; after them it works", async () => {
     const phone = await approvalKey(owner());
     const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
-    expect((await erase(cfo)).status).toBe(200);
+    const r = await erase(cfo);
+    expect([r.status, r.json.waits_until], JSON.stringify(r.json)).toEqual([202, "2026-11-11T12:00:00.000Z"]);
+    expect(await me(cfo.session)).toMatchObject({ approves: "cfo" });
     const p = await filed();
     const policy = await as(owner(), "POST", "/v1/engine/policy/cooldown", { minutes: 5 });
     expect(policy.status, JSON.stringify(policy.json)).toBeLessThan(300);
-    const change = policy.json.proposal as Proposal;
-    for (const q of [p, change]) {
-      const r = await approve(A.session, phone, q);
-      expect(r.status).toBe(403);
-      expect(r.json.error).toMatch(/last CFO was erased: an owner's approval counts from 2026-11-11T12:00:00/);
+    for (const q of [p, policy.json.proposal as Proposal]) {
+      expect((await approve(A.session, phone, q)).status).toBe(403);
       expect(await statusOf(q.id)).toBe("PENDING_APPROVAL");
     }
-    expect(await me()).toMatchObject({ approves: null, approves_from: "2026-11-11T12:00:00.000Z" });
+    // A second request while one runs.
+    expect((await erase(cfo)).status).toBe(409);
+    expect(await waits()).toHaveLength(1);
     await later(72 * HOUR - 60_000);
+    expect(await erased(cfo.id)).toBeNull();
     expect((await approve(A.session, phone, await filed())).status).toBe(403);
     await later(60_000);
+    expect(await erased(cfo.id)).not.toBeNull();
     expect(await me()).toMatchObject({ approves: "owner_without_cfo" });
-    const again = await filed();
-    const ok = await approve(A.session, phone, again);
+    const ok = await approve(A.session, phone, await filed());
     expect(ok.json, JSON.stringify(ok.json)).toMatchObject({ status: "approved" });
   });
 
-  it("the CFO hears of it at their own address, blanked by the erasure, and every owner is told until when", async () => {
+  it("the CFO hears of it at once at every address on record, with when and how to stop it; every owner hears it too, and the CFO once more when it is done", async () => {
     const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
     expect((await as(owner(), "POST", `/v1/users/${cfo.id}/profile`, { email: "cleo@example.com" })).status).toBe(200);
+    expect((await as(owner(), "POST", `/v1/users/${A.owner}/profile`, { email: "olivia@example.com" })).status).toBe(200);
+    await c.env.sql.run("INSERT INTO identity_links (tenant_id, provider, issuer, subject, user_id, email, linked_at) VALUES (?, 'google', 'https://accounts.google.com', 's-1', ?, 'cleo.private@example.com', ?)", [A.id, cfo.id, c.clock.now.toISOString()]);
     mails.length = 0;
-    expect((await erase(cfo)).status).toBe(200);
-    expect(mails.filter((m) => m.to === "cleo@example.com").map((m) => m.subject)).toEqual(["[Purser] You were removed as CFO"]);
+    expect((await erase(cfo)).json).toMatchObject({ cfo_told: "sent" });
+    const toCleo = mails.filter((m) => m.subject === "[Purser] An owner asked to remove you as CFO");
+    expect(toCleo.map((m) => m.to).sort()).toEqual(["cleo.private@example.com", "cleo@example.com"]);
+    for (const m of toCleo) {
+      expect(m.text).toMatch(/happens at 2026-11-11 12:00 UTC/);
+      expect(m.text).toMatch(/\/cfo-stop/);
+      expect(m.text).not.toMatch(/https?:/);
+    }
+    expect(mails.filter((m) => m.to === "olivia@example.com").map((m) => m.subject)).toEqual(["[Purser] The CFO is removed in 72 hours"]);
+    mails.length = 0;
+    await later(72 * HOUR);
+    expect(mails.filter((m) => m.subject === "[Purser] You were removed as CFO").map((m) => m.to).sort()).toEqual(["cleo.private@example.com", "cleo@example.com"]);
     expect((await c.env.sql.first<{ email: string | null }>("SELECT email FROM users WHERE id = ?", [cfo.id]))!.email).toBeNull();
     const rows = await c.env.sql.all<{ detail_json: string }>("SELECT detail_json FROM security_events WHERE tenant_id = ? AND kind = 'cfo.none_left'", [A.id]);
-    expect(rows.map((r) => JSON.parse(r.detail_json) as unknown)).toEqual([{ person: cfo.id, by_user: A.owner }]);
-    // Erased again: no second mail, no new wait.
+    expect(rows.map((r) => JSON.parse(r.detail_json) as unknown)).toEqual([{ person: cfo.id, by_user: A.owner, asked_at: "2026-11-08T12:00:00.000Z" }]);
+    // Erased again: no new wait and no second mail.
+    mails.length = 0;
     expect((await erase(cfo)).status).toBe(409);
-    expect(mails.filter((m) => m.to === "cleo@example.com")).toHaveLength(1);
-  });
-});
-
-describe("a new CFO made during the wait", () => {
-  it("waits as long as the owner: a company's first approval key, on a CFO added after the erasure, approves nothing before the end", async () => {
-    const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
-    expect((await erase(cfo)).status).toBe(200);
-    const next = await addPerson(c, SLUG, A.session, "cfo", "Sock Puppet"), phone = await approvalKey(next);
-    expect(await me(next.session)).toMatchObject({ approves: null, approves_from: "2026-11-11T12:00:00.000Z", scopes: ["read"] });
-    const r = await approve(next.session, phone, await filed());
-    expect(r.status).toBe(403);
-    expect(r.json.error).toMatch(/a new CFO's approval counts from 2026-11-11T12:00:00/);
-    await later(72 * HOUR);
-    next.session = await signIn(c, SLUG, next.passkey);
-    expect(await me(next.session)).toMatchObject({ approves: "cfo" });
-    expect((await approve(next.session, phone, await filed())).json).toMatchObject({ status: "approved" });
+    expect(mails.filter((m) => m.to.startsWith("cleo"))).toEqual([]);
   });
 
-  it("may stop all payments meanwhile, which only holds money back; starting again takes someone who may sign", async () => {
-    expect((await erase(await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO"))).status).toBe(200);
-    const next = await addPerson(c, SLUG, A.session, "cfo", "Dana CFO"), stop = (on: boolean) => c.req("POST", "/v1/engine/payment-stop", { key: next.session, body: { on } });
-    expect((await stop(true)).status).toBe(200);
-    expect((await stop(false)).status).toBe(403);
-  });
-
-  it("a second owner who was there before confirms, and the new CFO approves at once", async () => {
+  it("two owners together wait as long: nobody confirms it sooner", async () => {
+    const phone = await approvalKey(owner());
     const bea = await addPerson(c, SLUG, A.session, "owner", "Bea Owner");
     await later(73 * HOUR);
     bea.session = await signIn(c, SLUG, bea.passkey);
+    const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO"), r = await erase(cfo);
+    expect((await as(bea, "POST", "/v1/security/cfo-gone/confirm")).status).toBe(404);
+    expect((await erase(cfo, bea)).status).toBe(409);
+    const [item] = await waits(bea.session);
+    expect(item).toMatchObject({ id: r.json.waits, kind: "removal", can_confirm: false });
+    const sure = await as(bea, "POST", `/v1/waiting/${item!.id}/confirm`, { credential_id: bea.passkey.credential_id, assertion: cloudAssertion(bea.passkey, "AAAA") });
+    expect([sure.status, sure.json.code]).toEqual([409, "waits_72_hours"]);
+    expect((await approve(A.session, phone, await filed())).status).toBe(403);
+    expect(await erased(cfo.id)).toBeNull();
+  });
+});
+
+describe("the CFO stops it with their own passkey", () => {
+  it("signed in, or on the page without a sign-in; then nothing happens after the 72 hours, and asked again it waits anew", async () => {
+    const phone = await approvalKey(owner()), cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
+    await later(HOUR);
+    await erase(cfo);
+    cfo.session = await signIn(c, SLUG, cfo.passkey);
+    const [item] = await waits(cfo.session);
+    expect((await c.req("POST", `/v1/waiting/${item!.id}/stop`, { key: cfo.session })).status).toBe(200);
+    expect((await c.req("POST", `/v1/waiting/${item!.id}/stop`, { key: cfo.session })).status).toBe(404);
+    expect((await erase(cfo)).status).toBe(202);
+    expect((await stop(cfo.passkey)).json).toEqual({ removal: true, keys: 0 });
+    expect(await waits()).toEqual([]);
+    await later(73 * HOUR);
+    expect(await erased(cfo.id)).toBeNull();
+    expect((await approve(A.session, phone, await filed())).status).toBe(403);
+    const kinds = (await c.env.sql.all<{ kind: string }>("SELECT kind FROM security_events WHERE tenant_id = ? AND kind LIKE 'cfo.%' ORDER BY at, kind", [A.id])).map((x) => x.kind);
+    expect(kinds).toEqual(["cfo.leaves", "cfo.leaves", "cfo.leaves_stopped", "cfo.leaves_stopped"]);
+  });
+
+  it("also when the owner first deactivates them, or takes their passkey away and puts one of their own there", async () => {
     const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
-    expect((await erase(cfo)).status).toBe(200);
-    const next = await addPerson(c, SLUG, A.session, "cfo", "Dana CFO"), phone = await approvalKey(next);
-    expect((await approve(next.session, phone, await filed())).status).toBe(403);
-    expect((await confirm(bea)).status).toBe(200);
-    expect((await approve(next.session, phone, await filed())).json).toMatchObject({ status: "approved" });
+    const mine = await addPasskey(c, SLUG, A.session, cfo.id);
+    expect((await as(owner(), "DELETE", `/v1/users/${cfo.id}/passkeys/${cfo.passkey.credential_id}`)).status).toBe(200);
+    await later(HOUR);
+    expect((await as(owner(), "POST", `/v1/users/${cfo.id}/deactivate`, {})).status).toBe(200);
+    expect((await erase(cfo)).status).toBe(202);
+    await expect(signIn(c, SLUG, cfo.passkey)).rejects.toThrow();
+    expect((await stop(cfo.passkey)).json).toEqual({ removal: true, keys: 0 });
+    await later(73 * HOUR);
+    expect(await erased(cfo.id)).toBeNull();
+    // Nothing of the passkey is left once the person is erased.
+    expect((await erase(cfo)).status).toBe(202);
+    await later(73 * HOUR);
+    expect(await erased(cfo.id)).not.toBeNull();
+    expect(await c.env.sql.all("SELECT * FROM cfo_old_passkeys", [])).toEqual([]);
+    expect((await stop(cfo.passkey)).status).toBe(401);
+    expect((await stop(mine)).status).toBe(401);
+  });
+
+  it("refused, always the same 401: an owner's passkey, another company's CFO, a sign-in's signature, one sent twice, a passkey made after it was asked for, too late", async () => {
+    const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
+    const B = await c.tenant("other-co"), other = await addPerson(c, "other-co", B.session, "cfo", "Otto CFO");
+    await later(HOUR);
+    await erase(cfo);
+    const no = async (r: ReturnType<typeof stop>) => { const x = await r; expect([x.status, x.json.error]).toEqual([401, "the sign-in did not work: check the company address and use a passkey made for this company"]); };
+    await no(stop(A.ownerPasskey));
+    await no(stop(cfo.passkey, { tag: "signin" }));
+    // Another company's CFO is a CFO, and stops nothing here.
+    expect((await stop(other.passkey)).json).toEqual({ removal: false, keys: 0 });
+    // A challenge of a sign-in is none of this page's, and one of this page signs nobody in.
+    const signin = (await c.req("POST", "/v1/auth/challenge", { body: {} })).json, page = (await c.req("POST", "/v1/auth/cfo-stop/challenge", { body: {} })).json;
+    expect((await stop(cfo.passkey, { challenge: signin })).status).toBe(401);
+    expect((await c.req("POST", "/v1/auth/login", { body: { challenge_id: page.challenge_id, credential_id: cfo.passkey.credential_id, assertion: cloudAssertion(cfo.passkey, await signInChallengeOf(page.challenge as string)) } })).status).toBe(401);
+    c.clock.now = new Date(c.clock.now.getTime() + 60_000);
+    const late = await addPasskey(c, SLUG, A.session, cfo.id);
+    expect((await stop(late)).json).toEqual({ removal: false, keys: 0 });
+    expect(await waits()).toHaveLength(1);
+    const used = (await c.req("POST", "/v1/auth/cfo-stop/challenge", { body: {} })).json;
+    expect((await stop(cfo.passkey, { challenge: used })).json).toMatchObject({ removal: true });
+    await erase(cfo);
+    expect((await stop(cfo.passkey, { challenge: used })).status).toBe(401);
+    expect(await waits()).toHaveLength(1);
+    await later(72 * HOUR);
+    expect((await stop(cfo.passkey)).status).toBe(401);
+  });
+
+  it("the page is a page of its own: Dutch or English, one script under a nonce, nothing else loaded", async () => {
+    for (const [lang, says] of [["nl-NL,nl;q=0.9", "Neemt iemand jouw plek als CFO in?"], ["en", "Is someone taking your place as CFO?"]] as const) {
+      const r = await c.fetch(`${ORIGIN}/cfo-stop`, { headers: { "accept-language": lang } }), html = await r.text();
+      expect(r.status).toBe(200);
+      expect(html).toContain(says);
+      expect(r.headers.get("content-security-policy")).toMatch(/default-src 'none'; script-src 'nonce-[^']+'; .*frame-ancestors 'none'/);
+    }
+    expect(cfoStopPage("n", { rpId: "app.example", nl: false })).toContain("purser/cfo-stop/v1");
+  });
+});
+
+describe("the roads round it", () => {
+  it("another role: refused while no other CFO signs, also when the owner added one of their own", async () => {
+    const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO"), puppet = await addPerson(c, SLUG, A.session, "cfo", "Sock Puppet");
+    const role = () => as(owner(), "POST", `/v1/users/${cfo.id}/role`, { role: "viewer" });
+    const no = await role();
+    expect([no.status, no.json.code]).toEqual([409, "last_cfo"]);
+    // Nor by taking their only passkey first, which would leave a CFO without a say; nor by an erasure at once behind the one they added.
+    const gone = await as(owner(), "DELETE", `/v1/users/${cfo.id}/passkeys/${cfo.passkey.credential_id}`);
+    expect([gone.status, gone.json.code]).toEqual([409, "last_cfo"]);
+    expect((await erase(cfo)).status).toBe(202);
+    await stop(cfo.passkey);
+    const phone = await approvalKey(puppet);
+    expect((await role()).status).toBe(409);
+    expect((await approve(puppet.session, phone, await filed())).json.code).toBe("cooling_off");
+    await later(73 * HOUR);
+    expect((await role()).status).toBe(200);
+  });
+
+  it("a CFO of the owner's own, before the real one made an approval key: that key waits 72 hours, the CFO is told and stops it", async () => {
+    const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
+    expect((await as(owner(), "POST", `/v1/users/${cfo.id}/profile`, { email: "cleo@example.com" })).status).toBe(200);
+    await later(HOUR);
+    const puppet = await addPerson(c, SLUG, A.session, "cfo", "Sock Puppet");
+    mails.length = 0;
+    const phone = await approvalKey(puppet), p = await filed();
+    expect(mails.filter((m) => m.to === "cleo@example.com").map((m) => m.subject)).toEqual(["[Purser] Someone else gets an approval key"]);
+    expect((await approve(puppet.session, phone, p)).status).toBe(403);
+    expect((await stop(cfo.passkey)).json).toEqual({ removal: false, keys: 1 });
+    await later(73 * HOUR);
+    puppet.session = await signIn(c, SLUG, puppet.passkey);
+    expect((await approve(puppet.session, phone, await filed())).json.status).toBe("refused");
+  });
+
+  it("the CFO deactivated and one of the owner's own in their place: told, and stopped for 30 days, not for ever", async () => {
+    const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO"), real = await approvalKey(cfo);
+    expect((await as(owner(), "POST", `/v1/users/${cfo.id}/profile`, { email: "cleo@example.com" })).status).toBe(200);
+    await later(HOUR);
+    expect((await as(owner(), "POST", `/v1/users/${cfo.id}/deactivate`, {})).status).toBe(200);
+    const puppet = await addPerson(c, SLUG, A.session, "cfo", "Sock Puppet");
+    mails.length = 0;
+    await approvalKey(puppet);
+    expect(mails.filter((m) => m.to === "cleo@example.com").map((m) => m.subject)).toEqual(["[Purser] Someone else gets an approval key"]);
+    expect((await stop(cfo.passkey)).json).toEqual({ removal: false, keys: 1 });
+    expect(real.credentialId).toBeTruthy();
+    await later(31 * 24 * HOUR);
+    puppet.session = await signIn(c, SLUG, puppet.passkey);
+    const phone = await approvalKey(puppet);
+    expect((await stop(cfo.passkey)).json).toEqual({ removal: false, keys: 0 });
+    await later(73 * HOUR);
+    puppet.session = await signIn(c, SLUG, puppet.passkey);
+    expect((await approve(puppet.session, phone, await filed())).json).toMatchObject({ status: "approved" });
+  });
+
+  it("a key a CFO's own approval key confirmed is the CFO's choice, and stays", async () => {
+    const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO"), mine = await approvalKey(cfo);
+    await later(HOUR);
+    const dana = await addPerson(c, SLUG, A.session, "cfo", "Dana CFO");
+    await approvalKey(dana, mine);
+    expect((await stop(cfo.passkey)).json).toEqual({ removal: false, keys: 0 });
+  });
+});
+
+describe("carried out by the five-minute job", () => {
+  const land = () => landLeaves(c.env, c.clock.now);
+  it("not when whoever asked is no owner any more, nor a day too late; closed, and every owner reads why", async () => {
+    const bea = await addPerson(c, SLUG, A.session, "owner", "Bea Owner"), cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
+    expect((await erase(cfo, bea)).status).toBe(202);
+    expect((await as(owner(), "POST", `/v1/users/${bea.id}/role`, { role: "viewer" })).status).toBe(200);
+    c.clock.now = new Date(c.clock.now.getTime() + 72 * HOUR);
+    expect(await land()).toEqual({ erased: 0, dropped: 1 });
+    vi.setSystemTime(c.clock.now);
+    A.session = await signIn(c, SLUG, A.ownerPasskey);
+    expect((await erase(cfo)).status).toBe(202);
+    c.clock.now = new Date(c.clock.now.getTime() + 97 * HOUR);
+    expect(await land()).toEqual({ erased: 0, dropped: 1 });
+    const why = (await c.env.sql.all<{ d: string }>("SELECT detail_json AS d FROM security_events WHERE kind = 'cfo.leaves_stopped' ORDER BY at", [])).map((r) => (JSON.parse(r.d) as { why: string }).why);
+    expect(why).toEqual(["asker_no_owner", "too_late"]);
+    expect(await erased(cfo.id)).toBeNull();
+  });
+
+  it("not while the engine is away: the approval keys go first, and it is tried again", async () => {
+    const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO"), engine = c.env.engine!;
+    await approvalKey(cfo);
+    await erase(cfo);
+    c.clock.now = new Date(c.clock.now.getTime() + 72 * HOUR);
+    c.env.engine = () => { throw new Error("the object is away"); };
+    expect(await land()).toEqual({ erased: 0, dropped: 0 });
+    expect(await erased(cfo.id)).toBeNull();
+    c.env.engine = engine;
+    expect(await land()).toEqual({ erased: 1, dropped: 0 });
+    expect((await engine(A.id).status()).passkeys).toEqual([]);
+    expect(await land()).toEqual({ erased: 0, dropped: 0 });
   });
 });
 
@@ -147,7 +335,7 @@ describe("an agent's passport and its asks during the wait", () => {
   it("a CFO made in the wait drafts and issues no passport with the company's first approval key; after the wait it works", async () => {
     const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
     const drafted = (await draft(cfo)).json.body as PassportBody;
-    expect((await erase(cfo)).status).toBe(200);
+    await goneAtOnce(cfo);
     const next = await addPerson(c, SLUG, A.session, "cfo", "Sock Puppet");
     await approvalKey(next);
     // Written by hand, as a caller who skips the draft would.
@@ -174,7 +362,7 @@ describe("an agent's passport and its asks during the wait", () => {
       return { id: r.json.ask_id as string, sha: r.json.request_sha256 as string };
     };
     const [one, two] = [await ask(), await ask()];
-    expect((await erase(cfo)).status).toBe(200);
+    await goneAtOnce(cfo);
     const next = await addPerson(c, SLUG, A.session, "cfo", "Sock Puppet");
     const sign = (x: { id: string; sha: string }) => c.req("POST", `/v1/agents/asks/${x.id}/approve`, { key: next.session, body: { credential_id: next.passkey.credential_id, assertion: cloudAssertion(next.passkey, challengeFor(x.sha)) } });
     // Without a cooling-off, so only the wait can refuse here.
@@ -191,75 +379,6 @@ describe("an agent's passport and its asks during the wait", () => {
   });
 });
 
-describe("a second owner confirms sooner", () => {
-  it("two owner accounts of one name, or one named otherwise just before, are one person: nobody confirms alone", async () => {
-    const same = await addPerson(c, SLUG, A.session, "owner", "Olivia Owner"), other = await addPerson(c, SLUG, A.session, "owner", "Bea Owner");
-    const called = (await c.env.sql.first<{ display_name: string }>("SELECT display_name FROM users WHERE id = ?", [A.owner]))!.display_name;
-    expect((await as(owner(), "POST", `/v1/users/${same.id}/profile`, { display_name: called })).status).toBe(200);
-    await later(73 * HOUR);
-    // The other account had the owner's own name until just before the erasure.
-    const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
-    expect((await as(owner(), "POST", `/v1/users/${other.id}/profile`, { display_name: "Somebody Else" })).status).toBe(200);
-    expect((await erase(cfo)).status).toBe(200);
-    for (const [w, why] of [[same, /same name/], [other, /72 hours before/]] as const) {
-      w.session = await signIn(c, SLUG, w.passkey);
-      const r = await confirm(w);
-      expect(r.status, JSON.stringify(r.json)).toBe(409);
-      expect(r.json.error).toMatch(why);
-    }
-    expect((await me()).approves_from).toBe("2026-11-14T13:00:00.000Z");
-  });
-
-  it("one who was there before: both owners approve at once; whoever erased the CFO, a key and a confirmation twice are refused", async () => {
-    const phone = await approvalKey(owner());
-    const bea = await addPerson(c, SLUG, A.session, "owner", "Bea Owner");
-    await later(73 * HOUR);
-    bea.session = await signIn(c, SLUG, bea.passkey);
-    const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
-    expect((await erase(cfo)).status).toBe(200);
-    // What the console offers its button on: the second owner may, whoever erased the CFO may not.
-    const wait = async (session: string) => (await c.req("GET", "/v1/me", { key: session })).json.cfo_wait;
-    expect(await wait(bea.session)).toEqual({ until: "2026-11-14T13:00:00.000Z", may_confirm: true });
-    expect(await wait(A.session)).toEqual({ until: "2026-11-14T13:00:00.000Z", may_confirm: false });
-    const next = await addPerson(c, SLUG, A.session, "cfo", "Dana CFO");
-    expect(await wait(bea.session)).toMatchObject({ may_confirm: true });
-    expect(await wait(next.session)).toBeUndefined();
-    // Signed in with a linked account they read the same, not that only the CFO approves; the button takes their passkey first.
-    const linked = async (user: string) => wait((await oidcSession(c.env.sql, c.env.sessionSecret, A.id, user, c.clock.now)).token);
-    expect(await linked(bea.id)).toEqual({ until: "2026-11-14T13:00:00.000Z", may_confirm: true });
-    expect(await linked(next.id)).toEqual({ until: "2026-11-14T13:00:00.000Z", may_confirm: false });
-    const read = await c.req("POST", "/v1/security/cfo-gone/confirm", { key: (await oidcSession(c.env.sql, c.env.sessionSecret, A.id, bea.id, c.clock.now)).token });
-    expect([read.status, read.json.code]).toEqual([403, "passkey_required"]);
-    expect((await erase(next)).status).toBe(200);
-    const own = await confirm(owner());
-    expect(own.status).toBe(409);
-    expect(own.json.error).toMatch(/you erased the CFO/);
-    expect((await c.req("POST", "/v1/security/cfo-gone/confirm", { key: bea.session })).status).toBe(403);
-    expect((await approve(A.session, phone, await filed())).status).toBe(403);
-    const ok = await confirm(bea);
-    expect(ok.status, JSON.stringify(ok.json)).toBe(200);
-    expect((await approve(A.session, phone, await filed())).json).toMatchObject({ status: "approved" });
-    expect((await confirm(bea)).status).toBe(404);
-  });
-
-  it("an owner made for the purpose, or made an owner for it, confirms nothing", async () => {
-    const phone = await approvalKey(owner());
-    const vic = await addPerson(c, SLUG, A.session, "viewer", "Vic Viewer");
-    await later(73 * HOUR);
-    const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
-    const puppet = await addPerson(c, SLUG, A.session, "owner", "Sock Puppet");
-    expect((await as(owner(), "POST", `/v1/users/${vic.id}/role`, { role: "owner" })).status).toBe(200);
-    vic.session = await signIn(c, SLUG, vic.passkey);
-    expect((await erase(cfo)).status).toBe(200);
-    for (const w of [puppet, vic]) {
-      const r = await confirm(w);
-      expect(r.status).toBe(409);
-      expect(r.json.error).toMatch(/72 hours before the CFO was erased/);
-    }
-    expect((await approve(A.session, phone, await filed())).status).toBe(403);
-  });
-});
-
 describe("what does not change", () => {
   it("a company that never had a CFO approves as today, also after an invited CFO who never signed in is erased", async () => {
     const phone = await approvalKey(owner());
@@ -268,27 +387,38 @@ describe("what does not change", () => {
     expect((await approve(A.session, phone, await filed())).json).toMatchObject({ status: "approved" });
   });
 
-  it("with a second CFO nothing waits: the CFO approves, the owner does not", async () => {
-    const one = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO"), two = await addPerson(c, SLUG, A.session, "cfo", "Dana CFO");
-    const phone = await approvalKey(two);
+  it("with a second CFO who signs nothing waits: erased at once, the CFO approves, the owner does not", async () => {
+    const two = await addPerson(c, SLUG, A.session, "cfo", "Dana CFO"), phone = await approvalKey(two);
+    const one = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
     expect((await erase(one)).status).toBe(200);
     expect(await me()).toMatchObject({ approves: null });
     expect((await me()).approves_from).toBeUndefined();
     expect((await approve(two.session, phone, await filed())).json).toMatchObject({ status: "approved" });
   });
 
-  it("two CFOs erased at once still start the wait", async () => {
+  it("two CFOs erased at once, neither of them signing yet: both wait", async () => {
     const one = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO"), two = await addPerson(c, SLUG, A.session, "cfo", "Dana CFO");
     const [h1, h2] = [await stepUpHeaders(c, A.session, A.ownerPasskey), await stepUpHeaders(c, A.session, A.ownerPasskey)];
     const both = await Promise.all([one, two].map((p, i) => c.req("POST", `/v1/users/${p.id}/erase`, { key: A.session, headers: i ? h2 : h1 })));
-    expect(both.map((r) => r.status)).toEqual([200, 200]);
-    expect((await me()).approves_from).toBe("2026-11-11T12:00:00.000Z");
+    expect(both.map((r) => r.status)).toEqual([202, 202]);
+    await later(72 * HOUR);
+    expect([await erased(one.id), await erased(two.id)].every(Boolean)).toBe(true);
+    expect(await me()).toMatchObject({ approves: "owner_without_cfo" });
   });
 
-  it("an owner may make their approval key during the wait; it approves nothing before the wait ends", async () => {
-    const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
-    expect((await erase(cfo)).status).toBe(200);
-    const phone = await approvalKey(owner());
-    expect((await approve(A.session, phone, await filed())).status).toBe(403);
+  it("an owner may make their approval key while an erasure that did not wait has its 72 hours; it approves nothing before they end", async () => {
+    await goneAtOnce(await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO"));
+    const phone = await approvalKey(owner()), p = await filed(), r = await approve(A.session, phone, p);
+    expect([r.status, r.json.error]).toEqual([403, expect.stringMatching(/last CFO was erased: an owner's approval counts from 2026-11-11T12:00:00/)]);
+    expect(await me()).toMatchObject({ approves: null, approves_from: "2026-11-11T12:00:00.000Z" });
+    await later(72 * HOUR);
+    expect((await approve(A.session, phone, await filed())).json).toMatchObject({ status: "approved" });
+  });
+
+  it("that new CFO may stop all payments meanwhile, which only holds money back; starting again takes someone who may sign", async () => {
+    await goneAtOnce(await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO"));
+    const next = await addPerson(c, SLUG, A.session, "cfo", "Dana CFO"), pay = (on: boolean) => c.req("POST", "/v1/engine/payment-stop", { key: next.session, body: { on } });
+    expect((await pay(true)).status).toBe(200);
+    expect((await pay(false)).status).toBe(403);
   });
 });

@@ -34,6 +34,7 @@ import type { PasskeyProof } from "../../../src/guard/undo.js";
 import type { ImportBy, ImportResult } from "../../../src/payouts/statementRecon.js";
 import type { OwnAccountView, OwnBankState } from "../../../src/payouts/ownBank.js";
 import type { BankAnswer, FlaggedLine } from "../../../src/lib/ownBankWords.js";
+import type { ApprovalLogAnswer } from "../../../src/approvallog/log.js";
 import type { KeyLogAnswer } from "../../../src/keylog/log.js";
 import type { ConfirmationMessage } from "../alerts.js";
 
@@ -48,11 +49,13 @@ export interface EngineStatus {
   mode: "test_money";
   passkey: { credential_id: string; label: string } | null;
   /** Every active approval key: whose (the cloud's id for the person), how it was authorised, until when it cools off (src/engine/host.ts). */
-  passkeys?: { credential_id: string; label: string; person: string | null; how: "first" | "endorsed" | "cosigned" | "recovery" | "restart"; cooling_until: string | null; /** When it was added. */ enrolled_at?: string }[];
+  passkeys?: { credential_id: string; label: string; person: string | null; how: "first" | "endorsed" | "cosigned" | "recovery" | "restart"; cooling_until: string | null; /** When it was added. */ enrolled_at?: string; /** Its model is reported unsafe: it approves nothing new (src/passkey/modelStatus.ts). */ model_stopped?: { model: string; status: string }; /** The approval key that confirmed it, in its cooling-off, is of such a model by now. */ confirmer_stopped?: true; /** No post-quantum key can be bound to it (src/passkey/pqLeg.ts legRefusal), where payments need one. */ no_leg?: true }[];
   /** Whether an approval also needs a post-quantum key: switched on, and in force once one is bound (src/engine/host.ts). */
   require_hybrid?: { on: boolean; enforced: boolean; large_above?: string | null };
+  /** The recovery of a lost post-quantum key that runs or is ready (src/passkey/pqLegRecovery.ts OpenRecovery), only while there is one. */
+  pq_recovery?: { recovery_id: string; partner_credential_id: string; confirmed_by: string[]; not_before: string; use_until: string; ready: boolean };
   /** The active security keys (the second key of high-risk payments) and whose each is (null: nobody on record). */
-  security_keys?: { credential_id: string; label: string; person: string | null }[];
+  security_keys?: { credential_id: string; label: string; person: string | null; model_stopped?: { model: string; status: string } }[];
   balances: Record<string, string>;
   chains: { audit: boolean; ledger: boolean };
   /** The CFO's emergency stop (src/policy/emergencyStop.ts): on, nothing of this company is paid; since when, by which proposal. */
@@ -110,7 +113,7 @@ export interface EngineApi {
    * cloud's word in `cosigned` (a second owner's passkey, checked by the cloud) or `recovered` (two platform admins);
    * then it cools off for `coolingOffMs` (src/engine/host.ts passkeyFinish).
    */
-  passkeyFinish(a: { code: string; credential: unknown; label: string; person: string; endorsement?: unknown; cosigned?: { by: string }; cosignRefused?: string; recovered?: { by: string }; coolingOffMs?: number }): Promise<PasskeyFinished>;
+  passkeyFinish(a: { code: string; credential: unknown; label: string; person: string; endorsement?: unknown; cosigned?: { by: string }; cosignRefused?: string; recovered?: { by: string }; coolingOffMs?: number; /** The company has another CFO: its first key cools off as well. */ notAlone?: true }): Promise<PasskeyFinished>;
   /** A security key (the second key of high-risk payments) for `person` (the cloud's id; label: their name, shown), who has an approval passkey; `rp` as for passkeyStart. */
   securityKeyStart(a: { label: string; person: string; rp?: { rpId: string; origin: string } }): Promise<{ ok: true; challenge: string; user_id: string; exclude: string[] } | { ok: false; reason: string }>;
   securityKeyFinish(a: { label: string; person: string; credential: unknown }): Promise<{ ok: true; credential_id: string } | { ok: false; reason: string }>;
@@ -132,7 +135,7 @@ export interface EngineApi {
    * send to the company's alert targets; in the CFO's cancel window it is not paid yet and `cooldown_until` says until when.
    */
   /** `person`: the signed-in person, by the cloud's id; a key that is not theirs is refused (code not_your_key), and nothing is stored. */
-  approve(a: { proposal_id: string; terms_sha256: string; credential: unknown; person: string; hold?: boolean; pq?: unknown }): Promise<{ status: string; message: string; settled: Settled | null; held?: true; code?: "cooling_off" | "copy_held" | "supplier_collects" | "not_your_key"; cooling_until?: string; cooldown_until?: string; confirmation?: ConfirmationMessage }>;
+  approve(a: { proposal_id: string; terms_sha256: string; credential: unknown; person: string; hold?: boolean; pq?: unknown }): Promise<{ status: string; message: string; settled: Settled | null; held?: true; /** The signature itself was not a right one of a right key: for the security log, never in the answer. */ signature_refused?: true; code?: "cooling_off" | "copy_held" | "supplier_collects" | "not_your_key" | "pq_key_missing"; cooling_until?: string; cooldown_until?: string; confirmation?: ConfirmationMessage }>;
   /** The company's Security settings area (src/policy/securitySettings.ts): existing policy keys, grouped, as they stand. */
   securitySettings(): Promise<SecurityArea>;
   /** The company's money SLIs over a window of days (X-PLAN-103; src/ops/moneySli.ts), from its own ledger. */
@@ -234,18 +237,18 @@ export interface EngineApi {
    * another person; `own`, its own person drops it while keeping a trusted key. What it signed that has not run goes back.
    */
   /** 4 Dec: a post-quantum leg (src/passkey/pqLeg.ts) bound to the person's own approval key, removed only by its own signature. */
-  pqLegStart(a: { person: string; rp?: { rpId: string; origin: string } }): Promise<{ ok: true; challenge: string; user_id: string; partner: string; exclude: string[]; vouch_keys: string[]; pub_key_cred_params: { type: "public-key"; alg: number }[] } | { ok: false; reason: string }>;
+  pqLegStart(a: { person: string; rp?: { rpId: string; origin: string } }): Promise<{ ok: true; challenge: string; user_id: string; partner: string; exclude: string[]; vouch_keys: string[]; recovered?: true; pub_key_cred_params: { type: "public-key"; alg: number }[] } | { ok: false; reason: string }>;
   /** The person's worker legs (the hybrid default) with their wrapped seeds, and the company id the wrapping names (src/passkey/pqLeg.ts legWraps). */
   pqLegWraps(person: string): Promise<{ company_id: string; legs: { credential_id: string; partner_credential_id: string; company_id: string; alg: number; version: number; wrapped_seed: string; iv: string }[] }>;
   pqLegFinish(a: { person: string; credential: unknown; partner_binding: unknown; pq_binding: unknown; vouch?: unknown; wrap?: unknown }): Promise<{ ok: true; credential_id: string; partner_credential_id: string; label: string; replaced: string | null } | { ok: false; reason: string }>;
   pqLegRevoke(a: { credential_id: string; assertion: unknown }): Promise<{ ok: true; revoked: string } | { ok: false; reason: string }>;
   /**
    * 4 Dec: recovering a lost post-quantum leg (src/passkey/pqLegRecovery.ts): asked by a person, confirmed by two
-   * different people (by account) each with their own approval passkey, cancelled by any person; it then cools off, and
+   * different people (by account), or by the only one who holds an approval key, each with their own approval passkey, cancelled by any person; it then cools off, and
    * the passkey's next leg binds without a vouch (pqLegFinish).
    */
-  pqLegRecoveryRequest(a: { by: string; partner: string; reason: string }): Promise<{ ok: true; recovery_id: string; challenge: string; confirm_by: string } | { ok: false; reason: string }>;
-  pqLegRecoveryConfirm(a: { person: string; recovery_id: string; response: unknown }): Promise<{ ok: true; recovery_id: string; confirmed_by: string[]; not_before: string | null } | { ok: false; reason: string }>;
+  pqLegRecoveryRequest(a: { by: string; partner: string; reason: string; /** One person alone: null, or why not (src/passkey/pqLegRecovery.ts AloneWord). */ alone?: { refused: string | null } }): Promise<{ ok: true; recovery_id: string; challenge: string; confirm_by: string } | { ok: false; reason: string }>;
+  pqLegRecoveryConfirm(a: { person: string; recovery_id: string; response: unknown; alone?: { refused: string | null } }): Promise<{ ok: true; recovery_id: string; confirmed_by: string[]; not_before: string | null; alone?: true } | { ok: false; reason: string }>;
   pqLegRecoveryCancel(a: { by: string; recovery_id: string }): Promise<{ ok: true; cancelled: string } | { ok: false; reason: string }>;
   revokeKey(a: { credential_id: string; by: string; mode: "veto" | "own" }): Promise<{ ok: true; credential_id: string; person: string | null; how: string; voided: string[] } | { ok: false; reason: string }>;
   /** Forgets everything this company's engine holds (its ledger, its documents, its stand-in bank). */
@@ -406,6 +409,12 @@ export interface EngineApi {
    */
   keyLog(q: { from?: number; credential?: string }): Promise<KeyLogAnswer>;
   /**
+   * The approval log (25 Dec; src/approvallog/log.ts, docs/security/approval-log.md): every decision on a payment with its
+   * opened leaf, the signed head over all of them and the proofs asked for. `me`: the caller's account, for which are
+   * theirs. Reads only; no payment ever asks it.
+   */
+  approvalLog(q: { from?: number; after?: number; limit?: number; entry?: number; proofs?: boolean; me?: string | null }): Promise<ApprovalLogAnswer>;
+  /**
    * The out-of-band call-back (X-PLAN-062; src/policy/callbackVerify.ts through src/engine/host.ts): what waits for a
    * call-back, the open tasks with the contact to call, the latest closed ones and the contacts on file (reads only).
    */
@@ -418,6 +427,8 @@ export interface EngineApi {
   callbackPhoneFound(a: { by: string; account: string; value: string; where: string; printed?: boolean }): Promise<{ ok: true; contact: ContactView; unreachable: string[] } | { ok: false; code: "not_found" | "conflict"; reason: string } | { ok: false; code: "printed_on_bill"; reason: string; printed_on: string; how: "yes" | "unknown" | "unread" }>;
   /** A supplier's contact person's own data (GDPR Art. 15): their rows on file and the call-backs naming them; null when unknown. */
   callbackContactExport(contactId: string): Promise<(ContactPerson & { bill_calls: { note_id: string; vendor: string; outcome: string; recorded_at: string }[] }) | null>;
+  /** The tokens of these accounts' hashes under the engine's own key (src/ap/accountToken.ts), for the company's supplier list. */
+  accountTokens(accountSha256: string[]): Promise<string[]>;
   /** The invoices that name a person (GDPR Art. 15; src/ap/personSearch.ts), one part at a time from the one after `after`: `next` is null when all were looked at; `not_opened` could not be read whole. Null when the question is too short. */
   personSearch(q: string, after?: string): Promise<{ found_in: string[]; not_opened: string[]; looked: number; total: number; next: string | null } | null>;
   /** Which of these inbound mails (their ids) a document kept here came from (../mailEnds.ts: such a mail is never deleted). */
@@ -456,4 +467,4 @@ export const EVENTS_PER_SECOND = 2;
 const everyMethod = <T extends readonly (keyof EngineApi)[]>(names: keyof EngineApi extends T[number] ? T : never): T => names;
 
 /** What a caller across a boundary may ask a company's engine for (the Worker's stub of its Durable Object passes the name on). */
-export const ENGINE_METHODS = everyMethod(["purchaseOrders", "recordOrder", "proofOutline", "proofRows", "personSearch", "mailsWithDocument", "policyWaits", "policyWaitConfirm", "policyWaitStop", "status", "seed", "upload", "invoices", "finder", "invoice", "propose", "proposal", "payeeOnFile", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "securitySettings", "moneySlo", "changeSecurity", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "guardFreeze", "guardFrozen", "alarmPause", "sync", "booksPlan", "booksRepair", "events", "vaultFiles", "vaultFile", "forgetPasskey", "admitPasskey", "notaryRevoke", "notaryDevice", "notaryReenrolRequest", "notaryReenrolments", "notaryReenrolTold", "notaryReenrolProve", "notaryReenrolConfirm", "notaryReenrolCancel", "notaryAttestNonce", "notaryEvidence", "notaryWithdraw", "notaryDeviceView", "notaryAttest", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "rejectInvoice", "changeBooking", "booking", "rejectionFrees", "releaseCopyMatch", "correctInvoice", "readInvoiceAgain", "stoppedFiles", "deleteStoppedFile", "letFileIn", "askPayeeBank", "payees", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "ownBankFlags", "clearOwnBankCheck", "fileToThrow", "throwAwayFile", "ownAccount", "setOwnAccount", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps", "pqLegRecoveryRequest", "pqLegRecoveryConfirm", "pqLegRecoveryCancel", "callbacks", "phoneOnFile", "callbackContactAdd", "callbackContactExport", "callbackContactErase", "callbackOpen", "callbackStatement", "callbackRecord", "fileSandbox", "sandboxDocument", "readFiled", "knownMailSender", "sandboxReset", "evidence", "evidenceReveal", "paymentStop", "paymentStart", "practiceCopy", "practiceLimit", "doNotPay", "clearInvoiceHold", "callbackPhoneFound", "releaseDebit", "billCalls", "billCall", "billCallWithdrawStatement", "billCallWithdraw", "billCallStatement", "billCallRecord"] as const);
+export const ENGINE_METHODS = everyMethod(["purchaseOrders", "recordOrder", "accountTokens", "proofOutline", "proofRows", "personSearch", "mailsWithDocument", "policyWaits", "policyWaitConfirm", "policyWaitStop", "status", "seed", "upload", "invoices", "finder", "invoice", "propose", "proposal", "payeeOnFile", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "securitySettings", "moneySlo", "changeSecurity", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "guardFreeze", "guardFrozen", "alarmPause", "sync", "booksPlan", "booksRepair", "events", "vaultFiles", "vaultFile", "forgetPasskey", "admitPasskey", "notaryRevoke", "notaryDevice", "notaryReenrolRequest", "notaryReenrolments", "notaryReenrolTold", "notaryReenrolProve", "notaryReenrolConfirm", "notaryReenrolCancel", "notaryAttestNonce", "notaryEvidence", "notaryWithdraw", "notaryDeviceView", "notaryAttest", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "rejectInvoice", "changeBooking", "booking", "rejectionFrees", "releaseCopyMatch", "correctInvoice", "readInvoiceAgain", "stoppedFiles", "deleteStoppedFile", "letFileIn", "askPayeeBank", "payees", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "ownBankFlags", "clearOwnBankCheck", "fileToThrow", "throwAwayFile", "ownAccount", "setOwnAccount", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "approvalLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps", "pqLegRecoveryRequest", "pqLegRecoveryConfirm", "pqLegRecoveryCancel", "callbacks", "phoneOnFile", "callbackContactAdd", "callbackContactExport", "callbackContactErase", "callbackOpen", "callbackStatement", "callbackRecord", "fileSandbox", "sandboxDocument", "readFiled", "knownMailSender", "sandboxReset", "evidence", "evidenceReveal", "paymentStop", "paymentStart", "practiceCopy", "practiceLimit", "doNotPay", "clearInvoiceHold", "callbackPhoneFound", "releaseDebit", "billCalls", "billCall", "billCallWithdrawStatement", "billCallWithdraw", "billCallStatement", "billCallRecord"] as const);

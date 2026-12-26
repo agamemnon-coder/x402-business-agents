@@ -27,13 +27,13 @@ export const PROOF_WORDS = {
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const PROOF_JS = String.raw`
-// --- Proof of a period (cloud/src/consoleProof.ts) ------------------------------------------------------------------------
+${/* --- Proof of a period (cloud/src/consoleProof.ts) ------------------------------------------------------------------------ */""}
 const PF_W=` + json(PROOF_WORDS) + String.raw`;
 const pfw=(k,v)=>{let s=PF_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
-/** What an export held, in words: never the address it was read at. */
+${/** What an export held, in words: never the address it was read at. */ ""}
 const PF_X={'POST /v1/records/proof':'h','GET /v1/me/data':'x_me','GET /v1/users/{id}/data':'x_person','GET /v1/access-review.csv':'x_access','GET /v1/export':'x_all','POST /v1/export/staged':'x_all','GET /v1/export/download/{id}/{part}':'x_all','GET /v1/export/csv/{format}/{kind}':'x_books','GET /v1/transactions/export.csv':'x_pays','GET /v1/engine/export':'x_all','GET /v1/engine/export.pdf':'x_all','GET /v1/sandbox/report.pdf':'x_pilot','GET /v1/sandbox/accountant.pdf':'x_pilot','GET /v1/sandbox/time.pdf':'x_pilot'};
 const pfExport=(route)=>pfw(PF_X[route]||'x_other');
-/** The periods to choose from: the last 12 months, the last 4 quarters, this year and the last. Pure. */
+${/** The periods to choose from: the last 12 months, the last 4 quarters, this year and the last. Pure. */ ""}
 function pfPeriods(now){
   const y=now.getUTCFullYear(),m=now.getUTCMonth(),q=Math.floor(m/3),mo=[],qu=[];
   for(let i=0;i<12;i++){const d=new Date(Date.UTC(y,m-i,1));mo.push(d.toISOString().slice(0,7))}
@@ -41,19 +41,19 @@ function pfPeriods(now){
   return {months:mo,quarters:qu,years:[String(y),String(y-1)]}}
 const pfName=(p)=>/Q/.test(p)?pfw('quarter',{q:p.slice(6),y:p.slice(0,4)}):p.length===7?recMonth(p):p;
 const pfSize=(n)=>n<1e6?Math.max(1,Math.round(n/1e3))+' kB':(n/1e6).toLocaleString(NL?'nl-NL':'en-GB',{maximumFractionDigits:1})+' MB';
-/** Why it stopped, in the page's words. */
+${/** Why it stopped, in the page's words. */ ""}
 const pfWhy=(e)=>({chain_broken:pfw('broken'),too_large:pfw('large'),no_engine:pfw('none'),ended:pfw('again'),not_found:pfw('again'),not_told:pfw('untold')})[e.code]||e.message;
 function pfFile(){
   const sel=el('select','field'),P=pfPeriods(new Date());
   for(const k of ['months','quarters','years']){const g=document.createElement('optgroup');g.label=pfw(k);for(const p of P[k]){const o=el('option','',pfName(p));o.value=p;g.append(o)}sel.append(g)}
-  // The month before this one is whole: that is what a firm asks for first.
+  ${/* The month before this one is whole: that is what a firm asks for first. */""}
   sel.value=P.months[1];
   const go=btn(pfw('b'),'primary','file-text'),out=el('div','');go.id='rec-proof';out.setAttribute('role','status');
   go.onclick=async()=>{go.disabled=sel.disabled=true;out.replaceChildren();
     try{let r=await api('/v1/records/proof',{method:'POST',body:{period:sel.value,lang:NL?'nl':'en'}});const id=r.id;
       for(;;){out.replaceChildren(el('p','',pfw('busy',{n:Math.min(r.done+1,r.of),of:r.of})));r=await api('/v1/records/proof/'+encodeURIComponent(id)+'/next',{method:'POST'});if(r.status==='ready')break}
       const a=el('a','btn primary',[ic('download'),pfw('b_get')]);a.href=r.url;a.setAttribute('download','');a.rel='noreferrer';
-      // Good once: after the click the button goes, and the line under it says what to do.
+      ${/* Good once: after the click the button goes, and the line under it says what to do. */""}
       a.onclick=()=>setTimeout(()=>a.remove(),0);
       out.replaceChildren(el('div','pf-ready',[el('b','',pfw('ready',{n:r.files,size:pfSize(r.bytes)})),el('p','',pfw(r.signed?'signed':'unsigned')),a,el('p','',pfw('once'))]))}
     catch(e){if(e instanceof Expired)return;out.replaceChildren(note(pfWhy(e),'bad'))}finally{go.disabled=sel.disabled=false}};
@@ -70,7 +70,7 @@ function pfLink(){
       out.replaceChildren(el('div','pf-ready',[el('b','',pfw('link_once')),el('code','cmd',r.url),el('div','acts',[copy,stop]),el('p','',pfw('until',{at:recDay(r.expires_at)}))]))}
     catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{go.disabled=false}};
   return el('section','rec-sec rec-sum pf',[el('h2','',pfw('link_h')),el('p','',pfw('link_p')),el('div','pf-row',[fld(pfw('who'),who),fld(pfw('days'),days),go]),out])}
-/** On top of Records, Monthly: an owner's alone. */
+${/** On top of Records, Monthly: an owner's alone. */ ""}
 const pfCards=(owner)=>owner?[pfFile(),pfLink()]:[];
 `;
 

@@ -8,6 +8,7 @@
 import { TRY_ALONE_LIMIT, TRY_FX_QUOTE_MAX_MARKUP_BPS } from "../../../src/config/policy.js";
 import { CLOUD_COMPANY_DEFAULTS, companyDefaultsFor, isDemoCompany, TRIAL_DEFAULTS, type CompanyDefaults } from "../../../src/policy/companyDefaults.js";
 import { useDocStore, type DocStore } from "../../../src/ap/docStore.js";
+import { useLedgerTenant } from "../../../src/audit/ledgerTenant.js";
 import { openDb, type DB } from "../../../src/db/open.js";
 import { EngineHost, parserOnly } from "../../../src/engine/host.js";
 import { bankToText, standInBank } from "../../../src/engine/standInBank.js";
@@ -37,8 +38,10 @@ import { withLiveFx, type FxQuoteNote, type LiveFxSource } from "./liveFx.js";
 import { sandboxPayout, simulatePayout, withAlonePayout, type PayoutSource } from "./livePayout.js";
 import { halted } from "../../../src/policy/rules.js";
 import { useGatewayAloneCap } from "../../../src/policy/aloneCap.js";
+import { approvalLogAnswer } from "../../../src/approvallog/log.js";
 import { keyLogAnswer } from "../../../src/keylog/log.js";
 import { companyKeyLog, keyLogging, type CompanyKeyLog } from "../keylog/setup.js";
+import { bothLogs, companyApprovalLog } from "../approvallog/setup.js";
 import { reapplyKeptRevocations, revocationMirroring } from "../keylog/revocations.js";
 import { frozenForRows, reapplyKeptFreezes } from "./freezesKept.js";
 import { reapplyKeptStops, stopMirroring, type StopsKnown } from "./stopsKept.js";
@@ -47,6 +50,7 @@ import type { OwnerNoticeEnv } from "../ownerNotice.js";
 import { notaryGenesisFor } from "../../../src/notary/policyChain.js";
 import { isTestIban } from "../../../src/config/testIbans.js";
 import { companyMode } from "../pilot.js";
+import { cloudKeyModels } from "./keyModelsLoad.js";
 import { cloudSanctionsList, withSanctionsList } from "./sanctionsLoad.js";
 import { pilotFiveEngineOptions } from "../try/pilotFiveCompany.js";
 import { openableCompany } from "./openable.js";
@@ -95,6 +99,8 @@ export interface NodeEngineEnv {
    * process has installed (a test's own fixture, or none), as the engine's Node tests run.
    */
   sanctionsFromCloud?: boolean;
+  /** The list of unsafe kinds of approval key from the cloud's database, before every action, as the Durable Object always does (./keyModelsLoad.ts). Absent: none. */
+  keyModelsFromCloud?: boolean;
 }
 
 /** A ledger's documents in memory: no file is written anywhere. */
@@ -108,7 +114,7 @@ function memoryDocs(): DocStore {
 }
 
 /** trial: a trial company (../try/pilotFiveCompany.ts): no Airwallex sandbox transfer of its payments (the simulated bank alone). */
-interface Engine { db: DB; host: EngineHost; books: ReadModel; acts: ReturnType<typeof airwallexActions>; fxNote: (terms: unknown) => FxQuoteNote | null; payoutNotes: Map<string, string>; keyLog: CompanyKeyLog | null; revocations: Set<string>; held: HeldAtOpen | null; stops: StopsKnown; ended: EndedKnown; otherLedger: OtherLedger; trial: boolean }
+interface Engine { db: DB; host: EngineHost; books: ReadModel; acts: ReturnType<typeof airwallexActions>; fxNote: (terms: unknown) => FxQuoteNote | null; payoutNotes: Map<string, string>; keyLog: CompanyKeyLog | null; revocations: Set<string>; held: HeldAtOpen | null; stops: StopsKnown; ended: EndedKnown; otherLedger: OtherLedger; trial: boolean; keyModels: { ensure(): Promise<void> } | null }
 
 /** The company's engine, made on first use: its name and language are read once, and the treasury's test money is seeded. */
 async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
@@ -116,6 +122,8 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   // A closed company, or a test company past its time or swept, opens no engine (./openable.ts; money-path re-review M3).
   const company = await openableCompany(env.sql, tenantId, env.now ? env.now() : new Date());
   const db = env.ledgerFor?.(tenantId) ?? openDb(":memory:");
+  // P14-002, as in the Durable Object: every audit row from here on names this company.
+  useLedgerTenant(db, tenantId);
   useDocStore(db, env.docsFor?.(tenantId) ?? memoryDocs());
   const kept = { text: null as string | null };
   const bank = standInBank({ load: () => kept.text, save: (text) => { kept.text = text; } });
@@ -163,7 +171,9 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
     ...pilotFive,
   });
   // Key transparency (../keylog/setup.ts), as the Durable Object sets it up: on with the secret, before the engine acts.
-  const keyLog = env.keyLog ? await companyKeyLog({ db, sql: env.sql, tenantId, secret: env.keyLog.secret, otherLedger, ...(env.keyLog.notice ? { notice: env.keyLog.notice } : {}) }) : null;
+  const keys = env.keyLog ? await companyKeyLog({ db, sql: env.sql, tenantId, secret: env.keyLog.secret, otherLedger, ...(env.keyLog.notice ? { notice: env.keyLog.notice } : {}) }) : null;
+  const approvals = env.keyLog ? await companyApprovalLog({ db, sql: env.sql, tenantId, secret: env.keyLog.secret, otherLedger, ...(env.keyLog.notice ? { notice: env.keyLog.notice } : {}) }) : null;
+  const keyLog = keys && approvals ? bothLogs(keys, approvals) : null;
   // P07-023, as the Durable Object does: with the key log on or off; a D1 that cannot be read fails the start.
   const keptRevocations = await reapplyKeptRevocations({ db, sql: env.sql, tenantId, host, otherLedger, ...(env.keyLog?.notice ? { notice: env.keyLog.notice } : {}) });
   const keptStops = await reapplyKeptStops({ db, sql: env.sql, tenantId, otherLedger, ...(env.now ? { now: env.now } : {}) });
@@ -171,7 +181,8 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   await reapplyKeptFreezes({ db, sql: env.sql, tenantId, otherLedger, ...(env.now ? { now: env.now } : {}) });
   await host.seed();
   env.onLedger?.(tenantId, db);
-  return { db, host, books, acts: airwallexActions({ host, db, rail: awx.routed, guard, store, caps: () => guard.caps() }), fxNote: (terms) => (fx ? fx.noteFor(terms) : null), payoutNotes: new Map(), keyLog, revocations: keptRevocations.known, held: keptRevocations.held, stops: keptStops.known, ended: keptEnds.known, otherLedger, trial: "maxDocuments" in pilotFive };
+  return { db, host, books, acts: airwallexActions({ host, db, rail: awx.routed, guard, store, caps: () => guard.caps() }), fxNote: (terms) => (fx ? fx.noteFor(terms) : null), payoutNotes: new Map(), keyLog, revocations: keptRevocations.known, held: keptRevocations.held, stops: keptStops.known, ended: keptEnds.known, otherLedger, trial: "maxDocuments" in pilotFive,
+    keyModels: env.keyModelsFromCloud ? cloudKeyModels({ db, sql: env.sql, tenantId, otherLedger, ...(env.notice ? { notice: env.notice } : {}), ...(env.now ? { now: env.now } : {}) }) : null };
 }
 
 /** A visitor's test company (t_try_...) holds at most this many documents, whatever route brings them. */
@@ -183,7 +194,10 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
   /** Companies whose wipe is under way: every call is refused until it has finished, as in the Durable Object. */
   const wiping = new Set<string>();
   const sanctions = env.sanctionsFromCloud ? cloudSanctionsList(env.sql) : null;
-  return (tenantId) => whileOpen(tenantId, sanctions ? withSanctionsList(engineFor(tenantId), sanctions) : engineFor(tenantId));
+  const screened = (tenantId: string): EngineApi => (sanctions ? withSanctionsList(engineFor(tenantId), sanctions) : engineFor(tenantId));
+  // Not before a wipe: it would start the engine it removes.
+  const listed = (tenantId: string, api: EngineApi): EngineApi => ({ ...withSanctionsList(api, { ensure: async () => (await engineOf(tenantId)).keyModels?.ensure() }), wipe: api.wipe });
+  return (tenantId) => whileOpen(tenantId, env.keyModelsFromCloud ? listed(tenantId, screened(tenantId)) : screened(tenantId));
   /** Before every action, as the Durable Object asks (./closedCompany.ts): a closed company's engine only drops its keys and wipes. */
   function whileOpen(tenantId: string, api: EngineApi): EngineApi {
     return Object.fromEntries(Object.entries(api).map(([name, f]) => [name, async (...args: unknown[]) => {
@@ -191,19 +205,20 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       return (f as (...a: unknown[]) => unknown)(...args);
     }])) as unknown as EngineApi;
   }
+  async function engineOf(tenantId: string): Promise<Engine> {
+    if (wiping.has(tenantId)) throw new Error("this company's engine is being wiped: nothing more is taken in");
+    let e = engines.get(tenantId);
+    if (!e) {
+      e = start(env, tenantId);
+      engines.set(tenantId, e);
+      e.then((x) => { ready.set(tenantId, x); }, () => undefined);
+      // A start that failed is not kept: the next call tries again.
+      e.catch(() => { if (engines.get(tenantId) === e) engines.delete(tenantId); });
+    }
+    return e;
+  }
   function engineFor(tenantId: string): EngineApi {
-    const host = async (): Promise<EngineHost> => {
-      if (wiping.has(tenantId)) throw new Error("this company's engine is being wiped: nothing more is taken in");
-      let e = engines.get(tenantId);
-      if (!e) {
-        e = start(env, tenantId);
-        engines.set(tenantId, e);
-        e.then((x) => { ready.set(tenantId, x); }, () => undefined);
-        // A start that failed is not kept: the next call tries again.
-        e.catch(() => { if (engines.get(tenantId) === e) engines.delete(tenantId); });
-      }
-      return (await e).host;
-    };
+    const host = async (): Promise<EngineHost> => (await engineOf(tenantId)).host;
     const told = async <T extends { ok: boolean; alone?: unknown }>(out: T): Promise<T> => (env.told ? afterProposal(out, tenantId, async () => (await host()).sync()) : out);
     const acts = async () => { await host(); return (await engines.get(tenantId)!).acts; };
     const api: EngineApi = {
@@ -364,6 +379,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       callbackContactAdd: async (a) => (await host()).callbackContactAdd(a),
       callbackPhoneFound: async (a) => (await host()).callbackPhoneFound(a),
       callbackContactExport: async (id) => (await host()).callbackContactExport(id),
+      accountTokens: async (hashes) => (await host()).accountTokens(hashes),
       personSearch: async (q, after) => (await host()).personSearch(q, after),
       mailsWithDocument: async (ids) => (await host()).mailsWithDocument(ids),
       callbackContactErase: async (a) => (await host()).callbackContactErase(a),
@@ -376,6 +392,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       billCallWithdraw: async (a) => (await host()).billCallWithdraw(a),
       billCallStatement: async (a) => (await host()).billCallStatement(a),
       billCallRecord: async (a) => (await host()).billCallRecord(a),
+      approvalLog: async (q) => { await host(); return approvalLogAnswer((await engines.get(tenantId)!).db, q ?? {}); },
       keyLog: async (q) => { await host(); return keyLogAnswer((await engines.get(tenantId)!).db, q ?? {}, env.now?.() ?? new Date()); },
       wipe: async () => {
         wiping.add(tenantId);

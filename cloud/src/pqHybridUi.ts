@@ -55,14 +55,16 @@ ${/* One ceremony of the hardware passkey over a challenge, asking for the PRF o
 const pqCeremony=(credId,challenge)=>navigator.credentials.get({publicKey:{challenge:fromB64u(challenge),rpId:CFG.rpId,allowCredentials:[{type:'public-key',id:fromB64u(credId)}],userVerification:'required',timeout:120000,extensions:pqExt()}});
 ${/* Bind a worker leg to the person's approval passkey (the leg model's start and finish): the worker makes the ML-DSA-87 */""}
 ${/* credential, one Face ID signs the binding with the passkey and gives the PRF output, the worker wraps the seed and */""}
-${/* signs the binding too (and, replacing its own earlier leg, that leg vouches with the same PRF output). */""}
-async function pqEnrol(){const s=await engineCall('/v1/engine/passkey/pq/start',{method:'POST'});const k=await pqWraps(true);const previous=pqLegOf(s.partner);
-  if((s.vouch_keys||[]).length&&!previous)throw new Error(t('cs.pq.needs_vouch'));
+${/* signs the binding too (and, replacing its own earlier leg, that leg vouches with the same PRF output). An earlier leg */""}
+${/* on another passkey of theirs vouches after one ceremony of that passkey: it only unlocks the leg, so its kind may be unsafe. */""}
+async function pqEnrol(){const s=await engineCall('/v1/engine/passkey/pq/start',{method:'POST'});const k=await pqWraps(true);const vk=s.recovered?[]:s.vouch_keys||[],previous=s.recovered?null:pqLegOf(s.partner),other=previous?null:(k.legs||[]).find((l)=>vk.includes(l.credential_id));
+  if(vk.length&&!previous&&!other)throw new Error(t('cs.pq.needs_vouch'));
   const w=pqWorker();try{
   const n=await w.call('create',{partner:s.partner,challenge:s.challenge,rp:pqRp()});
   let c;try{c=await pqCeremony(s.partner,n.bind_challenge)}catch(e){await w.call('forget',{handle:n.handle});throw e}
   const prf=pqPrfOut(c);if(!prf){await w.call('forget',{handle:n.handle});throw new Error(t('cs.pq.no_prf'))}
   const b=await w.call('bind',Object.assign({handle:n.handle,prf,company_id:k.company_id},previous?{previous}:{}),[prf]);
+  if(other){const o=pqPrfOut(await pqCeremony(other.partner_credential_id,n.bind_challenge));if(!o)throw new Error(t('cs.pq.no_prf_here'));b.vouch=await w.call('assert',{record:other,prf:o,challenge:n.bind_challenge,rp:pqRp()},[o])}
   const r=await engineCall('/v1/engine/passkey/pq/finish',{method:'POST',body:Object.assign({credential:n.registration,partner_binding:signedOf(c),pq_binding:b.pq_binding,wrap:b.wrap},b.vouch?{vouch:b.vouch}:{})});
   pqOfferFor=null;await pqWraps(true);engineStale();return r}finally{w.end()}}
 ${/* An approval's body: the passkey's signature as ever and, for a key with a worker leg, the leg's signature over the */""}
@@ -91,6 +93,9 @@ async function pqRemove(partner){if(!pqLegOf(partner))await pqWraps(true);const 
   const prf=pqPrfOut(c);if(!prf)throw new Error(t('cs.pq.no_prf_here'));
   const leg=await w.call('assert',{record:rec,prf,challenge:ch,rp:pqRp()},[prf]);
   const r=await engineCall('/v1/engine/passkey/pq/'+encodeURIComponent(rec.credential_id)+'/revoke',{method:'POST',body:{assertion:leg}});await pqWraps(true);engineStale();return r}finally{w.end()}}
+${/* A lost post-quantum key: asked for and signed with the passkey in one go; its 72 hours run from there (src/passkey/pqLegRecovery.ts). */""}
+async function pqLost(id){const r=await api('/v1/engine/passkey/pq/recovery',{method:'POST',body:{partner:id,reason:'lost, said in Settings'}});
+  const c=await pqCeremony(id,r.challenge);const out=await api('/v1/engine/passkey/pq/recovery/'+r.recovery_id+'/confirm',{method:'POST',body:{assertion:signedOf(c)}});engineStale();return out}
 ${/* The upgrade prompt, once a classical key showed it can hold a post-quantum leg (its ceremony gave a PRF output). */""}
 function pqOffer(){if(!pqOfferFor)return null;const said=el('div','');said.setAttribute('role','status');const b=btn(t('cs.pq.add'),'primary','key-round');b.id='pq-upgrade';
   b.onclick=async()=>{b.disabled=true;try{await pqEnrol();said.replaceChildren(note(t('cs.pq.added'),'ok'));b.remove()}catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}finally{b.disabled=false}};

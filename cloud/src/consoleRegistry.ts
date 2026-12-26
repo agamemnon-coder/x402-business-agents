@@ -47,11 +47,11 @@ export const REGISTRY_WORDS = {
 } as const;
 
 export const REGISTRY_JS = String.raw`
-// --- The agent registry (cloud/src/consoleRegistry.ts) -----------------------------------------------------------------
+${/* --- The agent registry (cloud/src/consoleRegistry.ts) ----------------------------------------------------------------- */""}
 const RG_W=` + json(REGISTRY_WORDS) + String.raw`;
 function agrw(k,v){const W=RG_W[NL?'nl':'en'];let s=W[k]!==undefined?W[k]:RG_W.en[k];s=String(s===undefined?k:s);for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s}
 const rgMoney=(c,cur0)=>mc(cur0||'',c);
-// An agent's passport: its newest one by the agent's id, in force, revoked or expired (GET /v1/agents/passports).
+${/* An agent's passport: its newest one by the agent's id, in force, revoked or expired (GET /v1/agents/passports). */""}
 function rgPassport(PS,id,now){const ps=((PS&&PS.passports)||[]).filter((p)=>p.agent_id===id);if(!ps.length)return null;
   const st=(p)=>p.revoked_at?'revoked':p.mandate&&p.mandate.valid_until&&Date.parse(p.mandate.valid_until)<=now?'expired':'active';
   const live=ps.find((p)=>st(p)==='active');const p=live||ps[0];return Object.assign({},p,{state:st(p)})}
@@ -65,7 +65,7 @@ function rgSpend(x){if(!(x.face.spent!==null&&x.face.cap>0))return el('span','su
 function rgLast(x){const d=x.rec&&(x.rec.decisions||[])[0];if(!d)return el('span','sub','—');const o=OUTCOME[d.outcome]||OUTCOME.note;
   return el('span','rg-last',[el('span','obadge '+o[1],[ic(o[0]),t('cs.agents.out.'+(OUTCOME[d.outcome]?d.outcome:'note'))]),el('time','sub num',dday(d.at))])}
 const rgGroup=(x)=>!x.at?'off':x.face.status==='active'?'at_work':'stopped';
-// The drawer's passport block: the passport in words, then its A2A activity's counts, with the way to its receipts.
+${/* The drawer's passport block: the passport in words, then its A2A activity's counts, with the way to its receipts. */""}
 function rgPassBlock(p){
   const box=el('section','rg-pass',[el('h3','',agrw('pass_h'))]);
   if(!p){box.append(el('p','sub',agrw('pass_none')));return box}
@@ -87,11 +87,11 @@ async function agentsView(q){const onPage=running();
   const ctx={demo:!!m.demo,CV,P,pass:(id)=>rgPassport(PS,id,now),passBlock:rgPassBlock};
   const deck=await agentDeck(r.agents||[],ctx);shell();
   const items=deck.items;
-  // The cards that exist, as cards (cloud/src/agentWallet.ts metalCard); an agent without one is a row of the table only.
+  ${/* The cards that exist, as cards (cloud/src/agentWallet.ts metalCard); an agent without one is a row of the table only. */""}
   const cards=el('section','rg-cards');cards.setAttribute('aria-label',agrw('cards'));
   const drawCards=()=>{cards.replaceChildren(...items.filter((x)=>x.face.last4).map((x)=>{const go=el('button','rg-cn',[el('b','',x.face.name),ic('chevron-right')]);go.type='button';go.setAttribute('aria-haspopup','dialog');go.onclick=()=>openDrawer(x,ctx);
     return el('div','rg-card',[metalCard(x.face),go,cardMeta(x.face)])}));cards.hidden=!cards.firstChild;fillMeters(cards)};drawCards();
-  // Filters: status as a segmented control, and a search on name and role.
+  ${/* Filters: status as a segmented control, and a search on name and role. */""}
   let group='all',needle='';
   const counts={all:items.length,at_work:0,stopped:0,off:0};for(const x of items)counts[rgGroup(x)]++;
   const seg=el('div','rg-seg');seg.setAttribute('role','group');seg.setAttribute('aria-label',agrw('filter'));
@@ -101,7 +101,7 @@ async function agentsView(q){const onPage=running();
   const draw=()=>{for(const b of seg.children)b.setAttribute('aria-pressed',String(b.dataset.g===group));
     const shown=items.filter((x)=>(group==='all'||rgGroup(x)===group)&&(!needle||(x.face.name+' '+(x.r.role||'')).toLowerCase().includes(needle)));
     if(!shown.length){box.replaceChildren(stateBox('info','search',agrw('none_match'),'',[]));return}
-    // A column nobody has anything in is left out: a passport, a decision, a month's spending.
+    ${/* A column nobody has anything in is left out: a passport, a decision, a month's spending. */""}
     const has={spend:items.some((x)=>x.face.spent!==null&&x.face.cap>0),pass:items.some((x)=>ctx.pass(x.r.id)),last:items.some((x)=>x.rec&&(x.rec.decisions||[]).length)};
     const cols=[['agent',{h:agrw('c_agent')}],['model',{h:agrw('c_model')}],['status',{h:agrw('c_status')}],has.spend?['spend',{h:agrw('c_spend')}]:null,has.pass?['pass',{h:agrw('c_pass')}]:null,has.last?['last',{h:agrw('c_last')}]:null,['go',{h:'',sort:false}]].filter(Boolean);
     const rows=shown.map((x)=>{const p=ctx.pass(x.r.id);const d=x.rec&&(x.rec.decisions||[])[0];
@@ -123,14 +123,14 @@ async function agentsView(q){const onPage=running();
     modelsCard(),note(t('cs.agents.controls')),sbx);
   DECK_REDRAW=()=>{draw();drawCards()};
   requestAnimationFrame(()=>{for(const n of view().querySelectorAll('.rise'))n.classList.add('in')});
-  // A card action (liveCardPanel) redraws the page: its agent's drawer opens again, with the result.
+  ${/* A card action (liveCardPanel) redraws the page: its agent's drawer opens again, with the result. */""}
   if(cardMsg&&cardMsg.agent){const x=items.find((i)=>i.r.id===cardMsg.agent);if(x)openDrawer(x,ctx)}
   openAgentFromQuery(q);
 }
 `;
 
 export const REGISTRY_CSS = `
-/* The agent registry (cloud/src/consoleRegistry.ts): thin type, one table, Purser's blues; rose only for a refusal. */
+${/* The agent registry (cloud/src/consoleRegistry.ts): thin type, one table, Purser's blues; rose only for a refusal. */ ""}
 .rg-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 28px; margin: 4px 0 36px; } .rg-cards[hidden] { display: none; }
 .rg-card { display: grid; gap: 10px; align-content: start; min-width: 0; max-width: 420px; }
 .rg-cn { display: flex; align-items: center; gap: 6px; justify-self: start; margin: 6px 0 -8px; padding: 0; min-height: 32px; border: 0; background: none; color: var(--text); font: inherit; font-size: 17px; cursor: pointer; } .rg-cn:hover b { text-decoration: underline; text-underline-offset: 3px; } .rg-cn .ic svg { width: 16px; height: 16px; color: var(--muted); }

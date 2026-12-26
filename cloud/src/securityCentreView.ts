@@ -199,15 +199,15 @@ export const SECURITY_CENTRE_CSS = `
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const SECURITY_CENTRE_JS = String.raw`
-// --- Purser Security's command centre (#/security; ./securityCentreView.ts) ----------------------------------------------
+${/* --- Purser Security's command centre (#/security; ./securityCentreView.ts) ---------------------------------------------- */""}
 const SC_W=` + json(SECURITY_WORDS) + String.raw`;
 function scw(k,v){const W=SC_W[NL?'nl':'en'];let s=W[k]??SC_W.en[k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s}
 const SC_SEV=['critical','high','medium','low','info'];
-// Who sees it: a signed-in owner (a passkey session), never a key or another role.
+${/* Who sees it: a signed-in owner (a passkey session), never a key or another role. */""}
 function securityShown(m){return !!(m&&m.kind==='session'&&m.role==='owner'&&m.signed_in_with==='passkey')}
-// The guard's part alone is the CFO's too (24 Dec): they may let go what a takeover stopped when the owner who should is gone (./guard.ts mayLift).
+${/* The guard's part alone is the CFO's too (24 Dec): they may let go what a takeover stopped when the owner who should is gone (./guard.ts mayLift). */""}
 function guardShown(m){return securityShown(m)||!!(m&&m.kind==='session'&&m.role==='cfo'&&m.signed_in_with==='passkey')}
-// The page's contents from GET /v1/security/posture. el(tag,cls,kids); h: {ic(name), stamp(iso), day(iso), download()}.
+${/* The page's contents from GET /v1/security/posture. el(tag,cls,kids); h: {ic(name), stamp(iso), day(iso), download()}. */""}
 function securityViewOf(p,el,h){
   const pill=(cls,text)=>el('span','pill sc-pill '+cls,text);
   const st=(s)=>pill('st-'+s,scw('st_'+s));
@@ -235,7 +235,7 @@ function securityViewOf(p,el,h){
     d.append(sm,el('div','fb',[el('h4','',scw('evidence_h')),el('ul','',f.evidence.map((e)=>el('li','',e))),el('h4','',scw('proposal_h')),el('p','',f.proposal.summary),
       f.proposal.steps.length?el('ol','',f.proposal.steps.map((s)=>el('li','',s))):null,el('p','ap',[el('b','',scw('approved_by')+': '),f.proposal.approvedBy])]));
     const li=el('li','',[d]);li.dataset.id=f.id;return li};
-  // Critical, high and medium open; the low (mostly accepted risks, named with what still holds) and the informational wait behind a button.
+  ${/* Critical, high and medium open; the low (mostly accepted risks, named with what still holds) and the informational wait behind a button. */""}
   const open=p.findings.filter((f)=>f.severity!=='info'&&f.severity!=='low'),info=p.findings.filter((f)=>f.severity==='info'||f.severity==='low');
   const list=el('ul','sc-findings',open.map(fItem));
   const kids=[el('h2','',scw('findings_h')),el('p','sub',scw('findings_sub',{n:p.findings.length})),open.length?list:el('p','note-ok',scw('no_findings'))];
@@ -266,7 +266,7 @@ function securityViewOf(p,el,h){
   const foot=el('p','sc-foot',[scw('rule',{rule}),' ',link(p.record_url,scw('record'))]);
   const sn=p.sentinel;
   if(!sn)return [el('div','sc-top',[hero,pq]),el('div','card panel',[el('h2','',scw('layers_h')),layers]),el('div','sc-split',[findings,el('div','sc-side',[brief,signals,runs])]),foot];
-  // Purser Sentinel's registry (security/record/sentinel.json): two scores, each layer as its evidence gives it, the alarms, the advice.
+  ${/* Purser Sentinel's registry (security/record/sentinel.json): two scores, each layer as its evidence gives it, the alarms, the advice. */""}
   const rs=(s)=>pill('rs-'+s,scw('rs_'+s));
   const big=(n,label,sub)=>{const c=el('div','sc-score',[el('b','',String(n)),el('span','',scw('of100'))]);c.setAttribute('role','img');c.setAttribute('aria-label',label+': '+n+' '+scw('of100'));return el('div','',[c,el('div','sl',[el('b','',label),el('span','',sub)])])};
   const al=sn.alarms.length?el('ul','sc-alarms',sn.alarms.map((a)=>el('li','',[el('span','',[pill(a.severity==='high'?'sev-high':'sev-medium',scw('al_'+a.kind)),' ',a.subject]),el('span','ad',a.detail),el('span','ad',scw('adv_step')+': '+a.owner_step)])))
@@ -291,14 +291,14 @@ function securityViewOf(p,el,h){
   regCard.id='sc-registry';
   return [el('div','sc-top',[scores,adv]),regCard,el('div','sc-top',[hero,pq]),el('div','card panel',[el('h2','',scw('layers_h')),layers]),el('div','sc-split',[findings,el('div','sc-side',[brief,signals,runs])]),foot];
 }
-// The console's wiring: the page, and its card on an owner's Settings.
+${/* The console's wiring: the page, and its card on an owner's Settings. */""}
 async function securityView(){const onPage=running();
   title(scw('title'));const m=await me(),mine=securityShown(m);
   const soft=(p)=>api(p).catch((e)=>{if(e instanceof Expired)throw e;return null});
   const [engine,area,health,home,guard0,p,alerts]=await Promise.all([engineStatus(),CFG.engine&&m.kind==='session'&&!m.demo?soft('/v1/engine/policy/security'):null,soft('/v1/health'),soft('/v1/home'),guardShown(m)?soft('/v1/security/guard'):null,mine?soft('/v1/security/posture'):null,mine?soft('/v1/alerts'):null]);
   const top=securityTop(m,{engine,area,health,home,guard:guard0,posture:p,alerts});
   const download=async()=>{const s=await api('/v1/security/signals');saveFile(new Blob([JSON.stringify(s,null,2)],{type:'application/json'}),'purser-signals-'+String(s.generated_at).slice(0,10)+'.json')};
-  // Sentinel Guard (./guardView.ts): first, since it may hold something that waits for this owner. Undo and confirm ask for the passkey.
+  ${/* Sentinel Guard (./guardView.ts): first, since it may hold something that waits for this owner. Undo and confirm ask for the passkey. */""}
   const guard=guard0?guardViewOf(guard0,el,{stamp,btn,quiet:(e)=>e instanceof Expired,
     undo:(id)=>api('/v1/security/guard/'+encodeURIComponent(id)+'/undo',{method:'POST'}),stop:()=>stopCard()}):null;
   if(guard)guard.id='sc-guard';

@@ -65,7 +65,7 @@ function rebuilt(rows: Row[]): unknown {
 
 it("who may not approve reads why: after the last CFO was removed until when nobody does, not that only the CFO does", () => {
   expect(H.avNotYou({ scopes: ["read"] })).toEqual(["av.cfo_only"]);
-  for (const me of [{ approves_from: "2026-11-11T12:00:00.000Z" }, { cfo_wait: { until: "2026-11-11T12:00:00.000Z", may_confirm: true } }]) expect(H.avNotYou(me)).toEqual(["cs.eng.owner_waits", { at: "2026-11-11 12:00" }]);
+  for (const me of [{ approves_from: "2026-11-11T12:00:00.000Z" }, { cfo_wait: { until: "2026-11-11T12:00:00.000Z" } }]) expect(H.avNotYou(me)).toEqual(["cs.eng.owner_waits", { at: "2026-11-11 12:00" }]);
   // The page carries those words in both languages.
   const page = approveViewPage("n", { origin: ORIGIN, rpId: RP });
   for (const l of ["en", "nl"] as const) expect(page).toContain(MESSAGES[l]["cs.eng.owner_waits"]);

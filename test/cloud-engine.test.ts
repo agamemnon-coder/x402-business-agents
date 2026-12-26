@@ -153,9 +153,9 @@ describe("the route table", () => {
       "POST /v1/engine/notary/measurements/withdrawn admin",
       "POST /v1/engine/notary/devices/{device}/nonce read",
       "POST /v1/engine/notary/devices/{device}/attest read",
-      "POST /v1/engine/passkey/pq/recovery admin",
-      "POST /v1/engine/passkey/pq/recovery/{id}/confirm admin",
-      "POST /v1/engine/passkey/pq/recovery/{id}/cancel admin",
+      "POST /v1/engine/passkey/pq/recovery read",
+      "POST /v1/engine/passkey/pq/recovery/{id}/confirm read",
+      "POST /v1/engine/passkey/pq/recovery/{id}/cancel read",
       // 2 Dec (approver continuity): stopping an approval key; the route checks who (an owner, or an approver past their
       // own cooling-off, for another's key in its cooling-off; the key's own person for their own) and a fresh passkey.
       "POST /v1/engine/passkeys/{credential}/revoke read",
@@ -184,6 +184,8 @@ describe("the route table", () => {
       "GET /v1/engine/vault read",
       // 4 Dec (key transparency): the company's approver-key log, read only.
       "GET /v1/engine/keylog read",
+      // 25 Dec 2026 (the approval log): every decision on a payment, read only.
+      "GET /v1/engine/approval-log read",
       "GET /v1/engine/vault/file read",
       // v1.7.0: shadow mode, past paid invoices replayed through the checks; code only, nothing written (src/shadow/).
       "POST /v1/engine/shadow read",
@@ -665,7 +667,7 @@ describe("a cloud with no engine wired", () => {
     const off = testCloud();
     try {
       const t = await off.tenant("plain");
-      expect(ENGINE_ROUTES).toHaveLength(96); // 25 Dec 2026: the re-enrolments that wait, and the TPM's answer (P07-020); a laptop's evidence (P05-009), a measurement taken back (P05-033). 25 Dec 2026: the stopped files, one let in, one deleted. 25 Dec 2026: purchase orders (read, an order, what arrived, its close, a list); governance, 24 Dec 2026; 24 Dec 2026: a file for the own bank that was never uploaded; 22 Dec 2026: how a bill is booked, and its change. 24 Dec 2026: a supplier's correction set aside. 24 Dec 2026: the bills to call about, what is signed and the note; 22 Dec 2026: a bill its supplier collects, released by an owner, and a phone number an owner found (the call-back); 22 Dec: a person's correction and Read again; the two ways out of a held invoice; a person's stop of all payments. 22 Dec 2026 (governance): a contact person's export and erasure. 22 Dec: a flagged bank statement line an owner checked; the company's own account for bank files (read, set); the payees and what each one's bank said. 21 Dec (round 7): an invoice's rejection, a copy's release, the payee's bank asked again, and their one-time passkey confirmation. 12 Dec: the remote attestation view (X-591-053); a lost laptop's re-enrolment (request, confirm, cancel, P07-020); the money SLO view (X-PLAN-103). 12 Dec (P07-020): a lost laptop's re-enrolment (request, confirm, cancel); (X-PLAN-103) the money SLO view. 10 Dec (X-PLAN-098): the Security settings area (read, change). 10 Dec (X-PLAN-062): the call-back (a contact, the queue, a task opened, the statement, the outcome). 4 Dec: the attestation feed (a laptop pinned, a nonce, a quote). 4 Dec: a lost leg's recovery (request, confirm, cancel). 4 Dec: the approver-key log (read). 4 Dec: the post-quantum leg (start, finish, revoke, and the worker leg's wraps). camt.053: importing a bank statement. v1.7.0: the bank file's read; the payment dossier and shadow mode, both read only. 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's queue and work
+      expect(ENGINE_ROUTES).toHaveLength(97); // 25 Dec 2026: the approval log. 25 Dec 2026: the re-enrolments that wait, and the TPM's answer (P07-020); a laptop's evidence (P05-009), a measurement taken back (P05-033). 25 Dec 2026: the stopped files, one let in, one deleted. 25 Dec 2026: purchase orders (read, an order, what arrived, its close, a list); governance, 24 Dec 2026; 24 Dec 2026: a file for the own bank that was never uploaded; 22 Dec 2026: how a bill is booked, and its change. 24 Dec 2026: a supplier's correction set aside. 24 Dec 2026: the bills to call about, what is signed and the note; 22 Dec 2026: a bill its supplier collects, released by an owner, and a phone number an owner found (the call-back); 22 Dec: a person's correction and Read again; the two ways out of a held invoice; a person's stop of all payments. 22 Dec 2026 (governance): a contact person's export and erasure. 22 Dec: a flagged bank statement line an owner checked; the company's own account for bank files (read, set); the payees and what each one's bank said. 21 Dec (round 7): an invoice's rejection, a copy's release, the payee's bank asked again, and their one-time passkey confirmation. 12 Dec: the remote attestation view (X-591-053); a lost laptop's re-enrolment (request, confirm, cancel, P07-020); the money SLO view (X-PLAN-103). 12 Dec (P07-020): a lost laptop's re-enrolment (request, confirm, cancel); (X-PLAN-103) the money SLO view. 10 Dec (X-PLAN-098): the Security settings area (read, change). 10 Dec (X-PLAN-062): the call-back (a contact, the queue, a task opened, the statement, the outcome). 4 Dec: the attestation feed (a laptop pinned, a nonce, a quote). 4 Dec: a lost leg's recovery (request, confirm, cancel). 4 Dec: the approver-key log (read). 4 Dec: the post-quantum leg (start, finish, revoke, and the worker leg's wraps). camt.053: importing a bank statement. v1.7.0: the bank file's read; the payment dossier and shadow mode, both read only. 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's queue and work
       for (const key of [t.session, t.key]) {
         for (const r of ENGINE_ROUTES) {
           const res = await off.req(r.method, at(r.path), { key, ...(r.method === "POST" ? { body: {} } : {}) });
@@ -733,12 +735,13 @@ describe("the Worker's bundle", () => {
     const out = await build({ entryPoints: ["cloud/src/worker.ts"], bundle: true, write: false, metafile: true, format: "esm", platform: "neutral", packages: "external", logLevel: "silent" });
     // A file of our own that arrives by import() is read on first use, not at the start: the statement of the hours saved
     // (cloud/src/savingsPdf.ts, which draws with pdfkit), the daily renewal of the sanctions list (24 Dec 2026,
-    // cloud/src/sanctionsFetch.ts and sanctionsHistory.ts, with the reader of the EU's file), and the papers a
-    // pilot ends with (keepsFile.ts and what it draws with). Nothing else.
+    // cloud/src/sanctionsFetch.ts and sanctionsHistory.ts, with the reader of the EU's file), the daily
+    // reading of the FIDO Alliance's list (26 Dec 2026, cloud/src/keyModelsFetch.ts with the check of its signature and
+    // certificates), and the papers a pilot ends with (keepsFile.ts and what it draws with). Nothing else.
     const all = out.metafile.inputs, eager = new Set<string>(), walk = (f: string): void => { if (eager.has(f) || !all[f]) return; eager.add(f); for (const i of all[f].imports) if (i.kind !== "dynamic-import") walk(i.path); };
     walk("cloud/src/worker.ts");
-    expect(Object.keys(all).filter((f) => !eager.has(f)).sort()).toEqual(["cloud/src/keepsAccountant.ts", "cloud/src/keepsFile.ts", "cloud/src/keepsPage.ts", "cloud/src/keepsReport.ts", "cloud/src/keepsWords.ts", "cloud/src/pdfLetters.gen.ts", "cloud/src/sanctionsFetch.ts", "cloud/src/sanctionsHistory.ts", "cloud/src/savingsPdf.ts",
-      "src/ap/xmlStrict.ts", "src/compliance/sanctions/euStream.ts", "src/compliance/sanctions/list.ts"]);
+    expect(Object.keys(all).filter((f) => !eager.has(f)).sort()).toEqual(["cloud/src/keepsAccountant.ts", "cloud/src/keepsFile.ts", "cloud/src/keepsPage.ts", "cloud/src/keepsReport.ts", "cloud/src/keepsWords.ts", "cloud/src/keyModelsFetch.ts", "cloud/src/pdfLetters.gen.ts", "cloud/src/sanctionsFetch.ts", "cloud/src/sanctionsHistory.ts", "cloud/src/savingsPdf.ts",
+      "src/ap/xmlStrict.ts", "src/attest/crlScope.ts", "src/attest/der.ts", "src/compliance/sanctions/euStream.ts", "src/compliance/sanctions/list.ts", "src/eidas/der.ts", "src/passkey/mds.ts", "src/passkey/mdsWhere.ts"]);
     const inputs = [...eager];
     expect(inputs).toContain("cloud/src/engine/routes.ts");
     // The guard reads whether a signed change loosens a rule (24 Dec 2026, src/guard/events.ts) with the policy's own words

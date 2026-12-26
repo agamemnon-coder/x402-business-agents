@@ -51,22 +51,28 @@ export const AGREEMENT_WORDS = {
   },
 } as const;
 
+/** Words of the list of copies elsewhere, apart from the ones above: only the platform page needs them. */
+export const COPIES_WORDS = {
+  en: { show: "Copies elsewhere to have erased", none: "Nothing to ask now.", by: "by {day}", late: "too late, was due {day}", proof: "Where the answer is, without a name", erased: "Erased", none_found: "Nothing found there", kept_by_law: "Kept because the law says so" },
+  nl: { show: "Kopieën elders die gewist moeten worden", none: "Nu niets te vragen.", by: "uiterlijk {day}", late: "te laat, moest op {day}", proof: "Waar het antwoord staat, zonder naam", erased: "Gewist", none_found: "Daar niets gevonden", kept_by_law: "Bewaard omdat de wet het zegt" },
+} as const;
+
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const AGREEMENT_JS = String.raw`
-// --- A company's signed agreement on the platform page (cloud/src/consoleAgreement.ts) ---------------------------------
+${/* --- A company's signed agreement on the platform page (cloud/src/consoleAgreement.ts) --------------------------------- */""}
 const AG_W=` + json(AGREEMENT_WORDS) + String.raw`;
 const agw=(k,v)=>{let s=AG_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
-/** Whether the company's own invoices are still refused (GET /v1/me own_invoices), and that in words: g_page or g_mail. */
+${/** Whether the company's own invoices are still refused (GET /v1/me own_invoices), and that in words: g_page or g_mail. */ ""}
 const agClosed=(m)=>!!m&&(m.own_invoices!=null&&m.own_invoices!=='open');
 const agGate=(m,k)=>agw(k,{why:agw(AG_W.en['g_why_'+m.own_invoices]?'g_why_'+m.own_invoices:'g_why_other')});
-/** The company's mail address: for suppliers when invoices are taken in, and otherwise with the reason why not yet. */
+${/** The company's mail address: for suppliers when invoices are taken in, and otherwise with the reason why not yet. */ ""}
 const agMail=(m,cls)=>{const line=(w)=>el('p','inbox'+(cls?' '+cls:''),[ic('mail'),w,el('b','mono',m.inbox)]);
   return agClosed(m)?el('div','',[line(agw('g_addr')),note(agGate(m,'g_mail'),'warn')]):line(t('cs.mail_to'))};
-/** The request from what was typed, or {error,field}: the shape only; the API judges the rest. Pure. */
+${/** The request from what was typed, or {error,field}: the shape only; the API judges the rest. Pure. */ ""}
 function agreementBody(f){const out={};for(const k of ['version','language','signed_on','signatory_name','signatory_role','leak_name','leak_email','leak_phone']){const v=String(f[k]||'').trim();if(!v)return {error:agw('e_missing',{field:agw(k)}),field:k};if(k.startsWith('leak_'))(out.leak_contact=out.leak_contact||{})[k.slice(5)]=v;else out[k]=v}
   if(f.confirmed!==true)return {error:agw('e_confirm'),field:'confirmed'};out.confirmed=true;return {body:out}}
-/** The company's line and its form. send(path,body) is the page's own call: it asks for the admin's passkey when the API does. */
+${/** The company's line and its form. send(path,body) is the page's own call: it asks for the admin's passkey when the API does. */ ""}
 function agreementCell(c,send){if(c.closed||/^t_(demo|try_)/.test(c.id))return null;
   const box=el('div','agr'),draw=(a)=>{const open=el('button','linkish',agw(a?'replace':'record'));open.type='button';open.onclick=()=>form(a);
     const gone=a&&(a.withdrawn_on||String(a.withdrawn_at||'').slice(0,10));
@@ -86,10 +92,10 @@ function agreementCell(c,send){if(c.closed||/^t_(demo|try_)/.test(c.id))return n
       catch(e){said.replaceChildren(note(e&&e.code==='agreement_person'?agw('e_person'):e.message,'bad'))}finally{save.disabled=false}};
     box.replaceChildren(el('div','agr-g',[add('version'),el('label','agr-f',[el('span','',agw('language')),lang]),add('signed_on','date'),add('signatory_name'),add('signatory_role'),add('leak_name'),add('leak_email','email'),add('leak_phone','tel')]),el('label','fine agr-ok',[ok,' ',agw('confirm')]),el('div','row2',[save,no]),said);F.version.focus()};
   draw(c.agreement);return box}
-/** The request from what was typed for one service's agreement, or {error,field}. Pure. */
+${/** The request from what was typed for one service's agreement, or {error,field}. Pure. */ ""}
 function subprocessorBody(f){const out={};for(const k of ['counterparty','document','agreed_on','read_by']){const v=String(f[k]||'').trim();if(!v)return {error:agw('e_missing',{field:agw(k)}),field:k};out[k]=v}
   if(f.confirmed!==true)return {error:agw('e_sp_confirm'),field:'confirmed'};out.confirmed=true;return {body:out}}
-/** Purser's own agreement with each service its data processing agreement names: what is on record, and a small form for each. */
+${/** Purser's own agreement with each service its data processing agreement names: what is on record, and a small form for each. */ ""}
 function subprocessorsBox(send){const box=el('div','agr'),b=btn(agw('sp_show'),'','shield-check'),out=el('div','');const P='/v1/admin/subprocessor-agreements';
   const bad=(said,e)=>said.replaceChildren(note(e&&e.code==='agreement_person'?agw('e_person'):e.message,'bad'));
   const load=async()=>{const j=await send(P),n=j.items.filter((x)=>x.needed).length;out.replaceChildren(note(j.missing?agw('sp_left',{n:j.missing}):agw('sp_all',{n}),j.missing?'warn':'ok'),el('ul','',j.items.map((x)=>row(x))))};
@@ -105,7 +111,15 @@ function subprocessorsBox(send){const box=el('div','agr'),b=btn(agw('sp_show'),'
         return send(P+'/'+encodeURIComponent(x.id),r.body)}));F.counterparty.focus()};
     show();return li};
   b.onclick=async()=>{b.disabled=true;try{await load()}catch(e){bad(out,e)}finally{b.disabled=false}};box.append(b,out);return box}
-/** For an incident: whom to call at each company (GET /v1/admin/leak-contacts), asked for with the admin's passkey when pressed; it stays on this page only. */
+${/** What is still to ask of other services after an erasure (GET /v1/admin/copies-elsewhere): each closed with what came of it and where the answer is. */ ""}
+const CE_W=` + json(COPIES_WORDS) + String.raw`;const cew=(k)=>(NL?CE_W.nl:CE_W.en)[k];
+function copiesBox(send){const box=el('div','agr'),b=btn(cew('show')),out=el('div',''),P='/v1/admin/copies-elsewhere';out.setAttribute('role','status');
+  const load=async()=>{const j=await send(P+(NL?'?lang=nl':''));out.replaceChildren(j.items.length?el('ul','',j.items.map(row)):note(cew('none'),'ok'))};
+  const row=(x)=>{const li=el('li',''),i=el('input','field'),said=el('div','');i.id='pf-ce-'+x.id;i.maxLength=300;
+    li.append(el('b','',x.place),' ('+[x.company,x.person,cew(x.late?'late':'by').replace('{day}',x.due_on)].filter(Boolean).join(', ')+'): '+x.what,el('label','agr-f',[el('span','',cew('proof')),i]),
+      el('div','row2',['erased','none_found','kept_by_law'].map((k)=>{const y=btn(cew(k),'sm');y.onclick=async()=>{y.disabled=true;try{await send(P+'/'+encodeURIComponent(x.id),{outcome:k,proof:i.value,confirmed:true});await load()}catch(e){said.replaceChildren(note(e.message,'bad'));y.disabled=false}};return y})),said);return li};
+  b.onclick=async()=>{b.disabled=true;try{await load()}catch(e){out.replaceChildren(note(e.message,'bad'))}finally{b.disabled=false}};box.append(b,out);return box}
+${/** For an incident: whom to call at each company (GET /v1/admin/leak-contacts), asked for with the admin's passkey when pressed; it stays on this page only. */ ""}
 function leakContactsBox(send){const box=el('div','agr'),b=btn(agw('lc_show'),'','users'),out=el('div','');out.setAttribute('role','status');
   b.onclick=async()=>{b.disabled=true;out.replaceChildren();try{const j=await send('/v1/admin/leak-contacts');
       out.append(el('ul','',j.items.map((x)=>{const k=x.contact,head=[el('b','',x.name),x.closed?' ('+agw('lc_closed')+')':'',': '];if(!k)return el('li','',[...head,agw('lc_none')]);

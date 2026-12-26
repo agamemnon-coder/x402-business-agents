@@ -26,16 +26,16 @@
 // Aged debtors per currency: not yet due, then overdue by 1-30, 31-60, 61-90 and over 90 days; never added across currencies.
 
 export const MONEY_JS = String.raw`
-// --- Cash & FX and Receivables (v1.5.1) -------------------------------------------------------------------------------
+${/* --- Cash & FX and Receivables (v1.5.1) ------------------------------------------------------------------------------- */""}
 const mlWhen=(w)=>w?t('cs.cash.in_week',{n:w}):t('cs.cash.now');
-// What the page is read from: the demo company or test money, and the day the runner read it.
+${/* What the page is read from: the demo company or test money, and the day the runner read it. */""}
 function mlTags(d,asOf,gen){return el('div','ml-tags',[el('span','pill tmoney',t(d.demo?'cs.ml.demo':'cs.ml.test')),el('span','pill',t('cs.ml.as_of',{day:day(asOf)})),gen?el('span','ml-gen',t('cs.ml.read',{at:stamp(gen)})):null])}
-// Nothing pushed yet: what the page will show, and the one command that sends it.
+${/* Nothing pushed yet: what the page will show, and the one command that sends it. */""}
 function mlNone(kind,say){const s=still(kind,t(say),t('cs.ml.none_s'),[]);s.classList.add('ml-none');s.append(el('details','ctable',[el('summary','',t('cs.ml.none_how')),el('p','',t('cs.ml.none')),el('code','cmd','npm run cloud -- push')]));return s}
 const mlSum=(rows,f)=>{const m={};for(const r of rows)m[r.currency]=(m[r.currency]||0)+f(r);return m};
 
-// The forecast for one currency: the balance now and at the end of each week as columns (sky; amber below the CFO's
-// floor), the floor as a dashed line. Each column answers the pointer and the keyboard with its in, out and closing.
+${/* The forecast for one currency: the balance now and at the end of each week as columns (sky; amber below the CFO's */""}
+${/* floor), the floor as a dashed line. Each column answers the pointer and the keyboard with its in, out and closing. */""}
 function fcChart(T,c,W){
   const F=T.forecast,s=F.currencies.find((x)=>x.currency===c);if(!s)return chartEmpty(t('cs.ch.none'));
   const pts=[{w:0,from:T.as_of,to:T.as_of,v:s.opening_cents,i:0,o:0,low:s.opening_cents<s.floor_cents}].concat(F.weeks.map((w)=>{const r=w.rows.find((x)=>x.currency===c);return r?{w:w.week,from:w.from,to:w.to,v:r.closing_cents,i:r.in_cents,o:r.out_cents,low:r.below_floor}:null}).filter(Boolean));
@@ -53,7 +53,7 @@ function fcChart(T,c,W){
     if(k%every===0)col.append(sv('text',{x:X(k)+step/2,y:H-6,class:'ax','text-anchor':'middle'},[document.createTextNode(k?t('cs.cash.w_short',{n:p.w}):t('cs.cash.now_short'))]));
     g.append(col)});
   g.append(sv('path',{class:'fcl',d:pts.map((p,k)=>(k?'V'+Y(p.v).toFixed(1):'M'+X(k)+' '+Y(p.v).toFixed(1))+'H'+X(k+1).toFixed(1)).join('')}));
-  // Said on the line itself: the balance now and at the end, where they differ.
+  ${/* Said on the line itself: the balance now and at the end, where they differ. */""}
   const end=pts[pts.length-1],put=(k,v,anchor)=>g.append(sv('text',{x:anchor==='end'?W-r:X(k),y:Y(v)+(pts[k].low?20:-10),class:'val','text-anchor':anchor},[document.createTextNode(mc(c,v))]));
   put(0,pts[0].v,'start');if(end.v!==pts[0].v)put(pts.length-1,end.v,'end');
   const pick=(cx)=>Math.max(0,Math.min(pts.length-1,Math.floor((svgX(g,W,cx)-l)/step)));
@@ -83,7 +83,7 @@ async function cashView(){const onPage=running();
   if(!T){if(!onPage())return;view().replaceChildren(head(t('cs.cash.title'),null),mlNone('coin','cs.cash.none_h'));return}
   const F=T.forecast,waiting=T.fx.proposals.filter((p)=>FX_WAIT.includes(p.status));
   let pickC=(waiting[0]||{}).buy_currency||(F.currencies.find((c)=>c.below_floor_weeks.length)||F.currencies[0]||{}).currency;
-  // The balances are the page's figures and its choice at once: a currency opens its own 13 weeks.
+  ${/* The balances are the page's figures and its choice at once: a currency opens its own 13 weeks. */""}
   const box=el('div','ml-fcbox'),seg=el('div','ml-seg ml-cur');seg.setAttribute('role','group');seg.setAttribute('aria-label',t('cs.cash.pick'));
   const draw=()=>{for(const b of seg.children)b.setAttribute('aria-pressed',String(b.dataset.c===pickC));box.replaceChildren(...[fcChart(T,pickC,Math.max(300,Math.min(1040,box.clientWidth||600))),fxSays(T,pickC)].filter(Boolean))};
   for(const c of T.cash){const x=F.currencies.find((y)=>y.currency===c.currency)||{below_floor_weeks:[],min_closing_cents:c.cents,min_week:0};const low=x.below_floor_weeks.length>0||c.cents<c.floor_cents;
@@ -128,7 +128,7 @@ async function receivablesView(){const onPage=running();
     return el('div','ml-ag',[el('b','cc',a.currency),segbar(parts,t('cs.ar.aged_cur',{cur:a.currency}))])}):[chartEmpty(t('cs.ar.none_open'))]);
   const drafts=R.dunning.slice().sort((a,b)=>b.due_on.localeCompare(a.due_on)||a.invoice_no.localeCompare(b.invoice_no));
   const dun=el('div','',[el('p','ml-rule',[ic('mail'),el('span','',t('cs.ar.dun_rule'))]),drafts.length?el('ol','ml-dun',drafts.map((r)=>el('li','',[el('span','ml-dn','#'+r.stage),el('span','',[el('b','',r.invoice_no),el('span','sub',t('cs.ar.dun_line',{n:r.stage,day:day(r.due_on)}))]),el('span','pill tmoney',t('cs.ar.draft'))]))):el('p','fine',t('cs.ar.dun_none'))]);
-  // One line per invoice still open, the latest first; its dates, the part paid and the reminders behind it.
+  ${/* One line per invoice still open, the latest first; its dates, the part paid and the reminders behind it. */""}
   const arRow=(i)=>el('li','',el('details','',[el('summary','',[el('span','rw',[el('b','',i.invoice_no),el('span','',i.days_overdue?t(i.days_overdue===1?'cs.ar.late_1':'cs.ar.late',{n:i.days_overdue}):t('cs.ar.c.due')+' '+day(i.due_date))]),
       el('span','re',[el('b','num',mc(i.currency,i.amount_cents-i.paid_cents)),el('span','',arState(i))]),ic('chevron-down')]),
     el('dl','',[[t('cs.ar.c.amount'),mc(i.currency,i.amount_cents)],[t('cs.ar.c.due'),day(i.due_date)+' · '+t('cs.ar.issued',{day:day(i.issue_date)})],[t('cs.ar.c.steps'),arDots(i,R)],...(i.pay_link?[['',t('cs.ar.link')]]:[])].flatMap(([k,v])=>[el('dt','',k),el('dd','',v)]))]));
@@ -139,7 +139,7 @@ async function receivablesView(){const onPage=running();
   const rev=el('div','card ml-list ml-rev',[mlTh([t('cs.ar.c.pay'),t('cs.ar.c.ref'),[t('cs.ar.c.amount'),'amt'],t('cs.ar.c.why')]),
     ...(R.review.length?R.review.map((r)=>mlRow('e-wait',[el('span','c1',[el('code','idc',r.payment_id),el('span','sub',stamp(r.created_at))]),el('span','ref',r.reference?'\u201c'+r.reference+'\u201d':t('cs.ar.no_ref')),el('span','amt',mc(r.currency,r.amount_cents)),el('span','',[el('span','pill warn',t('cs.ar.waits')),el('span','sub',arWhy(r.reason))])])):[el('div','empty',t('cs.ar.none_review'))])]);
   if(!onPage())return;view().replaceChildren(...[head(t('cs.ar.title'),t('cs.ar.lede')),tiles,
-    // What needs a person stands above the list.
+    ${/* What needs a person stands above the list. */""}
     R.review.length?recFold(t('cs.ar.rev_h')+' ('+R.review.length+')',[el('p','',t('cs.ar.rev_sub')),rev]):null,ar,
     recFold(t('cs.ar.pay_h'),[el('p','',t('cs.ar.pay_sub')),pays]),recFold(t('cs.ar.dun'),[dun]),recFold(t('cs.ar.aged'),[aged]),
     recFold(inLang(['Where these figures come from','Waar deze cijfers vandaan komen']),[mlTags(d,R.as_of,R.generated_at),el('p','',t('cs.ar.foot'))])].filter(Boolean));

@@ -148,8 +148,8 @@ describe("who did it", () => {
     expect(eventLine(row("claude.read", {}, "treasury"), "en")).toMatchObject({ who: "Claude", tag: "claude" });
   });
 
-  it("says the parser when the parser read it, and code for a step of the engine's own code", () => {
-    expect(eventLine(row("ap.received", RICH), "en")).toMatchObject({ who: "the parser", tag: "parser" });
+  it("says it was Purser's own reader when the parser read it, and code for a step of the engine's own code", () => {
+    expect(eventLine(row("ap.received", RICH), "en")).toMatchObject({ who: "Purser's own reader", tag: "parser" });
     expect(eventLine(row("ap.received", RICH), "nl")).toMatchObject({ who: MESSAGES.nl["cs.eng.who.parser"], tag: "parser" });
     expect(eventLine(row("treasury.seeded", { amount: "25000.00", currency: "USD" }, "awx-executor"), "en")).toMatchObject({ who: "code", tag: "code" });
     expect(eventLine(row("vault.filed", { files: 2 }), "en")).toMatchObject({ who: "code", tag: "code" });

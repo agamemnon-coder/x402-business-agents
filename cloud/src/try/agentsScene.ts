@@ -254,12 +254,12 @@ async function drawSecond(box){
 `;
 
 export const AGENTS_CSS = `
-/* The look: the site's own heading weight (src/ui/siteLook.ts), since 21 Dec 2026; thin type before. */
+${/* The look: the site's own heading weight (src/ui/siteLook.ts), since 21 Dec 2026; thin type before. */ ""}
 
 #main h1 em, .inv-line em, .kya-h em, .agc-t em { font-weight: 400; color: var(--muted); padding-right: .04em; }
 #main .lede { font-weight: 400; }
 
-/* Agent to agent, the show (13 Dec 2026): wider than the run's card, the stage first. */
+${/* Agent to agent, the show (13 Dec 2026): wider than the run's card, the stage first. */ ""}
 body:has(#main .screen.ag2s) main#main { max-width: 1120px !important; }
 .ag2s .lede { margin: 0 0 14px; color: var(--muted); }
 ol.agr { list-style: none; margin: 0 0 14px; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
@@ -269,7 +269,7 @@ ol.agr li { display: grid; gap: 7px; min-width: 0; font-size: 14px; color: var(-
 ol.agr li.done .agr-f { transform: none; opacity: .6; } ol.agr li.now .agr-f { transform: scaleX(.5); }
 ol.agr li.now { color: var(--text); }
 .agr-l { display: flex; gap: 6px; min-width: 0; line-height: 1.3; } .agr-n { font: 400 14px/1.3 var(--mono, ui-monospace, monospace); color: var(--muted); } .agr-t { min-width: 0; }
-/* The stage: a world the camera moves over (transform only). */
+${/* The stage: a world the camera moves over (transform only). */ ""}
 .agsw { position: relative; }
 .agst { position: relative; height: clamp(320px, 52vh, 520px); border-radius: 26px; overflow: hidden; isolation: isolate; border: 1px solid var(--line);
   background: var(--card); }
@@ -335,7 +335,7 @@ svg.ag-rs { position: absolute; inset: 0; width: 100%; height: 100%; fill: none;
   background: var(--card); opacity: 0; transform: translate(-50%, -30%) scale(.92); transition: opacity .8s ease, transform 1s cubic-bezier(.2,.7,.2,1); }
 .agst[data-at="6"][data-res="cfo_approved"] .ag-rcpt { opacity: 1; transform: translate(-50%, -50%); transition-delay: 2.2s; }
 .agr-h { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; color: var(--text); } .agr-h .i { color: var(--muted); }
-/* The second approver over the stage: the QR code, its link, waiting; or the CFO alone. */
+${/* The second approver over the stage: the QR code, its link, waiting; or the CFO alone. */ ""}
 .agq { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; padding: 16px; }
 .agq[hidden] { display: none; }
 .agq-in { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 24px; align-items: center; max-width: 720px; padding: 22px; border-radius: 24px; border: 1px solid var(--line);
@@ -349,7 +349,7 @@ svg.ag-rs { position: absolute; inset: 0; width: 100%; height: 100%; fill: none;
 .agq-new { justify-self: start; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; min-height: 36px; }
 .agq-honest { margin: 4px 0 0; font-size: 14px; line-height: 1.45; color: var(--faint); }
 .agq-rule { margin: 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 16px; color: var(--text); } .agq-rule .i { color: var(--muted); }
-/* The caption under the stage, the server's facts and its answer. */
+${/* The caption under the stage, the server's facts and its answer. */ ""}
 .agcap { margin: 16px 0 0; display: grid; gap: 4px;  }
 .agc-n { margin: 0; font: 400 14px/1 var(--mono, ui-monospace, monospace); color: var(--muted); }
 h2.agc-t { margin: 4px 0 0; font-size: clamp(26px, 3vw, 38px); font-weight: 400; letter-spacing: -.03em; line-height: 1.08; }
@@ -366,11 +366,11 @@ h2.agc-t { margin: 4px 0 0; font-size: clamp(26px, 3vw, 38px); font-weight: 400;
 .ag2s .agalt { width: 100%; min-height: 50px; justify-content: center; border-radius: 999px; }
 .agact .ring { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; margin-right: 8px; }
 
-/* The motion: the request travels, the light runs the strand, the marks breathe, the ring scans. */
+${/* The motion: the request travels, the light runs the strand, the marks breathe, the ring scans. */ ""}
 
 @media (prefers-reduced-motion: reduce) { .agw, .ag-pass, .ag-mf, .ag-phone, .ag-rcpt, .ag-stamp, .ag-ask, ul.ag-checks li, .ag-gate, .ag-bar, .agr-f, .ag-rs .r2 { transition: none !important; } .agcap, .agq-in { animation: none; } .agact .ring { animation: none; }
   .agst[data-res]:not([data-res=""]):is([data-at="1"], [data-at="2"], [data-at="6"]) .ag-pk { opacity: 1; left: 84%; } .agst[data-at="3"][data-res="needs_cfo"] .ag-pk { opacity: 1; left: 56%; top: 30%; } }
-/* The second approver's own screen. */
+${/* The second approver's own screen. */ ""}
 .ag2-card { margin: 8px 0 0; display: grid; gap: 10px; padding: 18px; border-radius: 20px; border: 1px solid var(--line); background: var(--card); }
 .ag2-amt { display: inline-flex; align-items: center; gap: 10px; color: var(--muted); } .ag2-amt b { font-size: 28px; font-weight: 400; color: var(--text); font-variant-numeric: tabular-nums; }
 .ag2-card.ok { border-color: var(--muted); }
@@ -379,11 +379,11 @@ h2.agc-t { margin: 4px 0 0; font-size: clamp(26px, 3vw, 38px); font-weight: 400;
 .kya-h { margin: 0 0 8px; font-size: 18px; font-weight: 400; }
 .chips { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .chips li { font-size: 14px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--glass-line); color: var(--muted); }
-/* The end of both demos: one invitation. */
+${/* The end of both demos: one invitation. */ ""}
 .invite { margin: 26px 0 8px; padding: 20px; border-radius: 20px; text-align: center; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); background: var(--card); }
 .inv-line { margin: 0 0 12px; font-size: 18px; font-weight: 400; letter-spacing: -.015em; }
 .invite .pilotgo { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
-/* A phone: the stage shorter, the rail's words only for the current stage, the QR panel stacked. */
+${/* A phone: the stage shorter, the rail's words only for the current stage, the QR panel stacked. */ ""}
 @media (max-width: 640px) {
   ol.agr { display: flex; gap: 4px; } ol.agr li { flex: 1 1 0; } ol.agr li.now { flex: 4 1 0; } ol.agr li .agr-l { display: none; } ol.agr li.now .agr-l { display: flex; }
   .agst { height: clamp(280px, 46vh, 380px); border-radius: 20px; }

@@ -172,7 +172,8 @@ export function verifySignature(algorithm: SignatureAlgorithm, publicKey: Uint8A
     if (context && context.length) return false;
     const key = createPublicKey({ key: Buffer.from(spkiFromRaw(algorithm, publicKey)), format: "der", type: "spki" });
     if (algorithm === "ed25519") return signature.length === 64 && nodeVerify(null, message, key, signature);
-    return nodeVerify("sha256", message, { key, dsaEncoding: "der" }, signature);
+    // DER is the default; Cloudflare's runtime takes no key object beside an option (test/cloud-laptop-attest-workerd.test.ts).
+    return nodeVerify("sha256", message, key, signature);
   } catch {
     return false;
   }

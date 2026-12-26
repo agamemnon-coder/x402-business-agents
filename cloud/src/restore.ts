@@ -10,6 +10,7 @@
 
 import { ACCESS_KINDS, ACCESS_READS, endAgainSql, type AccessRow } from "./accessKept.js";
 import { auditRowHash, continues, GENESIS, ledgerEntryHash, type AuditRowIn, type LedgerEntryIn } from "./chains.js";
+import { foreignRow } from "../../src/lib/ledgerTag.js";
 import { sha256Hex } from "./crypto.js";
 import type { Blobs, Sql, SqlValue } from "./store.js";
 import { docBlobKey } from "./sync.js";
@@ -35,6 +36,9 @@ export async function verifyChains(data: Record<string, unknown>): Promise<strin
   const audit = [...((data.audit_rows ?? []) as AuditRowIn[])].sort((x, y) => x.seq - y.seq);
   const a = await continues(audit, { n: 0, hash: GENESIS }, (r) => r.seq, (r) => r.row_hash, auditRowHash);
   if (a) return `audit chain: ${a}`;
+  // P14-002: rows that name two companies. A restore may write one company's log under a new id, so which one is not asked.
+  const f = foreignRow(audit);
+  if (f) return `audit chain: number ${f.seq}: ${f.reason}`;
   const rows = [...((data.ledger_entries ?? []) as { entry_id: number; entry_json: string; prev_hash: string; entry_hash: string }[])].sort((x, y) => x.entry_id - y.entry_id);
   const entries: LedgerEntryIn[] = [];
   for (const r of rows) {
@@ -58,7 +62,7 @@ export function joinStagedExport(manifest: { format: string; tenant: unknown; pa
   return out;
 }
 
-const ACCESS_TABLES = [...new Set([...ACCESS_KINDS.map((k) => ACCESS_READS[k].table as string), "people_access", "sessions"])];
+const ACCESS_TABLES = [...new Set([...ACCESS_KINDS.map((k) => ACCESS_READS[k].table as string), "people_access", "sessions", "security_events", "cfo_old_passkeys"])];
 const accessTables = async (sql: Sql): Promise<Set<string>> =>
   new Set((await sql.all<{ name: string }>(`SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (${ACCESS_TABLES.map(() => "?").join(", ")})`, ACCESS_TABLES)).map((r) => r.name));
 

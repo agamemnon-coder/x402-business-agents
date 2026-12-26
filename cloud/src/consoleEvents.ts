@@ -14,8 +14,13 @@ const NL: Record<string, string> = {
   "mail.no_room": "E-mails aan je factuuradres gaan terug: geen ruimte meer",
   "service.announced": "Er verandert iets in wie de gegevens van je bedrijf verwerkt",
   "person.data_copied": "Een eigenaar maakte een kopie van iemands gegevens",
-  "cfo.none_left": "De laatste CFO van het bedrijf is gewist: de goedkeuring van een eigenaar telt 72 uur later",
-  "cfo.none_left_confirmed": "Een tweede eigenaar bevestigde dat het bedrijf geen CFO heeft: de eigenaars keuren nu goed",
+  "cfo.leaves": "De CFO wordt over 72 uur verwijderd",
+  "cfo.leaves_stopped": "De CFO wordt niet verwijderd",
+  "cfo.leaves_done": "De CFO is verwijderd",
+  "cfo.none_left": "Er is geen CFO meer: de eigenaars keuren goed",
+  "approval_key.pq_recovery_requested": "Een post-kwantumsleutel is kwijt",
+  "approval_key.pq_recovery_confirmed": "Een verloren post-kwantumsleutel wordt vervangen",
+  "approval_key.pq_recovery_cancelled": "Een verloren post-kwantumsleutel wordt niet vervangen",
   "key.ended_with_passkey": "API-sleutels zijn gestopt, omdat een passkey van wie ze maakte is verwijderd",
   "books.feed_refused": "De boeken van je bedrijf in Purser Cloud staan stil: wat de eigen engine schrijft, wordt geweigerd",
   "books.feed_changed": "Regels in de boeken van je bedrijf zijn niet wat Pursers engine schreef",
@@ -61,6 +66,7 @@ const NL: Record<string, string> = {
   "approval_key.revoke_pending": "Een goedkeursleutel van voor een herstel is nog niet ingetrokken",
   "approval_key.refused": "Een nieuwe goedkeursleutel is geweigerd",
   "approval_key.unusual_use": "Een goedkeursleutel is op een ongewone manier gebruikt",
+  "approval_key.model_stopped": "Een goedkeursleutel is gestopt: de FIDO Alliance meldt dat deze soort onveilig is",
   "approval_key.vetoed": "Een goedkeursleutel in de wachttijd is door iemand anders gestopt",
   "approval.voided": "Goedkeuringen van een gestopte sleutel moeten opnieuw worden ondertekend",
   "approval.refused_cooling_off": "Een goedkeuring met een sleutel in de wachttijd is geweigerd",
@@ -110,6 +116,7 @@ const NL: Record<string, string> = {
   "audit.checkpoint_reset": "De controlepunten in het logboek van het bedrijf zijn opnieuw begonnen",
   "approval_key.logged": "Een gebeurtenis met een goedkeursleutel is in het sleutellogboek geschreven",
   "keylog.alarm": "Het sleutellogboek van het bedrijf gaf een alarm",
+  "approval_log.alarm": "Het logboek van goedkeuringen klopt niet, of er staat een goedkeuring in zonder goede handtekening",
   "keylog.key_rotated": "De sleutel die het sleutellogboek ondertekent, is gewijzigd",
   "evidence_sink.set": "De bewijsopslag van het bedrijf is ingesteld of gewijzigd",
   "evidence_sink.removed": "De bewijsopslag van het bedrijf is verwijderd",
@@ -152,25 +159,27 @@ export const EVENTS_CARD_WORDS = {
 } as const;
 
 const json = (x: unknown): string => JSON.stringify(x).replace(/</g, "\\u003c");
+/** By language first, so the portal sends a page the words of its own language alone (./parts/page.ts sameShape). */
+const inLanguage = (i: 0 | 1) => Object.fromEntries(Object.entries(EVENT_WORDS).map(([kind, w]) => [kind, w[i]]));
 
 export const EVENTS_CSS = String.raw`
 .sev{list-style:none;margin:0;padding:0}.sev li{padding:.6rem 0;border-top:1px solid var(--border)}.sev li:first-child{border-top:0}.sev .fine{display:block;overflow-wrap:anywhere}
 `;
 
 export const EVENTS_JS = String.raw`
-// --- The company's security events, read-only (./consoleEvents.ts) ------------------------------------------------------
-const SEV_W=` + json(EVENTS_CARD_WORDS) + String.raw`,SEV_K=` + json(EVENT_WORDS) + String.raw`;
+${/* --- The company's security events, read-only (./consoleEvents.ts) ------------------------------------------------------ */""}
+const SEV_W=` + json(EVENTS_CARD_WORDS) + String.raw`,SEV_K=` + json({ en: inLanguage(0), nl: inLanguage(1) }) + String.raw`;
 const sev=(k,v)=>SEV_W[NL?'nl':'en'][k].replace(/\{(\w+)\}/g,(_,n)=>v&&v[n]!=null?String(v[n]):'');
 function securityEventsCard(m){const list=el('ul','sev'),foot=el('div','');foot.setAttribute('role','status');let names={},held=[],shown=0,more=false;
   const who=(a)=>m.user&&a===m.user.id?sev('you'):/^platform:|^purser/.test(a)?'Purser':names[a]||a;
   const facts=(d)=>Object.entries(d||{}).filter(([k,v])=>k!=='owners_told'&&k!=='email'&&v!==null&&v!==''&&typeof v!=='object').map(([k,v])=>k.replace(/_/g,' ')+': '+(names[v]||String(v).slice(0,120))).join(' · ');
   const read=async(before)=>{const j=await api('/v1/security/events'+(before?'?before='+encodeURIComponent(before):''));held.push(...j.items.slice().reverse());more=j.more};
   const next=async()=>{if(shown+10>held.length&&more)await read(held[held.length-1].at);
-    const add=held.slice(shown,shown+10);shown+=add.length;list.append(...add.map((e)=>{const w=SEV_K[e.kind],f=facts(e.detail);return el('li','',[el('b','',w?w[NL?1:0]:e.kind),el('span','fine',stamp(e.at)+', '+sev('by',{who:who(e.actor)})),f?el('span','fine',f):null])}));
+    const add=held.slice(shown,shown+10);shown+=add.length;list.append(...add.map((e)=>{const f=facts(e.detail);return el('li','',[el('b','',SEV_K[NL?'nl':'en'][e.kind]||e.kind),el('span','fine',stamp(e.at)+', '+sev('by',{who:who(e.actor)})),f?el('span','fine',f):null])}));
     if(!shown){foot.replaceChildren(el('p','fine',sev('none')));return}
     if(shown<held.length||more){const b=btn(sev('older'));b.onclick=()=>{b.disabled=true;return go2()};foot.replaceChildren(b)}else foot.replaceChildren()};
   const go2=()=>next().catch((e)=>{if(!(e instanceof Expired))foot.replaceChildren(note(sev('failed',{error:e.message}),'bad'))});
-  // The people's names, where they can be read: without them an event still says whose id it was.
+  ${/* The people's names, where they can be read: without them an event still says whose id it was. */""}
   api('/v1/users').then((u)=>{names=Object.fromEntries((u.items||[]).filter((x)=>x.display_name).map((x)=>[x.id,x.display_name]))},()=>{}).then(()=>read()).then(go2,(e)=>{if(!(e instanceof Expired))foot.replaceChildren(note(sev('failed',{error:e.message}),'bad'))});
   return settingsCard([el('h3','',sev('h')),el('p','fine',sev('lede')),list,foot],{id:'security-events'})}
 `;

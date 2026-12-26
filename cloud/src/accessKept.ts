@@ -17,6 +17,8 @@
 /** What gets somebody in, each as one read of the live rows: the company, the id, and for a person the role. */
 export const ACCESS_READS = {
   person: { table: "users", sql: "SELECT u.tenant_id AS t, u.id AS ref, u.role AS v FROM users u WHERE u.erased_at IS NULL AND NOT EXISTS (SELECT 1 FROM people_access a WHERE a.tenant_id = u.tenant_id AND a.user_id = u.id AND a.deactivated_at IS NOT NULL) AND EXISTS (SELECT 1 FROM tenants x WHERE x.id = u.tenant_id AND x.closed_at IS NULL)" },
+  // Every CFO on record, one an owner deactivated too: while there is one no owner approves (./auth.ts companyHasCfo).
+  cfo: { table: "users", sql: "SELECT DISTINCT u.tenant_id AS t, u.id AS ref, 'cfo' AS v FROM users u JOIN credentials c ON c.tenant_id = u.tenant_id AND c.user_id = u.id WHERE u.role = 'cfo' AND u.erased_at IS NULL" },
   session_gen: { table: "users", sql: "SELECT tenant_id AS t, id AS ref, CAST(session_gen AS TEXT) AS v FROM users" },
   passkey: { table: "credentials", sql: "SELECT tenant_id AS t, credential_id AS ref, user_id AS v FROM credentials" },
   api_key: { table: "api_keys", sql: "SELECT tenant_id AS t, id AS ref, '' AS v FROM api_keys WHERE revoked_at IS NULL" },
@@ -73,8 +75,12 @@ export function endAgainSql(now: readonly AccessRow[], o: { at: string; tables: 
   out.push(`UPDATE users SET session_gen = MAX(session_gen, COALESCE((SELECT CAST(n.v AS INTEGER) FROM ${NOW} n WHERE n.kind = 'session_gen' AND n.t = users.tenant_id AND n.ref = users.id), 0)) + 1${mine("users") ? ` WHERE 1 = 1${mine("users")}` : ""}`);
   if (o.tables.has("sessions")) out.push(`UPDATE sessions SET ended_at = ${at} WHERE ended_at IS NULL${mine("sessions")}`);
   const goneKey = `substr(credentials.credential_id, 1, ${ENDED_PASSKEY.length}) <> '${ENDED_PASSKEY}'${mine("credentials")} AND NOT ${listed("passkey", "credentials.tenant_id", "credentials.credential_id")}`;
+  // Whoever is a CFO now, one an owner deactivated too, and had an owner remove that passkey since keeps their no with it, as before the restore (./cfoStop.ts).
+  if (o.tables.has("cfo_old_passkeys")) out.push(`INSERT OR IGNORE INTO cfo_old_passkeys (tenant_id, credential_id, user_id, x, y, created_at, removed_at) SELECT tenant_id, credential_id, user_id, x, y, created_at, ${at} FROM credentials WHERE ${goneKey} AND EXISTS (SELECT 1 FROM ${NOW} n WHERE n.kind IN ('person', 'cfo') AND n.t = credentials.tenant_id AND n.ref = credentials.user_id AND n.v = 'cfo')`);
   out.push(`UPDATE credentials SET credential_id = '${ENDED_PASSKEY}' || credential_id, x = '', y = '' WHERE ${goneKey} AND EXISTS (SELECT 1 FROM users u WHERE u.tenant_id = credentials.tenant_id AND u.id = credentials.user_id AND u.role = 'cfo' AND u.erased_at IS NULL)`);
   out.push(`DELETE FROM credentials WHERE ${goneKey}`);
+  // A CFO's removal that waited then: the CFO may have stopped it since, so it is closed, and an owner asks again (./cfoGone.ts).
+  if (o.tables.has("security_events")) out.push(`INSERT OR IGNORE INTO security_events (tenant_id, id, at, kind, actor, detail_json) SELECT tenant_id, id || '_end', ${at}, 'cfo.leaves_stopped', 'purser', '{"why":"restore"}' FROM security_events WHERE kind = 'cfo.leaves'${mine("security_events")}`);
   const end = (kind: AccessKind, ref: string, live: string, set: string) => { if (has(kind)) { const t = ACCESS_READS[kind].table; out.push(`UPDATE ${t} SET ${set} WHERE ${live}${mine(t)} AND NOT ${listed(kind, `${t}.tenant_id`, `${t}.${ref}`)}`); } };
   end("api_key", "id", "revoked_at IS NULL", `revoked_at = ${at}`);
   end("invite", "id", "used_at IS NULL AND cancelled_at IS NULL", `cancelled_at = ${at}`);
@@ -90,6 +96,9 @@ export function endAgainSql(now: readonly AccessRow[], o: { at: string; tables: 
   end("books", "provider", "status = 'connected'", "status = 'disconnected'");
   for (const kind of ["alert_target", "chat_hook", "webhook", "evidence_sink"] as const) if (has(kind)) { const t = ACCESS_READS[kind].table; out.push(`DELETE FROM ${t} WHERE 1 = 1${mine(t)} AND NOT ${listed(kind, `${t}.tenant_id`, `${t}.id`)}`); }
   if (has("operator_passkey") && o.only === undefined) out.push(`DELETE FROM platform_admin_passkeys WHERE NOT ${listed("operator_passkey", "''", "platform_admin_passkeys.credential_id")}`);
+  // A company that has a CFO now and none in the older copy: its owners approve 72 hours later, as after a CFO's erasure.
+  if (o.tables.has("security_events")) out.push(`INSERT OR IGNORE INTO security_events (tenant_id, id, at, kind, actor, detail_json) SELECT DISTINCT n.t, 'se_cfo_gone_restore_' || ${at}, ${at}, 'cfo.none_left', 'purser', '{"why":"restore"}' FROM ${NOW} n
+    WHERE n.kind IN ('person', 'cfo') AND n.v = 'cfo'${o.only === undefined ? "" : ` AND n.t = ${lit(o.only)}`} AND EXISTS (SELECT 1 FROM tenants x WHERE x.id = n.t) AND NOT EXISTS (SELECT 1 FROM users u JOIN credentials c ON c.tenant_id = u.tenant_id AND c.user_id = u.id WHERE u.tenant_id = n.t AND u.role = 'cfo' AND u.erased_at IS NULL)`.replace(/\s*\n\s*/g, " "));
   out.push(`DROP TABLE ${NOW}`);
   return out;
 }

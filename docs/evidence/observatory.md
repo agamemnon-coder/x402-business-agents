@@ -57,6 +57,8 @@ they belong in the Worker's and Purser Cloud's shared response headers (the owne
 
 - `Cross-Origin-Resource-Policy: same-site` on every response: no other site could load our pages or assets as
   subresources. Nothing of ours is loaded from another origin.
+  **Added in the code on 25 December 2026** (`src/lib/resourcePolicy.ts`: `same-origin`, and `cross-origin` for pictures,
+  redirects and files any origin may read); the table above is the scan of its day, before that change was deployed.
 - `Cross-Origin-Embedder-Policy: require-corp` on the pages: together with the COOP already sent it makes a page
   cross-origin isolated. Safe here because the CSP loads nothing from another origin; no page needs it today.
 

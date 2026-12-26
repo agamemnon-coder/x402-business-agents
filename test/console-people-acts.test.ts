@@ -8,11 +8,11 @@ import { PEOPLE_JS } from "../cloud/src/consolePeople.js";
 type P = { id: string; display_name: string; role: string; passkeys?: number; linked_accounts?: string[] };
 class Expired extends Error {}
 function world(o: { refuse?: Error; drawFails?: Error; shown?: string | null; yes?: boolean; rows?: P[] } = {}) {
-  const w = { shown: o.shown ?? null, said: [] as string[], asked: [] as string[], sent: [] as string[], invited: [] as string[], log: [] as string[] };
+  const w = { shown: o.shown ?? null, said: [] as string[], asked: [] as string[], sent: [] as string[], invited: [] as string[], after: [] as string[], log: [] as string[] };
   const acts = (new Function("t", "tk", "Expired", "confirm", `${PEOPLE_JS}; return peopleActs;`)((k: string) => k, (_k: string, v: string) => v, Expired, (q: string) => { w.asked.push(q); return o.yes ?? true; }) as (d: unknown) => { act: (b: object, p: P, path: string, body: unknown) => Promise<boolean>; role: (rs: { value: string; disabled?: boolean }, p: P) => Promise<void> })({
     api: async (path: string) => { w.sent.push(path); if (o.refuse) throw o.refuse; },
     draw: async () => { w.log.push(`draw with ${w.shown ?? "none"}`); if (o.drawFails) throw o.drawFails; return o.rows ?? [{ ...jan }]; },
-    say: (m: string) => w.said.push(m), shown: () => w.shown, clear: () => { w.shown = null; }, invite: async (p: P) => { w.invited.push(p.id); w.shown = p.id; },
+    say: (m: string) => w.said.push(m), shown: () => w.shown, clear: () => { w.shown = null; }, invite: async (p: P) => { w.invited.push(p.id); w.shown = p.id; }, after: (_r: unknown, p: P) => { w.after.push(p.display_name); },
   });
   return { w, acts };
 }
@@ -43,6 +43,8 @@ describe("an invite on the page", () => {
     const { w, acts } = world({ shown: "u_eva" });
     await acts.role(pick("cfo"), { ...jan });
     expect([w.shown, w.invited, w.asked]).toEqual(["u_eva", [], ["cs.role_q"]]);
+    // What the answer asks the owner to look at is about this person, by the name they had.
+    expect(w.after).toEqual(["Jan"]);
     expect(await acts.act({}, { ...jan }, "/v1/users/u_jan/deactivate", {})).toBe(true);
     expect(w.shown).toBe("u_eva");
   });

@@ -85,20 +85,20 @@ export function oneInvoiceHtml(f: OneInvoice | null = oneInvoice(), t0: T0Rail |
 const MARKS = [1, 2, 3, 4, 5] as const;
 export const ONE_INVOICE_CSS = `
 .oi-g { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 0 7%; margin-top: 60px; timeline-scope: ${MARKS.map((n) => `--oi-${n}`).join(", ")}; }
-/* The sheet: paper by day and by night, lit from the upper left, with an edge you can see and a shadow on the ground. It stands
-   still while the steps pass. Finished it is the picture for a page that can't tie a motion to the scroll, for less motion and for print. */
+${/* The sheet: paper by day and by night, lit from the upper left, with an edge you can see and a shadow on the ground. It stands
+   still while the steps pass. Finished it is the picture for a page that can't tie a motion to the scroll, for less motion and for print. */ ""}
 .oi-stage { position: sticky; top: max(92px, calc(50vh - 325px)); height: 640px; display: grid; place-items: center; perspective: 1500px; perspective-origin: 60% 30%; }
 .oi-sheet { position: relative; width: 440px; aspect-ratio: 440 / 590; transform: rotateX(7deg) rotateY(-17deg) rotateZ(1.5deg); transform-style: preserve-3d; border-radius: 7px; color: #0b1c2c; background: linear-gradient(118deg, #fff 30%, #f1f6f7 68%, #dce6e9); box-shadow: 1px 1px 0 #d3dde0, 2px 2px 0 #c6d2d6, 3px 3px 0 #b9c7cc, 4px 4px 0 #acbbc1, 16px 22px 26px -6px rgb(11 28 44 / .20), 56px 84px 90px -22px rgb(11 28 44 / .38); }
 .oi-paper { display: block; width: 100%; height: 100%; } .oi-paper text { font-family: var(--font); fill: #0b1c2c; } .oi-paper .b { font-size: 25px; font-weight: 720; letter-spacing: -.02em; } .oi-paper .s { font-size: 18px; fill: #46596a; } .oi-paper .d { font-size: 19px; font-weight: 600; } .oi-paper .a { font-size: 45px; font-weight: 760; font-stretch: 108%; letter-spacing: -.035em; }
 .oi-row { stroke: #d5dfe2; stroke-width: 7; stroke-linecap: round; fill: none; } .oi-rule { stroke: #b4c3c8; } .oi-rib { fill: none; stroke: url(#oi-inks); stroke-width: .8; opacity: .55; } .oi-ring circle { fill: none; stroke: #7b909d; stroke-width: 1; }
 .oi-m1 rect { fill: #bfe9e4; transform-box: fill-box; transform-origin: 0 50%; } .oi-m2 circle { fill: #007f78; } .oi-m2 path { fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; } .oi-m2 { transform-box: fill-box; transform-origin: 50% 50%; } .oi-m5 { fill: none; stroke: #007f78; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
 .oi-tab, .oi-slip { position: absolute; font-size: 17px; line-height: 1.3; } .oi-tab b, .oi-slip b { display: block; font-size: 22px; font-weight: 720; letter-spacing: -.02em; }
-/* The Coder's tab sticks out over the edge; the VAT place on it is left open. The Payer's slip lies on top, clipped to the sheet. */
+${/* The Coder's tab sticks out over the edge; the VAT place on it is left open. The Payer's slip lies on top, clipped to the sheet. */ ""}
 .oi-tab { right: -44px; top: 31%; width: 104px; padding: 9px 12px 11px; border-radius: 6px; background: linear-gradient(118deg, #0a8f87, #00706a); color: #fff; transform: translateZ(16px); box-shadow: -6px 9px 14px -4px rgb(11 28 44 / .34); } .oi-tab i { display: block; margin-top: 7px; padding: 1px 8px; border: 1.5px dashed rgb(255 255 255 / .85); border-radius: 4px; font-style: normal; font-size: 16px; }
 .oi-slip { left: -34px; bottom: 32px; width: 232px; padding: 15px 18px 16px; border-radius: 6px; background: linear-gradient(118deg, #fff 40%, #e6eef0); color: #46596a; transform: translateZ(26px) rotateZ(-3deg); box-shadow: 1px 1px 0 #c6d2d6, 2px 2px 0 #b3c1c6, 14px 20px 24px -6px rgb(11 28 44 / .34); } .oi-slip b { color: #0b1c2c; } .oi-slip::before { content: ""; position: absolute; right: 22px; top: -13px; width: 15px; height: 40px; border: 3px solid #6d8290; border-radius: 8px; }
 :root[data-theme="dark"] .oi-sheet { background: linear-gradient(118deg, #f4f8f9 26%, #dfe8eb 66%, #b9c8ce); box-shadow: 1px 1px 0 #9fb0b7, 2px 2px 0 #90a2aa, 3px 3px 0 #81949d, 4px 4px 0 #728690, 16px 22px 30px -6px rgb(0 0 0 / .5), 56px 84px 90px -18px rgb(0 0 0 / .75); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .oi-sheet { background: linear-gradient(118deg, #f4f8f9 26%, #dfe8eb 66%, #b9c8ce); box-shadow: 1px 1px 0 #9fb0b7, 2px 2px 0 #90a2aa, 3px 3px 0 #81949d, 4px 4px 0 #728690, 16px 22px 30px -6px rgb(0 0 0 / .5), 56px 84px 90px -18px rgb(0 0 0 / .75); } }
-/* Each mark comes with its own step, and goes back when you scroll back: nothing runs by itself. */
+${/* Each mark comes with its own step, and goes back when you scroll back: nothing runs by itself. */ ""}
 @supports (timeline-scope: --a) and (animation-timeline: view()) { @media (prefers-reduced-motion: no-preference) and (min-width: 821px) and (min-height: 700px) {
   ${MARKS.map((n) => `.oi li:nth-child(${n}) { view-timeline-name: --oi-${n}; }`).join(" ")}
   .oi-m1 rect { animation: oi-read var(--ease-2) both; } .oi-m2 { animation: oi-press var(--ease-2) both; } .oi-m3 { animation: oi-stick var(--ease-2) both; } .oi-m4 { animation: oi-lay var(--ease-2) both; } .oi-m5 { stroke-dasharray: 40 400; animation: oi-frame var(--ease-2) both; }
@@ -107,7 +107,7 @@ export const ONE_INVOICE_CSS = `
 @keyframes oi-read { from { transform: scaleX(0); } } @keyframes oi-press { from { opacity: 0; transform: scale(1.7); } } @keyframes oi-stick { from { opacity: 0; transform: translate3d(70px, -6px, 90px) rotateZ(8deg); } } @keyframes oi-lay { from { opacity: 0; transform: translate3d(-50px, 60px, 130px) rotateZ(-11deg); } } @keyframes oi-frame { from { opacity: 0; } }
 @media print { .oi-g * { animation: none !important; } .oi-stage { position: static; } }
 .oi { list-style: none; margin: 0; padding: 26px 0 0; position: relative; }
-/* The way through: one line, a stop per step, the last two filled (your signature, the books). */
+${/* The way through: one line, a stop per step, the last two filled (your signature, the books). */ ""}
 .oi::before { content: ""; position: absolute; left: 8px; top: 36px; bottom: 60px; border-left: 2px solid var(--text); }
 .oi li { position: relative; padding: 0 0 112px 48px; min-width: 0; font-size: 17px; line-height: 1.45; color: var(--muted); } .oi li:last-child { padding-bottom: 0; }
 .oi li::before { content: ""; position: absolute; left: 0; top: 10px; width: 14px; height: 14px; border: 2px solid var(--text); border-radius: 50%; background: var(--bg); } .oi li:nth-child(n + 5)::before { background: var(--teal); border-color: var(--teal); }
@@ -116,7 +116,7 @@ export const ONE_INVOICE_CSS = `
 .oi-end { display: grid; grid-template-columns: 5fr 7fr; gap: 8px 60px; align-items: baseline; margin-top: 56px; } .oi-end p { margin: 0; color: var(--muted); max-width: 36em; } .oi-end .oi-who { grid-row: 1 / 3; font-size: 30px; font-weight: 720; font-stretch: 108%; letter-spacing: -.03em; line-height: 1.15; text-wrap: balance; color: var(--text); max-width: 12em; }
 .oi-links { display: flex; flex-wrap: wrap; gap: 0 26px; } .oi-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text); text-underline-offset: 4px; }
 @media (max-width: 1080px) { .oi-stage { height: 560px; } .oi-sheet { width: min(100%, 380px); zoom: .86; } }
-/* On a phone the finished sheet stands above the steps, as large as the page allows. */
+${/* On a phone the finished sheet stands above the steps, as large as the page allows. */ ""}
 @media (max-width: 820px) { .oi-g { grid-template-columns: minmax(0, 1fr); margin-top: 30px; } .oi-stage { position: static; height: auto; padding: 4px 0 74px; } .oi-sheet { width: 440px; zoom: var(--oi-z, .68); transform: rotateX(6deg) rotateY(-11deg) rotateZ(1deg); } .oi { padding-top: 0; } .oi::before { top: 8px; bottom: 24px; } .oi li { padding: 0 0 30px 36px; } .oi li::before { top: 6px; } .oi h3 { font-size: 23px; } .oi .oi-got { font-size: 17px; }
   .oi-said { margin-top: 26px; } .oi-said dl > div { grid-template-columns: minmax(0, 1fr); } .oi-end { grid-template-columns: minmax(0, 1fr); margin-top: 38px; } .oi-end .oi-who { grid-row: auto; font-size: 27px; max-width: none; } }
 @media (max-width: 359px) { .oi-g { --oi-z: .58; } }

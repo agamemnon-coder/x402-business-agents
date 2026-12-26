@@ -6,7 +6,7 @@
 
 **The register a financial entity keeps under DORA Art. 28(3), in the templates of Implementing Regulation (EU) 2024/2956, filled with what this repository shows about Purser and its ICT third parties, and TODO(owner) everywhere else.**
 
-[![providers: 38](https://img.shields.io/badge/providers-38-007f78?style=flat-square&labelColor=0b1c2c)](#b_0501-pursers-ict-third-party-service-providers)&nbsp;[![contracts: none yet](https://img.shields.io/badge/contracts-none_yet-46596a?style=flat-square&labelColor=0b1c2c)](#what-it-is)&nbsp;[![fields to fill: TODO(owner)](https://img.shields.io/badge/fields_to_fill-TODO(owner)-46596a?style=flat-square&labelColor=0b1c2c)](#what-the-owner-fills-in)&nbsp;[![money: test only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](#what-it-is)
+[![providers: 40](https://img.shields.io/badge/providers-40-007f78?style=flat-square&labelColor=0b1c2c)](#b_0501-pursers-ict-third-party-service-providers)&nbsp;[![contracts: none yet](https://img.shields.io/badge/contracts-none_yet-46596a?style=flat-square&labelColor=0b1c2c)](#what-it-is)&nbsp;[![fields to fill: TODO(owner)](https://img.shields.io/badge/fields_to_fill-TODO(owner)-46596a?style=flat-square&labelColor=0b1c2c)](#what-the-owner-fills-in)&nbsp;[![money: test only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](#what-it-is)
 
 </div>
 
@@ -64,7 +64,7 @@ A bank lists, for each ICT service Purser provides, the providers Purser relies 
 
 ## B_05.01 Purser's ICT third-party service providers
 
-38 providers the product's code calls (the register's 39 less those not in the product). The register holds no identification code, legal entity, headquarters country, parent or annual cost for any of them.
+40 providers the product's code calls (the register's 41 less those not in the product). The register holds no identification code, legal entity, headquarters country, parent or annual cost for any of them.
 
 | Provider (name in the register) | Identification code (LEI) | Legal name | HQ country | Ultimate parent | Annual expense |
 |---|---|---|---|---|---|
@@ -105,6 +105,8 @@ A bank lists, for each ICT service Purser provides, the providers Purser relies 
 | IndexNow (api.indexnow.org) | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
 | European Commission (EU consolidated financial sanctions list) | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
 | United Nations Security Council (consolidated sanctions list) | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
+| FIDO Alliance (Metadata Service) | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
+| GlobalSign (revocation lists) | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
 | US Treasury OFAC (SDN list) | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
 
 ## B_02.02 and B_07.01 Arrangements and assessments
@@ -148,6 +150,8 @@ A bank lists, for each ICT service Purser provides, the providers Purser relies 
 | IndexNow (api.indexnow.org) | TODO(owner) | Receives the public site's sitemap URLs when the owner runs npm run indexnow (scripts/indexnow.ts), so the engines fetch the changed pages | optional | none: a public protocol, used without an account | yes (Public) | The search engines' shared public endpoint | no | TODO(owner): the register names a kind of substitute, not a provider (Submitting the sitemap in each engine's webmaster tools, or waiting for their crawlers; the submission itself is optional) | none: no provider has been audited by Purser |
 | European Commission (EU consolidated financial sanctions list) | TODO(owner) | Supplies the list Purser screens every payee and pilot company against: Purser Cloud fetches it once a day, checks it and stores it (cloud/src/sanctionsRenewal.ts); for a runner, and for a new deployment, the owner downloads it with npm run sanctions:update (scripts/sanctions-update.ts) and commits the checked dataset under docs/evidence/sanctions/; a payment reads the stored list, never the publisher | important | none: a public file, downloaded without an account | yes (Public) | The European Commission's public file service | yes: [exit-plans.md#eu-sanctions-list](exit-plans.md#eu-sanctions-list) | TODO(owner): the register names a kind of substitute, not a provider (The same list from the EU open data portal (data.europa.eu), or a commercial screening provider; the UN and OFAC lists add to it but do not replace it) | none: no provider has been audited by Purser |
 | United Nations Security Council (consolidated sanctions list) | TODO(owner) | Adds the UN list to the screening dataset when the owner runs npm run sanctions:update -- --un (or --all) | optional | none: a public file, downloaded without an account | yes (Public) | The United Nations' public file service | no | TODO(owner): the register names a kind of substitute, not a provider (The EU list, which carries the UN's designations into EU law, or a commercial screening provider) | none: no provider has been audited by Purser |
+| FIDO Alliance (Metadata Service) | TODO(owner) | Read once a day, by the runner while an approval key in use names its model, and by Purser Cloud for all companies at once (cloud/src/keyModels.ts, which keeps only the models reported unsafe), so a key of a model reported unsafe stops for new approvals | optional | none: a public file, downloaded without an account, on the FIDO Alliance's metadata terms | yes (Public) | The FIDO Alliance's public servers | no | TODO(owner): the register names a kind of substitute, not a provider (The same file fetched by hand (npm run mds:refresh -- --blob) for a runner; without it the last list stays in force and every other key keeps working) | none: no provider has been audited by Purser |
+| GlobalSign (revocation lists) | TODO(owner) | Read with the FIDO Alliance's list, so a list signed with a withdrawn key is refused | optional | none: public files, downloaded without an account | yes (Public) | GlobalSign's public servers | no | TODO(owner): the register names a kind of substitute, not a provider (The same files fetched by hand (npm run mds:refresh -- --crl)) | none: no provider has been audited by Purser |
 | US Treasury OFAC (SDN list) | TODO(owner) | Adds the SDN list (and its EVM addresses) to the screening dataset when the owner runs npm run sanctions:update -- --ofac (or --all) | optional | none: a public file, downloaded without an account | yes (Public) | The US Treasury's public sanctions list service | no | TODO(owner): the register names a kind of substitute, not a provider (A commercial screening provider; the EU list is the one Purser must apply) | none: no provider has been audited by Purser |
 
 ## What the owner fills in

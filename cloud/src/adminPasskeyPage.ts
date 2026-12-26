@@ -40,7 +40,7 @@ async function call(key,path,body){const r=await fetch(path,{method:'POST',heade
 document.getElementById('go').addEventListener('click',async()=>{
   const field=document.getElementById('key');const key=field.value.trim();field.value='';
   if(!key){say('Paste your admin key first.');return}
-  // The two keys look alike (16 Dec 2026): a company owner's starter key is not an admin key, and says so before any call.
+  ${/* The two keys look alike (16 Dec 2026): a company owner's starter key is not an admin key, and says so before any call. */""}
   if(key.startsWith('pck_')){say('That is a starter key (pck_…), for the owner of a company. This page takes your admin key, which starts with pak_.');return}
   if(!key.startsWith('pak_')){say('An admin key starts with pak_. Make one on the admin key page, then add its entry to ADMIN_KEYS.');return}
   try{

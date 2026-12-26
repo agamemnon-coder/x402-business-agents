@@ -240,9 +240,11 @@ the try-sign agents' fallbacks, the site's page builders, servers and recorders 
   CI). Vitest writes no coverage report after a failed test unless asked, so this round's run used
   `--coverage.reportOnFailure`.
 
-**Flakiness and duration (12 December, P18-031).** `npx tsx scripts/test-trend.ts <vitest.json>...` reads vitest's JSON
-reports of many runs (oldest first, each with its commit) and reports the flaky tests (a test that both passed and
+**Flakiness and duration (12 December, P18-031).** `npx tsx scripts/test-trend.ts runs/*` reads the blob
+reports CI keeps of each run for three days (`gh run download <id> -p 'vitest-blob-*' -D runs/<when>-<commit>`), or
+vitest's JSON reports (oldest first, each with its commit), and reports the flaky tests (a test that both passed and
 failed on the same commit; one fixed between commits is not flaky), the flakiness rate, each file's duration in the
 latest run against its median before (those more than 1.5 times slower named), the slowest files, and each latest
-failure with how often it failed before (`test/test-trend.test.ts`). No rate is recorded yet: CI keeps one report per
-run, and collecting them across runs needs a workflow step (the owner's).
+failure with how often it failed before (`test/test-trend.test.ts`). It also names the slowest single tests, the
+tests that failed now and then on different commits, and a test file that failed as a whole (25 December). No rate is
+recorded yet: nothing collects the runs by itself; that needs a workflow step or a person (the owner's).

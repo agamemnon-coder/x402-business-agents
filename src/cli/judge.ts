@@ -32,21 +32,21 @@ import { offlineAwxLive } from "../relay/awxLiveOffline.js";
 import { TRY_FULL_PATH, tryRedirect } from "../lib/tryRedirect.js";
 import { PQ_WORKER_PATH } from "../../cloud/src/pqHybridUi.js";
 import { offlineTry, type OfflineTry } from "./judgeTry.js";
+import { localBaseline } from "../servers/localHeaders.js";
 import { rateLimit } from "express-rate-limit";
+import { TT_NONE_CSP } from "../ui/trustedTypes.js";
 
 export async function startJudge(port: number): Promise<{ server: Server; url: string }> {
   const app = express();
   app.disable("x-powered-by");
+  // On every answer, as the hosted relay sends them (worker/src/core.ts COMMON_HEADERS): the 404 page, the font, the
+  // icons and the downloads too, not only the pages (red team v2: headers-pages, headers-files). A route may add more.
+  app.use(localBaseline);
   // Bound to 127.0.0.1 only; a cap all the same (CodeQL js/missing-rate-limiting), well above what a judge or the
   // browser checks send: 3,000 requests a minute, one bucket (every caller is this computer).
   app.use(rateLimit({ windowMs: 60_000, limit: 3000, standardHeaders: "draft-8", legacyHeaders: false, keyGenerator: () => "loopback", message: { error: "too many requests; wait a minute" } }));
-  // On every answer, as the hosted relay sends them (worker/src/core.ts COMMON_HEADERS): the 404 page, the font, the
-  // icons and the downloads too, not only the pages (red team v2: headers-pages, headers-files). A route may add more.
-  app.use((_req, res, next) => { res.setHeader("X-Content-Type-Options", "nosniff"); res.setHeader("Referrer-Policy", "no-referrer"); next(); });
   const page = (csp: string, html: () => string) => (_req: express.Request, res: express.Response) => {
     res.setHeader("Content-Security-Policy", csp);
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Referrer-Policy", "no-referrer");
     res.type("html").send(html());
   };
   const demo = demoPage();
@@ -161,8 +161,6 @@ export async function startJudge(port: number): Promise<{ server: Server; url: s
   // point at the recording, so a juror who follows the emergency stop's link (policy?freeze=on) never meets a 404.
   const liveOnly = (_req: express.Request, res: express.Response) => {
     res.setHeader("Content-Security-Policy", LIVE_ONLY_CSP);
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Referrer-Policy", "no-referrer");
     res.type("html").send(LIVE_ONLY_PAGE);
   };
   app.get(["/policy", "/enrol", "/approve", "/approve/:id"], liveOnly);
@@ -200,7 +198,7 @@ a{display:inline-block;margin-top:4px;padding:10px 16px;border-radius:8px;backgr
 <a href="/?recorded">Open the recorded run</a>
 </div></main></body></html>`;
 /** Its one inline style by hash, not 'unsafe-inline' (A3). */
-const LIVE_ONLY_CSP = `default-src 'none'; style-src 'sha256-${createHash("sha256").update(/<style>([\s\S]*?)<\/style>/.exec(LIVE_ONLY_PAGE)![1]!, "utf8").digest("base64")}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+const LIVE_ONLY_CSP = `default-src 'none'; style-src 'sha256-${createHash("sha256").update(/<style>([\s\S]*?)<\/style>/.exec(LIVE_ONLY_PAGE)![1]!, "utf8").digest("base64")}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; ${TT_NONE_CSP}`;
 
 /** The pages `--check` fetches once each: every page a juror reaches, both CFO dashboards included. */
 export const CHECK_PATHS = ["/", "/home", "/watch", "/replay", "/proof", "/verify", "/trace", "/runs", "/agents/sourcing", "/agents/support", "/agents/treasury", "/alta", "/metal/report", "/visa", "/airwallex", "/airwallex/calls", "/claude", "/security", "/docs", "/privacy", "/business", "/connections", "/faq", "/nl/faq", "/one-pager", "/status", "/books", "/?autonomy", "/?recorded", "/demo", "/live", "/film", "/try", "/tasks", "/month", "/lab"];

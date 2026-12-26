@@ -6,7 +6,7 @@
 
 **List invoices, propose a payment and read its status from TypeScript; no dependencies, and no method approves.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![purser-client on npm, read from npm](https://img.shields.io/npm/v/purser-client?style=flat-square&labelColor=0b1c2c&color=007f78&label=npm%20purser-client)](https://www.npmjs.com/package/purser-client)&nbsp;[![Dependencies: none](https://img.shields.io/badge/dependencies-none-007f78?style=flat-square&labelColor=0b1c2c)](package.json)&nbsp;[![15 operations of openapi/purser.yaml](https://img.shields.io/badge/operations-15_of_openapi%2Fpurser.yaml-007f78?style=flat-square&labelColor=0b1c2c)](../../openapi/purser.yaml)&nbsp;[![Approve: no method; only the CFO's passkey](https://img.shields.io/badge/approve-no_method-46596a?style=flat-square&labelColor=0b1c2c)](#it-cannot-approve)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](#it-cannot-approve)
+[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![purser-client on npm, read from npm](https://img.shields.io/npm/v/purser-client?style=flat-square&labelColor=0b1c2c&color=007f78&label=npm%20purser-client)](https://www.npmjs.com/package/purser-client)&nbsp;[![Dependencies: none](https://img.shields.io/badge/dependencies-none-007f78?style=flat-square&labelColor=0b1c2c)](package.json)&nbsp;[![16 operations of openapi/purser.yaml](https://img.shields.io/badge/operations-16_of_openapi%2Fpurser.yaml-007f78?style=flat-square&labelColor=0b1c2c)](../../openapi/purser.yaml)&nbsp;[![Approve: no method; only the CFO's passkey](https://img.shields.io/badge/approve-no_method-46596a?style=flat-square&labelColor=0b1c2c)](#it-cannot-approve)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](#it-cannot-approve)
 
 [Install](#install) · [Quickstart](#quickstart) · [Agent frameworks](#use-with-agent-frameworks) · [It cannot approve](#it-cannot-approve) · [Notes](#notes)
 
@@ -198,6 +198,25 @@ else { seen = { size: r.head.size, root: r.head.root }; console.log(r.keys.filte
 
 `pins` is `{ logId, ed25519, mlDsa65 }`, taken from `log_id` and `public_keys` the first time. `checkInclusion` checks
 one entry with its proof. See [docs/security/key-transparency.md](../../docs/security/key-transparency.md).
+
+## Check that every approval in your name is yours (the approval log)
+
+Purser Cloud also logs each decision on a payment the same way. Read the whole log, open its leaves, and compare it with
+your key log and with your own list of the terms you signed:
+
+```ts
+import { checkApprovalLog } from "purser-client/approval-log";
+
+const pages = []; let after = 0;
+for (;;) { const p = await purser.getApprovalLog({ after, proofs: true }); pages.push(p); if (p.next === null) break; after = p.next; }
+const r = checkApprovalLog(pages, { pins, previous: seen, mlDsa65, keys: keyLogAnswer.entries, signed: myOwnTermsHashes });
+if (!r.ok) alarm(r.reason);                      // a fork, a cut, a changed or missing leaf
+else console.log(r.problems);                    // an approval with no right signature, or one of yours that is missing
+```
+
+These `pins` are the approval log's own (`log_id` and `public_keys` of its answer). `checkPublicLog` checks what an outsider
+gets from `GET /v1/approval-logs/{log}`: the signed head and leaves that say nothing about you. See
+[docs/security/approval-log.md](../../docs/security/approval-log.md).
 
 ## Notes
 

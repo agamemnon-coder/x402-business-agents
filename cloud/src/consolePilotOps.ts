@@ -46,7 +46,7 @@ export const OPS_WORDS = {
     by_person: "Er is getekend met een passkey.", by_code: "De code van Purser keurde haar goed, binnen de limiet om zelf te betalen. Niemand heeft getekend.",
     again_h: "Deze betaling is niet vertrokken", again_b: "Er is niets naar de bank gestuurd. Opnieuw proberen betaalt precies wat is goedgekeurd, één keer, en elke controle draait opnieuw.", again_why: "Waarom het stopte: {why}", again_else: "Blijft de oorzaak bestaan? Annuleer deze betaling en betaal de factuur opnieuw: ze wordt dan opnieuw gecontroleerd en goedgekeurd.", again: "Probeer opnieuw", again_who: "Een eigenaar kan het opnieuw proberen.",
     unchecked_b: "Purser kon niet nagaan of deze factuur al betaald is. Er is niets verstuurd. Probeer het over een paar minuten opnieuw.", unchecked_still: "Nog steeds geen antwoord. Er is niets verstuurd.",
-    over_b: "Er is niets betaald. Je pilot is afgelopen, dus er wordt nu niets betaald. Alles blijft leesbaar. Wil je verder, open dan Home en druk op \"Bekijk en kies\".",
+    over_b: "Er is niets betaald. Je pilot is afgelopen, dus er wordt nu niets betaald. Alles blijft leesbaar. Wil je verder, open dan Start en druk op \"Bekijk en kies\".",
     dead_h: "Deze betaling kan niet zoals ze is goedgekeurd", dead_b: "Er is niets betaald. Annuleer haar en betaal de factuur opnieuw: ze wordt dan opnieuw gecontroleerd en goedgekeurd.",
     paid_h: "Er is al een andere betaling voor deze factuur", paid_b: "Deze is niet verstuurd. De factuur is al betaald, een betaling ervan is onderweg, of Purser kon dat niet uitsluiten. Annuleer deze betaling en betaal de factuur niet nog een keer.",
     stop_h: "Stop: wat van deze betaling is bewaard klopt niet", stop_b: "Er is niets betaald. Wat Purser bewaarde is niet wat is goedgekeurd, of de goedkeuring erachter ontbreekt. Betaal en teken niets voor deze factuur. Neem eerst contact op met Purser.",
@@ -63,11 +63,11 @@ export const OPS_WORDS = {
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const OPS_JS = String.raw`
-// --- While a pilot runs (cloud/src/consolePilotOps.ts) -------------------------------------------------------------------
+${/* --- While a pilot runs (cloud/src/consolePilotOps.ts) ------------------------------------------------------------------- */""}
 const OP_W=` + json(OPS_WORDS) + String.raw`;
 const opw=(k,v)=>{let s=OP_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
 const OP_LIM=['invoice_max_eur','day_eur','month_eur','budget_eur','invoice_quota'];
-/** The limits request from what was typed: only what changed, and a reason once something goes up; or {error}. Pure. */
+${/** The limits request from what was typed: only what changed, and a reason once something goes up; or {error}. Pure. */ ""}
 function opsLimits(now,f){const body={};let up=false;
   for(const k of OP_LIM){const raw=String(f[k]??'').trim();if(k==='invoice_quota'&&raw===''&&now[k]===null)continue;
     if(!/^\d{1,9}$/.test(raw)||Number(raw)<1)return {error:opw('e_whole',{field:opw(k)}),field:k};
@@ -75,7 +75,7 @@ function opsLimits(now,f){const body={};let up=false;
   if(!Object.keys(body).length)return {error:opw('e_same')};
   const why=String(f.reason||'').trim();if(up&&why.length<3)return {error:opw('e_reason'),field:'reason'};
   if(why.length>=3)body.reason=why;return {body}}
-/** A pilot's window in the operator's list, and more of it: the API needs a reason, so the page asks one first. */
+${/** A pilot's window in the operator's list, and more of it: the API needs a reason, so the page asks one first. */ ""}
 function opsPilot(c,call){const P=c.pilot,w=el('span','sub pfpilot',t(P.ended?'cs.pf.pilot_ended':'cs.pf.pilot_runs',{end:String(P.ends_at).slice(0,10),u:P.used,l:P.invoice_limit})),x=btn(t('cs.pf.pilot_extend')),out=el('span','op-ext');
   x.classList.add('sm');x.id='op-extend-'+c.slug;out.setAttribute('role','status');
   x.onclick=()=>{x.hidden=true;const why=el('input','field'),go=btn(opw('ext_go'),'primary'),no=el('button','linkish',opw('start_back')),said=el('span','op-out');no.type='button';why.maxLength=300;why.autocomplete='off';why.id='op-ext-why-'+c.slug;
@@ -86,13 +86,13 @@ function opsPilot(c,call){const P=c.pilot,w=el('span','sub pfpilot',t(P.ended?'c
       catch(e){said.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'));go.disabled=false}};
     out.replaceChildren(el('label','op-f',[el('span','',opw('ext_why')),why]),el('span','op-acts',[go,no]),said);why.focus()};
   return el('span','pfpilot-w',[w,x,out])}
-/** A company's row on the operator's page: its start link while nobody started it, and a pilot's limits. call(path,body): the admin's call with its step-up. */
+${/** A company's row on the operator's page: its start link while nobody started it, and a pilot's limits. call(path,body): the admin's call with its step-up. */ ""}
 function opsRow(c,call){const kids=[],at='/v1/admin/tenants/'+encodeURIComponent(c.id);
   if(c.start&&!c.closed){const said=el('p','',c.start.link_until?opw('start_until',{day:stamp(c.start.link_until)}):opw('start_none')),out=el('div','op-out');out.setAttribute('role','status');
     const ask=btn(opw('start_new'));ask.id='op-start-'+c.slug;
     ask.onclick=()=>{ask.hidden=true;const yes=btn(opw('start_sure'),'primary'),no=el('button','linkish',opw('start_back'));no.type='button';no.onclick=()=>{out.replaceChildren();ask.hidden=false;ask.focus()};
       yes.onclick=async()=>{yes.disabled=true;try{const j=await call(at+'/starter-link',{});
-          // As when the company was made: address and key ride in the fragment, which a browser never sends; kept nowhere.
+          ${/* As when the company was made: address and key ride in the fragment, which a browser never sends; kept nowhere. */""}
           const link=CFG.origin+'/#/start?c='+encodeURIComponent(j.tenant.slug)+'&k='+encodeURIComponent(j.api_key),code=el('code','idc',link),cp=btn(opw('copy'),'primary','copy');code.id='op-link-'+c.slug;
           cp.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(link)};said.textContent=opw('start_until',{day:stamp(j.expires_at)});
           out.replaceChildren(note(opw('start_ok'),'ok'),...(j.unlinked&&j.unlinked.length?[note(opw('start_cut',{who:j.unlinked.map((p)=>({google:'Google',microsoft:'Microsoft',github:'GitHub',apple:'Apple'})[p]||p).join(', ')}),'warn')]:[]),el('div','op-link',[code,cp]),el('p','fine',opw('start_next')))}
@@ -101,7 +101,7 @@ function opsRow(c,call){const kids=[],at='/v1/admin/tenants/'+encodeURIComponent
     kids.push(el('div','op-start',[said,ask,out]))}
   if(c.limits){let now=c.limits;const F={},euro=(v)=>'€'+Number(v).toLocaleString(NL?'nl-NL':'en-GB');
     const line=el('span','sub',''),say=()=>{line.textContent=opw('lim_now',{one:euro(now.invoice_max_eur),day:euro(now.day_eur),month:euro(now.month_eur),total:euro(now.budget_eur),n:now.invoice_quota??opw('lim_none')})};say();
-    // The extension above raises the invoices a month too: said here at once, and in its field.
+    ${/* The extension above raises the invoices a month too: said here at once, and in its field. */""}
     c.quotaSaid=()=>{now={...now,invoice_quota:c.limits.invoice_quota};say();F.invoice_quota.value=now.invoice_quota===null?'':String(now.invoice_quota)};
     const add=(k,o)=>{const i=el('input','field');i.id='op-'+k.split('_').join('-')+'-'+c.slug;i.autocomplete='off';Object.assign(i,o||{});F[k]=i;return el('label','op-f'+(k==='reason'?' wide':''),[el('span','',opw(k)),i])};
     const save=btn(opw('save'),'primary'),out=el('div','op-out');out.setAttribute('role','status');
@@ -112,15 +112,15 @@ function opsRow(c,call){const kids=[],at='/v1/admin/tenants/'+encodeURIComponent
     const d=el('details','op-lim',[el('summary','',[el('b','',opw('lim_h')),' ',line]),grid,el('p','fine',opw('lim_note')),el('div','op-acts',[save]),out]);d.id='op-limits-'+c.slug;kids.push(d)}
   if(!kids.length)return null;
   const td=el('td','op-cell',kids);td.colSpan=5;return el('tr','op-row',[td])}
-/** What to say, and what to offer, for an approved payment that did not go through (ProposalView.again, src/engine/host.ts):
+${/** What to say, and what to offer, for an approved payment that did not go through (ProposalView.again, src/engine/host.ts):
  *  heading, words, who approved, why, action. "Pay it again" is said only for a check that a new payment can pass: a refusal
- *  this page does not know, or one that may be a tamper, says stop. bank: from the payment's own record; null: not known. over: the pilot's last day is over. Pure. */
+ *  this page does not know, or one that may be a tamper, says stop. bank: from the payment's own record; null: not known. over: the pilot's last day is over. Pure. */ ""}
 const OP_ANEW=['payee_changed','payee_no_match','quote'],OP_OTHER=['already_paid','payout_underway','filed_at_own_bank','paid_before_restore'];
 const opsOver=(eng)=>!!(eng&&eng.pilot_ends_at&&!(Date.parse(eng.pilot_ends_at)>Date.now()));
 const opsAgain=(a,write,bank,over)=>{const s=a&&a.state,why=a&&a.why?opw('again_why',{why:a.why}):null,by=a&&a.by?opw(a.by==='code'?'by_code':'by_person'):null;
-  // After a pilot's last day nothing is paid (cloud/src/pilotWindow.ts pilotOver): no second try and nothing to make payable.
+  ${/* After a pilot's last day nothing is paid (cloud/src/pilotWindow.ts pilotOver): no second try and nothing to make payable. */""}
   if(over&&['not_started','stopped','expired'].includes(s))return {h:opw(s==='expired'?'exp_h':'again_h'),b:opw('over_b'),by:s==='expired'?null:by,why:null,tone:'warn',go:null,who:null};
-  // The look-up for another payment gave no answer: nothing was found, so the same signed payment may be tried again later, and nobody pays it another way.
+  ${/* The look-up for another payment gave no answer: nothing was found, so the same signed payment may be tried again later, and nobody pays it another way. */""}
   if(s==='stopped'&&a.check==='payment_unchecked')return {h:opw('again_h'),b:opw('unchecked_b'),by,why:null,tone:'warn',go:write?'retry':null,who:write?null:opw('again_who')};
   if(s==='not_started'||s==='stopped')return {h:opw('again_h'),b:opw('again_b'),by,why,tone:'warn',go:write?'retry':null,who:write?s==='stopped'?opw('again_else'):null:opw('again_who')};
   if(s==='dead'){const k=OP_OTHER.includes(a.check)?'paid':OP_ANEW.includes(a.check)?'dead':'stop';return {h:opw(k+'_h'),b:opw(k+'_b'),by:null,why,tone:'bad',go:null,who:null}}
@@ -130,14 +130,14 @@ const opsAgain=(a,write,bank,over)=>{const s=a&&a.state,why=a&&a.why?opw('again_
   if(s==='at_bank')return {h:opw('bank_h'),b:opw('bank_b'),by:null,why:null,tone:'warn',go:null,who:null};
   if(s==='mismatch')return {h:opw('mis_h'),b:opw('mis_b'),by:null,why:null,tone:'bad',go:null,who:null};
   return null};
-/** The block on the payment's page. look(proposal,bank,eng) draws it, or hides it. o.write: may try again (admin); o.fresh(): the page read again. */
+${/** The block on the payment's page. look(proposal,bank,eng) draws it, or hides it. o.write: may try again (admin); o.fresh(): the page read again. */ ""}
 function payAgain(o){const box=el('section','card panel op-again');box.id='pay-again';box.hidden=true;
   const look=(p,bank,eng)=>{const v=opsAgain(p&&p.again,o.write,bank,opsOver(eng));box.hidden=!v;if(!v){box.replaceChildren();return}
     const said=el('div','op-out');said.setAttribute('role','status');let b=null;
     if(v.go){b=btn(opw(v.go==='retry'?'again':'exp_go'),'primary');b.id='pay-again-go';
       b.onclick=async()=>{b.disabled=true;said.replaceChildren();try{
         if(v.go==='free'){await engineCall('/v1/engine/sync',{method:'POST'});await o.fresh();return}
-        // never_left: the server refuses it when the bank may have the payment after all, whatever this page still shows.
+        ${/* never_left: the server refuses it when the bank may have the payment after all, whatever this page still shows. */""}
         const r=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/retry',{method:'POST',body:{never_left:true}}),err=r.settled&&r.settled.error;
         if(!err){await o.fresh();return}
         const q=(await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id))).proposal;look(q,bank,await engineStatus());if(!box.hidden)box.append(q.again.check==='payment_unchecked'?note(opw('unchecked_still'),'warn'):note(err,'bad'));else await o.fresh()}

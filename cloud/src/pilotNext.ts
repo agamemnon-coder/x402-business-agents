@@ -163,8 +163,8 @@ export function followUp(o: { lang: "en" | "nl"; to: string; company: string; cl
     out.push(o.asked && suits ? `Je vroeg om ${o.asked === "go_on" ? "verder te gaan" : "een gesprek"}. Je schreef wanneer het uitkomt: ${suits}. Past dat nog?` : o.asked === "go_on" ? "Je vroeg om verder te gaan. Wanneer komt het uit om dat samen door te nemen?" : o.asked === "talk" ? "Je vroeg om een gesprek. Wanneer komt het uit?" : o.asked === "desk" ? "Je schreef me in de Pilotdesk. Wanneer komt het uit om het daarover te hebben?"
       : c.little ? "Zullen we er samen tien minuten naar kijken, met één factuur van jullie zelf? Of wil je liever stoppen? Allebei prima." : "Zullen we tien minuten praten over hoe je verder wilt? Of wil je liever stoppen? Allebei prima.");
     if (closed && d.closes_on && d.deletes_on) out.push(`Purser heeft jullie account op ${day(d.closes_on, lang)} gesloten en verwijdert de gegevens na ${day(d.deletes_on, lang)}.`);
-    else if (over && d.closes_on) out.push(`Hoor ik niets, dan sluit Purser op ${day(d.closes_on, lang)} jullie account en verwijdert het de gegevens 30 dagen later. Je overzicht staat tot die tijd in Purser, op Home.`);
-    else if (!over) out.push("Je overzicht staat in Purser, op Home.");
+    else if (over && d.closes_on) out.push(`Hoor ik niets, dan sluit Purser op ${day(d.closes_on, lang)} jullie account en verwijdert het de gegevens 30 dagen later. Je overzicht staat tot die tijd in Purser, op Start.`);
+    else if (!over) out.push("Je overzicht staat in Purser, op Start.");
     out.push("Groet,\nMax");
   } else {
     out.push(`Hi${to ? ` ${to}` : ""},`, over ? `Your pilot of Purser at ${company} ended on ${ends}.` : `Your pilot of Purser at ${company} runs until ${ends}.`);

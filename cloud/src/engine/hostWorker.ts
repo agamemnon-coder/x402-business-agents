@@ -35,6 +35,7 @@ import { bankToText, keptAsItActs, standInBank } from "../../../src/engine/stand
 // a mandate the CFO signed scopes what the agent pays alone here too, instead of the stand-in that refuses every one.
 // About 5.5 KB gzipped in the Worker's bundle (test/cloud-engine-bundle.test.ts; test/cloud-task-mandates.test.ts).
 import "../../../src/policy/taskMandates.js";
+import { useLedgerTenant } from "../../../src/audit/ledgerTenant.js";
 import { useLedgerSeal } from "../../../src/db/ledgerSeal.js";
 import { cloudBlobs, type FileStoreEnv } from "../sealedFiles.js";
 import { useSealingKeys, type SealingEnv } from "../sealingEnv.js";
@@ -46,12 +47,15 @@ import type { EngineHandle } from "./object.js";
 import { tryClaudeAccess } from "./tryClaude.js";
 import { anchoring, anchorSignerFrom, checkpointResets, companyCheckpoints, type AnchorSignerEnv, type CheckpointSecrets } from "./checkpoints.js";
 import { companyKeyLog, keyLogging } from "../keylog/setup.js";
+import { bothLogs, companyApprovalLog } from "../approvallog/setup.js";
 import { reapplyKeptRevocations, revocationMirroring } from "../keylog/revocations.js";
 import { frozenForRows, reapplyKeptFreezes } from "./freezesKept.js";
 import { reapplyKeptStops, stopMirroring } from "./stopsKept.js";
 import { endMirroring, reapplyKeptEnds } from "./approvalsKept.js";
+import { approvalLogAnswer } from "../../../src/approvallog/log.js";
 import { keyLogAnswer } from "../../../src/keylog/log.js";
 import { canaryReporting } from "./canaryAlarm.js";
+import { cloudKeyModels } from "./keyModelsLoad.js";
 import { cloudSanctionsList, withSanctionsList } from "./sanctionsLoad.js";
 import { resendEmail } from "../alerts.js";
 import { SAMPLES } from "./samples.gen.js";
@@ -164,6 +168,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
 
   const db = doDb(storage, "company");
   prepareDb(db, SCHEMA, LEDGER);
+  // P14-002: every audit row from here on names this company, hashed into the chain.
+  useLedgerTenant(db, tenantId);
   // 21 Dec 2026: the official sanctions list the engine's gates screen against (src/compliance/sanctions/gate.ts), from
   // the cloud's D1, stored there from this deployment's own file or by the platform owner (./sanctionsLoad.ts), checked
   // before every action below; with none, the list counts as missing and payments above the limit to pay alone are held (fail closed).
@@ -188,7 +194,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   const checkpoints = await companyCheckpoints({ db, sql, tenantId, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: env.PURSER_CLOUD_CHECKPOINT_KEY, PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS: env.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS }, otherLedger, notice, anchorSigner: await anchorSignerFrom(env) });
   // 4 Dec, key transparency (../keylog/setup.ts): the company's approver-key log, its key derived from the same secret
   // (its own salt); off without it. The execution guard then counts a passkey only as the log holds it.
-  const keyLog = await companyKeyLog({ db, sql, tenantId, secret: env.PURSER_CLOUD_CHECKPOINT_KEY, previousSecret: env.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS, otherLedger, notice });
+  const logSecrets = { secret: env.PURSER_CLOUD_CHECKPOINT_KEY, previousSecret: env.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS };
+  // 25 Dec, the approval log (../approvallog/setup.ts): each decision on a payment, logged after the action that made it.
+  const keyLog = bothLogs(await companyKeyLog({ db, sql, tenantId, ...logSecrets, otherLedger, notice }), await companyApprovalLog({ db, sql, tenantId, ...logSecrets, otherLedger, notice }));
   // The object's own table, do_state (./object.ts made it and keeps the company's id in it): the bank and the seed's mark live there too.
   const state = {
     get: (key: string): string | null => (storage.sql.exec("SELECT value FROM do_state WHERE key = ?", key).toArray()[0]?.value as string | undefined) ?? null,
@@ -459,11 +467,13 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     shadow: async (csv, o) => host.shadow(csv, o),
     importBankStatement: async (xml, by, onlyWithFile) => host.importBankStatement(xml, by, onlyWithFile),
     keyLog: async (q) => keyLogAnswer(db, q ?? {}, new Date()),
+    approvalLog: async (q) => approvalLogAnswer(db, q ?? {}),
     callbacks: async () => host.callbacks(),
     phoneOnFile: async (id) => host.phoneOnFile(id),
     callbackContactAdd: async (a) => host.callbackContactAdd(a),
     callbackPhoneFound: async (a) => host.callbackPhoneFound(a),
     callbackContactExport: async (id) => host.callbackContactExport(id),
+    accountTokens: async (hashes) => host.accountTokens(hashes),
     personSearch: async (q, after) => host.personSearch(q, after),
     mailsWithDocument: async (ids) => host.mailsWithDocument(ids),
     callbackContactErase: async (a) => host.callbackContactErase(a),
@@ -496,9 +506,12 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // And after each action, any revocation it made is mirrored to D1 before it answers (fail closed when D1 refuses).
   // Every action, the resume and the reconciliation run after the sanctions list in force was checked (./sanctionsLoad.ts).
   // And each with the company's file key fetched before it, and what did not open told after it (./fileKey.ts).
+  // 26 Dec 2026: and after the FIDO Alliance's list of unsafe kinds of approval key was (./keyModelsLoad.ts).
   await companyFiles.leave();
-  const screened = withEngineFiles(withSanctionsList(restart, sanctions), companyFiles);
-  return { api: withEngineFiles(withSanctionsList(canaryReporting(endMirroring(revocationMirroring(stopMirroring(keyLogging(anchoring(api, checkpoints), keyLog), { sql, tenantId, at: () => ({ db, stops: keptStops.known }) }), { db: () => db, sql, tenantId, known: () => keptRevocations.known, held: () => keptRevocations.held }), { sql, tenantId, at: () => ({ db, ended: keptEnds.known }) }), { db, sql, tenantId, state }), sanctions), companyFiles), resume: screened.resume, pending: () => host.resumable(), reconcile: screened.reconcile, reconcilable: () => acts.reconcilable(), settleLeft: screened.settleLeft, unsettled: () => host.unsettled(), readAgain: screened.readAgain, readAgainAt: () => host.readAgainAt() };
+  const keyModels = cloudKeyModels({ db, sql, tenantId, notice, otherLedger });
+  const lists = { ensure: async () => { await sanctions.ensure(); await keyModels.ensure(); } };
+  const screened = withEngineFiles(withSanctionsList(restart, lists), companyFiles);
+  return { api: withEngineFiles(withSanctionsList(canaryReporting(endMirroring(revocationMirroring(stopMirroring(keyLogging(anchoring(api, checkpoints), keyLog), { sql, tenantId, at: () => ({ db, stops: keptStops.known }) }), { db: () => db, sql, tenantId, known: () => keptRevocations.known, held: () => keptRevocations.held }), { sql, tenantId, at: () => ({ db, ended: keptEnds.known }) }), { db, sql, tenantId, state }), lists), companyFiles), resume: screened.resume, pending: () => host.resumable(), reconcile: screened.reconcile, reconcilable: () => acts.reconcilable(), settleLeft: screened.settleLeft, unsettled: () => host.unsettled(), readAgain: screened.readAgain, readAgainAt: () => host.readAgainAt() };
 }
 
 /** Claude under the caps when the Worker says so (ENGINE_CLAUDE "on"); otherwise nothing, and the parser reads. */

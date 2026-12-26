@@ -7,6 +7,8 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { ACCESS_KINDS, ACCESS_READS, endAgainSql, type AccessRow } from "../cloud/src/accessKept.js";
 import { companyHasCfo } from "../cloud/src/auth.js";
+import { askLeave, openLeaves } from "../cloud/src/cfoGone.js";
+import { landLeaves } from "../cloud/src/eraseNow.js";
 import { endMirroring, ENDED_TABLE, reapplyKeptEnds } from "../cloud/src/engine/approvalsKept.js";
 import { nodeEngines } from "../cloud/src/engine/node.js";
 import { importTenant } from "../cloud/src/restore.js";
@@ -20,7 +22,7 @@ const open: TestCloud[] = [];
 const cloud = (o?: Parameters<typeof testCloud>[0]) => { const c = testCloud(o); open.push(c); return c; };
 afterEach(() => { for (const c of open.splice(0)) c.close(); });
 
-const TABLES = new Set([...ACCESS_KINDS.map((k) => ACCESS_READS[k].table as string), "people_access", "tenants", "sessions"]);
+const TABLES = new Set([...ACCESS_KINDS.map((k) => ACCESS_READS[k].table as string), "people_access", "tenants", "sessions", "security_events", "cfo_old_passkeys"]);
 const tablesOf = async (sql: Sql) => new Set((await sql.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'")).map((r) => r.name).filter((n) => TABLES.has(n)));
 async function accessNow(sql: Sql): Promise<AccessRow[]> {
   const there = await tablesOf(sql), out: AccessRow[] = [];
@@ -93,6 +95,72 @@ describe("Purser Cloud's database put back in time", { timeout: 60_000 }, () => 
     const keys = await sql.all("SELECT credential_id FROM credentials ORDER BY credential_id");
     await endAgain(sql, await accessNow(sql));
     expect(await sql.all("SELECT credential_id FROM credentials ORDER BY credential_id")).toEqual(keys);
+  });
+
+  it("a copy from before the company had a CFO: no owner approves alone at once, but 72 hours later (26 Dec 2026)", async () => {
+    const c = cloud(), t = await c.tenant("northwind"), other = await c.tenant("southwind"), sql = c.env.sql;
+    const back = await point(sql);
+    await addPerson(c, "northwind", t.session, "cfo", "Carla");
+    const now = await accessNow(sql);
+    await back();
+    expect(await companyHasCfo(sql, t.id)).toBe(false);
+    c.clock.now = new Date("2026-11-09T10:00:00.000Z");
+    await endAgain(sql, now);
+    const me = async (slug: string, p: TestTenant) => (await c.req("GET", "/v1/me", { key: await signIn(c, slug, p.ownerPasskey) })).json as { approves: unknown; approves_from?: string };
+    expect(await me("northwind", t)).toMatchObject({ approves: null, approves_from: "2026-11-12T10:00:00.000Z" });
+    // A company that never had one is as it was.
+    expect(await me("southwind", other)).toMatchObject({ approves: "owner_without_cfo" });
+    c.clock.now = new Date("2026-11-12T10:00:00.000Z");
+    expect(await me("northwind", t)).toMatchObject({ approves: "owner_without_cfo" });
+  });
+
+  it("the same where the company's CFO of now is one an owner deactivated: that CFO still kept the owners from approving", async () => {
+    const c = cloud(), t = await c.tenant("northwind"), sql = c.env.sql, back = await point(sql);
+    const cfo = await addPerson(c, "northwind", t.session, "cfo", "Carla");
+    await sql.run("INSERT INTO people_access (tenant_id, user_id, deactivated_at, deactivated_by, updated_at) VALUES (?, ?, 'x', 'u', 'x') ON CONFLICT(tenant_id, user_id) DO UPDATE SET deactivated_at = 'x'", [t.id, cfo.id]);
+    const now = await accessNow(sql);
+    await back();
+    c.clock.now = new Date("2026-11-09T10:00:00.000Z");
+    await endAgain(sql, now);
+    expect((await c.req("GET", "/v1/me", { key: await signIn(c, "northwind", t.ownerPasskey) })).json).toMatchObject({ approves: null, approves_from: "2026-11-12T10:00:00.000Z" });
+  });
+
+  it("a CFO's passkey an owner removed since still says no afterwards, and signs nobody in; one of somebody who is no CFO now does not", async () => {
+    const c = cloud(), t = await c.tenant("northwind"), sql = c.env.sql;
+    const cfo = await addPerson(c, "northwind", t.session, "cfo", "Carla"), was = await addPerson(c, "northwind", t.session, "cfo", "Wim Was");
+    await addPasskey(c, "northwind", t.session, cfo.id);
+    const back = await point(sql);
+    await sql.run("DELETE FROM credentials WHERE credential_id IN (?, ?)", [cfo.passkey.credential_id, was.passkey.credential_id]);
+    await sql.run("UPDATE users SET role = 'viewer' WHERE id = ?", [was.id]);
+    const now = await accessNow(sql);
+    await back();
+    await endAgain(sql, now);
+    await refused(c, "northwind", cfo.passkey);
+    expect(await sql.all("SELECT credential_id, user_id FROM cfo_old_passkeys")).toEqual([{ credential_id: cfo.passkey.credential_id, user_id: cfo.id }]);
+  });
+
+  it("the same for a CFO an owner deactivated since: their removed passkey keeps its no", async () => {
+    const c = cloud(), t = await c.tenant("northwind"), sql = c.env.sql, cfo = await addPerson(c, "northwind", t.session, "cfo", "Carla");
+    await addPasskey(c, "northwind", t.session, cfo.id);
+    const back = await point(sql);
+    await sql.run("DELETE FROM credentials WHERE credential_id = ?", [cfo.passkey.credential_id]);
+    await sql.run("INSERT INTO people_access (tenant_id, user_id, deactivated_at, deactivated_by, updated_at) VALUES (?, ?, 'x', 'u', 'x') ON CONFLICT(tenant_id, user_id) DO UPDATE SET deactivated_at = 'x'", [t.id, cfo.id]);
+    const now = await accessNow(sql);
+    await back();
+    await endAgain(sql, now);
+    await refused(c, "northwind", cfo.passkey);
+    const x = Buffer.from(cfo.passkey.pk.key.qx.slice(2), "hex").toString("base64url");
+    expect(await sql.all("SELECT credential_id, user_id, x FROM cfo_old_passkeys")).toEqual([{ credential_id: cfo.passkey.credential_id, user_id: cfo.id, x }]);
+  });
+
+  it("a CFO's removal that waited in the older copy is closed: they may have stopped it since", async () => {
+    const c = cloud(), t = await c.tenant("northwind"), sql = c.env.sql, cfo = await addPerson(c, "northwind", t.session, "cfo", "Carla");
+    await askLeave(sql, { tenantId: t.id, person: cfo.id, by: t.owner, byUser: t.owner, caller: { kind: "session", principal: t.owner }, now: c.clock.now });
+    expect(await openLeaves(sql, t.id)).toHaveLength(1);
+    await endAgain(sql, await accessNow(sql));
+    expect(await openLeaves(sql, t.id)).toEqual([]);
+    expect(await landLeaves(c.env, new Date(c.clock.now.getTime() + 73 * 3_600_000))).toEqual({ erased: 0, dropped: 0 });
+    expect(await companyHasCfo(sql, t.id)).toBe(true);
   });
 
   it("a CFO who became something else stands deactivated; any other role is the one of now", async () => {

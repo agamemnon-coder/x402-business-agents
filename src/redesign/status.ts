@@ -115,7 +115,7 @@ export const STATUS_JS = `(function () {
 
 /** The page's own few rules: the status lines (label left, value right) and the runs' days; the design system's tokens only. */
 const STATUS_CSS = `${KIT_CSS}
-/* 13 Dec 2026 (the owner: an enterprise status page): up is Purser's blue, down red, not known grey; thin type. */
+${/* 13 Dec 2026 (the owner: an enterprise status page): up is Purser's blue, down red, not known grey; thin type. */ ""}
 main.sp.sk { --st-up: var(--muted); --st-down: var(--bad); --st-unknown: var(--muted); }
 #now { padding: clamp(20px, 3vw, 32px); border-radius: 24px; }
 #now h2 {  letter-spacing: -.02em; align-items: center; }
@@ -132,7 +132,7 @@ main.sp.sk { --st-up: var(--muted); --st-down: var(--bad); --st-unknown: var(--m
 .st-comps small { color: var(--muted); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
 .st-comps small a { color: var(--muted); }
 .st-chip { justify-self: start; display: inline-flex; align-items: center; gap: 7px; font-size: 14px; padding: 3px 10px 3px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
-/* Not known is an open ring, a known state a full dot: told apart without colour. */
+${/* Not known is an open ring, a known state a full dot: told apart without colour. */ ""}
 .st-chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--st-unknown); }
 .st-chip.up { border-color: var(--line); color: var(--muted); } .st-chip.up::before { background: var(--st-up); box-shadow: none; }
 .st-chip.down { border-color: var(--bad); color: var(--bad); } .st-chip.down::before { background: var(--st-down); box-shadow: none; }
@@ -142,7 +142,7 @@ li.ck-g { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10
 li.ck-g .ck-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); grid-row: span 3; align-self: start; margin-top: 6px; }
 li.ck-g.up .ck-dot { background: var(--muted); } li.ck-g.down .ck-dot { background: var(--bad); }
 li.ck-g b { font-size: 16px; } li.ck-g span { font-size: 14px; color: var(--muted); } li.ck-g.down span { color: var(--bad); } li.ck-g small { font-size: 14px; color: var(--muted); }
-/* The latest runs as a timeline: a dot per run on one line. */
+${/* The latest runs as a timeline: a dot per run on one line. */ ""}
 #runs ul.pl { position: relative; list-style: none; padding-left: 20px; }
 #runs ul.pl::before { content: ""; position: absolute; left: 5px; top: 8px; bottom: 8px; width: 1px; background: var(--line); }
 #runs ul.pl li:not(.grp) { position: relative; border-left: 0; }
@@ -163,8 +163,8 @@ table.ck { border-collapse: collapse; width: 100%; font-size: 14px; line-height:
 table.ck th, table.ck td { text-align: left; padding: 8px 10px 8px 0; border-top: 1px solid var(--border); vertical-align: top; }
 table.ck thead th { color: var(--muted); font-weight: 600; border-top: 0; }
 .pill.live { color: var(--ok); }
-/* On a phone the checks' table stacks (site audit, 2 Dec: its last column was cut off): one block per address, each
-   value on its own line under its column's name (the cell's data-label). */
+${/* On a phone the checks' table stacks (site audit, 2 Dec: its last column was cut off): one block per address, each
+   value on its own line under its column's name (the cell's data-label). */ ""}
 @media (max-width: 640px) {
   table.ck thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   table.ck, table.ck tbody, table.ck tr, table.ck th, table.ck td { display: block; width: auto; }

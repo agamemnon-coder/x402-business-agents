@@ -461,7 +461,7 @@
    "found": "2026-12-05",
    "record": {
     "file": "docs/security/vex/purser.openvex.json",
-    "says": "Fixed on 2026-12-05 for 0.7.5 -> 0.7.11 in mpctls/Cargo.lock. Open, read again on 2026-12-10 and 2026-12-21"
+    "says": "Fixed on 2026-12-05 for 0.7.5 -> 0.7.11 in mpctls/Cargo.lock."
    },
    "judged": {
     "on": "2026-12-21",

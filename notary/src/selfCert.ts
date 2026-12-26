@@ -5,7 +5,7 @@
 // connection), so certificate validation is never switched off. ephemeralCert is a fresh one, never written to disk,
 // for tests and for a hub no notary pins yet. DER by hand (RFC 5280, RFC 8410): no dependency, no openssl command.
 
-import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } from "node:crypto";
+import { createHash, generateKeyPairSync, randomBytes, sign, X509Certificate, type KeyObject } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -42,8 +42,17 @@ export function ephemeralCert(commonName = "purser-notary-link", now = new Date(
   return { key: privateKey.export({ type: "pkcs8", format: "pem" }) as string, cert: pem };
 }
 
-/** A certificate's DER bytes from its PEM. */
-export const certDer = (pem: string): Buffer => Buffer.from(pem.replace(/-----(BEGIN|END) CERTIFICATE-----|\s+/g, ""), "base64");
+/** A certificate's DER bytes from its PEM; of a chain (the hub's certificate, then its CA's), the first one's. */
+export const certDer = (pem: string): Buffer => {
+  const first = /-----BEGIN CERTIFICATE-----([\s\S]+?)-----END CERTIFICATE-----/.exec(pem);
+  return Buffer.from((first ? first[1]! : pem).replace(/\s+/g, ""), "base64");
+};
+/** When a certificate ends (the first of a chain), and whether that is soon: a sixth of its life is left, or less. */
+export function certEnds(pem: string, now: Date): { at: string; soon: boolean } {
+  const c = new X509Certificate(certPem(certDer(pem)));
+  const from = Date.parse(c.validFrom), to = Date.parse(c.validTo);
+  return { at: new Date(to).toISOString(), soon: now.getTime() >= to - (to - from) / 6 };
+}
 /** A certificate as PEM from its DER bytes. */
 export const certPem = (der: Buffer): string => `-----BEGIN CERTIFICATE-----\n${der.toString("base64").replace(/(.{64})/g, "$1\n").replace(/\n$/, "")}\n-----END CERTIFICATE-----\n`;
 /** SHA-256 of a certificate's DER bytes (hex): what N2 compares with the certificate the hub presents. */
@@ -51,6 +60,13 @@ export const certSha256 = (der: Buffer): string => createHash("sha256").update(d
 
 export const LINK_CERT_FILE = "link-tls-cert.pem";
 export const LINK_KEY_FILE = "link-tls-key.pem";
+/** The private CA's revocation lists for it (npm run pq-ca writes them beside the pair); absent without a CA. */
+export const LINK_CRL_FILE = "link-tls-crl.pem";
+/** The pair and its lists as they are on disk now (the hub reads them again while it runs). */
+export function linkTls(dir: string): { cert: string; key: string; crls?: string } {
+  const crl = join(dir, LINK_CRL_FILE);
+  return { cert: readFileSync(join(dir, LINK_CERT_FILE), "utf8"), key: readFileSync(join(dir, LINK_KEY_FILE), "utf8"), ...(existsSync(crl) ? { crls: readFileSync(crl, "utf8") } : {}) };
+}
 /**
  * The hub's link certificate, kept in `dir` (the notary's key folder): made once (the key file mode 0600, valid ten
  * years; a new one means re-pinning it in each N2's notary-link.conf), read at every later start.

@@ -24,6 +24,7 @@ import type { DB } from "../../../src/db/open.js";
 import { alarmRules } from "../../../src/lib/securityEvents.js";
 import { deviceLostRefusal, recordNotaryRevocations } from "../../../src/notary/guard.js";
 import type { Revocation } from "../../../src/notary/lostReport.js";
+import { endedLegRecoveries } from "../../../src/passkey/pqLegRecovery.js";
 import { logEvent } from "../log.js";
 import { tellEveryOwner, type OwnerNoticeEnv } from "../ownerNotice.js";
 import { recordSecurityEvent } from "../securityLog.js";
@@ -38,14 +39,16 @@ export interface EngineRevocation { credential_id: string; kind: "passkey" | "pq
 
 const hasTable = (db: DB, name: string) => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) !== undefined;
 
-/** Every approval key, security key and post-quantum leg the engine holds as revoked. */
+/** Every approval key, security key and post-quantum leg the engine holds as revoked, and every wait for a lost one that ended. */
 export function revokedInEngine(db: DB): EngineRevocation[] {
   const keys = hasTable(db, "passkeys") ? (db.prepare("SELECT credential_id FROM passkeys WHERE status = 'REVOKED' ORDER BY credential_id").all() as { credential_id: string }[]).map((r) => ({ credential_id: r.credential_id, kind: "passkey" as const })) : [];
   // A security key (22 Dec 2026) is a WebAuthn credential like a passkey, and is kept as one: the table's CHECK knows two
   // kinds, and only the id is read back (host.reapplyRevocations finds what it is).
   const second = hasTable(db, "security_keys") ? (db.prepare("SELECT credential_id FROM security_keys WHERE status = 'REVOKED' ORDER BY credential_id").all() as { credential_id: string }[]).map((r) => ({ credential_id: r.credential_id, kind: "passkey" as const })) : [];
   const legs = hasTable(db, "pq_legs") ? (db.prepare("SELECT credential_id FROM pq_legs WHERE status = 'REVOKED' ORDER BY credential_id").all() as { credential_id: string }[]).map((r) => ({ credential_id: r.credential_id, kind: "pq_leg" as const })) : [];
-  return [...keys, ...second, ...legs];
+  // And a wait for a lost post-quantum key that was stopped or used (26 Dec 2026): an older copy would go on with it.
+  const waits = endedLegRecoveries(db).map((id) => ({ credential_id: id, kind: "pq_leg" as const }));
+  return [...keys, ...second, ...legs, ...waits];
 }
 
 /** The revocations kept in D1 for this company. Throws when D1 cannot be read. */

@@ -45,16 +45,16 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 export const LAPTOP_SET = { en: { go: "Open Laptops", s: "Lock out a laptop that is lost or stolen." }, nl: { go: "Naar Laptops", s: "Sluit een laptop buiten die kwijt of gestolen is." } };
 
 export const LAPTOPS_JS = String.raw`
-// --- The company's laptops (#/laptops; cloud/src/consoleLaptops.ts) ------------------------------------------------------
+${/* --- The company's laptops (#/laptops; cloud/src/consoleLaptops.ts) ------------------------------------------------------ */""}
 const LP_W=` + json(LAPTOP_WORDS) + String.raw`;
 const LP_SET=` + json(LAPTOP_SET) + String.raw`;
 const lpw=(k,v)=>{let s=LP_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
-/** The report and its hash, worked out here (src/notary/lostReport.ts): SHA-256(tag, 0, the report as canonical JSON). */
+${/** The report and its hash, worked out here (src/notary/lostReport.ts): SHA-256(tag, 0, the report as canonical JSON). */ ""}
 async function lpReport(company,d,at){
   const report={company,device:d.device,reported_at:at,revoke:{notary_key_ids:[...d.key_ids],vault_key_ids:[]},schema:'purser/device-lost/v1',wipe:true};
   return {report,sha:hoHex(await hoSha('purser/device-lost/v1',Uint8Array.of(0),JSON.stringify(report)))}}
-/** The owner's passkey over exactly this report: its own domain, never an approval's. It signs, so it is in the first script
- *  (./parts/split.ts) and brings no words along: what it refuses itself it throws as the key of the page's sentence. */
+${/** The owner's passkey over exactly this report: its own domain, never an approval's. It signs, so it is in the first script
+ *  (./parts/split.ts) and brings no words along: what it refuses itself it throws as the key of the page's sentence. */ ""}
 async function lpLock(company,d){
   const {report,sha}=await lpReport(company,d,new Date().toISOString());
   const ch=await api('/v1/security/devices/lost/challenge',{method:'POST',body:{report}});
@@ -65,14 +65,14 @@ async function lpLock(company,d){
   try{return await api('/v1/security/devices/lost',{method:'POST',body:{challenge_id:ch.challenge_id,report,credential_id:b64u(cred.rawId),assertion:assertionOf(cred)}})}
   catch(e){if(e&&e.code==='device_bound_passkey_required')throw {lp:'synced'};throw e}}
 const lpAt=(iso)=>new Date(iso).toLocaleString(NL?'nl-NL':'en-GB',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
-/** What to say about a laptop: from the engine's facts, in this page's words. Pure. */
+${/** What to say about a laptop: from the engine's facts, in this page's words. Pure. */ ""}
 const lpState=(d)=>d.reported_lost?lpw('lost'):!d.latest?lpw('never'):!d.latest.ok?lpw('failed'):lpw(d.counts_now?'ok':'old',{at:lpAt(d.latest.at)});
-/** Each time it was reset or repaired outside its checks, as its own chip counted it (P07-009); all without a line are one sentence. */
+${/** Each time it was reset or repaired outside its checks, as its own chip counted it (P07-009); all without a line are one sentence. */ ""}
 const lpPast=(d)=>{const a=(d.recovery||{}).events||[],n=a.find((r)=>r.reason==='no_line'),l=a.filter((r)=>r===n||r.reason!=='no_line');return l.length?[...l.slice(0,5).map((r)=>el('p','lp-r',lpw(r.reason,{at:r.at?lpAt(r.at):''}))),d.reported_lost?null:el('p','',lpw('not_you'))]:[]};
 const lpWhy=(r)=>r.why_not==='wait'?r.alone_from?lpw('wait',{at:lpAt(r.alone_from)}):lpw('wait_never'):r.why_not?lpw(r.why_not):lpw('check');
 function lpDo(b,others,msg,f){b.onclick=async()=>{for(const x of [b,...others])x.disabled=true;msg.replaceChildren();
   try{await f()}catch(e){if(e instanceof Expired)return;msg.replaceChildren(note(e.lp?lpw(e.lp):e.message||String(e),'bad'));for(const x of [b,...others])x.disabled=false}}}
-/** One laptop. lock: lpLock, handed in by the view, so these rows and their words load with the page and not before it. */
+${/** One laptop. lock: lpLock, handed in by the view, so these rows and their words load with the page and not before it. */ ""}
 function lpRow(d,m,redraw,lock){
   const msg=el('div','');msg.setAttribute('role','status');const acts=el('div','acts');
   const ask=btn(lpw('b_lost'),'danger','octagon-x');

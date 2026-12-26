@@ -78,7 +78,7 @@ export const NAV_GROUPS: readonly (readonly [string, readonly string[], string])
 export const NAV_UNDER: Readonly<Record<string, string>> = { airwallex: "connections", claude: "connections", sandbox: "pilot", onboarding: "pilot", exit: "pilot" };
 
 /** A page outside the menu and the one it belongs to, for the menu's light and the line on top. */
-export const NAV_PART_OF: Readonly<Record<string, string>> = { archive: "invoices", stopped: "invoices", callbacks: "suppliers", orders: "suppliers", shadow: "register", "security-settings": "security", laptops: "security", company: "settings", welcome: "overview", closing: "overview", incident: "security", finder: "overview" };
+export const NAV_PART_OF: Readonly<Record<string, string>> = { archive: "invoices", stopped: "invoices", callbacks: "suppliers", orders: "suppliers", shadow: "register", "approval-log": "register", "security-settings": "security", laptops: "security", company: "settings", welcome: "overview", closing: "overview", incident: "security", finder: "overview" };
 
 /** Each page's icon in the menu. */
 export const TAB_ICONS: Readonly<Record<string, string>> = {
@@ -101,17 +101,17 @@ export const TAB_KEYS: Readonly<Record<string, string | null>> = {
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const SHELL_JS = String.raw`
-// --- The frame: sidebar, bottom tabs, a group's pages (22 Nov) ---------------------------------------------------------
+${/* --- The frame: sidebar, bottom tabs, a group's pages (22 Nov) --------------------------------------------------------- */""}
 const SH_W=` + json(SHELL_WORDS) + String.raw`;
 function sw(k,v){const W=SH_W[NL?'nl':'en'];let s=W[k]??SH_W.en[k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s}
 const NAV_GROUPS=` + json(NAV_GROUPS) + String.raw`;
 const NAV_UNDER=` + json(NAV_UNDER) + String.raw`,NAV_PART_OF=` + json(NAV_PART_OF) + String.raw`;
 const TAB_IC=` + json(TAB_ICONS) + String.raw`;
-// A page's name, in the page's language: its catalogue key (TAB_KEYS), a product's own name as it is, else the id.
+${/* A page's name, in the page's language: its catalogue key (TAB_KEYS), a product's own name as it is, else the id. */""}
 const TAB_KEY=` + json(TAB_KEYS) + String.raw`;
 function tabName(k){const key=Object.prototype.hasOwnProperty.call(TAB_KEY,k)?TAB_KEY[k]:undefined;return key?t(key):key===null?k.charAt(0).toUpperCase()+k.slice(1):k}
-// The menu's words were set from the catalogue at the first paint; each page gets its icon, each group its name. A tab of
-// another page (NAV_UNDER) says whose it is; the stylesheet leaves it out of the menu while that page is there.
+${/* The menu's words were set from the catalogue at the first paint; each page gets its icon, each group its name. A tab of */""}
+${/* another page (NAV_UNDER) says whose it is; the stylesheet leaves it out of the menu while that page is there. */""}
 for(const a of document.querySelectorAll('#tabs a[data-tab]')){a.prepend(ic(TAB_IC[a.dataset.tab]||'circle-dot'));if(NAV_UNDER[a.dataset.tab])a.dataset.under=NAV_UNDER[a.dataset.tab]}
 for(const g of document.querySelectorAll('#tabs [data-sg]'))g.textContent=sw('g_'+g.dataset.sg);
 for(const a of document.querySelectorAll('#btabs a[data-group]')){const l=a.querySelector('.bl');if(l)l.textContent=sw(a.dataset.group==='more'?'b_more':'g_'+a.dataset.group)}
@@ -119,34 +119,34 @@ for(const a of document.querySelectorAll('#btabs a[data-group]')){const l=a.quer
   const r=$('#rqp');if(r)r.replaceChildren(el('b','',sw('rq')),el('span','',sw('rq_sub')));const h=$('#helpbtn');if(h){h.setAttribute('aria-label',sw('help'));h.title=sw('help')}const p=$('#stopbtn');if(p)p.querySelector('.tw').textContent=sw('stop');const c=$('#acctbtn');if(c){c.setAttribute('aria-label',sw('acct'));c.title=sw('acct')}const x=$('#out .ol');if(x)x.textContent=sw('out')}
 const groupOf=(tab)=>{const k=NAV_PART_OF[tab]||tab;return NAV_GROUPS.find((g)=>g[1].includes(k))||null};
 const tabAt=(k)=>/^[a-z-]+$/.test(k)?document.querySelector('#tabs a[data-tab='+k+']'):null,tabOn=(k)=>{const a=tabAt(k);return !!a&&!a.hidden};
-// A page's family: the page it is a tab of and the tabs there are, or nothing when it stands alone.
+${/* A page's family: the page it is a tab of and the tabs there are, or nothing when it stands alone. */""}
 function familyOf(tab){const top=NAV_UNDER[tab]||tab;const all=[top,...Object.keys(NAV_UNDER).filter((k)=>NAV_UNDER[k]===top)].filter(tabOn);return all.length>1&&all.includes(top)?all:[]}
-// The page a group opened last, so its tab on a phone goes back there.
+${/* The page a group opened last, so its tab on a phone goes back there. */""}
 const LAST_IN={};
 function navSync(){
   const tab=(location.hash.split('/')[1]||'').split('?')[0];const g=S?groupOf(tab):null,lit=NAV_PART_OF[tab]||tab;
   if(g&&g[1].includes(tab))LAST_IN[g[0]]=tab;
-  // The menu's light: the page itself, else the page it is a tab or a part of.
+  ${/* The menu's light: the page itself, else the page it is a tab or a part of. */""}
   for(const a of document.querySelectorAll('#tabs a[data-tab]')){const k=a.dataset.tab;if(k===tab)a.setAttribute('aria-current','page');else if(k===lit||(k===NAV_UNDER[tab]))a.setAttribute('aria-current','true');else a.removeAttribute('aria-current')}
   for(const a of document.querySelectorAll('#btabs a[data-group]')){const k=a.dataset.group;const grp=NAV_GROUPS.find((x)=>x[0]===k);
     if(grp)a.href='#/'+(LAST_IN[k]||grp[1].find(tabOn)||grp[1][0]);
     if(k==='more'?tab==='more'||tab==='company'||tab==='whats-new'||(g&&g[0]==='connect'):g&&g[0]===k)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}
-  // The page's tabs: its family on any screen, else on a phone the pages of its group (a laptop has those in the menu).
+  ${/* The page's tabs: its family on any screen, else on a phone the pages of its group (a laptop has those in the menu). */""}
   const sn=$('#subnav');if(sn){const fam=g?familyOf(tab):[],pages=fam.length?fam:g&&g[0]!=='connect'&&g[1].includes(tab)?g[1].filter(tabOn):[];sn.classList.toggle('fam',!!fam.length);
     if(pages.length>1){const want=pages.join(',')+'|'+tab;if(sn.dataset.k!==want){sn.dataset.k=want;sn.setAttribute('aria-label',sw('in_group',{group:sw('g_'+g[0])}));
       sn.replaceChildren(...pages.map((k)=>{const a=el('a','',fam.length&&!NAV_UNDER[k]&&SH_W.en['t_'+k]?sw('t_'+k):tabName(k));a.href='#/'+k;if(k===tab)a.setAttribute('aria-current','page');return a}))}
       sn.hidden=false;const on=sn.querySelector('a[aria-current]');if(on&&sn.scrollWidth>sn.clientWidth)sn.scrollLeft=Math.max(0,on.offsetLeft-(sn.clientWidth-on.offsetWidth)/2)}else{sn.hidden=true;sn.dataset.k=''}}
-  // The line on top: the page (behind the one it is a tab of) and, on a record's own page, its id.
+  ${/* The line on top: the page (behind the one it is a tab of) and, on a record's own page, its id. */""}
   const cr=$('#crumbs');if(cr){let sub='';try{sub=decodeURIComponent((location.hash.split('/')[2]||'').split('?')[0])}catch(e){}
     const own=!!tabAt(tab),name=own?tabName(tab):tab==='more'?sw('more_h'):(document.title.split(' · ')[1]||''),up=NAV_UNDER[tab]||NAV_PART_OF[tab];
     const to=(k,words)=>{const a=el('a','',words);a.href='#/'+k;return a},parts=[];
     if(up&&tabOn(up))parts.push(to(up,tabName(up)));if(sub&&own)parts.push(to(tab,name),el('b','',tab==='connections'&&sub==='own-bank'?t('cs.cx.own'):sub));else parts.push(el('b','',name));
     cr.replaceChildren(...parts.flatMap((p,i)=>i?[el('span','cs','/'),p]:[p]))}
-  // Request a pilot for whoever is not in one: a sandbox company is (its pilot key opened it), with or without the pilot's own pages.
+  ${/* Request a pilot for whoever is not in one: a sandbox company is (its pilot key opened it), with or without the pilot's own pages. */""}
   const rq=$('#rqp');if(rq)rq.hidden=!(S&&ME)||inSandbox(ME);const ag=$('#again');if(ag)ag.hidden=!inSandbox(ME);
   placeAsk();
 }
-// A button and the short menu it opens: arrows, Escape, a click elsewhere or another page closes it.
+${/* A button and the short menu it opens: arrows, Escape, a click elsewhere or another page closes it. */""}
 function popMenu(b,m){if(!b||!m)return;b.setAttribute('aria-expanded','false');
   const its=()=>[...m.querySelectorAll('a,button,summary')].filter((x)=>!x.hidden&&!x.disabled&&(x.tagName==='SUMMARY'||!x.closest('details:not([open])')));
   const shut=(back)=>{if(m.hidden)return;m.hidden=true;b.setAttribute('aria-expanded','false');if(back)b.focus()};
@@ -157,20 +157,20 @@ function popMenu(b,m){if(!b||!m)return;b.setAttribute('aria-expanded','false');
 const outLink=(words,path)=>{const a=el('a','',[words,ic('external-link')]);a.href=CFG.site+path;a.target='_blank';a.rel='noopener noreferrer';return a};
 {const m=$('#helpmenu');if(m){const w=el('a','',wn('h'));w.href='#/whats-new';const ag=el('button','',poS('again'));ag.type='button';ag.id='again';ag.hidden=true;ag.onclick=playAgain;m.prepend(outLink(sw('help_docs'),'/docs'),w,ag,outLink(sw('help_status'),'/status'));popMenu($('#helpbtn'),m)}
   const a=$('#acct');if(a){const l=(k,h)=>{const x=el('a','',sw(k));x.href=h;return x};a.querySelector('#who').after(l('acct_set','#/settings'),l('acct_co','#/company'));popMenu($('#acctbtn'),a)}}
-// Stop all payments, from any page: the same card, with the same question, the same permission and the same passkey as in
-// Settings (stopCard). It stops at once and starts again only with that passkey. Another page closes it. The button
-// always answers: when Purser does not (or not within 8 seconds), the card says so and asks again (stopLost).
+${/* Stop all payments, from any page: the same card, with the same question, the same permission and the same passkey as in */""}
+${/* Settings (stopCard). It stops at once and starts again only with that passkey. Another page closes it. The button */""}
+${/* always answers: when Purser does not (or not within 8 seconds), the card says so and asks again (stopLost). */""}
 async function openStop(){const old=$('#estop');if(old&&!old.closest('dialog')){old.scrollIntoView({block:'center'});const f=old.querySelector('button');if(f)f.focus();return}
   if($('#stopdlg'))return;
   const card=await stopSoon();
   if(!card)return stopSync(null);if($('#stopdlg'))return;const x=btn('','ghost','x');x.setAttribute('aria-label',t('close'));
   const d=el('dialog','stopdlg',[x,card]);d.id='stopdlg';d.setAttribute('aria-label',sw('stop'));x.onclick=()=>d.close();const away=()=>d.close();addEventListener('hashchange',away);d.onclose=()=>{removeEventListener('hashchange',away);d.remove()};d.onclick=(e)=>{if(e.target===d)d.close()};
   document.body.append(d);d.showModal()}
-// Hidden only where there is nothing to stop: signed out, a guest, or an engine that answered without one. An engine that
-// does not answer keeps the button, with the last words known.
+${/* Hidden only where there is nothing to stop: signed out, a guest, or an engine that answered without one. An engine that */""}
+${/* does not answer keeps the button, with the last words known. */""}
 function stopSync(st0){const st=stopKnown(st0),on=!!(CFG.engine&&S&&!S.guest)&&(st?!!st.emergency_stop:ENG.down),stopped=!!(on&&st&&stopOn(st));for(const b of document.querySelectorAll('.stop-all')){b.hidden=!on;b.classList.toggle('is-on',!!stopped);(b.querySelector&&b.querySelector('.tw')||b).textContent=sw(stopped?'stop_on':'stop')}}
 {const b=$('#stopbtn');if(b)b.onclick=openStop}
-// More (#/more): what a phone's bottom bar has no room for, and every other page once more, a tap away.
+${/* More (#/more): what a phone's bottom bar has no room for, and every other page once more, a tap away. */""}
 async function moreView(){const onPage=running();title(sw('more_h'));const m=await me();shell();
   const row=(icon,words,href)=>{const a=el('a','row-s mo-r',[ic(icon),el('b','',words),ic('chevron-right')]);a.href=href;return a};
   const page=(k)=>row(TAB_IC[k],tabName(k),'#/'+k),out=[el('div','head',el('div','',el('h1','',sw('more_h'))))];
@@ -185,10 +185,10 @@ async function moreView(){const onPage=running();title(sw('more_h'));const m=awa
   else help.append((()=>{const a=outLink(sw('rq'),'/pilot');a.className='row-s mo-r';return a})());
   out.push(el('div','lab',el('h2','',sw('help'))),help,el('div','acts mo-end',[stop,leave]));if(!onPage())return;view().replaceChildren(...out);
   if(CFG.engine)stopSync(await engineStatus())}
-// Search (Ctrl K, or the menu's field): pages by name and settings by title at once (settingsFind, ./consoleSettings.ts:
-// it opens a setting on its page and never changes one); invoices, suppliers and payments of this company as the API
-// finds them (GET /v1/search, the company's own rows); last, the same words to Ask Purser. Arrows choose, Enter opens,
-// Escape closes; a screen reader hears the choice (a combobox and its list) and how many there are.
+${/* Search (Ctrl K, or the menu's field): pages by name and settings by title at once (settingsFind, ./consoleSettings.ts: */""}
+${/* it opens a setting on its page and never changes one); invoices, suppliers and payments of this company as the API */""}
+${/* finds them (GET /v1/search, the company's own rows); last, the same words to Ask Purser. Arrows choose, Enter opens, */""}
+${/* Escape closes; a screen reader hears the choice (a combobox and its list) and how many there are. */""}
 function palette(q0){
   let d=$('#kdlg');
   if(!d){const inp=el('input','field');inp.autocomplete='off';inp.spellcheck=false;inp.placeholder=sw('k_ph');for(const [k,v] of [['role','combobox'],['aria-label',sw('k_search')],['aria-expanded','true'],['aria-controls','klist'],['aria-autocomplete','list']])inp.setAttribute(k,v);
@@ -218,23 +218,23 @@ function palette(q0){
     d._reset=()=>{found=[];failed=false;seq++};
     d.onclick=(e)=>{if(e.target===d)d.close()}}
   const inp=d.querySelector('input');d._reset();inp.value=typeof q0==='string'?q0:'';d._draw();if(!d.open)d.showModal();inp.focus();if(inp.value)inp.oninput()}
-// A question typed here goes to Ask Purser's own panel (cloud/src/ask/page.ts), which answers it; nothing is sent before.
+${/* A question typed here goes to Ask Purser's own panel (cloud/src/ask/page.ts), which answers it; nothing is sent before. */""}
 function askPurser(q){document.dispatchEvent(new CustomEvent('purser-ask:open',{detail:{q}}))}
 addEventListener('keydown',(e)=>{if((e.metaKey||e.ctrlKey)&&!e.altKey&&e.key.toLowerCase()==='k'&&document.body.classList.contains('signed-in')){e.preventDefault();const d=$('#kdlg');if(d&&d.open)d.close();else palette()}});
 {const k=$('#kbtn');if(k){k.querySelector('.kt').textContent=sw('k_search');k.onclick=()=>palette();const kb=k.querySelector('kbd');if(!/Mac|iP/.test(navigator.platform||''))kb.textContent='Ctrl K';k.setAttribute('aria-label',sw('k_search')+' '+kb.textContent)}}
-// The sidebar collapses to its icons (each named in its title); the choice is kept in this browser.
+${/* The sidebar collapses to its icons (each named in its title); the choice is kept in this browser. */""}
 function sbSet(min){document.documentElement.classList.toggle('sbmin',min);const b=$('#sbx');if(b){b.setAttribute('aria-pressed',String(min));b.setAttribute('aria-label',sw(min?'sb_max':'sb_min'));b.title=sw(min?'sb_max':'sb_min')}try{localStorage.setItem('purser.cloud.sb',min?'1':'')}catch(e){}}
 {const b=$('#sbx');if(b)b.onclick=()=>sbSet(!document.documentElement.classList.contains('sbmin'));let v=false;try{v=localStorage.getItem('purser.cloud.sb')==='1'}catch(e){}sbSet(v);
   for(const a of document.querySelectorAll('#tabs a[data-tab]'))a.title=a.textContent}
-// Ask Purser sits in the line on top, on a laptop and on a phone alike, where it covers nothing; it says its name there.
+${/* Ask Purser sits in the line on top, on a laptop and on a phone alike, where it covers nothing; it says its name there. */""}
 const PHONE=matchMedia('(max-width: 1023px)');
 function placeAsk(){const f=$('#pask-fab'),slot=$('#top-slot');if(!f||!slot)return;if(!f.querySelector('.ask-ic')){const i=ic('sparkles');i.classList.add('ask-ic');f.append(i,el('span','ask-w',f.dataset.tip||'Ask Purser'))}
   if(!document.body.classList.contains('signed-in')){if(f.parentElement!==document.body)document.body.append(f);return}
   if(f.parentElement!==slot)slot.append(f)}
 PHONE.addEventListener('change',placeAsk);setTimeout(placeAsk,0);
-// Rise in on the next frame; reduced motion shows everything at once (CSS).
+${/* Rise in on the next frame; reduced motion shows everything at once (CSS). */""}
 const riseIn=(root)=>requestAnimationFrame(()=>{for(const n of (root||view()).querySelectorAll('.rise'))n.classList.add('in')});
-// A card's link to the page its figures come from, in its header.
+${/* A card's link to the page its figures come from, in its header. */""}
 function cardLink(card,href,label){const a=el('a','dlink',[label,ic('chevron-right')]);a.href=href;const h=card.querySelector('.dh');if(h){h.classList.add('withlink');h.append(a)}return card}
 
 function payFlow(items,booked,dups,cur0){
@@ -249,7 +249,7 @@ function payFlow(items,booked,dups,cur0){
   const stopped=is(['blocked','rejected']);
   const off=el('a','pf-off',[ic('octagon-x'),el('span','',[el('b','',sw('fl_stopped')+' '),el('span','num',String(stopped.length+dups))]),el('span','sub',sw(dups===1?'fl_stopped_sub1':'fl_stopped_sub',{blocked:is(['blocked']).length,rejected:is(['rejected']).length,dups}))]);off.href='#/invoices?f=blocked';
   return cardLink(el('section','card dcard rise pflow-c',[el('div','dh',[el('h2','',sw('flow_h')),el('p','',sw('flow_sub',{n}))]),ol,off]),'#/invoices',sw('to_inv'))}
-// One line per agent the records name: spent against its monthly limit, its newest decision, a link to its record.
+${/* One line per agent the records name: spent against its monthly limit, its newest decision, a link to its record. */""}
 function agentStrip(agents){
   if(!agents||!agents.length)return null;
   const rows=agents.map((a)=>{const c=a.card;const spent=c&&c.per_month&&c.spent_month!==null&&c.spent_month!==undefined?toCents(c.spent_month):null,cap=c&&c.per_month?toCents(c.per_month):0;
@@ -261,11 +261,11 @@ function agentStrip(agents){
   const more=el('a','as-more',[sw('act_more',{n:ROSTER.length}),ic('chevron-right')]);more.href='#/agents';
   return el('div','astrip',[...rows,more])}
 
-// --- The Agents page: every agent in Purser ----------------------------------------------------------------------------
-// In Dutch, the roster's words as cloud/src/consoleNl.ts has them (its ids, models, switches and paths stay).
+${/* --- The Agents page: every agent in Purser ---------------------------------------------------------------------------- */""}
+${/* In Dutch, the roster's words as cloud/src/consoleNl.ts has them (its ids, models, switches and paths stay). */""}
 const ROSTER=nxOwn(` + json(ROSTER) + String.raw`);
 const REPO_BLOB=` + json(REPO_BLOB) + String.raw`;
-// A link to an agent's record (#/agents?a=id) opens its details and scrolls to it, once drawn.
+${/* A link to an agent's record (#/agents?a=id) opens its details and scrolls to it, once drawn. */""}
 function openAgentFromQuery(q){const id=q&&q.get&&q.get('a');if(!id)return;
   const sec=[...view().querySelectorAll('.wagent')].find((s)=>{const p=s.querySelector('.wdetail');return p&&p.id==='agent-'+id.replace(/[^a-z0-9]+/gi,'-')+'-details'})||$('#roster-'+CSS.escape(id));
   if(!sec)return;const b=sec.querySelector('button.wmore');if(b&&b.getAttribute('aria-expanded')!=='true')b.click();
@@ -281,7 +281,7 @@ export const SHELL_CSS = `
 .signed-in :focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; }
 .signed-in .btn { height: 34px; padding: 0 14px; border-radius: 8px; font-size: 13.5px; font-weight: 600; box-shadow: none; }
 .signed-in .btn.primary { background: color-mix(in srgb, var(--accent-ink) 88%, #000); border-color: transparent; color: #fff; }
-/* Dark (axe, 3 Dec: #fff on #5c8bd6 was 3.43:1): the dark tokens' own pair, dark ink on the light accent, 9.7:1. */
+${/* Dark (axe, 3 Dec: #fff on #5c8bd6 was 3.43:1): the dark tokens' own pair, dark ink on the light accent, 9.7:1. */ ""}
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .signed-in .btn.primary { background: var(--accent); color: var(--btn-ink); } }
 :root[data-theme="dark"] .signed-in .btn.primary { background: var(--accent); color: var(--btn-ink); }
 .signed-in .btn.primary:hover { filter: brightness(1.08); }

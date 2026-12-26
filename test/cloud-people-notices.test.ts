@@ -8,6 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { makeAuditLink } from "../cloud/src/headless/auditor.js";
 import { tellEveryOwner } from "../cloud/src/ownerNotice.js";
+import { landLeaves } from "../cloud/src/eraseNow.js";
 import { addPerson, signIn, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
 let c: TestCloud, t: TestTenant, second: TestPerson, mails: { to: string; subject: string; text: string }[];
@@ -178,11 +179,14 @@ describe("an erased person", () => {
     mails.length = 0;
   });
 
-  it("is told once, at the address they had: that their access and keys stopped, and by whom; no link, and the address is in no event", async () => {
+  it("a CFO is told before it happens and once when it has, at the address they had; no link, and the address is in no event", async () => {
     const r = await asOwner("POST", `/v1/users/${cfo.id}/erase`);
-    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    expect(r.status, JSON.stringify(r.json)).toBe(202);
+    expect(erased().map((m) => m.subject)).toEqual(["[Purser] An owner asked to remove you as CFO"]);
+    mails.length = 0;
+    expect(await landLeaves(c.env, new Date(c.clock.now.getTime() + 72 * 3_600_000))).toEqual({ erased: 1, dropped: 0 });
     expect(erased()).toHaveLength(1);
-    expect(erased()[0]!.text).toMatch(/An owner removed you as CFO .* Your passkeys, approval keys and personal data there are gone/);
+    expect(erased()[0]!.text).toMatch(/You were removed as CFO .* Your passkeys, approval keys and personal data there are gone/);
     expect(erased()[0]!.text).not.toMatch(/https?:\/\//);
     expect(JSON.stringify(r.json)).not.toContain("carla@acme.test");
     expect((await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM security_events WHERE tenant_id = ? AND detail_json LIKE '%carla@%'", [t.id]))!.n).toBe(0);
@@ -201,9 +205,10 @@ describe("an erased person", () => {
     expect(mails).toEqual([]);
   });
 
-  it("one without an address is erased all the same", async () => {
+  it("one without an address waits all the same, and the owner is told that Purser could not tell them", async () => {
     await c.env.sql.run("UPDATE users SET email = NULL WHERE id = ?", [cfo.id]);
-    expect((await asOwner("POST", `/v1/users/${cfo.id}/erase`)).status).toBe(200);
+    const r = await asOwner("POST", `/v1/users/${cfo.id}/erase`);
+    expect([r.status, r.json.cfo_told]).toEqual([202, "no_address"]);
     expect(erased()).toEqual([]);
   });
 });

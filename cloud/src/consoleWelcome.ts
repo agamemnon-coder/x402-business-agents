@@ -38,7 +38,7 @@ export const WELCOME_WORDS = {
     r_way: "On its way", r_signed: "Signed and paid",
   },
   nl: {
-    h: "Welkom bij Purser", h_n: "Welkom, {name}", all_h: "Dat is Purser.", all_p: "Je zag het lezen, controleren, betalen en tegenhouden. Maak meer oefenfacturen of bekijk je cijfers.", all_home: "Naar Home", all_more: "Meer oefenfacturen",
+    h: "Welkom bij Purser", h_n: "Welkom, {name}", all_h: "Dat is Purser.", all_p: "Je zag het lezen, controleren, betalen en tegenhouden. Maak meer oefenfacturen of bekijk je cijfers.", all_home: "Naar Start", all_more: "Meer oefenfacturen",
     n: "{a} van {b} klaar", line_h: "Je eerste stappen", line_b: "Naar je eerste stappen", back: "Terug naar je eerste stappen",
     s_time: "Wat kosten facturen je nu?", s_time_p: "Twee antwoorden, en je rapport laat zien hoeveel uur Purser je scheelt.",
     q_n: "Hoeveel facturen krijg je?", q_h: "Hoeveel uur kosten ze?", q_week: "per week", q_month: "per maand", q_go: "Laat zien wat het scheelt", q_keep: "Bewaar mijn antwoorden", q_skip: "Sla dit over", q_ask: "Bekijk wat het scheelt", q_bad: "Vul beide getallen in.", q_change: "Antwoorden wijzigen",
@@ -73,20 +73,20 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 export const STEPS_DONE_JS = String.raw`(x)=>({time:x.told||(x.items.length>0&&!!x.marks.skip),get:x.items.length>0,small:x.items.length>0&&(x.alone>0||!x.items.some((i)=>i.small)),held:x.items.length>0&&(!!x.marks.held||!x.items.some((i)=>i.held)),sign:x.items.length>0&&(x.signed>0||!x.items.some((i)=>i.big)),saved:x.items.length>0&&!!x.marks.saved})`;
 
 export const WELCOME_JS = String.raw`
-// --- Welcome: the first steps, Claude at work and the time saved (./consoleWelcome.ts) ---------------------------------
+${/* --- Welcome: the first steps, Claude at work and the time saved (./consoleWelcome.ts) --------------------------------- */""}
 const WL_W=` + json(WELCOME_WORDS) + String.raw`;
 const wl=(k,v)=>{let s=WL_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
 const stepsDone=` + STEPS_DONE_JS + String.raw`;
 const WL_STEPS=['get','small','held','sign','time','saved'],WL_MAX=50000,WL_CALM=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const inSandbox=(m)=>!!(m&&m.sandbox&&m.sandbox.on);
-// What a person looked at and took, in this browser only: nothing is decided by it.
+${/* What a person looked at and took, in this browser only: nothing is decided by it. */""}
 const wlKey=()=>'purser.cloud.steps.'+(S&&S.slug||'');
 const wlMarks=()=>{try{const v=JSON.parse(localStorage.getItem(wlKey())||'{}');return v&&typeof v==='object'?v:{}}catch(e){return {}}};
 const wlMark=(k)=>{try{localStorage.setItem(wlKey(),JSON.stringify(Object.assign(wlMarks(),{[k]:true})))}catch(e){}};
-/** Minutes as hours: "2 h 20 min", "26 h". */
+${/** Minutes as hours: "2 h 20 min", "26 h". */ ""}
 const hm=(min)=>{const m=Math.max(0,Math.round(min)),h=Math.floor(m/60),u=NL?' u':' h';return m%60===0&&h?h+u:h?h+u+' '+(m%60)+' min':m+' min'};
 const wlSoft=(p)=>api(p).catch((e)=>{if(e instanceof Expired)throw e;return null});
-// Small: one Purser made itself, up to the practice limit, that no check sends to a person. Everything else that can be paid waits for a signature.
+${/* Small: one Purser made itself, up to the practice limit, that no check sends to a person. Everything else that can be paid waits for a signature. */""}
 const wlSize=(i)=>!!i.practice&&i.currency==='EUR'&&!isCn(i)&&!checkAsks(i)&&toCents(i.total)<=WL_MAX;
 const wlSmall=(i)=>i.status==='ready'&&wlSize(i);
 const wlBig=(i)=>['ready','waiting_cfo'].includes(i.status)&&!isCn(i)&&!wlSmall(i);
@@ -94,7 +94,7 @@ const wlHeld=(i)=>['needs_review','needs_vendor','blocked'].includes(i.status);
 const wlDone=(told,items,H)=>stepsDone({told:!!told,items:items.map((i)=>({status:i.status,small:wlSmall(i),big:wlBig(i),held:wlHeld(i)})),alone:H?H.totals.alone:0,signed:H?H.totals.signed:0,marks:wlMarks()});
 const wlCount=(d)=>WL_STEPS.filter((k)=>d[k]).length;
 
-// A key that opens the company (POST /v1/auth/starter): the first minute (./consoleOpening.ts), the Welcome page under it.
+${/* A key that opens the company (POST /v1/auth/starter): the first minute (./consoleOpening.ts), the Welcome page under it. */""}
 async function lookAround(k,info){
   const r=await api('/v1/auth/starter',{method:'POST',token:k,body:{}});
   await api('/v1/company',{method:'POST',token:k,body:{language:L.lang}}).catch(()=>{});
@@ -102,7 +102,7 @@ async function lookAround(k,info){
   try{localStorage.setItem('purser.cloud.slug',S.slug)}catch(e){}
   if(!wlMarks().opened)pwOpening({name:info.tenant.name,make:true});go('#/welcome')}
 
-// The passkey, the first time something needs it: one window, the privacy notice, one button. Answers when it exists.
+${/* The passkey, the first time something needs it: one window, the privacy notice, one button. Answers when it exists. */""}
 let wlPk=null;
 function firstPasskey(){if(wlPk)return wlPk;
   return wlPk=new Promise((done,no)=>{
@@ -119,7 +119,7 @@ function firstPasskey(){if(wlPk)return wlPk;
       catch(e){b.disabled=false;if(e instanceof Expired){d.close();return}status.replaceChildren(...passkeyFail(e,b,how))}};
     document.body.append(d);d.showModal()})}
 
-// Claude at work: the tokens so far, a bar for each of the newest calls, and what they were for. set() draws it again.
+${/* Claude at work: the tokens so far, a bar for each of the newest calls, and what they were for. set() draws it again. */""}
 function claudeWork(){
   const box=el('section','card wl-c'),big=el('b','wl-big num','0'),st=el('span','wl-on'),bars=el('div','wl-bars'),rows=el('dl','wl-dl'),said=el('p','');let shown=0,frame=0;box.id='claude-work';
   const logo=typeof BRAND_LOGOS!=='undefined'&&BRAND_LOGOS.claude?(()=>{const i=el('img','');i.src=BRAND_LOGOS.claude.uri;i.alt='';return el('span','wl-logo',i)})():null;
@@ -136,9 +136,9 @@ function claudeWork(){
     bars.replaceChildren(...rs.map((r)=>{const i=el('i',r.what==='read'?'k1':'k2');i.style.height=Math.max(4,r.tokens/top1*100).toFixed(1)+'%';const s=el('span','',i);s.title=wl('c_tip',{what:what(r),n:fmt(r.tokens),s:(r.ms/1000).toFixed(1)});return s}));
     rows.replaceChildren(...[['read','k1'],['decide','k2']].filter(([k])=>c[k].calls).flatMap(([k,cls])=>[el('dt',cls,wl('c_'+k)),el('dd','num',fmt(c[k].tokens))]))}}}
 
-// From ten hours on, whole hours, always rounded down; the bar under it is what is left, so the three figures add up.
+${/* From ten hours on, whole hours, always rounded down; the bar under it is what is left, so the three figures add up. */""}
 const wlHours=(m)=>m>=600?Math.floor(m/60)*60:Math.floor(m);
-// The month before and after, and the statement. T: GET /v1/sandbox/time.
+${/* The month before and after, and the statement. T: GET /v1/sandbox/time. */""}
 function timeCard(T,o){const box=el('section','card wl-c'),s=T&&T.savings;box.id='time-saved';box.append(el('div','wl-h',[el('h2','',wl('t_h'))]));
   if(!T||!T.told){const a=el('a','btn',wl('t_askb'));a.href='#/welcome?ask=time';box.append(el('p','',wl('t_ask')),...(o&&o.bare?[]:[a]));return box}
   if(!s||!s.month||!(s.seen.alone+s.seen.signed)){box.append(el('p','wl-top',el('b','wl-big',wl('t_none_h'))),el('p','',wl(s&&s.basis==='practice'&&s.rows.length?'t_practice':'t_none')),...(s&&s.rows.length&&!(o&&o.bare)?[wlPdf('')]:[]));return box}
@@ -147,36 +147,36 @@ function timeCard(T,o){const box=el('section','card wl-c'),s=T&&T.savings;box.id
   box.append(el('p','wl-top',[el('b','wl-big num',hm(sv)),' ',el('span','',wl('t_big'))]),row('t_now',s.month.before_minutes,'k0'),row('t_with',s.month.before_minutes-sv,'k1'),el('p','',wl('t_basis',{n})),...(o&&o.bare?[]:[wlPdf('')]));
   return box}
 function wlPdf(cls,after){const b=btn(wl(cls?'s_saved_b':'t_pdf'),cls,'download');b.onclick=async()=>{b.disabled=true;try{await download('/v1/sandbox/time.pdf?lang='+L.lang,'purser-hours-saved.pdf');if(after)after()}catch(e){if(!(e instanceof Expired))b.after(note(e.message,'bad'))}finally{b.disabled=false}};return b}
-/** The line on Home that leads back to the first steps, until they are done. */
+${/** The line on Home that leads back to the first steps, until they are done. */ ""}
 function welcomeLine(told,items,H){const d=wlDone(told,items,H),n=wlCount(d);if(n===WL_STEPS.length)return null;const a=el('a','btn primary',wl('line_b'));a.href='#/welcome';const next=WL_STEPS.find((k)=>!d[k]);
   const bar=el('span','wl-prog',WL_STEPS.map((k,i)=>el('i',i<n?'on':'')));bar.setAttribute('aria-hidden','true');
   const c=el('div','td-way',[el('div','',[el('b','',wl('s_'+next)),el('span','m',wl('n',{a:n,b:WL_STEPS.length}))]),bar,a]);c.id='td-welcome';return c}
-/** From an invoice's page back to the steps, while they go on. */
+${/** From an invoice's page back to the steps, while they go on. */ ""}
 const wlOn=()=>inSandbox(ME)&&wlMarks().on&&!wlMarks().saved;
 const wlBack=()=>{const a=el('a','back wl-back',[ic('arrow-left'),' '+wl('back')]);a.href='#/welcome';return a};
 
-/** Settings, Beta: the negotiation agent on its own page of the demo (cloud/src/try/negotiatePage.ts). Nothing of this company goes there. */
+${/** Settings, Beta: the negotiation agent on its own page of the demo (cloud/src/try/negotiatePage.ts). Nothing of this company goes there. */ ""}
 function betaCard(){const a=outLink(wl('neg_b'),'/try/negotiate');a.className='btn';return settingsCard([settingsRow(el('span','',[NL?'Onderhandelagent ':'Negotiation agent ',el('span','wl-beta',wl('beta'))]),wl('neg_p'),a)])}
 
-/** The Sandbox page: the practice limit while it is on, and the way to switch it off. Null when it is not on, or cannot be read. */
+${/** The Sandbox page: the practice limit while it is on, and the way to switch it off. Null when it is not on, or cannot be read. */ ""}
 async function practiceRow(){const s=await engineStatus().catch((e)=>{if(e instanceof Expired)throw e;return null}),l=s&&s.practice_limit;if(!l)return null;
   const b=btn(wl('pl_off')),said=el('div','');said.setAttribute('role','status');const c=el('section','card rows',[el('div','row-s',[el('div','',[el('b','',wl('pl_h')),el('span','m',wl('pl_p',{max:ma(l.currency,l.amount)})),said]),b])]);c.id='practice-limit';
   b.onclick=async()=>{b.disabled=true;try{await api('/v1/sandbox/practice-limit',{method:'POST',body:{on:false}});engineStale();c.remove()}catch(e){b.disabled=false;if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}};return c}
 
-/** Which of the three lanes an invoice is in: Purser pays it, you sign it, or Purser stopped it. Null: none (a credit note, one nobody pays). */
+${/** Which of the three lanes an invoice is in: Purser pays it, you sign it, or Purser stopped it. Null: none (a credit note, one nobody pays). */ ""}
 function wlLane(i,by){if(wlHeld(i))return 'stop';if(i.status==='paid')return (by[i.id]||(wlSize(i)?'alone':'signed'))==='alone'?'pays':'sign';return wlSmall(i)?'pays':wlBig(i)?'sign':null}
 const wlFraud=(i)=>(i.findings||[]).some((f)=>/bank_details_changed|possible_fraud|bank_change_language/.test(f.code));
 const wlSum=(xs)=>mc('EUR',xs.reduce((n,i)=>n+toCents(i.total),0));
 
-/**
+${/**
  * The three lanes: the rule of each, how many are in it, and each invoice with why it stands there. set() draws them
  * again; one that was not there before comes in. busy: the ids being paid now.
- */
+ */ ""}
 function wlLanes(){
   const box=el('div','wl-lanes'),seen=new Set();let first=true;
   const DEF=[['stop','l_stop'],['sign','l_sign'],['pays','l_pays']];
   const rule=(w,on)=>wl(w==='l_stop'?'l_stop_p':w+(on?'_p':'_off'),{max:wlMax()});
-  /** on: the practice limit is on, so Purser pays the small ones; off, everything that is paid waits for a signature. */
+  ${/** on: the practice limit is on, so Purser pays the small ones; off, everything that is paid waits for a signature. */ ""}
   return {el:box,set(items,H,on,busy){const by=Object.fromEntries(((H&&H.paid)||[]).filter((x)=>x.invoice_id).map((x)=>[x.invoice_id,x.by])),at=(H&&H.stands)||{},L={pays:[],sign:[],stop:[]};
     for(const i of items){const k=wlLane(i,by);if(k)L[k].push(i)}
     L.stop.sort((a,b)=>(wlFraud(b)?1:0)-(wlFraud(a)?1:0));L.sign.sort((a,b)=>(a.status==='paid'?1:0)-(b.status==='paid'?1:0)||toCents(b.total)-toCents(a.total));
@@ -187,28 +187,28 @@ function wlLanes(){
       if(xs.length>4){const a=el('a','wl-row wl-more',[wl('l_all',{n:xs.length}),ic('arrow-right')]);a.href=k==='stop'?'#/invoices?f=held':'#/invoices';rows.push(a)}
       const s=el('section','wl-lane l-'+k,[el('div','wl-lh',[el('h2','',wl(w)),el('b','num',xs.length?String(xs.length):'')]),el('p','',rule(w,on)),el('div','wl-rows',rows)]);s.id='wl-lane-'+k;return s}));
     for(const i of items)seen.add(i.id);first=false}}}
-/** The limit in whole euros, as people say it. */
+${/** The limit in whole euros, as people say it. */ ""}
 const wlMax=()=>mc('EUR',WL_MAX).replace(/[.,]00$/,'');
 
-/** A key made in a batch is called "Pilot 07" until its firm says its name: that is nobody's name, so it is never engraved. */
+${/** A key made in a batch is called "Pilot 07" until its firm says its name: that is nobody's name, so it is never engraved. */ ""}
 const wlNamed=(n)=>!!n&&!/^Pilot \d{2,4}$/.test(String(n).trim()),wlFirm=(n)=>wlNamed(n)?String(n):wl('co_ph');
-/** The firm's own card (./agentCardArt.ts, the shapes already in the page), with its name on it, and under it what is at hand. */
+${/** The firm's own card (./agentCardArt.ts, the shapes already in the page), with its name on it, and under it what is at hand. */ ""}
 function wlCard(){
   const NS='http://www.w3.org/2000/svg',mk=(t,at,kids)=>{const e=document.createElementNS(NS,t);for(const k in at)e.setAttribute(k,at[k]);e.append(...(kids||[]));return e},u=(id,at)=>mk('use',{href:'#pc-'+id,...at});
   const who=mk('text',{x:214,y:230,'text-anchor':'middle',fill:'url(#pc-ch)',class:'wl-cn'}),test=mk('text',{x:214,y:248,'text-anchor':'middle',fill:'#f0b037',class:'wl-ct'});test.textContent=wl('pl_co');
   const svg=mk('svg',{viewBox:'0 0 428 270','aria-hidden':'true'},[u('ground'),mk('g',{mask:'url(#pc-fade)'},[u('rel-lines',{opacity:'.2'}),mk('g',{mask:'url(#pc-band)'},[u('rel-lines',{opacity:'.75'})])]),mk('g',{transform:'translate(0 -9)'},[u('medal'),u('quill')]),u('frame'),u('word'),who,test,u('sheen')]),mid=el('div','wl-pl'),box=el('div','wl-card',[el('div','wl-cv',svg),mid]);
   return {el:box,name(v){who.textContent=v;who.style.fontSize=Math.min(21,360/(v.length*.64)).toFixed(1)+'px'},
-    /** What is at hand, under the card: a line, the thing itself, a line with an icon. Nothing: the card alone. */
+    ${/** What is at hand, under the card: a line, the thing itself, a line with an icon. Nothing: the card alone. */ ""}
     say(top,big,sub,icon,cls){mid.className='wl-pl'+(cls?' '+cls:'');mid.hidden=!big;mid.replaceChildren(...(big?[el('span','wl-p1',top||' '),el('b','num',big),el('span','wl-p2',[icon?ic(icon):null,sub])]:[]))},
     busy(v){box.classList.toggle('busy',v)},
-    /** No name yet: the card itself is the button that asks for it. save: sends the name; null when the firm has one. */
+    ${/** No name yet: the card itself is the button that asks for it. save: sends the name; null when the firm has one. */ ""}
     ask(save){const old=box.querySelector('.wl-ask');if(!save){if(old)old.remove();return}if(old)return;
       const b=el('button','wl-ask',el('span','',wl('co_ask')));b.type='button';b.id='wl-co';mid.before(b);
       b.onclick=()=>{const x=el('input','field'),ok=btn(wl('co_save'),'primary'),s=el('div','wl-said');x.id='wl-name';x.type='text';x.maxLength=80;x.autocomplete='organization';x.setAttribute('aria-label',wl('co_l'));x.placeholder=wl('co_l');ok.type='submit';s.setAttribute('role','status');
         const f=el('form','wl-ask wl-askf',[x,ok,s]);x.oninput=()=>{who.textContent=x.value||wl('co_ph');this.name(who.textContent)};
         f.onsubmit=async(e)=>{e.preventDefault();const v=x.value.trim();if(!v){x.focus();return}ok.disabled=true;try{await save(v);f.remove()}catch(y){ok.disabled=false;if(!(y instanceof Expired))s.replaceChildren(note(y.message,'bad'))}};
         b.replaceWith(f);x.focus()}}}}
-/** The two questions as sentences one fills in: here, and at the end of the pilot (./consoleClosing.ts). */
+${/** The two questions as sentences one fills in: here, and at the end of the pilot (./consoleClosing.ts). */ ""}
 function wlTwo(T){
   const field=(id,v,label)=>{const x=el('input','field');x.id=id;x.type='text';x.autocomplete='off';x.inputMode='decimal';x.maxLength=6;x.setAttribute('aria-label',label);if(v)x.value=String(v);return x};
   const per=(label,v)=>{const x=el('select','field',[['week','q_week'],['month','q_month']].map(([k,w])=>{const o=el('option','',wl(w));o.value=k;return o}));x.value=v||'month';x.setAttribute('aria-label',label);return x};
@@ -218,13 +218,13 @@ function wlTwo(T){
 async function welcomeView(){
   const live=running(),m=await me();if(!live())return;if(!inSandbox(m))return go('#/overview');
   title(wl('h'));wlMark('on');
-  // Shown once: to somebody who came in with the pilot key alone, and has not seen it in this browser.
+  ${/* Shown once: to somebody who came in with the pilot key alone, and has not seen it in this browser. */""}
   const first=PO||(S.via==='starter'&&!wlMarks().opened?pwOpening({name:wlFirm(m.tenant.name),make:true}):null);
   const bar=el('ol','wl-s'),now=el('div','wl-now'),cc=claudeWork(),strip=el('div','wl-strip'),seal=wlCard(),lanes=wlLanes();let D=null,open=null;now.id='wl-now';
   view().replaceChildren(el('div','wl',[el('div','wl-hero',[el('div','wl-left',[bar,now]),seal.el]),lanes.el,strip]));
   const read=async()=>{engineStale();const [time,claude,ev,H,eng]=await Promise.all([wlSoft('/v1/sandbox/time'),wlSoft('/v1/sandbox/claude'),wlSoft('/v1/engine/invoices'),wlSoft('/v1/home'),engineStatus().catch((e)=>{if(e instanceof Expired)throw e;return null})]);return {time,claude,items:(ev&&ev.items)||[],H,on:!!(eng&&eng.practice_limit)}};
   const name=()=>wlFirm(ME&&ME.tenant.name);
-  // While Purser reads: each invoice comes into its lane as soon as it is read, and the counter follows Claude's own record.
+  ${/* While Purser reads: each invoice comes into its lane as soon as it is read, and the counter follows Claude's own record. */""}
   const watching=async(run,had,of)=>{let on=true,k=0;const show=(n)=>seal.say('',wl('pl_n',{a:n,b:of}),wl('pl_read'));show(0);seal.busy(true);
     const tick=async()=>{while(on&&live()){await new Promise((ok)=>setTimeout(ok,1200));if(!on||!live())return;
       const [ev,c]=await Promise.all([api('/v1/engine/invoices',{bg:true}).catch(()=>null),k++%2?null:api('/v1/sandbox/claude',{bg:true}).catch(()=>null)]);if(!on||!live())return;
@@ -233,12 +233,12 @@ async function welcomeView(){
   const said=()=>{const s=el('div','wl-said');s.setAttribute('role','status');return s};
   const fail=(s,e)=>{if(!(e instanceof Expired))s.replaceChildren(note(e.message,'bad'))};
   const p=(...x)=>el('p','wl-lead',x),acts=(...x)=>el('div','row2',x);
-  // Each step: its heading, what stands under it, and what the seal shows. Null when the company has nothing for it.
+  ${/* Each step: its heading, what stands under it, and what the seal shows. Null when the company has nothing for it. */""}
   const STEP={
     time(){const s=said(),T=D.time&&D.time.told;seal.say();
       const Q=wlTwo(T);
       const counted=!!(D.H&&D.H.totals.alone+D.H.totals.signed),go1=btn(wl(counted?'q_go':'q_keep'),'primary');go1.type='submit';
-      // Skipped, the first steps are done without a report of hours; the questions stay one button away.
+      ${/* Skipped, the first steps are done without a report of hours; the questions stay one button away. */""}
       const skip=T?null:btn(wl('q_skip'));if(skip){skip.id='wl-skip';skip.onclick=()=>{wlMark('skip');wlMark('saved');open=null;draw(true).catch(()=>{})}}
       const f=el('form','wl-q',[...Q.rows,acts(...[go1,skip].filter(Boolean)),s]);
       f.onsubmit=async(e)=>{e.preventDefault();if(!Q.ok()){s.replaceChildren(note(wl('q_bad'),'bad'));Q.first().focus();return}
@@ -252,7 +252,7 @@ async function welcomeView(){
     small(){const s=said(),xs=D.items.filter(wlSmall).slice(0,6);if(!xs.length)return null;
       const all=()=>seal.say(wl('pl_small'),wlSum(xs),wl('pl_pays'),'circle-check');all();const b=btn(xs.length===1?wl('s_small_b1'):wl('s_small_b',{n:xs.length}),'primary','scan-face');b.id='wl-small';
       b.onclick=async()=>{b.disabled=true;s.replaceChildren();
-        // The owner's switch (POST /v1/sandbox/practice-limit) asks for the passkey; each payment is then the engine's to decide.
+        ${/* The owner's switch (POST /v1/sandbox/practice-limit) asks for the passkey; each payment is then the engine's to decide. */""}
         try{await api('/v1/sandbox/practice-limit',{method:'POST',body:{}});D.on=true;seal.busy(true);let paid=0,bad=null;const items=D.items.map((i)=>({...i}));
           for(const x of xs){seal.say('',wl('pl_n',{a:paid,b:xs.length}),wl('pl_paid'),'circle-check');lanes.set(items,D.H,D.on,new Set([x.id]));
             const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(x.id)+'/pay',{method:'POST'}).catch((e)=>{if(e instanceof Expired)throw e;return {error:e}});if(!live())return;
@@ -268,7 +268,7 @@ async function welcomeView(){
     saved(){const h=saved(),x=D.H&&(D.H.paid.find((y)=>y.by==='signed'&&y.invoice_id)||D.H.paid.find((y)=>y.invoice_id)),a=x?el('a','btn',wl('s_saved_t')):null;if(a)a.href='#/invoices/'+encodeURIComponent(x.invoice_id);
       if(h)seal.say(wl('pl_saved'),h,wl('pl_month'));else seal.say();
       const b=wlPdf('primary',()=>{wlMark('saved');draw().catch(()=>{})});b.id='wl-pdf';b.disabled=!(D.time&&D.time.told);return [h?wl('s_saved_h',{h}):wl('s_saved'),p(wl('s_saved_p')),acts(b,a)]}};
-  /** The hours a month it saves, as the statement says them; null while nothing is counted. */
+  ${/** The hours a month it saves, as the statement says them; null while nothing is counted. */ ""}
   const saved=()=>{const s=D.time&&D.time.savings;return s&&s.month&&s.seen.alone+s.seen.signed?nb(hm(wlHours(s.month.saved_minutes))):null};
   async function draw(move){D=await read();if(!live())return;
     const d=wlDone(D.time&&D.time.told,D.items,D.H),n=wlCount(d),all=n===WL_STEPS.length,cur=open||WL_STEPS.find((k)=>!d[k]);
@@ -284,18 +284,18 @@ async function welcomeView(){
     cc.set(D.claude,D.items.length>0);strip.replaceChildren(...[D.items.length?cc.el:null,tc].filter(Boolean));
     if(move){scrollTo({top:0,behavior:WL_CALM()?'auto':'smooth'});h1.focus({preventScroll:true})}}
   if(/[?&]ask=time/.test(location.hash))open='time';if(!first)return draw();
-  // Skipped while the ten were still coming in: the page goes on with the same ten, and never asks for ten more.
+  ${/* Skipped while the ten were still coming in: the page goes on with the same ten, and never asks for ten more. */""}
   seal.name(name());const r=await first;if(!live())return;let bad=r.bad;
   if(r.run){D=await read();if(!live())return;lanes.set(D.items,D.H,D.on);now.replaceChildren(el('h1','',wl('s_get')),el('p','wl-w',[el('i','wl-dot'),wl('s_get_w')]));await watching(()=>r.run,0,10).catch((e)=>{bad=e})}
   await draw(true);if(bad&&live()&&!(bad instanceof Expired))now.append(note(bad.message,'bad'))}
 `;
 
 export const WELCOME_CSS = `
-/* --- The passkey's window -------------------------------------------------------------------------------------------------- */
+${/* --- The passkey's window -------------------------------------------------------------------------------------------------- */ ""}
 dialog.pkdlg { width: min(440px, calc(100vw - 32px)); margin: auto; padding: 28px; } dialog.pkdlg[open] { display: grid; gap: 14px; animation: wl-up .3s cubic-bezier(.2, .7, .2, 1) both; } .pkdlg > .btn.ghost { position: absolute; top: 12px; right: 12px; left: auto; width: auto; } .pkdlg label.consent { display: flex; align-items: flex-start; gap: 10px; font-size: 15px; font-weight: 400; line-height: 1.5; } .pkdlg .consent input { flex: none; margin: 3px 0 0; } .pkdlg h2 { margin: 0; font-size: 24px; letter-spacing: -.02em; } .pkdlg p { margin: 0; font-size: 16px; }
 .pk-ic { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 12px; background: var(--sunken); color: var(--accent); } .pk-ic svg { display: block; width: 26px; height: 26px; } .pk-b { display: grid; gap: 10px; } .pk-b .btn { width: 100%; min-height: 50px; justify-content: center; font-size: 16px; } .pkdlg .consent { margin: 4px 0; }
 
-/* --- Welcome: one sentence and one button; beside it the firm's card and what is at hand; under it the three lanes --------------- */
+${/* --- Welcome: one sentence and one button; beside it the firm's card and what is at hand; under it the three lanes --------------- */ ""}
 .wl { animation: wl-up .45s cubic-bezier(.2, .7, .2, 1) both; } @keyframes wl-up { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 .wl-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 440px); gap: 56px; align-items: center; min-height: 480px; } .wl-left { min-width: 0; }
 ol.wl-s { list-style: none; display: flex; gap: 6px; margin: 0 0 30px; padding: 0; } .wl-s li { width: 34px; height: 4px; border-radius: 2px; background: var(--border); transition: background-color .3s; } .wl-s .done { background: var(--accent); } .wl-s .now { background: var(--text); }
@@ -303,28 +303,28 @@ ol.wl-s { list-style: none; display: flex; gap: 6px; margin: 0 0 30px; padding: 
 .signed-in #view .wl-now h1 { margin: 0; font-size: 50px; line-height: 1.04; font-stretch: 112%; font-weight: 700 !important; letter-spacing: -.035em; text-wrap: balance; overflow-wrap: anywhere; outline: none !important; } .signed-in #view .wl-now .wl-lead { margin: 20px 0 0; font-size: 19px; line-height: 1.5; max-width: 34ch; color: var(--text); text-wrap: pretty; }
 .wl-now .row2 { display: flex; flex-wrap: wrap; gap: 10px; margin: 30px 0 0; } .signed-in #view .wl-now .row2 .btn { min-height: 52px; padding: 0 24px; font-size: 17px; border-radius: 11px; } .wl-said:empty { display: none; } .wl-said, .wl-now > .note-bad { margin-top: 18px; } .wl-w { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 17px; }
 .wl-dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); animation: wl-beat 1s ease-in-out infinite alternate; } @keyframes wl-beat { from { opacity: .25; transform: scale(.7); } to { opacity: 1; transform: none; } }
-/* The two questions, as a sentence one fills in. */
+${/* The two questions, as a sentence one fills in. */ ""}
 .wl-q { margin-top: 26px; } .signed-in #view .wl-q > p { margin: 0 0 8px; font-size: 21px; line-height: 1.5; font-weight: 560; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 9px; } .signed-in #view .wl-q .field { width: auto; min-width: 0; height: 42px; padding: 0 2px; border: 0 !important; border-bottom: 2px solid var(--track) !important; border-radius: 0; background: none; color: var(--accent); font: 640 21px/1.2 var(--face); box-shadow: none !important; } .signed-in #view .wl-q .field:focus-visible { border-bottom-color: var(--accent) !important; }
 .signed-in #view .wl-q :is(#wl-n, #wl-h) { width: 76px; text-align: center; } .wl-q select option { background: var(--surface); color: var(--text); } .wl-q .row2 { margin-top: 24px; }
-/* The firm's card, and under it what is at hand. */
+${/* The firm's card, and under it what is at hand. */ ""}
 .wl-card { position: relative; } button.wl-ask { position: absolute; inset: 0 0 auto; aspect-ratio: 428 / 270; display: grid; place-items: end center; padding: 0; border: 0; border-radius: 5.2% / 8.2%; background: none; cursor: pointer; } .wl-ask > span { translate: 0 calc(100% + 14px); color: var(--text); font: 640 17px var(--face); text-decoration: underline; text-underline-offset: 4px; } .wl-card:has(button.wl-ask) .wl-pl { margin-top: 58px; } .wl-askf { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; margin-top: 18px; } .signed-in #view .wl-askf .field { flex: 1 1 180px; width: auto; min-height: 48px; font-size: 17px; } .wl-askf .wl-said { flex: 1 0 100%; margin: 0; }
 .wl-card { width: 100%; } .wl-cv { position: relative; overflow: hidden; border-radius: 5.2% / 8.2%; box-shadow: 0 2px 4px rgba(3, 10, 18, .35), 0 34px 54px -20px rgba(3, 10, 18, .6); } .wl-cv { outline: 1px solid rgba(214, 236, 244, .12); outline-offset: -1px; } .wl-cv svg { display: block; width: 100%; height: auto; } .wl-cn { font-family: var(--face); font-weight: 620; font-stretch: 125%; letter-spacing: .03em; } .wl-ct { font: 600 11px var(--face); }
 .wl-cv::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 36%, rgba(214, 236, 244, .16) 50%, transparent 64%); transform: translateX(-100%); } .wl-card.busy .wl-cv::after { animation: wl-glint 1.9s cubic-bezier(.4, 0, .2, 1) infinite; } @keyframes wl-glint { to { transform: translateX(100%); } }
 .wl-pl { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-top: 24px; } .wl-pl[hidden] { display: none; } .wl-pl > * { animation: wl-up .45s cubic-bezier(.2, .7, .2, 1) both; } .wl-p1 { flex: 1 0 100%; font-size: 17px; } .wl-pl b { font-size: 30px; line-height: 1.1; font-weight: 720 !important; font-stretch: 108%; letter-spacing: -.035em; } .wl-p2 { display: inline-flex; align-items: center; gap: 7px; font-size: 17px; font-weight: 600; } .wl-p2 svg { display: block; width: 18px; height: 18px; } .wl-pl .wl-p2 .ic { color: var(--accent); } .wl-pl.no .wl-p2, .wl-pl.no .wl-p2 .ic { color: var(--refused); }
-/* The three lanes: what Purser is, and where each invoice stands. */
+${/* The three lanes: what Purser is, and where each invoice stands. */ ""}
 .wl-lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 36px; margin-top: 52px; } .wl-lane { min-width: 0; }
 .wl-lh { display: flex; align-items: center; gap: 10px; } .l-stop .wl-lh :is(h2, b) { color: var(--refused); } .signed-in #view .wl-lh h2 { margin: 0; flex: 1 1 auto; font-size: 21px; letter-spacing: -.02em; } .wl-lh > b { font-size: 21px; letter-spacing: -.02em; }
 .signed-in #view .wl-lane > p { margin: 8px 0 0; font-size: 16px; line-height: 1.45; } .wl-rows { margin-top: 14px; } a.wl-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 13px 0; border-top: 1px solid var(--border); color: var(--text); text-decoration: none; font-size: 16px; line-height: 1.35; } a.wl-row:hover b { text-decoration: underline; text-underline-offset: 3px; } .wl-row > .num { flex: none; font-weight: 640; }
 .wl-row.in { animation: wl-in .6s cubic-bezier(.2, .7, .2, 1) both; } @keyframes wl-in { from { opacity: 0; transform: translateY(-14px); background-color: var(--wash); } to { opacity: 1; transform: none; background-color: transparent; } } .wl-rm { display: grid; gap: 2px; min-width: 0; } .wl-rm b { overflow: hidden; text-overflow: ellipsis; } .wl-why { display: flex; align-items: center; gap: 6px; font-size: 15px; } .wl-why.ok { color: var(--accent); } .wl-why svg { display: block; width: 15px; height: 15px; } .wl-more { font-weight: 640; align-items: center !important; } .wl-more svg { display: block; width: 17px; height: 17px; }
-/* Claude and the time, flat under the lanes. */
+${/* Claude and the time, flat under the lanes. */ ""}
 .wl-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 56px; margin-top: 56px; } .wl-strip:empty { display: none; } .signed-in #view .wl-strip > .card.wl-c { margin: 0; padding: 22px 0 0; border: 0 !important; border-top: 1px solid var(--border) !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; }
-/* The invoice's own page: what holds it and what to do now are the first thing; one wide button to sign. */
+${/* The invoice's own page: what holds it and what to do now are the first thing; one wide button to sign. */ ""}
 .ways-h .ic { color: var(--refused); } .signed-in #view .ways .ways-h, .signed-in #view .ways .ways-now, .signed-in #view .pay.next > h2 { font-size: 22px; letter-spacing: -.02em; } .signed-in #view .ways > .ways-why li, .signed-in #view .ways > p.lead, .signed-in #view .pay.next p.lead { font-size: 17px; line-height: 1.5; } .signed-in #view .pay.next > .acts .btn, .signed-in #view .ways > .acts .btn { min-height: 50px; padding: 0 22px; font-size: 17px; border-radius: 11px; } .signed-in #view .pay.next > .acts .btn { width: 100%; justify-content: center; } .signed-in #view .card .btn.sign:not(.signbar .btn) { width: 100%; white-space: normal; min-height: 50px; font-size: 17px; border-radius: 11px; justify-content: center; }
 @media (min-width: 981px) { .ways:not(.stack .ways) > .ways-why li:first-child { padding-top: 0; }  .signed-in #view .ways:has(> .ways-why):not(.stack .ways) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr; gap: 0 48px; padding: 28px 30px; } .ways:not(.stack .ways) > .ways-h { grid-area: 1 / 1; } .ways:not(.stack .ways) > .ways-why { grid-area: 2 / 1 / 4 / 2; } .signed-in #view .ways:not(.stack .ways) > .ways-now { grid-area: 1 / 2; margin-top: 0; } .ways:not(.stack .ways):has(> .ways-why) > p.lead { grid-area: 2 / 2; } .ways:not(.stack .ways):has(> .ways-why) > .acts { grid-area: 3 / 2; align-self: start; } .ways:not(.stack .ways) > .ho-form { grid-column: 1 / -1; } }
 .signed-in .row:not(.th) > .why { display: grid; gap: 2px; align-content: center; justify-items: start; color: var(--text) !important; } .signed-in .row > .why b { color: var(--accent); }
 .signed-in #view a.wl-back { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 14px; font-weight: 600; } .wl-prog { display: flex; gap: 5px; } .wl-prog i { width: 30px; height: 6px; border-radius: 3px; background: var(--border); } .wl-prog i.on { background: var(--accent); }
 
-/* Claude at work, and the time: on Welcome, Home and the Sandbox. */
+${/* Claude at work, and the time: on Welcome, Home and the Sandbox. */ ""}
 .signed-in #view .wl-c { padding: 20px; display: grid; gap: 14px; align-content: start; } .wl-c[hidden] { display: none !important; } .wl-c > p { margin: 0; font-size: 15px; } .wl-c [hidden] { display: none !important; } .wl-h { display: flex; align-items: center; gap: 10px; } .signed-in #view .wl-h h2 { margin: 0; flex: 1 1 auto; font-size: 16px; } .wl-logo { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; background: #fff; border: 1px solid var(--border); } .wl-logo img { display: block; width: 18px; height: 18px; object-fit: contain; }
 .wl-on { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; color: var(--muted); } .wl-on::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--border); } .wl-on.on::before { background: var(--accent); } .wl-top { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; } .wl-big { font-size: 32px; line-height: 1.15; font-weight: 700; letter-spacing: -.03em; }
 .wl-bars { display: flex; align-items: end; gap: 4px; height: 64px; border-bottom: 1px solid var(--border); } .wl-bars span { flex: 0 1 24px; height: 100%; display: flex; align-items: end; } .wl-bars i { width: 100%; border-radius: 4px 4px 0 0; background: var(--ser1); transition: height .5s cubic-bezier(.2, .7, .2, 1); } .wl-bars i.k2 { background: var(--ser2); } .wl-bars span:hover i { opacity: .75; }

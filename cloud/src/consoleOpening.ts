@@ -39,36 +39,36 @@ const first = ({ in: say, skip, label, again }: { in: string; skip: string; labe
 const FIRST = { en: first(OPENING_WORDS.en), nl: first(OPENING_WORDS.nl) };
 
 export const OPENING_JS = String.raw`
-// --- The first minute (./consoleOpening.ts) --------------------------------------------------------------------------------
-// The first picture's words come with the page, the film's with the film.
+${/* --- The first minute (./consoleOpening.ts) -------------------------------------------------------------------------------- */""}
+${/* The first picture's words come with the page, the film's with the film. */""}
 const PO_S=` + json(FIRST) + String.raw`,poS=(k)=>PO_S[NL?'nl':'en'][k];
 const PO_W=` + json(OPENING_WORDS) + String.raw`;
 const pwT=(k,v)=>{let s=PO_W[NL?'nl':'en'][k];for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
 const poN=(n)=>{const w=PO_W[NL?'nl':'en'].n[n];return w?w.toLowerCase():String(n)},poN1=(n)=>PO_W[NL?'nl':'en'].n[n]||String(n);
-/** The two account endings a check compared: what the invoice asks for, and what is on file. Null when that is not why it was stopped. */
+${/** The two account endings a check compared: what the invoice asks for, and what is on file. Null when that is not why it was stopped. */ ""}
 const poBank=(i)=>{const s=(i.findings||[]).flatMap((f)=>f.signals||[]).find((x)=>x.code==='bank_details_changed'),e=(v)=>(/([A-Z0-9]{4})(?:\s|$)/.exec(String(v||'').replace(/^.*\.\.\./,''))||[])[1],a=s&&e(s.asked),b=s&&e(s.on_file);return a&&b&&a!==b?{a,b}:null};
 const poWhy=(i)=>{const b=poBank(i);return b?pwT('bank',b):heldWhy(i)+'.'};
-/** The same reason once, with the invoices it is said of, in the order they came. */
+${/** The same reason once, with the invoices it is said of, in the order they came. */ ""}
 const poGroups=(xs,why)=>{const m=new Map();for(const x of xs){const k=why(x);m.has(k)?m.get(k).push(x):m.set(k,[x])}return [...m]};
-/** The firm's pass: the card of ./agentCardArt.ts without a number, a chip or a network, with the firm's own name. */
+${/** The firm's pass: the card of ./agentCardArt.ts without a number, a chip or a network, with the firm's own name. */ ""}
 async function pwCard(name,w,h,stop){
   const defs=document.querySelector('#pc-defs defs'),svg='<svg xmlns="http://www.w3.org/2000/svg" width="1498" height="945" viewBox="0 0 428 270">'+new XMLSerializer().serializeToString(defs)+'<use href="#pc-ground"/><g mask="url(#pc-fade)"><use href="#pc-rel-lines" opacity=".2"/><g mask="url(#pc-band)"><use href="#pc-rel-lines" opacity=".75"/></g></g><g transform="translate(0 -9)"><use href="#pc-medal"/><use href="#pc-quill"/></g><use href="#pc-frame"/><use href="#pc-word"/></svg>';
   const im=new Image(),u=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));try{await new Promise((ok,no)=>{im.onload=ok;im.onerror=no;im.src=u})}finally{URL.revokeObjectURL(u)}
   const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.fillStyle='#07121d';x.fillRect(0,0,w,h);x.scale(w/428,h/270);
-  // In strips, one to a frame and each finished in its own frame: the lines of the drawing are the one heavy thing here, and a press on Skip gets in between.
+  ${/* In strips, one to a frame and each finished in its own frame: the lines of the drawing are the one heavy thing here, and a press on Skip gets in between. */""}
   const N=+(12);for(let i=0;i<N;i++){x.save();x.beginPath();x.rect(0,Math.floor(h*i/N)*270/h,428,(Math.floor(h*(i+1)/N)-Math.floor(h*i/N))*270/h);x.clip();x.drawImage(im,0,0,428,270);x.restore();x.getImageData(0,Math.floor(h*i/N),1,1);await pwGap();if(stop&&stop())return null}
   const metal=(w)=>{const g=x.createLinearGradient(214-w/2,0,214+w/2,w*.12);[[0,'#7f95a3'],[.2,'#d3e0e6'],[.38,'#ffffff'],[.54,'#9fc4c6'],[.74,'#e6eff3'],[1,'#b4c5cf']].forEach(([a,b])=>g.addColorStop(a,b));return g};
   const F='"Mona Sans",system-ui,sans-serif',set=(z,wt,st,ls)=>{x.font=wt+' '+z+'px '+F;try{x.fontStretch=st;x.letterSpacing=ls+'px'}catch(e){}};let z=21;x.textAlign='center';do{set(z,620,'expanded',z*.035);z-=.5}while(x.measureText(name).width>360&&z>9);
   x.fillStyle='rgba(0,0,0,.9)';x.fillText(name,214,229.2);x.fillStyle=metal(x.measureText(name).width);x.fillText(name,214,230);set(9.5,600,'normal',.2);x.fillStyle='#f0b037';x.fillText(pwT('p_test'),214,248);return c}
 
 let PO=null,PO_OFF=false;
-/** Plays the first minute. Answers {run}: the ten still coming in when it was skipped, or null. One at a time. */
+${/** Plays the first minute. Answers {run}: the ten still coming in when it was skipped, or null. One at a time. */ ""}
 function pwOpening(o){return PO||(PO=pwPlay(o).finally(()=>{PO=null}))}
-/** From Help: the practice invoices that are there, once more. Where there are none, or no film, the first steps. */
+${/** From Help: the practice invoices that are there, once more. Where there are none, or no film, the first steps. */ ""}
 function playAgain(){if(!ME)return;if(PO_OFF)return go('#/welcome');pwOpening({name:wlFirm(ME.tenant.name)}).then((r)=>{if(r.bad||PO_OFF)go('#/welcome')})}
 /** The film itself (openingView): where the portal is served in parts, a file of its own, and then this brings it (docs/portal-parts.md). */
 const pwFilm=(name)=>typeof partsOf==='function'?partsOf(name).then(()=>PART_VIEW[name]):Promise.resolve(openingView);
-/** The first picture, which is there at once: the night, one sentence and Skip. The film goes on in the same window when it is in; without it the page under it is the page. */
+${/** The first picture, which is there at once: the night, one sentence and Skip. The film goes on in the same window when it is in; without it the page under it is the page. */ ""}
 async function pwPlay(o){
   const calm=WL_CALM(),say=el('p','po-say what on',poS('in')),skip=el('button','po-skip',poS('skip')),d=el('dialog','po',[say,skip]);if(!calm||matchMedia('(prefers-color-scheme: dark)').matches)d.classList.add('night');
   say.setAttribute('role','status');d.id='opening';d.setAttribute('aria-label',poS('label'));skip.type='button';
@@ -78,7 +78,7 @@ async function pwPlay(o){
   skip.onclick=close;d.oncancel=(e)=>{e.preventDefault();close()};
   document.body.append(d);d.tabIndex=-1;d.showModal();d.focus({preventScroll:true});wlMark('opened');
   const film=pwFilm('openingView');film.catch(()=>{});
-  // The ten come in whether or not the film does, and never ten more where some are there already.
+  ${/* The ten come in whether or not the film does, and never ten more where some are there already. */""}
   if(o.make){const ev=await api('/v1/engine/invoices',{bg:true}).catch(()=>null);if(!((ev&&ev.items)||[]).some((i)=>wlLane(i,{}))){fm.run=api('/v1/sandbox/generate',{method:'POST',body:{pack:'mixed',n:10}});fm.run.catch(()=>{})}}
   try{const play=await Promise.race([film,closed,new Promise((ok,no)=>setTimeout(()=>no(new Error('late')),12000))]);if(play&&!fm.shut)await play(fm,o)}catch(e){PO_OFF=true;close()}
   await closed;return {run:fm.run,bad:fm.bad}}
@@ -89,7 +89,7 @@ async function openingView(fm,o){
   cv.setAttribute('aria-hidden','true');still.setAttribute('aria-hidden','true');head.tabIndex=-1;end.hidden=true;d.prepend(still);say.after(asks,end);
   let st=null,raf=0,onSize=()=>{};fm.end=()=>{cancelAnimationFrame(raf);removeEventListener('resize',onSize);if(st)st.end()};
 
-  // The record: asked for at once, looked at while it fills. An invoice comes in when it has been read.
+  ${/* The record: asked for at once, looked at while it fills. An invoice comes in when it has been read. */""}
   const seen=new Set(),got=[];let all=false,by={},alone=false;// alone: the practice limit, as the engine has it now
   const limit=engineStatus().then((e)=>{alone=!!(e&&e.practice_limit)},()=>{});const wait=(ms)=>new Promise((ok)=>setTimeout(ok,ms));
   const look=async()=>{const ev=await api('/v1/engine/invoices',{bg:true}).catch(()=>null);for(const i of [...((ev&&ev.items)||[])].reverse())if(!seen.has(i.id)&&got.length<10&&wlLane(i,by)){seen.add(i.id);got.push(i)}};
@@ -100,11 +100,11 @@ async function openingView(fm,o){
 
   const name=o.name,fonts=Promise.all(['700 40px "Mona Sans"','500 20px "Mona Sans"'].map((f)=>document.fonts.load(f))).catch(()=>{}),day=(v)=>v?new Intl.DateTimeFormat(NL?'nl-NL':'en-GB',{day:'numeric',month:'long',year:'numeric'}).format(new Date(v+'T12:00:00')):'';
   const W=Object.fromEntries(['inv','to','no','date','due','total','pay','acc','test'].map((k)=>[k,pwT('p_'+k)]));
-  /** One invoice on paper. The words in it are the supplier's: painted, never read as anything else. */
+  ${/** One invoice on paper. The words in it are the supplier's: painted, never read as anything else. */ ""}
   const sheet=(i,big)=>{const f=(i.findings||[]),q=f.map((x)=>/"([^"]{12,})"/.exec(x.message||'')).find(Boolean),k=heldKey(i),lane=wlLane(i,by),point=lane!=='stop'?null:poBank(i)?'account':k==='w_dup'?'number':q&&(k==='w_pressure'||k==='w_text')?'quote':'amount';
     return Object.assign({point},pwPaper({id:i.id,vendor:String(i.vendor||i.id).slice(0,60),no:String(i.invoice_no||'').slice(0,30),date:day(i.issue_date),due:day(i.due_date),amount:maI(i),ending:i.account_ending||'',to:name.slice(0,44),point,quote:q?q[1].slice(0,150):''},W,big))};
 
-  // Who lies where at the end, and the words beside it. Every heading counts what is there.
+  ${/* Who lies where at the end, and the words beside it. Every heading counts what is there. */""}
   const lanes=()=>{const L={stop:[],sign:[],pays:[]};for(const i of got)L[wlLane(i,by)].push(i);L.stop.sort((a,b)=>(poBank(b)?1:0)-(poBank(a)?1:0));L.sign.sort((a,b)=>(a.status==='paid'?1:0)-(b.status==='paid'?1:0)||toCents(b.total)-toCents(a.total));return L};
   const href=(i)=>'#/invoices/'+encodeURIComponent(i.id),open=(i)=>{if(wlHeld(i))wlMark('held');location.hash=href(i);close()};
   let L=null,lift=null;const secs={};
@@ -116,8 +116,8 @@ async function openingView(fm,o){
       sec('sign',[h(paid('sign')?'signed':'sign','sign'),first?el('p','',pwT(!first.account_ending?'to0':L.sign.filter((i)=>i.status!=='paid').length>1?'to1':'to',{who:String(first.vendor||first.id),acc:first.account_ending})):null,first?link(first,'po-go',[ic('scan-face'),pwT('go',{amt:maI(first)})]):back]),L.sign.length?null:secs.sign=el('section','po-sign',back)].filter(Boolean));end.hidden=false};
   const finish=()=>{skip.textContent=pwT('look');say.textContent='';say.classList.remove('on');for(const x of end.children)x.classList.add('on');for(const x of end.querySelectorAll('li'))x.classList.add('on');if([d,skip].includes(document.activeElement))head.focus({preventScroll:true})};
 
-  // The desk, in its own measure. Wide: the card above, the sheet to sign out from under it, the two piles beside it. Tall: the
-  // same picture in the upper half, the words under it. s: CSS pixels to one measure; (cx, cy): where its middle is on the screen.
+  ${/* The desk, in its own measure. Wide: the card above, the sheet to sign out from under it, the two piles beside it. Tall: the */""}
+  ${/* same picture in the upper half, the words under it. s: CSS pixels to one measure; (cx, cy): where its middle is on the screen. */""}
   const K=.5751,PW=.84,PH=PW*1.4145,mix=(a,b,x)=>a+(b-a)*x,cl=(x)=>Math.max(0,Math.min(1,x)),seg=(t,a,b)=>cl((t-a)/(b-a)),rnd=(i,n)=>((pwHash(i.id+n)%1000)/1000-.5);
   const frame=()=>{const w=innerWidth,h=innerHeight,wide=w>=1000&&h>=600&&w/h>=1.28;const side=!wide&&h<520&&w>h*1.3;d.classList.toggle('wide',wide);d.classList.toggle('side',side);if(side)return {wide,side,w,h,s:h/3.3,cx:w*.27,cy:h*.5,half:1.5};if(wide)return {wide,w,h,s:h/4,cx:w/2,cy:h/2,half:Math.min(w/h*2-.32,3.15)};const s=Math.min(w/3.3,h*.46/2.75);return {wide,w,h,s,cx:w/2,cy:h*.075+s*1.42,half:1.5}};
   let F=frame();
@@ -125,13 +125,13 @@ async function openingView(fm,o){
   const place=(k,n,of,i)=>{const r=rnd(i,'z');if(F.wide){if(k==='sign')return n?{x:-.13*n,y:.12,rz:.055*n,z:.05-n*.01,s:1.42}:{x:0,y:-.02,rz:-.012,z:.16,s:1.5};
       const sc=1.24,sw=sc*PW,room=Math.max(0,F.half-1.12-sw),step=of>1?Math.min(.27,room/(of-1)):0,m=of-1-n,fan=of>1?m/(of-1):0;return {x:k==='stop'?-F.half+sw/2+m*step:F.half-room+m*step-sw/2+0,y:.88-fan*.13,rz:.045-fan*.085+r*.02,z:.02+m*.012,s:sc}}
     if(k==='sign')return n?{x:-.07*n,y:-.1,rz:.05*n,z:.05-n*.01,s:1.18}:{x:0,y:-.2,rz:-.012,z:.16,s:1.24};const m=of-1-n;return {x:(k==='stop'?-1:1)*1.1+(m-(of-1)/2)*.07,y:-.12-m*.03,rz:.05-(of>1?m/(of-1):0)*.09+r*.02,z:.02+m*.01,s:.84}};
-  // The hero of a pile lies on top, so it is put down last: n counts from the top.
+  ${/* The hero of a pile lies on top, so it is put down last: n counts from the top. */""}
   const put=()=>{if(!F.wide){end.style.top=F.side?'':Math.round(F.cy+F.s*1.02)+'px';for(const x of Object.values(secs))for(const p of ['left','top','width'])x.style[p]='';return}end.style.top='';
     const X=(x)=>Math.round(F.cx+x*F.s),Y=(y)=>Math.round(F.cy-y*F.s),col=(F.half-.98)*F.s;for(const [k,l,t,w] of [['stop',X(-F.half),Y(-.08),col],['pays',X(F.half)-col,Y(-.08),col],['sign',X(-1.05),Y(-.98),2.1*F.s]]){const x=secs[k];if(x){x.style.left=Math.round(l)+'px';x.style.top=t+'px';x.style.width=Math.round(w)+'px'}}};
   const tell=(t)=>{if(say.textContent!==t){say.textContent=t;say.classList.remove('on');void say.offsetWidth;say.classList.toggle('on',!!t);say.classList.toggle('what',t===pwT('in'))}};
   const cameN=()=>got.length===1?pwT('came1'):pwT('came',{n:poN1(got.length)});
 
-  // Less motion, or no good WebGL: the card, a line that says what is going on, and then the whole picture at once.
+  ${/* Less motion, or no good WebGL: the card, a line that says what is going on, and then the whole picture at once. */""}
   async function quiet(){d.classList.toggle('night',NIGHT);await fonts;const face=await pwCard(name,1498,945).catch(()=>null);if(fm.shut)return;const E=[];
     const lay=()=>{F=frame();put();const C=end.hidden?{w:F.wide?2.3:2.2,x:0,y:F.wide?.25:0}:cardEnd(),box=(c,x,y,w,h,r)=>{for(const [k,v] of [['left',F.cx+(x-w/2)*F.s],['top',F.cy-(y+h/2)*F.s],['width',w*F.s],['height',h*F.s]])c.style[k]=v.toFixed(1)+'px';c.style.transform='rotate('+(-r).toFixed(4)+'rad)'};
       for(const [c,q] of E)box(c,q().x,q().y,PW*q().s,PH*q().s,q().rz);if(face){box(face,C.x,C.y,C.w,C.w*.6308,0);face.style.borderRadius=(C.w*.05*F.s).toFixed(1)+'px'}};
@@ -143,18 +143,18 @@ async function openingView(fm,o){
   if(!calm)try{st=await pwStage(cv)}catch(e){st=null}if(fm.shut){if(st)st.end();return closed}
   if(!st){quiet().catch(()=>close());return closed}
 
-  // The stage. Every moving thing has keys on one clock; what is not known yet has none, so nothing plays ahead of the record.
+  ${/* The stage. Every moving thing has keys on one clock; what is not known yet has none, so nothing plays ahead of the record. */""}
   await fonts;let face;try{const big=innerWidth>=700,c=await pwCard(name,big?2048:1024,big?1024:512,()=>fm.shut);if(c){await pwGap();if(!fm.shut)face=st.tex(c)}}catch(e){close()}if(fm.shut){return closed}await pwGap();
   let ratio=Math.min(devicePixelRatio||1,2),t0=performance.now(),last=0,slow=0,T={},hero=null,ended=false,busy=1e9;const things=[],mouse={x:0,y:0,tx:0,ty:0};
   const COL={nightA:[.020,.045,.072],nightB:[.070,.135,.190],dayA:[.915,.937,.943],dayB:[.735,.785,.803]},LAY=4;
   const card=pwThing({x:0,y:.12,z:.5,rx:.34,ry:-1.45,sweep:-1.1,w:F.wide?1.9:1.7});card.go(0,2.4,{ry:0,rx:0,sweep:.25},{e:'out5'});const cardHome=()=>{const C=cardEnd();card.keys.length=1;card.p.w=F.wide?1.9:1.7;card.go(LAY,1.5,{x:C.x,y:C.y,z:.42,w:C.w,sweep:.75})};cardHome();
   onSize=()=>{F=frame();st.size(F.w,F.h,ratio);cardHome();if(T.sort)sorted();put();wake()};addEventListener('resize',onSize);st.size(F.w,F.h,ratio);
   const heap=(i,n)=>({x:rnd(i,'x')*(F.wide?1.5:1.1),y:(F.wide?-.2:F.side?-.5:-1.25)+rnd(i,'y')*.35,z:.01+n*.006,rx:0,ry:0,rz:rnd(i,'r')*.5,k:.12+.08*rnd(i,'k'),ka:1.2+rnd(i,'k'),s:F.wide||F.side?1.05:1.3});
-  // One sheet is printed at a time, from the moment the card stands still, and goes to the graphics card two frames later: no
-  // frame does the work of two.
+  ${/* One sheet is printed at a time, from the moment the card stands still, and goes to the graphics card two frames later: no */""}
+  ${/* frame does the work of two. */""}
   let nextLand=LAY+.6,rest=0;
   const arrive=(t)=>{if(t<1.2||(rest=(rest+1)%2))return;const l=things[things.length-1];if(l&&!l.tx){l.tx=st.tex(l.p.c);return}if(things.length<got.length){const i=got[things.length],n=things.length,p=sheet(i),a=Math.max(t+.05,nextLand),h=heap(i,n);nextLand=a+.24;const th=pwThing({x:(n%2?1:-1)*(F.wide?F.half+1.6:3),y:h.y-.5,z:2.2,rx:.85,ry:rnd(i,'x')*1.3,rz:h.rz*3,k:1,ka:rnd(i,'k')*3,s:h.s});th.go(a,1.05,h,{e:'out',bend:.45});things.push({i,n,th,a,p,tx:null,hv:0})}};
-  // All are in: the one with the changed account first, from close by; then each to its place.
+  ${/* All are in: the one with the changed account first, from close by; then each to its place. */""}
   const plan=(t)=>{words();const landed=Math.max(t,nextLand+1.0);hero=things.find((x)=>x.i===L.stop[0])||null;T.came=landed-.5;
     if(hero){T.dive=landed+.5;T.near=T.dive+1.5;T.ring=T.near+1.5;T.hit=T.ring+.75;T.file=T.hit+1.3;T.so=T.file+1.1;T.back=T.so+1.5;hero.th.go(T.dive-.1,1.2,{x:F.wide?-1.3:0,y:F.wide?-.2:-2.9,z:.55,rz:.035,k:.05,ka:.4});hero.up=T.dive+.35;T.sort=T.back+.5}else T.sort=landed+.6;sorted()};
   const sorted=()=>{let t=T.sort;const rows=[...L.stop.slice(1).reverse().map((i)=>['stop',i]),...L.stop.slice(0,1).map((i)=>['stop',i]),...L.pays.slice().reverse().map((i)=>['pays',i]),...L.sign.slice().reverse().map((i)=>['sign',i])];
@@ -177,14 +177,14 @@ async function openingView(fm,o){
     for(const r of rows){if(r.c){const w=c.w,h=w*.6308;st.shadow(c,w,h,mix(-.6,.03,k),k*str*1.15,ink);st.card(c,face,w,h,2048,1024)}else{const s=r.q.s;st.shadow(r.q,PW*s,PH*s,Math.max(0,Math.min(r.q.z-.004,.03)),str,ink);st.paper(r.q,r.x===hero&&hero.big&&t<T.back+1.7?hero.big:r.x.tx,PW*s,PH*s)}}
     return {dy,rows}};
 
-  // The words, when their moment comes: each is set once.
+  ${/* The words, when their moment comes: each is set once. */""}
   const near=()=>{const b=poBank(hero.i);asks.replaceChildren(...(b?[el('p','k1',pwT('asks')),el('b','k1',b.a),el('p','k2',pwT('file')),el('b','k2',b.b)]:[el('h2','k1',heldWhy(hero.i)+'.')]),el('p','po-red k3',pwT('so')))};
   const on=(q,v)=>{for(const x of asks.querySelectorAll(q))x.classList.toggle('on',v)};
   const cues=(t)=>{if(t<.9)return;d.classList.toggle('night',NIGHT||t<LAY+.75);
     if(!T.came)return tell(t<LAY-.1?pwT('in'):t<LAY+.7?'':all||t<nextLand+3?pwT('coming'):pwT('reading'));
     if(t<T.came)return tell(pwT('coming'));if(!ended&&t<(T.dive||T.sort)+.2)tell(cameN());else tell('');
     if(hero){if(!asks.firstChild)near();d.classList.toggle('near',t>T.dive+.7&&t<T.back+.6);on('.k1',t>T.hit-.3&&t<T.back);on('.k2',t>T.file&&t<T.back);on('.k3',t>T.so&&t<T.back)}
-    // A heading comes when the last sheet of its pile lies there; on a phone, where the paper crosses the words, when all of it does.
+    ${/* A heading comes when the last sheet of its pile lies there; on a phone, where the paper crosses the words, when all of it does. */""}
     const lies=(ks)=>Math.max(...ks.flatMap((k)=>L[k]).map((i)=>things.find((x)=>x.i===i).at));['stop','pays','sign'].forEach((k,n)=>{if(!secs[k]||!L[k].length)return;const a=F.wide?lies([k])-.15:lies(['stop','pays','sign'])-.1+n*.16;secs[k].classList.toggle('on',t>a);if(k==='stop')[...secs[k].querySelectorAll('li')].forEach((li,m)=>li.classList.toggle('on',t>a+.12+m*.09))});
     if(!ended&&t>T.end){ended=true;finish();busy=t+1.5}};
   const hit=(e)=>{if(!ended)return null;const q=[...lastRows].reverse();for(const r of q){const w=r.c?c0(r).w:PW*r.q.s,h=r.c?w*.6308:PH*r.q.s,P=[[0,0],[1,0],[1,1],[0,1]].map(([u,v])=>st.at(st.on(r.c||r.q,w,h,u,v)));let inn=true;for(let k=0;k<4;k++){const a=P[k],b=P[(k+1)%4];if((b[0]-a[0])*(e.clientY-a[1])-(b[1]-a[1])*(e.clientX-a[0])<0)inn=false}if(inn)return r.x||null}return null};
@@ -192,20 +192,20 @@ async function openingView(fm,o){
   cv.onpointermove=d.onpointermove=(e)=>{if(e.pointerType==='touch')return;mouse.tx=e.clientX/F.w*2-1;mouse.ty=1-e.clientY/F.h*2;if(e.target===cv){const x=hit(e);lift=x?x.i.id:null;cv.style.cursor=x?'pointer':''}wake()};
   cv.onclick=(e)=>{const x=hit(e);if(x)open(x.i)};
   const step=(now)=>{raf=0;if(fm.shut)return;const t=(now-t0)/1000,dt=Math.min(.1,Math.max(0,t-last));last=t;
-    // The desk is only as sharp as the machine can keep up with: eight slow frames in a row and it draws fewer pixels.
+    ${/* The desk is only as sharp as the machine can keep up with: eight slow frames in a row and it draws fewer pixels. */""}
     if(t>1.5&&!document.hidden){slow=dt>.024?slow+1:Math.max(0,slow-1);if(slow>7&&ratio>.8){ratio=Math.max(.8,ratio*.8);st.size(F.w,F.h,ratio);slow=-20}}
     if(fm.bad){close();return}
     arrive(t);if(all&&!T.came&&t>LAY+.3&&things.length===got.length&&things.every((x)=>x.tx))plan(t);if(hero&&!hero.big&&t>T.dive-.35){if(hero.fine){hero.big=st.tex(hero.fine);hero.fine=null}else hero.fine=sheet(hero.i,true).c}if(T.came&&!put.done){put();put.done=true}
     const e=1-Math.exp(-dt*7);let move=0;for(const a of ['x','y']){const g=mouse['t'+a]-mouse[a];mouse[a]+=g*e;move+=Math.abs(g)}for(const x of things){const g=(ended&&lift===x.i.id?1:0)-x.hv;x.hv+=g*(1-Math.exp(-dt*12));move+=Math.abs(g)}
     lastRows=draw(t).rows;cues(t);if(!ended||t<busy||move>.004)raf=requestAnimationFrame(step)};
   wake=()=>{if(!raf&&!fm.shut){last=(performance.now()-t0)/1000;raf=requestAnimationFrame(step)}};
-  // The canvas comes in with its first frame, so nothing black stands there before.
+  ${/* The canvas comes in with its first frame, so nothing black stands there before. */""}
   t0=performance.now();raf=requestAnimationFrame((now)=>{step(now);if(!fm.shut)d.prepend(cv)});
   await closed}
 `;
 
 export const OPENING_CSS = `
-/* --- The first minute of a pilot (./consoleOpening.ts): the whole screen, night first, then the day --------------------------- */
+${/* --- The first minute of a pilot (./consoleOpening.ts): the whole screen, night first, then the day --------------------------- */ ""}
 dialog#opening { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; overflow: hidden; border: 0 !important; border-radius: 0 !important; background: #dfe8ea !important; color: #0b1c2c !important; font-family: var(--face); animation: po-in .4s both; } dialog#opening.night { background: #050c14 !important; color: #eef4f6 !important; } dialog#opening::backdrop { background: #050c14; } dialog#opening.out { opacity: 0; transition: opacity .12s; }
 @keyframes po-in { from { opacity: 0; } to { opacity: 1; } }
 .po-cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; animation: po-in .5s both; }
@@ -216,7 +216,7 @@ dialog#opening { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-wi
 .po-asks { position: absolute; left: 24px; right: 24px; bottom: 6vh; pointer-events: none; } :root .po .po-asks :is(p, b, h2) { display: block; margin: 0; color: inherit; font-stretch: 112%; letter-spacing: -.03em; } :root .po .po-asks p { font-size: clamp(22px, 2.5vw, 36px); line-height: 1.15; font-weight: 640; } :root .po .po-asks b { font-size: clamp(76px, 10.5vw, 160px); line-height: 1; font-weight: 740; letter-spacing: -.045em; font-variant-numeric: normal !important; font-feature-settings: normal !important; margin-bottom: 14px; } :root .po .po-asks h2 { font-size: clamp(36px, 4.4vw, 64px); line-height: 1.04; font-weight: 720; margin-bottom: 20px; } :root .po :is(.po-red, .po-stop h2) { color: #c42f08 !important; } :root .po.night :is(.po-red, .po-stop h2) { color: #ff7a52 !important; }
 .po.wide .po-asks { left: max(56px, 5vw); right: auto; width: 40vw; top: 50%; bottom: auto; transform: translateY(-50%); }
 .po.side :is(.po-say, .po-asks) { left: 54% !important; right: 20px; text-align: left !important; bottom: auto !important; top: 50%; translate: 0 -50%; } .po.side .po-asks { top: 0; bottom: 0 !important; right: 0; translate: none; padding: 0 20px 0 28px; display: grid; align-content: center; background: transparent; transition: background-color .3s; } .po.side.near .po-asks { background: #e6edee; } .po.side.near.night .po-asks { background: #0b1826; } .po.side .po-skip { z-index: 1; } :root .po.side .po-say { font-size: 34px; } :root .po.side .po-asks b { font-size: 68px; margin-bottom: 6px; } .po.side .po-end { left: 54%; top: 60px; gap: 8px; } .po.side .po-end li:nth-child(n+2) { display: none; } :root .po.side .po-end h2 { font-size: 21px; } :root .po.side .po-end :is(p, li a, summary) { font-size: 16px; } .po.side .po-end ul { margin: 0; } :root .po.side .po-go { min-height: 50px; margin-top: 8px; }
-/* The end: three headings where the paper lies, and one button. */
+${/* The end: three headings where the paper lies, and one button. */ ""}
 .po-end { position: absolute; left: 20px; right: 20px; bottom: 0; display: flex; flex-direction: column; gap: 18px; padding-bottom: max(18px, env(safe-area-inset-bottom)); } .po-end[hidden] { display: none; }
 :root .po .po-end h2 { margin: 0; font-size: 25px; line-height: 1.12; font-weight: 710; font-stretch: 110%; letter-spacing: -.03em; color: inherit; } :root .po .po-end p { margin: 5px 0 0; font-size: 17px; line-height: 1.4; color: inherit; text-wrap: balance; } .po-end ul { list-style: none; margin: 5px 0 0; padding: 0; } .po-end li { transform: none; } :root .po .po-end li a { display: block; padding: 3px 0; font-size: 17px; line-height: 1.35; color: inherit; text-decoration: none; } :root .po .po-end li a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .po-end details { position: relative; } :root .po .po-end summary { display: block; width: fit-content; min-height: 0; padding: 3px 0; font-size: 17px; line-height: 1.35; font-weight: 400 !important; letter-spacing: normal; color: inherit; list-style: none; cursor: pointer; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; } .po-end summary::-webkit-details-marker, .po-end summary::marker, .po-end summary::before { content: none; display: none; } .po-end summary b { margin-left: 4px; font-weight: 720; } .po-end details[open] { z-index: 2; } .po-end details > div { position: absolute; left: -14px; top: calc(100% + 4px); min-width: 280px; padding: 8px 14px; border-radius: 10px; background: #fff; box-shadow: 0 1px 2px rgba(5, 25, 35, .22), 0 14px 26px -10px rgba(5, 25, 35, .34); } .po.night .po-end details > div { background: #132536; } :root .po .po-end details a { display: flex; justify-content: space-between; gap: 20px; padding: 9px 0; }

@@ -15,7 +15,7 @@ did on the day it was written.
 
 <!-- fresh:start: made by npm run controls:fresh; do not edit by hand -->
 
-As read on 25 December 2026. A state with a day in it ends on that day: after it, read the row as too old, whatever it says. **Mapped to, not certified against: certification or an attestation needs an independent auditor, and nobody has audited Purser against any of these frameworks. Purser moves test money only, in the Airwallex sandbox and on Alta testnet.**
+As read on 26 December 2026. A state with a day in it ends on that day: after it, read the row as too old, whatever it says. **Mapped to, not certified against: certification or an attestation needs an independent auditor, and nobody has audited Purser against any of these frameworks. Purser moves test money only, in the Airwallex sandbox and on Alta testnet.**
 
 | What stands behind it | Controls | How to read it |
 |---|---|---|
@@ -71,6 +71,9 @@ As read on 25 December 2026. A state with a day in it ends on that day: after it
 <!-- fresh:end -->
 
 To check it yourself: `npm ci`, `npm run controls:fresh -- --check`, and `npx vitest run test/controls-fresh.test.ts`.
+
+Who does their part in each control, how it is proven and what risk stays when it works:
+[control-owners.md](control-owners.md).
 
 ## What one person cannot do
 

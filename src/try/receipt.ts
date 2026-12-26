@@ -143,7 +143,7 @@ export function verifyReceipt(input: unknown): ReceiptResult {
   try {
     const key = createPublicKey({ key: { kty: "EC", crv: "P-256", x: R.public_key.x, y: R.public_key.y }, format: "jwk" });
     const signed = Buffer.concat([auth, sha256(b64u(R.assertion.clientDataJSON))]);
-    const ok = verify("sha256", signed, { key, dsaEncoding: "der" }, b64u(R.assertion.signature));
+    const ok = verify("sha256", signed, key, b64u(R.assertion.signature));
     add("signature", ok, ok ? "the ES256 signature verifies with the receipt's public key" : "the signature does not verify with the receipt's public key");
   } catch {
     add("signature", false, "the public key or the signature is malformed");

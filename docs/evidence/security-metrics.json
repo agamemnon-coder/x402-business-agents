@@ -1,7 +1,7 @@
 {
   "schema": "purser.security-metrics/v1",
-  "as_of": "2026-12-11",
-  "snapshots": 2,
+  "as_of": "2026-12-13",
+  "snapshots": 3,
   "first": "2026-12-04",
   "open": {
     "critical": {
@@ -16,18 +16,18 @@
     },
     "medium": {
       "count": 6,
-      "median_days": 7,
-      "max_days": 7
+      "median_days": 9,
+      "max_days": 9
     },
     "low": {
       "count": 33,
-      "median_days": 7,
-      "max_days": 7
+      "median_days": 9,
+      "max_days": 9
     },
     "info": {
       "count": 18,
-      "median_days": 7,
-      "max_days": 7
+      "median_days": 9,
+      "max_days": 9
     }
   },
   "closed": {
@@ -42,9 +42,9 @@
       "max_days": null
     },
     "medium": {
-      "count": 1,
-      "median_days": 7,
-      "max_days": 7
+      "count": 2,
+      "median_days": 8,
+      "max_days": 9
     },
     "low": {
       "count": 0,
@@ -73,53 +73,89 @@
     {
       "id": "classical-asset:crypto/algorithm/ecdh-p256",
       "severity": "medium",
-      "days": 7
+      "days": 9
     },
     {
       "id": "classical-asset:crypto/algorithm/rsa-oaep",
       "severity": "medium",
-      "days": 7
+      "days": 9
     },
     {
       "id": "classical-key:transparency:c136f8a24c927af3",
       "severity": "medium",
-      "days": 7
+      "days": 9
     },
     {
       "id": "hndl-exposure:partner-api-workers",
       "severity": "medium",
-      "days": 7
-    },
-    {
-      "id": "release-key-absent:slh-dsa",
-      "severity": "medium",
-      "days": 7
+      "days": 9
     },
     {
       "id": "below-minimum:crypto/algorithm/sha-1",
       "severity": "low",
-      "days": 7
+      "days": 9
     },
     {
       "id": "ci-egress-audit",
       "severity": "low",
-      "days": 7
+      "days": 9
     },
     {
       "id": "classical-asset:crypto/algorithm/ecdsa-p256",
       "severity": "low",
-      "days": 7
+      "days": 9
     },
     {
       "id": "classical-asset:crypto/algorithm/ecdsa-p384",
       "severity": "low",
-      "days": 7
+      "days": 9
     },
     {
       "id": "classical-asset:crypto/algorithm/ecdsa-secp256k1",
       "severity": "low",
-      "days": 7
+      "days": 9
+    },
+    {
+      "id": "classical-asset:crypto/algorithm/ed25519",
+      "severity": "low",
+      "days": 9
     }
   ],
-  "note": "From the committed security records' history (security/record/purser-security.json), one snapshot a day; whole days between snapshot dates. Incident response time is not measured: no production month is on record."
+  "note": "From the committed security records' history (security/record/purser-security.json), one snapshot a day; whole days between snapshot dates. A person's response to a real incident is not measured: none is on record.",
+  "advisory_times": {
+    "as_of": "2026-12-25",
+    "patched": {
+      "count": 19,
+      "median_days": 37,
+      "max_days": 37
+    },
+    "answered": {
+      "count": 46,
+      "median_days": 29,
+      "max_days": 57
+    },
+    "undated": 34,
+    "open": {
+      "count": 1,
+      "median_days": 57,
+      "max_days": 57
+    },
+    "past_their_day": 1
+  },
+  "drill_times": {
+    "drills": 5,
+    "first": "2026-12-04",
+    "last": "2026-12-04",
+    "expected": 37,
+    "fired": 37,
+    "detect_ms": {
+      "median": 37.9,
+      "max": 945.2
+    },
+    "contain_ms": {
+      "median": 350.1,
+      "max": 37526.6
+    },
+    "not_contained_in_time": []
+  }
 }

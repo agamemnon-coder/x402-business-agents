@@ -22,7 +22,9 @@
 //    "Outbound TLS"). NODE_TLS_REJECT_UNAUTHORIZED set to anything but "1" (Node then accepts any certificate, for every
 //    fetch) is refused, as is a NODE_OPTIONS that lowers TLS below 1.2 (--tls-min-v1.0, --tls-min-v1.1). A store
 //    other than Node's bundled roots is allowed with a warning on every start: NODE_EXTRA_CA_CERTS (a proxy's CA,
-//    named) and --use-openssl-ca or --use-system-ca (the machine's own store).
+//    named) and --use-openssl-ca or --use-system-ca (the machine's own store). What the running process's defaults are
+//    (a flag on node's own command line, a module that changed them) is read too (src/lib/tlsPolicy.ts), and a pinned
+//    certificate that ends within half a year is named.
 // 5. Outbound TLS offers the post-quantum hybrid group X25519MLKEM768 (X25519 + ML-KEM-768, FIPS 203) first, where this
 //    Node can (src/lib/pqTls.ts; runnerStart.ts sets it before anything connects). A runtime whose OpenSSL has no ML-KEM
 //    group (before 3.5: Node before 22.20), or a tls.DEFAULT_ECDH_CURVE someone else set without it, still starts (a
@@ -33,6 +35,7 @@
 // every branch without a keychain or an encrypted disk.
 
 import { PQ_GROUP, type PqTlsState } from "../lib/pqTls.js";
+import { anchorsEnding } from "../lib/tlsPolicy.js";
 
 /** The runner's secrets (docs/security/key-management.md, "The runner and scripts"), read from the store at start. */
 export const RUNNER_SECRETS = [
@@ -206,6 +209,8 @@ export function tlsTrustCheck(env: Env): { refusals: string[]; warnings: string[
   if (reject !== undefined && reject !== "1") refusals.push("NODE_TLS_REJECT_UNAUTHORIZED is set to switch certificate checks off: unset it (every outbound TLS connection is verified against the trust store)");
   const opts = (env.NODE_OPTIONS ?? "").split(/\s+/).filter(Boolean);
   for (const bad of ["--tls-min-v1.0", "--tls-min-v1.1"]) if (opts.includes(bad)) refusals.push(`NODE_OPTIONS has ${bad}: outbound TLS is 1.2 at least`);
+  // OpenSSL's security level 0 brings back what the floor above keeps out ("--tls-cipher-list x" and "=x" both).
+  if (/--tls-cipher-list[=\s]\S*@SECLEVEL=0/i.test(env.NODE_OPTIONS ?? "")) refusals.push("NODE_OPTIONS has a --tls-cipher-list at security level 0: broken ciphers and signatures would be taken");
   for (const store of ["--use-openssl-ca", "--use-system-ca"]) if (opts.includes(store)) warnings.push(`NODE_OPTIONS has ${store}: outbound TLS trusts this machine's certificate store, not Node's bundled roots; keep it only if you manage that store`);
   if (env.NODE_EXTRA_CA_CERTS) warnings.push(`NODE_EXTRA_CA_CERTS adds the certificates in ${env.NODE_EXTRA_CA_CERTS} to the trust store for every outbound connection: keep it only for a proxy you run`);
   return { refusals, warnings };
@@ -228,9 +233,10 @@ export function pqKexWarnings(state: PqTlsState | undefined, mlkemAvailable?: bo
 }
 
 /** Every rule, in order: secrets from the store, no `.env` secret in the clear, the ledger at rest. */
-export function runnerStartGate(env: Env, deps: GateDeps, o: { root: string; ledger: string; pqTls?: PqTlsState; mlkemAvailable?: boolean }): { refusals: string[]; warnings: string[]; filled: string[] } {
+export function runnerStartGate(env: Env, deps: GateDeps, o: { root: string; ledger: string; pqTls?: PqTlsState; mlkemAvailable?: boolean; tlsOff?: string | null; now?: Date }): { refusals: string[]; warnings: string[]; filled: string[] } {
   const t = tlsTrustCheck(env);
-  const refusals: string[] = [...t.refusals], warnings: string[] = [...t.warnings, ...pqKexWarnings(o.pqTls, o.mlkemAvailable)];
+  const refusals: string[] = [...t.refusals], warnings: string[] = [...t.warnings, ...pqKexWarnings(o.pqTls, o.mlkemAvailable), ...(o.now ? anchorsEnding(o.now, 183) : [])];
+  if (o.tlsOff && !t.refusals.length) refusals.push(o.tlsOff);
   let filled: string[] = [];
   try { filled = loadRunnerSecrets(env, deps); } catch (e) { refusals.push((e as Error).message); }
   const plain = envFileRefusal(deps, o.root);

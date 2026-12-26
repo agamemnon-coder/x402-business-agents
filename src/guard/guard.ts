@@ -8,6 +8,7 @@
 // (test/sentinel-guard.test.ts reads the interface). Every action, refusal, cap and proposal is logged through it, to
 // the audit chain and as a security event. Undoing any of them is a person's, with the passkey (./undo.ts).
 
+import type { Baselines } from "./behaviour.js";
 import { runDetectors, type WorkHours } from "./detectors.js";
 import { CAPPED, capActions, playbook, proposeFor, stopWorthy, supportFor, TIGHTENING } from "./plan.js";
 import { scrubText, triage, type Triage, type TriageAsk } from "./triage.js";
@@ -88,6 +89,8 @@ export interface PassOptions {
   workHours?: (tenant: string) => WorkHours | null;
   /** When a company started: its first week is judged calmly (./detectors.ts FIRST_WEEK_MS). */
   startedAt?: (tenant: string) => string | null;
+  /** How a company's people, keys and agents normally act (./behaviour.ts); absent: that detector stays dormant. */
+  baselines?: (tenant: string) => Baselines | null;
 }
 
 export interface TenantResult {
@@ -170,7 +173,7 @@ async function act(port: GuardPort, planned: PlannedAction, f: GuardFinding, t: 
 
 /** One pass over these events. Each company apart: its findings, its triage, its plan, its cap. */
 export async function guardPass(port: GuardPort, events: readonly GuardEvent[], now: Date, o: PassOptions = {}): Promise<PassReport> {
-  const all = runDetectors(events, now, { ...(o.workHours ? { workHours: o.workHours } : {}), ...(o.startedAt ? { startedAt: o.startedAt } : {}) });
+  const all = runDetectors(events, now, { ...(o.workHours ? { workHours: o.workHours } : {}), ...(o.startedAt ? { startedAt: o.startedAt } : {}), ...(o.baselines ? { baselines: o.baselines } : {}) });
   const synthetic = all.filter((f) => f.synthetic);
   const tenants = [...new Set(all.filter((f) => !f.synthetic).map((f) => f.tenant))].sort();
   const out: TenantResult[] = [];

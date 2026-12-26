@@ -39,6 +39,7 @@ export const EXPORTS_PER_COMPANY = 5;
 export const EXPORT_README = "Purser's sync format, purser.cloud-sync/v1: this test company's records as a runner's push would send them to an empty Purser Cloud. "
   + "'company' names it and 'made_at' is when this file was made (UTC). 'batches' holds, in order, the documents (each invoice's file in base64, with its SHA-256), "
   + "then the suppliers, invoices, payments, transactions, the ledger's entries and the audit log; each ledger entry and each audit row is chained to the one before it by its hash. "
+  + "Each audit row also names, as a fingerprint inside its hash, the company it was written for: another company's Purser Cloud takes the rest and refuses those rows. "
   + "Test company: made-up data, test money, a simulated bank; nothing real moved. The same records as a PDF a person reads: GET /v1/engine/export.pdf.";
 /** 16 KB since 4 Dec: room for both signatures of a company with a post-quantum leg (an ML-DSA-87 leg alone is about 6.6 KB). */
 export const PAY_BODY_MAX_BYTES = 16_000;

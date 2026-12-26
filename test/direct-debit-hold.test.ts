@@ -173,37 +173,41 @@ describe("a bill the supplier collects itself is held for a person", () => {
 describe("an e-mail of 20 PDFs written to hold the company's engine up", () => {
   // The same PDF 20 times: opening it costs what it costs once, so what is measured is what the mail's words cost each time.
   const PDFS = 20, pdf = Buffer.from("%PDF-1.4 x");
-  const eml = (o: { from?: string; subject?: string; body?: string }) => Buffer.from([`From: ${o.from ?? "Bergtex <billing@bergtex.example>"}`, `Subject: ${o.subject ?? "Invoice"}`, 'Content-Type: multipart/mixed; boundary="b1"', "", "--b1", "Content-Type: text/plain", "", o.body ?? "Our invoices.",
-    ...Array.from({ length: PDFS }, (_, n) => `--b1\r\nContent-Type: application/pdf; name="${n}.pdf"\r\nContent-Transfer-Encoding: base64\r\n\r\n${pdf.toString("base64")}`), "--b1--", ""].join("\r\n"), "latin1");
+  const eml = (o: { from?: string; subject?: string; body?: string }, pdfs = PDFS) => Buffer.from([`From: ${o.from ?? "Bergtex <billing@bergtex.example>"}`, `Subject: ${o.subject ?? "Invoice"}`, 'Content-Type: multipart/mixed; boundary="b1"', "", "--b1", "Content-Type: text/plain", "", o.body ?? "Our invoices.",
+    ...Array.from({ length: pdfs }, (_, n) => `--b1\r\nContent-Type: application/pdf; name="${n}.pdf"\r\nContent-Transfer-Encoding: base64\r\n\r\n${pdf.toString("base64")}`), "--b1--", ""].join("\r\n"), "latin1");
   /** CPU milliseconds of one e-mail through the engine's way in, on a ledger of its own. */
-  const cpu = async (way: (of: DB) => Promise<unknown[]>): Promise<number> => {
+  const cpu = async (way: (of: DB) => Promise<unknown[]>, pdfs = PDFS): Promise<number> => {
     const own = openDb(":memory:"), t = process.cpuUsage();
-    expect(await way(own)).toHaveLength(PDFS);
+    expect(await way(own)).toHaveLength(pdfs);
     const ms = process.cpuUsage(t).user / 1_000;
     own.close();
     return ms;
   };
-  const take = (raw: Buffer) => cpu((of) => ingestEmail(of, deps, raw, { sender_auth: "pass" }));
+  const take = (raw: Buffer, pdfs = PDFS) => cpu((of) => ingestEmail(of, deps, raw, { sender_auth: "pass" }), pdfs);
   const LONG = "a. ".repeat(500_000), WORDS = "a\n".repeat(49_900);
-  /** What such a mail may cost more than an ordinary one. Read again for each PDF, they cost 4 seconds and more, the addresses over a minute. */
-  const MORE = 1_500;
+  /**
+   * The words are read once for all twenty, so twenty PDFs cost about what one costs under the same words, plus what twenty
+   * cost anyway. Read again for each, they would cost twenty times that. Measured against each other, not in milliseconds:
+   * a CI machine takes two to three times as long as a laptop. The floor keeps two tiny figures from being compared.
+   */
+  const once = (one: number, plain: number): number => 3 * Math.max(one, 100) + plain;
 
   it.each([
-    ["a From line of 1.5 MB", () => eml({ from: `${LONG}<b@supplier.nl>` })],
-    ["a Subject of 1.5 MB", () => eml({ subject: LONG })],
-    ["its words, as many as are read", () => eml({ body: `${WORDS}\r\n--b1\r\nContent-Type: text/plain\r\n\r\n${WORDS}` })],
-    ["some 14,000 addresses", () => eml({ body: Array.from({ length: 14_000 }, (_, n) => `${n.toString(36)}@b.cc`).join(" ") })],
+    ["a From line of 1.5 MB", (n?: number) => eml({ from: `${LONG}<b@supplier.nl>` }, n)],
+    ["a Subject of 1.5 MB", (n?: number) => eml({ subject: LONG }, n)],
+    ["its words, as many as are read", (n?: number) => eml({ body: `${WORDS}\r\n--b1\r\nContent-Type: text/plain\r\n\r\n${WORDS}` }, n)],
+    ["some 14,000 addresses", (n?: number) => eml({ body: Array.from({ length: 14_000 }, (_, k) => `${k.toString(36)}@b.cc`).join(" ") }, n)],
   ])("attack: %s: costs little more than an ordinary e-mail", async (_, build) => {
-    await take(eml({}));
-    const plain = await take(eml({}));
-    expect(await take(build())).toBeLessThan(plain + MORE);
+    await take(eml({})); await take(build(1), 1);
+    const plain = await take(eml({})), one = await take(build(1), 1);
+    expect(await take(build())).toBeLessThan(once(one, plain));
   }, 120_000);
 
   it("attack: a message of as many words from a connected mailbox", async () => {
-    const take = (said: string) => cpu((of) => deliverToInbox(of, deps, Array.from({ length: PDFS }, (_, n) => ({ provider: "gmail" as const, ref: "m1", filename: `${n}.pdf`, mime: "application/pdf", bytes: pdf, meta: { from: "b@supplier.nl", subject: "Invoice" }, said }))));
-    await take("Our invoices.");
-    const plain = await take("Our invoices.");
-    expect(await take(WORDS + WORDS)).toBeLessThan(plain + MORE);
+    const take = (said: string, pdfs = PDFS) => cpu((of) => deliverToInbox(of, deps, Array.from({ length: pdfs }, (_, n) => ({ provider: "gmail" as const, ref: "m1", filename: `${n}.pdf`, mime: "application/pdf", bytes: pdf, meta: { from: "b@supplier.nl", subject: "Invoice" }, said }))), pdfs);
+    await take("Our invoices."); await take(WORDS + WORDS, 1);
+    const plain = await take("Our invoices."), one = await take(WORDS + WORDS, 1);
+    expect(await take(WORDS + WORDS)).toBeLessThan(once(one, plain));
   }, 120_000);
 
   it("a Subject that says the supplier collects still holds the bill, also under a From line of 3 MB", async () => {

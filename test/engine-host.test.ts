@@ -126,7 +126,7 @@ describe("the chain: one supplier invoice from upload to paid, booked and archiv
     // A signature over other terms: refused, and nothing runs.
     const wrong = await w.host.approve(signed(w, proposal, challengeFor(sha256Hex("other terms")), 1));
     // In plain words, never the WebAuthn library's own sentence.
-    expect(wrong).toEqual({ status: "refused", message: "This signature is over other terms than the ones on screen. Nothing was paid.", settled: null });
+    expect(wrong).toEqual({ status: "refused", message: "This signature is over other terms than the ones on screen. Nothing was paid.", settled: null, signature_refused: true });
     expect(w.bank.transfers).toHaveLength(0);
     expect(w.host.proposal("P-0001")!.status).toBe("PENDING_APPROVAL");
     expect(count(w.db, "SELECT COUNT(*) AS n FROM transfers")).toBe(0);
@@ -300,7 +300,7 @@ describe("an approval refused: in plain words, never the WebAuthn library's own 
     cases.push(["of another ceremony", { ...odd, credential: { ...odd.credential, response: { ...odd.credential.response, clientDataJSON: other } } }, "This signature could not be read. Nothing was paid."]);
     for (const [what, a, message] of cases) {
       const out = await w.host.approve(a);
-      expect(out, what).toEqual({ status: "refused", message, settled: null });
+      expect(out, what).toEqual({ status: "refused", message, settled: null, signature_refused: true });
       expect(out.message, what).not.toMatch(/Unexpected|expected|challenge|origin "|RP ID/);
     }
     expect(w.bank.transfers).toHaveLength(0);
@@ -318,7 +318,7 @@ describe("an approval refused: in plain words, never the WebAuthn library's own 
     const filed = await w.host.propose(up.invoice!.id);
     if (!filed.ok) throw new Error(filed.reason);
     const out = await w.host.approve(sign(w, filed.proposal, { counter: 3 }));
-    expect(out).toEqual({ status: "refused", message: "This signature is older than one this passkey already gave, so it may be a copy. Nothing was paid.", settled: null });
+    expect(out).toEqual({ status: "refused", message: "This signature is older than one this passkey already gave, so it may be a copy. Nothing was paid.", settled: null, signature_refused: true });
     expect(w.bank.transfers).toHaveLength(1);
   });
 

@@ -97,6 +97,41 @@ nine digits in the audit chain (`callback.contact_added`; that short a number ca
 verified payee change's own sentence (`payee.change_verified`, also in the terms an owner signed). Tests:
 `test/governance-contact-person.test.ts`.
 
+## Copies at other services
+
+Since 25 December 2026 every erasure of a person and every leaving of a company makes a list of the other places that may
+hold a copy, in the same write ([cloud/src/copiesElsewhere.ts](../../cloud/src/copiesElsewhere.ts)). It has the
+services this company used, by its own rows, the sealed off-site copy and the outside witnesses. It stands in the answer to
+the erasure, in the person's file, and at an address of its own (`/v1/copies-elsewhere/<receipt>`, without a sign-in,
+never whose it is). A company gets that address in the answer to leaving, and after a pilot in the closing e-mail. An
+erased person can no longer sign in: the owner who erased them sees the address with the words "Send this address to
+{name}", and has to send it. Purser's own message to them does not have it.
+
+The page says what Purser does, not what Purser's owner still has to do: those orders stand on the Companies page alone.
+When Purser's part is done it says so, and how many lines are left that only the company or the person can do.
+
+| Who asks | Where | What happens |
+|---|---|---|
+| Purser's code | Twilio | Each WhatsApp message Purser sent for a company that leaves is deleted by its number (`DELETE …/Messages/{sid}.json`), a part at a time; the purge looks once more for messages sent after the company closed. Done only when Twilio answered for every one: how many it deleted, and how many it no longer had. One it will not delete does not hold up the others. After 7 days the owner is asked for what is left, with the numbers |
+| Nobody: it goes by itself | Cloudflare (the restore window), Resend (its log) | 30 days, by their own pages. The line is closed the day after. Purser did not look there, and the line says "its period is over", not "erased" |
+| Purser's owner | Airwallex and the sealed copy (for a company: once its data is deleted here); Claude's provider | 21 days. The owner asks, then writes down what came of it (erased, nothing found, kept because the law says so) and where the answer is, on the Companies page. The owner is reminded from three days before the day until it is done |
+| The company or the person | Slack, Teams, ntfy, the bookkeeping, the company's own file store, a Google, Microsoft or Apple account, push messages | An account that is theirs. The list says what to do there |
+| Nobody: nothing to ask | The outside witnesses, a key service | They hold a hash or a key, no data. The line says so |
+
+**The sealed copy.** Each company's engine in the owner's copy is sealed to a key of its own. `npm run copy:forget`
+destroys that key, and with it every copy of that engine made since 25 December 2026; it names the older ones, which the owner deletes ([backup-and-restore.md](../ops/backup-and-restore.md#your-own-copy)).
+The copies of the database hold all companies in one file: those the owner deletes. A copy made by the nightly job has no
+key per company.
+
+**A legal hold** on the company stops the list too: nothing is asked or deleted elsewhere until it is released.
+
+**What it does not do.** It does not make a service answer, and it does not check an answer: the proof is what the owner
+wrote down. WhatsApp messages from before their numbers were kept (a notice that an alert was removed, or that a pilot
+ends, until 25 December 2026) are not deleted by the code. For a person, a supplier's contact on an invoice included, only
+the services of their company's account are listed; the invoice itself stays with the books (below).
+
+Tests: `test/copies-elsewhere.test.ts`, `test/platform-copy.test.ts`.
+
 ## What is not erased, and why
 
 - **The books** of a company (suppliers' names and bank details, invoices, payments, approvals that name a person):
@@ -114,7 +149,7 @@ verified payee change's own sentence (`payee.change_verified`, also in the terms
   old one is not found: tell the person so.
 - **Backups**: D1 Time Travel and the engines' point-in-time recovery keep copies up to 30 days, used only to restore
   after an outage; what was erased is gone from them after that. Once the nightly job is switched on there is also a sealed
-  off-site copy. Purser's code never deletes it, and it has no fixed end yet
+  off-site copy. Purser's code never deletes it, and it has no fixed end yet: deleting it is a task of the owner with a day
   ([retention.md](retention.md#rules-per-category)): tell the person so.
 - **The security log**: kept a year, the network address cut short, for the security of the service (Art. 17(1)(c)
   and (3)(e)). **Counsel: open**: whether the year holds against an erasure request in every case.

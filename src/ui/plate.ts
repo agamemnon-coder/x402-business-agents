@@ -29,7 +29,7 @@ const BREAK = `float brk(float y) { float a = abs(fract(y * 2.3 + .21) * 2. - 1.
 /** The pen's own shape, in millimetres. */
 const FORM = `float ss(float a, float b, float v) { v = clamp((v - a) / (b - a), 0., 1.); return v * v * (3. - 2. * v); }
 float gauss(float x) { return exp(-x * x); }
-/* The turned parts: grip section, ring, barrel, end. */
+${/* The turned parts: grip section, ring, barrel, end. */ ""}
 float prof(float z) {
   float r = 4.12 + .42 * gauss((z - 28.7) / 1.25) + 1.22 * ss(33., 47.4, z);             // the section narrows to where the fingers hold it
   if (z > 46.7) { float m = 48.8 - z; r = mix(r, 5.80 - .10 * ss(.95, .65, abs(m)) - .02 * m * m, ss(46.75, 47.15, z)); }   // the ring, its inlay a hair lower
@@ -37,7 +37,7 @@ float prof(float z) {
   if (z > 138.) r += .10 * ss(138.2, 138.6, z) * (1. - ss(139.4, 139.8, z));
   return r;
 }
-/* Half the nib's width: tipping, tines, shoulders, waist. */
+${/* Half the nib's width: tipping, tines, shoulders, waist. */ ""}
 float nibW(float z) {
   float s = clamp(z / 18.6, 0., 1.), w = .26 + 4.10 * sin(1.5707963 * pow(s, 1.28)); w -= .80 * ss(18.9, 25.5, z);
   float k = (.40 - z) / .40; return z < .40 ? .40 * sqrt(max(0., 1. - k * k)) : max(w, .40 * (1. - ss(.40, 1.7, z)));
@@ -55,11 +55,11 @@ float wave(vec4 A, vec4 B, float t, float f) {
 }
 /*end*/
 float open(float r) { return 1. - (1. - r) * hole; } // the seal's own drawing, its hole opened a little for the words
-/* How far the pen is past this point of the line, in turns. The passkey's lines run clockwise from the top, the second key's run back. */
+${/* How far the pen is past this point of the line, in turns. The passkey's lines run clockwise from the top, the second key's run back. */ ""}
 float along(float t) { float u = t / TAU + .25; return g.y < .5 ? u : 1. - u; }
 float front() { return g.y < .5 ? cut.x : cut.y; }
-/* Until the pen was there, a line is an empty ring. Behind the pen it opens to its wave; .22 of a turn later nothing moves any more (Plate.TAIL).
-   At the top, where a pass starts and ends, both sides wait for the pen to come back and open together: so the seal closes without a seam. */
+${/* Until the pen was there, a line is an empty ring. Behind the pen it opens to its wave; .22 of a turn later nothing moves any more (Plate.TAIL).
+   At the top, where a pass starts and ends, both sides wait for the pen to come back and open together: so the seal closes without a seam. */ ""}
 float engraved(float t) {
   float u = along(t), c = front(), x = c - u, q = max(x, 0.), on = smoothstep(0., GROW, x);
   on += .16 * exp(-9. * q) * sin(34. * q) * smoothstep(0., .02, x) * smoothstep(0., .08, 1. - u) * (1. - smoothstep(.14, .22, x));
@@ -114,7 +114,7 @@ float hash(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .005
 float gauss(float x) { return exp(-x * x); }
 float over(float v) { return clamp(v / px + .5, 0., 1.); }
 vec4 lay(vec4 a, vec4 b) { return a + b * (1. - a.a); } // a over b
-/* The map, softly: a cubic from four looks, so that no square of it shows in a shadow. */
+${/* The map, softly: a cubic from four looks, so that no square of it shows in a shadow. */ ""}
 float cover(vec2 uv, float l) {
   vec2 n = vec2(textureSize(tI, int(l))), q = uv * n - .5, i = floor(q), f = q - i, g = 1. - f, w0 = g * g * g, w1 = 4. - 6. * f * f + 3. * f * f * f, w3 = f * f * f, g0 = (w0 + w1) / 6., g1 = 1. - g0, h0 = (w1 / (w0 + w1) - .5 + i) / n, h1 = (w3 / 6. / g1 + 1.5 + i) / n;
   return (textureLod(tI, h0, l).a * g0.x + textureLod(tI, vec2(h1.x, h0.y), l).a * g1.x) * g0.y + (textureLod(tI, vec2(h0.x, h1.y), l).a * g0.x + textureLod(tI, h1, l).a * g1.x) * g1.y;
@@ -124,10 +124,10 @@ vec3 shade() { return dark < .5 ? vec3(.33, .60, .66) : vec3(0., .008, .018); }
 vec3 pearl(float q, float up) { // porcelain by day, dark enamel at night
   return dark < .5 ? mix(vec3(.905, .935, .950), vec3(1.), clamp(.60 + .42 * q + up, 0., 1.)) : mix(vec3(.040, .080, .118), vec3(.098, .162, .215), clamp(.46 + .46 * q + up, 0., 1.));
 }
-/* One sweep of light over finished work. */
+${/* One sweep of light over finished work. */ ""}
 float swept(vec2 p, vec2 li) { return wipe < 0. ? 0. : gauss((dot(p, li) - mix(1.6, -1.6, wipe)) / .17); }
 
-/* The seal's ribbons (or one half of them), with the shadow they throw on the page: nothing carries them. s: 0 whole, -1 left, 1 right. */
+${/* The seal's ribbons (or one half of them), with the shadow they throw on the page: nothing carries them. s: 0 whole, -1 left, 1 right. */ ""}
 vec4 sheet(vec3 rd, mat3 M, vec2 O, float s) {
   mat3 T = transpose(M); vec3 a = T * (vec3(0., 0., CAM) - vec3(O, 0.)), d = T * rd, L = normalize(T * Lw), H = normalize(L + T * vec3(0., 0., 1.)); vec2 p = a.xy - d.xy * (a.z / d.z), li = normalize(L.xy); float r = length(p);
   if (r > 1.42) return vec4(0.);
@@ -148,7 +148,7 @@ vec4 sheet(vec3 rd, mat3 M, vec2 O, float s) {
   if (crack > 0. && s == 0.) { float y = (1.1 - p.y) / 2.2, on = smoothstep(0., .03, crack * 1.04 - y); col *= 1. - on * (1. - smoothstep(.001, .0045, abs(p.x - brk(p.y)))); } // the crack: a hair of nothing
   return col;
 }
-/* The middle, where the words stand: one calm disc, a little higher than the ribbons. */
+${/* The middle, where the words stand: one calm disc, a little higher than the ribbons. */ ""}
 vec4 middle(vec3 rd, vec4 below) {
   mat3 T = transpose(Mm); vec3 a = T * vec3(0., 0., CAM), d = T * rd, L = normalize(T * Lw); vec2 li = normalize(L.xy), p = a.xy - d.xy * ((a.z - HZ) / d.z), q = a.xy - d.xy * (a.z / d.z) + L.xy / L.z * HZ, q2 = a.xy - d.xy * ((a.z + .08) / d.z) + L.xy / L.z * (HZ + .08); float r = length(p), e = length(q) - hub, e2 = length(q2) - hub;
   float sh = 1. - (1. - (1. - smoothstep(-.012, .035, e)) * .30) * (1. - (1. - smoothstep(-.06, .13, e2)) * .20); below = lay(vec4(shade(), 1.) * sh * mix(1., 1.6, dark), below);
@@ -180,7 +180,7 @@ float body(vec2 q) { // q: from the axis, along it; on a small plate the barrel 
   return max(d, 28. - q.y);
 }
 float box(float x, float w, float e) { return smoothstep(-w - e, -w + e, x) * (1. - smoothstep(w - e, w + e, x)); }
-/* What polished steel sees, told by the angle to the lamp: the lamp, one dark wall beside it, a pale room. rough widens every edge. */
+${/* What polished steel sees, told by the angle to the lamp: the lamp, one dark wall beside it, a pale room. rough widens every edge. */ ""}
 vec3 room(vec3 r, vec3 l, float rough) {
   float a = dot(r, l), sky = mix(.42 + rough * .75, .92, ss(-.75, .80, a)) - (.50 - rough * 1.1) * gauss((a - .30) / (.13 + rough * .8)) - (.26 - rough * .5) * gauss((a + .42) / (.20 + rough));
   sky = clamp(sky + .50 * ss(.72 - rough, .86 + rough * .4, a), 0., 1.); sky = max(sky, .84 * ss(.42 - rough * .5, .80, dot(r, normalize(vec3(-.30, -.42, .86))))); // the page itself, seen when the pen leans away from the lamp
@@ -269,7 +269,7 @@ precision highp float;
 uniform vec2 c; uniform float R, cam, dark, mm, on, hub, len; uniform mat3 M; uniform vec3 tip, ax, lampP; // tip, ax and the lamp in the seal's own axes
 out vec4 o;
 ${FORM}
-/* How much of the pen stands between a point and what shines on it along l: the nearest the ray comes to the axis, against the pen's own width there. */
+${/* How much of the pen stands between a point and what shines on it along l: the nearest the ray comes to the axis, against the pen's own width there. */ ""}
 float hides(vec3 p, vec3 l, float wide) {
   vec3 w = p - tip; float b = dot(l, ax), d = dot(l, w), e = dot(ax, w), s = clamp((e - b * d) / max(1. - b * b, 1e-4), 0., len * mm); vec3 q = tip + ax * s; float t = max(dot(q - p, l), 0.);
   float z = s / mm, r = mix(max(nibW(min(z, 18.6)) * .9, .3), 5.6, ss(19., 60., z)) * mm, D = length(p + l * t - q), f = t * wide + 1.1 / R;
@@ -292,9 +292,9 @@ export const PLATE_SHADERS = { cutVs: CUT_VS, cutFs: CUT_FS, clearFs: CLEAR_FS, 
 /** The seal's wave as the graphics card reckons it, so that a test can hold it to PurserSeal.radius. */
 export const PLATE_WAVE_GLSL = CUT_VS.slice(CUT_VS.indexOf("/*wave*/") + 8, CUT_VS.indexOf("/*end*/")).trim();
 
-const PEN_JS = String.raw`/* THE PEN. A fountain pen in true proportions (150 mm; 1 unit = 1 mm from the point back), drawn after the seal in the
+const PEN_JS = String.raw`${/* THE PEN. A fountain pen in true proportions (150 mm; 1 unit = 1 mm from the point back), drawn after the seal in the
    seal's own WebGL2 context and lit by its lamp, on two small quads: first its shadow, then the pen. Nothing in draw() or
-   motion() makes an object: both run in every frame. */
+   motion() makes an object: both run in every frame. */ ""}
 const Pen = (() => {
   const TAU = Math.PI * 2, LEN = 150, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, k) => a + (b - a) * k;
   const ss = (a, b, v) => { const x = clamp((v - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
@@ -306,10 +306,10 @@ const Pen = (() => {
     const F = new Float32Array(9), P0 = new Float32Array(3), lampP = new Float32Array(3), ax = new Float32Array(3), tip = new Float32Array(3), q = new Float32Array(8), box = new Float64Array(4), at = new Float64Array(2);
     const put = (j, M, x, y, z) => { F[j] = M[0] * x + M[3] * y + M[6] * z; F[j + 1] = M[1] * x + M[4] * y + M[7] * z; F[j + 2] = M[2] * x + M[5] * y + M[8] * z; };
     const grow = (x, y, g) => { if (x - g < box[0]) box[0] = x - g; if (y - g < box[1]) box[1] = y - g; if (x + g > box[2]) box[2] = x + g; if (y + g > box[3]) box[3] = y + g; };
-    /** Where a point d along the pen is seen, in device pixels. */
+    ${/** Where a point d along the pen is seen, in device pixels. */ ""}
     const see = (v, d) => { const k = v.cam / (v.cam - P0[2] - F[8] * d) * v.R; at[0] = v.cx + (P0[0] + F[6] * d) * k; at[1] = v.cy + (P0[1] + F[7] * d) * k; };
     const common = (g, v, s, mm, shrt) => { gl.uniform2f(g.u("res"), v.W, v.H); gl.uniform2f(g.u("c"), v.cx, v.cy); gl.uniform1f(g.u("R"), v.R); gl.uniform1f(g.u("cam"), v.cam); gl.uniform1f(g.u("dark"), v.dark); gl.uniform1f(g.u("mm"), mm); gl.uniform1f(g.u("on"), s.on); };
-    /** v: the picture (W, H, R, cx, cy in device pixels, cam, dark), M the seal's turn, light its lamp in the picture's axes, hub; s: motion()'s pose. */
+    ${/** v: the picture (W, H, R, cx, cy in device pixels, cam, dark), M the seal's turn, light its lamp in the picture's axes, hub; s: motion()'s pose. */ ""}
     const draw = (v, s) => {
       if (s.on <= .002) return; const shrt = s.shrt, LONG = 51 + (LEN - 51) / shrt, mm = s.size / LEN, ce = Math.cos(s.lean), M = v.M, l = v.light;
       const a0 = ax[0] = Math.cos(s.turn) * ce, a1 = ax[1] = Math.sin(s.turn) * ce, a2 = ax[2] = Math.sin(s.lean); tip[0] = s.x; tip[1] = s.y; tip[2] = s.h + .0005;
@@ -332,8 +332,8 @@ const Pen = (() => {
     return { draw, ready: () => A.ready() && B.ready() };
   };
 
-  /* ---- The hand. Seconds in, pose out: the same second gives the same pose. path(pass, u, out) gives the circle of a pass
-     at u of its turn. The passkey's lines run clockwise from the top, the second key's run back, so the wrist unwinds. one: one signature, one pass. ---- */
+  ${/* ---- The hand. Seconds in, pose out: the same second gives the same pose. path(pass, u, out) gives the circle of a pass
+     at u of its turn. The passkey's lines run clockwise from the top, the second key's run back, so the wrist unwinds. one: one signature, one pass. ---- */ ""}
   const T = { near: .46, set: .56, down: .68, one: 2.36, hop: 2.62, two: 4.18, gone: 4.78 };
   ${/* Along a pass: it starts and stops softly and keeps one even pace between. */""}
   const SOFT = .16, run = (a, b, t) => { const v = clamp((t - a) / (b - a), 0, 1), k = 2 * SOFT * (1 - SOFT); return v < SOFT ? v * v / k : v > 1 - SOFT ? 1 - (1 - v) ** 2 / k : (v - SOFT / 2) / (1 - SOFT); };
@@ -341,7 +341,7 @@ const Pen = (() => {
   const spline = (K, u) => { const x = clamp(u, 0, 1) * 4, i = Math.min(3, Math.floor(x)), f = x - i, a = K[i ? i - 1 : 0], b = K[i], c = K[i + 1], d = K[i < 3 ? i + 2 : 4]; return (b + .5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)))) * deg; };
   const bez = (a, c, d, k) => a * (1 - k) * (1 - k) + 2 * c * k * (1 - k) + d * k * k, over = (z, t) => ss(z - .02, z + .46, t) * .3;
   const p = { x: 0, y: 0, r: 0, bend: 0, back: false }, b = { ...p }, HAND = { size: 1.4, lean: 41, shrt: 1, mark: 1, small: false };
-  /** A pose to write in: motion() fills it again each time. */
+  ${/** A pose to write in: motion() fills it again each time. */ ""}
   const blank = () => ({ on: 0, x: 0, y: 1, h: 0, turn: 0, lean: 0, roll: 0, press: 0, size: 1, shrt: 1, mark: 1, cutA: -.03, cutB: -.03, u: 0, pass: 0, back: false });
   const motion = (s, t, path, hand, one) => {
     const lean0 = (hand.lean || HAND.lean) * deg, end = one ? T.two : T.one, u0 = run(T.down, end, t), u1 = one ? 0 : run(T.hop, T.two, t);
@@ -365,32 +365,32 @@ const Pen = (() => {
   };
   return { make, motion, blank, T };
 })();`;
-const SEAL_JS = String.raw`/* THE SEAL IN RELIEF. Two passes: (1) every line of the seal goes into a flat map, only where and while it changes; (2) one
+const SEAL_JS = String.raw`${/* THE SEAL IN RELIEF. Two passes: (1) every line of the seal goes into a flat map, only where and while it changes; (2) one
    triangle lights that map, with the shadow it throws on the page. Then, only while it signs, the pen. It decides nothing:
-   it draws the state it is given. Nothing in draw() or pose() makes an object: both run in every frame. */
+   it draws the state it is given. Nothing in draw() or pose() makes an object: both run in every frame. */ ""}
 const Plate = (() => {
   const TAU = Math.PI * 2, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, k) => a + (b - a) * k;
   const ss = (a, b, v) => { const x = clamp((v - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
-  /** In the seal's radius: the map's half width, the ring and its half width, how far the middle stands up. TAIL: how much of a turn behind the pen still moves. */
+  ${/** In the seal's radius: the map's half width, the ring and its half width, how far the middle stands up. TAIL: how much of a turn behind the pen still moves. */ ""}
   const G = ${JSON.stringify(PLATE_SIZES)}, TAIL = .23, TILT = [.34, -.03]; // it leans back, not aside: so the words on it stand straight
   const flat = (l) => new Float32Array(l.flatMap((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)));
-  /** The colours of the page's theme, as the graphics card wants them. Made when the theme changes, not in a frame. */
+  ${/** The colours of the page's theme, as the graphics card wants them. Made when the theme changes, not in a frame. */ ""}
   const look = (I) => ({ dark: I.dark ? 1 : 0, A: flat(I.a), B: flat(I.b), X: flat(I.badA), word: flat([I.dark ? "#cfe0e8" : "#22384a"]), bad: flat([I.dark ? "#ff7a52" : "#c42f08"]), teal: flat([I.dark ? "#3fd0bf" : "#007f78"]) });
 
-  /** Four lines wait together in one empty ring: where that ring lies in its band, -1 to 1. */
+  ${/** Four lines wait together in one empty ring: where that ring lies in its band, -1 to 1. */ ""}
   const ringAt = (n, i) => { const k = Math.max(1, Math.round(n / 4)); return k > 1 ? Math.min(k - 1, Math.floor(i / n * k)) / (k - 1) * 2 - 1 : 0; };
-  /** The lines of the seal, as the site draws them. sig: "ab" both signatures, "a" the passkey alone, "b" a post-quantum passkey. */
+  ${/** The lines of the seal, as the site draws them. sig: "ab" both signatures, "a" the passkey alone, "b" a post-quantum passkey. */ ""}
   const familiesOf = (sha, sig) => PurserSeal.rings(PurserSeal.bytes(sha), sig);
   const rowsOf = (sha, asked, sig) => {
     const H = familiesOf(sha, sig), X = familiesOf(asked || sha, sig), out = [], put = (g) => [g.r, g.amp, g.n, g.p, g.pa, g.tw, g.ph, 0];
     H.forEach((g, k) => { for (let i = 0; i < g.lines; i++) out.push([...put(g), ...put(X[k]), i / g.lines * TAU, g.ink === "a" ? 0 : 1, ringAt(g.lines, i), 0]); }); return { rows: new Float32Array(out.flat()), count: out.length };
   };
-  /** The circle the pen rides in each pass: the middle of the widest band of that signature, looked up from the payment's own lines. */
+  ${/** The circle the pen rides in each pass: the middle of the widest band of that signature, looked up from the payment's own lines. */ ""}
   const pathOf = (sha, sig, hole) => {
     const H = familiesOf(sha, sig), of = (ink) => H.filter((g) => g.ink === ink).sort((a, b) => b.amp * b.lines - a.amp * a.lines)[0], own = [of("a") || of("b"), of("b") || of("a")];
     return (pass, u, o) => { const b = own[pass], back = b.ink === "b", t = ((back ? 1 - u : u) - .25) * TAU, r = 1 - (1 - b.r) * hole, sway = .010 * Math.sin(5 * t + b.ph) * Math.sin(Math.PI * u) ** .5; o.x = (r + sway) * Math.cos(t); o.y = -(r + sway) * Math.sin(t); o.r = r; o.bend = Math.abs(Math.sin(5 * t + b.ph)); o.back = back; return o; };
   };
-  /** seal -> picture, y up; the same turn as CSS rotateX(x) rotateY(y), as columns. */
+  ${/** seal -> picture, y up; the same turn as CSS rotateX(x) rotateY(y), as columns. */ ""}
   const turn = (m, x, y) => { const cx = Math.cos(x), sx = Math.sin(x), cy = Math.cos(y), sy = Math.sin(y); m[0] = cy; m[1] = -sy * sx; m[2] = -sy * cx; m[3] = 0; m[4] = cx; m[5] = -sx; m[6] = sy; m[7] = cy * sx; m[8] = cy * cx; return m; };
 
   const make = (cv, gl, program, sh, quill) => {
@@ -399,25 +399,25 @@ const Plate = (() => {
     let size = 0, map0 = null, map1 = null, hubKey = "", count = 0, seg = 720;
     ${/* What the map holds now; whole: it must be drawn again from nothing. */""}
     const was = { a: -9, b: -9, mix: -9, dark: -1, R: 0, hole: 0, whole: true }, M0 = new Float32Array(9), M1 = new Float32Array(9), MM = new Float32Array(9), REST = turn(new Float32Array(9), TILT[0], TILT[1]), light = new Float32Array(3), view = { W: 0, H: 0, R: 0, cx: 0, cy: 0, cam: G.CAM, dark: 0, hub: 0, M: M0, light };
-    /** Another payment, or the engine's own hash once it has written the terms. */
+    ${/** Another payment, or the engine's own hash once it has written the terms. */ ""}
     const terms = (sha, asked, sig) => { const r = rowsOf(sha, asked, sig); count = r.count; gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, r.rows, gl.STATIC_DRAW); was.whole = true; };
     const sheet = (i, n) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(n)) + 1, gl.RGBA8, n, n); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, w, gl.CLAMP_TO_EDGE); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0); return t; };
     const setSize = (n) => { if (n === size) return; size = n; if (map0) { gl.deleteTexture(map0); gl.deleteTexture(map1); } gl.bindFramebuffer(gl.FRAMEBUFFER, fb); map0 = sheet(0, n); map1 = sheet(1, n); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); was.whole = true; };
-    /** On the middle: Purser's quill, blind until the payment is signed. No words: those are the page's own. */
+    ${/** On the middle: Purser's quill, blind until the payment is signed. No words: those are the page's own. */ ""}
     const setHub = (R, hub, small) => {
       const k = Math.round(R / 8) + "," + hub; if (k === hubKey) return; hubKey = k; const N = 1024, c = document.createElement("canvas"); c.width = c.height = N; const g = c.getContext("2d"); g.fillStyle = "#000"; g.fillRect(0, 0, N, N); g.strokeStyle = "#fff"; const rh = hub * R, s = N / 2 / rh; g.translate(N / 2, N / 2); g.scale(s, s); const q = small ? 15 : clamp(rh * .148, 16, 24);
       g.translate(0, -rh * (small ? .825 : .785)); g.scale(q / 24, q / 24); g.translate(-12, -12); g.lineWidth = small ? 2.2 : 1.8; g.lineCap = g.lineJoin = "round"; for (const d of quill) g.stroke(new Path2D(d));
       gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, hubTex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     };
-    /** The lines between two places of the turn, first those behind, then those before. */
+    ${/** The lines between two places of the turn, first those behind, then those before. */ ""}
     const strip = (from, to) => { const a = Math.max(0, Math.floor(from * seg) - 2), b = Math.min(seg, Math.ceil(to * seg) + 2); if (b <= a) return; for (let i = 0; i < 2; i++) { gl.uniform1f(P1.u("layer"), i); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, a * 2, (b - a + 1) * 2, count); } };
-    /** One part of the map, from lo over wide of a turn (1: all of it), wiped and drawn again. side: 0 all, -1 the left half, 1 the right. */
+    ${/** One part of the map, from lo over wide of a turn (1: all of it), wiped and drawn again. side: 0 all, -1 the left half, 1 the right. */ ""}
     const part = (lo, wide, side, mixr, wipeIt) => {
       if (wipeIt) { if (wide >= 1) gl.clear(gl.COLOR_BUFFER_BIT); else { gl.disable(gl.BLEND); gl.useProgram(P3.p); gl.bindVertexArray(empty); gl.uniform1f(P3.u("size"), size); gl.uniform1f(P3.u("ext"), G.EXT); gl.uniform1f(P3.u("side"), side); gl.uniform2f(P3.u("wedge"), lo, wide); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.enable(gl.BLEND); } }
       gl.useProgram(P1.p); gl.bindVertexArray(vao); gl.uniform2f(P1.u("wedge"), lo, wide); gl.uniform1f(P1.u("side"), side); gl.uniform1f(P1.u("mixr"), mixr);
       if (wide >= 1) strip(0, 1); else { strip(lo, Math.min(1, lo + wide)); if (lo + wide > 1) strip(0, lo + wide - 1); }
     };
-    /** Only what a pass changed since the last frame: a short piece at the pen and behind it, and the top, where the seal closes. */
+    ${/** Only what a pass changed since the last frame: a short piece at the pen and behind it, and the top, where the seal closes. */ ""}
     const passed = (from, to, back) => { const a = Math.max(0, from - TAIL), b = to > 1 || from > 1 ? 1.07 : Math.min(1, to + .006); part(back ? (2 - b) % 1 : a, Math.min(1, b - a), 0, 0, true); };
     const cutMap = (s, I, R, g) => {
       const whole = was.whole || was.dark !== I.dark || Math.abs(was.R - g.R) > .4 || was.hole !== g.hole || s.cutA < was.a || s.cutB < was.b || s.mix !== was.mix || s.mix > 0 && was.mix <= 0; if (!whole && s.cutA === was.a && s.cutB === was.b) return false;
@@ -429,7 +429,7 @@ const Plate = (() => {
       was.a = s.cutA; was.b = s.cutB; was.mix = s.mix; was.dark = I.dark; was.R = g.R; was.hole = g.hole; was.whole = false;
       gl.disable(gl.BLEND); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, map0); gl.generateMipmap(gl.TEXTURE_2D); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, map1); gl.generateMipmap(gl.TEXTURE_2D); return true;
     };
-    /** s: one pose (see pose); g: where the seal stands, in CSS pixels: {x, y, R, w, h, dpr, hub, hole, small}; I: look(). */
+    ${/** s: one pose (see pose); g: where the seal stands, in CSS pixels: {x, y, R, w, h, dpr, hub, hole, small}; I: look(). */ ""}
     const draw = (s, g, I) => {
       const k = g.dpr, R = g.R * k, W = Math.round(g.w * k), H = Math.round(g.h * k); if (!W || !H || !count) return; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
       setSize(R > 520 ? 2048 : R > 345 ? 1536 : 1024); setHub(g.R, g.hub, g.small); cutMap(s, I, R, g);
@@ -447,13 +447,13 @@ const Plate = (() => {
   };
 
   ${/* ---- Time: a state and its own clock in, one pose out. The same moment gives the same pose, so a still is the same picture as the moment it shows. ---- */""}
-  /* Signing, in seconds: the pen's own times (Pen.T), then the light goes once over the finished work (WIPE), then the word (WORD).
-     Refusing: the right half is drawn again to the terms that were asked (MIX); the seal cracks (CRACK) and parts (SPLIT): only then the word. */
+  ${/* Signing, in seconds: the pen's own times (Pen.T), then the light goes once over the finished work (WIPE), then the word (WORD).
+     Refusing: the right half is drawn again to the terms that were asked (MIX); the seal cracks (CRACK) and parts (SPLIT): only then the word. */ ""}
   const T = { WIPE: 4.22, WIPED: 5.02, WORD: 4.92, DONE: 5.30 }, B = { MIX0: .18, MIX1: 1.05, CRACK: .98, SPLIT: 1.30, SETTLED: 3.6 }, REST = 11, AGAIN = 1.3, FULL = 1.3;
-  /** A pose to write in: pose() fills it again each time. */
+  ${/** A pose to write in: pose() fills it again each time. */ ""}
   const blank = () => ({ cutA: -.03, cutB: -.03, mix: 0, crack: 0, split: 0, wipe: -1, blank: 1, enam: 0, ahead: 0, inked: 0, wet: false, pen: Pen.blank(), az: 0, el: 0, tiltX: 0, tiltY: 0 });
-  /** path: pathOf(); hand: the pen's size on this seal; again: "Start again" was pressed t ago, the halves close and the ink goes;
-      one: the payment has one signature, so there is one pass and the ring fills with that. */
+  ${/** path: pathOf(); hand: the pen's size on this seal; again: "Start again" was pressed t ago, the halves close and the ink goes;
+      one: the payment has one signature, so there is one pass and the ring fills with that. */ ""}
   const pose = (s, state, t, idle, again, path, hand, one) => {
     const calm = 1 - ss(REST * .45, REST, idle); s.cutA = s.cutB = -.03; s.mix = s.crack = s.split = s.enam = s.inked = s.pen.on = 0; s.wipe = -1; s.blank = 1; s.wet = false; s.az = 2.24 + .42 * Math.sin(idle * TAU / 13) * calm; s.el = 4.4; s.tiltX = TILT[0] + .012 * Math.sin(idle * .55) * calm; s.tiltY = TILT[1] + .016 * Math.sin(idle * .43) * calm;
     if (state === "waiting") { if (!(again && t < AGAIN)) return s;
@@ -476,11 +476,11 @@ const JOIN_JS = String.raw`  // ---- On the page: it takes its place among the p
     const root = document.getElementById("demo"), box = document.getElementById("d-seal"), says = root && root.seal; if (!box || !says) return null;
     const night = matchMedia("(prefers-color-scheme: dark)"), it = { el: box.parentElement, rank: 0 }, p = Plate.blank(), eye = [0, 0], g = { x: 0, y: 0, R: 0, w: 0, h: 0, dpr: 1, hub: .585, hole: .725, small: false }, hand = { size: 1.5, shrt: 1.3, lean: 42, mark: 1, small: false };
     let cv = null, D = null, path = null, colours = null, live = false, o = null, state = "waiting", clock = 99, idle = 0, again = false, swap = 0, terms = "", hole = 0;
-    /** Where it stands. Measured when the page's size changes, never in a frame. */
+    ${/** Where it stands. Measured when the page's size changes, never in a frame. */ ""}
     const place = () => { const w = it.el.clientWidth, small = innerWidth <= 1180; g.w = box.clientWidth; g.h = box.clientHeight; g.x = w / 2 - box.offsetLeft; g.y = w / 2 - box.offsetTop; g.small = hand.small = small; g.R = w * (small ? .392 : .4035); g.hub = small ? .620 : .585; g.hole = small ? .69 : .725; hand.size = small ? (w < 420 ? 1.72 : 1.5) : 1.56; hand.shrt = small ? (w < 420 ? 2.3 : 1.5) : 1.28; hand.lean = small ? (w < 420 ? 45 : 46) : 42; hand.mark = w < 420 ? 0 : 1; if (it.loop) it.loop.go(); };
     const which = () => (o.signatures === "passkey" ? "a" : o.signatures === "pq-passkey" ? "b" : "ab");
     const load = () => { const k = [o.sha, o.asked, o.signatures].join(); if (k !== terms) { terms = k; D.terms(o.sha, o.asked, which()); hole = 0; } if (hole !== g.hole) { hole = g.hole; path = Plate.pathOf(o.sha, which(), hole); } };
-    /** The page's word is told, with what the engine said. "signing" plays only when it comes after "waiting"; a page that opens on a signed payment shows it as it is. */
+    ${/** The page's word is told, with what the engine said. "signing" plays only when it comes after "waiting"; a page that opens on a signed payment shows it as it is. */ ""}
     const told = (n, first) => {
       const was = state; if (first) { o = n; state = n.state === "signing" ? "signed" : n.state; clock = 99; idle = 0; again = false; swap = 0; says.due = true; load(); return; }
       if (n.state === "signed" && was === "signing") n = { ...n, state: "signing" };
@@ -544,8 +544,8 @@ export const PLATE_SERVED = PLATE_STILLS.filter((x) => x.keys === "ab");
 export const STILL_ROOM = { side: .14, top: .14, bottom: .20 } as const;
 const vars = (theme: string, small: boolean) => `{ ${PLATE_SERVED.filter((x) => x.theme === theme && x.small === small).map((x) => `--s-${x.name}: url("/assets/${versioned(x.file)}");`).join(" ")} }`;
 export const PLATE_CSS = `
-/* The still stands there from the first paint, goes in the same frame as the first drawing, and comes back when that is lost.
-   The browser fetches the one it needs; the other two when the visitor has started without a drawing, so that nothing flashes. */
+${/* The still stands there from the first paint, goes in the same frame as the first drawing, and comes back when that is lost.
+   The browser fetches the one it needs; the other two when the visitor has started without a drawing, so that nothing flashes. */ ""}
 :root .demo ${vars("light", false)} :root[data-theme="dark"] .demo ${vars("dark", false)}
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .demo ${vars("dark", false)} }
 @media (max-width: 1180px) { :root .demo ${vars("light", true)} :root[data-theme="dark"] .demo ${vars("dark", true)} }
@@ -555,7 +555,7 @@ export const PLATE_CSS = `
 .demo:is([data-seal="signed"], [data-seal="signing"]) .d-stage::before { background-image: var(--s-signed); } .demo[data-seal="refused"] .d-stage::before { background-image: var(--s-refused); }
 .demo:not([data-live], [data-state="idle"]) .d-stage::after { content: ""; position: absolute; width: 1px; height: 1px; opacity: .01; background: var(--s-signed), var(--s-refused); pointer-events: none; }
 .demo[data-live] .d-stage::before { background: none; }
-/* The drawing has more room than its square, for the shadow and the pen; it takes no room in the page and no clicks. */
+${/* The drawing has more room than its square, for the shadow and the pen; it takes no room in the page and no clicks. */ ""}
 .d-seal { position: absolute; z-index: 1; inset: -14% calc(-14% - max(0px, (100vw - 1440px) / 2)) -30% -14%; pointer-events: none; } .d-seal canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; } .d-seal canvas[hidden] { display: none; }
 @media (max-width: 1180px) { .d-seal { inset: -14% calc(-1 * min(14%, (100vw - 100%) / 2)) -26%; } }
 `;

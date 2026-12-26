@@ -1532,6 +1532,33 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/approval-logs/{log}":
+    get:
+      operationId: readApprovalLog
+      tags:
+        - Company
+      summary: "One company's approval log as anybody reads it who was given its id (docs/security/approval-log.md): { log, public_keys, head (signed with Ed25519 + ML-DSA-65), from, leaves, next }. A leaf is a keyed hash: it names no company, person, payee or amount. ?from= the first leaf, at most 1,000 at a time. Keep the head, and check that the next one extends it."
+      parameters:
+        - name: log
+          in: path
+          required: true
+          schema:
+            type: string
+      security: []
+      x-purser-needs: public
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/connections":
     get:
       operationId: listConnections
@@ -2240,6 +2267,58 @@ paths:
       tags:
         - Platform
       summary: "For the platform owner in person: an agreement with a subprocessor that ended ({ confirmed: true }). Its row stays, marked withdrawn; where an invoice can reach that subprocessor, no company's own new invoices are taken in until a new one is recorded. The same session and passkey check as recording. Answers { agreement, missing }, or 404 with none on record."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - platformAdmin: []
+      x-purser-needs: platform
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/admin/copies-elsewhere":
+    get:
+      operationId: getV1AdminCopiesElsewhere
+      tags:
+        - Platform
+      summary: "For the platform owner: what still has to be asked of other services after a person or a company was erased (docs/privacy/data-subject-requests.md), the first due first: { items: [{ id, company (its address), person (an id) or null, place, what, due_on, late, since }] }; ?lang=nl for the words in Dutch. An admin session and that admin's fresh passkey check."
+      security:
+        - platformAdmin: []
+      x-purser-needs: platform
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/admin/copies-elsewhere/{id}":
+    post:
+      operationId: postV1AdminCopiesElsewhereById
+      tags:
+        - Platform
+      summary: "For the platform owner in person: closes one of those with { outcome: erased, none_found or kept_by_law, proof (where the answer is: a reference, a day, a document; shown to the person or the company), confirmed: true }. Refused with a name's trace in the proof (400 proof_names_someone: an e-mail address, an account or phone number). 404 when it is not open, or waits for the company's deletion."
       parameters:
         - name: id
           in: path
@@ -4719,7 +4798,7 @@ paths:
       operationId: undoSecurityGuardAction
       tags:
         - Access
-      summary: "Undo one of Sentinel Guard's actions (a hold, a pause, a frozen payee, a step-up) or dismiss one of its proposals: a signed-in owner, after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count), never a key and never the guard. The CFO may, the same way, only what a possible takeover stopped while the owner who should look lost their access. Answers { undone }; it is in the guard's log and the security events, and every owner is told. 409 when it no longer stands, or when it is not this person's to let go."
+      summary: "Undo one of Sentinel Guard's actions (a hold, a pause, a frozen payee, a step-up) or dismiss one of its proposals: a signed-in owner, after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count), never a key and never the guard. The CFO may, the same way, only what a possible takeover stopped while the owner who should look lost their access, and an agent's unusual payment that was held. Answers { undone }; it is in the guard's log and the security events, and every owner is told. 409 when it no longer stands, or when it is not this person's to let go."
       parameters:
         - name: id
           in: path
@@ -5760,7 +5839,7 @@ paths:
       operationId: removeUserPasskey
       tags:
         - Access
-      summary: "Remove a passkey (a signed-in owner only): it signs in no more, and the person's sessions and open invites (the ones they started too) end: invite them again after it, not before. Their auditor's links end, and what they signed for an agent's ask goes back to the CFO. The API keys behind the person end too, except those named in ?keep_keys= (ids, comma separated; 409 keep_keys_unknown or keep_keys_parent): { removed, keys_ended, keys_kept }, and every owner is told by name. Never the last owner passkey, and never the last passkey of the company's last CFO (409 last_cfo: erase them, or add another CFO who signs in first)."
+      summary: "Remove a passkey (a signed-in owner only): it signs in no more, and the person's sessions and open invites (the ones they started too) end: invite them again after it, not before. Their auditor's links end, and what they signed for an agent's ask goes back to the CFO. The API keys behind the person end too, except those named in ?keep_keys= (ids, comma separated; 409 keep_keys_unknown or keep_keys_parent): { removed, keys_ended, keys_kept }, and every owner is told by name. Never the last owner passkey, and never the last passkey of the company's last CFO (409 last_cfo, until another CFO's approval key is past its cooling-off)."
       parameters:
         - name: id
           in: path
@@ -5891,7 +5970,7 @@ paths:
       operationId: eraseUser
       tags:
         - Access
-      summary: "Erase a person's personal data (the books stay while the company uses Purser, then 30 days after it leaves, or seven years only if it asks for an archive)."
+      summary: "Erase a person's personal data (the books stay while the company uses Purser, then 30 days after it leaves, or seven years only if it asks for an archive). The company's CFO is not erased at once, however many owners want it, unless another CFO signs already (active, an approval key past its cooling-off): 202 { waits_until, cfo_told }, 72 hours in which nothing changes for the CFO, who is told at every e-mail address on record and stops it with their own passkey (POST /v1/auth/cfo-stop, or POST /v1/waiting/{id}/stop signed in); after them it is carried out by itself. 409 while one waits, and for 72 hours after an owner changed or removed the CFO's e-mail address (cfo_address_changed); 503 cfo_not_told, and nothing waits, when the CFO has an address and no mail went."
       parameters:
         - name: id
           in: path
@@ -5916,18 +5995,62 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
-  "/v1/security/cfo-gone/confirm":
+  "/v1/auth/cfo-stop/challenge":
     post:
-      operationId: confirmCfoGone
+      operationId: startCfoStop
       tags:
         - Access
-      summary: "The company's last CFO was erased, so an owner's approval counts only 72 hours later: a second owner confirms it sooner. A signed-in owner after a fresh passkey assertion, never whoever erased the CFO, never someone who was not yet an owner with this passkey 72 hours before (409), never a key. Every owner is told. 404 when nothing waits."
-      security:
-        - session:
-            - admin
-      x-purser-needs: admin
-      x-purser-session-only: true
-      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      summary: "Start the CFO's own no (the page /cfo-stop): a one-time challenge for five minutes. It is no sign-in's: the passkey signs SHA-256(\"purser/cfo-stop/v1\" || challenge)."
+      security: []
+      x-purser-needs: public
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/auth/cfo-stop":
+    post:
+      operationId: stopAsCfo
+      tags:
+        - Access
+      summary: "The CFO stops what takes their place, with their own passkey and no sign-in: { challenge_id, credential_id, assertion }. It ends their own removal that waits, and an approval key somebody else got since, while it cools off (never one another CFO's own key confirmed). A passkey of a CFO who is not erased, also one an owner removed and also of a CFO an owner deactivated (new keys: for 30 days after it). It opens no session and approves nothing. Every owner and the CFO are told. Answers { removal, keys }; every refusal is the same 401."
+      security: []
+      x-purser-needs: public
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/copies-elsewhere/{receipt}":
+    get:
+      operationId: getCopiesElsewhere
+      tags:
+        - Company
+      summary: "The answer about copies at other services after an erasure, by the address the person or company was given: { about (person or company), asked_on, receipt, open, items: [{ place, way, who, what, by, done_on, came_of_it, proof }] }; ?lang=nl for Dutch. Never whose. A browser (Accept: text/html) gets it as a page to read, without a script. 404 for an unknown one."
+      parameters:
+        - name: receipt
+          in: path
+          required: true
+          schema:
+            type: string
+      security: []
+      x-purser-needs: public
       responses:
         "200":
           description: OK
@@ -8362,7 +8485,7 @@ paths:
       operationId: finishApprovalPasskey
       tags:
         - Engine (payments)
-      summary: "Finish the approval passkey (a session only; the approve scope): { code, credential } with the passkey the browser made for the challenge; it is labelled with the signed-in person's name. Answers { credential_id, how, cooling_until }. The company's first key needs nothing more; while another approval key is active, the first answer is 409 endorsement_required with the challenge (endorse), and the same request again must carry endorsement (an active approval key's assertion over it) or cosign { credential_id, assertion } (another owner's passkey over it); a recovered owner's first new key needs neither. 403 endorsement_refused for a bad one. Such a key approves nothing before cooling_until (72 hours; 0 on a /try test company, said in cooling_note). 409 with the engine's reason when it is refused otherwise."
+      summary: "Finish the approval passkey (a session only; the approve scope): { code, credential } with the passkey the browser made for the challenge; it is labelled with the signed-in person's name. Answers { credential_id, how, cooling_until }. The company's first key needs nothing more; while another approval key is active, the first answer is 409 endorsement_required with the challenge (endorse), and the same request again must carry endorsement (an active approval key's assertion over it) or cosign { credential_id, assertion } (another owner's passkey over it); a recovered owner's first new key needs neither. 403 endorsement_refused for a bad one. Such a key approves nothing before cooling_until (72 hours; 0 on a /try test company, said in cooling_note); so does the first key where another CFO has a passkey, or where the CFO's account has a second one. 409 cfo_address_changed for 72 hours after an owner changed or removed another CFO's e-mail address. 409 with the engine's reason when it is refused otherwise."
       requestBody:
         required: true
         content:
@@ -8898,11 +9021,11 @@ paths:
       operationId: requestPostQuantumLegRecovery
       tags:
         - Engine (payments)
-      summary: "Ask to recover a lost post-quantum key (src/passkey/pqLegRecovery.ts; a signed-in owner after a fresh passkey assertion, x-purser-step-up; never a key): { partner, reason }, the approval passkey whose post-quantum key was lost. Answers { recovery_id, challenge, confirm_by }: two different people (another account and another display name: the same account or the same name is one person) confirm it within a day, each with their own approval passkey over the challenge (POST /v1/engine/passkey/pq/recovery/{id}/confirm); it then cools off 72 hours, any owner can cancel it, and after that the passkey's next post-quantum key binds without a vouch (POST /v1/engine/passkey/pq/finish), once. The company's hybrid requirement never lifts. Every owner is told. 403 for a caller who is not an owner, 409 with the reason."
+      summary: "Ask to recover a lost post-quantum key (src/passkey/pqLegRecovery.ts; a signed-in owner or CFO after a fresh passkey assertion, x-purser-step-up; never a key): { partner, reason }, the approval passkey whose post-quantum key was lost. Answers { recovery_id, challenge, confirm_by }: two different people (another account and another display name: the same account or the same name is one person) confirm it within a day, each with their own approval passkey over the challenge (POST /v1/engine/passkey/pq/recovery/{id}/confirm). Where nobody else holds an approval key, nor held one in the last 72 hours, that person's own signature is enough, for their own passkey only and only when every owner and CFO can be told. It then waits 72 hours, any owner and the CFO can stop it, and after that the passkey's next post-quantum key binds without a vouch (POST /v1/engine/passkey/pq/finish), once. The company's hybrid requirement never lifts. One runs at a time. Every owner and CFO is told. 403 for another caller, 409 with the reason."
       security:
         - bearer:
-            - admin
-      x-purser-needs: admin
+            - read
+      x-purser-needs: read
       responses:
         "200":
           description: OK
@@ -8921,7 +9044,7 @@ paths:
       operationId: confirmPostQuantumLegRecovery
       tags:
         - Engine (payments)
-      summary: "Confirm a recovery of a post-quantum key (a signed-in owner after a fresh passkey assertion): { assertion } is the caller's own active approval passkey over the recovery's challenge. The second different person (another account and another name; one person's two keys, or two accounts under one name, count once) starts the 72-hour cooling-off. Every owner is told. Answers { recovery_id, confirmed_by, not_before }; 403 for a caller who is not an owner, 409 with the reason."
+      summary: "Confirm a recovery of a post-quantum key (a signed-in owner or CFO after a fresh passkey assertion): { assertion } is the caller's own active approval passkey over the recovery's challenge. The second different person (another account and another name; one person's two keys, or two accounts under one name, count once) starts the 72-hour wait; so does the first one where nobody else could confirm (alone: true). Every owner and CFO is told; 503, and nothing waits, when one person started it and they could not all be mailed. Answers { recovery_id, confirmed_by, not_before, alone }; 403 for another caller, 409 with the reason."
       parameters:
         - name: id
           in: path
@@ -8930,8 +9053,8 @@ paths:
             type: string
       security:
         - bearer:
-            - admin
-      x-purser-needs: admin
+            - read
+      x-purser-needs: read
       responses:
         "200":
           description: OK
@@ -8950,7 +9073,7 @@ paths:
       operationId: cancelPostQuantumLegRecovery
       tags:
         - Engine (payments)
-      summary: "Cancel a recovery of a post-quantum key that is not used yet (a signed-in owner after a fresh passkey assertion): an owner saw one they did not ask for. Every owner is told. Answers { cancelled }; 403 for a caller who is not an owner, 409 when it is not waiting."
+      summary: "Stop a recovery of a post-quantum key that is not used yet (a signed-in owner or CFO after a fresh passkey assertion, with or without an approval key of their own): someone saw one they did not expect. Every owner and CFO is told. Answers { cancelled }; 403 for another caller, 409 when it is not waiting."
       parameters:
         - name: id
           in: path
@@ -8959,8 +9082,8 @@ paths:
             type: string
       security:
         - bearer:
-            - admin
-      x-purser-needs: admin
+            - read
+      x-purser-needs: read
       responses:
         "200":
           description: OK
@@ -9699,6 +9822,29 @@ paths:
       tags:
         - Engine (payments)
       summary: "Key transparency (docs/security/key-transparency.md): the company's approver-key log, every approval key ever enrolled, replaced or revoked and what authorised it, as the engine verified it. { on, state (off, ok, or the alarm: fork, rollback, tampered, bad_head), log_id (blinded), public_keys { ed25519, ml_dsa_65 }, head (the signed tree head: Ed25519 + ML-DSA-65), keys (each with can_approve: these are all the keys that can approve for the company), unlogged (approval keys in the database that the log does not hold: they approve nothing), problems, entries, consistency, inclusion }. ?from=<size> adds the consistency proof from the head of that size a client saw before; ?credential=<id> the inclusion proof of that key's enrolment. purser-client/keylog checks all of it on the client's side. Reads only; this company's log only."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/approval-log":
+    get:
+      operationId: getApprovalLog
+      tags:
+        - Engine (payments)
+      summary: "The approval log (docs/security/approval-log.md): every decision on a payment (approved, refused, a first of two signatures, too late, or paid by code within the CFO's limit) in an append-only Merkle log. { on, state (off, ok, or what is wrong: fork, rollback, bad_head, tampered, left_out; it never stops or allows a payment), log_id (blinded), public_keys { ed25519, ml_dsa_65 }, head (signed with Ed25519 + ML-DSA-65), entries (each { entry, key, leaf, subject, by, payment, mine: signed with the caller's own key, signature: verified, code, typed or unsigned, why }; the newest, or from ?after= on, ?limit= up to 500), next, consistency, inclusion, not_logged (payments with a stored signature that no entry stands for) }. ?from=<size> adds the consistency proof from the head of that size a client saw before; ?entry=<i> an inclusion proof, ?proofs=1 each entry's passkey answer (assertion) and the text of each signed list (batches, by its hash). purser-client/approval-log checks it on the client's side. Reads only; this company's log only."
       security:
         - bearer:
             - read

@@ -6,6 +6,7 @@
 import { esc, icon, page } from "./ui.js";
 import { KIT_CSS, headHtml, heroHtml } from "./siteKit.js";
 import { ANTHROPIC_KEPT_URL, LEAVE_GRACE_DAYS } from "./privacy.js";
+import { EVIDENCE_CSS, evidenceHtml } from "./evidenceSummary.js";
 import { trustAiHtml } from "./trustAi.js";
 
 export const TRUST_PATH = "/trust";
@@ -65,6 +66,7 @@ main.sk.pr-trust { padding-bottom: 72px; }
 .tr-qs .l { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; }
 .tr-open { margin: 0; padding: 18px 22px 18px 40px; border-radius: 18px; line-height: 1.55; }
 .tr-open li + li { margin-top: 6px; }
+${EVIDENCE_CSS}
 .tr-ask { margin-top: 24px; color: var(--muted); font-size: 14px; }
 `;
 
@@ -75,6 +77,8 @@ export function trustPage(): string {
 <section class="tr-sec" aria-labelledby="tr-qs">${headHtml("In short", "", "tr-qs")}
 <ul class="tr-qs">${qs}</ul></section>
 ${trustAiHtml()}
+<section class="tr-sec" aria-labelledby="tr-evidence">${headHtml("The evidence, by day", "", "tr-evidence")}
+${evidenceHtml()}</section>
 <section class="tr-sec" aria-labelledby="tr-open">${headHtml("Open points, said plainly", "", "tr-open")}
 <ul class="tr-open sk-card">${TRUST_OPEN.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>
 <p class="tr-ask">${esc("A question your team needs answered in writing:")} <a href="/privacy#contact">${esc("the privacy contact")}</a> · <a href="/business#pilot">${esc("Request a pilot")}</a></p></section>
@@ -82,7 +86,7 @@ ${trustAiHtml()}
   return page({
     title: "Trust", path: TRUST_PATH, tab: null, css: CSS, body, 
     description: "Answers for a buyer's privacy and security team: where data lives, what the AI may do, what you sign, the EU AI Act, and what is not done yet.",
-    source: "Source: src/redesign/trust.ts, from docs/compliance (transfers, third parties, DPA, AI Act) and the /privacy and /security pages.",
+    source: "Source: src/redesign/trust.ts and evidenceSummary.ts, from docs/evidence, docs/redteam, docs/compliance (transfers, third parties, DPA, AI Act) and the /privacy and /security pages.",
     real: ["Real: what the code and the compliance records hold today. Test money only; no customers yet; not reviewed by a lawyer."],
   });
 }

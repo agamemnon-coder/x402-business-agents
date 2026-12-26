@@ -45,22 +45,22 @@ export const GOV_WORDS = {
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const GOV_JS = String.raw`
-// --- People and data (cloud/src/consoleGov.ts) ----------------------------------------------------------------------------
+${/* --- People and data (cloud/src/consoleGov.ts) ---------------------------------------------------------------------------- */""}
 const GV_W=` + json(GOV_WORDS) + String.raw`;
 const gvw=(k,v)=>{let s=GV_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
-/** Who reads and writes the record of data breaches: a signed-in owner or CFO, with their passkey. */
+${/** Who reads and writes the record of data breaches: a signed-in owner or CFO, with their passkey. */ ""}
 const gvMay=(m)=>!!(m&&m.kind==='session'&&!m.demo&&!m.via&&(m.role==='owner'||m.role==='cfo'));
 const gvAt=(iso)=>new Date(iso).toLocaleString(NL?'nl-NL':'en-GB',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
-/** A stretch of time in words: whole days from two days on, else whole hours, always rounded down. Pure. */
+${/** A stretch of time in words: whole days from two days on, else whole hours, always rounded down. Pure. */ ""}
 const gvSpan=(ms)=>{const h=Math.floor(Math.abs(ms)/3600000);if(h<1)return gvw('under');if(h>=48){return gvw('days',{n:Math.floor(h/24)})}return h===1?gvw('hour'):gvw('hours',{n:h})};
 let gvN=0;
-/** One question with its field; the words are the field's label. */
+${/** One question with its field; the words are the field's label. */ ""}
 function gvAsk(label,input,hint){input.id='gv-'+(++gvN);const l=el('label','',label);l.htmlFor=input.id;const kids=[l];if(hint){const h=el('p','sub',hint);h.id=input.id+'-h';input.setAttribute('aria-describedby',h.id);kids.push(h)}kids.push(input);return el('div','gv-f',kids)}
 const gvArea=(rows)=>{const x=el('textarea','');x.rows=rows||3;x.maxLength=4000;return x};
 const gvTime=(iso)=>{const x=el('input','');x.type='datetime-local';if(iso){const d=new Date(iso);x.value=new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16)}return x};
 const gvNum=()=>{const x=el('input','');x.type='number';x.min='0';x.step='1';x.inputMode='numeric';return x};
 function gvChecks(label,keys,pre){const box=el('fieldset','gv-c',[el('legend','',label),el('div','gv-cl',keys.map((k)=>{const i=el('input','');i.type='checkbox';i.value=k;return el('label','',[i,gvw(pre+k)])}))]);return {el:box,get:()=>[...box.querySelectorAll('input:checked')].map((i)=>i.value)}}
-/** A form's end: its button, "Cancel", and where a refusal is said. */
+${/** A form's end: its button, "Cancel", and where a refusal is said. */ ""}
 function gvForm(kids,save,send,close){const say=el('div','');say.setAttribute('role','status');const b=btn(save,'primary'),x=btn(gvw('cancel'));x.onclick=close;const f=el('form','gv-form',[...kids,el('div','acts',[b,x]),say]);b.type='submit';
   f.onsubmit=async(e)=>{e.preventDefault();b.disabled=true;say.replaceChildren();try{await send()}catch(err){if(!(err instanceof Expired))say.replaceChildren(note(err.message,'bad'))}finally{b.disabled=false}};return f}
 const gvIso=(v)=>v?new Date(v).toISOString():undefined;
@@ -70,7 +70,7 @@ function gvOpenForm(done,close){
   const aware=gvTime(new Date().toISOString()),what=gvArea(4),eff=gvArea(2),did=gvArea(2),np=gvNum(),nr=gvNum(),data=gvChecks(gvw('f_data'),GV_DATA,'d_'),who=gvChecks(gvw('f_people'),GV_PEOPLE,'p_');what.required=true;aware.required=true;
   return gvForm([gvAsk(gvw('f_aware'),aware),gvAsk(gvw('f_what'),what,gvw('f_what_h')),data.el,who.el,el('div','gv-two',[gvAsk(gvw('f_np'),np),gvAsk(gvw('f_nr'),nr)]),gvAsk(gvw('f_eff'),eff),gvAsk(gvw('f_done'),did)],gvw('save'),async()=>{
     await api('/v1/incidents',{method:'POST',body:gvSome({aware_at:gvIso(aware.value),what:what.value.trim(),effects:eff.value.trim(),done:did.value.trim(),data:data.get(),people:who.get(),people_about:np.valueAsNumber,records_about:nr.valueAsNumber})});await done()},close)}
-/** The state of one incident in words. Pure but for the clock. */
+${/** The state of one incident in words. Pure but for the clock. */ ""}
 function gvState(i){const ms=Date.parse(i.due_at)-Date.now();
   if(i.again)return [gvw('s_again'),'due'];
   if(i.status==='running')return ms>0?[gvw('left',{left:gvSpan(ms)}),ms<86400000?'due':'']:[gvw('late',{over:cap(gvSpan(ms))}),'due'];
@@ -91,7 +91,7 @@ function gvCard(i,h,names,again){
     show(gvForm([el('div','gv-two',[gvAsk(gvw('r_when'),w),gvAsk(gvw('r_ref'),r)]),late],gvw('r_save'),()=>send({kind:'reported',reported_at:gvIso(w.value),reference:r.value.trim(),late_reason:late.hidden?'':y.value.trim()}),close))};
   not.onclick=()=>{const y=gvArea(3);y.required=true;show(gvForm([gvAsk(gvw('n_why'),y,gvw('n_why_h'))],gvw('r_save'),()=>send({kind:'not_reported',reason:y.value.trim()}),close))};
   add.onclick=()=>{const w=gvArea(3),a=gvTime(),p=gvNum(),r=gvNum(),e=gvArea(2),d=gvArea(2),y=gvArea(2);w.required=true;
-    // Another time of knowing can make a report late that was in time: then why is asked, as with the report itself.
+    ${/* Another time of knowing can make a report late that was in time: then why is asked, as with the report itself. */""}
     const rep=i.status==='reported'?i.lines.filter((l)=>l.kind==='reported').at(-1):null,late=gvAsk(gvw('r_late',{h}),y);const look=()=>{const l=!!rep&&!!a.value&&Date.parse(rep.reported_at)>new Date(a.value).getTime()+h*3600000;late.hidden=!l;y.required=l&&!i.late};a.oninput=look;look();
     show(gvForm([gvAsk(gvw('a_what'),w,gvw('f_what_h')),el('div','gv-two',[gvAsk(gvw('f_np'),p),gvAsk(gvw('f_nr'),r)]),gvAsk(gvw('f_eff'),e),gvAsk(gvw('f_done'),d),gvAsk(gvw('a_aware'),a),late],gvw('r_save'),()=>send({kind:'added',what:w.value.trim(),aware_at:gvIso(a.value),late_reason:late.hidden?'':y.value.trim(),people_about:p.valueAsNumber,records_about:r.valueAsNumber,effects:e.value.trim(),done:d.value.trim()}),close))};
   txt.onclick=()=>show(gvText(i,h));
@@ -104,20 +104,20 @@ async function gvIncidents(body){
   b.onclick=()=>{b.hidden=true;const f=gvOpenForm(again,()=>{slot.replaceChildren();b.hidden=false;b.focus()});slot.replaceChildren(f);f.querySelector('textarea').focus()};
   body.replaceChildren(el('section','rec-sec rec-sum',[el('p','rec-state'+(run.length&&ms<86400000?' due':''),!r.items.length?gvw('none'):!run.length?gvw('quiet'):run.length===1&&run[0].again?gvw('again_p'):ms>0?gvw('run1',{left:gvSpan(ms)}):gvw('run1_late',{h:r.hours})),el('p','gv-p',gvw('what_is',{h:r.hours})),el('p','gv-p',gvw('not_us')),el('div','row2',[b]),slot]),
     ...[...run,...r.items.filter((i)=>!run.includes(i))].map((i)=>gvCard(i,r.hours,names,again)),...(r.items.length?[el('p','sub',gvw('kept'))]:[]))}
-/** Home: what the clocks say in one line, or that they could not be read (c null); null when there is nothing to say. Pure but for the clock. */
+${/** Home: what the clocks say in one line, or that they could not be read (c null); null when there is nothing to say. Pure but for the clock. */ ""}
 const gvClock=(m,c)=>{if(!gvMay(m)||c===undefined)return null;if(!c)return {unread:true,text:gvw('home_unread')};
   const run=c.running||[],x=run[0];if(!x)return null;const ms=Date.parse(x.due_at)-Date.now();
   return {text:run.length===1&&x.again?gvw('home_again'):ms<=0?gvw('home_late',{h:c.hours}):run.length>1?gvw('home_n',{n:run.length,left:gvSpan(ms)}):gvw('home',{left:gvSpan(ms)})}};
 const gvLook=()=>{const a=el('a','btn',gvw('home_b'));a.href='#/records/incidents';a.classList.add('gv-go');return a};
-/** That line above the heading, when something else waits too (./consoleToday.ts makes it the heading when nothing does). */
+${/** That line above the heading, when something else waits too (./consoleToday.ts makes it the heading when nothing does). */ ""}
 const gvBox=(b)=>{const box=el('div','card rows',[el('div','row-s',[tdMark('triangle-alert',b.unread?'':'bad'),el('div','',[el('b','',b.text)]),gvLook()])]);box.id='td-incident';return box};
-// --- Who gets the data, and one person's data ---
+${/* --- Who gets the data, and one person's data --- */""}
 const gvDay=(d)=>new Date(d+'T12:00:00Z').toLocaleDateString(NL?'nl-NL':'en-GB',{day:'numeric',month:'long',year:'numeric'});
 const gvChange=(c)=>c.from?gvw(c.began?'ch_was':'ch_from',{from:c.from,to:c.to}):gvw('ch_new',{to:c.to});
-/** One service: what it does, where it keeps the data as far as the register says (./whoGets.ts place), and its switch. */
+${/** One service: what it does, where it keeps the data as far as the register says (./whoGets.ts place), and its switch. */ ""}
 const gvService=(p)=>{const sw=p.switch_at?el('a','',gvw('who_sw_a')):null;if(sw)sw.href=p.switch_at;
   return el('li','rec-row',[el('b','rec-name',String(p.name).replace(/ *\(.*\)$/,'')),p.place==='us'?el('span','rec-said',gvw('who_us')):null,el('span','rec-sub',[GV_W.en['sv_'+p.id]?gvw('sv_'+p.id):p.does,p.place==='eu_in_part'?el('span','gv-ln',gvw('who_eu_in_part')):null,sw?el('span','gv-ln',[gvw('who_sw')+' ',sw]):null])])};
-/** Records, Your data: the services in three groups, and before them what changes soon. */
+${/** Records, Your data: the services in three groups, and before them what changes soon. */ ""}
 function gvWho(r){
   const of=(g)=>(r.processors||[]).filter((p)=>p.group===g),off=of('off'),on=of('on');
   const group=(h,sub,rows)=>el('div','gv-g',[el('h3','',h),sub?el('p','sub',sub):null,el('ul','plain rec-rows',rows.map(gvService))]);
@@ -126,22 +126,22 @@ function gvWho(r){
     (r.coming||[]).length?el('div','gv-ch',[el('h3','',gvw(r.coming.every((c)=>c.began)?'ch_h_now':'ch_h')),...r.coming.map((c)=>el('div','',[el('b','',gvw(c.began?'ch_since':'ch_on',{at:gvDay(c.starts_on)})+': '+gvChange(c)),el('p','',c.says),c.sooner_because?el('p','',gvw('ch_early',{why:c.sooner_because})):null]))]):null,
     group(gvw('who_always'),gvw('who_always_s'),of('always')),on.length?group(gvw('who_on'),null,on):null,
     off.length?el('details','rec-month',[el('summary','',[el('b','',gvw('who_off',{n:off.length})),el('span','rec-sub',gvw('who_off_s'))]),el('ul','plain rec-rows',off.map(gvService))]):null,el('p','gv-p',[all])])}
-/** The Agents page: a new model said before it starts, or for a while after when it had to start at once. */
+${/** The Agents page: a new model said before it starts, or for a while after when it had to start at once. */ ""}
 const gvModels=(r)=>(r.coming||[]).map((c)=>el('p','gv-p',gvw(c.began?'ch_model_was':'ch_model',{at:gvDay(c.starts_on),what:gvChange(c)})+' '+c.says));
-/** Records, Your data (an owner): the invoices that name a person. What was typed is sent in the body and kept nowhere. */
+${/** Records, Your data (an owner): the invoices that name a person. What was typed is sent in the body and kept nowhere. */ ""}
 function gvPersonSearch(){
   const q=el('input','');q.type='text';q.autocomplete='off';q.maxLength=200;q.required=true;const b=btn(gvw('ps_b'),'primary');b.type='submit';const say=el('div','');say.setAttribute('role','status');
   const f=el('form','gv-ps',[gvAsk(gvw('ps_l'),q),b]);
   const ids=(xs)=>el('ul','plain gv-ids',xs.map((id)=>{const a=el('a','',id);a.href='#/invoices/'+encodeURIComponent(id);return el('li','',[a])}));
   f.onsubmit=async(e)=>{e.preventDefault();b.disabled=true;say.replaceChildren();const found=[],shut=[],ask=q.value.trim();let looked=0,of=0,next=null,last=null,bad=null;
-    // One part after another until every invoice was looked at; cut off half way, it says how far it came, never "not found".
+    ${/* One part after another until every invoice was looked at; cut off half way, it says how far it came, never "not found". */""}
     try{do{last=await api('/v1/engine/person-search'+(NL?'?lang=nl':''),{method:'POST',body:{q:ask,...(next?{after:next}:{})}});
       found.push(...last.found_in);shut.push(...last.not_opened);looked+=last.looked;of=last.total;next=last.next;if(next)say.replaceChildren(el('p','gv-p',gvw('ps_busy',{n:looked,of})))}while(next)}catch(x){if(x instanceof Expired)return;bad=note(x.message,'bad')}finally{b.disabled=false}
     if(!last){say.replaceChildren(bad);return}
     const n=found.length;say.replaceChildren(el('div','gv-res',[n||!bad?el('b','',!n?gvw('ps_none'):n===1?gvw('ps_one'):gvw('ps_n',{n})):null,!n&&!bad?el('p','',gvw('ps_none_then')):null,n?ids(found):null,
       bad?el('p','',gvw('ps_cut',{n:looked,of})):null,bad,shut.length?el('p','',gvw(shut.length===1?'ps_shut1':'ps_shut',{n:shut.length})):null,shut.length?ids(shut):null,el('p','',last.searched),n?el('p','',last.stays):null]))};
   return el('section','rec-sec rec-sum',[el('h2','rec-h',gvw('ps_h')),el('p','gv-p',gvw('ps_sub')),f,say])}
-/** Settings, People: the copy an owner makes of one person's data; asks for the passkey first (a raw answer is not retried). */
+${/** Settings, People: the copy an owner makes of one person's data; asks for the passkey first (a raw answer is not retried). */ ""}
 function gvPersonData(p,name,box){const b=btn(gvw('pd_b'),'','download');b.setAttribute('aria-label',gvw('pd_l',{name}));b.title=gvw('pd_l',{name});
   b.onclick=async()=>{b.disabled=true;try{if(!(S.up&&S.up.exp>Date.now()))await stepUp();const r=await api('/v1/users/'+encodeURIComponent(p.id)+'/data'+(NL?'?lang=nl':''),{raw:true});saveFile(await r.blob(),'purser-person-'+p.id+'.json');box.append(note(gvw('pd_done'),'ok'))}catch(e){if(!(e instanceof Expired))box.append(note(e.message,'bad'))}finally{b.disabled=false}};return b}
 `;
@@ -157,7 +157,7 @@ export const GOV_CSS = `
 #view .gv-g { margin: 0 0 18px; } #view :is(.gv-g, .gv-ch) h3 { font-size: 16px; margin: 0 0 4px; } #view .gv-g .sub { margin: 0 0 10px; } #view .gv-g h3 + ul { margin-top: 10px; } #view .gv-ln { display: block; margin-top: 4px; color: var(--text); font-size: 15px; } .gv-ln a { display: inline-block; padding: 4px 0; }
 #view .gv-ch { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 20px; margin: 0 0 18px; display: grid; gap: 12px; } #view .gv-ch p { margin: 4px 0 0; line-height: 1.5; max-width: 72ch; }
 .gv-ps { display: grid; grid-template-columns: minmax(0, 440px) auto; gap: 12px; align-items: end; justify-content: start; } .gv-res { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); } .gv-res p { margin: 10px 0 0; line-height: 1.5; max-width: 72ch; } #view .gv-ids { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 10px 0 0; padding: 0; } .gv-ids a { display: inline-flex; align-items: center; min-height: 32px; }
-/* Settings, People on a wide screen: who, role, last sign-in and status on one line, what an owner can do under it. */
+${/* Settings, People on a wide screen: who, role, last sign-in and status on one line, what an owner can do under it. */ ""}
 @media (min-width: 761px) { #view table.ppl, #view table.ppl :is(thead, tbody) { display: block; } #view table.ppl tr { display: grid; grid-template-columns: minmax(0, 1.5fr) 130px minmax(0, 1.2fr) 100px; align-items: center; border-bottom: 1px solid var(--border); }
   #view table.ppl :is(th, td) { border: 0; min-width: 0; } #view table.ppl tbody tr:last-child { border-bottom: 0; } #view table.ppl th:last-child { display: none; } #view table.ppl td.acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; text-align: left; white-space: normal; padding: 0 12px 16px; } #view table.ppl td.acts .btn { margin: 0; } #view table.ppl select { width: 100%; } }
 @media (max-width: 760px) { .td-h .gv-go { margin-left: 0; } .gv-ps { grid-template-columns: 1fr; } .gv-ids a { min-height: 44px; } #view .gv-i { padding: 16px; } .gv-two { grid-template-columns: 1fr; } .gv-i .acts .btn { flex: 1 1 auto; } .gv-cl label { min-height: 44px; } }

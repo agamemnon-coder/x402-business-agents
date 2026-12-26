@@ -671,6 +671,38 @@
       "code": ["src/compliance/sanctions/list.ts", "scripts/sanctions-update.ts"]
     },
     {
+      "id": "fido-metadata",
+      "name": "FIDO Alliance (Metadata Service)",
+      "service": "The public, signed list of authenticator models and their status, which says when a kind of security key is revoked or compromised",
+      "functions": ["Read once a day, by the runner while an approval key in use names its model, and by Purser Cloud for all companies at once (cloud/src/keyModels.ts, which keeps only the models reported unsafe), so a key of a model reported unsafe stops for new approvals"],
+      "criticality": "optional",
+      "hosts": ["mds3.fidoalliance.org", "mds.fidoalliance.org"],
+      "data_shared": [
+        { "level": "Public", "what": "Nothing of Purser's: a plain download of the public list; no company, key or personal data is sent" }
+      ],
+      "location": "The FIDO Alliance's public servers",
+      "contract": "none: a public file, downloaded without an account, on the FIDO Alliance's metadata terms",
+      "substitutes": "The same file fetched by hand (npm run mds:refresh -- --blob) for a runner; without it the last list stays in force and every other key keeps working",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["src/passkey/mdsWhere.ts", "src/passkey/mdsFeed.ts", "src/passkey/mds.ts", "src/cli/mdsRefresh.ts", "cloud/src/keyModelsFetch.ts"]
+    },
+    {
+      "id": "globalsign-crl",
+      "name": "GlobalSign (revocation lists)",
+      "service": "The public lists of withdrawn signing keys behind the FIDO Alliance's list",
+      "functions": ["Read with the FIDO Alliance's list, so a list signed with a withdrawn key is refused"],
+      "criticality": "optional",
+      "hosts": ["crl.globalsign.com"],
+      "data_shared": [
+        { "level": "Public", "what": "Nothing of Purser's: plain downloads of public lists; no company or personal data is sent" }
+      ],
+      "location": "GlobalSign's public servers",
+      "contract": "none: public files, downloaded without an account",
+      "substitutes": "The same files fetched by hand (npm run mds:refresh -- --crl)",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["src/passkey/mdsWhere.ts", "src/passkey/mdsFeed.ts", "cloud/src/keyModelsFetch.ts"]
+    },
+    {
       "id": "ofac-sdn-list",
       "name": "US Treasury OFAC (SDN list)",
       "service": "The Office of Foreign Assets Control's Specially Designated Nationals list, published as a public CSV file",

@@ -176,15 +176,30 @@ public CVE ids are sent); `npm run purser-security -- --osv osv.json --kev kev.j
 advisory in KEV critical whatever its CVSS, one with an EPSS of 10% or more at least high, and ranks the findings KEV
 first, then EPSS, then severity, with the KEV date, ransomware use and EPSS in each finding's evidence. Both feeds are
 parsed with zod and matched on CVE ids only (`src/sentinel/sensors/advisories.ts`, `scripts/threat-intel.ts`,
-`test/threat-intel.test.ts`). They are files a person hands over, like the OSV output: no scheduled job fetches them
-yet, and the committed record is made without them.
+`test/threat-intel.test.ts`). They are files a person hands over, like the OSV output.
+
+**The committed snapshots (25 December).** Without such files Sentinel reads [docs/security/advisories/](advisories/README.md):
+the OSV records that hit any lockfile, the KEV catalogue and the EPSS scores, each file pinned by its SHA-256. Every open
+advisory is a finding, ranked the same way, with the day it must be fixed by. Snapshots older than 14 days are a finding of
+their own. A record of a day before the snapshots were taken still comes out as it was. No scheduled job takes them again;
+`npm run open-advisories -- --update` does.
 
 **Security metrics (12 December, P20-033).** `npm run security-metrics` reads every committed version of
 `security/record/purser-security.json` from git and writes [docs/evidence/security-metrics.json](../evidence/security-metrics.json):
 per severity, how many findings are open and for how long (median and longest), how many closed and after how long,
 the ten oldest open ones, and the patch time of dependency advisories (first seen to gone). Whole days between the
-records' dates, so it is as fine as the records are frequent (two days so far, 4 and 11 December). Not measured:
-incident response time, since no production month is on record (`src/sentinel/metrics.ts`, `test/security-metrics.test.ts`).
+records' dates, so it is as fine as the records are frequent (two days so far, 4 and 11 December). Since 25
+December the file also says, from committed records alone:
+
+- **Patch time**: for each hole a VEX statement says is fixed, the days from its publication to the fix; and the days to any
+  dated answer. Counted from 29 October at the earliest, Purser's first day. A package that came in later was open for less,
+  so both are at most. Holes without a day are counted apart.
+- **Open advisories**: how long since each was published, and how many are past their day.
+- **Detection and containment in the game days**: how many expected refusals and alerts fired, and the milliseconds to the
+  first alarm and the last containment step. A machine's time in a drill, not a person's.
+
+Not measured: a person's response to a real incident, since none is on record (`src/sentinel/metrics.ts`,
+`test/security-metrics.test.ts`).
 
 ## Limits
 

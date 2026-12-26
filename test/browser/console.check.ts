@@ -782,7 +782,7 @@ async function engineUpload(E: EnginePass) {
   await p.waitForSelector("#work li", { timeout: 10_000 });
   const lines = await p.$$eval("#work li", (ls) => ls.map((l) => ({ time: l.querySelector("time")?.textContent ?? "", who: l.querySelector("b")?.textContent ?? "", text: l.querySelector("span")?.textContent ?? "" })));
   const received = lines.find((l) => /came in and was checked/.test(l.text));
-  ok(!!received && received.who === "The parser" && /^\d{2}:\d{2}:\d{2}$/.test(received.time), `engine pass: the panel "At work" shows the received line, who and when (${JSON.stringify(received ?? lines[0] ?? null)})`);
+  ok(!!received && received.who === "Purser's own reader" && /^\d{2}:\d{2}:\d{2}$/.test(received.time), `engine pass: the panel "At work" shows the received line, who and when (${JSON.stringify(received ?? lines[0] ?? null)})`);
   ok(await p.locator("#work > ol li").count() <= 6 && await p.locator("#work [aria-live]").count() === 0, "engine pass: the panel shows at most six lines in view, and does not read its log out by itself (24 Dec 2026)");
   await E.settle();
 

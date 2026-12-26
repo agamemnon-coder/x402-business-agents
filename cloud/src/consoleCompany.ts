@@ -55,7 +55,7 @@ export const CO_WORDS = {
     alerts_h: "Notifications", alerts_sub: "Who hears when a payment waits for the CFO.", alerts_set: "{n} alert targets", alerts_none: "No alert target yet",
     alerts_go: "Set up alerts", access_h: "API and MCP access", access_sub: "How software reads this company.",
     mcp_addr: "MCP address", rest_addr: "REST API", your_scopes: "This session may", keys_owner: "An owner makes keys, under API keys above.",
-    fbx_open: "Pilot desk", fbx_h: "Pilot desk", fbx_t_report: "Report", fbx_t_ask: "Ask Purser", fbx_t_mine: "My reports", fbx_ask_ph: "Ask about your invoices…", fbx_ask_send: "Ask", fbx_ask_wait: "Reading your records…", fbx_ask_off: "Ask Purser is not available right now. Use Report instead; the Purser team answers.", fbx_ask_fine: "AI · reads only your records · never pays", fbx_ask_s1: "What needs me today?", fbx_ask_s2: "Why was one held?", fbx_ask_s3: "What waits for approval?", fbx_mine_none: "Nothing sent yet.", fbx_loading: "Loading…", fbx_k_bug: "Bug", fbx_k_idea: "Idea", fbx_k_question: "Question", fbx_ph: "What happened?", fbx_page: "Page: {page}", fbx_send: "Send", fbx_close: "Close", fbx_thanks: "Thank you, received. The Purser team reads every note.", fbx_fail: "Not sent: ", pf_fb_h: "Feedback from testers", pf_fb_sub: "Newest first. Each note says its kind and the page it came from.", pf_fb_none: "No feedback yet.", 
+    fbx_open: "Pilot desk", fbx_h: "Pilot desk", fbx_t_report: "Report", fbx_t_ask: "Ask Purser", fbx_t_mine: "My reports", fbx_ask_ph: "Ask about your invoices…", fbx_ask_send: "Ask", fbx_ask_wait: "Reading your records…", fbx_ask_off: "Ask Purser is not available right now. Use Report instead; the Purser team answers.", fbx_ask_fine: "AI · reads only your records · never pays", fbx_ask_s1: "What needs me today?", fbx_ask_s2: "Why was one held?", fbx_ask_s3: "What waits for approval?", fbx_mine_none: "Nothing sent yet.", fbx_loading: "Loading…", fbx_k_bug: "Bug", fbx_k_idea: "Idea", fbx_k_question: "Question", fbx_ph: "What happened? Want an answer? Add your e-mail or phone number.", fbx_page: "Page: {page}", fbx_send: "Send", fbx_close: "Close", fbx_thanks: "Thank you, received. The Purser team reads every note.", fbx_fail: "Not sent: ", pf_fb_h: "Feedback from testers", pf_fb_sub: "Newest first. Each note says its kind and the page it came from.", pf_fb_none: "No feedback yet.", 
     fb_h: "Feedback", fb_sub: "Tell us what works and what does not. The Purser team reads it; at most 2,000 characters.", fb_send: "Send", fb_thanks: "Thank you: received.", fb_fail: "Not sent: ",
     danger_sub: "Your session in this browser ends at once.", danger_guest: "Leave the demo company. Nothing you saw is kept.",
   },
@@ -90,7 +90,7 @@ export const CO_WORDS = {
     alerts_h: "Meldingen", alerts_sub: "Wie het hoort als een betaling op de CFO wacht.", alerts_set: "{n} meldingsadressen", alerts_none: "Nog geen meldingsadres",
     alerts_go: "Meldingen instellen", access_h: "API- en MCP-toegang", access_sub: "Hoe software dit bedrijf leest.",
     mcp_addr: "MCP-adres", rest_addr: "REST-API", your_scopes: "Deze sessie mag", keys_owner: "Een eigenaar maakt sleutels, onder API-sleutels hierboven.",
-    fbx_open: "Pilotdesk", fbx_h: "Pilotdesk", fbx_t_report: "Melden", fbx_t_ask: "Vraag Purser", fbx_t_mine: "Mijn meldingen", fbx_ask_ph: "Vraag over je facturen…", fbx_ask_send: "Vraag", fbx_ask_wait: "Ik lees je gegevens…", fbx_ask_off: "Vraag Purser is nu niet beschikbaar. Gebruik Melden; het Purser-team antwoordt.", fbx_ask_fine: "AI · leest alleen jouw gegevens · betaalt nooit", fbx_ask_s1: "Wat vraagt mij vandaag?", fbx_ask_s2: "Waarom vastgehouden?", fbx_ask_s3: "Wat wacht op goedkeuring?", fbx_mine_none: "Nog niets verstuurd.", fbx_loading: "Laden…", fbx_k_bug: "Fout", fbx_k_idea: "Idee", fbx_k_question: "Vraag", fbx_ph: "Wat gebeurde er?", fbx_page: "Pagina: {page}", fbx_send: "Versturen", fbx_close: "Sluiten", fbx_thanks: "Dank je, ontvangen. Het Purser-team leest elke melding.", fbx_fail: "Niet verstuurd: ", pf_fb_h: "Feedback van testers", pf_fb_sub: "Nieuwste eerst. Elke melding zegt wat voor soort het is en van welke pagina.", pf_fb_none: "Nog geen feedback.", 
+    fbx_open: "Pilotdesk", fbx_h: "Pilotdesk", fbx_t_report: "Melden", fbx_t_ask: "Vraag Purser", fbx_t_mine: "Mijn meldingen", fbx_ask_ph: "Vraag over je facturen…", fbx_ask_send: "Vraag", fbx_ask_wait: "Ik lees je gegevens…", fbx_ask_off: "Vraag Purser is nu niet beschikbaar. Gebruik Melden; het Purser-team antwoordt.", fbx_ask_fine: "AI · leest alleen jouw gegevens · betaalt nooit", fbx_ask_s1: "Wat vraagt mij vandaag?", fbx_ask_s2: "Waarom vastgehouden?", fbx_ask_s3: "Wat wacht op goedkeuring?", fbx_mine_none: "Nog niets verstuurd.", fbx_loading: "Laden…", fbx_k_bug: "Fout", fbx_k_idea: "Idee", fbx_k_question: "Vraag", fbx_ph: "Wat gebeurde er? Wil je antwoord? Zet je e-mailadres of telefoonnummer erbij.", fbx_page: "Pagina: {page}", fbx_send: "Versturen", fbx_close: "Sluiten", fbx_thanks: "Dank je, ontvangen. Het Purser-team leest elke melding.", fbx_fail: "Niet verstuurd: ", pf_fb_h: "Feedback van testers", pf_fb_sub: "Nieuwste eerst. Elke melding zegt wat voor soort het is en van welke pagina.", pf_fb_none: "Nog geen feedback.", 
     fb_h: "Feedback", fb_sub: "Vertel ons wat werkt en wat niet. Het Purser-team leest het; maximaal 2.000 tekens.", fb_send: "Versturen", fb_thanks: "Dank je: ontvangen.", fb_fail: "Niet verstuurd: ",
     danger_sub: "Je sessie in deze browser stopt meteen.", danger_guest: "Het demobedrijf verlaten. Er wordt niets bewaard.",
   },
@@ -99,16 +99,16 @@ export const CO_WORDS = {
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const COMPANY_JS = COMPLIANCE_JS + String.raw`
-// --- The company, the session and the connected tabs (21 Nov) ---------------------------------------------------------
+${/* --- The company, the session and the connected tabs (21 Nov) --------------------------------------------------------- */""}
 const CO_W=` + json(CO_WORDS) + String.raw`;
 function cw(k,v){const W=CO_W[L.lang==='nl'?'nl':'en'];let s=W[k]??CO_W.en[k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s}
-// The company's own name, without the bracketed part the demo carries ("Northwind Outdoor (demo company)").
+${/* The company's own name, without the bracketed part the demo carries ("Northwind Outdoor (demo company)"). */""}
 const coName=(n)=>String(n||'').replace(/\s+\([^)]*\)$/,'');
-// What a company is called wherever the switcher names it: its name, and its address only when it has none.
+${/* What a company is called wherever the switcher names it: its name, and its address only when it has none. */""}
 const coCalled=(x)=>coName(x&&x.name).trim()||String(x&&x.slug||'');
-// How long the session has left, in words that read well: "Ends in 8 min", "Ends in 1 h 5 min", "Ends in under a minute".
+${/* How long the session has left, in words that read well: "Ends in 8 min", "Ends in 1 h 5 min", "Ends in under a minute". */""}
 function leftWords(ms){const m=Math.floor(Math.max(0,ms)/60000);if(m<1)return cw('left_lt1');if(m<60)return cw('left_min',{n:m});return cw('left_h',{h:Math.floor(m/60),m:m%60})}
-// The session block at the foot of the sidebar: initials, the person, the countdown; sign out beside it.
+${/* The session block at the foot of the sidebar: initials, the person, the countdown; sign out beside it. */""}
 function sessionBlock(){
   const w=$('#who');if(!w||!S)return;const u=ME&&ME.user;const guest=!!(S.guest||(ME&&ME.demo));
   const name=guest?cw('guest'):u&&u.display_name?coName(u.display_name):'';
@@ -118,19 +118,19 @@ function sessionBlock(){
   w.replaceChildren(el('span','sav',initials(name||'?')),el('span','wtx',[el('b','wn',name||cw('session')),sub]));
   const ab=$('#acctbtn');if(ab&&name&&ab.textContent!==initials(name))ab.replaceChildren(el('span','sav',initials(name)));
   w.title=[name,ME&&ME.tenant?ME.tenant.name:'',leftWords(ms)].filter(Boolean).join(' · ')}
-// Companies this browser has signed in to (their address and name only: no token, no key), newest first, six at most.
+${/* Companies this browser has signed in to (their address and name only: no token, no key), newest first, six at most. */""}
 const CO_SEEN_KEY='purser.cloud.companies';
 function seenCompanies(){try{const v=JSON.parse(localStorage.getItem(CO_SEEN_KEY)||'[]');return Array.isArray(v)?v.filter((x)=>x&&/^[a-z0-9][a-z0-9-]{1,40}$/.test(x.slug)).slice(0,6):[]}catch(e){return []}}
 function rememberCompany(m){if(!m||m.demo||!m.tenant||!m.tenant.slug)return;try{const rest=seenCompanies().filter((x)=>x.slug!==m.tenant.slug);localStorage.setItem(CO_SEEN_KEY,JSON.stringify([{slug:m.tenant.slug,name:String(m.tenant.name||'').slice(0,120)}].concat(rest).slice(0,6)))}catch(e){}}
-// Leave this session and go on: to the sign-in with another company's address filled in, to the demo, or to the first run.
+${/* Leave this session and go on: to the sign-in with another company's address filled in, to the demo, or to the first run. */""}
 async function switchTo(hash,slug){workStop();try{await api('/v1/auth/logout',{method:'POST'})}catch(e){}forget();S=null;ME=null;
   if(slug)try{localStorage.setItem('purser.cloud.slug',slug)}catch(e){}
   if(hash==='#/guest'){location.hash='#/sign-in';return guestIn()}go(hash)}
-// The company block: the name opens the Company page; the chevron opens the switcher.
+${/* The company block: the name opens the Company page; the chevron opens the switcher. */""}
 function companyBlock(){
   const co=$('#co'),more=$('#co-more'),menu=$('#co-menu');if(!co||!S)return;
   const c=ME&&ME.tenant?coCalled(ME.tenant):'';co.href='#/company';co.replaceChildren();
-  // The name and, under it, what the money is (21 Dec 2026, the owner's design): a sandbox or the demo says so here.
+  ${/* The name and, under it, what the money is (21 Dec 2026, the owner's design): a sandbox or the demo says so here. */""}
   if(c){const aw=ME.airwallex,line=ME.demo?sw('line_demo'):ME.sandbox&&ME.sandbox.on?sw('line_test'):ENG_ON?sw('line_eng'):aw?'Airwallex: '+tk('cs.awx.status.'+aw.status,aw.status):t('cs.awx.none');
     co.append(el('span','cn',c),el('span','aw',line));
     co.title=cw('open_page')+': '+c+(ENG_ON?' · '+t('cs.eng.chip')+' · '+t('cs.eng.chip_title'):'')}
@@ -153,9 +153,9 @@ function closeCoMenu(back){const m=$('#co-menu'),b=$('#co-more');if(!m||m.hidden
     if(e.key==='Escape'){e.preventDefault();closeCoMenu(true)}else if(e.key==='ArrowDown'){e.preventDefault();(its[i+1]||its[0]).focus()}else if(e.key==='ArrowUp'){e.preventDefault();(its[i-1]||its[its.length-1]).focus()}else if(e.key==='Tab')closeCoMenu()});
   document.addEventListener('pointerdown',(e)=>{if(!m.hidden&&!m.contains(e.target)&&!b.contains(e.target))closeCoMenu()});
   window.addEventListener('hashchange',()=>closeCoMenu())}}
-// --- Connected tabs: a connection this company has gets its own page in the menu -------------------------------------
-// Claude (MCP): the demo company's read-only demo token is live; a company of its own has it once an owner made a
-// connector token (GET /v1/claude/connectors, owners only). Nothing is shown for what the console cannot know.
+${/* --- Connected tabs: a connection this company has gets its own page in the menu ------------------------------------- */""}
+${/* Claude (MCP): the demo company's read-only demo token is live; a company of its own has it once an owner made a */""}
+${/* connector token (GET /v1/claude/connectors, owners only). Nothing is shown for what the console cannot know. */""}
 const CONN={key:null,claude:null};
 async function connState(force){
   if(!S||!ME)return CONN;const key=S.token+'|'+ME.tenant.slug;if(CONN.key===key&&!force)return CONN;CONN.key=key;
@@ -165,7 +165,7 @@ async function connState(force){
   else CONN.claude=null;
   connTabs();return CONN}
 function connTabs(){const a=document.querySelector('#tabs a[data-tab=claude]');if(a){a.hidden=!CONN.claude;if(CONN.claude)a.dataset.on='1';else delete a.dataset.on}navSync()}
-// --- The Company page ---------------------------------------------------------------------------------------------
+${/* --- The Company page --------------------------------------------------------------------------------------------- */""}
 async function companyView(){const onPage=running();
   const m=await me();title(cw('co_h'));shell();
   const soft=(p)=>api(p).catch((e)=>{if(e instanceof Expired)throw e;return null});
@@ -181,19 +181,19 @@ async function companyView(){const onPage=running();
     fig(cw('k_open'),'receipt',openC.length?mc(openC[0][0],openC[0][1]):t('cs.nothing_open'),open.length===1?cw('n_inv_1'):cw('n_inv',{n:open.length}),'#/invoices?f=open'),
     fig(cw('k_wait'),'scan-face',String(wait.length),wait.length?byCur(wait.reduce((o,i)=>{o[i.currency]=(o[i.currency]||0)+inC(i);return o},{})).map(([c,v])=>mc(c,v)).join(' · '):t('cs.ov.nothing_waits'),'#/invoices?f=waiting_cfo',wait.length?'wait':''),
     fig(cw('k_agents'),'bot',String(agents.length),agents.filter((a)=>a.card).length?cw('policy_agents_n',{n:agents.filter((a)=>a.card).length}):'','#/agents')].filter(Boolean));
-  // Profile: what the company is called, where it is, who you are in it, its Airwallex account.
+  ${/* Profile: what the company is called, where it is, who you are in it, its Airwallex account. */""}
   const aw=m.airwallex;
   const awRow=m.demo?el('span','pill',cw('awx_demo')):aw?el('span','pill'+(aw.status==='active'?' ok':''),[tk('cs.awx.status.'+aw.status,aw.status),aw.account_id?' · '+aw.account_id:'']):el('span','sub',t('cs.awx.none'));
   const profile=el('section','card dcard rise co-prof',[el('div','dh',[el('h2','',cw('profile'))]),dl([[t('cs.name'),name],[cw('slug'),m.tenant.slug,'mono'],[t('cs.inbox'),m.inbox||t('cs.not_routed'),m.inbox?'mono':''],[cw('lang'),m.tenant.language==='nl'?'Nederlands':'English'],
     [cw('role'),m.user&&m.user.role?tk('cs.role.'+m.user.role,m.user.role):m.demo?cw('guest'):null],[cw('awx_acct'),awRow]])]);
-  // Where money moved, by rail: one bar each, its amount (the dashboard's own rows; each opens its transactions).
+  ${/* Where money moved, by rail: one bar each, its amount (the dashboard's own rows; each opens its transactions). */""}
   const rails=(D&&D.rails)||[];const rmax=Math.max(1,...rails.map((r)=>toCents(r.amount)));
   const money=el('section','card dcard rise co-money',[el('div','dh',[el('h2','',cw('money_h')),D?el('p','',cw('money_sub',{cur:cur(D.currency)})):null]),
     rails.length?el('ul','co-bars',rails.slice(0,5).map((r)=>{const f=el('span','sf');f.style.width=Math.max(2,toCents(r.amount)/rmax*100).toFixed(1)+'%';
       const a=el('a','',[el('span','sl',[el('span','',railWords(r.rail)),el('b','num',amt(D,toCents(r.amount)))]),el('span','strk',[f]),el('span','ss',t(r.count===1?'cs.dash.n_payments_1':'cs.dash.n_payments',{n:r.count}))]);
       a.href=TX_RAILS.includes(r.rail)?'#/transactions?rail='+r.rail:'#/transactions';return el('li','',a)})):chartEmpty(t('cs.ch.none'))]);
   cardLink(money,'#/transactions',sw('to_tx'));
-  // Limits and approvals: the rule, then each agent card's limits and what it spent this month.
+  ${/* Limits and approvals: the rule, then each agent card's limits and what it spent this month. */""}
   const withCard=agents.filter((a)=>a.card&&(a.card.per_purchase||a.card.per_month));
   const lims=el('section','card dcard rise co-lims',[el('div','dh',[el('h2','',cw('limits_h')),el('p','',cw('limits_rule'))]),
     withCard.length?el('ul','co-lim',withCard.map((a)=>{const c=a.card,C=cur(c.currency)+gap(c.currency);const cap=c.per_month?toCents(c.per_month):0,sp=c.spent_month!==null&&c.spent_month!==undefined?toCents(c.spent_month):null;
@@ -201,14 +201,14 @@ async function companyView(){const onPage=running();
       const li=el('a','',[el('span','co-ag',[ic('bot'),el('b','',a.name)]),el('span','sub num',[c.per_purchase?C+amount(c.per_purchase)+' '+cw('per_purchase'):'',c.per_purchase&&c.per_month?' · ':'',c.per_month?C+amount(c.per_month)+' '+cw('per_month'):'']),bar,sp!==null&&cap?el('span','ss num',sw('act_spent',{spent:C+cents(sp),cap:C+cents(cap)})):null]);
       li.href='#/agents?a='+encodeURIComponent(a.id);return el('li','',li)})):el('p','sub',cw('no_limits'))]);
   cardLink(lims,'#/agents',sw('to_agents'));
-  // Open payables and recent payments: five each, each a link to its own page.
+  ${/* Open payables and recent payments: five each, each a link to its own page. */""}
   const row=(href,who,sub,amtx,cls,mark)=>{const a=el('a','co-row',[av(mark===undefined?who:mark),el('span','co-rb',[el('b','',who),el('span','sub num',sub)]),el('b','num'+(cls?' '+cls:''),amtx),ic('chevron-right')]);a.href=href;return a};
   const openList=el('section','card dcard rise co-open',[el('div','dh',[el('h2','',cw('open_h'))]),open.length?el('div','co-rows',open.slice(0,5).map((i)=>row('#/invoices/'+encodeURIComponent(i.id),i.vendor||'',[i.invoice_no||i.id,i.due_date?' · '+sw('due',{day:dday(i.due_date)}):''].join(''),maI(i)))):el('p','sub',cw('open_none'))]);
   cardLink(openList,'#/invoices?f=open',cw('see_all'));
   const txs=(tx&&tx.items)||[];
   const recent=el('section','card dcard rise co-recent',[el('div','dh',[el('h2','',cw('recent_h'))]),txs.length?el('div','co-rows',txs.slice(0,5).map((r)=>row('#/transactions?from='+String(r.at).slice(0,10)+'&to='+String(r.at).slice(0,10),r.counterparty?data('counterparty',r.counterparty):cw(r.flow==='in'?'payer_unknown':'payee_unknown'),day(r.at)+' · '+railSaid(r),(r.flow==='in'?'+':'−')+ma(r.currency,r.amount),r.flow==='in'?'pos':'',r.counterparty||''))):el('p','sub',cw('recent_none'))]);
   cardLink(recent,'#/transactions',cw('see_all'));
-  // Connected services: what this company has, as the connected tabs and the account know it.
+  ${/* Connected services: what this company has, as the connected tabs and the account know it. */""}
   const svc=[];
   svc.push(el('a','co-svc',[el('span','co-svm',ic('landmark')),el('span','',[el('b','','Airwallex'),el('span','sub',m.demo?cw('awx_demo'):aw?tk('cs.awx.status.'+aw.status,aw.status):t('cs.awx.none'))])]));svc[0].href='#/airwallex';
   if(CONN.claude){const a=el('a','co-svc',[el('span','co-svm',ic('sparkles')),el('span','',[el('b','',cw('claude')+' (MCP)'),el('span','sub',CONN.claude.demo?cw('cl_demo'):CONN.claude.live===1?cw('cl_tokens_1'):cw('cl_tokens',{n:CONN.claude.live}))])]);a.href='#/claude';svc.push(a)}
@@ -217,12 +217,12 @@ async function companyView(){const onPage=running();
   cardLink(conn,'#/connections',cw('conn_manage'));
   const hero=el('div','co-hero',[el('span','co-big',coName(name).charAt(0).toUpperCase()),el('div','',[el('h1','',coName(name)),el('p','lede',cw('co_lede',{name:coName(name)})),
     el('div','co-chips',[m.demo?el('span','pill warn',[ic('flask'),t('cs.demo.chip')]):null,el('span','pill mono',m.tenant.slug),aw&&!m.demo?el('span','pill'+(aw.status==='active'?' ok':''),'Airwallex · '+tk('cs.awx.status.'+aw.status,aw.status)):null].filter(Boolean))])]);
-  // A part with nothing in it is not on the page; what is there stands on the ground, in pairs.
+  ${/* A part with nothing in it is not on the page; what is there stands on the ground, in pairs. */""}
   const parts=[profile,lims,open.length?openList:null,txs.length?recent:null,rails.length?money:null,conn].filter(Boolean);for(const p of parts){p.classList.remove('card','dcard');p.classList.add('flat')}
   if(!onPage())return;view().replaceChildren(hero,kpis,el('div','co-parts',parts),complianceBox());
   riseIn();
 }
-// --- Claude (MCP): its own page once connected -------------------------------------------------------------------------
+${/* --- Claude (MCP): its own page once connected ------------------------------------------------------------------------- */""}
 async function claudeView(){
   const live=running(),m=await me();if(!live())return;title(cw('claude'));shell();
   const st=await connState(true);if(!live())return;const c=st.claude;
@@ -242,7 +242,7 @@ async function claudeView(){
   view().replaceChildren(...[head(cw('cl_h'),cw('cl_lede'),[setup]),status,el('div','dgrid co-g',[can,cannot]),addr,tokens,m.demo?el('p','fine',t('cs.claude.demo')):null].filter(Boolean));
   riseIn();
 }
-// --- Settings' cards (21 Nov): you, the approval policy, notifications, API and MCP access, the danger zone ------------
+${/* --- Settings' cards (21 Nov): you, the approval policy, notifications, API and MCP access, the danger zone ------------ */""}
 function youCard(m){
   if(!S)return null;const u=m.user;const guest=!!m.demo;
   const how=m.kind==='session'?(m.signed_in_with&&m.signed_in_with!=='passkey'?m.signed_in_with.charAt(0).toUpperCase()+m.signed_in_with.slice(1):guest?cw('demo_company'):cw('passkey')):m.kind;
@@ -262,7 +262,7 @@ function accessCard(m){
   const manage=el('a','btn sm',[cw('conn_manage'),ic('arrow-right')]);manage.href='#/connections';
   return settingsCard([settingsRow(cw('access_h'),cw('access_sub'),manage),settingsRow(cw('mcp_addr'),null,el('code','mono',location.origin+'/mcp')),settingsRow(cw('rest_addr'),null,el('code','mono',location.origin+'/v1')),
     settingsRow(cw('your_scopes'),m.scopes.includes('admin')&&!m.demo?cw('keys_owner'):null,el('span','set-val',scopes||'—'))])}
-// A pilot user's feedback (X-591-074; POST /v1/feedback): a text and a button, nothing else. Not on the demo company.
+${/* A pilot user's feedback (X-591-074; POST /v1/feedback): a text and a button, nothing else. Not on the demo company. */""}
 function feedbackCard(m){
   if(m.demo)return null;
   const ta=el('textarea','');ta.id='fb-text';ta.maxLength=2000;ta.rows=3;ta.setAttribute('aria-label',cw('fb_h'));
@@ -272,9 +272,9 @@ function feedbackCard(m){
     try{await api('/v1/feedback',{method:'POST',body:{text}});ta.value='';out.textContent=cw('fb_thanks')}
     catch(e){if(e instanceof Expired)throw e;out.textContent=cw('fb_fail')+(e&&e.message?e.message:'')}finally{send.disabled=false}};
   return settingsCard([settingsRow(cw('fb_h'),cw('fb_sub')),el('div','set-fbx',[ta,send]),out],{cls:'set-fb'})}
-// The tester portal (18 Dec 2026): a Feedback button on every page of a pilot company, not the demo. It opens a small
-// panel: what kind of note, the text, and the page it is on, sent as POST /v1/feedback { text, kind, page }; the Purser
-// team reads it on the Companies page (#/platform) and gets a ping without the text.
+${/* The tester portal (18 Dec 2026): a Feedback button on every page of a pilot company, not the demo. It opens a small */""}
+${/* panel: what kind of note, the text, and the page it is on, sent as POST /v1/feedback { text, kind, page }; the Purser */""}
+${/* team reads it on the Companies page (#/platform) and gets a ping without the text. */""}
 const FB_KINDS=['bug','idea','question'],FB_ICONS={bug:'triangle-alert',idea:'sparkles',question:'info'};
 function feedbackFab(){let b=$('#fbfab');const on=!!(S&&ME&&!ME.demo&&ME.sandbox&&ME.sandbox.pilot);
   if(!on){if(b)b.hidden=true;const p=$('#fbpanel');if(p)p.remove();return}
@@ -283,7 +283,7 @@ function feedbackFab(){let b=$('#fbfab');const on=!!(S&&ME&&!ME.demo&&ME.sandbox
 function fbPage(){const h=String(location.hash||'#/').toLowerCase().split('?')[0].replace(/[^#a-z0-9/_-]/g,'').slice(0,62);return /^#\/[a-z0-9/_-]{0,60}$/.test(h)?h:'#/'}
 function openFb(){const old=$('#fbpanel');if(old){const f=old.querySelector('textarea');if(f)f.focus();return}
   const page=fbPage();
-  // Three tabs: report something, ask Purser's agent about this company's own records, and the notes sent so far.
+  ${/* Three tabs: report something, ask Purser's agent about this company's own records, and the notes sent so far. */""}
   const tabs=el('div','fb-tabs');tabs.setAttribute('role','tablist');const body=el('div','fb-body');
   const panel=el('div','fbpanel',[el('div','fb-top',[el('h3','',[ic('mail'),cw('fbx_h')]),(()=>{const x=el('button','fb-x',[ic('x')]);x.type='button';x.setAttribute('aria-label',cw('fbx_close'));x.onclick=()=>closeFb();return x})()]),tabs,body]);
   panel.id='fbpanel';panel.setAttribute('role','dialog');panel.setAttribute('aria-label',cw('fbx_h'));
@@ -302,8 +302,8 @@ function fbReport(page){
     try{await api('/v1/feedback',{method:'POST',body:{text,kind,page}});ta.value='';out.replaceChildren(note(cw('fbx_thanks'),'ok'))}
     catch(e){if(e instanceof Expired)throw e;out.replaceChildren(note(cw('fbx_fail')+(e&&e.message?e.message:''),'bad'))}finally{send.disabled=false}};
   return {node:el('div','fb-pane',[seg,ta,el('div','fb-foot',[el('span','fb-page',[ic('link-2'),page]),send]),out]),open:()=>ta.focus()}}
-// Ask Purser about this company (POST /v1/ask/company): an agent with read-only tools over this company's records only,
-// streamed as lines of JSON; the answer is shown as text, never as HTML. It pays nothing, approves nothing.
+${/* Ask Purser about this company (POST /v1/ask/company): an agent with read-only tools over this company's records only, */""}
+${/* streamed as lines of JSON; the answer is shown as text, never as HTML. It pays nothing, approves nothing. */""}
 function fbAsk(){
   const log=el('div','fb-log');log.setAttribute('aria-live','polite');const hist=[];
   const q=el('textarea','');q.id='fbx-ask';q.rows=1;q.maxLength=1000;q.placeholder=cw('fbx_ask_ph');q.setAttribute('aria-label',cw('fbx_t_ask'));
@@ -324,15 +324,15 @@ function fbAsk(){
       hist.push({role:'user',text:question.slice(0,1000)},{role:'assistant',text:said.slice(0,4000)})}
     catch(e){a.textContent=cw('fbx_ask_off');a.classList.add('bad')}finally{go.disabled=false;q.focus()}};
   return {node:el('div','fb-pane',[log,tips,el('div','fb-askrow',[q,go]),el('p','fb-ai',[ic('bot'),cw('fbx_ask_fine')])]),open:()=>q.focus()}}
-// The notes this company sent (GET /v1/feedback): newest first, its own only.
+${/* The notes this company sent (GET /v1/feedback): newest first, its own only. */""}
 function fbMine(){const list=el('div','fb-mine');
   return {node:el('div','fb-pane',[list]),open:async()=>{list.replaceChildren(el('p','sub',cw('fbx_loading')));
     try{const j=await api('/v1/feedback');const items=j.items||[];
       list.replaceChildren(items.length?el('ul','fb-ml',items.map((f)=>{const m=/^\[(bug|idea|question)(?: · ([^\]]*))?\] ([\s\S]*)$/.exec(String(f.text||''));const k=m?m[1]:null;
       return el('li','fb-mi',[el('div','fb-mh',[k?el('span','fb-kind k-'+k,[ic(FB_ICONS[k]),cw('fbx_k_'+k)]):null,el('span','sub',String(f.at||'').slice(0,16).replace('T',' '))]),el('p','pffb-t',m?m[3]:String(f.text||''))])})):el('p','sub fb-empty',cw('fbx_mine_none')))}
     catch(e){if(e instanceof Expired)throw e;list.replaceChildren(note(e&&e.message?e.message:'','bad'))}}}}
-// The testers' notes for the operator (GET /v1/admin/feedback), on the Companies page: newest first, the company, when,
-// and the note as text (never as HTML: a tester's words are data).
+${/* The testers' notes for the operator (GET /v1/admin/feedback), on the Companies page: newest first, the company, when, */""}
+${/* and the note as text (never as HTML: a tester's words are data). */""}
 function feedbackList(items){
   const rows=(items||[]).slice(0,100).map((f)=>el('li','pffb-i',[el('div','pffb-m',[el('b','',f.company||f.tenant_id),el('span','sub',' · '+String(f.at||'').slice(0,16).replace('T',' '))]),el('p','pffb-t',String(f.text||''))]));
   return el('div','card panel pffb',[el('h2','',cw('pf_fb_h')),el('p','sub',cw('pf_fb_sub')),rows.length?el('ul','pffb-l',rows):el('p','sub',cw('pf_fb_none'))])}
@@ -342,7 +342,7 @@ function dangerCard(m){
 `;
 
 export const COMPANY_CSS = `
-/* The pilot desk (18 Dec 2026): in the Help menu of every pilot page, a calm panel with three tabs. */
+${/* The pilot desk (18 Dec 2026): in the Help menu of every pilot page, a calm panel with three tabs. */ ""}
 .fbpanel { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(74px, calc(env(safe-area-inset-bottom) + 74px)); z-index: 2147483002; width: min(400px, calc(100vw - 32px)); max-height: min(640px, calc(100vh - 110px)); display: flex; flex-direction: column; border-radius: 16px; border: 1px solid rgba(186, 198, 220, .16); background: #080e1c; color: #e8edf6; box-shadow: 0 24px 60px rgba(0,0,0,.45); overflow: hidden; animation: fbIn .18s ease-out; }
 @keyframes fbIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .fbpanel { animation: none; } }

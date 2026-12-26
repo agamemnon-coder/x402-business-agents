@@ -1,0 +1,262 @@
+{
+ "at": "2026-12-25T18:28:28.869Z",
+ "where": "local",
+ "machine": {
+  "cpus": 4,
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+  "memory_gb": 16,
+  "node": "v22.23.5"
+ },
+ "plan": {
+  "companies": 3,
+  "invoices": 10,
+  "rounds": 16,
+  "seconds": 0
+ },
+ "companies": 3,
+ "rounds": [
+  {
+   "n": 1,
+   "ms": 19571,
+   "cpu_ms": 10071,
+   "payments": 30,
+   "heap_mb": 163,
+   "rss_mb": 463,
+   "faults": []
+  },
+  {
+   "n": 2,
+   "ms": 23027,
+   "cpu_ms": 10613,
+   "payments": 30,
+   "heap_mb": 165,
+   "rss_mb": 496,
+   "faults": []
+  },
+  {
+   "n": 3,
+   "ms": 23957,
+   "cpu_ms": 11317,
+   "payments": 30,
+   "heap_mb": 166,
+   "rss_mb": 519,
+   "faults": []
+  },
+  {
+   "n": 4,
+   "ms": 30100,
+   "cpu_ms": 15559,
+   "payments": 30,
+   "heap_mb": 167,
+   "rss_mb": 652,
+   "faults": []
+  },
+  {
+   "n": 5,
+   "ms": 38691,
+   "cpu_ms": 20175,
+   "payments": 30,
+   "heap_mb": 167,
+   "rss_mb": 680,
+   "faults": []
+  },
+  {
+   "n": 6,
+   "ms": 58647,
+   "cpu_ms": 24336,
+   "payments": 30,
+   "heap_mb": 166,
+   "rss_mb": 701,
+   "faults": []
+  },
+  {
+   "n": 7,
+   "ms": 60023,
+   "cpu_ms": 23223,
+   "payments": 24,
+   "heap_mb": 163,
+   "rss_mb": 710,
+   "faults": []
+  },
+  {
+   "n": 8,
+   "ms": 60272,
+   "cpu_ms": 27193,
+   "payments": 30,
+   "heap_mb": 164,
+   "rss_mb": 714,
+   "faults": []
+  },
+  {
+   "n": 9,
+   "ms": 67893,
+   "cpu_ms": 31665,
+   "payments": 30,
+   "heap_mb": 165,
+   "rss_mb": 882,
+   "faults": []
+  },
+  {
+   "n": 10,
+   "ms": 97379,
+   "cpu_ms": 40408,
+   "payments": 30,
+   "heap_mb": 165,
+   "rss_mb": 978,
+   "faults": []
+  },
+  {
+   "n": 11,
+   "ms": 102670,
+   "cpu_ms": 46849,
+   "payments": 30,
+   "heap_mb": 165,
+   "rss_mb": 601,
+   "faults": []
+  },
+  {
+   "n": 12,
+   "ms": 101323,
+   "cpu_ms": 46637,
+   "payments": 30,
+   "heap_mb": 165,
+   "rss_mb": 1126,
+   "faults": []
+  },
+  {
+   "n": 13,
+   "ms": 118925,
+   "cpu_ms": 50611,
+   "payments": 30,
+   "heap_mb": 166,
+   "rss_mb": 1130,
+   "faults": []
+  },
+  {
+   "n": 14,
+   "ms": 139787,
+   "cpu_ms": 55396,
+   "payments": 30,
+   "heap_mb": 166,
+   "rss_mb": 1130,
+   "faults": []
+  },
+  {
+   "n": 15,
+   "ms": 132228,
+   "cpu_ms": 58007,
+   "payments": 30,
+   "heap_mb": 166,
+   "rss_mb": 1118,
+   "faults": []
+  },
+  {
+   "n": 16,
+   "ms": 144988,
+   "cpu_ms": 60331,
+   "payments": 30,
+   "heap_mb": 166,
+   "rss_mb": 747,
+   "faults": []
+  }
+ ],
+ "ms": 1247218,
+ "requests": 5865,
+ "per_second": 5,
+ "answers": {
+  "200": 4135,
+  "400": 960,
+  "404": 290,
+  "409": 480
+ },
+ "routes": {
+  "POST /v1/engine/proposals/{id}/approve": {
+   "n": 1440,
+   "p50": 3428,
+   "p95": 11997,
+   "max": 31458
+  },
+  "POST /v1/engine/documents": {
+   "n": 960,
+   "p50": 2039,
+   "p95": 6374,
+   "max": 14172
+  },
+  "POST /v1/engine/invoices/{id}/pay": {
+   "n": 960,
+   "p50": 1248,
+   "p95": 4145,
+   "max": 14548
+  },
+  "POST /v1/engine/proposals/{id}/retry": {
+   "n": 960,
+   "p50": 74,
+   "p95": 333,
+   "max": 1593
+  },
+  "GET /v1/engine/invoices": {
+   "n": 480,
+   "p50": 687,
+   "p95": 2493,
+   "max": 4436
+  },
+  "GET /v1/engine/proposals/{id}": {
+   "n": 480,
+   "p50": 765,
+   "p95": 3407,
+   "max": 5483
+  },
+  "GET /v1/engine/invoices/{id}/booking": {
+   "n": 480,
+   "p50": 768,
+   "p95": 3414,
+   "max": 5493
+  },
+  "POST /v1/engine/sync": {
+   "n": 96,
+   "p50": 3376,
+   "p95": 8775,
+   "max": 11711
+  },
+  "POST /v1/company": {
+   "n": 3,
+   "p50": 11,
+   "p95": 22,
+   "max": 22
+  },
+  "POST /v1/engine/passkey/start": {
+   "n": 3,
+   "p50": 110,
+   "p95": 1847,
+   "max": 1847
+  },
+  "POST /v1/engine/passkey/finish": {
+   "n": 3,
+   "p50": 59,
+   "p95": 89,
+   "max": 89
+  }
+ },
+ "invoices": 480,
+ "paid": 474,
+ "refused_second": {
+  "the same payment: 409": 480,
+  "the same signature: already": 480,
+  "a payment tried again: 400": 960
+ },
+ "signed_not_sent": {
+  "EUR would now drop under its floor, commitments and payouts under way; a new proposal is needed": 6
+ },
+ "other_company_asked": 1440,
+ "bank_transfers": 474,
+ "rows": {
+  "invoices": 480,
+  "transactions": 1032,
+  "documents": 480,
+  "ledger_entries": 1992,
+  "audit_rows": 8040,
+  "object_history": 238
+ },
+ "database_bytes": 12967936,
+ "faults": []
+}

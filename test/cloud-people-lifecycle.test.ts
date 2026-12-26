@@ -250,8 +250,11 @@ describe("a deactivated person, wherever their access is checked", () => {
     expect((await asOwner("POST", `/v1/users/${cfo.id}/deactivate`, {})).status).toBe(200);
     expect(await companyHasCfo(c.env.sql, A.id)).toBe(true);
     expect(((await c.req("GET", "/v1/me", { key: A.session })).json as { approves: unknown }).approves).toBeNull();
-    // Erased, the CFO no longer counts: the owner approves again 72 hours later (test/cloud-cfo-gone.test.ts).
-    expect((await asOwner("POST", `/v1/users/${cfo.id}/erase`, {})).status).toBe(200);
+    // Nor by an erasure: it waits 72 hours, and only then the CFO no longer counts (test/cloud-cfo-gone.test.ts).
+    expect((await asOwner("POST", `/v1/users/${cfo.id}/erase`, {})).status).toBe(202);
+    expect(await companyHasCfo(c.env.sql, A.id)).toBe(true);
+    const { landLeaves } = await import("../cloud/src/eraseNow.js");
+    expect(await landLeaves(c.env, new Date(c.clock.now.getTime() + 72 * 3_600_000))).toEqual({ erased: 1, dropped: 0 });
     expect(await companyHasCfo(c.env.sql, A.id)).toBe(false);
   });
 });

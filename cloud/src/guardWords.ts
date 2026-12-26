@@ -6,6 +6,7 @@
 // A supplier's name is the supplier's own text: it passes shownName first (one line, no link, no markup, cut), and a name
 // that is more than plain words stands in quotation marks, so it cannot pass for a sentence of Purser's.
 
+import type { Oddity } from "../../src/guard/behaviour.js";
 import type { FindingKind, GuardSeverity } from "../../src/guard/types.js";
 
 export type Lang = "en" | "nl";
@@ -52,6 +53,11 @@ const EN: Record<WordKind, Words> = {
   "off-hours-control-change": { t: "Changes outside working hours", w: "Somebody changed who may do what, outside working hours.", d: "Ask who did it and whether it was meant." },
   "control-change": { t: "Who controls the money changed", w: "Somebody {what}.", p: "Somebody {what}. Within a day {then}.", d: "Ask who did it and whether it was meant. If nobody knows, stop all payments." },
   "bank-outage": { t: "Your bank does not answer", w: "Your bank gave Purser no answer {n} times.", d: "You need to do nothing. If it goes on tomorrow, call your bank." },
+  "unusual-behaviour": { t: "Not how it usually goes", w: "{who} did something that is not how it usually goes: {odd}.", d: "Ask whether this was meant. If nobody knows, stop all payments." },
+  "agent-overreach": { t: "An agent keeps trying what it may not", w: "The agent {agent} asked {n} times for something it may not have, or asked far too often. It got nothing it may not have.", d: "Look at what it asked for. If you do not know why, take the agent's access away." },
+  "connector-trouble": { t: "A connected tool is not right", w: "A connected tool tried to give Purser's agents orders, or changed since it was looked at. Purser does not use it.", d: "Ask who connected it. Take it away if nobody needs it." },
+  "reading-refused": { t: "Documents read wrongly", w: "The AI model read {n} documents otherwise than they say. Purser did not use those readings.", d: "Read those documents yourself before you approve them." },
+  "strange-money": { t: "Money from unknown senders", w: "{n} payments came in from senders Purser does not know. They are kept apart.", d: "Do not use or return that money until you know who sent it." },
   "engine-frozen": { t: "A stopped supplier", w: "Payments to {payee} were stopped earlier.", d: "Look at why it was stopped before you let it go." },
 };
 
@@ -83,6 +89,11 @@ const NL: Record<WordKind, Words> = {
   "off-hours-control-change": { t: "Wijzigingen buiten werktijd", w: "Iemand wijzigde buiten werktijd wie wat mag.", d: "Vraag wie het deed en of het de bedoeling was." },
   "control-change": { t: "Wie over het geld gaat is gewijzigd", w: "Iemand {what}.", p: "Iemand {what}. Binnen een dag {then}.", d: "Vraag wie het deed en of het de bedoeling was. Weet niemand ervan, stop dan alle betalingen." },
   "bank-outage": { t: "Je bank geeft geen antwoord", w: "Je bank gaf Purser {n} keer geen antwoord.", d: "Je hoeft niets te doen. Is het morgen nog zo, bel dan je bank." },
+  "unusual-behaviour": { t: "Anders dan normaal", w: "{who} deed iets dat anders is dan normaal: {odd}.", d: "Vraag of dit de bedoeling was. Weet niemand ervan, stop dan alle betalingen." },
+  "agent-overreach": { t: "Een agent blijft vragen wat niet mag", w: "De agent {agent} vroeg {n} keer om iets dat niet mag, of vroeg veel te vaak. Hij kreeg niets dat niet mag.", d: "Bekijk wat hij vroeg. Weet je niet waarom, haal de toegang van de agent dan weg." },
+  "connector-trouble": { t: "Een gekoppeld hulpmiddel klopt niet", w: "Een gekoppeld hulpmiddel probeerde de agents van Purser opdrachten te geven, of is veranderd sinds iemand ernaar keek. Purser gebruikt het niet.", d: "Vraag wie het heeft gekoppeld. Haal het weg als niemand het nodig heeft." },
+  "reading-refused": { t: "Documenten verkeerd gelezen", w: "Het AI-model las {n} documenten anders dan wat erin staat. Purser gebruikte dat niet.", d: "Lees die documenten zelf voordat je ze goedkeurt." },
+  "strange-money": { t: "Geld van onbekende afzenders", w: "Er kwamen {n} betalingen binnen van afzenders die Purser niet kent. Ze staan apart.", d: "Gebruik dat geld niet en stuur het niet terug voordat je weet van wie het is." },
   "engine-frozen": { t: "Een stilgezette leverancier", w: "Betalingen aan {payee} zijn eerder stilgezet.", d: "Kijk waarom dat was voordat je de leverancier vrijgeeft." },
 };
 
@@ -92,6 +103,12 @@ export const FINDING_WORDS: Readonly<Record<Lang, Record<WordKind, Words>>> = { 
 const CONTROL: Readonly<Record<Lang, { people: string; safeguards: string; policy: string; other: string; payee: string; over: string }>> = {
   en: { people: "changed who may do what in your company", safeguards: "switched off a safeguard of your company", policy: "changed the rules for payments", other: "changed who controls the money", payee: "a new supplier was added", over: "a payment was asked that the old limit would have kept for a signature" },
   nl: { people: "wijzigde wie wat mag in je bedrijf", safeguards: "zette een beveiliging van je bedrijf uit", policy: "wijzigde de regels voor betalingen", other: "wijzigde wie over het geld gaat", payee: "kwam er een nieuwe leverancier bij", over: "is een betaling gevraagd waar onder de oude limiet een handtekening voor nodig was" },
+};
+
+/** What unusual-behaviour is about: whose act, and in what it was unlike them (src/guard/detectors.ts ODD_WORDS). */
+const ODD: Readonly<Record<Lang, Record<Oddity | "someone" | "key" | "agent", string>>> = {
+  en: { hour: "at an unusual hour", place: "from a new country ({geo})", act: "something never done before", amount: "for a much larger amount than ever before", someone: "Somebody in your company", key: "An API key of your company", agent: "The agent {agent}" },
+  nl: { hour: "op een ongewoon uur", place: "vanuit een nieuw land ({geo})", act: "iets dat nog nooit gedaan is", amount: "voor een veel hoger bedrag dan ooit", someone: "Iemand in je bedrijf", key: "Een API-sleutel van je bedrijf", agent: "De agent {agent}" },
 };
 
 const SURE: Readonly<Record<Lang, Record<GuardSeverity, string>>> = {
@@ -153,6 +170,8 @@ export interface WordFacts {
   countries?: readonly string[];
   /** For control-change: which group of its finding, and what followed. */
   control?: { about: string; payee: boolean; over: boolean } | null;
+  /** For unusual-behaviour: whose act (a person's shown name, when it is known), and in what it was unlike them. */
+  unusual?: { is: "person" | "key" | "agent"; name: string | null; odd: readonly Oddity[] } | null;
   stopped: Stopped;
   /** Null: the company's rows could not be read. */
   paid: Paid | null;
@@ -201,8 +220,10 @@ export function fourLines(f: WordFacts, lang: Lang): [string, string, string, st
   const m = f.minutes, after = m === null || m === undefined || m < 1 || m > 180 ? t.soon : m === 1 ? t.after1 : fill(t.after, { n: m });
   const places = (f.countries ?? []).map((g) => country(g, lang));
   const v = { payee: f.payee || t.unnamed, agent: f.agent || t.some, n: f.n ?? t.several, after, geo: places.length > 1 ? `${places.slice(0, -1).join(", ")} ${t.and} ${places.at(-1)}` : t.geo };
+  const u = f.unusual, ow = ODD[lang], list = (xs: readonly string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} ${t.and} ${xs.at(-1)}` : xs[0] ?? "");
+  const oddWords = u ? list(u.odd.map((o) => fill(ow[o], { geo: list(places) }))) : "", whose = u ? (u.is === "agent" ? fill(ow.agent, { agent: v.agent }) : u.is === "key" ? ow.key : u.name || ow.someone) : ow.someone;
   const c = f.control, cw = CONTROL[lang], followed = c ? [...(c.payee ? [cw.payee] : []), ...(c.over ? [cw.over] : [])] : [];
-  const what = fill((c ? followed.length : f.paidAfter) && w.p ? w.p : w.w, { ...v, what: c && Object.hasOwn(cw, c.about) ? cw[c.about as "people"] : cw.other, then: followed.join(` ${t.and} `) });
+  const what = fill((c ? followed.length : f.paidAfter) && w.p ? w.p : w.w, { ...v, who: whose, odd: oddWords || (lang === "en" ? "look at the acts of that hour" : "kijk wat er in dat uur gebeurde"), what: c && Object.hasOwn(cw, c.about) ? cw[c.about as "people"] : cw.other, then: followed.join(` ${t.and} `) });
   const stops = [
     ...(s.allUntil ? [fill(t.all, { until: s.allUntil })] : []), ...(s.limited ? [t.limited] : []), ...(s.unfrozen ? [t.unfrozen] : []),
     ...(s.freeze.length ? [fill(t.freeze, { payee: s.freeze.length === 1 ? s.freeze[0]! : `${s.freeze.slice(0, -1).join(", ")} ${t.and} ${s.freeze.at(-1)}` })] : []),

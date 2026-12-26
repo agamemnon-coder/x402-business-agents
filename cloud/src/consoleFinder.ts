@@ -70,18 +70,18 @@ export const FINDER_WORDS = {
 } as const;
 
 export const FINDER_JS = String.raw`
-// --- The Finder (24 Dec 2026) ----------------------------------------------------------------------------------------
-// The page's name, apart from its words: the search window needs only this one, and stands in the portal's first script.
+${/* --- The Finder (24 Dec 2026) ---------------------------------------------------------------------------------------- */""}
+${/* The page's name, apart from its words: the search window needs only this one, and stands in the portal's first script. */""}
 const FIN_H=` + json({ en: FINDER_WORDS.en.h, nl: FINDER_WORDS.nl.h }) + String.raw`,finName=()=>FIN_H[L.lang]||FIN_H.en;
 const FIW=` + json(FINDER_WORDS) + String.raw`;
 const fiw=(k,v)=>vxw(FIW,k,v);
 const fiDay=(d)=>nb(stampDay(Date.parse(d+'T12:00:00Z'))),fiMonth=(m)=>new Intl.DateTimeFormat(NL?'nl-NL':'en-GB',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(m+'-15T12:00:00Z'));
-/** Whole euros for a heading; to the cent everywhere else. */
+${/** Whole euros for a heading; to the cent everywhere else. */ ""}
 const fiRound=(c,n)=>nb(vxMoney(c,Math.round(n/100)*100).replace(/[.,]00$/,''));
 const fiSum=(M,f)=>(M||[]).flatMap((x)=>[x.year?fiw('year',{amt:f(x.currency,x.year)}):null,x.once?fiw('once',{amt:f(x.currency,x.once)}):null]).filter(Boolean).join(fiw('and'));
-/** "Three things worth EUR 412 a year": only what is certain is in the amount. */
+${/** "Three things worth EUR 412 a year": only what is certain is in the amount. */ ""}
 const fiTop=(D)=>{const n=D.items.length+(D.more||0),s=fiSum(D.money.open,fiRound),w=n===1?fiw('top1'):fiw('topn',{n:tdN(n)});return s?fiw(n===1?'worth1':'worth',{n:w,sum:s}):fiw('plain',{n:w})};
-/** What a finding says: one sentence, and the lines under it. Every amount is the engine's. */
+${/** What a finding says: one sentence, and the lines under it. Every amount is the engine's. */ ""}
 function fiSay(f){
   const d=f.detail||{},m=(n)=>nb(vxMoney(f.currency,n)),v={vendor:f.vendor,other:f.other||'',what:f.what||'',amt:f.cents===null?'':m(f.cents),from:d.from===undefined?'':m(d.from),to:d.to===undefined?'':m(d.to),by:f.by?fiDay(f.by):'',day:d.since?fiDay(d.since):'',month:d.month?fiMonth(d.month):'',n:d.seen||0,paper:f.paper?fiDay(f.paper.date):''};
   let k=f.kind,p=[];
@@ -94,7 +94,7 @@ function fiSay(f){
   if(f.rests_on<3)p.push(fiw('rests',{n:f.rests_on}));
   const u=f.unsure||[];if(u.length)p.push(fiw('why',{why:u.map((x)=>fiw('u_'+x,v)).join(fiw('and'))}));
   const s=fiw(k,v);return{s:u.length?fiw('looks',{s}):s,p:p.filter(Boolean)}}
-/** A mail for a person to send: a text, its subject, and no address. null: there is nothing to ask a supplier. */
+${/** A mail for a person to send: a text, its subject, and no address. null: there is nothing to ask a supplier. */ ""}
 function fiMail(f,company){
   const d=f.detail||{},E=f.invoices,a=E[0]||{},z=E[E.length-1]||a,no=(e)=>e.no||(e.date?fiDay(e.date):''),m=(n)=>vxMoney(f.currency,n);
   const x=f.kind==='price_up'?['m_price',{no:no(z),no0:no(a),day:z.date?fiDay(z.date):'',what:f.what,from:m(d.from),to:m(d.to)}]
@@ -110,7 +110,7 @@ function fiMailBox(f,company){const M=fiMail(f,company);if(!M)return null;
   const cp=btn(fiw('copy'),'','copy');cp.onclick=async()=>{try{await navigator.clipboard.writeText(ta.value);cp.replaceChildren(ic('circle-check'),t('cs.copied'))}catch(x){ta.focus();ta.select()}};
   const op=el('a','btn',fiw('open')),to=()=>{op.href='mailto:?subject='+encodeURIComponent(M.subject)+'&body='+encodeURIComponent(ta.value)};to();ta.oninput=to;
   return fiFold(fiw('mail'),[el('p','m',fiw('mail_p')),ta,el('div','acts',[cp,op])])}
-/** The engine's answer once every document is read: some at a time, told as it goes; null when the page was left or there is no engine. */
+${/** The engine's answer once every document is read: some at a time, told as it goes; null when the page was left or there is no engine. */ ""}
 async function fiLoad(live,told){
   for(let i=0,last=-1;i<400;i++){const D=await api('/v1/finder',i?{bg:true}:undefined);if(!live())return null;if(!D.on)return D;
     const r=D.reading,at=r.done+r.unopened;if(at>=r.of||at===last)return D;last=at;if(told)told(r)}
@@ -123,8 +123,8 @@ async function finderView(){
   if(!live()||!D)return;
   const page=el('div','fi');view().replaceChildren(back,page);
   const may=who.kind==='session'&&!who.demo&&vxWriter(who),company=who.tenant?who.tenant.name:'';
-  // One finding at a time, on a sheet, with one question; the others wait behind a closed line. What was just answered is
-  // told above the sheet, with a way back.
+  ${/* One finding at a time, on a sheet, with one question; the others wait behind a closed line. What was just answered is */""}
+  ${/* told above the sheet, with a way back. */""}
   let pick=null,last=null;
   const DAYS=['early_discount','renewal'],group=(f)=>DAYS.includes(f.kind)?'g_day':f.kind==='missing'?'g_paper':'g_money',order=['g_day','g_money','g_paper'];
   const said=el('div','fi-said');said.setAttribute('role','status');
@@ -160,11 +160,11 @@ async function finderView(){
     page.replaceChildren(...out)}
   if(!D.on){page.replaceChildren(el('div','head',el('div','',[el('h1','',fiw('none_h')),el('p','lede',fiw('few',{n:0}))])));return}
   draw(D);fiSaw(D)}
-/** Which findings this browser has shown on the page: what is new is told once, and never again as if it were. */
+${/** Which findings this browser has shown on the page: what is new is told once, and never again as if it were. */ ""}
 const fiKey=()=>'purser.finder.'+((S&&S.slug)||'');
 const fiSeen=()=>{try{return JSON.parse(localStorage.getItem(fiKey())||'[]')}catch(x){return[]}};
 const fiSaw=(D)=>{try{localStorage.setItem(fiKey(),JSON.stringify(D.items.map((f)=>f.id).slice(0,200)))}catch(x){}};
-/** Home's one line, and only when there is something this browser has not shown yet. The page is always in the search (Ctrl K). */
+${/** Home's one line, and only when there is something this browser has not shown yet. The page is always in the search (Ctrl K). */ ""}
 function finderLine(box){const live=running();
   engineStatus().then(async(on)=>{if(!on||!live())return;const D=await fiLoad(live);if(!D||!D.on||!live())return;
     const seen=fiSeen(),fresh=D.items.filter((f)=>!(Array.isArray(seen)&&seen.includes(f.id))),n=fresh.length+(fresh.length?D.more||0:0);if(!n)return;
@@ -175,7 +175,7 @@ function finderLine(box){const live=running();
 export const FINDER_CSS = `
 .fi { max-width: 860px; } .fi p { margin: 0; }
 .signed-in #view .fi-s { font-size: 1.5rem; line-height: 1.3; font-weight: 600; } .fi-s:focus, .fi h1:focus { outline: 0; }
-/* The sheet is white paper by night too (as Home's own), so what lies on it keeps the day's inks. */
+${/* The sheet is white paper by night too (as Home's own), so what lies on it keeps the day's inks. */ ""}
 .fi-now { overflow-wrap: anywhere; ${Object.entries(PALETTE.light).filter(([k]) => k !== "warn").map(([k, v]) => `--${k}: ${v};`).join(" ")} --accent-ink: ${PALETTE.light.accent}; color-scheme: light; } .fi-now .fi-s { max-width: 23em; } .fi-now .td-wave { inset: 26px 0 auto auto; width: 50%; height: auto; opacity: .5; } .fi-now .td-l + .fi-s { margin-top: 14px; }
 .fi-ask { font-size: 17px; font-weight: 600; } .fi-now > .fi-ask { margin-top: 26px; }
 .fi-do { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; width: 100%; margin-top: 12px; } .fi-do .td-go { margin: 0; border: 0; cursor: pointer; font-family: inherit; }

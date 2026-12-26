@@ -33,13 +33,15 @@ describe("purser-client for npm (sdk/typescript)", () => {
       ".": { types: "./dist/index.d.ts", default: "./dist/index.js" },
       // The approver-key log's verifier (key transparency, sdk/typescript/src/keylog.ts).
       "./keylog": { types: "./dist/keylog.d.ts", default: "./dist/keylog.js" },
+      // The approval log's verifier (sdk/typescript/src/approval-log.ts).
+      "./approval-log": { types: "./dist/approval-log.d.ts", default: "./dist/approval-log.js" },
       ...Object.fromEntries(ADAPTERS.map((a) => [`./${a}`, { types: `./dist/adapters/${a}.d.ts`, default: `./dist/adapters/${a}.js` }])),
       "./package.json": "./package.json",
     });
 
     const out = temp("purser-npm-pack-");
     const packed = JSON.parse((await npm(["pack", "--json", "--pack-destination", out], join(ROOT, "sdk/typescript"))).stdout.replace(/^[^[]*/, "")) as { filename: string; files: { path: string }[] }[];
-    expect(packed[0]!.files.map((f) => f.path).sort()).toEqual(["LICENSE", "README.md", ...ADAPTERS.flatMap((a) => [`dist/adapters/${a}.d.ts`, `dist/adapters/${a}.js`]).sort(), "dist/index.d.ts", "dist/index.js", "dist/keylog.d.ts", "dist/keylog.js", "package.json"]);
+    expect(packed[0]!.files.map((f) => f.path).sort()).toEqual(["LICENSE", "README.md", ...ADAPTERS.flatMap((a) => [`dist/adapters/${a}.d.ts`, `dist/adapters/${a}.js`]).sort(), "dist/approval-log.d.ts", "dist/approval-log.js", "dist/index.d.ts", "dist/index.js", "dist/keylog.d.ts", "dist/keylog.js", "package.json"]);
 
     const app = temp("purser-npm-app-");
     writeFileSync(join(app, "package.json"), JSON.stringify({ name: "app", private: true, type: "module" }));
@@ -60,8 +62,8 @@ console.log(JSON.stringify({ ids, asked, ops: Object.keys(OPERATIONS).length, er
 `);
     // A bare environment: no NODE_OPTIONS, so no loader of any kind; the package's own JavaScript is what runs.
     const run = await exec(process.execPath, ["check.mjs"], { cwd: app, env: bareEnv(), encoding: "utf8" });
-    // 13 Dec 2026: 15 operations, with the five Headless calls (ask, getAsk, listAsks, talk, brief).
-    expect(JSON.parse(run.stdout)).toEqual({ ids: ["AP-0001"], asked: ["GET https://purser.example.com/v1/invoices?limit=5"], ops: 15, error: "PurserError", tools: ["function", "function", "propose_invoice_payment", "propose_invoice_payment"] });
+    // 16 operations: with the five Headless calls (13 Dec 2026: ask, getAsk, listAsks, talk, brief) and the approval log (25 Dec).
+    expect(JSON.parse(run.stdout)).toEqual({ ids: ["AP-0001"], asked: ["GET https://purser.example.com/v1/invoices?limit=5"], ops: 16, error: "PurserError", tools: ["function", "function", "propose_invoice_payment", "propose_invoice_payment"] });
     expect(readdirSync(join(app, "node_modules/purser-client")).sort()).toEqual(["LICENSE", "README.md", "dist", "package.json"]);
   });
 });

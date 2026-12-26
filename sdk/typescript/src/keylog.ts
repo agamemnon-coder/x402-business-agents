@@ -148,9 +148,9 @@ export type CheckResult =
 const keyIdOf = (b64u: string) => sha(Buffer.from(b64u, "base64url")).slice(0, 16);
 const HEAD_CONTEXT = "purser.keylog.head/v1";
 
-/** Whether a head is your log's, signed with both pinned keys. */
-export function verifyTreeHead(h: KeyLogHead, o: Pick<CheckOptions, "pins" | "mlDsa65" | "allowUncheckedPq">): { ok: true; pq: "verified" | "not_checked" } | { ok: false; reason: string } {
-  if (!h || h.v !== HEAD_CONTEXT) return { ok: false, reason: "not a key log tree head" };
+/** Whether a head is your log's, signed with both pinned keys. `context`: another kind of log's (./approval-log.ts). */
+export function verifyTreeHead(h: KeyLogHead, o: Pick<CheckOptions, "pins" | "mlDsa65" | "allowUncheckedPq">, context = HEAD_CONTEXT): { ok: true; pq: "verified" | "not_checked" } | { ok: false; reason: string } {
+  if (!h || h.v !== context) return { ok: false, reason: context === HEAD_CONTEXT ? "not a key log tree head" : "not this log's kind of tree head" };
   if (h.log !== o.pins.logId) return { ok: false, reason: "the tree head is another log's" };
   if (h.key_id !== keyIdOf(o.pins.ed25519) || h.pq_key_id !== keyIdOf(o.pins.mlDsa65)) return { ok: false, reason: "the tree head is signed by a key you did not pin" };
   const { sig, pq_sig, ...body } = h;
@@ -160,7 +160,7 @@ export function verifyTreeHead(h: KeyLogHead, o: Pick<CheckOptions, "pins" | "ml
   if (!ed) return { ok: false, reason: "the tree head's Ed25519 signature does not verify" };
   if (!o.mlDsa65) return o.allowUncheckedPq ? { ok: true, pq: "not_checked" } : { ok: false, reason: "the tree head's ML-DSA-65 signature was not checked: hand in mlDsa65" };
   let pq: boolean;
-  try { pq = o.mlDsa65(Buffer.from(o.pins.mlDsa65, "base64url"), msg, Buffer.from(pq_sig, "base64url"), utf8(HEAD_CONTEXT)); } catch { pq = false; }
+  try { pq = o.mlDsa65(Buffer.from(o.pins.mlDsa65, "base64url"), msg, Buffer.from(pq_sig, "base64url"), utf8(context)); } catch { pq = false; }
   return pq ? { ok: true, pq: "verified" } : { ok: false, reason: "the tree head's ML-DSA-65 signature does not verify" };
 }
 
@@ -178,13 +178,15 @@ const revocationHash = (id: string, fp: string) => sha(utf8(`purser.approval-key
 const challengeFor = (hash: string) => createHash("sha256").update("purser/approve/v1").update(hx(hash)).digest("base64url");
 const ML_DSA_OIDS: Record<string, "ML-DSA-44" | "ML-DSA-65" | "ML-DSA-87"> = { "0609608648016503040311": "ML-DSA-44", "0609608648016503040312": "ML-DSA-65", "0609608648016503040313": "ML-DSA-87" };
 
-/** Why a WebAuthn assertion is not a user-verified signature over `hash` by the logged key, or null. */
-function assertionProblem(a: Extract<KeyLogEntry["authorised_by"], { kind: "approver_key" }>["assertion"], hash: string, key: NonNullable<KeyLogEntry["key"]>, credentialId: string, o: CheckOptions): string | null {
+/** A WebAuthn assertion as the logs keep one. */
+export type LoggedAssertion = Extract<KeyLogEntry["authorised_by"], { kind: "approver_key" }>["assertion"];
+/** Why a WebAuthn assertion is not a user-verified signature over `hash` by the logged key, or null. `types`: what the browser may say it was. */
+export function assertionProblem(a: LoggedAssertion, hash: string, key: NonNullable<KeyLogEntry["key"]>, credentialId: string, o: Pick<CheckOptions, "mlDsaAssertion">, types: readonly string[] = ["webauthn.get"]): string | null {
   try {
     if (a.type !== "public-key" || a.id !== credentialId || a.rawId !== credentialId) return "it names another credential";
     const clientBytes = b64uToBytes(a.response.clientDataJSON);
     const client = JSON.parse(clientBytes.toString("utf8")) as { type?: unknown; challenge?: unknown; origin?: unknown; crossOrigin?: unknown };
-    if (client.type !== "webauthn.get" || client.challenge !== challengeFor(hash)) return "it signs something else";
+    if (!types.includes(String(client.type)) || client.challenge !== challengeFor(hash)) return "it signs something else";
     if (client.origin !== key.origin || (client.crossOrigin !== undefined && client.crossOrigin !== false)) return "it was made on another origin";
     const auth = b64uToBytes(a.response.authenticatorData);
     if (auth.length < 37 || sha(utf8(key.rp_id)) !== auth.subarray(0, 32).toString("hex")) return "it was made for another relying party";

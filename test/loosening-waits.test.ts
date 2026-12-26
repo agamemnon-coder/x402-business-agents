@@ -391,11 +391,13 @@ describe("with a colleague who could look at it", () => {
 
   it("demoted, erased, or their passkey removed: the same", async () => {
     const cfo = await addPerson(c, "northwind", A.session, "cfo", "Cleo CFO"), cor = await addPerson(c, "northwind", A.session, "cfo", "Cor CFO");
+    // A CFO who stays: without one the other two keep a passkey and wait before they are erased (./cloud-cfo-gone.test.ts).
+    await addPerson(c, "northwind", A.session, "cfo", "Cas CFO");
     expect((await ask(A.session, A.ownerPasskey, "POST", `/v1/users/${bea.id}/role`, { role: "viewer" })).status).toBe(200);
     expect((await ask(A.session, A.ownerPasskey, "DELETE", `/v1/users/${cfo.id}/passkeys/${cfo.passkey.credential_id}`)).status).toBe(200);
     const gone = await ask(A.session, A.ownerPasskey, "POST", `/v1/users/${cor.id}/erase`);
     expect(gone.status, JSON.stringify(gone.json)).toBeLessThan(300);
-    expect((await list(A.session)).others.map((o) => o.name).sort()).toEqual(["Bea Owner", "Cleo CFO", "[erased]"]);
+    expect((await list(A.session)).others.map((o) => o.name).sort()).toEqual(["Bea Owner", "Cas CFO", "Cleo CFO", "[erased]"]);
   });
 
   it("widening a list waits as clearing it does; a shorter list and the switch back on do not, and close what waited", async () => {

@@ -19,6 +19,7 @@
 // programme's own tables with tenant_id = ? (invariant 4). What the records hold is data (invariant 6): an invoice's body
 // is parsed with zod first and what does not parse counts as absent. Nothing here pays, approves or writes.
 import { z } from "zod";
+import { ACCOUNT_TOKEN } from "../../src/lib/accountToken.js";
 import { LET_GO, PAYMENT_EVENTS, paymentLogOf, readLog, type Bounced, type LogRow } from "./paymentLog.js";
 import type { Sql } from "./store.js";
 import type { TenantDb } from "./tenant.js";
@@ -47,7 +48,7 @@ export const InvoiceBody = z.object({
   paid_at: opt(z.string().regex(/^\d{4}-\d{2}-\d{2}/)),
   own_bank: opt(z.object({ state: opt(z.string().max(20)), on: opt(z.string().max(40)) })),
   iban_last4: opt(z.string().regex(/^[A-Za-z0-9]{4}$/)),
-  reading: opt(z.object({ account_sha256: opt(z.string().regex(/^[0-9a-f]{64}$/)) })),
+  reading: opt(z.object({ account_token: opt(z.string().regex(ACCOUNT_TOKEN)) })),
 });
 export type InvoiceBody = z.infer<typeof InvoiceBody>;
 

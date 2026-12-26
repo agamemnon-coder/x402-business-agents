@@ -1,7 +1,7 @@
 {
   "format": "purser-controls-fresh/v1",
   "note": "Made by npm run controls:fresh from the committed records. Never edit it: renew the record.",
-  "as_of": "2026-12-25",
+  "as_of": "2026-12-26",
   "counts": {
     "proven": 14,
     "part": 3,

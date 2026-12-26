@@ -166,6 +166,23 @@ describe("the engine's gates in Purser Cloud, with the list from D1", { timeout:
     expect(w.ledger(A).prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(big.proposal.id)).toEqual({ status: "APPROVED" });
   });
 
+  it("the FIDO Alliance's list of unsafe kinds of key is taken in at the same moment: the key signs nothing new (cloud/src/engine/keyModelsLoad.ts)", async () => {
+    const w = world([A]), MODEL = "6a5f1c3e-1111-4222-8333-444455556666";
+    seedCleanSanctionsListSync(w.cloud);
+    const api = await w.open(A);
+    await enrol(api);
+    w.ledger(A).prepare("UPDATE passkeys SET aaguid = ?").run(MODEL);
+    const big = await fileBig(api);
+    if (!big.ok) throw new Error(big.reason);
+    w.cloud.prepare("INSERT INTO key_models (id, tried_at, state, read_at, list_no, next_update, models) VALUES ('current', ?, 'read', ?, 312, '2027-01-01', ?)")
+      .run(new Date().toISOString(), new Date().toISOString(), JSON.stringify([{ aaguid: MODEL, status: "REVOKED", description: "Bad Key 5" }]));
+    later();
+    const { approve } = await approveAndPay(api, big.proposal);
+    expect(approve).toMatchObject({ status: "refused", message: expect.stringMatching(/kind of key as unsafe.*Bad Key 5: REVOKED/) as string });
+    expect((await api.status()).passkeys).toEqual([expect.objectContaining({ model_stopped: { model: "Bad Key 5", status: "REVOKED" } })]);
+    expect(w.cloud.prepare("SELECT COUNT(*) AS n FROM security_events WHERE tenant_id = ? AND kind = 'approval_key.model_stopped'").get(A)).toEqual({ n: 1 });
+  });
+
   it("a company outside /try: filed while clean, the payee listed before the CFO signs: refused before execution and recorded in its ledger", async () => {
     const R = "t_screenco01";
     // A test run's own values (ENGINE_TEST_DEFAULTS, as the workerd tests run the Worker): paid once approved, no cancel window.

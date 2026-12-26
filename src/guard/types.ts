@@ -5,6 +5,7 @@
 // emergency stop is not an action at all, only a proposal a person confirms with the passkey.
 
 import { z } from "zod";
+import { ACTS } from "./behaviour.js";
 
 /** The guard's severities: the same words as Sentinel's (src/sentinel/types.ts), without "info" (a detector that finds nothing yields nothing). */
 export const GUARD_SEVERITIES = ["critical", "high", "medium", "low"] as const;
@@ -41,11 +42,18 @@ export const FINDING_KINDS = [
   "off-hours-control-change", // who-can-do-what changed outside the company's working hours (21 Dec)
   "control-change", // who controls the money changed: a person, a safeguard or a rule; then a new payee, or a payment the old limit stopped (24 Dec)
   "bank-outage", // the bank did not answer: calm, and never counted as a refusal (24 Dec)
+  "unusual-behaviour", // a person, key or agent acted far outside their own usual way (25 Dec, ./behaviour.ts)
+  "agent-overreach", // an agent kept trying what it may not: refused cards, tools and calls, or a flood of requests (25 Dec)
+  "connector-trouble", // a connected tool tried to give orders, or is not the one that was looked at (25 Dec)
+  "reading-refused", // the model read documents otherwise than they say, again and again (25 Dec)
+  "strange-money", // many payments from unknown senders into the company's wallet (25 Dec)
 ] as const;
 export type FindingKind = (typeof FINDING_KINDS)[number];
 
 /** Ids the guard keeps: plain tokens, never free text (a supplier writes free text). */
 export const IdToken = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:@#/-]{0,119}$/);
+/** A passkey's or key's id. In base64url one in 32 begins with - or _: until 25 Dec a burst on such a key was not counted for the key. */
+const CREDENTIAL = /^[A-Za-z0-9_-][A-Za-z0-9_.:@#/-]{0,119}$/;
 
 /**
  * One event as the guard reads it: from the security log, a company's security events, its audit rows or a committed
@@ -59,7 +67,7 @@ export const GuardEvent = z.strictObject({
   source: z.enum(["security_log", "security_event", "audit", "record", "canary"]),
   /** The event's kind as its source names it ("passkey.failure", "payee.changed", "pq.verify_disagreement"). */
   kind: z.string().regex(/^[a-z0-9_.:-]{1,80}$/),
-  credential: IdToken.nullable().default(null),
+  credential: z.string().regex(CREDENTIAL).nullable().default(null),
   proposal: IdToken.nullable().default(null),
   agent: IdToken.nullable().default(null),
   /** The payee as a key (lower case, letters, digits and dashes): never the supplier's own words. */
@@ -77,6 +85,11 @@ export const GuardEvent = z.strictObject({
   eur: z.number().min(0).optional(),
   /** The limit to pay alone before it went up, in euros (0: there was none); only on the change that raised it. */
   old_limit_eur: z.number().min(0).optional(),
+  /** The document this is about (its SHA-256), only on what says something of a document. */
+  doc: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+  /** Whose act this is, and what kind of act: only of what ./behaviour.ts counts (a person's id, a key's, an agent's name). */
+  who: IdToken.optional(),
+  act: z.enum(ACTS).optional(),
   /** Marks a synthetic event the daily canary injected: counted, acted on never. */
   synthetic: z.boolean().default(false),
 });
@@ -110,12 +123,14 @@ export function toGuardEvent(x: Record<string, unknown>): GuardEvent | null {
   const unnamed = typeof x.payee === "string" ? unnamedPayee(x.payee) : null;
   const r = GuardEvent.safeParse({
     id: x.id, tenant: x.tenant, at: x.at, source: x.source, kind: x.kind,
-    credential: tok(x.credential, id), proposal: tok(x.proposal, id), agent: tok(x.agent, id),
+    credential: tok(x.credential, CREDENTIAL), proposal: tok(x.proposal, id), agent: tok(x.agent, id),
     payee: typeof x.payee === "string" ? payeeKey(x.payee) : null, ...(unnamed ? { payee_unnamed: unnamed } : {}),
     reason: tok(typeof x.reason === "string" ? x.reason.toLowerCase() : null, /^[a-z0-9_.-]{1,60}$/),
     score: typeof x.score === "number" && x.score >= 0 && x.score <= 1 ? x.score : null,
     severity: tok(x.severity, /^(critical|high|medium|low)$/),
     geo: tok(x.geo, /^[A-Z]{2}$/), ...(euros(x.eur) === null ? {} : { eur: euros(x.eur) }), ...(euros(x.old_limit_eur) === null ? {} : { old_limit_eur: euros(x.old_limit_eur) }),
+    ...(tok(x.doc, /^[0-9a-f]{64}$/) ? { doc: x.doc } : {}),
+    ...(tok(x.who, id) && typeof x.act === "string" && (ACTS as readonly string[]).includes(x.act) ? { who: x.who, act: x.act } : {}),
     synthetic: x.synthetic === true,
   });
   return r.success ? r.data : null;

@@ -639,7 +639,7 @@ describe("ci.yml: the test check in parts, and the browser jobs skipped on docum
     // Each check in exactly one group, the group named in its step's if.
     for (const s of checks) expect({ run: s.run, if: s.if }).toEqual({ run: s.run, if: expect.stringMatching(new RegExp(`^matrix\\.group == '(${groups.join("|")})'$`)) });
     const ran = checks.flatMap((s) => [...s.run!.matchAll(/test\/browser\/([a-z-]+)\.check\.ts/g)].map((m) => m[1]!));
-    expect(ran.sort()).toEqual(["admin-passkey", "approve-design", "awx-live", "awx-proof", "connector", "console", "judge-try", "pages", "partner-live", "trace", "try-nav", "try-passkey", "try-rail", "trysign"]);
+    expect(ran.sort()).toEqual(["admin-passkey", "approve-design", "awx-live", "awx-proof", "connector", "console", "judge-try", "pages", "partner-live", "trace", "trusted-types", "try-nav", "try-passkey", "try-rail", "trysign"]);
     for (const g of groups) expect({ g, steps: checks.filter((s) => s.if === `matrix.group == '${g}'`).length > 0 }).toEqual({ g, steps: true });
     const cli = jb.steps!.find((s) => s.run === "npm run judge -- --check")!;
     expect(cli.if).toBe(`matrix.group == '${groups[0]}'`);
@@ -685,13 +685,15 @@ describe("ci.yml: the test check in parts, and the browser jobs skipped on docum
     expect(step.run).toContain('"$RUNNER_TEMP/oasdiff/oasdiff" --version | grep -qF "${OASDIFF_VERSION}"');
     expect(step.run).toContain("grep -E '^v[0-9]+\\.[0-9]+\\.[0-9]+$' | sort -V | tail -1");
     expect(step.run).toContain('openapi/purser.yaml --err-ignore openapi/accepted-breaking.txt --fail-on ERR');
-    // What it passes over: only a check made stricter, one line each. A longer list is a new major version.
+    // What it passes over: a check made stricter, or words that change for no caller, one line each. A longer list is a new major version.
     expect(read("openapi/accepted-breaking.txt").split("\n").filter((l) => /in API/.test(l))).toEqual([
       expect.stringContaining("POST /v1/engine/proposals/{id}/release the endpoint scheme security `bearer: [approve]` was removed"),
       // 25 Dec 2026: three acts that a key was always refused, now with a fresh passkey assertion of the signed-in person.
       expect.stringContaining("POST /v1/headless/auditor-links the endpoint scheme security `bearer: [read]` was removed"),
       expect.stringContaining("POST /v1/headless/channels the endpoint scheme security `bearer: [admin]` was removed"),
       expect.stringContaining("POST /v1/headless/email-senders the endpoint scheme security `bearer: [admin]` was removed"),
+      // 26 Dec 2026: the recovery of a post-quantum key is the CFO's too; every sign-in that could call them still can.
+      ...["", "/{id}/cancel", "/{id}/confirm"].map((p) => expect.stringContaining(`POST /v1/engine/passkey/pq/recovery${p} the security scope \`read\` was added`) as string),
     ]);
     expect(step.run).toContain('if [ "$now" -gt "$was" ]; then');
   });

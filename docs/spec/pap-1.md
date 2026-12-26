@@ -723,6 +723,7 @@ and `test/pap-vectors.test.ts` fails while the two disagree.
 | `purser.payment-dossier/v1` | a payment's whole authorisation dossier, by the audit checkpoint key, ML-DSA beside Ed25519 when the key has that half | `src/dossier/signature.ts` |
 | `purser.keylog.entry/v1` | (schema) an approver-key log entry | `src/keylog/entry.ts` |
 | `purser.keylog.head/v1` | an approver-key log head | `src/keylog/head.ts` |
+| `purser.approval-log.head/v1` | an approval log head | `src/approvallog/log.ts` |
 | `purser.checkpoint/v1` | an audit checkpoint | `src/audit/pq.ts` |
 | `purser.signed-manifest/v1` | a signed manifest | same |
 | `purser.checkpoint-intent/v1` | a money row's intent | same |

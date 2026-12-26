@@ -4,7 +4,8 @@
 //
 // The thresholds are here and only here; they change in a reviewed pull request.
 
-import { TIGHTENED } from "./events.js";
+import { unusual, type ActIn, type Baselines } from "./behaviour.js";
+import { AT_INTAKE, TIGHTENED } from "./events.js";
 import { atLeast, type FindingKind, type GuardEvent, type GuardFinding, type GuardSeverity } from "./types.js";
 
 /** The event kinds each detector reads (as each source names them). */
@@ -31,7 +32,8 @@ export const SIGNALS = {
   pq: ["pq.verify_disagreement", "pq.self_test_failed"],
   csprng: ["csprng.health_failed"],
   api: ["rate.limited", "auth.failure", "access.denied"],
-  webhook: ["webhook.signature_failure"],
+  // The runner checks the bank's webhooks itself and names it otherwise (25 Dec: before, a forged one there was no event).
+  webhook: ["webhook.signature_failure", "airwallex.webhook_refused"],
   drift: ["sentinel.drift_alarm"],
   injection: ["document.injection_flagged", "invoice.fraud_suspected", "canary.tripped", "canary_tripped"],
   // 11 Dec: who controls the account, who hears about it, and whether the record holds (cloud/src/ownerNotice.ts names them).
@@ -44,6 +46,12 @@ export const SIGNALS = {
   controlPeople: ["person.added", "person.role_changed", "person.reactivated", "person.contact_corrected"],
   controlSafeguards: ["security.step_up_off", "security.session_longer", "security.mail_days_fewer", "security.ip_allowlist_cleared", "security.passkey_aaguids_cleared", "evidence_sink.removed"],
   controlPolicy: ["policy.signed", "policy.changed"],
+  // 25 Dec, for the attacks the red team's records name that no rule saw (docs/security/guard-redteam.json).
+  overreach: ["card.charge_declined", "card.purchase_refused", "card.raise_refused", "card.loosening_refused", "mcp_firewall.refused", "principal.tool_refused", "principal.identity_refused"],
+  asks: ["ask.received"],
+  connector: ["mcp_firewall.tool_poisoned", "mcp_firewall.tool_changed", "mcp_firewall.server_changed"],
+  reading: ["claude.rejected"],
+  strangeMoney: ["quarantine.held"],
   // 21 Dec: refusals that mean the signed terms were changed after the signature (invariant 2), the approval behind them
   // has no signature, or the ledger under them no longer verifies; and the submit seal at the create (src/policy/submitSeal.ts).
   tamperedTerms: ["execution.refused_unsigned", "execution.refused_ledger_tampered"],
@@ -75,6 +83,11 @@ export const THRESHOLDS = {
   tamperedTerms: [[1, "high"], [3, "critical"]],
   offHours: [[1, "medium"], [3, "high"]],
   bankOutage: [[1, "low"], [3, "medium"]],
+  overreach: [[1, "low"], [3, "medium"], [10, "high"]],
+  asksPerAgentHour: [[5, "medium"], [20, "high"]],
+  connector: [[1, "medium"]],
+  reading: [[1, "low"], [3, "medium"]],
+  strangeMoney: [[1, "low"], [10, "medium"]],
 } as const satisfies Record<string, readonly (readonly [number, GuardSeverity])[]>;
 
 function level(n: number, t: readonly (readonly [number, GuardSeverity])[]): GuardSeverity | null {
@@ -294,7 +307,9 @@ const controlChange: Detector = (tenant, all, _now, startedAt) => {
 };
 
 const injection: Detector = (tenant, all) => {
-  const xs = all.filter((e) => has(SIGNALS.injection, e.kind));
+  const every = all.filter((e) => has(SIGNALS.injection, e.kind)), screened = new Set(every.filter((e) => e.doc && e.reason !== AT_INTAKE).map((e) => e.doc));
+  // One document is one: the row of its arrival is left out where the screen's own row says it already (25 Dec).
+  const xs = every.filter((e) => e.reason !== AT_INTAKE || !e.doc || !screened.has(e.doc));
   if (!xs.length) return [];
   const canary = xs.some((e) => e.kind === "canary.tripped" || e.kind === "canary_tripped");
   const s = canary ? "critical" : level(xs.length, THRESHOLDS.injection)!;
@@ -393,6 +408,40 @@ export const offHoursControlChange = (hours: WorkHours | null): Detector => (ten
   return s ? [finding("off-hours-control-change", tenant, "all", s, xs, {}, `${xs.length} change(s) to who can do what outside working hours (${[...new Set(xs.map((e) => e.kind))].slice(0, 4).join(", ")})`)] : [];
 };
 
+/**
+ * An agent that keeps trying what it may not (25 Dec): charges its card refused, tools it does not have, calls the
+ * firewall stopped; or an outside agent that floods the company with requests. Each was refused already; what is new is
+ * that it goes on. High pauses the agent, which a person undoes. A call that names no agent counts for "unknown".
+ */
+const agentOverreach: Detector = (tenant, all, now) => {
+  const out: GuardFinding[] = [], about = (agent: string): GuardFinding["subject"] => (agent === "unknown" ? {} : { agent, proposals: [] });
+  for (const [agent, xs] of groupBy(all.filter((e) => has(SIGNALS.overreach, e.kind)), (e) => e.agent ?? "unknown")) {
+    out.push(finding("agent-overreach", tenant, `agent:${agent}`, level(xs.length, THRESHOLDS.overreach)!, xs, about(agent), `${xs.length} thing(s) refused that agent ${agent} may not do`));
+  }
+  for (const [agent, xs] of groupBy(all.filter((e) => has(SIGNALS.asks, e.kind) && Date.parse(e.at) > now.getTime() - 60 * MIN), (e) => e.agent)) {
+    const s = level(xs.length, THRESHOLDS.asksPerAgentHour);
+    if (s) out.push(finding("agent-overreach", tenant, `asks:${agent}`, s, xs, about(agent), `${xs.length} requests by outside agent ${agent} in an hour`));
+  }
+  return out;
+};
+
+/** What was odd, in code's words; cloud/src/guardFacts.ts reads them back for the owners. */
+export const ODD_WORDS = { hour: "at an hour", place: "from a country", act: "a kind of act", amount: "an amount" } as const;
+/**
+ * A person, key or agent far outside their own usual way (25 Dec, ./behaviour.ts). Dormant without baselines, and for
+ * everybody with too little history. A person or key: medium, or high, and then the next approval asks one more passkey
+ * check. An agent: high holds the payment itself. A person's own signature is never held by this: its payment is not named.
+ */
+export const unusualBehaviour = (baselines: Baselines | null): Detector => (tenant, all) => {
+  if (!baselines?.size) return [];
+  const acts = all.flatMap((e): (ActIn & { e: GuardEvent })[] => (e.who && e.act ? [{ who: e.who, act: e.act, at: e.at, geo: e.geo, eur: e.eur ?? null, e }] : []));
+  return unusual(acts, baselines).map((u) => {
+    const es = u.acts.map((a) => a.e), pays = u.is === "agent" ? uniq(u.acts.filter((a) => a.act === "pay").map((a) => a.e.proposal)).slice(0, 20) : [];
+    return finding("unusual-behaviour", tenant, `who:${u.who}`, u.serious ? "high" : "medium", es, { ...(u.is === "agent" ? { agent: u.who } : {}), proposals: pays },
+      `${es.length} act(s) of ${u.is} ${u.who} outside the usual: ${u.odd.map((o) => ODD_WORDS[o]).join(", ")}${u.countries.length ? ` [${u.countries.join(" ")}]` : ""} not seen before`);
+  });
+};
+
 export const DETECTORS: Readonly<Record<FindingKind, Detector>> = {
   "signature-burst": signatureBurst,
   "payment-refusals": paymentRefusals,
@@ -425,6 +474,12 @@ export const DETECTORS: Readonly<Record<FindingKind, Detector>> = {
   "impossible-travel": impossibleTravel,
   "control-change": controlChange,
   "bank-outage": countRule("bank-outage", SIGNALS.bankOutage, THRESHOLDS.bankOutage, "time(s) the bank did not answer"),
+  "agent-overreach": agentOverreach,
+  "connector-trouble": countRule("connector-trouble", SIGNALS.connector, THRESHOLDS.connector, "connected tool(s) that tried to give orders or changed"),
+  "reading-refused": countRule("reading-refused", SIGNALS.reading, THRESHOLDS.reading, "document(s) the model read otherwise than they say"),
+  "strange-money": countRule("strange-money", SIGNALS.strangeMoney, THRESHOLDS.strangeMoney, "payment(s) from unknown senders held apart"),
+  // Dormant here: runDetectors runs it with the company's baselines when its adapter gives them.
+  "unusual-behaviour": unusualBehaviour(null),
   // Dormant here: runDetectors runs it with the company's hours when its adapter gives them.
   "off-hours-control-change": offHoursControlChange(null),
 };
@@ -433,11 +488,11 @@ export const DETECTORS: Readonly<Record<FindingKind, Detector>> = {
  * Every detector over every company's events: split by company first, so each finding holds one company's evidence.
  * Events of another shape are dropped before (toGuardEvent); the order of the output is stable.
  */
-export function runDetectors(events: readonly GuardEvent[], now: Date, o: { workHours?: (tenant: string) => WorkHours | null; /** When the company started, when its adapter knows (FIRST_WEEK_MS). */ startedAt?: (tenant: string) => string | null } = {}): GuardFinding[] {
+export function runDetectors(events: readonly GuardEvent[], now: Date, o: { workHours?: (tenant: string) => WorkHours | null; /** When the company started, when its adapter knows (FIRST_WEEK_MS). */ startedAt?: (tenant: string) => string | null; /** How its people, keys and agents normally act (./behaviour.ts). */ baselines?: (tenant: string) => Baselines | null } = {}): GuardFinding[] {
   const out: GuardFinding[] = [];
   for (const [tenant, es] of [...groupBy(events, (e) => e.tenant)].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    const hours = o.workHours?.(tenant) ?? null, started = o.startedAt?.(tenant) ?? null;
-    const ds = Object.entries(DETECTORS).map(([k, d]) => (k === "off-hours-control-change" ? offHoursControlChange(hours) : d));
+    const hours = o.workHours?.(tenant) ?? null, started = o.startedAt?.(tenant) ?? null, usual = o.baselines?.(tenant) ?? null;
+    const ds = Object.entries(DETECTORS).map(([k, d]) => (k === "off-hours-control-change" ? offHoursControlChange(hours) : k === "unusual-behaviour" ? unusualBehaviour(usual) : d));
     for (const d of ds) out.push(...d(tenant, es, now, started).filter((f) => f.tenant === tenant && f.evidence.every((id) => es.some((e) => e.id === id))));
   }
   return out;

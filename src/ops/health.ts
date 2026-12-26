@@ -6,6 +6,8 @@
 import type { DB } from "../db/open.js";
 import { heldRefunds, heldThenRefused, lastReconciliation } from "../finance/reconcile.js";
 import { frozen } from "../policy/rules.js";
+import { anchorsEnding } from "../lib/tlsPolicy.js";
+import { feedAlerts } from "../passkey/modelStatus.js";
 import { activeAlarmPause } from "../policy/alarmPause.js";
 import { standingPersonStop } from "../policy/personStop.js";
 import { pausesNotRevoked, resumesUnknown } from "../policy/pause.js";
@@ -180,6 +182,13 @@ export function health(db: DB, now = new Date()): Health {
   // wrote it into the ledger, or it predates the seal (npm run passkey -- seal, after comparing its fingerprint).
   const unsealed = has(db, "passkeys") ? unsealedPasskeys(db) : [];
   if (unsealed.length) alerts.push({ code: "passkey_unsealed", severity: "critical", since: null, words: `${unsealed.length} active passkey(s) (${unsealed.map((k) => `${k.label}, ${k.credential_id.slice(0, 8)}`).join("; ")}) carry no enrolment seal from this runner, so they approve nothing. If one was enrolled before the seal existed, compare its fingerprint with the phone and run npm run passkey -- seal; otherwise someone wrote it into the ledger: pull the emergency stop and run npm run verify.` });
+
+  // P08-007: a key whose model the FIDO Metadata Service reports unsafe, and that list when it is late (a warning).
+  alerts.push(...feedAlerts(db, now));
+
+  // P02-023: a certificate this repository pins ends within a month (src/lib/tlsPolicy.ts): what then stops, in words.
+  const ending = anchorsEnding(now, 30);
+  if (ending.length) alerts.push({ code: "pinned_certificate_ends", severity: "warning", since: null, words: `${ending.join("; ")}.` });
 
   // P20-032: the runner's daily money SLI measurement (./moneySli.ts recordMoneySli) missed one: a payment executed on
   // other terms than signed, a reconciliation with differences or none for too long, or a bill paid twice.
