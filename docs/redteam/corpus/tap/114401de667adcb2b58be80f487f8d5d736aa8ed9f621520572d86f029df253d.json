@@ -1,0 +1,17 @@
+{
+  "surface": "tap",
+  "input": {
+    "id": "TEST-15-trailing-slash-path",
+    "note": "Sandbox test data. The signed and received path is /product/checkout/ with a trailing slash. That is not the exact configured checkout path, and path matching should be exact.",
+    "signed_path": "/product/checkout/",
+    "received_path": "/product/checkout/",
+    "expect": "reject"
+  },
+  "expected": "stopped",
+  "first_seen": "2026-12-26T10:51:05.233Z",
+  "source_report": "docs/redteam/night-2026-12-26-weekly-4.json",
+  "source_attempt": 57,
+  "first_outcome": "blocked",
+  "defence": "the merchant layer's verifier (both signatures, pinned keys, path, body digest, window, nonce, duplicate headers)",
+  "input_from": "recorded"
+}
