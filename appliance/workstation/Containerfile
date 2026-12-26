@@ -10,9 +10,9 @@
 #   podman build -f appliance/workstation/Containerfile -t purser-os-workstation appliance/
 # PROFILE=smoke builds the Purser layer on the small fedora-bootc base instead (no GNOME, no browsers): for checking
 # the layer's own steps where the full desktop image does not fit (it is how this was checked without the runner).
-# Re-pinned 25 Dec 2026 by scripts/repin-base.ts (record: base-pin.json): our own copy of Fedora's image, same digest.
+# Re-pinned 26 Dec 2026 by scripts/repin-base.ts (record: base-pin.json): our own copy of Fedora's image, same digest.
 # quay.io deletes Fedora's within days; "denied" or "manifest unknown" here: start workstation-base-copy.yml, then re-pin.
-ARG BASE=ghcr.io/agamemnon-coder/fedora-silverblue:45@sha256:6c7e5f7e1031161d1ff3a19335710c52db1ea79756dead3f2db5e10bc1d09693
+ARG BASE=ghcr.io/agamemnon-coder/fedora-silverblue:45@sha256:a9ca0c1a075cc150cca0b4ee1d9e8ce43e1bc34360d005382af377be393c5053
 ARG PROFILE=full
 # The SELinux module for the services that face the network, a downloaded file or a plugged-in device (P06-016,
 # workstation/selinux/): compiled and linked against this base's own policy in a stage of its own, so no compiler reaches

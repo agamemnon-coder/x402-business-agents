@@ -1,11 +1,11 @@
 {
   "image": "ghcr.io/agamemnon-coder/fedora-silverblue:45",
   "copiedFrom": "quay.io/fedora/fedora-silverblue:45",
-  "digest": "sha256:6c7e5f7e1031161d1ff3a19335710c52db1ea79756dead3f2db5e10bc1d09693",
-  "pinnedAt": "2026-12-25",
-  "version": "45.20261225.0",
+  "digest": "sha256:a9ca0c1a075cc150cca0b4ee1d9e8ce43e1bc34360d005382af377be393c5053",
+  "pinnedAt": "2026-12-26",
+  "version": "45.20261226.0",
   "linux": "7.3.11-300.fc45.x86_64",
-  "ostreeCommit": "6e843e4f5138aa88ff7094c48355fc6a0f60e6a748ee0c6bf8ea9d39a3848b4c",
+  "ostreeCommit": "85548ea804008053437a7e1f34a626341222bd5e310c1c054941f7222b8bf0c3",
   "packages": [
     "7zip",
     "ImageMagick",
