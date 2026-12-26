@@ -51,9 +51,9 @@ export function approveViewId(pathname: string): string | null {
  * test/cloud-approve-view.test.ts against the real cloud and engine (as ./approvalAnswer.ts is).
  */
 export const APPROVE_TERMS_JS = String.raw`
-// --- The exact terms, read and checked by this page itself (cloud/src/approveView.ts) ------------------------------
+${/* --- The exact terms, read and checked by this page itself (cloud/src/approveView.ts) ------------------------------ */""}
 const AV_TAG='purser/approve/v1';
-// RFC 8785 for the terms (no numbers: money is a decimal string), as the engine hashes them (src/lib/terms.ts).
+${/* RFC 8785 for the terms (no numbers: money is a decimal string), as the engine hashes them (src/lib/terms.ts). */""}
 function avCanon(v){if(v===null||typeof v==='boolean'||typeof v==='string')return JSON.stringify(v);
   if(typeof v==='number'){if(!Number.isFinite(v))throw new Error('not JSON');return JSON.stringify(v)}
   if(Array.isArray(v))return '['+v.map(avCanon).join(',')+']';
@@ -62,13 +62,13 @@ function avCanon(v){if(v===null||typeof v==='boolean'||typeof v==='string')retur
 const avHex=(b)=>Array.from(new Uint8Array(b),(x)=>x.toString(16).padStart(2,'0')).join('');
 const avB64u=(b)=>{let s='';for(const x of new Uint8Array(b))s+=String.fromCharCode(x);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 async function avSha256Hex(text){return avHex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)))}
-// What the passkey signs (src/lib/challengeDomain.ts): base64url of SHA-256("purser/approve/v1" || the hash's 32 bytes).
+${/* What the passkey signs (src/lib/challengeDomain.ts): base64url of SHA-256("purser/approve/v1" || the hash's 32 bytes). */""}
 async function avChallenge(hashHex){if(!/^[0-9a-f]{64}$/.test(hashHex))throw new Error('not a hash');
   const tag=new TextEncoder().encode(AV_TAG),u=new Uint8Array(tag.length+32);u.set(tag,0);
   for(let i=0;i<32;i++)u[tag.length+i]=parseInt(hashHex.slice(2*i,2*i+2),16);
   return avB64u(await crypto.subtle.digest('SHA-256',u))}
-// The terms as the engine sent them (v: { proposal_id, terms_sha256, canonical }) against the proposal (p): they parse,
-// are canonical, hash to the proposal's hash, and that hash gives the proposal's challenge. Else why it is refused.
+${/* The terms as the engine sent them (v: { proposal_id, terms_sha256, canonical }) against the proposal (p): they parse, */""}
+${/* are canonical, hash to the proposal's hash, and that hash gives the proposal's challenge. Else why it is refused. */""}
 async function avCheck(v,p){
   if(!v||!p||typeof v.canonical!=='string'||v.proposal_id!==p.id)return {ok:false,why:'proposal'};
   let terms;try{terms=JSON.parse(v.canonical)}catch(e){return {ok:false,why:'form'}}
@@ -80,54 +80,54 @@ async function avCheck(v,p){
   const challenge=await avChallenge(hash);
   if(challenge!==p.challenge)return {ok:false,why:'challenge'};
   return {ok:true,terms,hash,challenge}}
-// Characters that hide or reorder text, spaces that are not a plain space, and controls: shown as ⟨U+XXXX⟩.
-// (The two lists are src/lib/unseen.ts's, the ones the entrance and the screen on documents use.)
+${/* Characters that hide or reorder text, spaces that are not a plain space, and controls: shown as ⟨U+XXXX⟩. */""}
+${/* (The two lists are src/lib/unseen.ts's, the ones the entrance and the screen on documents use.) */""}
 const AV_BIDI=/[${DIRECTION_CLASS}]/u;
 const AV_HIDDEN=/(?![${DIRECTION_CLASS}])[${UNSEEN_CLASS}${UNKNOWN_CLASS}]/u;
-// A Japanese name may choose the form of a Han character with a selector right after it: shown and warned of, not refused.
+${/* A Japanese name may choose the form of a Han character with a selector right after it: shown and warned of, not refused. */""}
 const AV_FORM=/(\p{Script=Han})[\u{E0100}-\u{E01EF}]/gu;
 const AV_SPACE=/[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/;
-// (The line and paragraph separators by code: a bundler may write them out as characters, which end a regex literal.)
+${/* (The line and paragraph separators by code: a bundler may write them out as characters, which end a regex literal.) */""}
 const AV_CONTROL=new RegExp('[\\u0000-\\u001F\\u007F-\\u009F'+String.fromCharCode(0x2028,0x2029)+']');
 const AV_MARKED=new RegExp([AV_BIDI,AV_HIDDEN,AV_SPACE,AV_CONTROL].map((r)=>r.source).join('|'),'gu');
 const avMark=(ch)=>'\u27E8U+'+ch.codePointAt(0).toString(16).toUpperCase().padStart(4,'0')+'\u27E9';
 function avVisible(s){return String(s).replace(AV_MARKED,avMark)}
-// Letters of Cyrillic, Greek and Armenian that look like Latin ones (Unicode TR #39's confusables, the common ones).
+${/* Letters of Cyrillic, Greek and Armenian that look like Latin ones (Unicode TR #39's confusables, the common ones). */""}
 const AV_LOOKALIKE=/^[\u0430\u0435\u043E\u0440\u0441\u0443\u0445\u0456\u0458\u0455\u0501\u051B\u051D\u0410\u0412\u0415\u041A\u041C\u041D\u041E\u0420\u0421\u0422\u0425\u0406\u0408\u0405\u03BF\u03BD\u03B1\u0391\u0392\u0395\u0396\u0397\u0399\u039A\u039C\u039D\u039F\u03A1\u03A4\u03A5\u03A7\u0585\u0578\u057D]+$/u;
-// The repository's own mixed-script check (src/policy/scripts.ts mixedScriptWord, Unicode TR #39), written out for the
-// page: the same scripts, the same mixes a language writes in one word (Han with kana, Bopomofo or Hangul, Latin beside
-// them), the same words (split at what is not a letter, mark or digit, after NFKC). test/cloud-approve-view.test.ts
-// holds the two to the same verdict on every name it tries.
+${/* The repository's own mixed-script check (src/policy/scripts.ts mixedScriptWord, Unicode TR #39), written out for the */""}
+${/* page: the same scripts, the same mixes a language writes in one word (Han with kana, Bopomofo or Hangul, Latin beside */""}
+${/* them), the same words (split at what is not a letter, mark or digit, after NFKC). test/cloud-approve-view.test.ts */""}
+${/* holds the two to the same verdict on every name it tries. */""}
 const AV_SCRIPTS=['Latin','Greek','Cyrillic','Armenian','Georgian','Hebrew','Arabic','Syriac','Thaana','Devanagari','Bengali','Gurmukhi','Gujarati','Oriya','Tamil','Telugu','Kannada','Malayalam','Sinhala','Thai','Lao','Tibetan','Myanmar','Khmer','Hangul','Han','Hiragana','Katakana','Bopomofo','Ethiopic','Cherokee','Mongolian'].map((n)=>[n,new RegExp('\\p{Script='+n+'}','u')]);
 const AV_MIXES=[['Latin','Han','Hiragana','Katakana'],['Latin','Han','Bopomofo'],['Latin','Han','Hangul']];
 function avScriptOf(ch){if(!/\p{L}/u.test(ch)||/\p{Script=Common}|\p{Script=Inherited}/u.test(ch))return null;for(const [n,r] of AV_SCRIPTS)if(r.test(ch))return n;return 'Other'}
 function avMixedWord(s){for(const w of String(s).normalize('NFKC').split(/[^\p{L}\p{M}\p{N}]+/u)){const set=new Set();for(const ch of w){const x=avScriptOf(ch);if(x)set.add(x)}
   if(set.size>1&&!AV_MIXES.some((m)=>[...set].every((x)=>m.includes(x))))return w}return null}
-// What may mislead in one text: bidi, hidden, control, space, mixed_script (a word of two of those alphabets),
-// lookalike (a word wholly of look-alike letters), compat (full-width or stylised forms: NFKC differs), digits (another script's).
+${/* What may mislead in one text: bidi, hidden, control, space, mixed_script (a word of two of those alphabets), */""}
+${/* lookalike (a word wholly of look-alike letters), compat (full-width or stylised forms: NFKC differs), digits (another script's). */""}
 function avFlags(s){s=String(s);const f=[];
   if(AV_BIDI.test(s))f.push('bidi');const plain=s.replace(AV_FORM,'$1');if(AV_HIDDEN.test(plain))f.push('hidden');else if(plain!==s)f.push('form');if(AV_CONTROL.test(s))f.push('control');if(AV_SPACE.test(s))f.push('space');
   const mixed=avMixedWord(s)!==null;
-  // Look-alike: the whole name's letters, not one word's ("ООО Ромашка" is a Cyrillic name; "САР" reads as "CAP").
+  ${/* Look-alike: the whole name's letters, not one word's ("ООО Ромашка" is a Cyrillic name; "САР" reads as "CAP"). */""}
   const letters=s.replace(/[\s\p{P}\p{S}\d]+/gu,'');
   if(mixed)f.push('mixed_script');else if(letters&&AV_LOOKALIKE.test(letters))f.push('lookalike');
   if(s.normalize('NFKC')!==s)f.push('compat');
   if(/[^\x00-\x7F]/.test(s)&&/\p{Nd}/u.test(s.replace(/[0-9]/g,'')))f.push('digits');
   return f}
-// Flags that hide what is signed: a payee holding one is not offered for signature.
+${/* Flags that hide what is signed: a payee holding one is not offered for signature. */""}
 const AV_HIDING=['bidi','hidden','control'];
-// An amount as signed: ASCII digits, one point, two decimals; nothing else is read as money.
+${/* An amount as signed: ASCII digits, one point, two decimals; nothing else is read as money. */""}
 const avAmountOk=(s)=>typeof s==='string'&&/^(0|[1-9][0-9]{0,14})\.[0-9]{2}$/.test(s);
 const avCurrencyOk=(s)=>typeof s==='string'&&/^[A-Z]{3}$/.test(s);
 function avGroup(int,sep){return int.replace(/\B(?=(\d{3})+(?!\d))/g,sep)}
-// The amount in the person's language: English "EUR 1,234.56", Dutch "EUR 1.234,56"; null when it is not signable.
+${/* The amount in the person's language: English "EUR 1,234.56", Dutch "EUR 1.234,56"; null when it is not signable. */""}
 function avAmount(currency,value,lang){if(!avAmountOk(value)||!avCurrencyOk(currency))return null;const [i,c]=value.split('.');
   return currency+' '+(lang==='nl'?avGroup(i,'.')+','+c:avGroup(i,',')+'.'+c)}
-// The account at the top: the WHOLE signed account, never masked (two accounts that differ anywhere look different
-// here), in groups of four from the left ("DE89 3704 0044 0532 0130 00"); tail is where its last four characters
-// begin, which the screen sets in bold. Terms that sign only the last four (iban_last4) show those, after dots, and say
-// so (last4_only). Text with anything hidden, reordered or spaced oddly is not grouped: shown whole, each such
-// character as ⟨U+XXXX⟩.
+${/* The account at the top: the WHOLE signed account, never masked (two accounts that differ anywhere look different */""}
+${/* here), in groups of four from the left ("DE89 3704 0044 0532 0130 00"); tail is where its last four characters */""}
+${/* begin, which the screen sets in bold. Terms that sign only the last four (iban_last4) show those, after dots, and say */""}
+${/* so (last4_only). Text with anything hidden, reordered or spaced oddly is not grouped: shown whole, each such */""}
+${/* character as ⟨U+XXXX⟩. */""}
 const AV_DOTS='\u2022\u2022\u2022\u2022';
 function avAccount(path,raw){const text=String(raw);
   if(avFlags(text).length){const v=avVisible(text);return {path,text:v,tail:v.length,last4_only:false}}
@@ -136,8 +136,8 @@ function avAccount(path,raw){const text=String(raw);
   const grouped=(compact.match(/.{1,4}/g)||[]).join(' ');
   let i=grouped.length,k=0;while(k<4&&i>0){i--;if(grouped[i]!==' ')k++}
   return {path,text:grouped,tail:i,last4_only:false}}
-// Every signed field, in canonical order: [path, value] for each leaf (an empty object or list is a leaf of its own).
-/** Why this person cannot approve: after the last CFO was removed nobody can until a moment (./cfoGone.ts), else only the CFO does. The words' key and what fills it. */
+${/* Every signed field, in canonical order: [path, value] for each leaf (an empty object or list is a leaf of its own). */""}
+${/** Why this person cannot approve: after the last CFO was removed nobody can until a moment (./cfoGone.ts), else only the CFO does. The words' key and what fills it. */ ""}
 function avNotYou(me){const at=me.approves_from||(me.cfo_wait||{}).until;return at?['cs.eng.owner_waits',{at:String(at).slice(0,16).replace('T',' ')}]:['av.cfo_only']}
 function avRows(t){const out=[];
   const walk=(v,path)=>{if(v!==null&&typeof v==='object'){const ks=Array.isArray(v)?v.map((_,i)=>i):Object.keys(v).sort();
@@ -145,8 +145,8 @@ function avRows(t){const out=[];
       for(const k of ks)walk(v[k],Array.isArray(v)?path+'['+k+']':(path?path+'.':'')+k);return}
     out.push({path,value:typeof v==='string'?v:JSON.stringify(v),raw:v,flags:typeof v==='string'?avFlags(v):[]})};
   walk(t,'');return out}
-// A batch, read here from the signed lines: who, how much and which account on each, and the total per currency added up
-// from them (Purser's fee included). whole: false when a line cannot be read or the signed count or totals are not theirs.
+${/* A batch, read here from the signed lines: who, how much and which account on each, and the total per currency added up */""}
+${/* from them (Purser's fee included). whole: false when a line cannot be read or the signed count or totals are not theirs. */""}
 function avBatch(t,lang){const sums={};let whole=Array.isArray(t.lines)&&t.lines.length>0;const cents=(v)=>avAmountOk(v)?BigInt(v.replace('.','')):null;
   const lines=(Array.isArray(t.lines)?t.lines:[]).map((l,i)=>{const x=l&&l.terms&&typeof l.terms==='object'&&!Array.isArray(l.terms)?l.terms:{},at='lines['+i+'].terms.',s=(k)=>typeof x[k]==='string'?x[k]:'';
     const fee=x.platform_fee&&typeof x.platform_fee==='object'?x.platform_fee:null,name=s('beneficiary_name'),amount=avAmount(x.currency,x.amount,lang),feeSaid=fee?avAmount(fee.currency,fee.amount,lang):null;
@@ -159,10 +159,10 @@ function avBatch(t,lang){const sums={};let whole=Array.isArray(t.lines)&&t.lines
   const signed=t.totals&&typeof t.totals==='object'&&!Array.isArray(t.totals)?t.totals:{},cs=Object.keys(sums);
   if(t.count!==String(lines.length)||Object.keys(signed).length!==cs.length||!cs.every((c)=>cents(signed[c])===sums[c]))whole=false;
   return {whole,count:lines.length,lines}}
-// Whether each line's own hash is that of the terms beside it: the whole batch's hash covers both, so it does not tell them
-// apart, and the executor pays a line by its own. Hashed here, from the same text the page shows.
+${/* Whether each line's own hash is that of the terms beside it: the whole batch's hash covers both, so it does not tell them */""}
+${/* apart, and the executor pays a line by its own. Hashed here, from the same text the page shows. */""}
 async function avLinesHashed(t){for(const l of Array.isArray(t.lines)?t.lines:[]){let h=null;try{h=await avSha256Hex(avCanon(l.terms))}catch(e){}if(!h||h!==l.terms_sha256)return false}return true}
-// What the screen puts first, from the signed fields only (each with the path it was read from).
+${/* What the screen puts first, from the signed fields only (each with the path it was read from). */""}
 function avModel(t,lang){
   const s=(k)=>typeof t[k]==='string'?t[k]:null;const blocked=[],warnings=[];
   const amounts=[];
@@ -171,7 +171,7 @@ function avModel(t,lang){
   for(const a of amounts){a.display=avAmount(a.currency,a.value,lang);
     if(!avCurrencyOk(a.currency))blocked.push('currency_form');else if(!avAmountOk(a.value))blocked.push('amount_form')}
   let payee=null;const pk=['beneficiary_name','payee','vendor'].find((k)=>s(k)!==null);
-  // A file for the company's own bank signs who it pays as creditor (src/payouts/bankFile.ts): that name and account.
+  ${/* A file for the company's own bank signs who it pays as creditor (src/payouts/bankFile.ts): that name and account. */""}
   const cr=t.kind==='bank_file_payment'&&t.creditor&&typeof t.creditor.name==='string'&&typeof t.creditor.iban_last4==='string'?t.creditor:null;
   if(cr||pk){const name=cr?cr.name:t[pk],f=avFlags(name);payee={path:cr?'creditor.name':pk,text:name,visible:avVisible(name),flags:f};
     if(f.some((x)=>AV_HIDING.includes(x))||!/[\p{L}\p{N}]/u.test(name))blocked.push('payee_hidden');
@@ -181,14 +181,14 @@ function avModel(t,lang){
   if(batch){if(!batch.whole)blocked.push('batch');
     if(batch.lines.some((l)=>!/[\p{L}\p{N}]/u.test(l.payee)))blocked.push('payee_hidden');
     for(const l of batch.lines)for(const x of l.payee_flags){if(AV_HIDING.includes(x))blocked.push('payee_hidden');else warnings.push(x)}}
-  // Terms v3 (P08-014): the company, the CFO policy at filing and the payout attempt are signed; an attempt after the
-  // first is named before signing.
+  ${/* Terms v3 (P08-014): the company, the CFO policy at filing and the payout attempt are signed; an attempt after the */""}
+  ${/* first is named before signing. */""}
   const bound=s('schema')==='kit11.approval-terms/v3'?{tenant:s('tenant'),policy_version:s('policy_version'),attempt:s('attempt')}:null;
   if(bound&&bound.attempt!==null&&bound.attempt!=='1')warnings.push('attempt');
   const rows=avRows(t);
-  // Any other field with characters that hide or reorder text: named, so the person reads it before signing.
+  ${/* Any other field with characters that hide or reorder text: named, so the person reads it before signing. */""}
   const odd=rows.filter((r)=>r.path!==(payee&&payee.path)&&r.flags&&r.flags.some((x)=>AV_HIDING.includes(x)||x==='space'||x==='form')).map((r)=>r.path);
-  // What the top of the screen shows, each with the signed field it was read from (the test holds each to that field).
+  ${/* What the top of the screen shows, each with the signed field it was read from (the test holds each to that field). */""}
   const shown=[];
   for(const a of amounts){shown.push({path:a.path,role:'amount',text:a.display});shown.push({path:a.currency_path,role:'currency',text:a.currency})}
   if(payee)shown.push({path:payee.path,role:'payee',text:payee.visible});
@@ -206,7 +206,7 @@ const LANG=(()=>{let p=null;try{p=localStorage.getItem('purser.cloud.language')}
 document.documentElement.lang=LANG;
 const W=CAT[LANG];
 function t(k,v){const s=W[k]!==undefined?W[k]:(CAT.en[k]!==undefined?CAT.en[k]:k);return s.replace(/\{(\w+)\}/g,(_,x)=>v&&v[x]!==undefined?String(v[x]):'{'+x+'}')}
-// The one Trusted Types policy: no HTML, no script text; the only script URL is the post-quantum leg's worker.
+${/* The one Trusted Types policy: no HTML, no script text; the only script URL is the post-quantum leg's worker. */""}
 try{if(window.trustedTypes)trustedTypes.createPolicy('default',{createHTML:()=>null,createScript:()=>null,createScriptURL:(u)=>u===CFG.worker?u:null})}catch(e){}
 function el(tag,cls,kids){const e=document.createElement(tag);if(cls)e.className=cls;
   for(const k of [].concat(kids===undefined?[]:kids))if(k!==null&&k!==undefined&&k!==false)e.append(typeof k==='string'?document.createTextNode(k):k);return e}
@@ -215,23 +215,23 @@ const btn=(text,cls)=>{const b=el('button',cls||'',text);b.type='button';return 
 class Expired extends Error{}
 const b64u=(buf)=>{let s='';for(const b of new Uint8Array(buf))s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const fromB64u=(s)=>{const n=s.replace(/-/g,'+').replace(/_/g,'/');const bin=atob(n+'==='.slice((n.length+3)%4));return Uint8Array.from(bin,(c)=>c.charCodeAt(0))};
-// The console's session, in this tab only (cloud/src/console.ts KEY). This page adds to it only what the console would: a
-// fresh passkey check, and, when it ended, which approval to come back to.
+${/* The console's session, in this tab only (cloud/src/console.ts KEY). This page adds to it only what the console would: a */""}
+${/* fresh passkey check, and, when it ended, which approval to come back to. */""}
 const KEPT=(()=>{try{const s=JSON.parse(sessionStorage.getItem('purser.cloud.session')||'null');return s&&typeof s==='object'?s:null}catch(e){return null}})();
 const SESSION=KEPT&&KEPT.exp>Date.now()&&!KEPT.guest?KEPT:null;
 async function api(path,o){o=o||{};const headers={authorization:'Bearer '+SESSION.token};if(o.body!==undefined)headers['content-type']='application/json';
-  // The fresh passkey check of this session (cloud/src/stepUp.ts), while it lasts.
+  ${/* The fresh passkey check of this session (cloud/src/stepUp.ts), while it lasts. */""}
   if(SESSION.up&&SESSION.up.exp>Date.now())headers['x-purser-step-up']=SESSION.up.token;
-  // No answer at all, or one cut off on the way: a TypeError, by which a lost approval is known (./approvalAnswer.ts answerLost).
+  ${/* No answer at all, or one cut off on the way: a TypeError, by which a lost approval is known (./approvalAnswer.ts answerLost). */""}
   const r=await fetch(path,{method:o.method||'GET',headers,body:o.body===undefined?undefined:JSON.stringify(o.body),cache:'no-store'}).catch(()=>{throw new TypeError(t('cs.no_answer'))});
-  // A passkey the check did not take is a 401 too (o.check): the session itself still stands, or its next request says so.
+  ${/* A passkey the check did not take is a 401 too (o.check): the session itself still stands, or its next request says so. */""}
   if(r.status===401&&!o.check)throw new Expired('signed out');
   const j=await r.json().catch(()=>{if(r.ok)throw new TypeError(t('cs.no_answer'));return {error:r.statusText}});
   if(!r.ok){const e=new Error(j.error||j.message||r.statusText);e.status=r.status;e.code=j.code;e.body=j;throw e}return j}
 const engineCall=api;const engineStale=()=>{};
 const credOf=(c,response)=>({id:c.id,rawId:b64u(c.rawId),type:c.type,response,clientExtensionResults:noPrfResults(c.getClientExtensionResults()),...(c.authenticatorAttachment?{authenticatorAttachment:c.authenticatorAttachment}:{})});
 const signedOf=(c)=>{const r=c.response;return credOf(c,{clientDataJSON:b64u(r.clientDataJSON),authenticatorData:b64u(r.authenticatorData),signature:b64u(r.signature),...(r.userHandle?{userHandle:b64u(r.userHandle)}:{})})};
-function myAllow(eng,mine){const ks=(eng&&eng.my_passkeys)||[];const ok=ks.filter((k)=>!k.cooling_until);const use=ok.length?ok:ks.length?ks:mine?[mine]:[];return use.map((k)=>({type:'public-key',id:fromB64u(k.credential_id)}))}
+function myAllow(eng,mine){const ks=(eng&&eng.my_passkeys)||[];const ok=ks.filter((k)=>!k.cooling_until&&!k.model_stopped);const use=ok.length?ok:ks.length?ks:mine?[mine]:[];return use.map((k)=>({type:'public-key',id:fromB64u(k.credential_id)}))}
 __SPC__
 __PQ__
 __TERMS__
@@ -242,12 +242,12 @@ const status=el('div','said');status.setAttribute('role','status');status.setAtt
 const back=()=>{const a=el('a','back',t('av.back'));a.href='/#/invoices';return a};
 const proposalPath='/v1/engine/proposals/'+encodeURIComponent(PID||'');
 const readAgain=async()=>(await api(proposalPath)).proposal;
-// Signed out, or the session ended (over): one way on, the sign-in, which then opens this approval again. Only its path is
-// kept, in this tab, and the console opens it only when it is one (./sessionWarn.ts returnAfterSignIn). A dead session goes.
+${/* Signed out, or the session ended (over): one way on, the sign-in, which then opens this approval again. Only its path is */""}
+${/* kept, in this tab, and the console opens it only when it is one (./sessionWarn.ts returnAfterSignIn). A dead session goes. */""}
 function toSignIn(over){
   try{sessionStorage.setItem('purser.cloud.return',JSON.stringify({path:'/approve/'+PID,slug:KEPT&&!KEPT.guest&&typeof KEPT.slug==='string'&&KEPT.slug?KEPT.slug:'*',at:Date.now()}));if(KEPT&&!KEPT.guest)sessionStorage.removeItem('purser.cloud.session')}catch(e){}
   const a=el('a','primary',afw('login_go'));a.href='/#/sign-in';a.id='av-login';return [note(afw(over?'ended':'login'),'info'),a]}
-// The passkey signs a server's challenge under the sign-in tag (console.ts signInCh), never an approval's: it signs no payment.
+${/* The passkey signs a server's challenge under the sign-in tag (console.ts signInCh), never an approval's: it signs no payment. */""}
 const checkCh=async(s)=>{const tag=new TextEncoder().encode('purser/signin/v1'),n=fromB64u(s),u=new Uint8Array(tag.length+n.length);u.set(tag,0);u.set(n,tag.length);return new Uint8Array(await crypto.subtle.digest('SHA-256',u))};
 async function stepUp(){
   const ch=await api('/v1/auth/step-up/start',{method:'POST'});
@@ -256,16 +256,16 @@ async function stepUp(){
   if(r.session){SESSION.token=r.session;SESSION.exp=Date.now()+r.session_expires_in*1000-5000}
   SESSION.up={token:r.step_up,exp:Date.now()+r.expires_in*1000-5000};try{sessionStorage.setItem('purser.cloud.session',JSON.stringify(SESSION))}catch(e){}}
 function draw(kids){main.replaceChildren(...kids.filter(Boolean))}
-// The page is no live region (it would be read out whole at every change): why it shows no payment is said here.
+${/* The page is no live region (it would be read out whole at every change): why it shows no payment is said here. */""}
 const drawWhy=(text,tone)=>{draw([note(text,tone),back()]);if(tone!=='bad')sayOnce(text)};
 keepFocus(main);
 const stamp=(iso)=>{const d=new Date(iso);return isNaN(d)?String(iso):d.toLocaleString(LANG==='nl'?'nl-NL':'en-GB',{dateStyle:'medium',timeStyle:'short'})};
-// The top of the screen: the amount (big, in the person's language, the signed decimal beside it), then the payee.
+${/* The top of the screen: the amount (big, in the person's language, the signed decimal beside it), then the payee. */""}
 function headline(m){
   const parts=[];
   const at=(e,path,role)=>{e.dataset.path=path;e.dataset.role=role;return e};
   for(const a of m.amounts){const big=at(el('p','amount',a.display||avVisible(String(a.currency)+' '+String(a.value))),a.path,'amount');if(m.amounts.indexOf(a)===0)big.id='av-amount';
-    // Said in words beside it (a paragraph takes no aria-label: readers drop it), the figure itself for the eye.
+    ${/* Said in words beside it (a paragraph takes no aria-label: readers drop it), the figure itself for the eye. */""}
     const words=a.display&&sayAmount(a.currency,a.value,LANG);if(words)big.setAttribute('aria-hidden','true');
     parts.push(el('div','amt',[el('p','k',m.amounts.length>1||m.lines?t('av.total'):t('av.amount')),big,words?el('p','vh',words):null,
       el('p','exact',[t('av.signed_as')+' ',el('code','',avVisible(String(a.value))),' ',at(el('code','',avVisible(String(a.currency))),a.currency_path,'currency')])]))}
@@ -277,17 +277,17 @@ function headline(m){
     parts.push(el('div','pay',[el('p','k',t('av.payee')),who,acct?el('p','acct',[el('span','',t('av.account')+' '),acct,said?el('span','vh',said.say):null]):null]))}
   return el('section','head',[m.test_money?el('p','badge',t('av.test_money')):null,...parts])}
 const LABELS={amount:'av.amount',currency:'av.currency',beneficiary_name:'av.payee',account:'av.account',iban_last4:'av.account',invoice_no:'av.invoice',vendor:'av.vendor',expires_at:'av.expires',kind:'av.kind',reference:'av.reference',tenant:'av.tenant',policy_version:'av.policy_version',attempt:'av.attempt'};
-// Every signed field: its name as signed, what it is called here, and its value with anything hidden made visible.
+${/* Every signed field: its name as signed, what it is called here, and its value with anything hidden made visible. */""}
 function termsList(m){const dl=el('dl','terms');dl.id='av-terms';
   for(const r of m.rows){const name=el('dt','',[LABELS[r.path]?el('span','lbl',t(LABELS[r.path])):null,el('code','path',r.path)]);
     const val=el('dd',r.flags&&r.flags.length?'odd':'',avVisible(r.value));val.dir='auto';
     const row=el('div','row',[name,val]);row.dataset.path=r.path;dl.append(row)}
   return dl}
-// On opening, only what the payment is (its first two sentences) is said by itself.
+${/* On opening, only what the payment is (its first two sentences) is said by itself. */""}
 let told=false;
 async function start(){
   if(!PID)return drawWhy(t('av.not_found'),'bad');
-  // Why there is only a sign-in is said, as above: the page is no live region.
+  ${/* Why there is only a sign-in is said, as above: the page is no live region. */""}
   const goSignIn=(over)=>{draw([...toSignIn(over),back()]);sayOnce(afw(over?'ended':'login'))};
   if(!SESSION)return goSignIn(!!KEPT&&!KEPT.guest);
   draw([el('p','muted',t('av.loading'))]);
@@ -298,16 +298,16 @@ async function start(){
   if(!check.ok)return drawWhy(t('av.mismatch',{why:t('av.why.'+check.why)}),'bad');
   const m=avModel(check.terms,LANG);
   if(m.batch&&!(await avLinesHashed(check.terms)))m.blocked.push('batch_line');
-  // EU AI Act Art. 50, the pilot agreement: the details came from a model's reading; said before the terms, never in them.
+  ${/* EU AI Act Art. 50, the pilot agreement: the details came from a model's reading; said before the terms, never in them. */""}
   const ai=p.read_by_ai?note(t('av.ai'),'info'):null;if(ai){ai.id='av-ai';ai.setAttribute('data-ai-generated','true')}
-  // Each line of a batch with what the engine warns about for it: its own terms' reading, never the engine's figures.
+  ${/* Each line of a batch with what the engine warns about for it: its own terms' reading, never the engine's figures. */""}
   const sent=(factsIn(p,LANG).batch_card||{}).lines||[];
   if(m.batch)for(const l of m.batch.lines)l.warnings=(sent.find((x)=>x.id===l.id)||{}).warnings||[];
   const every=m.batch?el('section','head',[el('h2','',t('av.payments_h')),batchLines(m.batch,LANG,p)]):null;if(every)every.id='av-batch';
-  // A kind whose amount or payee is not in the fields read above (a policy change, a new supplier): what the engine reads in it, in words.
+  ${/* A kind whose amount or payee is not in the fields read above (a policy change, a new supplier): what the engine reads in it, in words. */""}
   const facts=factsIn(p,LANG).facts||[];
   const inWords=!m.batch&&(!m.amounts.length||!m.payee)&&facts.length?el('section','head',[el('h2','',t('av.facts_h')),...facts.map(([k,x])=>el('div','fact',[el('p','k',avVisible(k)),el('p','',avVisible(x))]))]):null;if(inWords)inWords.id='av-facts';
-  // The engine's own answer too, for a batch as for any other: what it found wrong is said, and there is no button.
+  ${/* The engine's own answer too, for a batch as for any other: what it found wrong is said, and there is no button. */""}
   const unseen=noSign(p,LANG);
   const kids=[headline(m),ai];
   for(const w of m.warnings)kids.push(note(t('av.w.'+w),'warn'));
@@ -318,52 +318,52 @@ async function start(){
   kids.push(el('section','exact-terms',[el('h2','',t('av.terms_h')),el('p','sub',t('av.terms_sub')),termsList(m),
     el('p','hash',[el('span','k',t('av.hash')),el('code','',check.hash)]),el('p','fine ok',t('av.checked'))]));
   const act=el('section','act');
-  // Approved, and in its waiting time or held for the alert channel (until: when it ends, if the answer said it; else the
-  // engine's list). The same words after the signature, after a lost answer and on a page opened again. Null: neither.
-  // Asked again while it is being told. A line of a signed batch waits with its batch.
+  ${/* Approved, and in its waiting time or held for the alert channel (until: when it ends, if the answer said it; else the */""}
+  ${/* engine's list). The same words after the signature, after a lost answer and on a page opened again. Null: neither. */""}
+  ${/* Asked again while it is being told. A line of a signed batch waits with its batch. */""}
   const waitsNote=async(until,id)=>{const now=await api('/v1/engine').catch(()=>null),w=(now&&now.cancel_window)||{},of=(l)=>(l||[]).find((x)=>x.proposal_id===(id||PID)),h=of(w.held),at=until||(of(w.waiting)||{}).not_before;
     if(!h&&!at)return null;
     return {again:!!h&&h.state!=='held',note:h&&h.state==='held'?note(heldText(h.reason),'warn'):h?note(t('cs.eng.telling'),'info'):goesNever(now,at)?note(goesNever(now,at),'warn'):note(t('av.waits',{when:stamp(at)}),'ok')}};
   const showWaits=async(until,id,put)=>{const look=async(n)=>{const x=await waitsNote(until,id);if(!x||n>1&&!act.isConnected)return !!x;
       put(x.note);if(x.again&&n<8)setTimeout(()=>look(n+1),n<4?1500:4000);return true};
     return look(1)};
-  // The line is a status already: an alert inside it would be said twice.
+  ${/* The line is a status already: an alert inside it would be said twice. */""}
   const say=(n)=>{n.removeAttribute('role');status.replaceChildren(n)};
   const mine=eng&&eng.my_passkey;
-  // Not waiting any more: where it stands, so a reload after a signature is told the same as the page that signed.
+  ${/* Not waiting any more: where it stands, so a reload after a signature is told the same as the page that signed. */""}
   if(p.status!=='PENDING_APPROVAL'){const x=afterState(p,null,p.kind),lines=el('div','',afterLines(x,'',p.kind).map(([w,tone])=>note(w,tone)));act.append(lines,el('p','fine',t('av.not_waiting',{status:p.status})));
     if(x.key==='approved')await showWaits(null,p.batch,(n)=>lines.replaceChildren(n))}
-  // An amount and a payee are in view before anything that pays is signed, whatever its kind (./batchCard.ts).
+  ${/* An amount and a payee are in view before anything that pays is signed, whatever its kind (./batchCard.ts). */""}
   else if(m.blocked.length||unseen){if(m.blocked.length)act.append(note(t('av.blocked',{why:m.blocked.map((b)=>t('av.b.'+b)).join('; ')}),'bad'));if(unseen)act.append(note(unseen,'bad'))}
-  // Held as a possible copy of another supplier's invoice: the engine takes no signature on it (409 copy_held).
+  ${/* Held as a possible copy of another supplier's invoice: the engine takes no signature on it (409 copy_held). */""}
   else if(p.copy_held)act.append(note(t('av.copy_held'),'bad'));
-  // A bill its supplier collects itself (409 supplier_collects).
+  ${/* A bill its supplier collects itself (409 supplier_collects). */""}
   else if(p.supplier_collects)act.append(note(t('av.supplier_collects'),'bad'));
-  // An earlier payment of the same invoice is out (./billState.ts): signing this one could pay it twice.
+  ${/* An earlier payment of the same invoice is out (./billState.ts): signing this one could pay it twice. */""}
   else if(earlierOn(p)==='out')act.append(earlierNote(p,'out',LANG));
   else if(!(me.scopes||[]).includes('approve')&&me.raises_to&&(me.raises_to.scopes||[]).includes('approve'))act.append(note(t('av.account_only'),'info'));
   else if(!(me.scopes||[]).includes('approve'))act.append(note(t(...avNotYou(me)),'info'));
   else if(!(window.PublicKeyCredential&&navigator.credentials))act.append(note(t('av.no_webauthn'),'bad'));
   else if(!mine)act.append(note(t('av.no_passkey'),'warn'));
-  // This person signed already and a second one signs next (four eyes): nothing more to press here.
+  ${/* This person signed already and a second one signs next (four eyes): nothing more to press here. */""}
   else if(signedByMe(p,ids)){const done=note(t('av.signed_first'),'info');done.id='av-signed';act.append(done)}
   else{
     const keyNext=keyStep(p,ids)==='mine';
     const words=keyNext?t('av.touch_key'):m.amounts.length===1&&m.amounts[0].display?t('av.approve',{amount:m.amounts[0].display}):t('av.approve_plain');
     const b=btn(words,'primary');b.id='av-approve';
-    // The challenge this page derived itself: never one the server handed it (they are equal, or nothing was offered).
+    ${/* The challenge this page derived itself: never one the server handed it (they are equal, or nothing was offered). */""}
     const signed=Object.assign({},p,{challenge:check.challenge,terms_sha256:check.hash});
-    // What was signed and not taken yet (the server wants the fresh check first): kept on this page only, so a check that
-    // was stopped does not cost a second signature. A changed proposal draws the page again, and it is gone.
+    ${/* What was signed and not taken yet (the server wants the fresh check first): kept on this page only, so a check that */""}
+    ${/* was stopped does not cost a second signature. A changed proposal draws the page again, and it is gone. */""}
     let kept=null;
     const send=async()=>{const post=()=>api(proposalPath+'/approve',{method:'POST',body:kept});
       try{return await post()}
       catch(e){if(!(e.status===403&&e.code==='step_up_required'))throw e;
         say(note(afw('step'),'info'));
-        // Only this check failed: the signature is still good for the next press.
+        ${/* Only this check failed: the signature is still good for the next press. */""}
         try{await stepUp()}catch(e){if(e instanceof Expired)throw e;throw Object.assign(new Error((e&&e.status&&e.status<500?e.message+'. ':'')+afw('step_stopped')),{name:'StepStopped'})}
         status.replaceChildren();return post()}};
-    // What became of it: the state first (./afterSign.ts), then who signed. s: the engine's settled, or null.
+    ${/* What became of it: the state first (./afterSign.ts), then who signed. s: the engine's settled, or null. */""}
     const tell=async(q,s,head,signed)=>{const x=afterState(q,s,p.kind),put=(...notes)=>act.replaceChildren(...(head?[note(head,'info')]:[]),...notes,back());
       if(x.key!=='approved'||!(await showWaits(null,q.batch,put)))put(...afterLines(x,signed,p.kind).map(([w,tone])=>note(w,tone)));
       status.replaceChildren()};
@@ -381,30 +381,30 @@ async function start(){
           checking:(why)=>say(note(t(why==='lost'?'cs.eng.lost_check':'cs.eng.already_check'),'info'))});
         kept=null;
         if(!x.answer){const q=x.proposal;
-          // It still waits: for a colleague or a second key after this signature (the page draws that), or it never arrived.
+          ${/* It still waits: for a colleague or a second key after this signature (the page draws that), or it never arrived. */""}
           if(q&&q.status==='PENDING_APPROVAL'&&(signedByMe(q,ids)||keyStep(q,ids)!==keyStep(p,ids))){status.replaceChildren();await start();return}
           if(q&&q.status==='PENDING_APPROVAL'||x.why==='already'&&!q){const w=whereWords(x,t);say(note(w.text,w.tone));return}
           if(!q){const w=whereWords(x,t);act.replaceChildren(note(w.text,'warn'),back());return}
           await tell(q,null,x.why==='lost'?t('cs.eng.lost_head'):['APPROVED','EXECUTING','EXECUTED','FAILED'].includes(q.status)?t('cs.eng.already_head'):'','');return}
         const r=x.answer;
         if(r.status==='second_key'){say(note(r.message,'warn'));setTimeout(start,800);return}
-        if(r.status!=='approved'){say(note(r.message,r.status==='cosigned'?'info':'bad'));if(r.status==='cosigned')b.remove();return}
-        // At once: the payment ran, or did not. The proposal is read again, and what cannot be read is not guessed.
+        if(r.status!=='approved'){say(note(r.code==='pq_key_missing'?t('cs.pq.lost_here'):r.message,r.status==='cosigned'?'info':'bad'));if(r.status==='cosigned')b.remove();return}
+        ${/* At once: the payment ran, or did not. The proposal is read again, and what cannot be read is not guessed. */""}
         if(!r.cooldown_until){const q=await readAgain().catch(()=>null),when={when:stamp(new Date().toISOString())};
           await tell(q,r.settled||null,'',MOVES_NOTHING.includes(p.kind)?afw('signed',when):t('cs.eng.you_signed',when));return}
-        // In its waiting time: told to a channel, still being told, or held because no channel was reached (./consoleHeld.ts).
+        ${/* In its waiting time: told to a channel, still being told, or held because no channel was reached (./consoleHeld.ts). */""}
         await showWaits(r.cooldown_until,null,(n)=>act.replaceChildren(n,back()));status.replaceChildren()}
       catch(e){if(e instanceof Expired){act.replaceChildren(...toSignIn(true),back());return}
         if(!e||e.name!=='StepStopped')kept=null;
         say(note(e&&(e.name==='NotAllowedError'||e.name==='AbortError')?t('cs.eng.cancelled'):e&&e.body&&e.body.message?e.body.message:(e&&e.message)||String(e),e&&e.name==='StepStopped'?'info':'bad'))}
       finally{if(b.isConnected){b.disabled=false;b.textContent=words}}};
     if(p.practice_now)act.append(note(t('cs.eng.practice_now'),'info'));
-    else if(p.kind!=='policy_change'&&eng.cancel_window&&eng.cancel_window.minutes>0&&eng.alert_channels===0)act.append(note(t('cs.eng.no_channel'),'info'));
-    // The supplier's whole account on file, beside the payee: it is not signed, and is shown only when it ends as the terms do.
+    else if(WAITS_KINDS.includes(p.kind)&&eng.cancel_window&&eng.cancel_window.minutes>0&&eng.alert_channels===0)act.append(note(t('cs.eng.no_channel'),'info'));
+    ${/* The supplier's whole account on file, beside the payee: it is not signed, and is shown only when it ends as the terms do. */""}
     const at=m.batch?[...every.querySelectorAll('.bt-line')]:m.account?[...kids[0].querySelectorAll('.pay')]:[];
     const what=signSay(check.terms,b,{h:'h2',file:v.payee_on_file,frees:()=>!me.demo&&(me.scopes||[]).includes('admin'),slots:fileSlots(at),again:async()=>({terms:check.terms,file:(await api(proposalPath+'/terms')).payee_on_file})});
     act.append(what,...(earlierOn(p)?[earlierNote(p,earlierOn(p),LANG)]:[]),...(what.off?[note(what.off,'warn')]:[b]),otherWay(),el('p','fine',t('av.holder',{name:mine.label})));
-    // "Why Face ID?" (16 Dec 2026): what the signature is for and what it covers, closed so the terms stay first.
+    ${/* "Why Face ID?" (16 Dec 2026): what the signature is for and what it covers, closed so the terms stay first. */""}
     act.append(el('details','why',[el('summary','',t('cs.eng.why_h')),el('ul','',[el('li','',t('cs.eng.why_1')),el('li','',t('cs.eng.why_2')),el('li','',t('cs.eng.why_3'))])]));
   }
   act.append(status,back());

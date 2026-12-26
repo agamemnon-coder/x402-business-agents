@@ -39,24 +39,24 @@ export const KEY_WORDS = {
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const PILOT_KEYS_JS = String.raw`
-// --- Pilot keys and how far they got (cloud/src/consolePilotKeys.ts) --------------------------------------------------------
+${/* --- Pilot keys and how far they got (cloud/src/consolePilotKeys.ts) -------------------------------------------------------- */""}
 const PK_W=` + json(KEY_WORDS) + String.raw`;
 const pkw=(k,v)=>{let s=PK_W[NL?'nl':'en'][k]??PK_W.en[k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
-/** The next keys' names and addresses: "Pilot 07" and pilot-07-<six random characters>, counting on from the highest one there. Pure but for rnd. */
+${/** The next keys' names and addresses: "Pilot 07" and pilot-07-<six random characters>, counting on from the highest one there. Pure but for rnd. */ ""}
 const pkNext=(slugs,n,rnd)=>{let top=0;for(const s of slugs){const m=/^pilot-(\d{2,4})-[a-z0-9]{6}$/.exec(s);if(m)top=Math.max(top,Number(m[1]))}
   return Array.from({length:n},(_,i)=>{const no=String(top+i+1).padStart(2,'0');return {name:'Pilot '+no,slug:'pilot-'+no+'-'+rnd()}})};
 const pkRnd=()=>Array.from(crypto.getRandomValues(new Uint8Array(6)),(b)=>'abcdefghijkmnpqrstuvwxyz23456789'[b&31]).join('');
-/** How long ago, in short words. Pure. */
+${/** How long ago, in short words. Pure. */ ""}
 const pkAgo=(iso,now)=>{const m=Math.floor((now-Date.parse(iso))/60000);return m<1?pkw('now'):m<60?pkw('mins',{n:m}):m<1440?pkw('hours',{n:Math.floor(m/60)}):m<2880?pkw('yesterday'):stamp(iso)};
-/** The four steps of one key: done or not, with the count beside it. Pure. */
+${/** The four steps of one key: done or not, with the count beside it. Pure. */ ""}
 const pkSteps=(c)=>[['s1',!!c.started_at,null],['s2',c.invoices>0,c.invoices],['s3',c.signed>0,c.signed],['s4',c.paid>0,c.paid]].map(([k,done,n])=>({k,done,n:done&&n?n:null}));
-/** The people who are in come first, the last seen on top; then the keys nobody used, by name. Pure. */
+${/** The people who are in come first, the last seen on top; then the keys nobody used, by name. Pure. */ ""}
 const pkOrder=(cs)=>[...cs].sort((a,b)=>(!a.started_at)-(!b.started_at)||(a.started_at?String(b.last_seen||'').localeCompare(String(a.last_seen||'')):a.name.localeCompare(b.name)));
 const PK_IC={key_used:'key-round',passkey:'scan-face',login:'users',made:'file-text',asked:'clock',signed:'scan-face',code_paid:'circle-check',paid:'circle-check',refused:'octagon-x',sign_key:'key-round',api_key:'key-round',reset:'x',note:'mail'};
 function pkCopy(words,text,cls){const b=btn(words,cls||'','copy');b.onclick=async()=>{try{await navigator.clipboard.writeText(text);const l=b.lastChild;b.replaceChildren(ic('circle-check'),document.createTextNode(pkw('copied')));setTimeout(()=>b.replaceChildren(ic('copy'),document.createTextNode(words)),1600)}catch(e){}};return b}
-/** The keys made in one sign-in on the operator's page: signing out or leaving it forgets them, also with keys still being made. */
+${/** The keys made in one sign-in on the operator's page: signing out or leaving it forgets them, also with keys still being made. */ ""}
 const pkStore=()=>({list:[],gone:false});
-/** The card that makes them. call(path,body): the admin's call with its step-up; slugs: the companies there are; after(): the lists read again; store: pkStore() of this sign-in. */
+${/** The card that makes them. call(path,body): the admin's call with its step-up; slugs: the companies there are; after(): the lists read again; store: pkStore() of this sign-in. */ ""}
 function pilotKeysCard(call,slugs,after,store){
   const n=el('select','field');n.id='pk-n';n.setAttribute('aria-label',pkw('many'));for(const v of [1,3,5,10]){const o=el('option','',String(v));o.value=String(v);if(v===10)o.selected=true;n.append(o)}
   const lang=el('select','field');lang.id='pk-lang';lang.setAttribute('aria-label',pkw('lang'));for(const [v,l] of [['en','English'],['nl','Nederlands']]){const o=el('option','',l);o.value=v;if(v===(NL?'nl':'en'))o.selected=true;lang.append(o)}
@@ -68,14 +68,14 @@ function pilotKeysCard(call,slugs,after,store){
   go.onclick=async()=>{const want=Number(n.value),next=pkNext([...slugs,...store.list.map((k)=>k.slug)],want,pkRnd),old=store.list;let done=[];go.disabled=n.disabled=lang.disabled=true;
     try{for(const k of next){if(store.gone||!go.isConnected)return;said.replaceChildren(note(pkw('making',{n:done.length+1,all:want})));
         const j=await call('/v1/admin/tenants',{slug:k.slug,name:k.name,owner:{display_name:k.name},language:lang.value,sandbox:true});
-        // Address and key ride in the fragment, which a browser never sends; made here from this answer and kept nowhere.
+        ${/* Address and key ride in the fragment, which a browser never sends; made here from this answer and kept nowhere. */""}
         done=[...done,{...k,key:j.api_key,link:CFG.origin+'/#/start?c='+encodeURIComponent(j.tenant.slug)+'&k='+encodeURIComponent(j.api_key)+'&l='+lang.value}];if(store.gone)return;store.list=[...done,...old]}
       said.replaceChildren(note(done.length===1?pkw('made1'):pkw('made',{n:done.length}),'ok'))}
     catch(e){said.replaceChildren(note(pkw('stopped',{n:done.length,why:e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message}),'bad'))}
     finally{go.disabled=n.disabled=lang.disabled=false;draw();if(done.length&&!store.gone)await after()}};
   draw();
   return el('div','card pk',[el('div','pk-h',[el('div','',[el('h2','',pkw('h')),el('p','',pkw('p'))]),el('div','pk-go',[n,lang,go])]),said,list])}
-/** The window: each key's steps, and on request what was done there. */
+${/** The window: each key's steps, and on request what was done there. */ ""}
 function progressCard(call,cs,again){
   const now=Date.now(),used=cs.filter((c)=>c.started_at),sum=(k)=>cs.reduce((a,c)=>a+c[k],0);
   const re=btn(pkw('again'),'');re.id='pk-again';re.onclick=async()=>{re.disabled=true;try{await again()}finally{re.disabled=false}};
@@ -92,7 +92,7 @@ function progressCard(call,cs,again){
   return el('div','card pk',[el('div','pk-h',[el('h2','',pkw('w_h')),re]),
     cs.length?el('div','pk-sum',[num('t_keys',cs.length),num('t_used',used.length),num('t_signed',sum('signed')),num('t_paid',sum('paid'))]):null,
     cs.length?el('ul','pk-rows',pkOrder(cs).map(row)):el('p','pk-none',pkw('w_none'))])}
-/** The page's tabs: one part in view, the others kept as they are. */
+${/** The page's tabs: one part in view, the others kept as they are. */ ""}
 let PK_TAB='keys';
 function pkTabs(parts){const bar=el('div','pk-tabs');bar.setAttribute('role','tablist');const show=(k)=>{PK_TAB=k;for(const p of parts){const on=p.k===k;p.box.hidden=!on;p.tab.setAttribute('aria-selected',String(on));p.tab.tabIndex=on?0:-1}};
   for(const p of parts){p.tab=el('button','',[pkw('tab_'+p.k),p.n?el('span','num',String(p.n)):null]);p.tab.type='button';p.tab.id='pk-tab-'+p.k;p.tab.setAttribute('role','tab');p.box.id='pk-part-'+p.k;p.box.setAttribute('role','tabpanel');p.box.setAttribute('aria-labelledby',p.tab.id);p.tab.setAttribute('aria-controls',p.box.id);p.tab.onclick=()=>show(p.k);bar.append(p.tab)}

@@ -24,9 +24,10 @@
 // Every query names its company, but for the one that finds which pilots' ends are near.
 import { dlpText } from "../../src/lib/dlp.js";
 import type { Caller } from "./auth.js";
-import { liveTargetsOf, sendPlain, type AlertProviders } from "./alerts.js";
+import { keepNumber, liveTargetsOf, sendPlain, type AlertProviders } from "./alerts.js";
 import { randomToken } from "./crypto.js";
 import { dropClosedKeys } from "./closing.js";
+import { copiesPath } from "./copiesElsewhere.js";
 import { egressAllowed } from "./egress.js";
 import type { EngineApi } from "./engine/api.js";
 import { logEvent } from "./log.js";
@@ -84,7 +85,7 @@ export interface PilotEndEnv { sql: Sql; origin: string; /** The platform owner'
 export const receiptUrl = (origin: string, receipt: string): string => `${origin.replace(/\/$/, "")}/#/deleted?r=${receipt}`;
 
 /** What each notice says, in the company's language. Plain words, no company data, one link: the deletion receipt. */
-export function endWords(kind: "ending" | "ended" | "closed", nl: boolean, x: { ends: string; closes: string; deletes: string; receipt: string; /** The upper limit, and whether a request of theirs still waits for an answer. */ latest: string; waits?: boolean }): string {
+export function endWords(kind: "ending" | "ended" | "closed", nl: boolean, x: { ends: string; closes: string; deletes: string; receipt: string; /** The upper limit, and whether a request of theirs still waits for an answer. */ latest: string; waits?: boolean; /** Where what is asked of other services is read (./copiesElsewhere.ts). */ copies?: string }): string {
   const then = x.waits
     ? { en: `Max still has to answer you. Until he does, Purser closes and deletes nothing, until ${x.latest} at the latest. Your data is deleted 30 days after the closing.`,
       nl: `Max moet je nog antwoorden. Tot die tijd sluit en verwijdert Purser niets, uiterlijk tot ${x.latest}. Je gegevens worden 30 dagen na de sluiting verwijderd.` }
@@ -93,11 +94,11 @@ export function endWords(kind: "ending" | "ended" | "closed", nl: boolean, x: { 
   const en = {
     ending: `Your Purser pilot ends on ${x.ends}. Until then nothing changes.\n\nOpen Purser Cloud to see what it did for you and to choose: go on, talk to Max, or stop. To take your data with you, open Settings, Your data.`,
     ended: `Your Purser pilot ended on ${x.ends}. No new invoice is taken in and no payment is filed. Everything is still there to read.\n\nOpen Purser Cloud to choose: go on, talk to Max, or stop. ${then.en} Take your export first: Settings, Your data.\n\nCheck the deletion here: ${x.receipt}`,
-    closed: `Your Purser pilot is closed. Sign-ins, passkeys and keys are gone now. Your invoices and books are deleted after ${x.deletes}.\n\nCheck the deletion here: ${x.receipt}`,
+    closed: `Your Purser pilot is closed. Sign-ins, passkeys and keys are gone now. Your invoices and books are deleted after ${x.deletes}.\n\nCheck the deletion here: ${x.receipt}${x.copies ? `\n\nOther services may still have a copy. What happens there: ${x.copies}` : ""}`,
   }, dutch = {
     ending: `Je Purser-pilot eindigt op ${x.ends}. Tot die dag verandert er niets.\n\nOpen Purser Cloud om te zien wat het voor je deed en om te kiezen: verder gaan, met Max praten of stoppen. Wil je je gegevens meenemen, open dan Instellingen, Je gegevens.`,
     ended: `Je Purser-pilot is geëindigd op ${x.ends}. Purser neemt geen nieuwe facturen meer aan en dient geen betalingen meer in. Je kunt alles nog lezen.\n\nOpen Purser Cloud om te kiezen: verder gaan, met Max praten of stoppen. ${then.nl} Maak eerst je export: Instellingen, Je gegevens.\n\nControleer de verwijdering hier: ${x.receipt}`,
-    closed: `Je Purser-pilot is gesloten. Inlogs, passkeys en sleutels zijn nu weg. Je facturen en boekhouding in Purser worden na ${x.deletes} verwijderd.\n\nControleer de verwijdering hier: ${x.receipt}`,
+    closed: `Je Purser-pilot is gesloten. Inlogs, passkeys en sleutels zijn nu weg. Je facturen en boekhouding in Purser worden na ${x.deletes} verwijderd.\n\nControleer de verwijdering hier: ${x.receipt}${x.copies ? `\n\nAndere diensten kunnen nog een kopie hebben. Wat daar gebeurt: ${x.copies}` : ""}`,
   };
   return (nl ? dutch : en)[kind];
 }
@@ -112,14 +113,15 @@ async function tell(env: PilotEndEnv, tenantId: string, kind: "ending" | "ended"
     WHERE u.tenant_id = ? AND u.role = 'owner' AND u.erased_at IS NULL AND pa.deactivated_at IS NULL`, [tenantId])).map((u) => u.id));
   // The owners' own addresses had the e-mail above: here the company's other alert channels, which count for nobody.
   for (const t of (await liveTargetsOf(env.sql, tenantId, now)).filter((x) => x.channel !== "email" && x.target)) {
-    await sendPlain({ out: env.outbound, providers: env.alerts }, t.channel, t.target!, { subject: nl ? "Purser-pilot" : "Purser pilot", text: say }, `pilot-${kind}:${w.ends_at}:${t.id}`);
+    const r = await sendPlain({ out: env.outbound, providers: env.alerts }, t.channel, t.target!, { subject: nl ? "Purser-pilot" : "Purser pilot", text: say }, `pilot-${kind}:${w.ends_at}:${t.id}`);
+    await keepNumber(env.sql, tenantId, t.channel, t.target!, r, now);
   }
   return sent.emails.some((e) => e.status === "sent" && active.has(e.owner));
 }
 
 /** The last mail to each owner of a closed pilot. One that did not go is logged as not sent, never left out. */
-export async function closedMails(env: PilotEndEnv, tenantId: string, people: readonly { id: string; role: string; email: string | null }[], x: { nl: boolean; deletes: string; receipt: string }, now: Date): Promise<void> {
-  const email = env.alerts?.email, text = endWords("closed", x.nl, { ends: "", closes: "", latest: "", deletes: x.deletes, receipt: receiptUrl(env.origin, x.receipt) });
+export async function closedMails(env: PilotEndEnv, tenantId: string, people: readonly { id: string; role: string; email: string | null }[], x: { nl: boolean; deletes: string; receipt: string; copies?: string | undefined }, now: Date): Promise<void> {
+  const email = env.alerts?.email, text = endWords("closed", x.nl, { ends: "", closes: "", latest: "", deletes: x.deletes, receipt: receiptUrl(env.origin, x.receipt), ...(x.copies ? { copies: `${env.origin.replace(/\/$/, "")}${copiesPath(x.copies)}${x.nl ? "?lang=nl" : ""}` } : {}) });
   const to = people.filter((p) => p.role === "owner" && p.email);
   if (!email || !to.length) { logEvent("warn", "pilot_closed_mail_failed", { tenant: tenantId, note: `no e-mail was sent: ${email ? "no owner has an address" : "this cloud has no mail provider"}` }, now); return; }
   for (const p of to) {
@@ -135,12 +137,12 @@ async function close(env: PilotEndEnv, tenantId: string, row: EndRow, now: Date,
   const people = await sql.all<{ id: string; role: string; email: string | null }>(`SELECT u.id, u.role, u.email FROM users u LEFT JOIN people_access pa ON pa.tenant_id = u.tenant_id AND pa.user_id = u.id
     WHERE u.tenant_id = ? AND u.erased_at IS NULL AND pa.deactivated_at IS NULL ORDER BY u.id`, [tenantId]);
   const nl = (await sql.first<{ language: string }>("SELECT language FROM tenants WHERE id = ?", [tenantId]))?.language === "nl";
-  const out = await offboardEndedPilot(sql, { tenantId, endedBefore: row.ends_at, now, unanswered, engine: Boolean(env.engine) });
+  const out = await offboardEndedPilot(sql, { tenantId, endedBefore: row.ends_at, now, unanswered, engine: Boolean(env.engine), deployment: { mail: !!env.alerts?.email } });
   if (!out) return false;
   await dropClosedKeys(env, now, tenantId);
   await sql.run("UPDATE pilot_end SET closed_at = ?, delete_after = ? WHERE tenant_id = ?", [out.closed_at, out.purge_after, tenantId]);
   // The addresses are out of the database by now; these are the ones read just before, used once.
-  await closedMails(env, tenantId, people, { nl, deletes: out.purge_after, receipt: row.receipt }, now);
+  await closedMails(env, tenantId, people, { nl, deletes: out.purge_after, receipt: row.receipt, copies: out.copies_elsewhere?.receipt }, now);
   return true;
 }
 

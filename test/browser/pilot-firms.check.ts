@@ -84,7 +84,10 @@ async function month(f: Firm, o: { name: string; slug: string; bills: Bill[]; br
     ok(own.length > 0 && own.every((x) => /^Practice-copy-/.test(x.invoice_no) || !["ready", "approved", "paid", "waiting_cfo"].includes(x.status)), `${own.length} documents in, none of their own can be paid`);
     const lost = [];
     for (const b of o.bills) if (!(await bill(b.no, "last"))) lost.push(`${b.no} (${f.suppliers[b.supplier]!.lang})`);
-    if (o.bills.some((b) => f.suppliers[b.supplier]!.lang === "fr" && b.via === "pdf")) ok(!lost.length, `every bill in French is kept under its own number${lost.length ? `: not ${lost.join(", ")}` : ""}`);
+    // French labels were read for a day and taken back (24 Dec 2026: more bills came out wrong than right). Such a bill goes to a person, without its number.
+    const french = lost.filter((x) => x.endsWith("(fr)"));
+    ok(lost.length === french.length, `every bill is kept under its own number${lost.length > french.length ? `: not ${lost.join(", ")}` : ", but for the French"}`);
+    if (o.bills.some((b) => f.suppliers[b.supplier]!.lang === "fr" && b.via === "pdf")) known(french.length, `a bill in French is held for a person, and its number is not read: ${french.join(", ")}`);
 
     // Month end, and the question: do we go on?
     if (!o.brief) {
@@ -102,9 +105,10 @@ async function month(f: Firm, o: { name: string; slug: string; bills: Bill[]; br
       if (honest && held && calls.includes(honest.no)) { await w.go(p, `invoices/${held.id}`); await callAbout(w, p, nl, "THEIRS"); ok((await bill(honest.no, "last"))!.status === held.status, `${honest.no}: an honest change is called about and noted, and the bill is as unpayable as before`); }
     }
     const report = await page("exit"); await w.shot(p, "report", true);
-    known(report.includes(nl ? "is niet gestart" : "is not started"), "the report says the 30 days were not started, on the last days of the pilot");
-    const stopped = Number(new RegExp(`${nl ? "Fraudegevallen tegengehouden" : "Fraud cases stopped"} (\\d+)`).exec(report)?.[1] ?? 0), real = o.bills.filter((b) => b.double_of || b.collects || b.change || b.kind === "reminder").length;
-    known(stopped > real, `the report counts ${stopped} fraud cases and duplicates; on paper there were ${real}`);
+    ok(!/is niet gestart|is not started/.test(report) && (nl ? /Dag \d+ van \d+/ : /Day \d+ of \d+/).test(report), "the report names the day of the pilot, also when the practice schedule was never started");
+    // Whose they were is said on the tile itself: planted among the practice invoices, or so many of the firm's own.
+    const planted = (nl ? /van \d+ in de oefenfacturen/ : /of \d+ sent in the practice invoices/).test(report), own_ = new RegExp(nl ? "nooit betaald: (\\d+) van je eigen facturen" : "never paid: (\\d+) of your own invoices").exec(report), real = o.bills.filter((b) => b.double_of || b.collects || b.change || b.kind === "reminder").length;
+    ok(planted || (!!own_ && Number(own_[1]) <= real), `the report says whose the stopped ones were: ${planted ? "practice invoices" : `${own_?.[1]} of the firm's own, on paper there were ${real}`}`);
 
     // The last day and the day after.
     if (!o.brief) {

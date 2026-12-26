@@ -15,6 +15,7 @@ import { STOP_KEY } from "../policy/emergencyStop.js";
 import { guardKeys, isGuardKey } from "../policy/guardHold.js";
 import { frozen } from "../policy/rules.js";
 import { canaryDue, canaryMissed, runCanary, type CanaryResult } from "./canary.js";
+import { AUDIT_EVENTS, BASELINE_DAYS, makeBaselines, type ActIn, type Baselines } from "./behaviour.js";
 import { auditRowEvents, type AuditRowIn } from "./events.js";
 import { parseWorkHours, WORK_HOURS_SETTING } from "./detectors.js";
 import { allAnswered } from "./plan.js";
@@ -51,7 +52,33 @@ export function guardTables(db: DB): void {
 export function runnerEvents(db: DB, now: Date, hours = RUNNER_WINDOW_HOURS, tenant = RUNNER_TENANT): GuardEvent[] {
   const since = new Date(now.getTime() - hours * 3_600_000).toISOString();
   const rows = db.prepare("SELECT seq, ts, actor, event, subject, payload_json FROM audit_log WHERE ts >= ? ORDER BY seq").all(since) as AuditRowIn[];
-  return rows.flatMap((r) => auditRowEvents(tenant, r));
+  return withAmounts(db, rows.flatMap((r) => auditRowEvents(tenant, r)));
+}
+
+/** What a passkey approved, in euros: the amount stands in the row of the payment, not in that of the signature. */
+function withAmounts(db: DB, es: GuardEvent[]): GuardEvent[] {
+  const need = es.filter((e) => e.act === "approve" && e.proposal && e.eur === undefined), ids = new Set(need.map((e) => e.proposal!)), of = new Map<string, number>();
+  // One look through the payments, however many were approved.
+  if (ids.size) for (const r of db.prepare("SELECT subject, json_extract(payload_json, '$.eur') AS eur FROM audit_log WHERE event = 'proposal.created' ORDER BY seq").iterate() as IterableIterator<{ subject: string; eur: unknown }>) {
+    if (ids.has(r.subject) && !of.has(r.subject)) of.set(r.subject, Number(r.eur ?? NaN));
+  }
+  for (const e of need) { const eur = of.get(e.proposal!); if (eur !== undefined && eur >= 0) e.eur = eur; }
+  return es;
+}
+
+const usual = new WeakMap<DB, { at: number; of: Baselines }>();
+/**
+ * How this company's agents and approving passkeys normally act (./behaviour.ts), from the ledger's own rows of
+ * BASELINE_DAYS days without the newest day. Counted once a day and kept in memory only: nothing of it is written.
+ */
+export function runnerBaselines(db: DB, now: Date): Baselines {
+  const kept = usual.get(db);
+  if (kept && now.getTime() - kept.at < 86_400_000 && now.getTime() >= kept.at) return kept.of;
+  const since = new Date(now.getTime() - (BASELINE_DAYS + 1) * 86_400_000).toISOString(), until = new Date(now.getTime() - 86_400_000).toISOString();
+  const rows = db.prepare(`SELECT seq, ts, actor, event, subject, payload_json FROM audit_log WHERE event IN (${AUDIT_EVENTS.map(() => "?").join(", ")}) AND ts >= ? AND ts < ? ORDER BY seq DESC LIMIT 20000`).all(...AUDIT_EVENTS, since, until) as unknown as AuditRowIn[];
+  const of = makeBaselines(withAmounts(db, rows.flatMap((r) => auditRowEvents(RUNNER_TENANT, r))).flatMap((e): ActIn[] => (e.who && e.act ? [{ who: e.who, act: e.act, at: e.at, eur: e.eur ?? null }] : [])));
+  usual.set(db, { at: now.getTime(), of });
+  return of;
 }
 
 function setOn(db: DB, key: string, now: Date): void {
@@ -204,7 +231,7 @@ export async function runnerGuardPass(db: DB, o: { now?: Date; run?: ((spec: Age
   if (drift.missed) audit(db, "purser-guard", "sentinel.drift_alarm", "guard-canary", { severity: "high", why: drift.why }, now);
   const m = guardModel(o.modelSetting ?? process.env.GUARD_MODEL, now);
   const records = readGuardRecords(RUNNER_TENANT, new Date(now.getTime() - RUNNER_WINDOW_HOURS * 3_600_000), o.recordsPath);
-  const report = await guardPass(port, runnerEvents(db, now).concat(records, drift.missed ? [toGuardEvent({ id: `drift:${now.getTime()}`, tenant: RUNNER_TENANT, at: now.toISOString(), source: "record", kind: "sentinel.drift_alarm", severity: "high" })!] : []), now, { ask: o.run ? loopAsk(o.run) : null, model: m.model, startedAt: () => (db.prepare("SELECT ts FROM audit_log ORDER BY seq LIMIT 1").get() as { ts: string } | undefined)?.ts ?? null, workHours: () => parseWorkHours((db.prepare("SELECT value FROM settings WHERE key = ?").get(WORK_HOURS_SETTING) as { value: string } | undefined)?.value) });
+  const report = await guardPass(port, runnerEvents(db, now).concat(records, drift.missed ? [toGuardEvent({ id: `drift:${now.getTime()}`, tenant: RUNNER_TENANT, at: now.toISOString(), source: "record", kind: "sentinel.drift_alarm", severity: "high" })!] : []), now, { ask: o.run ? loopAsk(o.run) : null, model: m.model, baselines: () => runnerBaselines(db, now), startedAt: () => (db.prepare("SELECT ts FROM audit_log ORDER BY seq LIMIT 1").get() as { ts: string } | undefined)?.ts ?? null, workHours: () => parseWorkHours((db.prepare("SELECT value FROM settings WHERE key = ?").get(WORK_HOURS_SETTING) as { value: string } | undefined)?.value) });
   if (m.note) report.note = [report.note, m.note].filter(Boolean).join("; ");
   return { report, canary, drift };
 }

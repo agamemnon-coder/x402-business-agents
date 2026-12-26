@@ -53,7 +53,11 @@ export class LinkError extends Error {
 /** A party's link keys: Ed25519 and ML-DSA-65 to sign, X-Wing to receive. */
 export interface LinkIdentity { ed: KeyObject; pq: PqSigner; kem: { publicKey: Uint8Array; secretKey: Uint8Array; kid: string }; keyId: string }
 /** What one party pins of the other: its signing keys (raw, base64url), its key id, and its X-Wing public key. */
-export interface LinkPin { ed25519: string; ml_dsa_65: string; key_id: string; kem_public_key: string }
+export interface LinkPin {
+  ed25519: string; ml_dsa_65: string; key_id: string; kem_public_key: string;
+  /** While a notary's link key changes: the pin it changes to. Asked only when the notary says it no longer holds the first. */
+  next?: LinkPin;
+}
 
 /** The key id of a pair of signing keys: the first 16 hex of SHA-256(Ed25519 ‖ ML-DSA-65), as the notary names its own. */
 export const linkKeyId = (ed25519: string, mlDsa65: string): string => createHash("sha256").update(Buffer.from(ed25519, "base64url")).update(Buffer.from(mlDsa65, "base64url")).digest("hex").slice(0, 16);
@@ -178,6 +182,11 @@ export function sealResponse(me: LinkIdentity, req: { msg: Msg; sha256: string }
   return sealMsg(Msg.parse(m), me, replyKem);
 }
 
+/** Whether a notary's refusal says the request was sealed to another key than its own. Data, only ever used to try the next pin. */
+function saysWrongRecipient(text: string): boolean {
+  try { return (JSON.parse(text) as { code?: unknown } | null)?.code === "link_wrong_recipient"; } catch { return false; }
+}
+
 /**
  * A notary transport (src/notary/client.ts) that sends everything over the link: `pinFor(url)` is the pinned notary for
  * a notary URL; a URL with no pin is refused (never plaintext), unless `plaintextFor` names it (a notary not yet moved
@@ -196,10 +205,15 @@ export function linkTransport(inner: NotaryTransport, me: LinkIdentity, pinFor: 
       if (o.plaintextFor?.(base)) return inner(url, body);
       throw new LinkError("unknown_sender", `no link key is pinned for ${base}: nothing is sent to it in plaintext`);
     }
-    const { wire, pending } = sealRequest(me, pin, path, body, now());
-    const res = await inner(`${base}${LINK_PATH}`, wire);
-    if (res.status !== 200) throw new LinkError("malformed", `the notary answered HTTP ${res.status} on the link, not a sealed answer`);
-    const a = openResponse(me, pin, res.text, pending, seen, now());
-    return { status: a.status, text: a.body };
+    for (let to: LinkPin | undefined = pin; to; to = to.next) {
+      const { wire, pending } = sealRequest(me, to, path, body, now());
+      const res = await inner(`${base}${LINK_PATH}`, wire);
+      // Sealed to a key the notary has replaced: it read nothing and did nothing, so the next pinned key is asked.
+      if (res.status !== 200 && to.next && saysWrongRecipient(res.text)) continue;
+      if (res.status !== 200) throw new LinkError("malformed", `the notary answered HTTP ${res.status} on the link, not a sealed answer`);
+      const a = openResponse(me, to, res.text, pending, seen, now());
+      return { status: a.status, text: a.body };
+    }
+    throw new LinkError("wrong_recipient", "the notary holds none of the link keys pinned for it");
   };
 }

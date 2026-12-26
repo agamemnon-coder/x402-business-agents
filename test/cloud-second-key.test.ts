@@ -122,6 +122,10 @@ describe("two people's keys on one high-risk payment: each reads what is left fo
       };
       const own = await enrol(sa, a.phone);
       expect(own.status, JSON.stringify(own.json)).toBe(200);
+      // With a second CFO there from the start, the first approval key waits too: that CFO is told and may say no.
+      expect(own.json.cooling_until).toBeTruthy();
+      c2.clock.now = new Date(c2.clock.now.getTime() + 73 * 3_600_000); vi.setSystemTime(c2.clock.now);
+      await again();
       const second = await enrol(sb, b.phone, a.phone);
       expect(second.status, JSON.stringify(second.json)).toBe(200);
       c2.clock.now = new Date(c2.clock.now.getTime() + 73 * 3_600_000); vi.setSystemTime(c2.clock.now); // Carla's new key is past its cooling-off

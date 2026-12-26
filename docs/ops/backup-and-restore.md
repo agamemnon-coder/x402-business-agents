@@ -167,6 +167,18 @@ Linux it is `npm`. `--database purser-try` takes the demo's.
   that was killed can leave the folder; the next one refuses and says which to delete.
 - Cloudflare says a database answers no question while it is exported, and that **an engine's newest writes can be missing**
   from its export. So the database is taken first, and an engine with fewer audit rows than the database knows is named.
+- **Each company has a key of its own** (since 25 December, [src/ops/copyKeys.ts](../../src/ops/copyKeys.ts)). `copy:take`
+  makes it the first time and keeps it in `company-keys` beside your own key (`--company-keys` for another folder), sealed to
+  your key. Without that folder no engine opens: keep it on the same two USB sticks as your `.key` files, copied again after
+  a run that added a company. Never beside the copies: the command refuses that. A new key of your own needs a new folder:
+  `copy:take` refuses the old one, and the old folder and key stay as long as the older copies do.
+- **When a company was deleted** in Purser Cloud: `npm.cmd run copy:forget -- --company <id> --company-keys
+  $HOME\purser-keys\company-keys --from E:\purser-copies --signing-key $HOME\purser-keys\backup-signing.key`. It destroys
+  that company's key, on every stick where you keep the folder (run it on each). Its engine then opens in no copy, also not
+  for you, and there is no way back. Only a copy from before 25 December 2026, sealed to your own key, still opens: the
+  command names those in the folder you give, and you delete them. It prints a proof to write down on the Companies page, and names the copies of the
+  database: those still hold the company's rows, so take a new copy, check it, and delete the ones from before that day.
+  A solid-state disk can keep old cells of a deleted file: keep the folder on an encrypted disk.
 - **What it does not hold**: the Worker's secrets. Fields and files that Purser keeps encrypted stay encrypted in the copy,
   and open only with `OAUTH_TOKEN_KEY` ([key-management.md](../security/key-management.md)). There is no R2 bucket today; if one is added, the copy names it as missing.
 - **What is not built**: putting an engine back into Purser Cloud from this copy.

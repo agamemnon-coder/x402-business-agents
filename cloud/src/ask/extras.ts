@@ -45,36 +45,36 @@ const I = { mic: ['M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z', 'M19 1
 const ib = (cls, label, icon) => { const b = el('button', 'ib ' + cls); b.type = 'button'; b.setAttribute('aria-label', label); b.title = label; b.append(svgI(icon)); return b; };
 const row = form.querySelector('.row'), sendB = $('send');
 
-// The fine print, one tap away (the lines stay in the page for screen readers: the box's aria-describedby).
+${/* The fine print, one tap away (the lines stay in the page for screen readers: the box's aria-describedby). */""}
 const foot = $('foot'), ainote = $('ainote');
 const info = ib('xinfo', XW.info, I.info); info.setAttribute('aria-expanded', 'false');
 const tip = el('div', 'xtip'); tip.hidden = true; tip.setAttribute('role', 'note');
 for (const p of [foot, ainote]) if (p) tip.append(el('p', null, p.textContent));
 info.addEventListener('click', () => { tip.hidden = !tip.hidden; info.setAttribute('aria-expanded', String(!tip.hidden)); chatting(); });
 form.append(tip);
-// While the empty state shows, the page is not yet a conversation (body.chatting off): the live AI notice stays in sight.
+${/* While the empty state shows, the page is not yet a conversation (body.chatting off): the live AI notice stays in sight. */""}
 const chatting = () => {
   const on = !!hello.hidden || chat.childElementCount > 0; document.body.classList.toggle('chatting', on);
-  // A company's own panel opens in full: its questions are the way in (22 Dec 2026).
+  ${/* A company's own panel opens in full: its questions are the way in (22 Dec 2026). */""}
   const open = on || document.body.classList.contains('own-co') || !!(document.getElementById('xconnect') && !document.getElementById('xconnect').hidden) || !!(document.querySelector('.xtip') && !document.querySelector('.xtip').hidden) || !!(document.querySelector('.xvoice') && !document.querySelector('.xvoice').hidden);
-  // In the button's panel: small (the box alone) until there is a conversation (page.ts ASK_BUTTON_JS, #pask-panel.small).
+  ${/* In the button's panel: small (the box alone) until there is a conversation (page.ts ASK_BUTTON_JS, #pask-panel.small). */""}
   if (CFG.embed) { try { parent.postMessage({ type: 'purser-ask:size', small: !open }, location.origin); } catch (e) {} }
 };
 new MutationObserver(chatting).observe(hello, { attributes: true, attributeFilter: ['hidden'] }); new MutationObserver(chatting).observe(chat, { childList: true }); chatting();
 
-// Voice: speech in, the answer read aloud.
+${/* Voice: speech in, the answer read aloud. */""}
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const mic = ib('xmic', XW.mic, I.mic); const dots = el('span', 'xdots'); dots.setAttribute('aria-hidden', 'true'); for (let i = 0; i < 5; i++) dots.append(el('i')); mic.append(dots);
 let rec = null, voice = false, waiting = null;
 const vline = el('p', 'xvoice', XW.voiceLine); vline.hidden = true; vline.setAttribute('role', 'status'); form.append(vline);
-// Shows the line, then calls start once the browser reports it in sight. Returns the way to cancel the wait.
+${/* Shows the line, then calls start once the browser reports it in sight. Returns the way to cancel the wait. */""}
 const listenAfter = (line, start) => {
   line.hidden = false; chatting(); line.scrollIntoView({ block: 'nearest' });
   const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting && e.intersectionRatio >= .95)) { io.disconnect(); start(); } }, { threshold: [0, .5, .95, 1] });
   io.observe(line);
   return () => io.disconnect();
 };${PICK_VOICE_JS}
-// The first ask makes some browsers load their list of voices.
+${/* The first ask makes some browsers load their list of voices. */""}
 if (window.speechSynthesis) speechSynthesis.getVoices();
 const mstate = (s) => { mic.dataset.s = s; const w = s === 'listening' ? XW.listening : s === 'speaking' ? XW.speaking : XW.mic; mic.setAttribute('aria-label', w); mic.title = w; mic.setAttribute('aria-pressed', String(s !== 'idle')); };
 const hush = () => { if (waiting) { waiting(); waiting = null; } if (rec) { try { rec.abort(); } catch (e) {} rec = null; } if (window.speechSynthesis) speechSynthesis.cancel(); mstate('idle'); };
@@ -96,7 +96,7 @@ mstate('idle');
 if (row && sendB) row.insertBefore(mic, sendB);
 if (row) row.insertBefore(info, row.querySelector('.grow'));
 
-// Connect: the MCP addresses, copied with a tap.
+${/* Connect: the MCP addresses, copied with a tap. */""}
 const bar = document.querySelector('.convo > .bar');
 const plug = ib('xplug', XW.connect, I.plug); plug.setAttribute('aria-expanded', 'false'); plug.setAttribute('aria-controls', 'xconnect');
 const pop = el('section', 'xconnect'); pop.id = 'xconnect'; pop.hidden = true; pop.setAttribute('aria-label', XW.connectHead);
@@ -106,7 +106,7 @@ pop.append(el('h3', null, XW.connectHead), el('p', null, XW.connectLine), line(X
 plug.addEventListener('click', () => { pop.hidden = !pop.hidden; plug.setAttribute('aria-expanded', String(!pop.hidden)); chatting(); });
 if (bar) { bar.insertBefore(plug, bar.querySelector('#tterm')); bar.after(pop); }
 
-// Each answer: Chart (from its own figures), Listen and Save as PDF.
+${/* Each answer: Chart (from its own figures), Listen and Save as PDF. */""}
 const figs = (cards, text) => {
   const out = [];
   for (const c of cards || []) for (const r of (c && Array.isArray(c.items) ? c.items : [])) { const v = Number(r.total); if (r.vendor && isFinite(v) && v > 0 && /^[A-Z]{3}$/.test(String(r.currency))) out.push({ label: String(r.vendor), cur: String(r.currency), v }); }
@@ -133,7 +133,7 @@ document.addEventListener('purser-ask:answered', (e) => {
   const act = (icon, label, fn) => { const b = el('button', 'xact'); b.type = 'button'; b.append(svgI(icon, 15), el('span', null, label)); b.addEventListener('click', fn); acts.append(b); return b; };
   if (data.length) { let fig = null; const b = act(I.chart, XW.chart, () => { if (fig) { fig.remove(); fig = null; b.setAttribute('aria-pressed', 'false'); return; } fig = chartOf(data); acts.before(fig); b.setAttribute('aria-pressed', 'true'); }); b.setAttribute('aria-pressed', 'false'); }
   if (window.speechSynthesis) act(I.vol, XW.listen, () => speak(d.text));
-  // A company's panel is sandboxed, where a page can't print; its own pages have the export.
+  ${/* A company's panel is sandboxed, where a page can't print; its own pages have the export. */""}
   if (!document.body.classList.contains('own-co')) act(I.pdf, XW.pdf, () => window.print());
   d.m.append(acts);
   if (voice) { voice = false; speak(d.text); }

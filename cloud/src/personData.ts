@@ -13,6 +13,7 @@
 //
 // Every table with a column that names a person is in one of the three lists below, or test/cloud-person-data.test.ts
 // fails. Reads only; every query carries the tenant id.
+import { copiesOf } from "./copiesElsewhere.js";
 import { openFieldOrNull } from "./sealedFields.js";
 import { OWN_PILOT_ASKS, ownFeedback, personalDataOf } from "./privacy.js";
 import type { Sql, SqlValue } from "./store.js";
@@ -21,7 +22,7 @@ import { retentionHere } from "./yourData.js";
 
 /** Tables shown as a part of their own in the file, and which. */
 export const PERSON_OWN: Readonly<Record<string, string>> = {
-  users: "person", people_access: "access", identity_links: "identities", credentials: "passkeys", sessions: "sessions", security_events: "security_events, about_you",
+  users: "person", people_access: "access", identity_links: "identities", credentials: "passkeys", sessions: "sessions", security_events: "security_events, about_you", guard_baselines: "usual_way",
   headless_push_subs: "devices", alert_targets: "alert_addresses, done", enrolments: "invites", api_keys: "keys_made", headless_delegations: "stand_ins", pilot_feedback: "messages", pilot_next: "pilot_requests", erasures: "about_you",
 };
 
@@ -88,6 +89,8 @@ export const PERSON_ELSEWHERE: Readonly<Record<string, string>> = {
   oidc_states: "a sign-in being made: it lives ten minutes and holds only what that moment needs",
   company_modes: "set by Purser's own operator for the company, never by a person of the company",
   legal_holds: "the platform's record of an order to keep the company's data; it names who at Purser set it",
+  cfo_old_passkeys: "a CFO's removed sign-in passkey, its public half: kept only so they can still stop their own removal; each passkey is in their file while it signs them in, and its removal is an event there",
+  copies_elsewhere: "what other services are asked after an erasure: a person's own list is in their file (copies_elsewhere); who closed a line is Purser or its operator",
   pilot_program: "the practice month's clock: started by Purser's operator or by the company as a whole",
   pilot_window: "the pilot's dates, extended by Purser's operator",
   pilot_kyb: "the identity check of the pilot company: names who signs for it, not an account; kept by Purser under the law's own term and given when they ask the privacy contact",
@@ -215,7 +218,9 @@ export async function personFile(sql: Sql, tenantId: string, userId: string, now
   void [api_keys_made, feedback_sent, push_devices];
   return {
     ...rest, security_events: base.security_events.map((e) => ({ ...e, detail: hide(untold(e.detail)) })),
-    devices, alert_addresses, invites, keys_made, stand_ins, messages, pilot_requests, about_you, about_you_total: about_all + erased.length, done, rows_capped_at: ROWS_MAX,
+    devices, alert_addresses, invites, keys_made, stand_ins, messages, pilot_requests, about_you, about_you_total: about_all + erased.length,
+    // After an erasure: the other places that may hold a copy of theirs, who asks there, by when, and what came of it.
+    copies_elsewhere: await copiesOf(sql, tenantId, { person: userId }, o.nl), done, rows_capped_at: ROWS_MAX,
     received_by: (await whoGets(sql, tenantId, o.deployment)).filter((p) => p.group !== "off").map((p) => p.name),
     how_long: (await retentionHere(sql, tenantId, o.nl)).map((k) => ({ what: k.kind, how_long: k.how_long, then: k.then })),
     own_words: OWN_WORDS[lang], rights: PERSON_RIGHTS[lang], not_here,

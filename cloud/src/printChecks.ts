@@ -16,7 +16,7 @@ export const PRINT_CHECKS_WORDS = {
 
 export const PRINT_CHECKS_JS = `const PCH_W=${JSON.stringify(PRINT_CHECKS_WORDS).replace(/</g, "\\u003c")};` + String.raw`
 const pchw=(k,v)=>{const s=PCH_W[L.lang==='nl'?'nl':'en'][k];return v?s.replace(/\{(\w+)\}/g,(m,x)=>v[x]!==undefined?String(v[x]):m):s};
-// d: i (the invoice), mine (the engine's view of it, or null), rows (happenedOf), state (the sentence under the title).
+${/* d: i (the invoice), mine (the engine's view of it, or null), rows (happenedOf), state (the sentence under the title). */""}
 function printSheet(d){const i=d.i,row=(k,v)=>v?[el('dt','',k),el('dd','',v)]:[],last4=String(i.iban_last4||(d.mine&&d.mine.account_ending)||'');
   const ok=((d.mine&&d.mine.checks_passed)||[]).filter((k)=>PP_W.en['c_'+k]).map((k)=>pchw('passed')+': '+pmw('c_'+k)+'.'),bad=(i.findings||[]).map((f)=>{const e=el('li','',[pchw('found')+': ',finding(f)]);return e});
   const none=!ok.length&&!bad.length?el('p','',pchw(d.passed?'all':'none')):null;

@@ -228,8 +228,20 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(e.exception.status, 401)
 
     def test_never_approves(self):
-        self.assertFalse([n for n in dir(Purser) if "approv" in n.lower()])
+        # The one name with the word in it reads the log of approvals.
+        self.assertEqual([n for n in dir(Purser) if "approv" in n.lower()], ["get_approval_log"])
+        self.assertEqual(OPERATIONS["getApprovalLog"], ("GET", "/v1/engine/approval-log"))
         self.assertFalse([op for op, (_, path) in OPERATIONS.items() if "approve" in path or "approve" in op.lower()])
+
+    def test_reads_the_approval_log_page_by_page(self):
+        asked = []
+        self.p._call = lambda op, **k: asked.append((op, k)) or {"head": None, "entries": [], "next": None}
+        self.assertEqual(self.p.get_approval_log(after=40, limit=20, proofs=True)["next"], None)
+        self.p.get_approval_log()
+        self.assertEqual(asked, [("getApprovalLog", {"query": {"after": 40, "limit": 20, "proofs": 1}}), ("getApprovalLog", {"query": {"after": None, "limit": None, "proofs": None}})])
+        for bad in ({"after": -1}, {"limit": "20"}, {"after": True}):
+            with self.assertRaises(ValueError):
+                self.p.get_approval_log(**bad)
 
     def test_refuses_bad_input_and_hides_the_key(self):
         with self.assertRaises(ValueError):

@@ -68,6 +68,11 @@ Each pass does these five steps.
 | `off-hours-control-change` | who can do what changed (passkeys, keys, people, roles, alert targets) outside the company's working hours or on a weekend; runs only where the company's hours are given, never on a guessed time zone: on the runner its setting `sentinel.work_hours` ("60,7,19": offset in minutes, start and end hour); dormant in Purser Cloud, which keeps no company hours yet (21 Dec) | 1: medium, 3: high |
 | `control-change` | who controls the money changed (24 Dec): a person's role or access, a safeguard switched off or taken away, or a payment rule. One finding for each of the three. A rule that only got tighter is none, signed or not (`src/policy/loosens.ts` says which); one that does not say what changed counts as loosened | alone: medium; with a new payee, or a payment above the old limit, within a day: high |
 | `bank-outage` | the bank did not answer (24 Dec). Never counted as a refusal | 1: low, 3: medium |
+| `unusual-behaviour` | a person, an API key or an agent acting far outside their own usual way (25 Dec; [below](#how-each-one-normally-acts-25-december)) | two differences: medium, or high with an act that moves money or says who may; three: high |
+| `agent-overreach` | an agent that keeps trying what it may not (25 Dec): refused card charges, tools and calls the firewall stopped, per agent; an outside agent's requests in an hour | refused: 1 low, 3 medium, 10 high; requests: 5 medium, 20 high |
+| `connector-trouble` | a connected tool whose description gives orders, or that changed since a person looked at it (25 Dec) | 1: medium |
+| `reading-refused` | the model read a document otherwise than it says, and code did not use the reading (25 Dec) | 1: low, 3: medium |
+| `strange-money` | payments from unknown senders held in quarantine (25 Dec) | 1: low, 10: medium |
 
 **The first week (24 December).** What starting looks like is medium: told, nothing stopped. That holds for a finding made
 only of first approval keys, first suppliers and the payments to them, in the company's first seven days
@@ -78,16 +83,52 @@ other day.
 name. Ten had none and are gone, and with them the `supply-chain-alert` detector: supply-chain findings live in Purser
 Sentinel's records and in CI, not in a company's events.
 
-The thresholds live in `src/guard/detectors.ts` only. They change in a reviewed pull request.
+The thresholds live in `src/guard/detectors.ts` and `src/guard/behaviour.ts` only. They change in a reviewed pull request.
+
+### How each one normally acts (25 December)
+
+For each person, API key and agent of a company the guard keeps one short baseline (`src/guard/behaviour.ts`): on how many
+days in which hour (UTC), how many days of each kind of act, how many days from which country, and the class of the
+highest amount. Counts only: no single act, time, address, supplier or amount is in it. It covers 56 days without the
+newest one, so today does not teach itself, and is made anew once a day over the old one (`cloud/src/guardBaselines.ts`,
+table `guard_baselines`; on the runner in memory only). What a person reads is not counted. It never goes to a model:
+the triage does not see these findings.
+
+- **Who is judged.** Only who was active on at least 8 days, spread over at least 21. A new company, a new colleague and
+  somebody who comes once a month are never judged. That is a gap, said here rather than guessed at.
+- **What is far outside.** An hour with fewer than 2 days within two hours of it, a country seen on fewer than 2 days, a
+  kind of act never done, an amount two classes above the highest. One difference alone is nothing. Two within an hour are
+  told. With an approval, a payment, a supplier, a key or a rule among them, or with three differences, it is high.
+- **What it does.** A person or key: each approval asks one more passkey check, until an owner lets it go. A person's own
+  signature is never held. An agent: its own payment is held until an owner or the CFO lets it go with the passkey.
+- **How often it is wrong.** Measured on made-up companies only ([behaviour-eval.json](behaviour-eval.json),
+  `npm run guard:behaviour`): on 120 firms over 26 weeks 24 false alarms, about one for each firm in two years; none on
+  the five pilot firms, whose one month leaves only 8 or 9 days on which anybody is judged. The firms and their habits are
+  our own guesses. No real company's history was used, and the numbers must be measured again on real use.
+- **What it finds there.** A stolen session at night from another country: 120 of 120. The same by day with a very large
+  amount: 95. An agent misled into a very large payment at night: 76; by day: none. A careful insider at an ordinary hour
+  with an ordinary amount: none. A company with a very large bill in the last weeks is blind to the next large one.
+
+### Which attacks of the red team it sees
+
+[guard-redteam.json](guard-redteam.json) (`npm run guard:redteam`) runs every attack of the
+[red team](../redteam/coverage.md) and lets the detectors read what it left in the runner's log: 16 of 53 leave something
+a rule sees, 9 of them only since 25 December. For each of the others it says why not. All 53 are stopped by another
+control before money moves; this is only about whether the owners also hear of it. Two gaps were closed at the source: an
+invoice with a false account or hidden text is now seen when it comes in (`ap.received`; orders to the AI in its plain text
+were seen before), and an approval refused in Purser Cloud is a failed passkey check in the log, where before it was logged as one that verified.
+
+**Still without a rule:** a revoked agent, or one that goes on after the emergency stop, is refused before anything is
+written, so the guard cannot see that it keeps trying.
 
 ## What it may do, and what each action needs
 
 | Action | Supported only by | At least | Target |
 | --- | --- | --- | --- |
-| `hold_payment` | signature-burst, new-payee, bank-details-change, anomaly-score, injection-campaign, payment-refusals, account-takeover, alert-silencing, signed-terms-tamper | high | a payment the finding names |
-| `pause_agent` | velocity-spike, injection-campaign, anomaly-score | high | the agent the finding names |
+| `hold_payment` | signature-burst, new-payee, bank-details-change, anomaly-score, injection-campaign, payment-refusals, account-takeover, alert-silencing, signed-terms-tamper, unusual-behaviour (an agent's) | high | a payment the finding names |
+| `pause_agent` | velocity-spike, injection-campaign, anomaly-score, agent-overreach | high | the agent the finding names |
 | `freeze_payee` | new-payee, bank-details-change, account-takeover, alert-silencing | high | each payee the finding names |
-| `require_step_up` | signature-burst, api-abuse, key-log-event, account-takeover, signed-terms-tamper, impossible-travel, off-hours-control-change, control-change | high | the company |
+| `require_step_up` | signature-burst, api-abuse, key-log-event, account-takeover, signed-terms-tamper, impossible-travel, off-hours-control-change, control-change, unusual-behaviour (a person's or a key's) | high | the company |
 | `alert_owners` | any | medium | the company |
 | `open_incident` | any | medium | the finding |
 

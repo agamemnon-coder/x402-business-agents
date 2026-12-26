@@ -194,7 +194,8 @@ page (Purser origin)                 extension
 - `POST /v1/engine/passkey/pq/{credential}/revoke` `{ assertion }`: only the leg's own signature over
   SHA-256("purser/approve/v1" ‖ SHA-256("purser.pq-leg.revoke/v1\n" id)) removes it; the requirement stays, so the
   passkey approves nothing until a new leg is bound. A new leg then needs an active leg's vouch, or a recovery that two
-  people confirmed with their own passkeys and that cooled off for 72 hours (`src/passkey/pqLegRecovery.ts`); a passkey
+  people confirmed with their own passkeys, or the only one who holds an approval key, and that cooled off for 72 hours
+  (`src/passkey/pqLegRecovery.ts`); a passkey
   that is revoked, replaced or erased takes its legs with it, and each leg's binding and revocation is in the company's
   key log where it is on (key type `pq_approval_key`, authorisation `pq_bound`).
 - **Which keys turn hybrid approvals on, where the key log is on** (formal-bindings, [formal-model.md](../evidence/formal-model.md)):

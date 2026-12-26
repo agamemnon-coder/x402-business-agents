@@ -40,7 +40,7 @@ function canonicalTerms(v) {
   if (isObj(v)) return "{" + Object.keys(v).sort().map(function (k) { return JSON.stringify(k) + ":" + canonicalTerms(v[k]); }).join(",") + "}";
   throw new Error("the terms carry a number or another type the terms never have (money is a decimal string)");
 }
-// A WebAuthn ES256 signature is DER (SEQUENCE of two INTEGERs); WebCrypto takes r and s, 32 bytes each.
+${/* A WebAuthn ES256 signature is DER (SEQUENCE of two INTEGERs); WebCrypto takes r and s, 32 bytes each. */""}
 function derToRaw(d) {
   if (d.length < 8 || d[0] !== 0x30 || d[1] !== d.length - 2 || d[2] !== 0x02) return null;
   var rl = d[3], r = d.subarray(4, 4 + rl);
@@ -65,7 +65,7 @@ function verifyReceiptWeb(r) {
     && isObj(pk) && pk.kty === "EC" && pk.crv === "P-256" && typeof pk.x === "string" && typeof pk.y === "string";
   if (!add("format", shaped, shaped ? FORMAT : "not a " + FORMAT + " receipt (a field is missing or of the wrong type)")) return Promise.resolve(done());
   add("algorithm", r.algorithm === "ES256", r.algorithm === "ES256" ? "ES256 (ECDSA on P-256 with SHA-256)" : "ES256 expected, not " + String(r.algorithm));
-  // 5. The world's hash chain (6c), when the receipt carries one: as src/try/receipt.ts checks it.
+  ${/* 5. The world's hash chain (6c), when the receipt carries one: as src/try/receipt.ts checks it. */""}
   function chain() {
     if (r.chain === undefined) return done();
     var c = r.chain, rows = isObj(c) && Array.isArray(c.rows) ? c.rows : null, prev = "0".repeat(64), i = 0;
@@ -108,8 +108,8 @@ function verifyReceiptWeb(r) {
     if (!client) add("client data", false, "the client data is not a JSON object");
     else {
       add("ceremony", client.type === "webauthn.get", client.type === "webauthn.get" ? "a passkey assertion (webauthn.get)" : "not an assertion (" + String(client.type) + ")");
-      // Scheme v1 (30 Nov): SHA-256("purser/approve/v1" followed by the hash's bytes). No challenge_scheme: v0, the raw
-      // hash, accepted only when the receipt does not say it was verified after the switch.
+      ${/* Scheme v1 (30 Nov): SHA-256("purser/approve/v1" followed by the hash's bytes). No challenge_scheme: v0, the raw */""}
+      ${/* hash, accepted only when the receipt does not say it was verified after the switch. */""}
       var raw = bytesB64u(hexBytes(r.terms_sha256)), scheme = r.challenge_scheme;
       var dated = typeof r.verified_by_server_at === "string" ? r.verified_by_server_at : null;
       var early = dated === null || Date.parse(dated) < Date.parse(V1_SINCE);
@@ -137,7 +137,7 @@ function verifyReceiptWeb(r) {
         var fs = typeof fx.quote_id === "string" && typeof fx.valid_to_at === "string" && typeof fx.client_rate === "string";
         add("fx quote", fs, fs ? "quote " + String(fx.quote_id) + ", " + String(fx.buy_currency) + " " + String(fx.buy_amount) + " for " + String(fx.sell_currency) + " " + String(fx.sell_amount) + " at " + String(fx.client_rate) + ", valid to " + String(fx.valid_to_at) + ": in the signed terms (that Airwallex issued it is not checked offline)" : "the terms' fx block is not a quote");
       }
-      // The signature: ES256 over the authenticator data followed by the SHA-256 of the client data.
+      ${/* The signature: ES256 over the authenticator data followed by the SHA-256 of the client data. */""}
       var bad = function () { add("signature", false, "the public key or the signature is malformed"); return chain(); };
       var key;
       try { key = crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: pk.x, y: pk.y, ext: true }, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]); } catch (e) { return bad(); }
@@ -201,7 +201,7 @@ const JS = `
   function status(text, bad) { $("v-status").textContent = text; $("v-status").className = "status" + (bad ? " bad" : ""); }
   function get(t, k) { return k.split(".").reduce(function (o, x) { return o && o[x]; }, t); }
   var LABEL = { amount: "Amount", payee_iban: "IBAN", currency: "Currency", "fx.client_rate": "FX rate" };
-  // One field changed, as /try/sign's tamper does it: a cent more, another IBAN digit, another currency, a rate a millionth up.
+  ${/* One field changed, as /try/sign's tamper does it: a cent more, another IBAN digit, another currency, a rate a millionth up. */""}
   function changed(t, k) {
     var c = JSON.parse(JSON.stringify(t)), v = get(c, k);
     var w = k === "amount" ? (function () { var n = Math.round(Number(v) * 100) + 1; return Math.floor(n / 100) + "." + String(n % 100).padStart(2, "0"); })()
@@ -211,8 +211,8 @@ const JS = `
     if (k === "fx.client_rate") c.fx.client_rate = w; else c[k] = w;
     return c;
   }
-  // 22 Dec 2026: a verdict is about the file on the page. A new file takes the old one's verdict away at once (also a file
-  // that cannot be read), and only the newest check writes.
+  ${/* 22 Dec 2026: a verdict is about the file on the page. A new file takes the old one's verdict away at once (also a file */""}
+  ${/* that cannot be read), and only the newest check writes. */""}
   var newest = 0;
   function clear() {
     newest++; S.receipt = null; S.name = "";
@@ -240,8 +240,8 @@ const JS = `
       $("v-checks").replaceChildren(el("summary", "", ["All " + v.checks.length + " checks"]), list);
       $("v-checks").hidden = false;
       var t = isObj(mine.terms) ? mine.terms : {};
-      // A row only for a field the receipt has: /try/sign's terms name payee and payee_iban, a live run's (awx-1's
-      // P-0002) beneficiary_name and iban_last4.
+      ${/* A row only for a field the receipt has: /try/sign's terms name payee and payee_iban, a live run's (awx-1's */""}
+      ${/* P-0002) beneficiary_name and iban_last4. */""}
       var row = function (k, label, val) { if (val === undefined || val === null || val === "") return []; var dd = el("dd", flip && k === field ? "chg" : "", [String(val)]); dd.dataset.field = k; return [el("dt", "", [label]), dd]; };
       var rows = [].concat(row("payee", "Payee", t.payee || t.beneficiary_name || t.vendor), row("amount", "Amount", (t.currency || "") + " " + t.amount), row("payee_iban", "IBAN", t.payee_iban || (t.iban_last4 ? "···· " + t.iban_last4 : undefined)));
       if (isObj(t.fx)) rows = rows.concat(row("fx.client_rate", "FX rate", t.fx.client_rate));
@@ -269,7 +269,7 @@ const JS = `
   });
   $("v-flip").addEventListener("click", function () { var on = $("v-flip").getAttribute("aria-pressed") !== "true"; $("v-flip").setAttribute("aria-pressed", String(on)); show(); });
   $("v-field").addEventListener("change", function () { if ($("v-flip").getAttribute("aria-pressed") === "true") show(); });
-  // The receipt /try/sign hands over in the link's #fragment: it stays in this browser (a fragment is never sent).
+  ${/* The receipt /try/sign hands over in the link's #fragment: it stays in this browser (a fragment is never sent). */""}
   var m = /^#receipt=([A-Za-z0-9_-]+)$/.exec(location.hash);
   if (m) {
     history.replaceState(null, "", location.pathname);

@@ -24,7 +24,7 @@ let failed = 0;
 const ok = (cond: unknown, what: string, more = "") => { if (cond) console.log(`ok    ${what}`); else { failed++; console.log(`FAIL  ${what}${more ? `: ${more}` : ""}`); } };
 const SAID = { en: "This page did not load", nl: "Deze pagina is niet geladen" }[lang];
 const GUEST = ["overview", "invoices", "transactions", "suppliers", "cash", "receivables", "books", "agents", "passports", "tokenisation", "airwallex", "security", "register", "pq", "records", "connections", "settings", "more", "claude", "whats-new", "shadow", "archive"];
-const OWNER = ["overview", "invoices", "suppliers", "books", "agents", "security", "security-settings", "laptops", "register", "pq", "records", "connections", "pilot", "sandbox", "onboarding", "callbacks", "exit", "settings", "company", "welcome", "incident"];
+const OWNER = ["overview", "invoices", "suppliers", "books", "agents", "security", "security-settings", "laptops", "register", "approval-log", "pq", "records", "connections", "pilot", "sandbox", "onboarding", "callbacks", "exit", "settings", "company", "welcome", "incident"];
 
 const w = await portalWorld({ invoices: 1_000 });
 const p = await portalOf((n) => consolePage(n, { origin: w.origin, rpId: "localhost", mailDomain: "", engine: true }));

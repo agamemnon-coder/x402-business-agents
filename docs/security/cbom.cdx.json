@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:5b4fdd4a-54e8-5845-97dd-53ff179a659c",
+  "serialNumber": "urn:uuid:935ffbf5-6e16-5560-9b1b-f83408e3240b",
   "version": 1,
   "metadata": {
     "component": {
@@ -67,6 +67,9 @@
           },
           {
             "location": "src/accounting/t0Records.ts"
+          },
+          {
+            "location": "src/advisories/npmTrust.ts"
           },
           {
             "location": "src/agentSeparation/release.ts"
@@ -402,6 +405,9 @@
             "location": "src/lib/ibanSha.ts"
           },
           {
+            "location": "src/lib/npmProvenance.ts"
+          },
+          {
             "location": "src/lib/oauth.ts"
           },
           {
@@ -451,6 +457,9 @@
           },
           {
             "location": "src/openBanking/pis.ts"
+          },
+          {
+            "location": "src/ops/copyKeys.ts"
           },
           {
             "location": "src/ops/offsiteBackup.ts"
@@ -633,6 +642,9 @@
             "location": "src/seller/standIns.ts"
           },
           {
+            "location": "src/sentinel/advisories/snapshot.ts"
+          },
+          {
             "location": "src/sentinel/sensors/depth.ts"
           },
           {
@@ -760,6 +772,9 @@
           },
           {
             "location": "cloud/src/cardSignature.ts"
+          },
+          {
+            "location": "cloud/src/cfoStop.ts"
           },
           {
             "location": "cloud/src/claude/oauth.ts"
@@ -955,6 +970,9 @@
           },
           {
             "location": "notary/src/linkAttestConfig.ts"
+          },
+          {
+            "location": "notary/src/linkPki.ts"
           },
           {
             "location": "notary/src/selfCert.ts"
@@ -1410,6 +1428,12 @@
       },
       "evidence": {
         "occurrences": [
+          {
+            "location": "src/ap/accountToken.ts"
+          },
+          {
+            "location": "src/approvallog/log.ts"
+          },
           {
             "location": "src/awx/standIn.ts"
           },
@@ -2220,6 +2244,9 @@
           },
           {
             "location": "notary/src/link.ts"
+          },
+          {
+            "location": "notary/src/linkPki.ts"
           },
           {
             "location": "notary/src/webauthn.ts"
@@ -4039,6 +4066,9 @@
             "location": "src/airwallex/webhooks.ts"
           },
           {
+            "location": "src/ap/accountToken.ts"
+          },
+          {
             "location": "src/ap/fileQuarantine.ts"
           },
           {
@@ -4049,6 +4079,9 @@
           },
           {
             "location": "src/ap2/ledger.ts"
+          },
+          {
+            "location": "src/approvallog/log.ts"
           },
           {
             "location": "src/approve/client.ts"
@@ -4238,6 +4271,9 @@
           },
           {
             "location": "src/ops/backupDrill.ts"
+          },
+          {
+            "location": "src/ops/copyKeys.ts"
           },
           {
             "location": "src/ops/deletionDrill.ts"

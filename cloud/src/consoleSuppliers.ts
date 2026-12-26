@@ -47,17 +47,17 @@ export const SUPPLIERS_WORDS = {
 } as const;
 
 export const SUPPLIERS_JS = String.raw`
-// --- Suppliers (12 Dec 2026) -----------------------------------------------------------------------------------------
+${/* --- Suppliers (12 Dec 2026) ----------------------------------------------------------------------------------------- */""}
 const SUW=` + json(SUPPLIERS_WORDS) + String.raw`;
 const suw=(k,v)=>vxw(SUW,k,v);
-/** Suppliers are one by name in their records, so an invoice is found by that name, whatever its case. Newest first. */
+${/** Suppliers are one by name in their records, so an invoice is found by that name, whatever its case. Newest first. */ ""}
 const suKey=(n)=>String(n||'').trim().toLowerCase();
 const payOf=(R,n)=>R.items.filter((i)=>suKey(i.vendor)===suKey(n)).sort((a,b)=>String(b.received_at||'').localeCompare(String(a.received_at||'')));
 const suSquare=(n)=>{const s=el('span','fr-sq',initials(n));s.setAttribute('aria-hidden','true');return s};
-/** How many: a line that breaks, breaks between two counts. */
+${/** How many: a line that breaks, breaks between two counts. */ ""}
 const suCount=(s)=>[suw(s.invoices===1?'one':'many',{n:s.invoices}),s.held?suw('held',{n:s.held}):'',s.paid?suw('paid',{n:s.paid}):''].filter(Boolean).map((w)=>w.replace(/ /g,'\u00a0')).join(', ');
 const supplierName=(s,p)=>{if(!p)return el('b','',s.name);const a=el('a','',s.name);a.href='#/suppliers/'+encodeURIComponent(p.beneficiary_id);return a};
-/** One payee on file (#/suppliers/BEN-…): what its bank said about the account, the question again, and its invoices. */
+${/** One payee on file (#/suppliers/BEN-…): what its bank said about the account, the question again, and its invoices. */ ""}
 async function payeeView(id){
   const live=running();title(suw('h'));
   const back=el('a','back',[ic('arrow-left'),' '+suw('all')]);back.href='#/suppliers';
@@ -77,7 +77,7 @@ async function suppliersView(){
   const live=running();title(suw('h'));
   const [first,pays,R]=await Promise.all([api('/v1/suppliers/summary'),engineStatus().then((on)=>on?api('/v1/engine/payees').catch((e)=>{if(e instanceof Expired)throw e;return null}):null),threadData().catch((e)=>{if(e instanceof Expired)throw e;return null})]);
   const payee=new Map(((pays&&pays.items)||[]).map((p)=>[p.name.trim().toLowerCase(),p]));const who=await me().catch(()=>null);if(!live())return;
-  // The pilot's first step: the company's own list, imported by a signed-in person (owner or AP clerk).
+  ${/* The pilot's first step: the company's own list, imported by a signed-in person (owner or AP clerk). */""}
   const imp=vxWriter(who)?el('details','fr-more su-imp',[el('summary','',[ic('chevron-right'),suw('imp_h')]),el('p','',suw('imp_lede')),el('p','',suw('imp_rule')),
     vxCsv(suw('imp_file'),suw('imp_go'),'/v1/suppliers/import',(r)=>suw('imp_done',r),suppliersView)]):null;
   if(imp&&!first.items.length)imp.open=true;

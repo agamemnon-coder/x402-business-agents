@@ -191,6 +191,6 @@ export const RECORDS_CSS = String.raw`
 #view .rec-sec .rec-h { font-size: 17px; }
 #view details.rec-month { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; margin: 0 0 10px; }
 #view details.rec-month summary { cursor: pointer; display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; min-height: 28px; }
-/* A phone: a short line stays beside the name; a long one takes at most half, so a name never breaks letter by letter. */
+${/* A phone: a short line stays beside the name; a long one takes at most half, so a name never breaks letter by letter. */ ""}
 @media (max-width: 760px) { #view li.rec-row { padding: 12px 14px; gap: 2px 12px; grid-template-columns: minmax(0, 1fr) fit-content(48%); } }
 `;

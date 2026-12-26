@@ -93,7 +93,7 @@ export const sendSiem = async (c: FetchConf, payload: string): Promise<boolean> 
     }
     const raw = await tunnel(PROXY, host, port);
     return await new Promise<boolean>((resolve) => {
-      const s = tlsConnect({ socket: raw, servername: host }, () => s.end(payload, () => resolve(true)));
+      const s = tlsConnect({ socket: raw, servername: host, minVersion: "TLSv1.2", rejectUnauthorized: true }, () => s.end(payload, () => resolve(true)));
       s.on("error", () => resolve(false));
     });
   } catch { return false; }

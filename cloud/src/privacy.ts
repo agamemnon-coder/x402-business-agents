@@ -8,11 +8,14 @@
 // once. The inventory of what is held and the rules per category: docs/privacy/data-inventory.md, docs/privacy/retention.md.
 
 import { exportCardRows } from "./cardOwnership.js";
-import { cfoGoneStmt } from "./cfoGone.js";
+import { cfoGoneStmt, endLeaveStmt } from "./cfoGone.js";
 import { closingKeysMarker } from "./closing.js";
+import { type CopyAnswer, copiesOf, copyList, listBeforePurge, startAfterPurge } from "./copiesElsewhere.js";
 import type { EngineApi } from "./engine/api.js";
 import { dlpExportRow } from "../../src/lib/dlp.js";
 import { withoutNames } from "../../src/lib/personalData.js";
+import { BASELINE_DAYS } from "../../src/guard/behaviour.js";
+import { baselineTable } from "./guardBaselines.js";
 import { logEvent } from "./log.js";
 import { noticeEvent } from "./ownerNotice.js";
 import { ensureRecoveryTable } from "./recovery.js";
@@ -23,6 +26,7 @@ import { ensureSessionsTable } from "./sessions.js";
 import { FILE_KEY_TABLES, shredFileKeys } from "./sealedFiles.js";
 import type { Blobs, Sql, SqlValue } from "./store.js";
 import { signedByEnded, TENANT_TABLES, TenantDb, WriteConflict, type Stmt } from "./tenant.js";
+import type { Deployment } from "./whoGets.js";
 
 /**
  * The privacy notice a person accepts when they enrol their passkey (ASVS V8.3.3: clear language, and opt-in consent
@@ -145,8 +149,8 @@ const OWN_FEEDBACK = sentBy("by_actor");
 export const OWN_PILOT_ASKS = sentBy("by_user");
 export const ownFeedback = (tenantId: string, userId: string): SqlValue[] => [tenantId, userId, tenantId, userId];
 
-/** `byUser`: the person behind `by` (a key's maker), for the wait an erased last CFO starts (./cfoGone.ts). */
-export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: string, now: Date, byUser: string | null = null): Promise<{ erased: string; credentials_removed: number; keys_revoked: number; sessions_removed: number; alert_targets_removed: number; changes_refused: string[]; key_names_to_check: string[]; changes_to_check: string[] }> {
+/** `byUser`: the person behind `by` (a key's maker). `leave`: the removal of a CFO that waited its 72 hours (./cfoGone.ts): ended in the same write, so one the CFO stops at this moment is not carried out. */
+export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: string, now: Date, byUser: string | null = null, deployment: Deployment = {}, leave?: { id: string; asked_at: string }, /** The CFOs who sign beside this one, for a CFO erased at once (./cfoGone.ts cfoSay). */ signers?: readonly string[] | null): Promise<{ erased: string; credentials_removed: number; keys_revoked: number; sessions_removed: number; alert_targets_removed: number; changes_refused: string[]; key_names_to_check: string[]; changes_to_check: string[] }> {
   const db = new TenantDb(sql, tenantId);
   const user = await db.one<{ role: string; erased_at: string | null; email: string | null; display_name: string }>("users", { id: userId });
   if (!user) throw new PrivacyRefused(`no person ${userId}`);
@@ -165,10 +169,13 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
   // 30 Nov (GDPR layer): the person's session rows (network cut short, user agent) and the e-mail alert targets that are
   // their own address go in the same write; before, the rows waited for the prune and the targets stayed.
   await ensureSessionsTable(sql);
+  await baselineTable(sql);
   const sessions = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM sessions WHERE tenant_id = ? AND user_id = ?", [tenantId, userId]))?.n ?? 0;
   const targets = await ownAlertTargets(db, tenantId, user.email);
   const devices = await db.count("headless_push_subs", { user_id: userId });
   const named = await namedElsewhere(db, userId, user);
+  // Which other services may hold a copy: read now, before their switches and devices go (./copiesElsewhere.ts).
+  const elsewhere = await copyList(sql, tenantId, { person: userId }, now, deployment);
   const refusedHere: SqlValue[] = [tenantId, BY_ERASURE, iso, JSON.stringify(named.changes.map((x) => x.id))];
   const notes = (await sql.first<{ n: number }>(`SELECT COUNT(*) AS n FROM pilot_feedback WHERE ${OWN_FEEDBACK}`, ownFeedback(tenantId, userId)))?.n ?? 0;
   const detail = [`name and e-mail erased; ${creds} passkey(s) removed; ${keys} key(s) revoked; ${sessions} session(s) deleted; ${targets.ids.length} e-mail alert target(s) deleted; ${devices} push device(s) deleted; their name taken out of ${named.keys.length} key name(s) and ${named.changes.length} proposed change(s); ${notes} feedback note(s) deleted`,
@@ -180,11 +187,17 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
   try {
     await db.apply([
       db.erasureGuard({ id: `e_${iso}_${userId}`, subject: userId, done_at: iso, done_by: by, detail }),
+      ...elsewhere.stmts,
+      ...(signers ? [db.oneOfCfosGuard(iso, signers)] : []),
+      ...(leave ? [endLeaveStmt(db, leave.id, "cfo.leaves_done", { by, at: iso, detail: { person: userId } })] : []),
       // The last CFO gone: when, while their passkeys still count (./cfoGone.ts).
-      cfoGoneStmt(tenantId, { person: userId, by, byUser, at: iso }),
+      cfoGoneStmt(tenantId, { person: userId, by, byUser, at: iso, ...(leave ? { askedAt: leave.asked_at } : {}) }),
+      { sql: "DELETE FROM cfo_old_passkeys WHERE tenant_id = ? AND user_id = ?", params: [tenantId, userId] },
       db.update("users", { id: userId }, { display_name: "[erased]", email: null, erased_at: iso, session_gen: gen + 1 }),
       db.delete("credentials", { user_id: userId }),
       { sql: "DELETE FROM sessions WHERE tenant_id = ? AND user_id = ?", params: [tenantId, userId] },
+      // How they normally act (./guardBaselines.ts).
+      { sql: "DELETE FROM guard_baselines WHERE tenant_id = ? AND who = ?", params: [tenantId, userId] },
       ...targets.ids.map((id) => db.delete("alert_targets", { id })),
       // The devices they get "a payment waits" on (22 Dec 2026): before, they stayed after the erasure.
       db.delete("headless_push_subs", { user_id: userId }),
@@ -225,6 +238,8 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
     if (!(e instanceof WriteConflict)) throw e;
     const now = await db.one<{ erased_at: string | null }>("users", { id: userId });
     if (now?.erased_at) throw new PrivacyRefused(`${userId} was already erased`);
+    if (leave && (await db.count("security_events", { id: `${leave.id}_end` }))) throw new PrivacyRefused("the removal of this CFO was stopped");
+    if (signers) throw new PrivacyRefused("nothing was erased: the company's owners or CFOs changed at this moment. Look again, and ask again");
     throw new PrivacyRefused("the last owner cannot be erased: add another owner first, or close the company's account (another owner was erased at the same time)");
   }
   const refused = await sql.all<{ id: string }>(`SELECT id FROM pending_changes WHERE ${REFUSED_HERE} ORDER BY id`, refusedHere);
@@ -260,6 +275,8 @@ export async function personalDataOf(sql: Sql, tenantId: string, userId: string,
   const devices = await db.select<{ id: string; created_at: string; removed_at: string | null }>("headless_push_subs", { user_id: userId }, { order: ["created_at"] });
   const keys = await db.select<{ id: string; name: string; scopes: string; created_at: string; revoked_at: string | null; last_used_at: string | null }>("api_keys", { created_by_user: userId }, { order: ["created_at"] });
   const notes = await sql.all<{ id: string; text: string; at: string }>(`SELECT id, text, at FROM pilot_feedback WHERE ${OWN_FEEDBACK} ORDER BY at`, ownFeedback(tenantId, userId));
+  await baselineTable(sql);
+  const usual = await sql.first<{ made_at: string; baseline_json: string }>("SELECT made_at, baseline_json FROM guard_baselines WHERE tenant_id = ? AND who = ?", [tenantId, userId]);
   const events = await db.select<{ at: string; kind: string; detail_json: string }>("security_events", { actor: userId }, { order: ["at"], desc: true, limit: OWN_EVENTS_MAX });
   return {
     format: "purser-cloud-person/v1", generated_at: now.toISOString(), controller: "the company you work for (Purser Cloud processes this for it)",
@@ -274,6 +291,8 @@ export async function personalDataOf(sql: Sql, tenantId: string, userId: string,
     push_devices: devices.map((r) => ({ id: r.id, created_at: r.created_at, removed_at: r.removed_at })),
     api_keys_made: keys.map((k) => ({ id: k.id, name: k.name, scopes: k.scopes, created_at: k.created_at, revoked_at: k.revoked_at, last_used_at: k.last_used_at })),
     feedback_sent: notes.map((n) => ({ id: n.id, text: n.text, at: n.at })),
+    // Their usual hours, countries, kinds of act and class of amount, as Sentinel Guard counts them (./guardBaselines.ts).
+    usual_way: usual ? { made_at: usual.made_at, days_counted: BASELINE_DAYS, counts: usual.baseline_json } : null,
     security_events: events.map((e) => ({ at: e.at, kind: e.kind, detail: e.detail_json })),
     security_events_capped_at: OWN_EVENTS_MAX,
     not_here: "The company's books (invoices, payments, approvals that name you) are the company's records: an owner exports them (GET /v1/export). Ask an owner of your company, or write to the company.",
@@ -300,7 +319,7 @@ export async function rectifyPerson(sql: Sql, tenantId: string, userId: string, 
   const changed = Object.keys(set);
   // The label of an API key is never changed with it (review, 24 Dec 2026): a person needs only `read` to change their own
   // name, and one who was first called "Runner" could rename the company's keys.
-  const event = changed.length ? await noticeEvent(sql, tenantId, { kind: "person.contact_corrected", actor: by, detail: { person: userId, fields: changed.join(",") } }, now) : null;
+  const event = changed.length ? await noticeEvent(sql, tenantId, { kind: "person.contact_corrected", actor: by, detail: { person: userId, fields: changed.join(","), ...("email" in set && user.email ? { had_email: "yes" } : {}) } }, now) : null;
   if (event) await db.apply([db.update("users", { id: userId, erased_at: null }, set), db.insert("security_events", { ...event })]);
   return { event: event?.id ?? null, id: userId, display_name: (set.display_name as string | undefined) ?? user.display_name, email: change.email !== undefined ? change.email : user.email, changed };
 }
@@ -374,13 +393,13 @@ const purgeAfter = async (sql: Sql, tenantId: string, now: Date, archive: boolea
  * `engine`: the company has one, so the marker of its approval keys is stored in the same write (./closing.ts): they go
  * right after it, not only with the purge.
  */
-export async function closeTenant(sql: Sql, tenantId: string, now: Date, engine = false): Promise<{ closed_at: string; purge_after: string }> {
+export async function closeTenant(sql: Sql, tenantId: string, now: Date, engine = false, deployment: Deployment = {}): Promise<{ closed_at: string; purge_after: string }> {
   const t = await sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [tenantId]);
   if (!t) throw new PrivacyRefused("no such company");
   if (t.closed_at) throw new PrivacyRefused("this company's account is already closed");
   const purge_after = await purgeAfter(sql, tenantId, now, false);
-  const iso = now.toISOString();
-  await sql.batch([...closeStatements(tenantId, iso, purge_after), ...(engine ? [closingKeysMarker(tenantId, iso)] : [])]);
+  const iso = now.toISOString(), elsewhere = await copyList(sql, tenantId, "company", now, deployment);
+  await sql.batch([...elsewhere.stmts, ...closeStatements(tenantId, iso, purge_after), ...(engine ? [closingKeysMarker(tenantId, iso)] : [])]);
   return { closed_at: iso, purge_after };
 }
 
@@ -405,6 +424,8 @@ export interface OffboardResult {
   keys_revoked: number;
   hooks_removed: number;
   kept_until_purge: readonly string[];
+  /** The other places that may hold a copy, who asks there and by when (./copiesElsewhere.ts); kept as the answer. */
+  copies_elsewhere: CopyAnswer | null;
 }
 
 /**
@@ -419,7 +440,7 @@ export interface OffboardResult {
  * Refused unless `confirm` is the company's address and `exportId` is a staged export of this company, still open and
  * already downloaded. Who may ask (a signed-in owner, passkey fresh) is the route's and the router's (cloud/src/stepUp.ts).
  */
-export async function offboardTenant(sql: Sql, a: { tenantId: string; by: string; confirm: string; exportId: string; now: Date; archiveYears?: typeof ARCHIVE_YEARS; engine?: boolean }): Promise<OffboardResult> {
+export async function offboardTenant(sql: Sql, a: { tenantId: string; by: string; confirm: string; exportId: string; now: Date; archiveYears?: typeof ARCHIVE_YEARS; engine?: boolean; deployment?: Deployment }): Promise<OffboardResult> {
   const db = new TenantDb(sql, a.tenantId);
   const t = await sql.first<{ slug: string; closed_at: string | null }>("SELECT slug, closed_at FROM tenants WHERE id = ?", [a.tenantId]);
   if (!t) throw new PrivacyRefused("no such company");
@@ -440,7 +461,7 @@ export async function offboardTenant(sql: Sql, a: { tenantId: string; by: string
           AND EXISTS (SELECT 1 FROM exports WHERE tenant_id = ? AND id = ? AND status = 'ready' AND expires_at > ? AND downloaded_at IS NOT NULL)), ?)`,
   params: [a.tenantId, `ob_${iso}_${crypto.randomUUID()}`, a.tenantId, a.tenantId, a.tenantId, a.exportId, iso, iso] };
   try {
-    return await leave(sql, { tenantId: a.tenantId, by: a.by, now: a.now, purge_after, archive, exportId: a.exportId, guard, engine: a.engine });
+    return await leave(sql, { tenantId: a.tenantId, by: a.by, now: a.now, purge_after, archive, exportId: a.exportId, guard, engine: a.engine, deployment: a.deployment });
   } catch (e) {
     if (e instanceof WriteConflict) throw new PrivacyRefused("the company was closed or put under a legal hold, or its export ended, while this was asked; nothing was changed");
     throw e;
@@ -455,7 +476,7 @@ export async function offboardTenant(sql: Sql, a: { tenantId: string; by: string
  * (a hold, an extension or a request at the same moment wins). `unanswered`: the upper limit is reached, so it closes all
  * the same; the request then stays for a person to answer, until the purge.
  */
-export async function offboardEndedPilot(sql: Sql, a: { tenantId: string; endedBefore: string; now: Date; unanswered?: boolean; engine?: boolean }): Promise<OffboardResult | null> {
+export async function offboardEndedPilot(sql: Sql, a: { tenantId: string; endedBefore: string; now: Date; unanswered?: boolean; engine?: boolean; deployment?: Deployment }): Promise<OffboardResult | null> {
   if (await legalHold(sql, a.tenantId)) return null;
   const iso = a.now.toISOString(), id = a.tenantId;
   const guard = { sql: `INSERT INTO push_log (tenant_id, id, by_key, at) VALUES (?, ?, (SELECT 'pilot-end' WHERE (SELECT closed_at FROM tenants WHERE id = ?) IS NULL
@@ -464,7 +485,7 @@ export async function offboardEndedPilot(sql: Sql, a: { tenantId: string; endedB
       AND (? = 1 OR NOT EXISTS (SELECT 1 FROM pilot_next WHERE tenant_id = ? AND handled_at IS NULL))), ?)`,
   params: [id, `pe_${iso}_${crypto.randomUUID()}`, id, id, id, id, a.endedBefore, a.unanswered ? 1 : 0, id, iso] };
   try {
-    return await leave(sql, { tenantId: id, by: "purser", now: a.now, purge_after: graceDay(a.now), archive: null, exportId: null, guard, engine: a.engine, keepOpenAsks: true });
+    return await leave(sql, { tenantId: id, by: "purser", now: a.now, purge_after: graceDay(a.now), archive: null, exportId: null, guard, engine: a.engine, deployment: a.deployment, keepOpenAsks: true });
   } catch (e) {
     if (e instanceof WriteConflict) return null;
     throw e;
@@ -472,10 +493,12 @@ export async function offboardEndedPilot(sql: Sql, a: { tenantId: string; endedB
 }
 
 /** What leaving does, whoever asked (offboardTenant's and offboardEndedPilot's): one transaction, `guard` first. */
-async function leave(sql: Sql, a: { tenantId: string; by: string; now: Date; purge_after: string; archive: ArchiveInstruction | null; exportId: string | null; guard: Stmt; engine?: boolean | undefined; keepOpenAsks?: boolean }): Promise<OffboardResult> {
+async function leave(sql: Sql, a: { tenantId: string; by: string; now: Date; purge_after: string; archive: ArchiveInstruction | null; exportId: string | null; guard: Stmt; engine?: boolean | undefined; deployment?: Deployment | undefined; keepOpenAsks?: boolean }): Promise<OffboardResult> {
   const db = new TenantDb(sql, a.tenantId), iso = a.now.toISOString(), { purge_after, archive } = a;
   await ensureSessionsTable(sql);
   await ensureRecoveryTable(sql);
+  // Which other services may hold a copy, read before their switches go below (./copiesElsewhere.ts).
+  const elsewhere = await copyList(sql, a.tenantId, "company", a.now, a.deployment);
   const people = await db.count("users");
   const passkeys = await db.count("credentials");
   const links = await db.count("identity_links");
@@ -485,12 +508,14 @@ async function leave(sql: Sql, a: { tenantId: string; by: string; now: Date; pur
   const detail = { export_id: a.exportId, purge_after, archive, people_pseudonymised: people, passkeys_removed: passkeys, sign_in_links_removed: links, sessions_removed: sessions, keys_revoked: keys, hooks_removed: hooks };
   await db.apply([
       a.guard,
+      ...elsewhere.stmts,
       ...closeStatements(a.tenantId, iso, purge_after),
       // The approval keys in the company's engine go right after this write (./closing.ts), and until then this says so.
       ...(a.engine ? [closingKeysMarker(a.tenantId, iso)] : []),
       // People: a pseudonym for the name, no e-mail. The id stays, so the records that name it still read.
       { sql: "UPDATE users SET display_name = 'Former member ' || id, email = NULL, erased_at = COALESCE(erased_at, ?) WHERE tenant_id = ?", params: [iso, a.tenantId] },
       db.delete("credentials", {}),
+      { sql: "DELETE FROM cfo_old_passkeys WHERE tenant_id = ?", params: [a.tenantId] },
       db.delete("identity_links", {}),
       db.update("enrolments", { used_at: null, cancelled_at: null }, { cancelled_at: iso }),
       { sql: "DELETE FROM sessions WHERE tenant_id = ?", params: [a.tenantId] },
@@ -509,7 +534,7 @@ async function leave(sql: Sql, a: { tenantId: string; by: string; now: Date; pur
       { sql: "UPDATE alert_deliveries SET target_mask = '[removed]' WHERE tenant_id = ?", params: [a.tenantId] },
       db.insert("security_events", { id: `se_${iso}_offboard`.replace(/[^A-Za-z0-9_]/g, "x"), at: iso, kind: "company.offboarded", actor: a.by, detail_json: JSON.stringify({ ...detail, kept_until_purge: STATUTORY_TABLES }) }),
   ]);
-  return { closed_at: iso, ...detail, kept_until_purge: STATUTORY_TABLES };
+  return { closed_at: iso, ...detail, kept_until_purge: STATUTORY_TABLES, copies_elsewhere: await copiesOf(sql, a.tenantId, "company") };
 }
 
 /**
@@ -518,7 +543,7 @@ async function leave(sql: Sql, a: { tenantId: string; by: string; now: Date; pur
  * Sentinel Guard findings, card actions, autopilot digests, approval-key revocations and key-log heads stayed. Every
  * table with a company's id is in one list here or in KEPT_PAST_PURGE (test/privacy-coverage.test.ts reads the schema).
  */
-export const EDGE_TENANT_TABLES = ["key_uses", "announced_told", "mail_ends", "agent_models_seen", "monthly_digests", "digest_settings", "filed_payouts", "engine_key_prints", "security_findings", "closing_keys", "autopilot_runs", "engine_companies", "company_modes", "intake_counts", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "card_reads", "approval_key_revocations", "pilot_leak_contacts", "keylog_heads", "keylog_anchors", "engine_checkpoint_anchors", "engine_checkpoint_anchor_sigs", "payment_stops", "approvals_ended", "incident_entries"] as const;
+export const EDGE_TENANT_TABLES = ["cfo_old_passkeys", "key_uses", "announced_told", "mail_ends", "agent_models_seen", "monthly_digests", "digest_settings", "filed_payouts", "engine_key_prints", "security_findings", "closing_keys", "autopilot_runs", "engine_companies", "company_modes", "intake_counts", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "guard_baselines", "agent_cards", "card_actions", "card_reads", "approval_key_revocations", "pilot_leak_contacts", "keylog_heads", "keylog_anchors", "approval_log_anchors", "approval_log_leaves", "engine_checkpoint_anchors", "engine_checkpoint_anchor_sigs", "payment_stops", "approvals_ended", "incident_entries"] as const;
 
 /** The access tables the purge deletes in its first write, with the company's rows (they always exist: migration 0001). */
 export const PURGE_ACCESS_TABLES = ["api_keys", "challenges", "oauth_connections", "oauth_states", "oauth_codes", "books_connections", "oidc_states", "tenant_deks"] as const;
@@ -531,6 +556,7 @@ export const PURGE_BY_TENANT_COLUMN = ["awx_act_spend"] as const;
 
 /** Tables with a company's id that the purge leaves, and why: each one goes by its own rule. */
 export const KEPT_PAST_PURGE: Readonly<Record<string, string>> = {
+  copies_elsewhere: "what was asked of the other services that may hold a copy, and what came of it: the proof of the erasure, with ids and days and no name; deleted a year after the last of a list is done (runCopiesElsewhere)",
   legal_holds: "a hold outlives nothing: while it is set the purge passes the company by; the platform releases it, and the row goes then",
   pilot_kyb: "the business identity check has its own retention, to 31 December of the seventh year after the check (keep_until), deleted by the daily job (pruneKyb)",
   pilot_agreement: "the signed agreement's record has its own retention, to 31 December of the seventh year after it was recorded (keep_until), deleted by the daily job once the company is closed (pruneAgreements)",
@@ -549,7 +575,7 @@ export const KEPT_PAST_PURGE: Readonly<Record<string, string>> = {
  * approved actions, the revoked approval keys, the files made for its own bank (ids and times), the business identity check and the signed agreement (each with its signatory's name). Each may not
  * exist yet. Not restored (./restore.ts restores TENANT_TABLES): they are the company's copy, Art. 15 and 20.
  */
-export const EXPORT_EXTRA_TABLES = ["incident_entries", "autopilot_runs", "monthly_digests", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "approval_key_revocations", "filed_payouts", "pilot_kyb", "payment_stops", "approvals_ended", "pilot_agreement", "pilot_agreement_texts", "pilot_agreement_withdrawals", "pilot_leak_contacts", "key_uses"] as const;
+export const EXPORT_EXTRA_TABLES = ["incident_entries", "autopilot_runs", "monthly_digests", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "guard_baselines", "agent_cards", "card_actions", "approval_key_revocations", "filed_payouts", "pilot_kyb", "payment_stops", "approvals_ended", "pilot_agreement", "pilot_agreement_texts", "pilot_agreement_withdrawals", "pilot_leak_contacts", "key_uses"] as const;
 
 /**
  * Of an extra table, only these columns leave in the export (review, 21 Dec): of the business identity check, what the
@@ -614,6 +640,8 @@ export async function purgeExpired(sql: Sql, blobs: Blobs, now: Date, engine?: (
           continue;
         }
       }
+      // Where else a copy may be, for a company that left before that list was made (./copiesElsewhere.ts).
+      await listBeforePurge(sql, t.id, now);
       // The keys of its files first (./sealedFiles.ts): from here on no copy of one opens, also where a delete below fails.
       await shredFileKeys(sql, t.id);
       for (const key of await blobs.list(`t/${t.id}/`)) await blobs.delete(key);
@@ -628,6 +656,8 @@ export async function purgeExpired(sql: Sql, blobs: Blobs, now: Date, engine?: (
         ...TENANT_TABLES.map((table) => ({ sql: `DELETE FROM ${table} WHERE tenant_id = ?`, params: [t.id] })),
         // Its keys, challenges and connections, and its data keys (./tenantDek.ts): with them goes anything still sealed under them.
         ...PURGE_ACCESS_TABLES.map((table) => ({ sql: `DELETE FROM ${table} WHERE tenant_id = ?`, params: [t.id] })),
+        // What could only be asked once its data was gone here starts today.
+        ...startAfterPurge(t.id, now),
         // Last: the address stays taken (red team round 5), a purged company's inbox address is never given to someone else.
         { sql: "UPDATE tenants SET name = '[purged]' WHERE id = ?", params: [t.id] },
       ]);

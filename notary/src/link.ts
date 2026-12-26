@@ -74,8 +74,9 @@ function canonical(v: unknown): string {
 // --- Keys ------------------------------------------------------------------------------------------------------------------
 
 export interface LinkKem { publicKey: Uint8Array; secretKey: Uint8Array; kid: string }
-/** Purser's link keys as the owner pins them here (public): Ed25519 and ML-DSA-65, raw, base64url, and their key id. */
-export interface PurserPin { ed25519: string; ml_dsa_65: string; key_id: string }
+/** Purser's link keys as the owner pins them here (public): Ed25519 and ML-DSA-65, raw, base64url, and their key id.
+ *  `next`: during a change of Purser's link seed, the keys it changes to; both count until the owner takes the old out. */
+export interface PurserPin { ed25519: string; ml_dsa_65: string; key_id: string; next?: PurserPin }
 
 /** The X-Wing link key in `dir`: its 32-byte seed made once (0600, never overwritten), like the notary's other keys. */
 export function loadOrCreateLinkKey(dir: string): LinkKem {
@@ -98,9 +99,19 @@ export function linkKemFromSeed(seed: Uint8Array): LinkKem {
 
 const keyIdOf = (ed: string, ml: string) => createHash("sha256").update(Buffer.from(ed, "base64url")).update(Buffer.from(ml, "base64url")).digest("hex").slice(0, 16);
 
-/** Purser's pinned link keys from their JSON (NOTARY_LINK_PURSER_KEYS); refused unless the key id is the keys'. */
+/** Purser's pinned link keys from their JSON (NOTARY_LINK_PURSER_KEYS), or a list of two while they change (the keys in
+ *  use, then the next); refused unless each key id is its keys'. */
 export function parsePurserPin(text: string): PurserPin {
-  const j = JSON.parse(text) as Partial<PurserPin>;
+  const all = JSON.parse(text) as unknown;
+  if (!Array.isArray(all)) return onePin(all as Partial<PurserPin>);
+  if (all.length !== 2) throw new Error("Purser's link keys are one set of keys, or a list of two while they change");
+  const [now, next] = [onePin(all[0] as Partial<PurserPin>), onePin(all[1] as Partial<PurserPin>)];
+  if (now.key_id === next.key_id) throw new Error("the two sets of Purser's link keys are the same");
+  return { ...now, next };
+}
+
+function onePin(j: Partial<PurserPin> | null): PurserPin {
+  if (!j || typeof j !== "object") throw new Error("Purser's link keys are {ed25519, ml_dsa_65, key_id}");
   if (typeof j.ed25519 !== "string" || typeof j.ml_dsa_65 !== "string" || typeof j.key_id !== "string") throw new Error("Purser's link keys are {ed25519, ml_dsa_65, key_id}");
   if (Buffer.from(j.ed25519, "base64url").length !== 32 || Buffer.from(j.ml_dsa_65, "base64url").length !== 1952) throw new Error("Purser's link keys are a 32-byte Ed25519 key and a 1952-byte ML-DSA-65 key");
   if (keyIdOf(j.ed25519, j.ml_dsa_65) !== j.key_id) throw new Error("Purser's link key id is not its keys'");
@@ -151,12 +162,13 @@ export function openLinkRequest(wire: string, o: { kem: LinkKem; purser: PurserP
   if (!i1.success) return no("malformed", "the opened request is not a signed notary-link request");
   const inner = i1.data, m = inner.msg;
   if (m.to !== outer.to) return no("wrong_recipient", "the signed request names another recipient than its envelope");
-  if (m.from !== o.purser.key_id) return no("unknown_sender", "not signed by Purser's pinned link key");
+  const purser = [o.purser, ...(o.purser.next ? [o.purser.next] : [])].find((p) => p.key_id === m.from);
+  if (!purser) return no("unknown_sender", "not signed by Purser's pinned link key");
   const bytes = enc.encode(`${LINK_V}\u0000${canonical(m)}`);
   let edOk = false;
-  try { edOk = verify(null, bytes, createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: o.purser.ed25519 }, format: "jwk" }), Buffer.from(inner.sig, "base64url")); } catch { /* refused below */ }
+  try { edOk = verify(null, bytes, createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: purser.ed25519 }, format: "jwk" }), Buffer.from(inner.sig, "base64url")); } catch { /* refused below */ }
   let pqOk = false;
-  try { pqOk = ml_dsa65.verify(Buffer.from(inner.pq_sig, "base64url"), bytes, Buffer.from(o.purser.ml_dsa_65, "base64url"), { context: enc.encode(LINK_V) }); } catch { /* refused below */ }
+  try { pqOk = ml_dsa65.verify(Buffer.from(inner.pq_sig, "base64url"), bytes, Buffer.from(purser.ml_dsa_65, "base64url"), { context: enc.encode(LINK_V) }); } catch { /* refused below */ }
   if (!edOk || !pqOk) return no("bad_signature", `the request's ${!edOk ? "Ed25519" : "ML-DSA-65"} signature does not verify with Purser's pinned key`);
   if (Math.abs(o.now.getTime() - Date.parse(m.at)) > MAX_SKEW_MS) return no("stale", "the request was sent more than 120 s from this notary's clock");
   // Before anything inside is acted on: a co-signature given and then not answered would be lost.

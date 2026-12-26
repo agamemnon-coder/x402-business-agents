@@ -33,6 +33,7 @@ import { dispatchGuardAlert, noLinks, type AlertProviders } from "./alerts.js";
 import type { AskModel } from "./ask/model.js";
 import type { EngineApi, ProposalView } from "./engine/api.js";
 import { randomToken, sha256Hex } from "./crypto.js";
+import { amountsOf, baselinesOf } from "./guardBaselines.js";
 import { casesOf, factsOf, timeOf, type GuardCase } from "./guardFacts.js";
 import { ENGINE_FROZEN, liftWaitMail, liftWords, ownerMessage, type Lang } from "./guardWords.js";
 import { logEvent } from "./log.js";
@@ -115,7 +116,7 @@ export async function tenantEvents(sql: Sql, tenantId: string, now: Date, hours 
   const db = new TenantDb(sql, tenantId);
   const out: GuardEvent[] = [];
   try {
-    for (const r of await sql.all<{ seq: number; at: string; kind: string; detail_json: string; route: string | null; status: number | null }>("SELECT seq, at, kind, detail_json, route, status FROM security_log WHERE tenant_id = ? AND at >= ? ORDER BY seq DESC LIMIT ?", [tenantId, since, GUARD_ROWS_MAX])) {
+    for (const r of await sql.all<{ seq: number; at: string; kind: string; detail_json: string; route: string | null; status: number | null; actor: string | null }>("SELECT seq, at, kind, detail_json, route, status, actor FROM security_log WHERE tenant_id = ? AND at >= ? ORDER BY seq DESC LIMIT ?", [tenantId, since, GUARD_ROWS_MAX])) {
       const e = securityLogEvent(tenantId, r); if (e) out.push(e);
     }
     // Those past the log's cap on strangers, from their counters: a full log never blinds a detector (./securityLog.ts).
@@ -132,9 +133,13 @@ export async function tenantEvents(sql: Sql, tenantId: string, now: Date, hours 
   }
   try {
     for (const r of await db.select<{ seq: number; ts: string; actor: string; event: string; subject: string | null; payload_json: string }>("audit_rows", { ts: { op: ">=", v: since } }, { order: ["seq"], desc: true, limit: GUARD_ROWS_MAX })) {
-      out.push(...auditRowEvents(tenantId, r));
+      // A person's own acts are the security log's, under their id: the passkey in the ledger is that same person again.
+      for (const e of auditRowEvents(tenantId, r)) { if (e.who?.startsWith("passkey:")) { delete e.who; delete e.act; } out.push(e); }
     }
   } catch { /* no synced rows */ }
+  // What a person approved, in euros: the amount stands in the row of the payment, not in the log of the signature.
+  const signed = out.filter((e) => e.act === "approve" && e.proposal), eur = await amountsOf(sql, tenantId, signed.map((e) => e.proposal!));
+  for (const e of signed) { const x = eur.get(e.proposal!); if (x !== undefined) e.eur = x; }
   return out.filter((e) => e.tenant === tenantId);
 }
 
@@ -458,7 +463,9 @@ export async function guardCron(env: GuardCloudEnv & { askModel?: AskModel | nul
   for (const [i, t] of tenants.entries()) {
     try {
       const started = (await env.sql.first<{ created_at: string }>("SELECT created_at FROM tenants WHERE id = ?", [t]))?.created_at ?? null;
-      const r = await guardPass(port, await tenantEvents(env.sql, t, now), now, { ask, startedAt: () => started, model: m.model, mayTriage: mayTriage(env.sql, now) });
+      // Not readable: the other detectors go on without it.
+      const usual = await baselinesOf(env.sql, t, now).catch((e: unknown) => { logEvent("warn", "guard_baselines_failed", { tenant: t, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); return null; });
+      const r = await guardPass(port, await tenantEvents(env.sql, t, now), now, { ask, startedAt: () => started, baselines: () => usual, model: m.model, mayTriage: mayTriage(env.sql, now) });
       report.tenants.push(...r.tenants);
       for (const x of r.tenants) await noteIncidents(env.sql, x.tenant, x.findings, now);
     } catch (e) { failed.push(t); logEvent("error", "guard_company_failed", { tenant: t, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); }
@@ -682,7 +689,8 @@ async function afterLongWait(env: GuardCloudEnv, t: string, id: string, by: stri
  * The company's very first approval key, added in its first week while no other owner can sign in, is no reason: every
  * company starts with one. A stop counts when its own finding is one of those, or when such a finding names its target
  * now; when there is more to read than can be read, only the long wait is left. A "no" to a proposed emergency stop follows
- * the same rule while such a finding stands: it is not for the person it is about. A CFO lets go nothing else.
+ * the same rule while such a finding stands: it is not for the person it is about. Besides, a CFO lets go only an agent's
+ * unusual payment that no such finding names.
  */
 async function mayLift(env: GuardCloudEnv, t: string, id: string, by: string, now: Date): Promise<string | null> {
   const { sql } = env, lang = await languageOf(sql, t);
@@ -709,7 +717,13 @@ async function mayLift(env: GuardCloudEnv, t: string, id: string, by: string, no
   }
   const ofAPerson = (finding: string) => OF_A_PERSON.has(finding.split(":")[0]!) && !firstKeys.has(controlOf(finding));
   const fs = runDetectors(events, now, { startedAt: () => started }).filter((f) => ofAPerson(f.id) && (f.id === row.finding || supportFor(row.action as GuardAction, row.target, t, [f])));
-  if (!fs.length && !ofAPerson(row.finding)) return toOwner(null);
+  if (!fs.length && !ofAPerson(row.finding)) {
+    // An agent's unusual payment, held (25 Dec): the CFO, whose signature it would be, lets it go as well as an owner does,
+    // so a company whose owner is away is never left with a payment nobody may sign. Only here: when a possible takeover
+    // stands behind the same payment too, the rule below decides.
+    if (row.action === "hold_payment" && row.finding.startsWith("unusual-behaviour:") && (await sql.first<{ role: string }>("SELECT role FROM users WHERE tenant_id = ? AND id = ?", [t, by]))?.role === "cfo") return null;
+    return toOwner(null);
+  }
   const ids = [...new Set([row.finding, ...fs.map((f) => f.id)].filter(ofAPerson).map(controlOf))].filter((x) => !/^(audit|seclog):/.test(x));
   const said: Said[] = [];
   for (let i = 0; i < ids.length; i += 90) said.push(...await sql.all<Said>(`SELECT at, actor, kind, detail_json FROM security_events WHERE tenant_id = ? AND id IN (${ids.slice(i, i + 90).map(() => "?").join(", ")})`, [t, ...ids.slice(i, i + 90)]));

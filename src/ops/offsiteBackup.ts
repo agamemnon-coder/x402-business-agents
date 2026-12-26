@@ -281,6 +281,10 @@ export interface SealedBackup { name: string; index: Index; data: Uint8Array; ma
  */
 export interface ArchiveOptions { archive?: ArchivePolicy; suites?: SuiteOptions }
 
+const fileLabel = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "db";
+/** How the name of each copy of one engine starts. Two companies' ids may differ in capitals only, and a file's name says nothing of a company: it carries a hash. */
+export const engineCopyName = (source: string): string => `engine-${fileLabel(`${source.slice(0, source.indexOf("."))}-${sha256(new TextEncoder().encode(source)).slice(0, 16)}`)}-`;
+
 /** Checks the database, then seals it and its facts to the recipient. Refuses a database that does not check. */
 export async function makeBackup(kind: BackupKind, source: string, plaintext: Uint8Array, recipient: RecipientPublic, signer: BackupSigner, now = new Date(), o: ArchiveOptions = {}): Promise<{ backup: SealedBackup; manifest: Manifest }> {
   const policy = o.archive ?? archivePolicyFrom();
@@ -290,9 +294,7 @@ export async function makeBackup(kind: BackupKind, source: string, plaintext: Ui
   const tenant = tenantOf(kind, source);
   const data = sealArchive({ plaintext, tenant, purpose: PURPOSE[kind], contentType: CONTENT[kind], now }, recipient, policy, o.suites);
   const sealedManifest = sealArchive({ plaintext: new TextEncoder().encode(JSON.stringify(manifest)), tenant, purpose: "backup-manifest", contentType: "application/json", now }, recipient, policy, o.suites);
-  // Two companies' ids may differ in capitals only, and a file's name says nothing of a company: an engine's carries a hash.
-  const label = kind === "engine" ? `${source.slice(0, source.indexOf("."))}-${sha256(new TextEncoder().encode(source)).slice(0, 16)}` : source;
-  const name = `${kind}-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "db"}-${created_at.replace(/[:.]/g, "-").toLowerCase()}`;
+  const name = `${kind === "engine" ? engineCopyName(source) : `${kind}-${fileLabel(source)}-`}${created_at.replace(/[:.]/g, "-").toLowerCase()}`;
   const unsigned = { format: BACKUP_FORMAT, name, kind, created_at, data_sha256: sha256(data), data_bytes: data.length, manifest_sha256: sha256(sealedManifest), recipient_kid: recipient.kid } as const;
   const index: Index = { ...unsigned, signature: { signer: keySha256(signer), ...signer.sign(indexMessage(unsigned), SIGN_CONTEXT) } };
   return { backup: { name, index, data, manifest: sealedManifest }, manifest };

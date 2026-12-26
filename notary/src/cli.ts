@@ -36,6 +36,7 @@ import { enrolOnConsole } from "./notarize.js";
 import { PartnerStore, partnerEnrolOnConsole, readPartnerEnrolment } from "./partner.js";
 import { NotaryStore } from "./store.js";
 import { fingerprint } from "./webauthn.js";
+import { pemBlocks } from "./linkPki.js";
 import { certDer, certSha256, linkCert } from "./selfCert.js";
 import { BankKeyStore, installBankKey, loadOrCreateBankKeyKem, manifestSchema } from "./bankKey.js";
 
@@ -63,7 +64,10 @@ async function main(): Promise<void> {
     // The hub's certificate is public: N2 pins it (HUB_CERT). Made here exactly as the hub makes it (linkCert), so the
     // installer can print it before the first link, and the hub's own start then reuses this same file.
     keys();
-    const der = certDer(linkCert(keysDir).cert);
+    const { cert } = linkCert(keysDir);
+    const der = certDer(cert);
+    // From Purser's private CA (npm run pq-ca) it is renewed every few weeks: pinning this one would end with it.
+    if (pemBlocks(cert, "CERTIFICATE").length > 1) throw new Error("this hub's certificate is from Purser's private CA: the notaries pin the CA (roots.pem of npm run pq-ca), with notary-n2 --configure-link <ip> <port> <key> --ca <file>");
     const outFile = arg === "--out" ? flags[0] : undefined;
     if (arg !== undefined && (arg !== "--out" || !outFile)) throw new Error("usage: cli.js hub-cert [--out <file>]");
     if (outFile) writeFileSync(outFile, `${der.toString("base64")}\n`, { mode: 0o644 });

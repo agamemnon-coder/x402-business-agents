@@ -76,7 +76,7 @@ export const TEST_CLOUD_DEFAULTS: CompanyDefaults = {
 };
 /** The databases of the test clouds not closed yet. */
 const open: Sql[] = [];
-export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; tryIt?: CloudEnv["tryIt"]; livePayout?: { source: PayoutSource; allowed: () => Promise<boolean> }; secureDefaults?: boolean; onLedger?: NodeEngineEnv["onLedger"]; ledgerFor?: NodeEngineEnv["ledgerFor"]; keyLogSecret?: string; /** The hosted engine's events (cloud/src/engine/events.ts) go out through env.outbound. */ engineEvents?: boolean } = {}): TestCloud {
+export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; tryIt?: CloudEnv["tryIt"]; livePayout?: { source: PayoutSource; allowed: () => Promise<boolean> }; secureDefaults?: boolean; onLedger?: NodeEngineEnv["onLedger"]; ledgerFor?: NodeEngineEnv["ledgerFor"]; keyLogSecret?: string; /** The hosted engine's events (cloud/src/engine/events.ts) go out through env.outbound. */ engineEvents?: boolean; /** The engines take the list of unsafe kinds of approval key from the cloud's database (cloud/src/engine/keyModelsLoad.ts). */ keyModels?: boolean } = {}): TestCloud {
   const dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "cloud-"));
   // npm run test:d1 (CLOUD_DB=d1, test/support/d1.ts): a fresh local D1 database instead of better-sqlite3.
   const d1 = globalThis.__cloudD1?.next();
@@ -99,7 +99,7 @@ export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; try
   if (opts.engine) {
     // Loaded on first use: the engine is a large graph, and a cloud test that never asks for it does not pay for it.
     let engines: Promise<(tenantId: string) => EngineApi> | null = null;
-    const load = () => (engines ??= import("../../cloud/src/engine/node.js").then((m) => m.nodeEngines({ notice: { get outbound() { return env.outbound; }, get alerts() { return env.alerts; }, retryDelayMs: 0 }, sql, blobs: env.blobs, rpId: RP, origin: ORIGIN, now: () => clock.now, ...(opts.livePayout ? { livePayout: opts.livePayout } : {}), ...(opts.onLedger ? { onLedger: opts.onLedger } : {}), ...(opts.ledgerFor ? { ledgerFor: opts.ledgerFor } : {}), ...(opts.secureDefaults ? {} : { companyDefaults: TEST_CLOUD_DEFAULTS }),
+    const load = () => (engines ??= import("../../cloud/src/engine/node.js").then((m) => m.nodeEngines({ notice: { get outbound() { return env.outbound; }, get alerts() { return env.alerts; }, retryDelayMs: 0 }, sql, blobs: env.blobs, rpId: RP, origin: ORIGIN, now: () => clock.now, ...(opts.livePayout ? { livePayout: opts.livePayout } : {}), ...(opts.onLedger ? { onLedger: opts.onLedger } : {}), ...(opts.ledgerFor ? { ledgerFor: opts.ledgerFor } : {}), ...(opts.keyModels ? { keyModelsFromCloud: true } : {}), ...(opts.secureDefaults ? {} : { companyDefaults: TEST_CLOUD_DEFAULTS }),
       ...(opts.engineEvents ? { told: { out: (u: string, i: RequestInit) => (env.outbound ? env.outbound(u, i) : Promise.resolve(new Response("{}"))), retryDelayMs: 0, origin: ORIGIN } } : {}),
       // Key transparency (cloud/src/keylog/setup.ts): each company's key log on, its owners told through the test's outbound.
       ...(opts.keyLogSecret ? { keyLog: { secret: opts.keyLogSecret, notice: { outbound: (u: string, i: RequestInit) => (env.outbound ? env.outbound(u, i) : Promise.resolve(new Response("{}"))), retryDelayMs: 0 } } } : {}) })));

@@ -624,6 +624,16 @@ export class TenantDb {
     };
   }
 
+  /** One of these CFOs still has the role, access and a passkey that signs in: those another CFO's leaving was judged on (./cfoGone.ts cfoSay). */
+  oneOfCfosGuard(at: string, ids: readonly string[]): Stmt {
+    const t = this.tenantId;
+    return {
+      sql: `INSERT INTO push_log (tenant_id, id, by_key, at) VALUES (?, ?, (SELECT 'cfo-signs' WHERE EXISTS (SELECT 1 FROM users u JOIN credentials c ON c.tenant_id = u.tenant_id AND c.user_id = u.id
+          LEFT JOIN people_access a ON a.tenant_id = u.tenant_id AND a.user_id = u.id WHERE u.tenant_id = ? AND u.id IN (SELECT value FROM json_each(?)) AND u.role = 'cfo' AND u.erased_at IS NULL AND a.deactivated_at IS NULL AND c.x <> '')), ?)`,
+      params: [t, `f_${at}_${crypto.randomUUID()}`, t, JSON.stringify(ids), at],
+    };
+  }
+
   /**
    * The second signature's guard on an agent's ask (./agentPassRoutes.ts approveAsk): the one who signed first is still a
    * CFO of this company with access when the second signature is written.

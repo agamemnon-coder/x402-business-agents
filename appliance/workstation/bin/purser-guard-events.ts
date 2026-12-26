@@ -45,7 +45,7 @@ if (cmd === "list") {
   const r = await sendEvents({
     conf: credential("purser-guard-choice"), log: credential("purser-guard-log") ?? "", cursor, host: hostname(), token: credential("purser-guard-token"),
     post: (o) => new Promise((resolve, reject) => {
-      const q = request({ host: o.host, port: o.port, path: o.path, method: "POST", servername: o.host, timeout: 20_000, headers: { ...o.headers, "content-length": Buffer.byteLength(o.body) } }, (res) => { res.resume(); res.on("end", () => resolve(res.statusCode ?? 0)); });
+      const q = request({ host: o.host, port: o.port, path: o.path, method: "POST", servername: o.host, rejectUnauthorized: true, minVersion: "TLSv1.2", timeout: 20_000, headers: { ...o.headers, "content-length": Buffer.byteLength(o.body) } }, (res) => { res.resume(); res.on("end", () => resolve(res.statusCode ?? 0)); });
       q.on("timeout", () => q.destroy(new Error("no answer in 20 seconds"))); q.on("error", reject); q.end(o.body);
     }),
   });

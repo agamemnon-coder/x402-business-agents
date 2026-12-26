@@ -77,7 +77,7 @@ async function keysBehind(db: TenantDb, userId: string): Promise<number> {
 
 const LAST_OWNER = "the company must keep an owner who can sign in: add or reactivate another owner (with a passkey) first";
 /** The company's last CFO (as ./auth.ts companyHasCfo counts one) keeps the role (money-path review, 12 Dec 2026). */
-const LAST_CFO = "this is the company's last CFO: a role change would let an owner approve at once; erase them (an owner then approves 72 hours later), or add another CFO who signs in first";
+const LAST_CFO = "no other CFO of this company signs yet, so this would take the CFO's say away: erase them (that waits 72 hours, and the CFO can stop it), or wait until another CFO has an approval key that works";
 export const lastCfo = (): PersonRefused => new PersonRefused(409, LAST_CFO, "last_cfo");
 
 /** Whether a person counts as a CFO for ./auth.ts companyHasCfo (role cfo, not erased, a passkey: deactivated or not). */
@@ -157,7 +157,7 @@ export async function reactivatePerson(sql: Sql, a: { tenantId: string; userId: 
  * Changes a person's role: their sessions end (a session names its role) and the keys behind them are revoked. Taking
  * the owner role away keeps an owner who can sign in (the guard), the caller's own role included.
  */
-export async function changeRole(sql: Sql, a: { tenantId: string; userId: string; role: Role; by: string; caller: { kind: "key" | "session"; principal: string }; now: Date }): Promise<{ person: string; from: Role; to: Role; keys_revoked: number; sessions_ended: true }> {
+export async function changeRole(sql: Sql, a: { tenantId: string; userId: string; role: Role; by: string; caller: { kind: "key" | "session"; principal: string }; now: Date; /** The CFOs who sign beside this one (./cfoGone.ts cfoSay). */ signers?: readonly string[] | null }): Promise<{ person: string; from: Role; to: Role; keys_revoked: number; sessions_ended: true }> {
   const db = new TenantDb(sql, a.tenantId);
   const p = await personOf(db, a.userId);
   if (p.role === a.role) throw new PersonRefused(409, `${a.userId} already has the role ${a.role}`);
@@ -171,7 +171,7 @@ export async function changeRole(sql: Sql, a: { tenantId: string; userId: string
     // The role is written only if it is still the one read (two changes at once: the second finds nothing to change).
     await db.apply([db.callerGuard(a.caller, iso), db.update("users", { id: a.userId, role: p.role, erased_at: null }, { role: a.role }), ...endAccess(db, a.userId, iso),
       db.insert("security_events", { id: eventId(), at: iso, kind: "person.role_changed", actor: a.by, detail_json: JSON.stringify({ person: a.userId, from: p.role, to: a.role, keys_revoked: keys }) }),
-      ...(p.role === "owner" ? [db.activeOwnerRemainsGuard(iso)] : []), ...(cfoLeaves ? [db.cfoRemainsGuard(iso)] : [])]);
+      ...(p.role === "owner" ? [db.activeOwnerRemainsGuard(iso)] : []), ...(cfoLeaves ? [db.cfoRemainsGuard(iso)] : []), ...(cfoLeaves && a.signers ? [db.oneOfCfosGuard(iso, a.signers)] : [])]);
   } catch (e) {
     if (e instanceof WriteConflict) throw cfoLeaves ? lastCfo() : new PersonRefused(409, LAST_OWNER);
     throw e;

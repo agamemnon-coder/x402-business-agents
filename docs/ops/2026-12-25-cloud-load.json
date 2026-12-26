@@ -1,0 +1,125 @@
+{
+ "at": "2026-12-25T17:33:30.422Z",
+ "where": "local",
+ "machine": {
+  "cpus": 4,
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+  "memory_gb": 16,
+  "node": "v22.23.5"
+ },
+ "plan": {
+  "companies": 25,
+  "invoices": 8,
+  "rounds": 1,
+  "seconds": 0
+ },
+ "companies": 25,
+ "rounds": [
+  {
+   "n": 1,
+   "ms": 116183,
+   "cpu_ms": 57152,
+   "payments": 200,
+   "heap_mb": 169,
+   "rss_mb": 1136,
+   "faults": []
+  }
+ ],
+ "ms": 125119,
+ "requests": 2525,
+ "per_second": 20,
+ "answers": {
+  "200": 1851,
+  "400": 400,
+  "404": 74,
+  "409": 200
+ },
+ "routes": {
+  "POST /v1/engine/proposals/{id}/approve": {
+   "n": 600,
+   "p50": 8062,
+   "p95": 16930,
+   "max": 24848
+  },
+  "POST /v1/engine/documents": {
+   "n": 400,
+   "p50": 6067,
+   "p95": 10146,
+   "max": 11617
+  },
+  "POST /v1/engine/invoices/{id}/pay": {
+   "n": 400,
+   "p50": 3481,
+   "p95": 4621,
+   "max": 6502
+  },
+  "POST /v1/engine/proposals/{id}/retry": {
+   "n": 400,
+   "p50": 488,
+   "p95": 1218,
+   "max": 1562
+  },
+  "GET /v1/engine/invoices": {
+   "n": 200,
+   "p50": 727,
+   "p95": 2271,
+   "max": 2484
+  },
+  "GET /v1/engine/proposals/{id}": {
+   "n": 200,
+   "p50": 1681,
+   "p95": 2635,
+   "max": 2676
+  },
+  "GET /v1/engine/invoices/{id}/booking": {
+   "n": 200,
+   "p50": 1685,
+   "p95": 2644,
+   "max": 2679
+  },
+  "POST /v1/engine/sync": {
+   "n": 50,
+   "p50": 4033,
+   "p95": 4362,
+   "max": 4366
+  },
+  "POST /v1/company": {
+   "n": 25,
+   "p50": 8,
+   "p95": 20,
+   "max": 23
+  },
+  "POST /v1/engine/passkey/start": {
+   "n": 25,
+   "p50": 71,
+   "p95": 122,
+   "max": 1869
+  },
+  "POST /v1/engine/passkey/finish": {
+   "n": 25,
+   "p50": 20,
+   "p95": 76,
+   "max": 190
+  }
+ },
+ "invoices": 200,
+ "paid": 200,
+ "refused_second": {
+  "the same payment: 409": 200,
+  "the same signature: already": 200,
+  "a payment tried again: 400": 400
+ },
+ "signed_not_sent": {},
+ "other_company_asked": 600,
+ "bank_transfers": 200,
+ "rows": {
+  "invoices": 200,
+  "transactions": 200,
+  "documents": 200,
+  "ledger_entries": 650,
+  "audit_rows": 3500,
+  "object_history": 99
+ },
+ "database_bytes": 5844992,
+ "faults": []
+}

@@ -40,11 +40,11 @@ export const BILL_CALL_WORDS = {
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const BILL_CALL_JS = String.raw`
-// --- A call about a held bill, noted (cloud/src/consoleBillCall.ts) --------------------------------------------------------
+${/* --- A call about a held bill, noted (cloud/src/consoleBillCall.ts) -------------------------------------------------------- */""}
 const BLC_W=` + json(BILL_CALL_WORDS) + String.raw`;
 const blcw=(k,v)=>{let s=BLC_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
 const blcDay=(at)=>day(String(at).slice(0,10));
-/** Somebody said before that this account is not theirs: first on the page, for everyone who sees the bill. o: { vendor: whose bill this is, owner: an owner with a passkey for signing, moved: after a withdrawal }. */
+${/** Somebody said before that this account is not theirs: first on the page, for everyone who sees the bill. o: { vendor: whose bill this is, owner: an owner with a passkey for signing, moved: after a withdrawal }. */ ""}
 function billDenied(d,here,o){if(!d)return null;o=o||{};const other=!!(o.vendor&&o.vendor!==d.vendor),by=d.person||blcw('someone');
   const n=d.withdrawn?note(blcw('withdrawn_h',{vendor:d.vendor,day:blcDay(d.at)})+' '+blcw('noted_by',{person:by})+' '+blcw('withdrawn',{day:blcDay(d.withdrawn.at),person:d.withdrawn.person||blcw('someone')}),'info')
     :note(blcw(other?'denied_other':'denied',{vendor:d.vendor,day:blcDay(d.at)})+(d.person?' '+blcw('noted_by',{person:by}):''),'bad');n.id='account-denied';
@@ -57,21 +57,21 @@ function billDenied(d,here,o){if(!d)return null;o=o||{};const other=!!(o.vendor&
       const next=billDenied(r.denied,here,o);box.replaceChildren(...[next,note(blcw('withdraw_done'),'ok')].filter(Boolean))}
     catch(e){go.disabled=false;if(!(e instanceof Expired))msg.replaceChildren(note(e&&e.name==='NotAllowedError'?blcw('withdraw_cancelled'):e.message,'bad'))}};
   box.append(el('p','fine',blcw('wrong')),el('div','row2',[go]),msg);return box}
-/** One bill's card. b: one of GET /v1/engine/bill-calls; o.owner: may add a number; o.key: has a passkey for signing; o.may: may make one; o.listed: on Call-backs, so it names the bill. */
+${/** One bill's card. b: one of GET /v1/engine/bill-calls; o.owner: may add a number; o.key: has a passkey for signing; o.may: may make one; o.listed: on Call-backs, so it names the bill. */ ""}
 function billCallCard(b,o){
   const box=el('section',o.listed?'cbrow bill-call':'card panel bill-call'),msg=el('div','');if(!o.listed)box.id='bill-call';msg.setAttribute('role','status');msg.setAttribute('aria-live','polite');
   const say=(text,tone)=>msg.replaceChildren(note(text,tone)),fail=(e)=>{if(!(e instanceof Expired))say(e&&e.name==='NotAllowedError'?blcw('cancelled'):e.message,'bad')};
   const at='/v1/engine/bill-calls/'+encodeURIComponent(b.invoice_id);
   const radios=(name,legend,items)=>{const f=el('fieldset','cbout',[el('legend','',legend)]);for(const [v,label] of items){const r=el('input','');r.type='radio';r.name=name;r.value=v;r.id=name+'-'+v;if(items.length===1)r.checked=true;const l=el('label','',label);l.htmlFor=r.id;f.append(el('div','radio',[r,l]))}return f};
   const number=(c)=>[cbTel(c),' ',el('span','sub',(c.source_ref||tk('cs.cb.src.'+c.source,c.source)))];
-  // No number to call: an owner puts one on file, with where it was found. The engine says whether it may be used for this call.
+  ${/* No number to call: an owner puts one on file, with where it was found. The engine says whether it may be used for this call. */""}
   const add=()=>{if(!o.owner)return [note(blcw('none_who',{vendor:b.vendor}),'warn')];
     const v=el('input','field');v.type='tel';v.maxLength=40;v.autocomplete='off';const w=el('input','field');w.maxLength=120;w.autocomplete='off';const go=btn(blcw('add'),'primary','check');
     go.onclick=async()=>{go.disabled=true;try{await engineCall('/v1/engine/supplier-contacts',{method:'POST',body:{vendor:b.vendor,kind:'phone',value:v.value.trim(),source:'master_data',source_ref:w.value.trim(),bill:b.invoice_id}});
         const now=(await engineCall(at)).bill;if(now){b=now;draw()}}
       catch(e){if(e&&e.code==='not_usable')say(blcw('not_usable'),'bad');else fail(e)}finally{go.disabled=false}};
     return [note(blcw('none',{vendor:b.vendor}),'warn'),el('div','form2',[fld(blcw('number'),v),fld(blcw('where'),w)]),el('div','row2',[go])]};
-  // Nobody signs without a key of their own: it is made here, in a tap of its own (a phone asks for one passkey per tap).
+  ${/* Nobody signs without a key of their own: it is made here, in a tap of its own (a phone asks for one passkey per tap). */""}
   const first=()=>{if(!o.may)return [note(blcw('key_who'),'warn')];const go=btn(blcw('key'),'primary','scan-face');go.dataset.act='make_key';
     go.onclick=async()=>{go.disabled=true;try{const r=await approvalPasskey();o.key=true;draw();msg.replaceChildren(keyNote(r))}catch(e){go.disabled=false;fail(e)}};
     return [el('p','',blcw('key_s')),el('div','row2',[go])]};
@@ -88,9 +88,9 @@ function billCallCard(b,o){
     box.replaceChildren(...[o.listed?el('h3','',link):el('h2','',blcw('h')),o.listed?billDenied(b.denied,b.invoice_id,{vendor:b.vendor}):null,el('p','',blcw('lede',{vendor:b.vendor,n:b.account_last4})),...(!b.contacts.length?add():o.key?call():first()),msg,...notes(),
       el('p','fine',blcw(ME&&ME.sandbox?'is_note':'is_note_other')),el('p','fine',blcw('again'))].filter(Boolean))}
   draw();return box}
-/** The card's place on a bill's own page: filled once the engine answered, and empty where there is nothing to call about. */
+${/** The card's place on a bill's own page: filled once the engine answered, and empty where there is nothing to call about. */ ""}
 function billCallAt(id,o){const at=el('div','bill-call-at');engineCall('/v1/engine/bill-calls/'+encodeURIComponent(id)).then((r)=>{const b=r.bill;if(b)at.replaceChildren(billCallCard(b,o))},(e)=>{if(!(e instanceof Expired))at.replaceChildren(note(e.message,'bad'))});return at}
-/** Call-backs: every bill somebody should call about. */
+${/** Call-backs: every bill somebody should call about. */ ""}
 const billCallList=(r,o)=>el('section','card panel',[el('h2','',blcw('sec_h')),...(r.bills.length?r.bills.map((b)=>billCallCard(b,Object.assign({listed:true},o))):[el('p','sub',blcw('sec_none'))])]);
 `;
 

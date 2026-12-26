@@ -43,52 +43,52 @@ export const FIX_WORDS = {
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const FIX_JS = String.raw`
-// --- Correct what was read (cloud/src/consoleFix.ts) --------------------------------------------------------------------
+${/* --- Correct what was read (cloud/src/consoleFix.ts) -------------------------------------------------------------------- */""}
 const FX_W=` + json(FIX_WORDS) + String.raw`;
 const fxw=(k,v)=>{let s=FX_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
-// A credit note is money owed back: its amount is a minus on every row (maI) and in every sum (inC, in cents).
+${/* A credit note is money owed back: its amount is a minus on every row (maI) and in every sum (inC, in cents). */""}
 const isCn=(i)=>!!i&&(i.doc_kind==='credit_note'||!!i.credit_note);
 const inC=(i)=>isCn(i)?-toCents(i.total):toCents(i.total);
 const maI=(i,v)=>{const x=v===undefined?i.total:v,s=ma(i.currency,x);return isCn(i)&&toCents(x)>0?'-'+s:s};
 const FX_FIELDS=['vendor','invoice_no','credits_invoice_no','issue_date','due_date','currency','subtotal','tax','total','iban','bic','reference'];
-/** An amount as the form shows it, in the page's own notation ("1234,56" in Dutch). */
+${/** An amount as the form shows it, in the page's own notation ("1234,56" in Dutch). */ ""}
 const fxAmt=(v)=>NL?String(v||'').replace('.',','):String(v||'');
-/** The fields as they stand, as the form starts with them; the account is never among them. */
+${/** The fields as they stand, as the form starts with them; the account is never among them. */ ""}
 function fxNow(i,mine){const r=mine.reading||{};return {vendor:i.vendor||'',invoice_no:i.invoice_no||'',credits_invoice_no:mine.credit_note?mine.credit_note.of:'',issue_date:i.issue_date||'',due_date:i.due_date||'',currency:i.currency||'',subtotal:fxAmt(r.subtotal),tax:fxAmt(r.tax),total:fxAmt(i.total),iban:'',bic:r.bic||'',reference:r.reference||''}}
-/** Only what a person changed: what they left alone is not sent, and stays as it was read. */
+${/** Only what a person changed: what they left alone is not sent, and stays as it was read. */ ""}
 const fxChanged=(was,typed)=>{const out={};for(const k of Object.keys(typed)){const v=String(typed[k]).trim();if(v!==String(was[k]||'').trim()&&!(k==='iban'&&!v))out[k]=v}return out};
-/** The line in "what happened": [title, sentence]. f: the event's fields (src/engine/events.ts ap.corrected). */
+${/** The line in "what happened": [title, sentence]. f: the event's fields (src/engine/events.ts ap.corrected). */ ""}
 const fixSaid=(f)=>{const ks=String((f&&f.fields)||'').split(',').filter((k)=>FX_W.en['f_'+k]);return [fxw(f&&f.typed?'ev_typed':'ev'),ks.length?fxw('ev_s',{f:ks.map((k)=>{const w=fxw('f_'+k);return /^(BIC|IBAN)/.test(w)?w:w.charAt(0).toLowerCase()+w.slice(1)}).join(', ')}):'']};
-// What a correction said, kept over the page's own redraw: shown once, on the page and in the session it belongs to.
+${/* What a correction said, kept over the page's own redraw: shown once, on the page and in the session it belongs to. */""}
 let FX_SAID=null;
 const fxVal=(f,v)=>!v?fxw('nothing'):f==='credit_note'?fxw('yes'):f==='iban'?String(v).replace('differs earlier in the number',fxw('earlier')):/_date$/.test(f)?day(v):['subtotal','tax','total'].includes(f)?amount(v):String(v);
-/** One line for each field a person changed: what it is now, and what was read. typed: nothing was read. */
+${/** One line for each field a person changed: what it is now, and what was read. typed: nothing was read. */ ""}
 const fxList=(fields,typed)=>el('ul','fx-was',fields.map((f)=>el('li','',[el('b','',fxw('f_'+f.field)+': '),el('span','',fxVal(f.field,f.now)),typed&&!f.read?null:el('span','sub',fxw('was',{v:fxVal(f.field,f.read)}))].filter(Boolean))));
 const FX_SIGNED={'supplier':'vendor','invoice number':'invoice_no','invoice date':'issue_date','due date':'due_date','currency':'currency','amount before VAT':'subtotal','VAT':'tax','total':'total','bank account':'iban','BIC':'bic','payment reference':'reference','credit note':'credit_note','invoice it credits':'credits_invoice_no'};
-/** The fields in the words of the hold (src/ap/correct.ts correctedFinding), which are what a passkey signs: every one of them, or null when any part of the text is not one. */
+${/** The fields in the words of the hold (src/ap/correct.ts correctedFinding), which are what a passkey signs: every one of them, or null when any part of the text is not one. */ ""}
 function fxSigned(s){
   const m=/^(a person changed what was read|Purser could not read this document, and a person typed what is on it): (.+?)(?: \(\d+ corrections\))?\. What was read stays beside it\. A person compares it with the document before anything is paid$/.exec(String(s||''));if(!m)return null;
   const one=/^([A-Za-z ]+): read (nothing|\u201c[^\u201c\u201d]*\u201d), now (nothing|\u201c[^\u201c\u201d]*\u201d)(?:; |$)/,v=(x)=>x==='nothing'?'':x.slice(1,-1),fields=[];let rest=m[2];
   while(rest){const x=one.exec(rest);if(!x||!Object.hasOwn(FX_SIGNED,x[1]))return null;fields.push({field:FX_SIGNED[x[1]],read:v(x[2]),now:v(x[3])});rest=rest.slice(x[0].length)}
   return {typed:m[1].startsWith('Purser'),fields}}
-/**
+${/**
  * Where the correction stands: 'card' (it is held, and what was read can be put right: beside the payment), 'quiet' (it
  * can, and nothing is wrong: one line under the invoice), 'first' (one line that says what comes first) or null. Whether
  * it can, and what comes first, is the server's answer (fix.can, fix.first), never worked out here.
- */
+ */ ""}
 function fixPlace(mine,may){const x=mine&&mine.fix;if(!x)return null;
   if(!x.can)return x.first&&may&&FX_W.en['first_'+x.first]?'first':null;
   return x.unread||['needs_review','blocked'].includes(mine.status)?may||x.unread||x.times.length?'card':null:may?'quiet':null}
-/** The line under the invoice: the way into the form, or what comes first. */
+${/** The line under the invoice: the way into the form, or what comes first. */ ""}
 function fixLine(i,mine,o){const at=fixPlace(mine,o.may);return at==='quiet'?fixCard(i,mine,{...o,quiet:true}):at==='first'?el('p','fine fx-first',fxw('first_'+mine.fix.first)):null}
-/** The card: i is the read model's invoice, mine the engine's view; o.may: this person may correct it; o.listed: the hold's own card lists the fields already; o.quiet: one line until it is opened; o.moved(): read it all again. */
+${/** The card: i is the read model's invoice, mine the engine's view; o.may: this person may correct it; o.listed: the hold's own card lists the fields already; o.quiet: one line until it is opened; o.moved(): read it all again. */ ""}
 function fixCard(i,mine,o){
   const x=mine&&mine.fix;if(fixPlace(mine,o.may)!==(o.quiet?'quiet':'card'))return null;
   const said=FX_SAID;FX_SAID=null;
   const box=el('section',o.quiet?'fix fix-quiet':'card panel fix'),at=location.hash,body=el('div','fx-b'),msg=el('div','fx-msg');box.id='fix';msg.setAttribute('role','status');
   const say=(text,tone)=>msg.replaceChildren(...(text?[note(text,tone)]:[]));
   const last=x.times[x.times.length-1];
-  // Typed from a document nobody could read: there is nothing to say it was read as.
+  ${/* Typed from a document nobody could read: there is nothing to say it was read as. */""}
   const typed=mine.read_by==='person'||i.read_by==='person';
   const head=()=>[el('h2','',fxw(x.unread?'h_unread':last?typed?'h_typed':'h_done':'h')),
     x.fields.length&&!o.listed?fxList(x.fields,typed):null,

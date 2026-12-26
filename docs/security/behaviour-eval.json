@@ -1,0 +1,104 @@
+{
+  "format": "purser.behaviour-eval/v1",
+  "made_up": true,
+  "generated_by": "scripts/guard-behaviour.ts",
+  "note": "Invented firms and habits: the rules against our own guesses about ordinary work, never against a real company. Measure again after the first months of real use.",
+  "limits": {
+    "baseline_days": 56,
+    "min_active_days": 8,
+    "min_span_days": 21,
+    "amount_classes_eur": [
+      100,
+      500,
+      1000,
+      5000,
+      10000,
+      50000,
+      100000
+    ]
+  },
+  "firms": 120,
+  "days": 182,
+  "firms_that_worked_a_week_from_america": 16,
+  "days_judged": 19297,
+  "people_keys_and_agents_judged": 91454,
+  "false_alarms": {
+    "told": 12,
+    "asked_for_a_passkey": 12,
+    "held_a_payment": 0,
+    "total": 24,
+    "per_firm_per_year": 0.45,
+    "firms_with_one": 19,
+    "in_what": {
+      "hour+place": 11,
+      "hour+act": 7,
+      "hour+amount": 4,
+      "place+act": 2
+    }
+  },
+  "attacks": {
+    "stolen_session": {
+      "how": "the owner's passkey signs in from Brazil at 02:00 and approves an ordinary amount",
+      "planted": 120,
+      "found": 120,
+      "stopped": 120
+    },
+    "stolen_session_by_day": {
+      "how": "the same in office hours, from Brazil, for an amount far above any before",
+      "planted": 120,
+      "found": 95,
+      "stopped": 95
+    },
+    "misled_agent_at_night": {
+      "how": "the agent files a payment far above any before at 02:00",
+      "planted": 120,
+      "found": 76,
+      "stopped": 76
+    },
+    "misled_agent_by_day": {
+      "how": "the agent files that payment in office hours",
+      "planted": 120,
+      "found": 0,
+      "stopped": 0
+    },
+    "stolen_key": {
+      "how": "the API key exports from Brazil, which it never did (firms with a key)",
+      "planted": 91,
+      "found": 91,
+      "stopped": 0
+    },
+    "careful_insider": {
+      "how": "the owner's passkey approves an ordinary amount at an ordinary hour from home",
+      "planted": 120,
+      "found": 0,
+      "stopped": 0
+    }
+  },
+  "pilot_firms": [
+    {
+      "firm": "bakery",
+      "days_somebody_was_judged": 8,
+      "false_alarms": 0
+    },
+    {
+      "firm": "builder",
+      "days_somebody_was_judged": 9,
+      "false_alarms": 0
+    },
+    {
+      "firm": "webshop",
+      "days_somebody_was_judged": 8,
+      "false_alarms": 0
+    },
+    {
+      "firm": "bookkeeper",
+      "days_somebody_was_judged": 9,
+      "false_alarms": 0
+    },
+    {
+      "firm": "office",
+      "days_somebody_was_judged": 8,
+      "false_alarms": 0
+    }
+  ]
+}

@@ -48,7 +48,7 @@ exhaustive; the assessment below is the maintainer's reading, for the adviser to
 | 12 | Location data | No: a network address is cut to its network and used against abuse only |
 | 13 | Communication data (large-scale or systematic processing of communications, metadata included) | **Possibly, at scale.** E-mails that bring invoices are stored as received (`inbound_mail`), sender included |
 | 14 | Internet of things | No |
-| 15 | Profiling | No: no evaluation of a person |
+| 15 | Profiling | For security only, since 25 December 2026: Sentinel Guard counts how a person normally acts (days per hour, country, kind of act, class of the highest amount) to see a stolen session. No evaluation of a person's work, no decision about them ([assessment](legitimate-interest.md#r6)) |
 | 16 | Observing and influencing behaviour | No |
 | 17 | Biometric data to identify a person | **No.** A passkey's biometric check (Face ID, a fingerprint) happens on the person's own device; Purser receives a public key and a signature, never biometric data |
 
@@ -112,7 +112,7 @@ In a production deployment (`DEPLOYMENT=production`) none of the demo's made-up 
 | Question | Answer |
 |---|---|
 | Lawful basis | Per activity in the [record](gdpr.md#record-of-processing-activities-art-30); the (f) activities weighed in [legitimate-interest.md](legitimate-interest.md) |
-| Purpose limitation | The books serve bookkeeping and payment approval only; no analytics, no profiling, no sale or sharing beyond the listed subprocessors |
+| Purpose limitation | The books serve bookkeeping and payment approval only; no analytics, no profiling except the counts of how a person normally acts (row 15), for security, no sale or sharing beyond the listed subprocessors |
 | Minimisation | Network addresses cut to their network; Purser asks for no card number and shows only the last four digits of its agents' cards (a supplier's document is stored and read as it was sent, with whatever is printed on it); a supplier's bank account shown by its last four where the full number is not needed; the audit log names an inbox sender by domain; an approval alert carries nothing that approves |
 | Accuracy | A supplier's bank details change only through the payee-change procedure (a check outside the system and the CFO's approval) |
 | Storage limitation | Personal data around the books minimised at once on erasure or offboarding; after a company leaves, its books deleted 30 days after its export, or archived seven years only on its instruction ([retention](../privacy/retention.md)) |

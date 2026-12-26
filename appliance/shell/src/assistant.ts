@@ -55,7 +55,7 @@ export type Post = (url: string, headers: Record<string, string>, body: string) 
 export const httpsPost: Post = (url, headers, body) => new Promise((resolve, reject) => {
   const u = new URL(url);
   if (u.origin !== "https://api.anthropic.com") { reject(new Error("the assistant talks to the Anthropic API only")); return; }
-  const req = request({ host: u.hostname, path: u.pathname, method: "POST", headers: { ...headers, "content-length": Buffer.byteLength(body) }, timeout: 120_000 }, (res) => {
+  const req = request({ host: u.hostname, path: u.pathname, method: "POST", minVersion: "TLSv1.2", rejectUnauthorized: true, headers: { ...headers, "content-length": Buffer.byteLength(body) }, timeout: 120_000 }, (res) => {
     const chunks: Buffer[] = []; let n = 0;
     res.on("data", (c: Buffer) => { n += c.length; if (n > 1 << 20) req.destroy(new Error("answer too large")); else chunks.push(c); });
     res.on("end", () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString("utf8") }));

@@ -8,6 +8,7 @@ import { noticeModelChanges } from "./agentModels.js";
 import { freezeState } from "./platformFreeze.js";
 import { ensureSchema, handle, type CloudEnv } from "./app.js";
 import { receiveEmail, type InboundEmail } from "./mail.js";
+import { deleteAtServices, runCopiesElsewhere } from "./copiesElsewhere.js";
 import { purgeExpired } from "./privacy.js";
 import { sweepExports } from "./exports.js";
 import { warnExpiringKeys } from "./keyExpiry.js";
@@ -31,6 +32,7 @@ import { runMailEnds } from "./mailEnds.js";
 import { pruneAgreements, useBedrockSetting } from "./pilotAgreement.js";
 import { pruneKyb } from "./pilotKyb.js";
 import { seedSanctionsList } from "./sanctionsList.js";
+import { readKeyModels } from "./keyModels.js";
 import { renewSanctionsList } from "./sanctionsRenewal.js";
 import { pruneSecurityLog } from "./securityLog.js";
 import { d1Sql, type D1Like, type R2Like, type Sql } from "./store.js";
@@ -55,7 +57,9 @@ import { runPilotEnds } from "./pilotEnd.js";
 import { runPilotDrip } from "./pilotProgram.js";
 import { logEvent } from "./log.js";
 import { GUARD_CRON, guardCron } from "./guard.js";
+import { pruneBaselines } from "./guardBaselines.js";
 import { startDue } from "./looseningWait.js";
+import { landLeaves } from "./eraseNow.js";
 import type { ConnectEnv } from "./connect.js";
 import type { OidcEnv } from "./oidc.js";
 import { resendEmail, type AlertProviders } from "./alerts.js";
@@ -70,6 +74,7 @@ import { sweepCloudBlobs } from "./blobSweep.js";
 import { observeAdminKeys } from "./adminKeys.js";
 import { integrityKeys, type IntegrityKeys } from "./integrityKeys.js";
 import { instrumentFetch } from "../../src/lib/tlsFailures.js";
+import { withBaseline } from "./baseHeaders.js";
 
 // ASVS V9.2.5: every outbound call of this Worker that fails its TLS connection is logged (host and reason only).
 instrumentFetch((event, f) => logEvent("warn", event, f));
@@ -417,13 +422,17 @@ export default {
   async fetch(req: Request, b: Bindings, ctx?: Waits): Promise<Response> {
     // Plain http goes to https before anything else (v1.7.0; never a local host: ../../src/lib/httpsRedirect.ts).
     const toHttps = httpsRedirect(req);
-    if (toHttps) return toHttps;
+    if (toHttps) return withBaseline(toHttps);
     // The passkeys' relying party and the same-origin check follow the request's host when it is allowed (./hostOrigin.ts).
     const env = forRequest(envOf(b), req);
     await cloudPqLibs(b);
     // Work that may finish after the answer (approval alerts after a runner's push, final review S4).
     if (ctx) env.waitUntil = (p) => ctx.waitUntil(p);
-    const res = await handle(req, env);
+    // A write is carried through also when the caller hangs up: one that starts a wait (the CFO's removal, a new approval key)
+    // tells those who can stop it after it is written, and whoever asked could cut that off.
+    const answer = handle(req, env);
+    if (req.method !== "GET" && req.method !== "HEAD") ctx?.waitUntil(answer.catch(() => undefined));
+    const res = await answer;
     // The day's counters, after the answer is sent (cloud/src/edge/stats.ts); a counter that fails never fails the request.
     if (env.edge?.stats && ctx) {
       const counted = countsOf(req, res).then((m) => countUp(env.sql, m, new Date(), b.DB))
@@ -508,6 +517,14 @@ export default {
         if (r.started || r.dropped) logEvent("info", "loosenings_started", r);
       } catch (e) { logEvent("error", "loosenings_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
+    // The removal of a CFO whose 72 hours are over and that nobody stopped (./eraseNow.ts); not while the freeze stands.
+    const leaves = async () => {
+      try { const r = await landLeaves(env, new Date()); if (r.erased || r.dropped) logEvent("info", "cfo_leaves", r); } catch (e) { logEvent("error", "cfo_leaves_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
+    };
+    // Messages of a company that left, deleted at the message service a part at a time (./copiesElsewhere.ts).
+    const atServices = async () => {
+      try { const r = await deleteAtServices(env, new Date()); if (r.deleted || r.done || r.to_owner) logEvent("info", "copies_elsewhere_service", r); } catch (e) { logEvent("error", "copies_elsewhere_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
+    };
     // The end of a pilot (./pilotEnd.ts): its owners told five days before and at the end, the ones not extended closed
     // two weeks later (one whose request has no answer yet waits, and the owner is told so), and the receipts of those whose data is gone.
     const pilotEnds = async () => {
@@ -519,8 +536,8 @@ export default {
     // During the platform freeze (./platformFreeze.ts, review 1.6) only what reads or only tightens runs: the guard, the
     // retried key revocations, the log shipping and the /try sweep. The drip, the purge, the reseal and the rest wait.
     const frozen = (await freezeState(env.sql)).on;
-    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await closedKeys(); await ship(); if (!frozen) { await loosened(); await drip(); } return; }
-    if (!frozen) { await loosened(); await drip(); }
+    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await closedKeys(); await ship(); if (!frozen) { await loosened(); await leaves(); await drip(); await atServices(); } return; }
+    if (!frozen) { await loosened(); await leaves(); await drip(); }
     await recoveryRevocations();
     await closedKeys();
     await ship();
@@ -542,6 +559,8 @@ export default {
     const deleted = { companies: null as number | null, exports: null as number | null, spent_states: null as number | null };
     await edge("purge_failed", async () => { deleted.companies = (await purgeExpired(env.sql, env.blobs, new Date(), env.engine)).length; });
     await pilotEnds();
+    // Copies at other services after an erasure (./copiesElsewhere.ts): asked, closed on their day, the owner reminded.
+    await edge("copies_elsewhere_failed", async () => { const r = await runCopiesElsewhere(env, new Date()); if (Object.values(r).some(Boolean)) logEvent(r.to_owner ? "warn" : "info", "copies_elsewhere_run", r); });
     // Staged exports past their day lose their parts (a request for the company does the same on its way).
     await edge("exports_sweep_failed", async () => { deleted.exports = await sweepExports(env.sql, env.blobs, new Date()); });
     // Sign-ins and connections nobody finished (./spentStates.ts).
@@ -588,6 +607,9 @@ export default {
       const r = await runSecurityCheckpoints(env.sql, new Date());
       if (r.made || r.failed) logEvent(r.failed ? "warn" : "info", "security_checkpoints", r);
     });
+    // 26 Dec 2026: the FIDO Alliance's list of unsafe kinds of approval key, once a day whatever the cron (./keyModels.ts).
+    // Before the next step, which opens every company's engine: each takes the list then, so its owners hear today.
+    if (env.engine) await edge("key_models_error", () => readKeyModels(env.sql, env.outbound!, new Date()));
     // Signed audit checkpoints on a schedule (./engine/checkpoints.ts, controls L1): every company's engine opened, so a
     // quiet company's chain is signed and its anchor moved (signed) too; one without the key fails closed and is logged.
     if (env.engine) await edge("checkpoint_schedule_failed", () => runScheduledCheckpoints(env.sql, env.engine!, { now: new Date() }));
@@ -606,6 +628,8 @@ export default {
     // The security log keeps a year (./securityLog.ts); its trigger refuses to delete anything younger.
     await edge("key_uses_prune_failed", () => pruneKeyUses(env.sql, new Date()));
     await edge("security_log_prune_failed", () => pruneSecurityLog(env.sql, new Date()));
+    // How people and keys normally act, of companies where nothing happens any more (./guardBaselines.ts).
+    await edge("guard_baselines_prune_failed", () => pruneBaselines(env.sql, new Date()));
     // Keys 14 and 3 days from expiry: their company's owners are told, once each (./keyExpiry.ts; ASVS V2.3.3).
     // Session rows a day past their expiry (./sessions.ts).
     await edge("sessions_prune_failed", () => pruneSessions(env.sql, new Date()));

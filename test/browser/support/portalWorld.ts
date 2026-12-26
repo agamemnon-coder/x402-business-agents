@@ -23,7 +23,7 @@ export interface PortalSession { token: string; exp: number; slug: string; guest
 export interface PortalWorld {
   origin: string; cloud: TestCloud; asked: Asked[]; guest: PortalSession; owner: PortalSession; ownerTenant: string;
   /** An answer for a path instead of the Worker's own (null: the Worker answers), for a part that does not load. */
-  instead: { answer: ((path: string) => { status: number; body: string } | null) | null };
+  instead: { answer: ((path: string) => { status: number; body: string } | null) | null; /** The CSP a page is sent with, changed (a browser without a directive). */ csp?: (csp: string) => string };
   close(): Promise<void>;
 }
 
@@ -55,6 +55,7 @@ export async function portalWorld(o: { invoices?: number; now?: Date; port?: num
     const path = req.url!.split("?")[0]!, own = instead.answer?.(path);
     const r = own ? new Response(own.body, { status: own.status }) : await handle(new Request(`${origin}${req.url}`, { method: req.method, headers: req.headers as Record<string, string>, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) }), c.env);
     const body = Buffer.from(await r.arrayBuffer()), headers: Record<string, string> = Object.fromEntries(r.headers);
+    if (instead.csp && headers["content-security-policy"]) headers["content-security-policy"] = instead.csp(headers["content-security-policy"]);
     const small = body.length > 400 && /text|json|javascript|svg/.test(headers["content-type"] ?? "") && /gzip/.test(String(req.headers["accept-encoding"] ?? "")) ? gzipSync(body, { level: 6 }) : null;
     if (small) headers["content-encoding"] = "gzip";
     asked.push({ method: req.method!, path, status: r.status, wire: (small ?? body).length, bytes: body.length, at: t0, ms: performance.now() - t0 });

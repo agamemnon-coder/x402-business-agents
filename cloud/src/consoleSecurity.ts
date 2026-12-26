@@ -33,6 +33,7 @@ export const SECURITY_TOP_WORDS = {
     i_confirmation_undelivered: "A signed payment was not confirmed to anyone", i_confirmation_undelivered_p: "The message to your channel did not arrive. Check that you signed that payment, then check the channel.",
     i_audit_checkpoint_reset: "The signed record of your audit log started again", i_audit_checkpoint_reset_p: "If nobody at Purser told you why, stop payments and ask.",
     i_audit_anchor_unsigned: "A signed record of your audit log lacks its signature", i_audit_anchor_unsigned_p: "Purser holds what depends on it. Ask Purser before the next payment.",
+    i_approval_log: "The log of approvals does not add up", i_approval_log_p: "Look under Approvals which one it is, before you approve more.",
     i_keylog: "The list of approval keys does not add up", i_keylog_p: "Check who can approve before the next payment.",
     s_h: "Signing", w_h: "Watching", all_set: "All security settings", on: "On", off: "Off", change: "Change", invite: "Invite", stop: "Stop",
     k_both: "A passkey and a post-quantum key", k_both_p: "Every approval needs both signatures.", k_pass: "A passkey", k_pass_p: "Every approval carries its signature over the exact terms.", k_pass_pq: "Every approval carries its signature over the exact terms. The post-quantum key counts from the first one you add.", k_no: "No passkey for payments yet.",
@@ -63,6 +64,7 @@ export const SECURITY_TOP_WORDS = {
     i_confirmation_undelivered: "Een getekende betaling is aan niemand bevestigd", i_confirmation_undelivered_p: "Het bericht naar je kanaal kwam niet aan. Controleer of jij die betaling tekende, en daarna het kanaal.",
     i_audit_checkpoint_reset: "De getekende staat van je auditlog begon opnieuw", i_audit_checkpoint_reset_p: "Vertelde niemand van Purser waarom, stop dan de betalingen en vraag het na.",
     i_audit_anchor_unsigned: "Een getekende staat van je auditlog mist zijn handtekening", i_audit_anchor_unsigned_p: "Purser houdt vast wat ervan afhangt. Vraag het na voor de volgende betaling.",
+    i_approval_log: "Het logboek van goedkeuringen klopt niet", i_approval_log_p: "Kijk bij Goedkeuringen om welke het gaat, voor je meer goedkeurt.",
     i_keylog: "De lijst met goedkeuringssleutels klopt niet", i_keylog_p: "Controleer wie mag goedkeuren voor de volgende betaling.",
     s_h: "Tekenen", w_h: "Bewaken", all_set: "Alle beveiligingsinstellingen", on: "Aan", off: "Uit", change: "Wijzig", invite: "Nodig uit", stop: "Stop",
     k_both: "Een passkey en een post-quantumsleutel", k_both_p: "Elke goedkeuring heeft beide handtekeningen nodig.", k_pass: "Een passkey", k_pass_p: "Elke goedkeuring heeft zijn handtekening over de exacte betaling.", k_pass_pq: "Elke goedkeuring heeft zijn handtekening over de exacte betaling. De post-quantumsleutel telt vanaf de eerste die je toevoegt.", k_no: "Nog geen passkey voor betalingen.",
@@ -78,31 +80,33 @@ export const SECURITY_TOP_WORDS = {
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const SECURITY_TOP_JS = String.raw`
-// --- The Security centre's first part (cloud/src/consoleSecurity.ts) ----------------------------------------------------
+${/* --- The Security centre's first part (cloud/src/consoleSecurity.ts) ---------------------------------------------------- */""}
 const ST_W=` + json(SECURITY_TOP_WORDS) + String.raw`;
 function st1(k,v){const W=ST_W[NL?'nl':'en'];let s=W[k]??ST_W.en[k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s}
-// What it says, from the answers alone (null: that answer did not come). Pure, so its test needs no page.
+${/* What it says, from the answers alone (null: that answer did not come). Pure, so its test needs no page. */""}
 function securityTopOf(m,o){
   const E=o.engine,A=o.area,T=o.alerts,L=o.health&&o.health.sanctions&&o.health.sanctions.status!=='unknown'?o.health.sanctions:null,H=o.home,G=o.guard,P=o.posture;
   const may=!!m.approves||(m.scopes||[]).includes('approve'),owner=(m.scopes||[]).includes('admin');
   const set=(k)=>{for(const g of (A&&A.groups)||[])for(const s of g.settings)if(s.key===k)return s.value;return null};
-  const open=[],sign=[],watch=[];const stopped=!!(E&&((E.emergency_stop&&E.emergency_stop.on)||E.person_stop));
+  const open=[],sign=[],watch=[],l=NL?'nl':'en',stopped=!!(E&&((E.emergency_stop&&E.emergency_stop.on)||E.person_stop));
   if(stopped)open.push({k:'p_stop',act:'stop'});
-  // The engine paused every payment after a critical alarm (src/policy/alarmPause.ts): never "everything is on" meanwhile.
+  ${/* The engine paused every payment after a critical alarm (src/policy/alarmPause.ts): never "everything is on" meanwhile. */""}
   if(E&&E.alarm_pause)open.push({k:'p_pause',p:st1('p_pause_p',{until:stamp(E.alarm_pause.until)}),at:'sc-guard'});
-  // No supplier's account can be read (src/policy/payeeAtBank.ts): one sentence here, not one alarm per bill.
+  ${/* No supplier's account can be read (src/policy/payeeAtBank.ts): one sentence here, not one alarm per bill. */""}
   if(E&&E.payees_unreadable)open.push({k:'p_read',p:st1('p_read_p',{since:stamp(E.payees_unreadable.since),n:E.payees_unreadable.payees}),href:'#/invoices'});
+  ${/* A key of a kind the FIDO Alliance reports unsafe (./continuity.ts): each key by its name, the line as the server wrote it. */""}
+  open.push(...E?.continuity?.top?.[l]||[]);
   if(E&&may&&!E.my_passkey)open.push({k:'p_none',href:'#/settings?at=people'});
-  else if(E&&may&&((E.continuity&&E.continuity.warnings)||[]).some((w)=>w.code==='one_key'&&m.user&&w.person===m.user.id))open.push({k:'p_one',href:'#/settings?at=security'});
+  else if(may&&E?.continuity?.warnings?.some((w)=>w.code==='one_key'&&m.user&&w.person===m.user.id))open.push({k:'p_one',href:'#/settings?at=security'});
   if(L&&!L.ok)open.push({k:'p_list',href:'#/suppliers'});
   if(G&&(G.proposals||[]).length)open.push({k:'p_guard',p:G.proposals.length===1?st1('p_guard_p1'):st1('p_guard_p',{n:G.proposals.length}),at:'sc-guard'});
-  // What the guard stopped and nobody looked at yet (./guardFacts.ts): never "nothing needs your attention" while a supplier or a payment stands still.
-  for(const c of ((G&&G.cases)||[]).filter((x)=>x.stops.length&&!(E&&E.alarm_pause&&x.stops.every((s)=>s.action==='alarm_pause'))).slice(0,3)){const l=NL?'nl':'en';open.push({k:'p_case',h:c.title[l],p:c.lines[l][0]+' '+c.lines[l][3],at:'sc-guard'})}
-  // Who hears of a payment outside Purser: a channel that works now or waits out its first day. A fact of the set-up, not an alarm.
+  ${/* What the guard stopped and nobody looked at yet (./guardFacts.ts): never "nothing needs your attention" while a supplier or a payment stands still. */""}
+  for(const c of ((G&&G.cases)||[]).filter((x)=>x.stops.length&&!(E&&E.alarm_pause&&x.stops.every((s)=>s.action==='alarm_pause'))).slice(0,3))open.push({k:'p_case',h:c.title[l],p:c.lines[l][0]+' '+c.lines[l][3],at:'sc-guard'});
+  ${/* Who hears of a payment outside Purser: a channel that works now or waits out its first day. A fact of the set-up, not an alarm. */""}
   if(E&&owner&&T&&!(T.targets||[]).length&&!(T.channels&&T.channels.webhook))open.push({k:'p_tell',href:'#/connections?at=alerts'});
-  // Only this company's own signals count here, each by its name in words: the repository's record is the platform's work, listed further down.
+  ${/* Only this company's own signals count here, each by its name in words: the repository's record is the platform's work, listed further down. */""}
   for(const f of ((P&&P.findings)||[]).filter((x)=>x.layer==='runtime'&&['critical','high'].includes(x.severity)).slice(0,3)){const id=String(f.id||'').replace('runtime:','');
-    const whats=id==='integrity_alarms'?(P.integrity||[]).map((w)=>/^(keylog|revocation)_/.test(w)?'keylog':w):[],i=whats.find((w)=>ST_W.en['i_'+w]);
+    const whats=id==='integrity_alarms'?(P.integrity||[]).map((w)=>/^(keylog|revocation)_/.test(w)?'keylog':/^approval_log_/.test(w)?'approval_log':w):[],i=whats.find((w)=>ST_W.en['i_'+w]);
     const k=i?'i_'+i:ST_W.en['f_'+id]?'f_'+id:null;open.push(k?{k:'p_find',h:st1(k),p:st1(k+'_p'),at:'sc-findings'}:{k:'p_find',p:st1('p_find_p',{name:f.subject||f.title}),at:'sc-findings'})}
   if(E){const n=(E.passkeys||[]).length,both=!!(E.require_hybrid&&E.require_hybrid.enforced);
     sign.push(n?{h:st1(both?'k_both':'k_pass'),p:st1(both?'k_both_p':E.require_hybrid&&E.require_hybrid.on?'k_pass_pq':'k_pass_p'),on:true,href:'#/pq'}:{h:st1('k_pass'),p:st1('k_no'),on:false})}

@@ -88,7 +88,7 @@ describe("passkey sign-in", () => {
     await c.env.sql.run("UPDATE users SET role = 'viewer' WHERE id = ?", [p.userId]);
     expect((await c.req("GET", "/v1/invoices", { key: s2 })).status).toBe(401);
     t.session = await signIn(c, "acme", t.ownerPasskey);
-    const q = await person("cfo");
+    const q = await person("viewer");
     const s3 = (await q.login()).json.session as string;
     expect((await c.req("POST", `/v1/users/${q.userId}/erase`, { key: t.session })).status).toBe(200);
     expect((await c.req("GET", "/v1/invoices", { key: s3 })).status).toBe(401);

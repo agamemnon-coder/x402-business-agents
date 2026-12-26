@@ -313,11 +313,11 @@ async function agentDeck(recs,ctx){
 `;
 
 export const WALLET_CSS = CARD_ART_CSS + `
-/* Agents as cards (cloud/src/agentWallet.ts). */
+${/* Agents as cards (cloud/src/agentWallet.ts). */ ""}
 .dk-sw { display: inline-block; flex: none; width: 22px; height: 14px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
 .dk-sw.sup { background: linear-gradient(135deg, #e5e7eb, #9ca3af); }
 @keyframes dk-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-/* Under the card (26 Nov, the owner): small muted words, its status and honesty label, then its month on a thin meter. */
+${/* Under the card (26 Nov, the owner): small muted words, its status and honesty label, then its month on a thin meter. */ ""}
 .dk-meta { display: grid; gap: 6px; margin: 2px 2px 0; min-width: 0; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
 .dk-meta p { margin: 0; min-width: 0; }
 .dk-st { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; }
@@ -346,7 +346,7 @@ export const WALLET_CSS = CARD_ART_CSS + `
 .dk-nr { display: inline-flex; gap: 4px; align-items: center; font-size: 11.5px; color: var(--bad, #b42318); } .dk-nr .ic svg { width: 12px; height: 12px; }
 .dk-nego .fine { margin: 0; }
 .dk-sandbox { margin-top: 18px; } .dk-sandbox > summary { cursor: pointer; font-weight: 650; padding: 10px 0; color: var(--muted); }
-/* The dialogs: a drawer from the side on a laptop, a sheet from the bottom on a phone. */
+${/* The dialogs: a drawer from the side on a laptop, a sheet from the bottom on a phone. */ ""}
 dialog.dk-dlg { padding: 0; border: 0; border-radius: 18px; background: var(--surface); color: var(--text); width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 24px); box-shadow: 0 24px 60px -12px rgba(16,24,40,.45); overflow: hidden; }
 dialog.dk-dlg[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); animation: dk-pop .28s cubic-bezier(.2,.75,.2,1); }
 dialog.dk-dlg::backdrop { background: rgba(10,14,25,.45); backdrop-filter: blur(2px); }
@@ -393,7 +393,7 @@ button.dk-sw { width: 28px; height: 19px; border-radius: 5px; border: 0; cursor:
 button.dk-sw.on { outline: 2px solid var(--text); outline-offset: 2px; }
 button.dk-sw:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .dk-sw.p-aurora, .dk-sw.p-lagoon, .dk-sw.p-midnight, .dk-sw.p-ember, .dk-sw.p-graphite, .dk-sw.p-rose, .dk-sw.p-citrus, .dk-sw.p-sky, .dk-sw.p-bullion, .dk-sw.p-brand { --brand: #007f78; }
-/* 21 Nov (Max): one family of navy metal cards; a swatch is the agent's accent on it, at the card's edge. */
+${/* 21 Nov (Max): one family of navy metal cards; a swatch is the agent's accent on it, at the card's edge. */ ""}
 .dk-sw[class*=" p-"] { background: linear-gradient(90deg, var(--acc, #e9c46a) 0 4px, transparent 4px), radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--acc, #e9c46a) 35%, transparent), transparent 70%), linear-gradient(140deg, #132536, #060d24); box-shadow: inset 0 0 0 1px rgba(233,196,106,.6); }
 .dk-sw.p-aurora { --acc: #3fd0bf; } .dk-sw.p-lagoon { --acc: #2dd4bf; } .dk-sw.p-midnight { --acc: #3fd0bf; } .dk-sw.p-ember { --acc: #fb923c; } .dk-sw.p-graphite { --acc: #cbd5e1; }
 .dk-sw.p-rose { --acc: #fb7185; } .dk-sw.p-citrus { --acc: #a3e635; } .dk-sw.p-sky { --acc: #38bdf8; } .dk-sw.p-bullion { --acc: #e9c46a; }
@@ -417,7 +417,7 @@ button.dk-sw:focus-visible { outline: 3px solid var(--accent); outline-offset: 2
 }
 @media print { .dk-acts { display: none; } }
 
-/* 11 Dec: the negotiation agent with its own eyebrow. 13 Dec 2026: in the Sourcing agent's drawer, the card smaller. */
+${/* 11 Dec: the negotiation agent with its own eyebrow. 13 Dec 2026: in the Sourcing agent's drawer, the card smaller. */ ""}
 .dk-no { display: flex; gap: 6px; align-items: flex-start; color: var(--bad); } .dk-no .ic svg { width: 16px; height: 16px; margin-top: 2px; } .dk-drawer .dk-nego { margin-top: 0; }
 .dk-row { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; gap: 10px; align-items: center; }
 .dk-row > .dk-mrow { grid-column: 2 / -1; }

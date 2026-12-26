@@ -26,6 +26,7 @@ import VIC from "../../docs/runs/2026-11-14-vic-5.json" with { type: "json" };
 import { CLOSED_FORMATS } from "../../src/lib/closedFormats.js";
 import { FILE_REFUSED } from "../../src/lib/fileRefusal.js";
 import { STOP_WORDS } from "../../src/lib/stopWords.js";
+import { MODEL_STOPPED } from "../../src/lib/modelStoppedWords.js";
 import { LAST_DEVICE_BOUND_KEY, NO_DEVICE_BOUND_KEY, SYNCED_VOUCHES_NOT } from "../../src/policy/deviceBoundWords.js";
 import { ROSTER } from "./agentRoster.js";
 import { ASK_WHERE } from "./pilot.js";
@@ -349,6 +350,9 @@ export const NL_PATTERNS: readonly (readonly [string, string])[] = [
   ...BOOK_CODES_NL, ...STOPPED_NL,
   // The closing page's sixth request in a day (./pilotNext.ts saveAsk).
   ["^your company asked (\\d+) times today already; every one of them is read$", "je bedrijf vroeg vandaag al $1 keer iets; elke vraag wordt gelezen"],
+  // A key whose kind is reported unsafe (src/passkey/modelStatus.ts): at an approval, and where it was to confirm a new key or a call-back.
+  ...([["", "", "", ""], ["", "\\. The new key was not enrolled\\.", "", ". De nieuwe sleutel is niet toegevoegd."], ["call-back outcome refused: ", "", "Niet vastgelegd: ", ""]] as const).map(([a, b, na, nb]): readonly [string, string] =>
+    [`^${a}${MODEL_STOPPED.en.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")} \\((.+): ([A-Z_]+), FIDO Metadata Service no (\\d+)\\)${b}$`, `${na}${MODEL_STOPPED.nl} ($1: $2, lijst $3)${nb}`]),
   ...ORDERS_NL,
   // The refusals of a company's first week (24 Dec 2026): an upload, a correction, the people, the server itself. Above
   // the general patterns, because the first match wins; test/cloud-console-nl.test.ts holds each to its source file.
@@ -381,7 +385,19 @@ export const NL_PATTERNS: readonly (readonly [string, string])[] = [
   ["^(\\S+) is filed for payment: what is being signed is never changed$", "$1 is ingediend om te betalen. Wat wordt getekend, verandert nooit"],
   ["^nothing was changed: these are the values as they stand$", "Er is niets veranderd: dit zijn de waarden zoals ze al waren"],
   ["^the company must keep an owner who can sign in: add or reactivate another owner \\(with a passkey\\) first$", "Er moet een eigenaar overblijven die kan inloggen. Voeg eerst een andere eigenaar met een passkey toe"],
-  ["^this is the company's last CFO: .+$", "Dit is de laatste CFO van het bedrijf. Voeg eerst een andere CFO toe die inlogt"],
+  ["^no other CFO of this company signs yet, .+$", "Er is nog geen andere CFO die tekent. Wis deze persoon (dat wacht 72 uur en de CFO kan het stoppen), of wacht tot de goedkeursleutel van een andere CFO werkt"],
+  ["^the removal of this CFO waits already.*$", "Deze CFO verwijderen wacht al. De CFO kan het nog stoppen"],
+  ["^nobody can be told: no owner or CFO has an e-mail address here\\. .+$", "Niemand kan een bericht krijgen: geen eigenaar of CFO heeft hier een e-mailadres. Vul het jouwe in bij Instellingen, Mensen, en vraag dit 72 uur later opnieuw"],
+  ["^nobody can be told: this Purser Cloud sends no e-mail, .+$", "Niemand kan een bericht krijgen: deze Purser Cloud stuurt geen e-mail. Daarom kan één persoon dit niet alleen starten"],
+  ["^(?:an owner's or )?the CFO's e-mail address changed less than 72 hours ago, .+ ask again from (.+)$", "Een e-mailadres van een eigenaar of de CFO is net veranderd, dus het bericht komt misschien niet aan. Vraag het opnieuw vanaf $1"],
+  ["^Not every owner and CFO could be told by e-mail, so nothing was started\\. .+$", "Niet elke eigenaar en CFO kreeg de e-mail, dus er is niets gestart. Probeer het zo opnieuw"],
+  ["^The CFO could not be told by e-mail, so the new approval key was stopped\\. .+$", "De CFO kreeg geen e-mail, dus de nieuwe goedkeursleutel is gestopt. Voeg hem zo opnieuw toe. Lukt het niet? Verbeter dan het e-mailadres van de CFO bij Instellingen, Mensen"],
+  ["^The CFO could not be told by e-mail, .+$", "De CFO kreeg geen e-mail, dus er is niets gestart. Vraag het zo opnieuw. Lukt het niet? Verbeter dan het e-mailadres bij Instellingen, Mensen"],
+  ["^The new approval key still waits, but the CFO could not be told by e-mail\\. .+$", "De nieuwe goedkeursleutel wacht nog, maar de CFO kreeg geen e-mail. Stop de sleutel bij Instellingen en voeg hem opnieuw toe"],
+  ["^nothing was erased: .+ changed at this moment\\. .+$", "Er is niemand gewist: iets veranderde op dit moment. Kijk opnieuw en vraag het nog een keer"],
+  ["^this approval key is of a kind reported unsafe, so it takes no new post-quantum key: .+$", "Deze goedkeuringssleutel is van een onveilige soort. Daar kan geen nieuwe post-kwantumsleutel bij. Zorg eerst voor een nieuwe goedkeuringssleutel (bij Instellingen staat hoe). Keurt die goed, vraag dit dan opnieuw"],
+  ["^no other approval key confirmed this one, so it takes no new post-quantum key: .+$", "Deze goedkeuringssleutel is niet door een andere goedkeuringssleutel bevestigd. Daar kan geen nieuwe post-kwantumsleutel bij. Voeg eerst nog een goedkeuringssleutel toe en bevestig die met deze. Keurt die goed, vraag dit dan opnieuw"],
+  ["^a recovery of a post-quantum key already runs in this company: .+$", "Er wordt al een post-kwantumsleutel vervangen. Wacht tot dat klaar is, of stop het eerst"],
   ["^\\S+ is already deactivated$", "Deze persoon is al gedeactiveerd"], ["^\\S+ is not deactivated$", "Deze persoon is niet gedeactiveerd"], ["^\\S+ already has the role \\S+$", "Deze persoon heeft deze rol al"],
   ["^the person's role changed meanwhile; nothing of this request was written: look again$", "De rol van deze persoon is intussen veranderd. Er is niets bewaard. Kijk opnieuw"],
   ["^the invoice shows no valid IBAN, so no bank file can be made for (.+)$", "Op de factuur staat geen geldig IBAN, dus er kan geen bankbestand komen voor $1"],
@@ -403,8 +419,8 @@ export const NL_PATTERNS: readonly (readonly [string, string])[] = [
   ["^a conversion for this bill \\((.+?)\\) was sent to the bank and its answer never came\\. Asking the bank again failed \\((.+)\\)\\. Nothing is paid or converted for it until the bank answers; Purser asks again by itself$", "er is voor deze factuur een omwisseling naar de bank gestuurd ($1) en het antwoord kwam nooit aan. Het opnieuw vragen mislukte ($2). Er wordt niets betaald of omgewisseld tot de bank antwoordt; Purser vraagt het vanzelf opnieuw"],
   ["^([A-Z]{3} [\\d.]+) was bought for this bill already and is not in yet \\((.+)\\); nothing more is converted for this bill until it is$", "$1 is al voor deze factuur gekocht en is nog niet binnen ($2); er wordt voor deze factuur niets meer omgewisseld tot het binnen is"],
   ["^This payment is not held, so there is nothing to let go$", "Deze betaling wordt niet vastgehouden, dus er is niets om vrij te geven"],
-  ["^Your pilot ended on (\\d{4}-\\d{2}-\\d{2}): (.+)\\. Everything stays readable\\. To go on, open Home and press \"See and choose\"\\.$", "Je pilot is geëindigd op $1: ⟦$2⟧. Alles blijft leesbaar. Wil je verder, open dan Home en druk op \"Bekijk en kies\"."],
-  ["^Your pilot's (\\d+) invoices are used: (.+)\\. Everything stays readable\\. To go on, open Home and press \"See and choose\"\\.$", "De $1 facturen van je pilot zijn gebruikt: ⟦$2⟧. Alles blijft leesbaar. Wil je verder, open dan Home en druk op \"Bekijk en kies\"."],
+  ["^Your pilot ended on (\\d{4}-\\d{2}-\\d{2}): (.+)\\. Everything stays readable\\. To go on, open Home and press \"See and choose\"\\.$", "Je pilot is geëindigd op $1: ⟦$2⟧. Alles blijft leesbaar. Wil je verder, open dan Start en druk op \"Bekijk en kies\"."],
+  ["^Your pilot's (\\d+) invoices are used: (.+)\\. Everything stays readable\\. To go on, open Home and press \"See and choose\"\\.$", "De $1 facturen van je pilot zijn gebruikt: ⟦$2⟧. Alles blijft leesbaar. Wil je verder, open dan Start en druk op \"Bekijk en kies\"."],
   // A file the scan refused at the upload (src/lib/fileScan.ts), said with what to send instead; then any other finding.
   ["^(.+) was refused by the malware scan: an encrypted PDF, which cannot be scanned \\(send an unencrypted copy\\) \\(kept apart for review as (\\S+)\\); nothing was filed$", "$1 is geweigerd door de virusscan: de pdf is beveiligd. Stuur een kopie zonder beveiliging. Er is niets ingediend (apart gezet als $2)"],
   ["^(.+) was refused by the malware scan: a PDF with a file attached inside it \\(an e-invoice such as Factur-X\\): send the PDF without the attachment, or the XML on its own \\(kept apart for review as (\\S+)\\); nothing was filed$", "$1 is geweigerd: er zit een bestand in de pdf (een e-factuur zoals Factur-X). Stuur de pdf zonder bijlage, of alleen de XML. Er is niets ingediend (apart gezet als $2)"],

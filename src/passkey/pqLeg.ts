@@ -23,7 +23,7 @@
 // 4 Dec review, M1: the requirement is the company's policy (approval.pq_required: on for a new company, otherwise a
 // CFO-signed policy change), in force from its first leg; binding a leg no longer switches it on by itself. A passkey
 // that stops takes its legs with it (./pqLegRevoke.ts), every leg's binding and revocation is in the company's key log
-// where it is on, and a lost leg is recovered by two people and a cooling-off (./pqLegRecovery.ts), never by lifting
+// where it is on, and a lost leg is recovered with a cooling-off (two people, or the only one there is: ./pqLegRecovery.ts), never by lifting
 // the requirement.
 
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
@@ -39,6 +39,7 @@ import { appEnclaveRefusal } from "./appEnclaveCheck.js";
 import { APP_ENCLAVE_AAGUID, carriesPrfOutput, PURSER_KEY_CARDPUTER_AAGUID, PURSER_KEY_EMULATOR_AAGUID, PURSER_KEY_SOLO2_AAGUID, pqAsked, pqLargeAbove, pqRequired, PQ_PRF_WORKER_AAGUID, PRF_OUTPUT_SENT, PURSER_PQ_AAGUIDS, uvMethodOf, uvRefusal, type PqLegRow } from "./pqLegGuard.js";
 import { assertionSha256, verifyApprovalSignature, verifyEnrolmentResponse } from "./webauthn.js";
 import type { MdsBlob } from "./mds.js";
+import { stoppedModelRefusal } from "./modelStatus.js";
 import { attestationCheck, legAttestationRequired, recordAttestation, securityKeyLegLabel } from "./pqSecurityKeyLeg.js";
 import { logLegEnrolment } from "../keylog/hooks.js";
 import { keyLogLegBindRefusal, keyLogLegNotCfos } from "../keylog/log.js";
@@ -176,11 +177,20 @@ const pinned = (l: PqLegRow): PasskeyRow => ({ credential_id: l.credential_id, p
  * Why no post-quantum leg may be bound to `partner` now by the company's key log (src/keylog/log.ts), or null (also with
  * the log off): where the log is on, the passkey must be one it holds active now and as a key the CFO stands behind
  * (keyLogLegBindRefusal). A key enrolled on an operator's word (cosigned, recovery, restart) binds no leg, cooled off or
- * not: so it neither turns hybrid approvals on nor holds the vouch every later leg needs.
+ * not: so it neither turns hybrid approvals on nor holds the vouch every later leg needs. Nor does a passkey of a model
+ * reported unsafe (./modelStatus.ts): it lets no other key in.
  */
 function legPartnerRefusal(db: DB, partner: PasskeyRow, now: Date): string | null {
+  const unsafe = stoppedModelRefusal(db, partner.aaguid);
+  if (unsafe) return unsafe;
   const why = keyLogLegBindRefusal(db, partner, now.toISOString());
   return why ? `no post-quantum key is bound to a passkey the company's key log does not hold as the CFO's and active: ${why}` : null;
+}
+
+/** Why no leg can be bound to the approval key `credentialId` now, or null: for the choice of a person's key, and the page's words. */
+export function legRefusal(db: DB, credentialId: string, now: Date): string | null {
+  const pk = passkeyById(db, credentialId);
+  return pk ? legPartnerRefusal(db, pk, now) : "no such approval key";
 }
 
 /**
@@ -194,8 +204,8 @@ function legPartnerRefusal(db: DB, partner: PasskeyRow, now: Date): string | nul
  */
 export const PQ_LEG_ALGORITHMS = [-49, -50] as const;
 
-/** Opens a window to bind a leg to the hardware passkey `partner` (an active approval key). */
-export function startPqLeg(db: DB, a: { partner: string; rpId: string; origin: string }, now = new Date()): { challenge: string; user_id: string; exclude: string[]; vouch_keys: string[]; pub_key_cred_params: { type: "public-key"; alg: number }[] } {
+/** Opens a window to bind a leg to the hardware passkey `partner` (an active approval key). `recovered`: a recovery is over, so no vouch is needed. */
+export function startPqLeg(db: DB, a: { partner: string; rpId: string; origin: string }, now = new Date()): { challenge: string; user_id: string; exclude: string[]; vouch_keys: string[]; recovered?: true; pub_key_cred_params: { type: "public-key"; alg: number }[] } {
   ensurePqLegTables(db);
   const pk = passkeyById(db, a.partner);
   if (!pk || pk.status !== "ACTIVE") throw new Error("bind the post-quantum key to an active approval passkey of yours (add your passkey first)");
@@ -212,7 +222,7 @@ export function startPqLeg(db: DB, a: { partner: string; rpId: string; origin: s
   const notCfos = keyLogLegNotCfos(db);
   const vouch = (db.prepare("SELECT credential_id, partner_credential_id FROM pq_legs WHERE status = 'ACTIVE' ORDER BY enrolled_at").all() as { credential_id: string; partner_credential_id: string }[])
     .filter((r) => !notCfos?.(r.credential_id, r.partner_credential_id)).map((r) => r.credential_id);
-  return { challenge: w.challenge, user_id: w.user_id, exclude, vouch_keys: vouch, pub_key_cred_params: PQ_LEG_ALGORITHMS.map((alg) => ({ type: "public-key" as const, alg })) };
+  return { challenge: w.challenge, user_id: w.user_id, exclude, vouch_keys: vouch, ...(usableLegRecovery(db, a.partner, now) ? { recovered: true as const } : {}), pub_key_cred_params: PQ_LEG_ALGORITHMS.map((alg) => ({ type: "public-key" as const, alg })) };
 }
 
 function isAkpKeyB64(publicKey: string): boolean {
@@ -328,7 +338,7 @@ export async function completeLegBinding(
   let vouchCounter = 0;
   let recovered: string | null = null;
   // 4 Dec review (M1): once the company requires the leg, a leg binds without a vouch only as its first ever; after
-  // that, with every leg gone or lost, only through a recovery (two people, a cooling-off: ./pqLegRecovery.ts).
+  // that, with every leg gone or lost, only through a recovery (a cooling-off: ./pqLegRecovery.ts).
   const required = pqRequired(db) || pqLargeAbove(db) !== null;
   if (active.length || required) {
     const id = credentialIdOf(a.vouch);
@@ -338,7 +348,7 @@ export async function completeLegBinding(
       const words = own ? "this passkey already has a post-quantum key: it is replaced only with that key's own signature (vouch)"
         : active.length ? "a post-quantum key is already active in this company: a new one needs an active post-quantum key's signature (vouch)"
         : "this company requires the post-quantum key and none is active to vouch for a new one";
-      return { ok: false, reason: `${words}, or after a recovery two people confirmed and that has cooled off` };
+      return { ok: false, reason: `${words}, or after a recovery that has waited its 72 hours` };
     }
     if (by) {
       if (own && by.credential_id !== own.credential_id) return { ok: false, reason: "this passkey's post-quantum key is replaced only with that key's own signature, not another's" };

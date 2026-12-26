@@ -139,7 +139,7 @@ describe("a submission that names no proposal the runner has", () => {
     const { db, auth } = await enrolled();
     const hash = propose(db, "P-0001");
     expect(await approve(db, "P-0404", hash, signed(auth, hash))).toMatchObject({ status: "refused", proposalId: null, message: "no proposal P-0404" });
-    expect(await processAssertion(db, { ticket: "x", kind: "assertion", proposal_id: "P-0001", body: "{not json", received_at: t0.toISOString() }, t0)).toEqual({ status: "refused", proposalId: null, message: "malformed submission" });
+    expect(await processAssertion(db, { ticket: "x", kind: "assertion", proposal_id: "P-0001", body: "{not json", received_at: t0.toISOString() }, t0)).toEqual({ status: "refused", proposalId: null, message: "malformed submission", failure: "malformed" });
   });
 });
 
@@ -174,7 +174,7 @@ describe("the approval page's automation-bias signal (rationale_viewed)", () => 
     const h1 = propose(db, "P-0001");
     const h2 = propose(db, "P-0002");
     expect(await send(db, "P-0001", h1, signed(auth, h2), { rationale_viewed: true })).toMatchObject({ status: "refused" });
-    expect(await send(db, "P-0001", h1, signed(auth, h1), { rationale_viewed: "yes" })).toEqual({ status: "refused", proposalId: null, message: "malformed submission" });
+    expect(await send(db, "P-0001", h1, signed(auth, h1), { rationale_viewed: "yes" })).toEqual({ status: "refused", proposalId: null, message: "malformed submission", failure: "malformed" });
     expect(events(db)).toEqual([]);
     expect(statusOf(db, "P-0001")).toBe("PENDING_APPROVAL");
   });

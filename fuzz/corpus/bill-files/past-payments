@@ -1,0 +1,8 @@
+# Made-up sample data for Purser's shadow mode (docs/shadow/README.md): no real company, supplier, invoice or account.
+# The IBANs are published example numbers that pass their checksum; nothing was paid to them. Test money only.
+Supplier,IBAN,Amount,Currency,Invoice number,Invoice date,Paid date,Description
+Bergtex Textil GmbH,DE89 3704 0044 0532 0130 00,"1,850.00",EUR,BTX-2026-01,2026-01-06,2026-01-20,Fabric delivery January
+Zeeland Verpakkingen B.V.,NL91 ABNA 0417 1643 00,484.00,EUR,ZV-4401,2026-01-08,2026-01-22,Cartons and tape
+Gebouw Beheer B.V.,NL20 INGB 0001 2345 67,"3,250.00",EUR,GB-2026-01,2026-01-01,2026-01-05,Office rent January 2026
+Lagerhaus Nord GmbH,DE02 5001 0517 0137 0750 30,620.00,EUR,LN-2026-0101,2026-01-12,2026-01-26,Storage January
+Studio Kaai BVBA,BE68 5390 0754 7034,"1,200.00",EUR,SK-118,2026-01-15,2026-01-29,Catalogue photography

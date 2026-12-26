@@ -5,6 +5,8 @@
 // x-frame-options SAMEORIGIN, each page's nonce CSP). CORS headers are never touched. A CSP that allows nothing is
 // added only where nothing is ever rendered or run: JSON, plain text and answers without a body (redirects, 204).
 // HTML always brings its own CSP; scripts, fonts and images keep none, so their loading is not changed.
+import { resourcePolicyOf } from "../../src/lib/resourcePolicy.js";
+import { withTrustedTypes } from "../../src/ui/trustedTypes.js";
 
 export const PERMISSIONS_POLICY = "publickey-credentials-get=(self), publickey-credentials-create=(self), camera=(), microphone=(), geolocation=(), payment=(), usb=()";
 export const INERT_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
@@ -17,6 +19,8 @@ const BASELINE: Record<string, string> = {
   "cross-origin-opener-policy": "same-origin",
   "permissions-policy": PERMISSIONS_POLICY,
 };
+
+const isHtml = (h: Headers): boolean => (h.get("content-type") ?? "").toLowerCase().startsWith("text/html");
 
 /** Whether nothing in this answer is ever rendered or run, so a CSP that allows nothing cannot break it. */
 function inert(res: Response): boolean {
@@ -34,10 +38,15 @@ export function withBaseline(res: Response, host = ""): Response {
   if (res.status === 101) return res;
   const headers = new Headers(res.headers);
   for (const [k, v] of Object.entries(BASELINE)) if (!headers.has(k)) headers.set(k, v);
+  if (!headers.has("cross-origin-resource-policy")) headers.set("cross-origin-resource-policy", resourcePolicyOf(headers, res.status));
   // An error that does not say how long it may be kept is not kept: a 404 of today is a page tomorrow.
   if (res.status >= 400 && !headers.has("cache-control")) headers.set("cache-control", "no-store");
   if (!headers.has("content-security-policy") && inert(res)) headers.set("content-security-policy", INERT_CSP);
-  if (host.endsWith(".workers.dev") && !headers.has("x-robots-tag") && (headers.get("content-type") ?? "").toLowerCase().startsWith("text/html")) headers.set("x-robots-tag", "noindex");
+  // Every page requires Trusted Types (P11-007): one that names no policy of its own (no script, or no DOM sink) may make none.
+  // One without any CSP is left as it is (test/security-sweep-3-2026-11-15.test.ts): each page of the cloud sends its own.
+  const csp = headers.get("content-security-policy");
+  if (csp && isHtml(headers)) headers.set("content-security-policy", withTrustedTypes(csp));
+  if (host.endsWith(".workers.dev") && !headers.has("x-robots-tag") && isHtml(headers)) headers.set("x-robots-tag", "noindex");
   // An API answer is data, never a page (ASVS V14.4.2): a browser that opens one saves it. A file keeps its own name.
   if (!headers.has("content-disposition") && /^application\/(?:[\w.+-]+\+)?json\b/i.test(headers.get("content-type") ?? "")) headers.set("content-disposition", 'attachment; filename="api.json"');
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });

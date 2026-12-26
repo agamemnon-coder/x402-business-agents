@@ -768,7 +768,7 @@ describe("after any restore: the two ways round the register (24 Dec 2026)", () 
       const code = readFileSync(new URL(`../cloud/src/engine/${f}`, import.meta.url), "utf8");
       const made = code.indexOf("const otherLedger = companyKeyKept(");
       expect(made, f).toBeGreaterThan(0);
-      for (const call of ["companyKeyLog", "reapplyKeptRevocations", "reapplyKeptStops", "reapplyKeptFreezes", ...(f === "hostWorker.ts" ? ["companyCheckpoints"] : [])]) {
+      for (const call of ["companyKeyLog", "companyApprovalLog", "reapplyKeptRevocations", "reapplyKeptStops", "reapplyKeptFreezes", ...(f === "hostWorker.ts" ? ["companyCheckpoints"] : [])]) {
         const at = code.search(new RegExp(`await ${call}\\(\\{ db, [^\\n]*\\botherLedger\\b[^\\n]*\\}\\)`));
         expect(at, `${f} ${call}`).toBeGreaterThan(made);
         // Nor is it called anywhere without it.

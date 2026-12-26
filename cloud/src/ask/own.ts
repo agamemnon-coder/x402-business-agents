@@ -59,13 +59,13 @@ const WAY: Record<Way, Record<AskLang, string>> = {
   running_filed: { en: "in the file for your bank. It counts as paid once your bank has carried it out", nl: "in het bestand voor je bank gezet. Hij telt als betaald zodra je bank hem heeft uitgevoerd" },
   running_sent: { en: "sent, and waits for the bank", nl: "verstuurd en wacht op de bank" },
   blocked: { en: "not paid: a check stopped it before it was sent. {why} It waits until somebody looks at it", nl: "niet betaald: een controle hield hem tegen voordat hij weg was. {why} Hij wacht tot iemand ernaar kijkt" },
-  no_channel: { en: "signed, and held: no alert channel could tell you what you signed. Open it and let it be paid. It is not paid yet", nl: "getekend, en wordt vastgehouden: geen meldkanaal kon je vertellen wat je tekende. Open hem en laat hem betalen. Hij is nog niet betaald" },
+  no_channel: { en: "signed, and it waits until you confirm it once more. Open it to do that. It is not paid yet", nl: "getekend, en wacht tot je hem nog een keer bevestigt. Open hem om dat te doen. Hij is nog niet betaald" },
   guard: { en: "held by Purser's guard, because something about it stood out. An owner decides in the security centre. It is not paid yet", nl: "vastgehouden door de bewaker van Purser, omdat er iets opviel. Een eigenaar beslist in het beveiligingscentrum. Hij is nog niet betaald" },
   unfinished: { en: "not certain: it may have been paid already. Look at the bank before you pay it another way. Purser never sends it a second time by itself", nl: "nog onzeker: hij kan al betaald zijn. Kijk bij de bank voor je hem op een andere manier betaalt. Purser verstuurt hem niet vanzelf nog een keer" },
   refused_there: { en: "not paid: it was rejected at Airwallex. Cancel the transfer there, or resubmit it. Purser pays nothing else for it until Airwallex says it is cancelled", nl: "niet betaald: hij is afgewezen bij Airwallex. Annuleer de overboeking daar, of dien haar opnieuw in. Purser betaalt er niets anders voor tot Airwallex zegt dat hij is geannuleerd" },
 };
 const STUCK_ROW: Record<string, Record<AskLang, string>> = {
-  no_channel: { en: ": signed, but no alert channel could tell you what you signed", nl: ": getekend, maar geen meldkanaal kon je vertellen wat je tekende" },
+  no_channel: { en: ": signed, waits until you confirm it once more", nl: ": getekend, wacht tot je hem nog een keer bevestigt" },
   guard: { en: ": Purser's guard stopped it, an owner decides", nl: ": de bewaker van Purser hield hem tegen, een eigenaar beslist" },
   blocked: { en: ": stopped before it was sent. {why}", nl: ": tegengehouden voordat hij weg was. {why}" },
   unfinished: { en: ": it may have been paid already, look at the bank first", nl: ": hij kan al betaald zijn, kijk eerst bij de bank" },

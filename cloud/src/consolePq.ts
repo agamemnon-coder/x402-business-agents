@@ -43,14 +43,14 @@ export const PQ_WORDS = {
 } as const;
 
 export const PQ_JS = String.raw`
-// --- Post-quantum (12 Dec 2026) --------------------------------------------------------------------------------------
+${/* --- Post-quantum (12 Dec 2026) -------------------------------------------------------------------------------------- */""}
 const PQW=` + json(PQ_WORDS) + String.raw`;
 const pqw=(k,v)=>vxw(PQW,k,v);
 async function pqView(){const onPage=running();
   title(pqw('h'));
   const D=await api('/v1/pq');
-  // 24 Dec 2026: two rings a row, the usual key and the post-quantum one, closed when it is in use; what stands behind it
-  // (the records it was read from, the key's id) folds out of the row.
+  ${/* 24 Dec 2026: two rings a row, the usual key and the post-quantum one, closed when it is in use; what stands behind it */""}
+  ${/* (the records it was read from, the key's id) folds out of the row. */""}
   const two=(st)=>pcEl('svg',{class:'pq-two',viewBox:'0 0 44 28','aria-hidden':'true',focusable:'false'},[pcEl('circle',{cx:15,cy:14,r:10,class:st==='off'||st==='broken'?'no':'a'}),pcEl('circle',{cx:29,cy:14,r:10,class:st==='hybrid'?'b':st==='partial'?'b part':'no'})]);
   const rowOf=(r)=>{const facts=el('dl','');const fact=(k,v)=>facts.append(el('dt','',k),el('dd','',v));
     fact(pqw('how'),r.now);if(r.count!=null&&r.count>0)fact(pqw(r.id),pqw('n',{n:r.count}));if(r.since)fact(pqw('since_h'),stamp(r.since));if(r.key_id)fact(pqw('key_id'),el('code','',r.key_id));fact(pqw('record'),r.from);

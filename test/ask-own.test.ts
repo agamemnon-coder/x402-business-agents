@@ -216,7 +216,7 @@ describe("what the reviewer found (22 Dec 2026)", () => {
 
   it("A and B. a held payment waits for a person and says why; one Purser pays alone is never called signed; a lost answer is not on its way", async () => {
     const cases: [(string | [string, object])[], string, RegExp, RegExp, RegExp | null][] = [
-      [["proposal.approved", "payment.held_unconfirmed"], "no_channel", /no alert channel/i, /geen meldkanaal/i, /One payment is held/],
+      [["proposal.approved", "payment.held_unconfirmed"], "no_channel", /signed, and it waits until you confirm it once more/i, /getekend, en wacht tot je hem nog een keer bevestigt/i, /One payment is held/],
       [["proposal.approved", "payment.held_unconfirmed", "payment.hold_released"], "signed", /signed.*on its way/i, /getekend.*onderweg/i, null],
       [["proposal.approved", "guard.hold_set"], "guard", /held by Purser's guard.*owner decides/i, /bewaker.*eigenaar beslist/i, /One payment is held/],
       [["proposal.approved", "guard.hold_set", "guard.hold_lifted"], "signed", /signed.*on its way/i, /getekend.*onderweg/i, null],

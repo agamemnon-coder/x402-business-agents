@@ -86,6 +86,8 @@ describe("only what this person sees", () => {
     for (const id of ["identities", "estop", "continuity", "keylog"]) expect(down.has(id), id).toBe(false);
     expect(down.has("people")).toBe(true);
     expect((await every(OWNER, { says: { offered: [], linked: [], on: false } })).has("identities")).toBe(false);
+    // The two logs are off here: the page behind the setting would have nothing to show.
+    expect((await every(OWNER, { says: { on: false } })).has("keylog")).toBe(false);
   });
 
   it("asks nothing until such a setting is looked for, then once, and never writes", async () => {

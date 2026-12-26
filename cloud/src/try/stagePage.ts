@@ -14,6 +14,7 @@ import { ICON_LINKS } from "../brand.js";
 import { consoleCsp } from "../console.js";
 import { TOKENS } from "../../../src/redesign/ui.js";
 import { qrParts, stageJoinUrl } from "./stageRoutes.js";
+import { ttDefaultJs } from "../../../src/ui/trustedTypes.js";
 
 export const STAGE_HEADLINE = "Take out your phone. Sign a real invoice with your own Face ID.";
 export const STAGE_SUB = "Claude reads it, Purser's code checks it, you sign the exact terms with your passkey. Change one cent and the signature is refused.";
@@ -249,7 +250,7 @@ export function stagePage(n: string, origin: string): string {
 <div class="controls"><button class="primary" id="recagain" type="button">Play again</button><button id="recclose" type="button">Back to the live wall</button></div>
 </section>
 <p class="sr" id="say" role="status" aria-live="polite"></p>
-<script type="module" nonce="${n}">${SCRIPT.replace("__CFG__", () => json(cfg))}</script>
+<script type="module" nonce="${n}">${ttDefaultJs()}${SCRIPT.replace("__CFG__", () => json(cfg))}</script>
 </body></html>`;
 }
 

@@ -4,7 +4,9 @@
 
 import { dlpText } from "../../src/lib/dlp.js";
 import { cappedText } from "../../src/lib/cappedBody.js";
-import { CFO_GONE, CFO_GONE_CONFIRMED, CfoGoneRefused, confirmCfoGone, ownersWait, tellErasedCfo } from "./cfoGone.js";
+import { addressMovedWords, askLeave, CFO_LEAVES, cfoAddressMoved, CfoGoneRefused, cfoSay, endLeave, leaveMail, newKeyMail, otherCfosSign, tellCfo } from "./cfoGone.js";
+import { cfosBeside, keepOldPasskeyStmt, STOP_CHALLENGE, stopAsCfo } from "./cfoStop.js";
+import { deploymentFor, eraseNow } from "./eraseNow.js";
 import { edgeKey } from "./netKey.js";
 import { cardActionThroughFreeze, freezeState, frozenAnswer, passesFreeze, setFreeze } from "./platformFreeze.js";
 import { oncePerDb } from "./oncePerDb.js";
@@ -17,12 +19,12 @@ import { aiOutages, type AiOutage } from "./aiOutage.js";
 import { ALARM_PAUSE_EVENTS, ALARM_PAUSE_MS, armedStands } from "../../src/lib/alarmPauseCore.js";
 import { approveRecovery, cancelRecovery, companyRecoveries, namedAdmin, RecoveryRefused, RECOVERY_CHECKS, requestRecovery } from "./recovery.js";
 import { vetoRefusal } from "./continuity.js";
-import { approvalsWait, AuthError, PasskeyRequired, requirePasskeySession, raisedSession, raisesTo, companyHasCfo, openInvite, ANY_COMPANY, companyOfPasskey, HoneytokenUsed, A2A_SUPPLIER_PREFIX, A2A_SUPPLIER_ROUTES, AUDITOR_KEY_MAX_DAYS, AUDITOR_KEY_PURPOSE, hasScope, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, DEVICE_ATTEST_KEY_MAX_DAYS, DEVICE_ATTEST_PREFIX, DEVICE_ATTEST_ROUTES, DEVICE_NAME, DEVICE_READ_KEY_MAX_DAYS, DEVICE_READ_PREFIX, DEVICE_READ_ROUTES, deviceOfReadKey, isDeviceReadKey, deviceOfAttestKey, POSTURE_KEY_MAX_DAYS, POSTURE_KEY_PURPOSE, POSTURE_KEY_ROUTES, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, actingCaller, enrolledSession, mayAsStarter, starterSession, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, scopesOf, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
+import { TRY_TENANT_ID, approvalsWait, AuthError, PasskeyRequired, requirePasskeySession, raisedSession, raisesTo, companyHasCfo, openInvite, ANY_COMPANY, companyOfPasskey, HoneytokenUsed, A2A_SUPPLIER_PREFIX, A2A_SUPPLIER_ROUTES, AUDITOR_KEY_MAX_DAYS, AUDITOR_KEY_PURPOSE, hasScope, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, DEVICE_ATTEST_KEY_MAX_DAYS, DEVICE_ATTEST_PREFIX, DEVICE_ATTEST_ROUTES, DEVICE_NAME, DEVICE_READ_KEY_MAX_DAYS, DEVICE_READ_PREFIX, DEVICE_READ_ROUTES, deviceOfReadKey, isDeviceReadKey, deviceOfAttestKey, POSTURE_KEY_MAX_DAYS, POSTURE_KEY_PURPOSE, POSTURE_KEY_ROUTES, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, actingCaller, enrolledSession, mayAsStarter, starterSession, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, scopesOf, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
 import { randomToken } from "./crypto.js";
 import { fingerprintOf, IDEMPOTENCY_HOURS, idempotencyKeyOf, idempotent, IdempotencyRefused, IDEMPOTENT_ROUTES } from "./idempotency.js";
-import { tellEveryOwner } from "./ownerNotice.js";
+import { tellEveryOwner, untoldRefusal, type NoticeResult } from "./ownerNotice.js";
 import { consolePages, setConsolePages } from "./consolePages.js";
-import { cfosBesides, changeRole, deactivatePerson, isDeactivated, lastCfo, PersonRefused, precheckPersonChange, reactivatePerson, withAccess } from "./people.js";
+import { changeRole, deactivatePerson, isDeactivated, lastCfo, PersonRefused, precheckPersonChange, reactivatePerson, withAccess } from "./people.js";
 import { withUnsettled } from "./billState.js";
 import { allTransactions, BadRequest, insights, invoiceDocument, ledgerEntries, listInvoices, listPayments, listTransactions, listVendors, oneInvoice, oneTransaction, paged, report, transactionSummary } from "./read.js";
 import { registerCsv } from "../../src/money/registerShape.js";
@@ -42,7 +44,7 @@ import { repeatsEarlierChange, type PolicyRow } from "../../src/lib/policyRows.j
 import { ChangeRefused, changeChallenge, listChanges, MAX_BODY as MAX_CHANGE_BODY, noteResult, proposeChange, rejectChange, takeChange, viewOf, type ChangeRow } from "./pendingChanges.js";
 import { AllowlistBody, keyAllowlist, NetworkRefused, normalRange, requireKeyNetwork, setKeyAllowlist } from "./keyNetwork.js";
 import { AaguidBody, AaguidRefused, normalAaguid, passkeyAaguids, setPasskeyAaguids } from "./passkeyAaguid.js";
-import { closeTenant, eraseUser, exportTenant, isTombstoneName, legalHold, offboardTenant, PrivacyRefused, PRIVACY_NOTICE, rectifyPerson } from "./privacy.js";
+import { closeTenant, exportTenant, isTombstoneName, legalHold, offboardTenant, PrivacyRefused, PRIVACY_NOTICE, rectifyPerson } from "./privacy.js";
 import { FieldKeyMissing, moveToCustomerKey } from "./sealedFields.js";
 import { keyUseOf, noteApprovalKeyUse } from "./keyUse.js";
 import { sealingKeyReport } from "./sealingChange.js";
@@ -50,7 +52,7 @@ import { FileUnopenable, rekeyFiles } from "./sealedFiles.js";
 import { filesAtRest } from "./sealedFilesView.js";
 import { DekUnavailable } from "./tenantDek.js";
 import { checkCustomerKey, CustomerKeyDowngrade, CustomerKeyRefused, CustomerKeyUnavailable, customerKeyOf, SetCustomerKey, setCustomerKey, tenantKeySql, useTenantKeys } from "./tenantKeys.js";
-import { download, EXPORT_LINK_HEADER, ExportRefused, exportStatus, purgeEndedExportParts, signedLink, stageExport } from "./exports.js";
+import { download, EXPORT_LINK_HEADER, ExportRefused, exportStatus, signedLink, stageExport } from "./exports.js";
 import { consoleResponse } from "./console.js";
 import { qrSvg } from "./qr.js";
 import { logEvent } from "./log.js";
@@ -72,6 +74,7 @@ import { integrations } from "./integrations.js";
 import { platformCompanies } from "./platformView.js";
 import { keyProgress, keySteps } from "./pilotKeyProgress.js";
 import { accountOf, bindingOf, onboardingLink, openAccount, PlatformRefused, receiveAccountEvent, refreshAccount, type AwxPlatformEnv } from "./awxPlatform.js";
+import { publicApprovalLog } from "./approvallog/public.js";
 import { accessToken, ConnectRefused, connections, disconnect, finishConnect, receivePartnerEvent, startConnect, type ConnectEnv } from "./connect.js";
 import { isProvider, type OAuthProviderName } from "../../src/lib/oauth.js";
 import { AWX_VISITOR_PER_MINUTE, awxEventsView, awxLiveView, isAwxLiveView, type AwxReadBinding } from "./awxLive.js";
@@ -88,7 +91,7 @@ import type { EngineApi } from "./engine/api.js";
 import { probeWorkerTls } from "./tlsProbe.js";
 import { ChannelPinRefused, checkSyncChannel, PinBody, pinRunnerKey, REQUEST_HEADER as PQ_SYNC_HEADER, setSyncPqRequired, syncPqRequired } from "./syncChannel.js";
 import { ChannelRefusal } from "../../src/crypto/pqChannelAuth.js";
-import { ENGINE_BODIES, engineRoutes } from "./engine/routes.js";
+import { COOLING_OFF_HOURS, ENGINE_BODIES, engineRoutes } from "./engine/routes.js";
 import { API_SCHEMAS, INTERNAL_TAGS, isInternal, operationIdOf, SDK_OPERATIONS, TAG_DESCRIPTIONS, tagOf } from "./apiSpec.js";
 import { mcpPublicAnswer, SERVER_VERSION } from "./claude/mcp.js";
 import { discoveryRoutes, isDiscoveryPath } from "./discovery.js";
@@ -121,7 +124,7 @@ import { walletPassFor, walletPassLink, walletPassByLink, type PassConfig } from
 import { designOf, negotiationPreview, phoneCardLink, phoneCardResponse, saveDesign } from "./agentPhoneCard.js";
 import { cleanDesign } from "./agentCardArt.js";
 import { CARD_ACTION_KINDS, CardRefused, cardActionExists, cardsScope, cardsView, latestEdgeRun, signCardAction, startCardAction, type CardsPort } from "./agentCards.js";
-import { addTarget, AlertRefused, alertSettings, dispatchApprovalAlert, dispatchConfirmation, liveTargetsOf, maskTarget, NewTarget, NO_ALERT_TARGET, noChannelYet, removeTarget, sendPlain, targetsOfPerson, type AlertProviders, type ConfirmationMessage, type Delivery, type TargetChannel } from "./alerts.js";
+import { addTarget, AlertRefused, alertSettings, dispatchApprovalAlert, dispatchConfirmation, keepNumber, liveTargetsOf, maskTarget, NewTarget, NO_ALERT_TARGET, noChannelYet, removeTarget, sendPlain, targetsOfPerson, type AlertProviders, type ConfirmationMessage, type Delivery, type TargetChannel } from "./alerts.js";
 import { ActivationRefused, confirmActivation, TARGET_ACTIVATION_HOURS } from "./activation.js";
 import { DEFAULT_PLACEMENT, placeNewEngine, type Placement } from "./engine/placement.js";
 import { ALWAYS_STEP_UP_ROUTES, ASSERTION_ROUTES, PROPOSE_EXEMPT_PURPOSES, PROPOSE_ONLY_ROUTES, freshPasskey, stepUpIssuedAt, stepUpPasskey, requireStepUp, setStepUp, stepUpOn, SESSION_ONLY_ROUTES, STEP_UP_HEADER, STEP_UP_ROUTES, STEP_UP_TTL_MS, StepUpRequired, stepUpAssertion, stepUpToken , sessionOnly } from "./stepUp.js";
@@ -142,6 +145,7 @@ import { requireSandbox, sandboxRoutes } from "./sandboxRoutes.js";
 import { deskAsk, pilotNextRoutes } from "./pilotNext.js";
 import { pilotProgramRoutes } from "./pilotProgram.js";
 import { dropClosedKeys } from "./closing.js";
+import { closeCopy, copiesByReceipt, copiesOf, copiesPage, copiesToAsk, namesSomeone, OUTCOMES } from "./copiesElsewhere.js";
 import { pilotEndRoutes, pilotsNotTold } from "./pilotEnd.js";
 import { portalHomeRoutes } from "./portalHome.js";
 import { FINDER_BODIES, finderRoutes } from "./finder.js";
@@ -161,6 +165,7 @@ import { extendPilotWindow, pilotOver, pilotWindow } from "./pilotWindow.js";
 import { recordSubprocessorAgreement, SubprocessorAgreementBody, subprocessorAgreements, withdrawSubprocessorAgreement } from "./subprocessorAgreements.js";
 import { AgreementBody, agreementOf, isGateRefusal, leakContacts, leakContactOf, ownInvoicesState, recordAgreement, requireOwnInvoicesOpen, RUNNER_GATE_CODE, switchedOnServices, withdrawAgreement } from "./pilotAgreement.js";
 import { checkKyb, KybBody, kybOf, KybRefused, recordKyb } from "./pilotKyb.js";
+import { keyModelsHealth } from "./keyModels.js";
 import { cloudScreen, sanctionsHealth, seedSanctionsList, SanctionsUploadRefused, SANCTIONS_UPLOAD_MAX_BYTES, uploadSanctionsList, type CloudScreen } from "./sanctionsList.js";
 import { routeMailFor, type MailRouteCfg } from "./mailRoute.js";
 /** Anonymous discovery calls to /mcp (tools/list, ping, server/discover) per address per minute. */
@@ -707,6 +712,7 @@ async function tellRemoved(c: Ctx, channel: TargetChannel, target: string, key: 
     subject: `[Purser] Removed from ${company}'s payment alerts`,
     text: `An owner of ${company} removed this ${channel === "email" ? "address" : channel === "whatsapp" ? "number" : "channel"} from Purser's payment alerts at ${at} UTC. It no longer hears when a payment waits for the CFO, or what was approved. If you did not expect this, tell the company's other owners now. This message approves nothing and carries no link.`,
   }, `removed:${c.caller!.tenantId}:${key}`);
+  await keepNumber(c.env.sql, c.caller!.tenantId, channel, target, r, c.now);
   logEvent(r?.ok ? "info" : "warn", "alert.removed_told", { tenant: c.caller!.tenantId, channel, to: maskTarget(channel, target), status: r ? r.status : "no_provider" });
 }
 
@@ -736,36 +742,13 @@ async function tellOldAddress(c: Ctx, old: string, person: string): Promise<void
   logEvent(ok ? "info" : "warn", "person.old_address_told", { tenant: c.caller!.tenantId, person, to: maskTarget("email", old), status: ok ? "sent" : email ? "failed" : "no_provider" });
 }
 
-/**
- * A person was erased: they are told at the address they had, read before the erasure took it (24 Dec 2026). An only
- * owner could otherwise erase the CFO and put their own person in that place without the CFO hearing of it. One notice,
- * for whoever is erased, with no link; the address goes in no event, and in the log only masked. Never fails the request.
- */
-async function tellErased(c: Ctx, old: string, person: string): Promise<void> {
-  const company = (await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [c.caller!.tenantId]).catch(() => null))?.name ?? "a company";
-  const at = c.now.toISOString();
-  const email = c.env.alerts?.email;
-  let ok: boolean;
-  try {
-    ok = !!email && (await email.send({ to: old, idempotencyKey: `erased:${c.caller!.tenantId}:${person}:${at}`,
-      subject: `[Purser] Your access to ${company} was stopped`,
-      text: `Your access to ${company} on Purser Cloud was stopped at ${at.slice(0, 16).replace("T", " ")} UTC, by ${c.caller!.principal}: your account there was erased, and your sessions, passkeys and approval keys no longer work. This is the last message to this address about it.\n\nIf you did not expect it, tell another owner of the company, or Purser, at once.\nThis message approves nothing and carries no link.` })).ok;
-  } catch { ok = false; }
-  logEvent(ok ? "info" : "warn", "person.erased_told", { tenant: c.caller!.tenantId, person, to: maskTarget("email", old), status: ok ? "sent" : email ? "failed" : "no_provider" }, c.now);
-}
-
 /** A person change (./people.ts): its security event was written with the change; every owner is told the rest, and a deactivated person of their own deactivation. */
 async function tellPersonChange(c: Ctx, kind: string, detail: Record<string, string | null>): Promise<void> {
   await tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, detail, hook: `security.${kind.replace(/\./g, "_")}`, event: false, ...(kind === "person.deactivated" ? { person: detail.person ?? null } : {}) }, c.now);
 }
 
 /** The person's file in the reader's language, with the services this deployment sends with (./personData.ts, ./whoGets.ts). */
-const deploymentOf = async (c: Ctx): Promise<Deployment> => {
-  // Whether payments can go to Airwallex: the company's engine says; an engine that does not answer counts as yes.
-  const engine = c.env.engine?.(c.caller!.tenantId);
-  const bank = engine ? await engine.airwallex().then((v) => v.airwallex.on, () => true) : true;
-  return { mail: !!c.env.alerts?.email, bank };
-};
+const deploymentOf = (c: Ctx): Promise<Deployment> => deploymentFor(c.env, c.caller!.tenantId);
 const personOptions = async (c: Ctx) => ({ nl: c.url.searchParams.get("lang") === "nl", deployment: await deploymentOf(c) });
 
 /** Only a signed-in owner (a passkey session, never a key): a person's deactivation, reactivation, role and the access review. */
@@ -838,10 +821,18 @@ const tellExport = (c: Ctx, documents: string, exportId?: string): Promise<void>
 
 /** Tells every owner, as tellOwners; true only when the security event every owner reads was written, for a route that must fail closed untold. */
 async function toldOwners(c: Ctx, kind: string, detail: Record<string, string | null>, approvers?: string[]): Promise<boolean> {
+  const r = await ownersNotice(c, kind, detail, approvers);
+  return r.recorded === true && r.owners.length > 0;
+}
+const ownersNotice = (c: Ctx, kind: string, detail: Record<string, string | null>, approvers?: string[]): Promise<NoticeResult> =>
   // Every owner, not only whoever made the change (outside audit, finding 1.3): ./ownerNotice.ts.
   // The person whose approval key or security key it was (detail.person) is told too (ASVS V2.5.5).
-  const r = await tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, detail, hook: `security.${kind.replace(/\./g, "_")}`, person: detail.person ?? null, ...(approvers?.length ? { approvers } : {}) }, c.now);
-  return r.recorded === true && r.owners.length > 0;
+  tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, detail, hook: `security.${kind.replace(/\./g, "_")}`, person: detail.person ?? null, ...(approvers?.length ? { approvers } : {}) }, c.now);
+
+/** Tells every owner and CFO; true only when it was written down and everyone of them with an address was mailed. */
+async function toldEach(c: Ctx, kind: string, detail: Record<string, string | null>): Promise<boolean> {
+  const r = await tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, detail, hook: `security.${kind.replace(/\./g, "_")}`, deciders: true }, c.now);
+  return r.recorded === true && r.emails.length > 0 && r.emails.every((m) => m.status === "sent");
 }
 
 /**
@@ -996,7 +987,9 @@ export const ROUTES: Route[] = [
     // 21 Dec 2026: the official sanctions list the engines screen against (./sanctionsList.ts): ok: false while it is
     // missing (never uploaded) or stale; then payments above the limit to pay alone are held. A warning, not a 503.
     const sanctions = await sanctionsHealth(c.env.sql, c.now);
-    return json(h.status, { ...h.body, build: { sha: c.env.build?.sha ?? null, built_at: c.env.build?.built_at ?? null }, security, integrity: { ok: c.env.integrity?.ok ?? null }, mail: { ok: mailReady(c.env) }, ai: c.env.ai?.(await aiOutages(c.env.sql)) ?? null, sanctions });
+    // 26 Dec 2026: key_models, how the daily reading of the FIDO Alliance's list of unsafe kinds of approval key stands
+    // (./keyModels.ts): ok: false since when it fails, and why. No key stops for a list that is late.
+    return json(h.status, { ...h.body, build: { sha: c.env.build?.sha ?? null, built_at: c.env.build?.built_at ?? null }, security, integrity: { ok: c.env.integrity?.ok ?? null }, mail: { ok: mailReady(c.env) }, ai: c.env.ai?.(await aiOutages(c.env.sql)) ?? null, sanctions, key_models: await keyModelsHealth(c.env.sql, c.now) });
   } },
   { method: "GET", path: "/v1/status", summary: "Where the company stands, for its owners: the last push from the runner, the mail queue, today's mail quota, the runner's alert codes, the webhook (never its secret), and which integrity keys (the audit checkpoint secret, the passkey enrolment seal key) are unset where the engine runs and what is off for each (never a value).", need: "admin", run: async (c) => json(200, { ...(await companyStatus(c.env.sql, c.caller!.tenantId, c.now)), integrity: c.env.integrity ?? null }) },
   { method: "POST", path: "/v1/health/report", summary: "The runner reports its health: alert codes and severities (their words are dropped). Alerts raised or cleared since the last report go to the company's webhook.", need: "sync", run: async (c) => {
@@ -1267,6 +1260,13 @@ export const ROUTES: Route[] = [
   } },
   { method: "GET", path: "/v1/connections/mine", summary: "Your connections: every way this company is connected (API keys, MCP, the signed webhook, Slack, Teams, approval alerts, the e-mail inbox, Airwallex, Moneybird, Xero, QuickBooks Online, Exact Online, and the signed-in person's Google, Microsoft, GitHub and Apple sign-in), each connected, not_connected (the company switches it on itself in Settings) or not_available (the platform has not configured it). Never a secret.", need: "admin", run: async (c) =>
     json(200, await yourConnections(c.env.sql, { tenantId: c.caller!.tenantId, userId: c.caller!.user, now: c.now, connect: c.env.connect, oidc: c.env.oidc, mailDomain: c.env.mailDomain })) },
+  { method: "GET", path: "/v1/approval-logs/{log}", summary: "One company's approval log as anybody reads it who was given its id (docs/security/approval-log.md): { log, public_keys, head (signed with Ed25519 + ML-DSA-65), from, leaves, next }. A leaf is a keyed hash: it names no company, person, payee or amount. ?from= the first leaf, at most 1,000 at a time. Keep the head, and check that the next one extends it.", need: "public", run: async (c) => {
+    if (!/^[0-9a-f]{32}$/.test(c.params[0]!)) return err(404, "no such log");
+    const from = Number(c.url.searchParams.get("from") ?? "0");
+    if (!Number.isSafeInteger(from) || from < 0) return err(400, "from is a whole number, 0 or more");
+    const log = await publicApprovalLog(c.env.sql, c.params[0]!, from);
+    return log ? json(200, log) : err(404, "no such log");
+  } },
   { method: "GET", path: "/v1/connections", summary: "Every connection Purser has to other systems, what each does, its label (live, sandbox, testnet, format export, built and not tested live) and its guide; the payment rails, which move money only under the CFO's limits or Face ID, listed apart.", need: "public", run: async (c) => json(200, connectionsCatalogue(c.env.origin)) },
 
   // Platform admins by name, each with a passkey (./adminPasskeys.ts, X-PLAN-002): registered once per admin id, then
@@ -1506,6 +1506,17 @@ export const ROUTES: Route[] = [
     logEvent("warn", "subprocessor_agreement_withdrawn", { provider: id, by }, c.now);
     c.audit.detail = { subprocessor: id, withdrawn: true };
     return json(200, { agreement, missing: (await subprocessorAgreements(c.env.sql, switchedOnServices())).missing });
+  } },
+  { method: "GET", path: "/v1/admin/copies-elsewhere", summary: "For the platform owner: what still has to be asked of other services after a person or a company was erased (docs/privacy/data-subject-requests.md), the first due first: { items: [{ id, company (its address), person (an id) or null, place, what, due_on, late, since }] }; ?lang=nl for the words in Dutch. An admin session and that admin's fresh passkey check.", need: "platform", run: async (c) => json(200, { items: await copiesToAsk(c.env.sql, c.now, c.url.searchParams.get("lang") === "nl") }) },
+  { method: "POST", path: "/v1/admin/copies-elsewhere/{id}", summary: "For the platform owner in person: closes one of those with { outcome: erased, none_found or kept_by_law, proof (where the answer is: a reference, a day, a document; shown to the person or the company), confirmed: true }. Refused with a name's trace in the proof (400 proof_names_someone: an e-mail address, an account or phone number). 404 when it is not open, or waits for the company's deletion.", need: "platform", run: async (c) => {
+    requireAdminPerson(c);
+    const b = await body(c, z.object({ outcome: z.enum(OUTCOMES), proof: z.string().trim().min(5).max(300).regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u, "plain text on one line"), confirmed: z.literal(true) }).strict(), 2_000);
+    if (namesSomeone(b.proof)) return json(400, { error: "the proof is read by others: say where the answer is, without an e-mail address, an account or a phone number", code: "proof_names_someone" });
+    const by = `platform:${c.audit.admin ?? "legacy"}`, line = await closeCopy(c.env.sql, c.params[0]!, b, by, c.now);
+    if (!line) return notFound("open request at another service");
+    logEvent("info", "copy_elsewhere_closed", { id: c.params[0]!, outcome: b.outcome, by }, c.now);
+    c.audit.detail = { copy: c.params[0]!, outcome: b.outcome };
+    return json(200, { item: line });
   } },
   { method: "GET", path: "/v1/admin/leak-contacts", summary: "For the platform admin during an incident (docs/compliance/incident-response.md): whom to call at each company when its data may have leaked: { items: [{ id, slug, name, closed, contact: { name, email, phone, recorded_at } or null }] }, closed companies too until they are purged, never the demo or a trial. A named admin with a fresh passkey check; works under the platform freeze.", need: "platform", run: async (c) => json(200, { items: await leakContacts(c.env.sql) }) },
   { method: "POST", path: "/v1/admin/tenants/{id}/mail-route", summary: "For the platform owner: makes (or confirms) a company's mail address, <slug>@<MAIL_DOMAIN> routed to this Worker by a literal Cloudflare Email Routing rule; it is made when the company is made, and this asks again. Answers { mail: { address, routed, created } or { address, routed: false, why } }. It only adds a rule for this address; it never changes or deletes one.", need: "platform", run: async (c) => {
@@ -1879,11 +1890,11 @@ export const ROUTES: Route[] = [
       ...(c.caller!.via && c.caller!.user ? { has_passkey: (await db(c).count("credentials", { user_id: c.caller!.user })) > 0 } : {}),
       // Why this person may approve (docs/security/roles.md): "cfo", or "owner_without_cfo" (the console's note); null: they may not.
       approves: c.caller!.approves ?? null,
-      // The last CFO was erased: from when an owner's or a new CFO's approval counts, unless a second owner confirms (./cfoGone.ts).
+      // The last CFO was erased: from when an owner's or a new CFO's approval counts (./cfoGone.ts).
       ...(c.caller!.approvesFrom ? { approves_from: c.caller!.approvesFrom } : {}),
       // The same for every owner, also while a new CFO waits, and for both signed in with a linked account (who approve nothing
-      // yet, so approves_from is not set); and whether this one may be the second owner who confirms it.
-      ...(cfoWait ? { cfo_wait: { until: cfoWait.until, may_confirm: c.caller!.role === "owner" && cfoWait.byUser !== null && cfoWait.byUser !== c.caller!.user } } : {}),
+      // yet, so approves_from is not set).
+      ...(cfoWait ? { cfo_wait: { until: cfoWait.until } } : {}),
       // What the AI gets wrong (./aiTold.ts): the text's version while this person has not read it, else null. It blocks nothing.
       ai_told_due: c.caller!.kind === "session" && c.caller!.user && !isDemoTenant(c.caller!.tenantId) && (await toldOf(c.env.sql, c.caller!.tenantId, c.caller!.user)).get(c.caller!.user)?.version !== AI_TOLD.version ? AI_TOLD.version : null,
       user: c.caller!.user ? { id: c.caller!.user, display_name: person?.display_name ?? null, role: person?.role ?? null, language: isDemoTenant(c.caller!.tenantId) ? null : person?.language ?? null } : null,
@@ -2216,7 +2227,7 @@ export const ROUTES: Route[] = [
     guardReader(c);
     return json(200, await guardView(c.env.sql, c.caller!.tenantId, c.now, { triage: c.env.guard?.triage ?? false, modelSetting: c.env.guard?.model }));
   } },
-  { method: "POST", path: "/v1/security/guard/{id}/undo", summary: "Undo one of Sentinel Guard's actions (a hold, a pause, a frozen payee, a step-up) or dismiss one of its proposals: a signed-in owner, after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count), never a key and never the guard. The CFO may, the same way, only what a possible takeover stopped while the owner who should look lost their access. Answers { undone }; it is in the guard's log and the security events, and every owner is told. 409 when it no longer stands, or when it is not this person's to let go.", need: "read", was: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/security/guard/{id}/undo", summary: "Undo one of Sentinel Guard's actions (a hold, a pause, a frozen payee, a step-up) or dismiss one of its proposals: a signed-in owner, after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count), never a key and never the guard. The CFO may, the same way, only what a possible takeover stopped while the owner who should look lost their access, and an agent's unusual payment that was held. Answers { undone }; it is in the guard's log and the security events, and every owner is told. 409 when it no longer stands, or when it is not this person's to let go.", need: "read", was: "admin", run: async (c) => {
     guardReader(c);
     // The router let this through only with a fresh passkey assertion of this signed-in person (./stepUp.ts ASSERTION_ROUTES).
     // Its verified_at is when the step-up token was issued (signed in it), not now: the engine judges its freshness again.
@@ -2455,13 +2466,16 @@ export const ROUTES: Route[] = [
     const id = c.params[0]!;
     c.audit.detail = { ...(c.audit.detail ?? {}), person: id, role: b.role };
     await precheckPersonChange(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, change: { role: b.role } });
+    // A CFO leaves the role this way only while another CFO signs: one an owner just added is not enough (./cfoGone.ts).
+    const say = b.role === "cfo" ? null : await cfoSay(c.env.sql, c.env.engine, c.caller!.tenantId, id);
+    if (say?.ends) throw lastCfo();
     // Every role change revokes the person's approval keys first, and sends back what they signed that has not run
     // (money-path review, 12 Dec 2026): into the CFO role too, so a key enrolled as an owner (before the company had a
     // CFO, without cooling-off) never approves as the CFO's; the person enrols a new key, endorsed and cooling off.
     // An engine that cannot be reached leaves nothing changed.
     const engine = await revokeApprovalKeys(c, id, "role changed");
     if (engine === "failed") return err(502, `the engine could not revoke ${id}'s approval keys; nothing was changed: send it again`);
-    const out = await afterRevoking(c, id, "role changed", () => changeRole(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, role: b.role, by: c.caller!.principal, caller: c.caller!, now: c.now }));
+    const out = await afterRevoking(c, id, "role changed", () => changeRole(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, role: b.role, by: c.caller!.principal, caller: c.caller!, now: c.now, signers: say?.signers ?? null }));
     await tellPersonChange(c, "person.role_changed", { person: id, from: out.from, to: out.to, keys_revoked: String(out.keys_revoked) });
     return json(200, { ...out, approval_keys_revoked: engine.revoked, approvals_voided: engine.voided });
   } },
@@ -2480,7 +2494,7 @@ export const ROUTES: Route[] = [
     const items = await db(c).select<{ credential_id: string; created_at: string }>("credentials", { user_id: c.params[0]! }, { order: ["created_at"] });
     return json(200, { items: items.map((r) => ({ credential_id: r.credential_id, created_at: r.created_at })) });
   } },
-  { method: "DELETE", path: "/v1/users/{id}/passkeys/{credential}", summary: "Remove a passkey (a signed-in owner only): it signs in no more, and the person's sessions and open invites (the ones they started too) end: invite them again after it, not before. Their auditor's links end, and what they signed for an agent's ask goes back to the CFO. The API keys behind the person end too, except those named in ?keep_keys= (ids, comma separated; 409 keep_keys_unknown or keep_keys_parent): { removed, keys_ended, keys_kept }, and every owner is told by name. Never the last owner passkey, and never the last passkey of the company's last CFO (409 last_cfo: erase them, or add another CFO who signs in first).", need: "admin", run: async (c) => {
+  { method: "DELETE", path: "/v1/users/{id}/passkeys/{credential}", summary: "Remove a passkey (a signed-in owner only): it signs in no more, and the person's sessions and open invites (the ones they started too) end: invite them again after it, not before. Their auditor's links end, and what they signed for an agent's ask goes back to the CFO. The API keys behind the person end too, except those named in ?keep_keys= (ids, comma separated; 409 keep_keys_unknown or keep_keys_parent): { removed, keys_ended, keys_kept }, and every owner is told by name. Never the last owner passkey, and never the last passkey of the company's last CFO (409 last_cfo, until another CFO's approval key is past its cooling-off).", need: "admin", run: async (c) => {
     if (!(c.caller!.kind === "session" && c.caller!.role === "owner")) return err(403, "only a signed-in owner removes a passkey");
     const t = db(c);
     const cred = await t.one<{ user_id: string }>("credentials", { credential_id: c.params[1]!, user_id: c.params[0]! });
@@ -2492,7 +2506,8 @@ export const ROUTES: Route[] = [
     // false and let an owner approve at once on a key enrolled before the company had a CFO. Refused here, and again at
     // commit (cfoRemainsGuard), so two removals at once leave a CFO. Erasing the CFO stays the way out.
     const cfo = person?.role === "cfo" && !person.erased_at;
-    if (cfo && (await t.count("credentials", { user_id: c.params[0]! })) <= 1 && (await cfosBesides(c.env.sql, t.tenantId, c.params[0]!)) === 0) throw lastCfo();
+    const signers = cfo && (await t.count("credentials", { user_id: c.params[0]! })) <= 1 ? await otherCfosSign(c.env.sql, c.env.engine, t.tenantId, c.params[0]!) : null;
+    if (signers && !signers.length) throw lastCfo();
     const iso = c.now.toISOString();
     // The API keys behind the person end with the passkey (24 Dec 2026): whoever had it could have made one, and a key
     // outlives the sessions. The owner removing it may name the ones to keep, in this same call with its fresh passkey
@@ -2512,7 +2527,7 @@ export const ROUTES: Route[] = [
     try {
       // Removed, the person's sessions ended (one made with that passkey ends with it), and checked at commit that some
       // owner still has a passkey (the company is never left without one), and a CFO's that the company still has a CFO.
-      await t.apply([t.callerGuard(c.caller!, iso), t.delete("credentials", { credential_id: c.params[1]!, user_id: c.params[0]! }),
+      await t.apply([t.callerGuard(c.caller!, iso), ...(signers ? [t.oneOfCfosGuard(iso, signers)] : []), ...(cfo ? [keepOldPasskeyStmt(t.tenantId, c.params[1]!, iso)] : []), t.delete("credentials", { credential_id: c.params[1]!, user_id: c.params[0]! }),
         // Incremented in SQL at commit, as enrolPasskey's recovery does (code review 13 Nov: a sign-out and sign-in between
         // a read and a set left a session at the new generation, alive after the removal).
         { sql: "UPDATE users SET session_gen = session_gen + 1 WHERE tenant_id = ? AND id = ?", params: [t.tenantId, c.params[0]!] },
@@ -2578,49 +2593,55 @@ export const ROUTES: Route[] = [
     res.headers.set("cache-control", "no-store");
     return res;
   } },
-  { method: "POST", path: "/v1/users/{id}/erase", summary: "Erase a person's personal data (the books stay while the company uses Purser, then 30 days after it leaves, or seven years only if it asks for an archive).", need: "admin", run: async (c) => {
-    const id = c.params[0]!;
+  { method: "POST", path: "/v1/users/{id}/erase", summary: "Erase a person's personal data (the books stay while the company uses Purser, then 30 days after it leaves, or seven years only if it asks for an archive). The company's CFO is not erased at once, however many owners want it, unless another CFO signs already (active, an approval key past its cooling-off): 202 { waits_until, cfo_told }, 72 hours in which nothing changes for the CFO, who is told at every e-mail address on record and stops it with their own passkey (POST /v1/auth/cfo-stop, or POST /v1/waiting/{id}/stop signed in); after them it is carried out by itself. 409 while one waits, and for 72 hours after an owner changed or removed the CFO's e-mail address (cfo_address_changed); 503 cfo_not_told, and nothing waits, when the CFO has an address and no mail went.", need: "admin", run: async (c) => {
+    const id = c.params[0]!, tenantId = c.caller!.tenantId;
     // A repeat erase finishes what an earlier one could not (the engine's part); the cloud's part is done only once.
-    const before = await db(c).one<{ erased_at: string | null; role: Role; email: string | null }>("users", { id });
-    const already = before?.erased_at;
-    const out = already ? null : await eraseUser(c.env.sql, c.caller!.tenantId, id, c.caller!.principal, c.now, c.caller!.user);
-    // A CFO is told at the address the erasure just blanked, and every owner that their approval waits (./cfoGone.ts).
-    if (out && before?.role === "cfo") {
-      await tellErasedCfo(before.email, c.env.alerts, { tenantId: c.caller!.tenantId, person: id, now: c.now });
-      const w = await ownersWait(c.env.sql, c.caller!.tenantId, c.now);
-      if (w && w.at === c.now.toISOString()) await tellPersonChange(c, CFO_GONE, { person: id, owners_approve_from: w.until });
-    }
-    // The company's engine knows the passkey a person enrolled by their id (cloud/src/engine/routes.ts): it goes too.
-    let engineFailed = false;
-    // Its sign-in passkeys and API keys went with the erasure: every owner is told (./ownerNotice.ts).
-    if (out && (out.credentials_removed || out.keys_revoked)) await tellOwners(c, "passkey.removed", { person: id, reason: "erased", passkeys: String(out.credentials_removed), keys: String(out.keys_revoked) });
-    // What a key had proposed for them and still waited was refused with it: every owner reads which.
-    if (out?.changes_refused.length) await tellOwners(c, "change.rejected", { person: id, reason: "erased", changes: out.changes_refused.join(" ") });
-    // What still holds the name is told before the engine's step: when that fails, the answer is a 502 without it.
-    if (out && (out.key_names_to_check.length || out.changes_to_check.length)) await tellOwners(c, "person.name_left", { person: id, keys: out.key_names_to_check.join(" ") || null, changes: out.changes_to_check.join(" ") || null });
-    // An erased CFO was told above, in one message.
-    if (out && before?.email && before.role !== "cfo") await tellErased(c, before.email, id);
-    if (c.env.engine) {
-      try {
-        const gone = await c.env.engine(c.caller!.tenantId).forgetPasskey(id);
-        if (gone.revoked || gone.security_keys) await tellOwners(c, "approval_key.removed", { person: id, reason: "erased", revoked: String(gone.revoked), security_keys: gone.security_keys ? String(gone.security_keys) : null });
-        // What they signed that had not run went back for a new signature by someone still at the company.
-        if (gone.voided?.length) await tellOwners(c, "approval.voided", { person: id, reason: "erased", proposals: gone.voided.join(" ") });
-      } catch (e) {
-        engineFailed = true;
-        logEvent("error", "erase_engine_failed", { error: e instanceof Error ? e.message : String(e) }, c.now);
+    const say = TRY_TENANT_ID.test(tenantId) ? null : await cfoSay(c.env.sql, c.env.engine, tenantId, id);
+    if (say?.ends) {
+      if (await legalHold(c.env.sql, tenantId)) throw new PrivacyRefused("the company's records are under a legal hold: no one's data is erased until the platform releases it");
+      const moved = await cfoAddressMoved(c.env.sql, tenantId, [id], c.now);
+      if (moved) return json(409, { error: addressMovedWords(moved), code: "cfo_address_changed", from: moved });
+      const l = await askLeave(c.env.sql, { tenantId, person: id, by: c.caller!.principal, byUser: c.caller!.user, caller: c.caller!, now: c.now });
+      const cfo_told = await tellCfo(c.env.sql, c.env.alerts, { tenantId, person: id, ...leaveMail(l), key: l.id, now: c.now });
+      // They have an address and no mail went: nothing waits unheard (a mail service kept busy on purpose would do it).
+      if (cfo_told === "failed") {
+        await endLeave(db(c), l.id, "cfo.leaves_stopped", { by: "purser", at: c.now.toISOString(), detail: { person: id, why: "cfo_not_told" } });
+        return json(503, { error: "The CFO could not be told by e-mail, so nothing was started. Ask again in a moment. If it goes on, correct their e-mail address in Settings, People.", code: "cfo_not_told" });
       }
+      // The CFO has their own letter; everyone else who may stop it, the notice.
+      await tellEveryOwner(c.env, tenantId, { kind: CFO_LEAVES, actor: c.caller!.principal, detail: { person: id, happens_at: l.until, cfo_told }, hook: "security.cfo_leaves", event: false, mail: { key: l.id, have: [id] } }, c.now);
+      return json(202, { waits: l.id, waits_until: l.until, person: id, cfo_told });
     }
-    await purgeEndedExportParts(c.env.sql, c.env.blobs, c.caller!.tenantId);
+    const { out, engineFailed } = await eraseNow(c.env, { tenantId, person: id, by: c.caller!.principal, byUser: c.caller!.user, now: c.now, signers: say?.signers ?? null });
     if (engineFailed) return err(502, `${id} is erased, but the engine could not revoke the person's approval passkey yet: erase again to finish`);
-    return out ? json(200, { ...out, alert_targets_left: (await targetsOfPerson(c.env.sql, c.caller!.tenantId, id, c.now)).left }) : err(409, `${id} was already erased`);
+    return out ? json(200, { ...out, alert_targets_left: (await targetsOfPerson(c.env.sql, tenantId, id, c.now)).left, copies_elsewhere: await copiesOf(c.env.sql, tenantId, { person: id }) }) : err(409, `${id} was already erased`);
   } },
-  { method: "POST", path: "/v1/security/cfo-gone/confirm", summary: "The company's last CFO was erased, so an owner's approval counts only 72 hours later: a second owner confirms it sooner. A signed-in owner after a fresh passkey assertion, never whoever erased the CFO, never someone who was not yet an owner with this passkey 72 hours before (409), never a key. Every owner is told. 404 when nothing waits.", need: "admin", run: async (c) => {
-    const passkey = await stepUpPasskey(c.env.sessionSecret, c.req, c.caller!, c.now);
-    if (!passkey) throw new StepUpRequired();
-    const out = await confirmCfoGone(c.env.sql, c.caller!, passkey, c.now);
-    await tellPersonChange(c, CFO_GONE_CONFIRMED, { confirmed_by: c.caller!.user });
-    return json(200, out);
+  { method: "POST", path: "/v1/auth/cfo-stop/challenge", summary: "Start the CFO's own no (the page /cfo-stop): a one-time challenge for five minutes. It is no sign-in's: the passkey signs SHA-256(\"purser/cfo-stop/v1\" || challenge).", need: "public", run: async (c) => json(200, await newChallenge(c.env.sql, STOP_CHALLENGE, c.now, "sign-in", c.env.sessionSecret)) },
+  { method: "POST", path: "/v1/auth/cfo-stop", summary: "The CFO stops what takes their place, with their own passkey and no sign-in: { challenge_id, credential_id, assertion }. It ends their own removal that waits, and an approval key somebody else got since, while it cools off (never one another CFO's own key confirmed). A passkey of a CFO who is not erased, also one an owner removed and also of a CFO an owner deactivated (new keys: for 30 days after it). It opens no session and approves nothing. Every owner and the CFO are told. Answers { removal, keys }; every refusal is the same 401.", need: "public", run: async (c) => {
+    const b = await body(c, z.object({ challenge_id: z.string().max(80), credential_id: z.string().max(400),
+      assertion: z.object({ authenticatorData: z.string().max(4000), clientDataJSON: z.string().max(8000), signature: z.string().max(400) }).strict() }).strict());
+    c.audit.detail = { credential_id: b.credential_id.slice(0, 12) };
+    const all = await stopAsCfo(c.env.sql, { challengeId: b.challenge_id, credentialId: b.credential_id, assertion: b.assertion, rpId: c.env.rpId, origin: c.env.origin, secret: c.env.sessionSecret, now: c.now, engine: c.env.engine });
+    const first = all.find((s) => s.removal || s.keys.length) ?? all[0]!;
+    c.audit.tenant = first.tenantId;
+    c.audit.detail = { ...c.audit.detail, person: first.person, removal: first.removal ?? "none", keys: String(first.keys.length) };
+    for (const s of all) {
+      const tell = (kind: string, detail: Record<string, string | null>, event: boolean) => tellEveryOwner(c.env, s.tenantId, { kind, actor: s.person, detail, hook: `security.${kind.replace(/\./g, "_")}`, deciders: true, ...(event ? {} : { event: false }) }, c.now);
+      if (s.removal) await tell("cfo.leaves_stopped", { person: s.person, change: s.removal }, false);
+      for (const k of s.keys) await tell("approval_key.vetoed", { person: k.person, credential: k.credential_id.slice(0, 12), reason: "stopped in its cooling-off by the CFO", voided: k.voided.join(" ") || null }, true);
+      if (s.removal || s.keys.length) await tellCfo(c.env.sql, c.env.alerts, { tenantId: s.tenantId, person: s.person, subject: "[Purser] Stopped with your passkey", text: `With your passkey this was stopped on Purser Cloud, at ${c.now.toISOString().slice(0, 16).replace("T", " ")} UTC: ${[s.removal ? "your removal as CFO" : "", s.keys.length ? "a new approval key" : ""].filter(Boolean).join(", and ")}. An owner can ask for it again; then you get an e-mail again.\n\nThis notice approves nothing and carries no link.`, key: `cfo-stop:${b.challenge_id}:${s.tenantId}`, now: c.now });
+    }
+    if (all.some((s) => s.engineFailed)) return err(503, "the new approval keys could not be looked at: try again in a moment");
+    return json(200, { removal: all.some((s) => s.removal !== null), keys: all.reduce((n, s) => n + s.keys.length, 0) });
+  } },
+  { method: "GET", path: "/v1/copies-elsewhere/{receipt}", summary: "The answer about copies at other services after an erasure, by the address the person or company was given: { about (person or company), asked_on, receipt, open, items: [{ place, way, who, what, by, done_on, came_of_it, proof }] }; ?lang=nl for Dutch. Never whose. A browser (Accept: text/html) gets it as a page to read, without a script. 404 for an unknown one.", need: "public", run: async (c) => {
+    // The page opens in the browser's language when its address names none; the switch on it changes it.
+    const page = wantsHtml(c.req.headers.get("accept")), lang = c.url.searchParams.get("lang"), nl = lang === "nl" || (page && lang === null && /^nl\b/i.test(c.req.headers.get("accept-language") ?? "")), a = await copiesByReceipt(c.env.sql, c.params[0]!, nl);
+    if (!a) return notFound("answer at this address");
+    if (page) return copiesPage(a, nl);
+    const res = json(200, a);
+    res.headers.set("vary", "accept");
+    return res;
   } },
   { method: "GET", path: "/v1/export", summary: "Everything the cloud holds for the company; documents listed, each fetched from /v1/documents/{sha256}. Needs admin and read; with a key, the record of data breaches comes without its words.", need: "admin", run: async (c) => {
     need(c.caller!, "read");
@@ -2645,18 +2666,18 @@ export const ROUTES: Route[] = [
     return new Response(typeof r.body === "string" ? r.body : new Uint8Array(r.body as Uint8Array), { status: r.status, headers: { ...JSON_HEADERS, ...(r.status === 200 ? { "content-disposition": `attachment; filename="${c.params[0]!}-${c.params[1]!}.json"` } : {}) } });
   } },
   { method: "POST", path: "/v1/close", summary: "Close the company's account: access ends; records are kept for a 30-day grace period, then purged (to archive the books seven years, offboard with archive_years: 7). The approval keys in its engine go right after: approval_keys says removed, or pending while they wait for the engine or a legal hold. Every owner is told.", need: "admin", run: async (c) => {
-    const id = c.caller!.tenantId, out = await closeTenant(c.env.sql, id, c.now, Boolean(c.env.engine));
+    const id = c.caller!.tenantId, out = await closeTenant(c.env.sql, id, c.now, Boolean(c.env.engine), await deploymentOf(c));
     const keys = c.env.engine ? await dropClosedKeys(c.env, c.now, id) : null;
     // Closing takes an admin key too, so an owner may not know of it (24 Dec 2026): every owner is told; their addresses stay until the purge.
     await tellEveryOwner(c.env, id, { kind: "company.closed", actor: c.caller!.principal, hook: "security.company_closed", detail: { purge_after: out.purge_after },
       say: `Your company's account on Purser Cloud was closed at ${out.closed_at.slice(0, 16).replace("T", " ")} UTC, by ${c.caller!.principal}. Nobody can sign in any more and no key works. The company's records are kept until ${out.purge_after} and are deleted after that day.\n\nEvery owner of the company gets this notice. If you did not expect it, tell Purser before that day.\nThis notice carries no link.` }, c.now);
-    return json(200, { ...out, ...(keys ? { approval_keys: keys.done === 1 ? "removed" : "pending" } : {}) });
+    return json(200, { ...out, ...(keys ? { approval_keys: keys.done === 1 ? "removed" : "pending" } : {}), copies_elsewhere: await copiesOf(c.env.sql, id, "company") });
   } },
   { method: "POST", path: "/v1/offboarding", summary: "Offboard the company after its export (docs/privacy/retention.md): a signed-in owner, passkey checked in the last five minutes, names the staged export they downloaded and types the company's address. The account closes; names become pseudonyms, e-mails, passkeys, sessions, keys and message targets go; the approval keys in its engine go right after (approval_keys: removed, or pending when the engine is away: Purser tries again, and no one can sign in or sign meanwhile); the bookkeeping is kept for a 30-day grace period, or archived seven years when the body says archive_years: 7 (the company's instruction, recorded), then purged.", need: "admin", run: async (c) => {
     const caller = c.caller!;
     if (caller.kind !== "session" || caller.role !== "owner" || caller.via) throw new AuthError(403, "only a signed-in owner offboards the company, with their passkey");
     const b = await body(c, OffboardBody);
-    const out = await offboardTenant(c.env.sql, { tenantId: caller.tenantId, by: caller.principal, confirm: b.confirm, exportId: b.export_id, now: c.now, engine: Boolean(c.env.engine), ...(b.archive_years ? { archiveYears: b.archive_years } : {}) });
+    const out = await offboardTenant(c.env.sql, { tenantId: caller.tenantId, by: caller.principal, confirm: b.confirm, exportId: b.export_id, now: c.now, engine: Boolean(c.env.engine), deployment: await deploymentOf(c), ...(b.archive_years ? { archiveYears: b.archive_years } : {}) });
     // The company's engine holds each person's approval passkey: dropped now that the company is closed, never before (a
     // legal hold or a refusal above leaves them as they are). An engine that fails is asked again by the job (./closing.ts).
     const keys = c.env.engine ? await dropClosedKeys(c.env, c.now, caller.tenantId) : null;
@@ -2666,7 +2687,14 @@ export const ROUTES: Route[] = [
   } },
 
   // The company's engine (cloud/src/engine/routes.ts): one block, the caller's own company only, 404 while no engine is wired.
-  ...engineRoutes<Ctx>({ json, err, body, optionalBody, text: textBody, approved: (c, out) => stageApproved(c.env.sql, c.caller!.tenantId, out, c.now), tellOwners, toldOwners, approvalKeyUsed: (c, u) => noteApprovalKeyUse(c.env.sql, c.caller!.tenantId, u, c.now, (kind, detail) => tellOwners(c, kind, detail)), confirmed: confirmApproval,
+  ...engineRoutes<Ctx>({ json, err, body, optionalBody, text: textBody, approved: (c, out) => stageApproved(c.env.sql, c.caller!.tenantId, out, c.now), tellOwners: async (c, kind, detail, approvers) => (await ownersNotice(c, kind, detail, approvers)).approvers_mailed ?? [], toldOwners, toldEach, cfosBeside: async (c, person) => {
+      const cfos = await cfosBeside(c.env.sql, c.caller!.tenantId, person, c.now), moved = await cfoAddressMoved(c.env.sql, c.caller!.tenantId, cfos.filter((p) => p.hears).map((p) => p.id), c.now);
+      return { some: cfos.some((p) => p.passkey), moved: moved ? { from: moved, words: addressMovedWords(moved) } : null };
+    }, cfosHear: async (c, person, until, mailed) => {
+      let ok = true;
+      for (const { id: p, hears, passkey } of await cfosBeside(c.env.sql, c.caller!.tenantId, person, c.now)) if (hears && !mailed.includes(p) && await tellCfo(c.env.sql, c.env.alerts, { tenantId: c.caller!.tenantId, person: p, ...newKeyMail(until), key: `new-key:${c.caller!.tenantId}:${person}:${c.now.toISOString()}:${p}`, now: c.now }) === "failed" && passkey) ok = false;
+      return ok;
+    }, untold: (c) => untoldRefusal(c.env, c.caller!.tenantId, c.now, COOLING_OFF_HOURS * 3_600_000), approvalKeyUsed: (c, u) => noteApprovalKeyUse(c.env.sql, c.caller!.tenantId, u, c.now, (kind, detail) => tellOwners(c, kind, detail)), confirmed: confirmApproval,
     legalHold: (c) => legalHold(c.env.sql, c.caller!.tenantId),
     // Sentinel Guard's restrictions (./guard.ts): refuses, never allows; a policy change that only tightens is never gated, one that loosens meets the step-up.
     guard: async (c, route, proposal) => {

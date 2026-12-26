@@ -181,18 +181,18 @@ export const PILOT_TERMS_TICK = "Tick the box to accept the terms, then send you
 export const PILOT_JS = `(function () {
   var PATH = ${JSON.stringify(PILOT_REQUEST_PATH)};
   var pop = document.getElementById("pilot");
-  // A link to #pilot (the site's "Contact") opens the form at once.
+  ${/* A link to #pilot (the site's "Contact") opens the form at once. */""}
   if (pop && pop.showPopover) {
     var hash = function () { if (location.hash === "#pilot" && !pop.matches(":popover-open")) { try { pop.showPopover(); } catch (e) {} } };
     hash(); window.addEventListener("hashchange", hash);
   }
   var form = document.getElementById("pilot-form");
   if (!form) return;
-  // The form's counter (15 Dec 2026): "open" and "start", once each per page load, nothing of the person.
+  ${/* The form's counter (15 Dec 2026): "open" and "start", once each per page load, nothing of the person. */""}
   var told = {};
   function tell(ev) { if (told[ev]) return; told[ev] = true; try { fetch(${JSON.stringify(PILOT_FUNNEL_PATH)}, { method: "POST", credentials: "same-origin", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ event: ev }) }).catch(function () {}); } catch (e) {} }
-  // The bot check (15 Dec 2026, worker/src/pilotPow.ts): a challenge fetched when the form opens, solved in small steps
-  // while the person types; its answer goes with the request. Off on the server, the challenge is null and nothing runs.
+  ${/* The bot check (15 Dec 2026, worker/src/pilotPow.ts): a challenge fetched when the form opens, solved in small steps */""}
+  ${/* while the person types; its answer goes with the request. Off on the server, the challenge is null and nothing runs. */""}
   var work = null;
   function zero(d) { var z = 0; for (var i = 0; i < d.length; i++) { if (d[i] === 0) { z += 8; continue; } return z + Math.clz32(d[i]) - 24; } return z; }
   function solve() {
@@ -222,21 +222,21 @@ export const PILOT_JS = `(function () {
   var busy = false, done = false;
   form.addEventListener("input", function () { tell("start"); solve(); if (key && !busy) key.value = newKey(); });
   function say(t, kind) { if (!st) return; st.textContent = t; st.className = "bzf-st " + kind; st.hidden = false; }
-  // What the pilot pass beside the form hears (22 Dec 2026, ./pilotPass.ts PASS_JS): which sign-ins are shown and the
-  // request's states. Events on the form only, words and the reference only; nothing of them leaves the page.
+  ${/* What the pilot pass beside the form hears (22 Dec 2026, ./pilotPass.ts PASS_JS): which sign-ins are shown and the */""}
+  ${/* request's states. Events on the form only, words and the reference only; nothing of them leaves the page. */""}
   function emit(n, d) { try { if (form.dispatchEvent && typeof CustomEvent === "function") form.dispatchEvent(new CustomEvent(n, { detail: d })); } catch (x) {} }
   function v(n) { var el = form.elements.namedItem(n); return el ? el.value : ""; }
-  // The terms' box (21 Dec 2026, src/lib/legalEntity.ts consentHtml): only in the page once the terms are live; then the
-  // request carries the hash of the set it accepts, and only when ticked. Without the box nothing changes.
+  ${/* The terms' box (21 Dec 2026, src/lib/legalEntity.ts consentHtml): only in the page once the terms are live; then the */""}
+  ${/* request carries the hash of the set it accepts, and only when ticked. Without the box nothing changes. */""}
   var terms = form.elements.namedItem(${JSON.stringify(TERMS_FIELD)});
-  // Sign in to fill in the form (20 Dec 2026, worker/src/pilotSignin.ts): the Worker says which providers are set (only
-  // those buttons show) and, once after a sign-in, the name and email the provider gave, as text; its ticket goes with
-  // the request so the desk can note the provider. Nothing else of the account reaches the page.
+  ${/* Sign in to fill in the form (20 Dec 2026, worker/src/pilotSignin.ts): the Worker says which providers are set (only */""}
+  ${/* those buttons show) and, once after a sign-in, the name and email the provider gave, as text; its ticket goes with */""}
+  ${/* the request so the desk can note the provider. Nothing else of the account reaches the page. */""}
   var sso = document.getElementById("pilot-sso"), PROVIDERS = ${JSON.stringify(SIGNIN_PROVIDERS)}, LABELS = ${JSON.stringify(SIGNIN_LABEL)};
-  // The one-tab marker (surface review, 21 Dec 2026): a click on a provider's button in this tab notes the provider and
-  // the time in sessionStorage, which no other site and no other tab can write. The request is sent by itself only when
-  // the sign-in that comes back is the one this tab started, within the sign-in's ten minutes; read once. Without it
-  // (a sign-in another site opened, storage blocked) the fields are filled and the person presses Send.
+  ${/* The one-tab marker (surface review, 21 Dec 2026): a click on a provider's button in this tab notes the provider and */""}
+  ${/* the time in sessionStorage, which no other site and no other tab can write. The request is sent by itself only when */""}
+  ${/* the sign-in that comes back is the one this tab started, within the sign-in's ten minutes; read once. Without it */""}
+  ${/* (a sign-in another site opened, storage blocked) the fields are filled and the person presses Send. */""}
   var MARK = "purser.pilot-signin";
   function mark(p) { try { sessionStorage.setItem(MARK, p + " " + Date.now()); } catch (x) {} }
   function marked(p) {
@@ -245,8 +245,8 @@ export const PILOT_JS = `(function () {
     var parts = typeof m === "string" ? m.split(" ") : [], at = Number(parts[1]);
     return parts.length === 2 && parts[0] === p && isFinite(at) && Date.now() - at >= 0 && Date.now() - at < ${SIGNIN_MARK_TTL_MS};
   }
-  // 21 Dec 2026: from the trial's report (/pilot, "Book a real pilot"), the name and e-mail its sign-in gave, this tab
-  // only, read once; the fields filled where empty, nothing sent.
+  ${/* 21 Dec 2026: from the trial's report (/pilot, "Book a real pilot"), the name and e-mail its sign-in gave, this tab */""}
+  ${/* only, read once; the fields filled where empty, nothing sent. */""}
   (function () {
     var p = null;
     try { p = JSON.parse(sessionStorage.getItem("purser.pilot-prefill") || "null"); sessionStorage.removeItem("purser.pilot-prefill"); } catch (x) { p = null; }
@@ -273,10 +273,10 @@ export const PILOT_JS = `(function () {
         if (who) who.hidden = false;
         any = false; tell("start"); solve();
         if (pop && pop.showPopover && !pop.matches(":popover-open")) { try { pop.showPopover(); } catch (x) {} }
-        // A sign-in is the request (21 Dec 2026, the owner; the note under the buttons says so): sent at once when the
-        // fields pass the browser's own checks, through the same submit (bot check, one key, one request); otherwise the
-        // person finishes the form as before.
-        // Only for the sign-in this tab started (the marker above): one another site opened only fills the fields.
+        ${/* A sign-in is the request (21 Dec 2026, the owner; the note under the buttons says so): sent at once when the */""}
+        ${/* fields pass the browser's own checks, through the same submit (bot check, one key, one request); otherwise the */""}
+        ${/* person finishes the form as before. */""}
+        ${/* Only for the sign-in this tab started (the marker above): one another site opened only fills the fields. */""}
         if (marked(me.provider) && form.checkValidity && form.requestSubmit && form.checkValidity()) { try { form.requestSubmit(); } catch (x) {} }
         else if (terms && !terms.checked) say(${JSON.stringify(PILOT_TERMS_TICK)}, "wait");
       }
@@ -284,8 +284,8 @@ export const PILOT_JS = `(function () {
       emit("pilot:providers", { any: any });
     }).catch(function () {});
   }
-  // The drop zone (15 Dec 2026, the owner): the file input covers it, so a click or a dropped file both land in it; the
-  // chosen file shows its name and size, with a button to remove it. Checked here too: a PDF, at most 2 MB.
+  ${/* The drop zone (15 Dec 2026, the owner): the file input covers it, so a click or a dropped file both land in it; the */""}
+  ${/* chosen file shows its name and size, with a button to remove it. Checked here too: a PDF, at most 2 MB. */""}
   var drop = document.getElementById("pilot-drop"), inv = form.elements.namedItem("invoice"), pick = document.getElementById("pilot-pick");
   function showFile() {
     var x = inv && inv.files && inv.files[0];
@@ -303,11 +303,11 @@ export const PILOT_JS = `(function () {
     var fx = document.getElementById("pilot-fx");
     if (fx) fx.addEventListener("click", function () { inv.value = ""; showFile(); });
   }
-  // The comment's count (15 Dec 2026), as text.
+  ${/* The comment's count (15 Dec 2026), as text. */""}
   var note = form.elements.namedItem("comments"), count = document.getElementById("pilot-count");
   if (note && count) note.addEventListener("input", function () { count.textContent = Array.from(note.value).length + " / " + note.maxLength; });
   form.addEventListener("input", function (e) { var f = e.target; if (f && f.validity && f.validity.valid && f.getAttribute("aria-invalid")) { f.removeAttribute("aria-invalid"); f.removeAttribute("aria-describedby"); } });
-  // While the form is open over the page, nothing behind it takes the focus or is read; closing it gives the page back.
+  ${/* While the form is open over the page, nothing behind it takes the focus or is read; closing it gives the page back. */""}
   if (pop && pop.addEventListener) pop.addEventListener("toggle", function (e) {
     pop.setAttribute("aria-modal", String(e.newState === "open"));
     for (var n = pop; n && n !== document.body; n = n.parentElement) Array.prototype.forEach.call(n.parentElement.children, function (x) { if (x !== n && !/^(SCRIPT|STYLE)$/.test(x.tagName)) x.inert = e.newState === "open"; });
@@ -316,21 +316,21 @@ export const PILOT_JS = `(function () {
     e.preventDefault();
     if (busy || done) return;
     form.classList.add("tried");
-    // What is missing is named, and tied to its field: a colour alone tells nothing to who can't see it (24 Dec 2026).
+    ${/* What is missing is named, and tied to its field: a colour alone tells nothing to who can't see it (24 Dec 2026). */""}
     if (!form.reportValidity()) {
       var wrong = Array.prototype.filter.call(form.elements || [], function (f) { return f.willValidate && !f.validity.valid; });
       wrong.forEach(function (f) { f.setAttribute("aria-invalid", "true"); f.setAttribute("aria-describedby", "pilot-status"); });
       say(${JSON.stringify(PILOT_MISSING)}.replace("{fields}", wrong.map(function (f) { var l = f.labels && f.labels[0]; return ((l && l.querySelector("span")) || l || { textContent: f.name }).textContent.trim(); }).join(", ")), "bad"); return;
     }
     busy = true; if (btn) btn.disabled = true; say(${JSON.stringify(PILOT_SENDING)}, "wait"); emit("pilot:state", { state: "sending" });
-    // Not sent: too many tries (429), no connection (the fetch itself failed), or any other refusal; what was typed stays.
+    ${/* Not sent: too many tries (429), no connection (the fetch itself failed), or any other refusal; what was typed stays. */""}
     function failed(x) {
       busy = false; if (btn) btn.disabled = false;
       var why = x === "offline" ? "offline" : x && x.s === 429 ? "toomany" : "failed";
       say(why === "toomany" ? ${JSON.stringify(PILOT_TOO_MANY)} : why === "offline" ? ${JSON.stringify(PILOT_OFFLINE)} : ${JSON.stringify(PILOT_FAILED)}, "bad");
       emit("pilot:state", { state: why });
     }
-    // The sample invoice (15 Dec 2026): read here, sent as base64 with the request; a PDF by its first bytes, at most 2 MB.
+    ${/* The sample invoice (15 Dec 2026): read here, sent as base64 with the request; a PDF by its first bytes, at most 2 MB. */""}
     function file() {
       var f = form.elements.namedItem("invoice"), x = f && f.files && f.files[0];
       if (!x) return Promise.resolve(null);
@@ -349,15 +349,15 @@ export const PILOT_JS = `(function () {
     fetch(PATH, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(sent) })
       .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, s: r.status, b: b }; }, function () { return { ok: false, s: r.status, b: null }; }); })
       .then(function (x) {
-        // The bot check refused (a challenge that expired while the form was open): one new challenge, sent once more.
+        ${/* The bot check refused (a challenge that expired while the form was open): one new challenge, sent once more. */""}
         if (!x.ok && x.b && x.b.code === "botcheck" && !again) { work = null; solve().then(function (p) { send(p, true); }); return; }
         if (!x.ok || !x.b || typeof x.b.reference !== "string" || typeof x.b.message !== "string") { failed({ s: x.s }); return; }
-        // 200: the Worker's first answer to this same request again (its key, or everything the person sent); 201: stored now.
+        ${/* 200: the Worker's first answer to this same request again (its key, or everything the person sent); 201: stored now. */""}
         var again2 = x.s === 200;
         busy = false; done = true; form.setAttribute("data-ref", x.b.reference); say(again2 ? ${JSON.stringify(PILOT_ALREADY)} : x.b.message, "ok");
         emit("pilot:state", { state: again2 ? "already" : "sent", reference: x.b.reference });
         if (pop) pop.classList.add("sent");
-        // The received screen (15 Dec 2026, the owner): the form gives way to a check that draws itself and the reference.
+        ${/* The received screen (15 Dec 2026, the owner): the form gives way to a check that draws itself and the reference. */""}
         var fin = document.getElementById("pilot-done"), fref = document.getElementById("pilot-done-ref");
         var fh = document.getElementById("pilot-done-h");
         if (fh && again2) fh.textContent = ${JSON.stringify("Request already received")};

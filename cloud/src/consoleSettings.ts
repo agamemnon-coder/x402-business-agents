@@ -21,33 +21,35 @@ import { findText, SETTINGS } from "./settingsList.js";
 const LIST = JSON.stringify(SETTINGS.map((s) => ({ ...s, cards: s.cards.map(({ id, h, see, ask, row }, i) => ({ id, h, see, ask, row, f: findText(s, s.cards[i]!) })) }))).replace(/</g, "\\u003c");
 
 export const SETTINGS_JS = String.raw`
-// --- Settings' layout (./consoleSettings.ts) -----------------------------------------------------------------------------
+${/* --- Settings' layout (./consoleSettings.ts) ----------------------------------------------------------------------------- */""}
 const SET_GROUPS=['you','company','safety','advanced'];
 const SET_LIST=` + LIST + String.raw`;
 const inLang=(h)=>h[NL?1:0];
-// Who sees a card, by what GET /v1/me said.
+${/* Who sees a card, by what GET /v1/me said. */""}
 const setMay=(m,s)=>(m.scopes||[]).includes(s),setHere=(m)=>m.kind==='session';
 const SET_SEE={all:()=>true,person:(m)=>setHere(m)&&!!m.user,account:(m)=>setHere(m)&&!m.demo,real:(m)=>!m.demo,owner:(m)=>setMay(m,'admin'),notOwner:(m)=>!setMay(m,'admin'),
   ownerHere:(m)=>setMay(m,'admin')&&setHere(m)&&!m.demo,ownerReal:(m)=>setMay(m,'admin')&&!m.demo,approver:(m)=>!!CFG.engine&&setHere(m)&&!setMay(m,'admin')&&setMay(m,'approve'),
   keyInSecurity:(m)=>!!CFG.engine&&SET_SEE.ownerHere(m)&&setMay(m,'approve'),passkey:(m)=>setHere(m)&&m.signed_in_with==='passkey'&&!m.demo,
-  engine:(m)=>!!CFG.engine&&!m.demo,engineHere:(m)=>!!CFG.engine&&setHere(m),centre:(m)=>securityShown(m),decides:(m)=>gvMay(m),laptops:(m)=>!!CFG.engine&&gvMay(m),leave:(m)=>offboardingShown(m)};
-// What only the API knows, asked once a sign-in, when a search finds such a setting. No answer: it is not offered.
+  engine:(m)=>!!CFG.engine&&!m.demo,engineHere:(m)=>!!CFG.engine&&setHere(m),engineReal:(m)=>SET_SEE.engineHere(m)&&!m.demo,centre:(m)=>securityShown(m),decides:(m)=>gvMay(m),laptops:(m)=>!!CFG.engine&&gvMay(m),leave:(m)=>offboardingShown(m)};
+${/* Whether the page of the two logs (./approvalLogView.ts) has anything to show this person: Approvals and Settings lead there only then. */""}
+const logsOn=async(m)=>SET_SEE.engineReal(m)&&(!!(await api('/v1/engine/approval-log?limit=1')).on||!!(await api('/v1/engine/keylog')).on);
+${/* What only the API knows, asked once a sign-in, when a search finds such a setting. No answer: it is not offered. */""}
 const SET_ASK={identities:()=>api('/v1/me/identities').then((r)=>!!(r.offered.length||r.linked.length)),engine:()=>engineStatus().then((e)=>!!(e&&e.emergency_stop)),
-  continuity:(m)=>engineStatus().then((e)=>continuityShown(m,e)),keylog:async(m)=>!!CFG.engine&&keyLogShown(m,await api('/v1/engine/keylog'))};
+  logs:(m)=>logsOn(m),continuity:(m)=>engineStatus().then((e)=>continuityShown(m,e))};
 let SET_SAID={token:null};
 function setAsked(k,m,then){if(!S)return false;if(SET_SAID.token!==S.token)SET_SAID={token:S.token};const said=SET_SAID;
   if(!(k in said)){said[k]=null;Promise.resolve().then(()=>SET_ASK[k](m)).then((x)=>!!x,()=>false).then((x)=>{said[k]=x;if(x&&said===SET_SAID)then()})}return said[k]===true}
-// The settings a search finds, for this person: every typed word in the title, the section or its other words, in either
-// language; a title that starts with what was typed goes first. It reads, and opens nothing. then: draw again.
+${/* The settings a search finds, for this person: every typed word in the title, the section or its other words, in either */""}
+${/* language; a title that starts with what was typed goes first. It reads, and opens nothing. then: draw again. */""}
 function settingsFind(q,m,then){
   const ws=String(q||'').trim().toLowerCase().split(/\s+/).filter(Boolean);if(!m||!ws.length||ws.join('').length<2)return [];const out=[];
   for(const s of SET_LIST)for(const c of s.cards){if(!c.h||!SET_SEE[c.see](m)||!ws.every((w)=>c.f.includes(w)))continue;if(c.ask&&!setAsked(c.ask,m,then))continue;
     const h=inLang(c.h),sec=inLang(s.h),n=c.h.map((x)=>x.toLowerCase()),typed=ws.join(' ');
     out.push({id:c.id,icon:s.icon,h,sec:sec===h?t('cs.set.g.'+s.group):sec,rank:n.some((x)=>x.startsWith(typed))?0:n.some((x)=>x.includes(typed))?1:2})}
   return out.sort((a,b)=>a.rank-b.rank)}
-// The page's sections from the list: cards holds what each card is by its id (nothing when it has nothing to show).
+${/* The page's sections from the list: cards holds what each card is by its id (nothing when it has nothing to show). */""}
 function settingsOf(cards,m){return SET_LIST.map((s)=>settingsSection(s.key,s.group,s.icon,inLang(s.h),inLang(s.sub),s.cards.filter((c)=>!c.row&&SET_SEE[c.see](m)).map((c)=>{const n=cards[c.id];if(n&&!n.id)n.id=c.id;return n})))}
-// Landing on a setting (?at=its id, or its section's name): unfold what it is in, bring it into view, focus it.
+${/* Landing on a setting (?at=its id, or its section's name): unfold what it is in, bring it into view, focus it. */""}
 function settingsLand(q){
   SET_PAGE.say();
   const at=q&&q.get&&q.get('at');if(!at||!/^[a-z-]{1,30}$/.test(at))return;
@@ -56,13 +58,13 @@ function settingsLand(q){
   const inn=n.closest('.set-sec');if(inn)SET_PAGE.open(inn);
   for(let d=n.closest('details');d;d=d.parentElement&&d.parentElement.closest('details'))d.open=true;
   if(!n.hasAttribute('tabindex'))n.tabIndex=-1;
-  // The first card of a part: the page from its top, so the part's name is in sight above it.
+  ${/* The first card of a part: the page from its top, so the part's name is in sight above it. */""}
   const first=!!inn&&(n===inn||n===inn.querySelector('.set-sh+*'));
   if(first)scrollTo(0,0);else n.scrollIntoView({block:n.classList.contains('set-row')?'center':'start'});n.focus({preventScroll:true});
-  // A part and its first card are in sight already; another card or a row is shown with a ring for a moment.
+  ${/* A part and its first card are in sight already; another card or a row is shown with a ring for a moment. */""}
   if(!first){n.classList.add('flash');setTimeout(()=>n.classList.remove('flash'),1600)}}
-// A switch: a native checkbox (keyboard, form semantics and its checked state as they are) shown as a switch, its
-// aria-checked kept equal to checked however checked changes (a click, or a card putting it back after a refusal).
+${/* A switch: a native checkbox (keyboard, form semantics and its checked state as they are) shown as a switch, its */""}
+${/* aria-checked kept equal to checked however checked changes (a click, or a card putting it back after a refusal). */""}
 function settingsToggle(id,checked){
   const i=el('input','set-sw');i.type='checkbox';i.id=id;i.setAttribute('role','switch');
   const d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'checked');
@@ -70,35 +72,35 @@ function settingsToggle(id,checked){
   i.addEventListener('change',()=>i.setAttribute('aria-checked',String(i.checked)));
   i.checked=!!checked;return i}
 // One setting as a row: the title (a label when the control is a field: o.for, the field's id) and its control side by
-// side, one line of description under the title. A single control stays the title's next sibling (label + select).
+${/* side, one line of description under the title. A single control stays the title's next sibling (label + select). */""}
 function settingsRow(title,desc,control,o){o=o||{};
   const r=el('div','set-row'+(o.cls?' '+o.cls:''));if(o.id)r.id=o.id;
   const tt=el(o.for?'label':'span','set-rt',[o.icon?ic(o.icon):null,title]);if(o.for)tt.htmlFor=o.for;r.append(tt);
   const cs=[].concat(control??[]).filter((x)=>x!==null&&x!==undefined&&x!==false);
-  // How it folds on a phone: a value or a switch stays beside its title; a field or a button goes under it.
+  ${/* How it folds on a phone: a value or a switch stays beside its title; a field or a button goes under it. */""}
   if(!desc)r.classList.add('set-one');
   if(cs.length===1&&cs[0] instanceof Element){if(cs[0].classList.contains('set-sw'))r.classList.add('set-sw-row');else if(!desc&&cs[0].classList.contains('set-val'))r.classList.add('set-kv')}
   if(cs.length===1&&cs[0] instanceof Element){cs[0].classList.add('set-rc');r.append(cs[0])}
   else if(cs.length)r.append(el('div','set-rc',cs));
   if(desc)r.append(el('p','set-rd',desc));
   return r}
-// A card of rows (and whatever else a card holds under them: a message, a note).
+${/* A card of rows (and whatever else a card holds under them: a message, a note). */""}
 function settingsCard(kids,o){o=o||{};const c=el('div','card panel set-card'+(o.cls?' '+o.cls:''),kids);if(o.id)c.id=o.id;return c}
-// A section: its small heading and its cards; nothing when none of its cards is there for this person.
+${/* A section: its small heading and its cards; nothing when none of its cards is there for this person. */""}
 function settingsSection(key,group,icon,title,sub,kids){
   const ks=[].concat(kids).filter(Boolean);if(!ks.length)return null;
   const s=el('section','set-sec',[el('h2','set-sh',title),...ks]);s.id='set-'+key;s.tabIndex=-1;
   s.dataset.group=group;s.dataset.icon=icon;s.dataset.title=title;s.dataset.sub=sub;return s}
-// How a section stands now, in the words its own card shows; nothing where the card says nothing. bad: its card warns.
+${/* How a section stands now, in the words its own card shows; nothing where the card says nothing. bad: its card warns. */""}
 const SET_NOW={ownbank:'.set-val',notify:'.pill',estop:'.pill'};
 function settingsNow(s){const key=s.id.slice(4),w=[...s.querySelectorAll('.note-warn')].find((n)=>!n.closest('[hidden]:not(.set-sec)'));if(w)return {bad:true,text:w.textContent};
   if(key==='people'){const n=s.querySelectorAll('table.ppl tbody tr').length;return n?{text:inLang(n===1?['1 person','1 persoon']:[n+' people',n+' personen'])}:null}
   const n=SET_NOW[key]&&s.querySelector(SET_NOW[key]);return n&&n.textContent.trim()?{bad:n.matches('.pill.bad'),text:n.textContent.trim()}:null}
-// The page now on the screen: open(section) shows one alone, open(null) the overview; say() reads the states again.
+${/* The page now on the screen: open(section) shows one alone, open(null) the overview; say() reads the states again. */""}
 let SET_PAGE={open(){},say(){}};
-// A setting that is seldom needed: its name and how it stands now on one line, the rest behind it.
+${/* A setting that is seldom needed: its name and how it stands now on one line, the rest behind it. */""}
 function settingsFold(h,now,kids){return el('details','set-fold',[el('summary','',[h,now?el('span','set-on',now):null,ic('chevron-down')]),...kids])}
-// The page: the overview, or one section alone, or what a search finds.
+${/* The page: the overview, or one section alone, or what a search finds. */""}
 function settingsPage(sections){
   const secs=sections.filter(Boolean);let one=null;
   const main=el('div','set-main',secs);main.id='set-main';
@@ -107,7 +109,7 @@ function settingsPage(sections){
   const none=el('p','set-none');none.hidden=true;none.setAttribute('role','status');
   const over=el('nav','set-over');over.setAttribute('aria-label',t('cs.set.nav'));
   const says=new Map();
-  // A link: a plain click opens it here, any other (a new tab) and Back go by its address.
+  ${/* A link: a plain click opens it here, any other (a new tab) and Back go by its address. */""}
   const link=(cls,kids,s)=>{const a=el('a',cls,kids);a.href='#/settings'+(s?'?at='+s.id.slice(4):'');
     a.onclick=(e)=>{if(e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();q.value='';settingsFilter(secs,'',none);
       if(location.hash!==a.getAttribute('href'))history.pushState(null,'',a.getAttribute('href'));
@@ -128,8 +130,8 @@ function settingsPage(sections){
   q.addEventListener('keydown',(e)=>{if(e.key==='Escape'&&q.value){e.preventDefault();q.value='';settingsFilter(secs,'',none);mode()}});
   SET_PAGE={open,say};open(null);
   return wrap}
-// The search: a row, or a card without rows, stays when its words hold what was typed (a section's own title keeps the
-// whole section); the rest is set aside with a class, never removed, so clearing the box brings everything back as it was.
+${/* The search: a row, or a card without rows, stays when its words hold what was typed (a section's own title keeps the */""}
+${/* whole section); the rest is set aside with a class, never removed, so clearing the box brings everything back as it was. */""}
 function settingsFilter(secs,typed,none){
   const q=String(typed||'').trim().toLowerCase();const words=(n)=>String(n.textContent||'').toLowerCase();let any=0;
   for(const s of secs){const all=!q||String(s.dataset.title||'').toLowerCase().includes(q);let shown=0;
@@ -143,23 +145,23 @@ function settingsFilter(secs,typed,none){
 `;
 
 export const SETTINGS_CSS = String.raw`
-/* --- Settings (./consoleSettings.ts): a sub-navigation beside sections of quiet row cards ------------------------------ */
+${/* --- Settings (./consoleSettings.ts): a sub-navigation beside sections of quiet row cards ------------------------------ */ ""}
 .signed-in #view .set-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 26px; }
 .signed-in #view .set-wrap[data-mode="one"] { gap: 8px; max-width: 760px; }
 .signed-in #view .set-sec[hidden], .signed-in #view .set-wrap:not([data-mode="all"]) .set-over, .signed-in #view .set-wrap:not([data-mode="one"]) .set-back, .signed-in #view .set-wrap[data-mode="one"] .set-find { display: none; }
 .signed-in #view .set-find { max-width: 420px; }
-/* A setting behind its own line. */
+${/* A setting behind its own line. */ ""}
 .signed-in #view .set-fold { border-top: 1px solid var(--border); } .signed-in #view .set-fold > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto 18px; gap: 16px; align-items: center; min-height: 60px; cursor: pointer; list-style: none; } .set-fold > summary::-webkit-details-marker { display: none; }
 .signed-in #view .set-fold > summary :is(h2, b) { margin: 0; font-size: 16px; font-weight: 600; } .signed-in #view .set-fold[open] { padding-bottom: 20px; } .signed-in #view .set-fold > summary > .ic { grid-column: 3; justify-self: end; } .signed-in #view .set-fold > summary > .set-on { grid-row: 1; grid-column: 2; } .set-fold[open] > summary > .ic svg { transform: rotate(180deg); }
 .signed-in #view .set-back { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--text); font-weight: 600; font-size: 15px; text-decoration: none; }
-/* The overview: every section once, as rows on the ground. */
+${/* The overview: every section once, as rows on the ground. */ ""}
 .signed-in #view .set-over { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 56px; align-items: start; }
 .signed-in #view .set-ol { list-style: none; margin: 0 0 30px; padding: 0; border-top: 1px solid var(--border); }
 .signed-in #view .set-or { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto 16px; align-items: center; gap: 4px 14px; min-height: 66px; padding: 10px 4px; border-bottom: 1px solid var(--border); color: var(--text); text-decoration: none; }
 .signed-in #view .set-or .ic { display: inline-flex; color: var(--muted); } .signed-in #view .set-or:hover { background: var(--sunken); }
 .signed-in #view .set-ot { display: grid; gap: 2px; min-width: 0; } .signed-in #view .set-ot b { font-weight: 600; font-size: 16px; } .signed-in #view .set-os { font-size: 14px; line-height: 1.4; color: var(--muted); }
 .signed-in #view .set-on { font-size: 14px; color: var(--muted); text-align: right; max-width: 170px; overflow-wrap: anywhere; }
-/* What a card warns about comes first: the one lifted sheet of the overview. */
+${/* What a card warns about comes first: the one lifted sheet of the overview. */ ""}
 .signed-in #view .set-warns { grid-column: 1 / -1; display: grid; gap: 10px; margin: 0 0 30px; } .signed-in #view .set-warns:empty { display: none; }
 .signed-in #view a.set-warn { display: grid; grid-template-columns: 24px minmax(0, 1fr) 16px; align-items: center; gap: 4px 16px; padding: 18px 20px; border: 1px solid var(--text); border-radius: 12px; background: var(--surface); color: var(--text); text-decoration: none; } .signed-in #view .set-warn > .ic { display: inline-flex; }
 .signed-in #view .set-warn:focus-visible, .signed-in #view .set-or:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 12px; }
@@ -177,10 +179,10 @@ export const SETTINGS_CSS = String.raw`
 .signed-in #view .set-sec > h2.set-sh { margin: 0 0 0 4px; font-size: 11.5px; font-weight: 500 !important; letter-spacing: .13em; text-transform: uppercase; color: var(--faint, var(--muted)); }
 .signed-in #view .set-sec > .card { margin: 0; scroll-margin-top: 96px; }
 .signed-in #view .set-miss { display: none !important; }
-/* A row the search opened: the ring inside the card, which clips what stands out of it. */
+${/* A row the search opened: the ring inside the card, which clips what stands out of it. */ ""}
 .signed-in #view .set-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: 11px; }
 .signed-in #view .set-row.flash { outline-offset: -3px; }
-/* A card of rows: no padding of its own, a hairline between rows. */
+${/* A card of rows: no padding of its own, a hairline between rows. */ ""}
 .signed-in #view .card.set-card { padding: 2px 0; overflow: hidden; }
 .signed-in #view .card.set-card > :not(.set-row) { margin-left: 20px; margin-right: 20px; }
 .signed-in #view .card.set-card > :not(.set-row):last-child:not(:empty) { margin-bottom: 14px; }
@@ -197,27 +199,27 @@ export const SETTINGS_CSS = String.raw`
 .signed-in #view .set-val { color: var(--text); font-size: 14px; text-align: right; overflow-wrap: anywhere; }
 .signed-in #view .set-val.mono, .signed-in #view .set-rc code { font-size: 12.5px; }
 .signed-in #view .set-rc code { padding: 4px 8px; border-radius: 7px; background: color-mix(in srgb, var(--text) 6%, transparent); overflow-wrap: anywhere; }
-/* The profile's head row: the initials, the name and the role. */
+${/* The profile's head row: the initials, the name and the role. */ ""}
 .signed-in #view .set-row.set-me { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "c t" "c d"; padding-top: 18px; padding-bottom: 18px; }
 .signed-in #view .set-row.set-me .set-rc { justify-self: start; }
 .signed-in #view .set-row.set-me .set-rt { font-size: 16px; }
 .signed-in #view .set-row.set-me .sav { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 600; font-size: 15px; }
-/* The switch: a native checkbox, drawn as a track and a knob. */
+${/* The switch: a native checkbox, drawn as a track and a knob. */ ""}
 .signed-in #view input.set-sw { -webkit-appearance: none; appearance: none; position: relative; flex: none; width: 42px; height: 24px; margin: 0; border-radius: 999px; border: 1px solid transparent; background: var(--edge); cursor: pointer; transition: background-color .18s ease, border-color .18s ease; }
 .signed-in #view input.set-sw::before { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--surface); transition: transform .18s ease; }
 .signed-in #view input.set-sw:checked { background: var(--accent); }
 .signed-in #view input.set-sw:checked::before { transform: translateX(18px); }
 .signed-in #view input.set-sw:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; box-shadow: none; }
 .signed-in #view input.set-sw:disabled { opacity: .55; cursor: progress; }
-/* Feedback: the text under its row, the button under the text. */
+${/* Feedback: the text under its row, the button under the text. */ ""}
 .signed-in #view .set-fbx { display: grid; gap: 10px; justify-items: end; margin-bottom: 16px; }
 .signed-in #view .set-fbx textarea { width: 100%; box-sizing: border-box; min-height: 84px; font: inherit; padding: 10px 12px; }
-/* A card's lead row (what the rows under it are), quieter than the rows. */
+${/* A card's lead row (what the rows under it are), quieter than the rows. */ ""}
 .signed-in #view .set-row.set-lead { background: color-mix(in srgb, var(--text) 2.5%, transparent); }
 .signed-in #view .set-row.set-cur .set-rt { color: var(--accent); }
-/* A row's message (a note under the rows). */
+${/* A row's message (a note under the rows). */ ""}
 .signed-in #view .set-card [role="status"]:empty { display: none; }
-/* The larger cards (people, keys, recovery, the key log, offboarding) keep their own insides, in the same frame. */
+${/* The larger cards (people, keys, recovery, the key log, offboarding) keep their own insides, in the same frame. */ ""}
 .signed-in #view .set-card > h2.sub-h, .signed-in #view .set-card > h3 { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--border); font-size: 14.5px; }
 .signed-in #view #set-offboarding > .card { border-color: color-mix(in srgb, var(--bad) 28%, var(--border)); }
 .signed-in #view .set-sec > .card:not(.set-card) { padding: 20px; }

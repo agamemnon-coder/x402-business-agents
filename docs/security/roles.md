@@ -49,9 +49,8 @@ key, which stops working once the first passkey is made. `test/pilot-look-around
 **Does owner imply approve? No** (separation of duties): in a company that has a CFO, the owner does not approve. A
 company "has a CFO" when a CFO who is not erased has a passkey to sign in with; a CFO an owner deactivated still counts
 (12 Dec 2026, `cloud/src/auth.ts` `companyHasCfo`: deactivating the CFO never hands an owner the approval; the owners
-approve again only once the CFO is erased, and since 24 Dec 2026 only 72 hours after that, or once a second owner
-confirms it; two accounts under one name are one person; a CFO added in those hours waits as long, for an agent's
-passport and spend too: `cloud/src/cfoGone.ts`). A company without one keeps working as
+approve again only once the CFO is erased, and that erasure waits 72 hours, with two owners as with one, and the CFO can
+stop it: "Taking the CFO's say away" below, `cloud/src/cfoGone.ts`). A company without one keeps working as
 before: there the owner also holds `approve`, and the console says so on the payment card ("You approve as owner: this
 company has no CFO"). Adding a CFO who signs in takes `approve` from the owners at their next request.
 
@@ -219,7 +218,9 @@ approval key, then approvals. Now (src/engine/host.ts `passkeyFinish`, cloud/src
      a CFO's new key waits its 72 hours, if a CFO's own key confirmed it. So when the only CFO changes phones, no owner
      can put another key in the waiting one's place, or confirm one for a person of their own. Nobody confirms a key in
      those 72 hours; after them the CFO's new key does. It is still best to add a second key, a security key in the
-     company safe, before changing phones: then the CFO also approves payments in those 72 hours.
+     company safe, before changing phones: then the CFO also approves payments in those 72 hours. A CFO's key of a kind
+     the FIDO Alliance reports unsafe keeps this rule in force as well: it confirms nothing, and no owner steps in for it
+     before that CFO was deactivated and reactivated, as after a lost phone.
   2. Otherwise an owner may, for example for a company's first CFO. But not the owner who added the person or whose
      invite they last accepted, while another active owner could. And never that owner while the person holds an
      approval key past its cooling-off (this matters in a company without a CFO, where the owners approve).
@@ -228,25 +229,30 @@ approval key, then approvals. Now (src/engine/host.ts `passkeyFinish`, cloud/src
      owner deactivates and then reactivates them. Their keys stop, and the next key falls under rule 2.
   Every key confirmed this way waits its 72 hours, and everyone who holds an approval key is told by e-mail and named in
   the event (`approvers_told`). `test/cloud-key-vouch.test.ts`.
+  `test/authority-search.test.ts` looks for a way round these rules on the real routes. Every pair of two owners, the
+  accountant, the clerk, a viewer and an API key, the CFO's named stand-ins among them, takes the steps that touch who
+  may approve (thirteen kinds, `test/support/authoritySearch.ts`), in every order up to a depth and longer ones at
+  random, and tries to pay a bill the CFO never signed. It is a search, not a proof. The only way it finds is the one
+  under "Taking the CFO's say away": the CFO's access taken away, 72 hours, and a CFO who did not say no in them.
 - **Stopping a key you did not make** (24 December 2026): while a key on your own account is in its cooling-off, you can
   stop it yourself once another approval key of yours is past its own. Before, only another owner or approver could, and
   in a firm with one owner that was the owner who had made it.
 - **What stays open** in who confirms a key:
-  - An owner who takes the CFO's access away can put their own person in the CFO's place after 72 hours. An owner who
-    enrolled an approval key before the company had a CFO approves at once when the CFO is erased
-    ([approver-continuity.md](approver-continuity.md), case 6). The CFO is told of the deactivation or the erasure at the
-    e-mail address on record. **A CFO without an address on record gets no e-mail**, and neither does anyone while the
-    company's Purser Cloud has no e-mail provider; then only the owners and the company's log have it. When an owner
-    changes the address first, the old address is told of that.
+  - The owners can end the CFO's say, one of them or all together, but never at once and never unheard: "Taking the CFO's
+    say away" below. **A CFO without an address on record gets no e-mail**, and neither does anyone while the
+    company's Purser Cloud has no e-mail provider; then only the owners and the company's log have it, and the answer to
+    the owner says so (`cfo_told`). When an owner changes the address first, the old address is told of that.
   - While no CFO holds a key that is past its cooling-off, or one that a CFO's own key confirmed, an only owner can still
     confirm a key on the CFO's account, or one for a person of their own. That is so in the first 72 hours of a first
     CFO's key, and again each time every key of the CFO was stopped: after a deactivation, or a role change (for the
-    company's only CFO refused, 409 `last_cfo`, until another CFO has a sign-in passkey), or when an owner stops the
+    company's only CFO who signs refused, 409 `last_cfo`, until another CFO's approval key is past its cooling-off), or when an owner stops the
     CFO's new key while it waits. Without `{ add: true }` such a key takes the place of the CFO's waiting
-    key, and the CFO cannot stop it themselves while they hold no key past its cooling-off: only an owner can, who may be
-    the one who confirmed it. A second owner whom the first one made up can confirm too. Every owner, and the CFO and
+    key. Since 26 December 2026 the CFO stops it themselves on the page `/cfo-stop`, with a sign-in passkey they had
+    before it. A second owner whom the first one made up can confirm too. Every owner, and the CFO and
     everyone who holds an approval key (at the address on record), is told, and the 72 hours run.
-  - The company's very first approval key asks for nobody, as before.
+  - The company's very first approval key asks for nobody, as before. Since 26 December 2026 it does cool off when the
+    company has a CFO who is somebody else and has a sign-in passkey: an owner could otherwise add a CFO of their own
+    before the real one made a key, and pay with it at once.
 - **A CFO signs for an agent** (an agent's passport, or a spend over it) only with an approval key past its cooling-off
   on record, and with a sign-in passkey that is older than that key or than the cooling-off itself (403
   `no_approval_key`, `cooling_off`). So a CFO account an owner has just made signs nothing for an agent. A new passkey on
@@ -262,6 +268,61 @@ approval key, then approvals. Now (src/engine/host.ts `passkeyFinish`, cloud/src
   the console and an event to the company's alert webhook; refusals are also in the cloud's security log
   (`access.denied` with the reason) and the engine's audit log (`passkey.endorsement_required`,
   `passkey.endorsement_refused`, `passkey.key_authorised`, `passkey.cooling_off_refused`).
+
+## Taking the CFO's say away
+
+Since 26 December 2026 (`cloud/src/cfoGone.ts`, `cfoStop.ts`, `eraseNow.ts`). Until that day one owner who erased the CFO
+waited 72 hours, but a second owner could confirm it with their passkey, and then the owners approved any amount at once.
+That route is gone. The owners of a company may still part with their CFO; it takes 72 hours, the CFO is told first, and
+the CFO can say no.
+
+- **Erasing the CFO waits.** `POST /v1/users/{id}/erase` answers `202 { waits_until, cfo_told }`. For 72 hours nothing
+  changes: the CFO signs in and approves, the owners do not. Then the five-minute job carries it out, and the owners
+  approve from that moment. Asking twice, or a second owner asking too, makes it no sooner.
+- **The CFO is told at once** at every e-mail address on record: their own, and those of the accounts they sign in with.
+  Every owner is told too. The mail has no link; it says which page to open. An owner who first changes or removes the
+  CFO's address, or a linked account, waits 72 hours before this can be asked at all (409 `cfo_address_changed`). When
+  the CFO has an address and no mail went, nothing waits (503 `cfo_not_told`).
+- **The CFO stops it with their own passkey**: signed in, under what waits (`POST /v1/waiting/{id}/stop`), or on the page
+  `/cfo-stop`, which needs no sign-in, because an owner may have deactivated them first. The passkey signs under a tag of
+  its own (`purser/cfo-stop/v1`); it opens no session and approves nothing. A passkey an owner removed still counts there
+  (its public half is kept for this alone, `cfo_old_passkeys`). A kept passkey is never replaced: no other key can be
+  enrolled under its id (401), the public key decides whose signature it is, and the same passkey enrolled again counts
+  from the first time.
+  The page works while the platform is frozen. An owner can take the removal back as well. An owner may
+  ask again after a stop; the 72 hours then start again, and so does the CFO's say. When the CFO stops it while the job
+  is already ending their approval keys, they stay CFO, may make a new approval key at once, and are told so.
+- **It does not wait** where another CFO signs already: active, able to sign in, with an approval key past its
+  cooling-off that signs. A key of a kind the FIDO Alliance reports unsafe signs nothing, so a CFO who holds no other does
+  not count ([approver-continuity.md](approver-continuity.md), case 19). Nor does it wait for a CFO who never made a
+  passkey, nor in a visitor's test company.
+
+The other roads to the same end, and what stops them:
+
+- **Give the CFO another role.** 409 `last_cfo` until another CFO signs, by the same measure. A CFO an owner has just
+  added is not enough, nor one whose only key is of a kind reported unsafe. Of two CFOs who sign, sent away at the same
+  moment, one stays.
+- **Deactivate the CFO.** At once, since access must be able to stop at once. No owner approves by it: a deactivated
+  CFO still counts.
+- **Add a CFO of one's own, before or after that.** Their approval key waits 72 hours, also when it is the company's
+  first; and it is not made at all for 72 hours after an owner changed the CFO's e-mail address. The CFO is told of the
+  key, also when deactivated, and stops it on `/cfo-stop`. When a CFO with a passkey has an address and no mail went, the
+  new key is stopped at once (503 `cfo_not_told`) and the owners are told; it can be added again. After a deactivation they can
+  do so for 30 days, so a company is not held for ever by someone who left. A key the CFO's own approval key confirmed
+  stays, unless the key that confirmed it is of a kind reported unsafe since.
+- **Take the CFO's passkey away, or put one of one's own on the CFO's account.** Never the last one (409 `last_cfo`).
+  The old passkey still stops both of the above. A new one gets no approval key where the CFO holds one that works
+  (above); where the CFO has none yet, the key made with it waits 72 hours like any other, and the CFO stops it.
+- **Two CFOs, both erased.** Each waits, unless one of them signs.
+- **A backup put back, or the database put back in time (`cloud/src/accessKept.ts`).** A removal that waited then is
+  closed: an owner asks again. A company with a CFO now (a deactivated one too) and none in the older copy approves 72
+  hours later. A CFO's passkey that an owner removed since keeps its no, also when that CFO is deactivated now. Only the
+  platform's operator does this.
+
+What it does not do: decide who is right. An owner who keeps asking and a CFO who keeps saying no are held where they
+are, and payments above the limit wait for the CFO, or for a new CFO's key once the 30 days are over.
+`test/cloud-cfo-gone.test.ts`, `test/cloud-cfo-stop-attacks.test.ts`, `test/cloud-two-rules-at-once.test.ts`,
+`test/authority-search.test.ts`.
 
 **Owner recovery takes two platform admins.** `POST /v1/admin/tenants/{id}/recovery` by one named admin key asks for
 it (how the owner was checked: `video_call`, `in_person` or `phone_callback`); no key is issued. A second, different

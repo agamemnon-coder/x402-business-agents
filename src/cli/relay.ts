@@ -26,6 +26,8 @@ import { recoverHolds } from "../policy/holds.js";
 import { recoverRecordPulls } from "../agents/sourcing.js";
 import { resumeInterrupted } from "../policy/saga.js";
 import { health, RECONCILE_EVERY_MS } from "../ops/health.js";
+import { ownerChannels } from "../ops/alarmNotice.js";
+import { mdsFeedTick } from "../passkey/mdsFeed.js";
 import { checkpointStatus, checkpointTick } from "../audit/checkpointer.js";
 import { audit as auditRow } from "../audit/log.js";
 import { MONEY_SLI_EVERY_MS, recordMoneySli } from "../ops/moneySli.js";
@@ -311,6 +313,18 @@ function sloTick(): void {
   }
 }
 
+// The FIDO Metadata Service, daily (P08-007; src/passkey/mdsFeed.ts): a key model reported revoked or compromised stops
+// for new approvals and the owner is told; a late or unreachable feed changes nothing. It never holds up this loop.
+const ownerNotify = ownerChannels(process.env, (url, init) => fetch(url, init));
+let mdsRunning = false;
+function mdsTick(): void {
+  if (mdsRunning || once) return; // --once ends before a fetch would: it would only count as a failure
+  mdsRunning = true;
+  void mdsFeedTick(db, { fetchFn: (url, init) => fetch(url, init), now: new Date(), notify: ownerNotify }).then((r) => {
+    if (r.ran) console.log(`${stamp()} mds      ${r.ok ? `FIDO metadata no ${r.applied.no} applied${r.applied.keys.length + r.applied.revoked.length ? `; ${r.applied.keys.length + r.applied.revoked.length} key(s) STOPPED` : ""}` : `not renewed (no key changes): ${redactSecrets(r.error)}`}`);
+  }, (e: unknown) => console.error(`${stamp()} mds      ${redactSecrets((e as Error).message)}`)).finally(() => { mdsRunning = false; });
+}
+
 // Customer payments left "being settled" (src/finance/settlements.ts): every 5 minutes, not only with the hourly
 // reconciliation, so a sale whose row a crash cut off is closed, or charged-with-no-delivery goes to the CFO, soon.
 let settlementsAt = 0;
@@ -485,6 +499,7 @@ while (!stopping) {
   recordPullsTick();
   await reconcileTick();
   sloTick();
+  mdsTick();
   await settlementsTick();
   await finalityTick();
   await hubTick();

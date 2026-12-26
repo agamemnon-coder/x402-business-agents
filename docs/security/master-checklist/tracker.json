@@ -481,9 +481,9 @@
   {
    "id": "P02-023",
    "title": "Strict certificate validation, trust-store hygiene and key-usage constraints",
-   "status": "partial",
-   "evidence": "src/attest/tpm2.ts; src/attest/sevSnp.ts; src/attest/intelRoot.ts; src/crypto/pqCa.ts (keyUsage); AMD ARK CRL checked fail-closed (sevSnp.ts); start gate refuses TLS checks off or TLS<1.2 (startGate.ts)",
-   "gap": "General outbound trust-store policy beyond the start gate is open.",
+   "status": "done",
+   "evidence": "src/lib/tlsPolicy.ts and src/lib/outboundPolicy.ts (certificate checks and the TLS 1.2 floor asked before every call and every redirect); test/tls-policy.test.ts (an ended certificate, another name, an unknown CA and TLS 1.1 refused over real connections); test/no-tls-disable.test.ts; src/ops/startGate.ts; src/attest/sevSnp.ts; src/attest/intelRoot.ts; src/crypto/pqCa.ts",
+   "gap": "The per-call check covers fetch in the long-running programs of the runner, not one-off scripts; partners' certificates are not pinned; the Workers' outbound TLS is Cloudflare's.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -991,9 +991,9 @@
   {
    "id": "P04-010",
    "title": "Short-lived workload certificates, automated renewal and revocation",
-   "status": "partial",
-   "evidence": "src/crypto/pqCa.ts; src/notary/revocation.ts; src/notary/link.ts",
-   "gap": "Certificates and notary revocation exist; no automated renewal and no CRL/OCSP for the certificates.",
+   "status": "done",
+   "evidence": "npm run pq-ca -- renew and revoke (scripts/pq-ca.ts, src/crypto/pqCa.ts); notary/src/linkPki.ts, notary/src/dialoutHub.ts, notary/src/dialoutClient.ts (a current signed revocation list at each dial and every hour); docs/security/post-quantum.md; test/notary-link-pki.test.ts; test/pq-ca-lifecycle.test.ts",
+   "gap": "In code and rehearsal: no notary uses the private CA yet, and the daily timer is the owner's. The relay's and the gateway's certificates are Cloudflare's.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -1011,9 +1011,9 @@
   {
    "id": "P04-012",
    "title": "Internal PKI trust-anchor distribution and root rollover",
-   "status": "partial",
-   "evidence": "src/notary/link.ts (pinned link keys); docs/security/key-transparency.md; src/crypto/pqCa.ts",
-   "gap": "Pins are distributed by hand per link; no root rollover procedure or test.",
+   "status": "done",
+   "evidence": "npm run pq-ca -- rollover (scripts/pq-ca.ts), rehearsed over real TLS with the old root, both, and the new one alone: test/notary-link-pki.test.ts; two link keys at once during a change: src/notary/link.ts, test/notary-link.test.ts; docs/security/post-quantum.md; docs/security/key-transparency.md",
+   "gap": "The new roots.pem and pin files are placed on each peer by hand, by design.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -2342,8 +2342,8 @@
    "id": "P08-007",
    "title": "FIDO Metadata Service verification and authenticator status lifecycle",
    "status": "partial",
-   "evidence": "src/passkey/mds.ts; test/support/mds.ts; docs/evidence/fido-mds3-2026-12-04.json; signing-chain CRLs required in refreshMds; older BLOB refused; status change revokes legs and audits (src/cli/mdsRefresh.ts)",
-   "gap": "No scheduled fetch yet; CRL scope (IDP, critical extensions) not checked.",
+   "evidence": "src/passkey/mdsFeed.ts (the relay fetches and verifies the FIDO list and its signing chain's revocation lists every day), src/attest/crlScope.ts (what a list covers: distribution point, critical extensions, delta, reasons), src/passkey/modelStatus.ts (a model reported unsafe approves nothing new); test/mds-feed.test.ts; src/passkey/mds.ts; docs/evidence/fido-mds3-2026-12-04.json",
+   "gap": "On the runner only: Purser Cloud's engine reads the list of stopped models, but nothing there fills it yet. A passkey's model is the key's own word, so it is only used to refuse.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -3342,8 +3342,8 @@
    "id": "P10-032",
    "title": "Capacity planning, dependency failure, queue backpressure, graceful degradation",
    "status": "partial",
-   "evidence": "docs/ops/slo.md; test/chaos-partners.test.ts; cloud/src/storageQuota.ts",
-   "gap": "Partner-outage behaviour and quotas tested; no capacity plan or load test against the production limits.",
+   "evidence": "docs/ops/capacity.md (what was measured, each limit and what gives way first); docs/ops/2026-12-25-cloud-load.md; docs/ops/slo.md; test/chaos-partners.test.ts; cloud/src/storageQuota.ts",
+   "gap": "No load test against the hosted service or its real limits; a company with thousands of invoices was not measured, and work per payment grows with the ledger.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -3421,9 +3421,9 @@
   {
    "id": "P11-007",
    "title": "Trusted Types for DOM sinks where supported",
-   "status": "open_code",
-   "evidence": "test/purser-os-shell.test.ts (Purser OS only)",
-   "gap": "Not set on Cloud console, relay or approval pages (no require-trusted-types-for in their CSP).",
+   "status": "done",
+   "evidence": "require-trusted-types-for on every page of the site Worker, Purser Cloud and the local servers (worker/src/core.ts withSiteBaseline, cloud/src/baseHeaders.ts, src/servers/localHeaders.ts, src/ui/trustedTypes.ts); test/trusted-types-walk.test.ts; test/surface-hardening.test.ts; test/browser/trusted-types.check.ts (on every pull request)",
+   "gap": "Checked in Chromium only; a browser without Trusted Types was simulated there. Live after the next deploy.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -4921,9 +4921,9 @@
   {
    "id": "P14-002",
    "title": "Hash-chain every event with sequence, previous hash, tenant and event type",
-   "status": "partial",
-   "evidence": "src/audit/log.ts:hashRow (seq, prev_hash, event, actor); test/audit-chain-breaks.test.ts",
-   "gap": "Tenant id is not a hashed field; isolation is by one ledger per company, so a cross-company row swap is not caught by the hash alone.",
+   "status": "done",
+   "evidence": "src/audit/ledgerTenant.ts and src/lib/ledgerTag.ts (the company's tag inside each new row's hashed payload in Purser Cloud); src/audit/log.ts:hashRow; test/audit-tenant-tag.test.ts; test/audit-chain-breaks.test.ts; test/payment-dossier.test.ts",
+   "gap": "A company's own runner names no company in its rows, and a row without a tag is deliberately no fault; whoever rewrites the whole chain can rewrite the tag, which the signed checkpoints cover.",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -5242,8 +5242,8 @@
    "id": "P15-007",
    "title": "Pseudonymization, tokenization and selective disclosure where appropriate",
    "status": "partial",
-   "evidence": "src/lib/personalData.ts (accountsMaskedJson); src/witness/heads.ts (salted commitments); src/audit/erasable.ts",
-   "gap": "Masking and blinded commitments exist; supplier bank details are stored as such, with no tokenization at rest.",
+   "evidence": "src/ap/accountToken.ts (invoices and the supplier list in Purser Cloud's database hold an HMAC token of the account under a key that stays in the company's engine); test/account-token.test.ts; src/lib/personalData.ts (accountsMaskedJson); src/witness/heads.ts; src/audit/erasable.ts",
+   "gap": "The engine keeps an invoice's full IBAN, because it pays from it, and the plain hash of a supplier on file, because the signed terms are compared with it; older database rows keep the old hash until the next feed or import.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -5351,9 +5351,9 @@
   {
    "id": "P15-018",
    "title": "Delete derived data, sessions, exports, indexes and third-party copies where applicable",
-   "status": "partial",
-   "evidence": "cloud/src/privacy.ts (offboardTenant); cloud/src/exports.ts (kept a day); test/cloud-retention.test.ts",
-   "gap": "Own derived data, sessions and exports are deleted; copies at Airwallex, in sealed off-site backups and in witnesses have no deletion procedure.",
+   "status": "done",
+   "evidence": "cloud/src/copiesElsewhere.ts (what other services still hold is listed in the same write as the erasure, and followed to an answer); src/ops/copyKeys.ts and npm run copy:forget (a company's engine copies become unreadable); test/copies-elsewhere.test.ts; test/platform-copy.test.ts; cloud/src/privacy.ts (offboardTenant); cloud/src/exports.ts; test/cloud-retention.test.ts",
+   "gap": "The database part of the sealed copy holds all companies in one file, so older copies are deleted by hand; tried against stand-ins, not yet asked of a service for real.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -5871,9 +5871,9 @@
   {
    "id": "P17-003",
    "title": "Assess maintainer reputation, activity, ownership transfers and package provenance",
-   "status": "partial",
-   "evidence": "docs/dependencies.md (why each override, look-again date); .github/dependabot.yml (5-day cooldown)",
-   "gap": "Overrides are justified and updates delayed; no systematic maintainer, ownership-change or provenance review of dependencies.",
+   "status": "done",
+   "evidence": "npm run npm-trust (scripts/npm-trust.ts, src/advisories/npmTrust.ts): for all 601 npm packages the products lock, npm's signature, proven builds, new publishers, moved or dropped provenance, versions under five days old and install scripts, against docs/security/npm-registry.json, each change explained in docs/security/npm-registry-explained.json; test/npm-trust.test.ts; docs/dependencies.md; .github/dependabot.yml",
+   "gap": "Sigstore's transparency log is not read; an added maintainer shows from the second snapshot on; a project's activity is not scored.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -5931,9 +5931,9 @@
   {
    "id": "P17-009",
    "title": "CISA KEV and EPSS-informed remediation where applicable",
-   "status": "open_code",
-   "evidence": "src/sentinel/sensors/advisories.ts (OSV JSON only)",
-   "gap": "No KEV or EPSS data is read; advisories are not ranked by exploitation likelihood.",
+   "status": "done",
+   "evidence": "docs/security/advisories/ (pinned OSV, KEV and EPSS snapshots); npm run open-advisories (scripts/open-advisories.ts, src/sentinel/advisories/, src/advisories/osv.ts): exploited first, then EPSS, then severity, each with a fix-by day from docs/security/policies/vulnerability-management.md; test/open-advisories.test.ts",
+   "gap": "A person takes the snapshots again; older than 14 days they are a finding of their own. A CVSS 4 vector without a severity word counts as high.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -6352,8 +6352,8 @@
    "id": "P18-014",
    "title": "Fuzz parser, API, crypto encodings, PDF/OCR, canonicalization, state machines",
    "status": "partial",
-   "evidence": "fuzz/targets/ (webauthn, invoice-text, pdf-budget, approval-terms); src/fuzz/untrustedParsers.ts; docs/evidence/fuzzing-coverage-guided.md; fuzz/targets/jcs-canonical.ts: a differential target over the four canonical JSON encoders (server, phone, notary, metal-pay), 1,535,656 inputs on 11 Dec with no finding, its seeds run in CI (test/fuzz-jcs-canonical.test.ts); Jazzer targets proof-parsers, approval-machine, cloud-routes (90 s each, docs/evidence/fuzzing-coverage-guided.md); seeds in CI via test/fuzz-p18-targets.test.ts; found and fixed ErsError in src/ers/ers.ts",
-   "gap": "Owner: add the three targets and jcs-canonical to the matrix in .github/workflows/fuzz.yml (workflows are not edited by Claude).",
+   "evidence": "Twelve targets in fuzz/targets/, all in .github/workflows/fuzz.yml since 25 Dec (every night, and on a pull request that changes a fuzzed parser); new: bill-files, device-evidence, outside-answers; approval-machine approves again; two readers repaired (src/attest/der.ts, src/attest/tpm2.ts); docs/evidence/fuzzing-coverage-guided.md; test/fuzz-p18-targets.test.ts; test/fuzz-jcs-canonical.test.ts; src/fuzz/untrustedParsers.ts",
+   "gap": "No target yet for sanctions lists, A2A envelopes or the mail-forwarding code; OCR is not fuzzed.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -6422,8 +6422,8 @@
    "id": "P18-021",
    "title": "Long-duration soak tests, resource leaks and peak-load stress testing",
    "status": "partial",
-   "evidence": "test/chain-soak.test.ts; test/airwallex-soak.test.ts; scripts/load-try.ts; test/clearing-load-payment.test.ts",
-   "gap": "Chain and partner soak and a load script exist; no long hosted soak or recorded peak-load result for Purser Cloud.",
+   "evidence": "npm run cloud:soak (scripts/cloud-soak.ts, test/support/cloudSoak.ts); docs/ops/2026-12-25-cloud-load.md and docs/ops/2026-12-25-cloud-soak.md (25 companies and 200 invoices at once; 480 invoices in 21 minutes; no double payment, no foreign row, no broken chain); test/cloud-soak.test.ts; test/chain-soak.test.ts; test/airwallex-soak.test.ts; scripts/load-try.ts",
+   "gap": "Local only: one Node process, a database in memory and a stand-in bank. No soak of the hosted service and no run of hours or days; whether and when is the owner's decision.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -6522,8 +6522,8 @@
    "id": "P18-031",
    "title": "Measure test duration, flakiness, failure reproduction and coverage gaps",
    "status": "partial",
-   "evidence": "scripts/ci-test-summary.ts; docs/evidence/coverage.md",
-   "gap": "Summary and coverage are recorded; no flakiness rate or per-test duration trend is tracked.",
+   "evidence": "scripts/test-trend.ts (reads the blob reports CI keeps: flaky tests, the slowest tests, files that became slower, files that failed as a whole); test/test-trend.test.ts; scripts/ci-test-summary.ts; docs/evidence/coverage.md",
+   "gap": "No flakiness rate is on record: nothing collects the runs by itself yet.",
    "owner": "code",
    "priority": "P3",
    "effort": "S"
@@ -6722,8 +6722,8 @@
    "id": "P19-014",
    "title": "Use SMT solvers for authorization constraints, invariants and edge-case generation",
    "status": "partial",
-   "evidence": "scripts/formal-dafny.sh (Dafny with bundled Z3 4.12.1); formal/dafny/",
-   "gap": "Z3 backs the Dafny proofs; no SMT use for role/policy constraints or generated edge cases.",
+   "evidence": "test/authority-search.test.ts with test/support/authoritySearch.ts: a bounded search over roles, keys, stand-ins and thirteen kinds of steps for a way to pay without the CFO, three steps deep in CI on who gets an approval key; docs/security/roles.md; Z3 behind the Dafny proofs (scripts/formal-dafny.sh, formal/dafny/); test/payment-life-random.test.ts",
+   "gap": "By bounded exhaustion on the code's own routes, not by a solver and not a proof; the recovery by two platform admins and batches are not among the steps.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -6881,9 +6881,9 @@
   {
    "id": "P20-010",
    "title": "User/entity/agent behavior analytics with privacy-safe baselines",
-   "status": "partial",
-   "evidence": "src/policy/anomaly.ts; src/fraudmodel/; docs/security/anomaly-model-eval.json; src/guard/detectors.ts (velocity)",
-   "gap": "Payee-based anomaly model and agent velocity exist; no per-user or per-agent behaviour baseline.",
+   "status": "done",
+   "evidence": "src/guard/behaviour.ts and cloud/src/guardBaselines.ts: one short baseline per person, key and agent (hours, kinds of act, country, class of amount), counts only, never sent to a model; docs/security/behaviour-eval.json; docs/security/sentinel-guard.md; test/guard-behaviour.test.ts; src/policy/anomaly.ts; docs/security/anomaly-model-eval.json",
+   "gap": "Measured on made-up firms only, no real company's history; by design a careful insider and an agent misled into a very large payment in office hours are not caught by it; hours are UTC and weekends do not count.",
    "owner": "code",
    "priority": "P3",
    "effort": "L"
@@ -6951,9 +6951,9 @@
   {
    "id": "P20-017",
    "title": "Threat intelligence ingestion from trusted feeds, CVE, KEV, EPSS, vendor advisories",
-   "status": "partial",
-   "evidence": ".github/workflows/osv-scanner.yml (daily OSV); src/sentinel/sensors/advisories.ts; .github/dependabot.yml",
-   "gap": "OSV and Dependabot feed advisories; no KEV, EPSS or vendor advisory ingestion.",
+   "status": "done",
+   "evidence": "src/sentinel/sensors/advisories.ts reads the pinned OSV, KEV and EPSS snapshots over all 25 lockfiles (docs/security/advisories/); .github/workflows/osv-scanner.yml (daily OSV); .github/dependabot.yml; test/open-advisories.test.ts; test/purser-security.test.ts",
+   "gap": "Vendor advisories arrive through OSV (GitHub, RustSec, PyPA) and the Fedora record, not through a feed per vendor.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -7112,8 +7112,8 @@
    "id": "P20-033",
    "title": "Security metrics: detection coverage, response time, patch time, unresolved findings",
    "status": "partial",
-   "evidence": "src/sentinel/posture.ts; docs/evidence/scorecard.json; docs/security/sentinel.md",
-   "gap": "Posture score and layer status exist; no response-time, patch-time or open-finding age metrics.",
+   "evidence": "src/sentinel/metrics.ts and scripts/security-metrics.ts: patch time, days to a written answer, age of open advisories, the game days' detection and containment; test/security-metrics.test.ts; docs/security/sentinel.md; docs/evidence/scorecard.json",
+   "gap": "docs/evidence/security-metrics.json gets the new figures when its generator next runs with the full history; a person's response to a real incident is not measured, because none is on record.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -8161,9 +8161,9 @@
   {
    "id": "P24-045",
    "title": "Maintain trust center with accurate security claims, policies and evidence summaries",
-   "status": "partial",
-   "evidence": "src/redesign/security.ts; docs/claims.md; test/claims-opening.test.ts; docs/compliance/vendor-questionnaire.md",
-   "gap": "Public /security and /trust pages, a claims ledger and a questionnaire exist on purseragent.com and in the repository; no policies to download and no dated evidence summaries on the site.",
+   "status": "done",
+   "evidence": "/trust and /trust.md show nine tests and drills with day, result, record and limit, read from the committed records (src/redesign/evidenceSummary.ts, test/trust-evidence.test.ts, test/trust-page.test.ts); src/redesign/security.ts; docs/claims.md; test/claims-opening.test.ts; docs/compliance/vendor-questionnaire.md",
+   "gap": "English only; the policies are linked, not offered as a download.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -8662,8 +8662,8 @@
    "id": "P26-001",
    "title": "Every applicable control has owner, scope, implementation, test evidence, reviewer, residual risk",
    "status": "partial",
-   "evidence": "docs/security/compliance-map.md; src/compliance/controls.ts; docs/controls-matrix.md",
-   "gap": "Controls carry code, tests and records; named owner, independent reviewer and per-control residual risk are not recorded.",
+   "evidence": "docs/compliance/control-owners.md and src/compliance/ownership.ts (58 controls with owner, scope, code, tests or records and a residual risk of their own); test/control-owners.test.ts; docs/security/compliance-map.md; src/compliance/controls.ts; docs/controls-matrix.md",
+   "gap": "Nobody outside Purser has reviewed a control, and one person owns them all; the 33 rows of docs/controls-matrix.md are not in the list.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -9291,9 +9291,9 @@
   {
    "id": "X-PLAN-041",
    "title": "A transparency log for every approval",
-   "status": "partial",
-   "evidence": "docs/security/key-transparency.md; cloud/src/keylog/; src/codeTransparency/",
-   "gap": "Key and code transparency exist; each approval is hash-chained and checkpointed but not logged to a public transparency log.",
+   "status": "done",
+   "evidence": "docs/security/approval-log.md; src/approvallog/log.ts; cloud/src/approvallog/; sdk/typescript/src/approval-log.ts; test/approval-log.test.ts; test/cloud-approval-log.test.ts; test/console-approval-log.test.ts (a forged, dropped, changed or borrowed approval, a fork and a cut-back log are each found)",
+   "gap": "No outside witness cosigns the log's heads yet, so a split view shows only to someone who kept an earlier head; the full check against the CFO's own list is in the TypeScript SDK only; a company's own runner has no log.",
    "owner": "code",
    "priority": "P3",
    "effort": "L"
@@ -9301,9 +9301,9 @@
   {
    "id": "X-PLAN-042",
    "title": "Trusted Types everywhere",
-   "status": "partial",
-   "evidence": "docs/security/purser-os.md:68 (require-trusted-types-for on the OS shell)",
-   "gap": "Only the Purser OS shell sets Trusted Types; Cloud, the site Worker and the local pages do not.",
+   "status": "done",
+   "evidence": "docs/security.md; the portal with its late files, the approval pages, /try, /pilot and the local dashboards carry the directive, and no page leaves the default policy's name free: test/trusted-types-walk.test.ts, test/browser/trusted-types.check.ts; Purser OS shell: docs/security/purser-os.md",
+   "gap": "Two static pages without a script in the Purser OS image, the exported office document and the browser extension's own pages are not covered.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -9382,8 +9382,8 @@
    "id": "X-PLAN-050",
    "title": "Detection rules",
    "status": "partial",
-   "evidence": "src/sentinel/layers.ts; src/sentinel/sensors/; Sentinel Guard's correlation rules over the company's own events (src/guard/detectors.ts): 11 Dec account-takeover (a recovery or approval-key change, then a payee change and payments within a day), alert-silencing (alert target or chat hook removed, then a payee change) and tamper-alarm, each tied to the playbook's hold, freeze and step-up (test/guard-takeover.test.ts)",
-   "gap": "Correlation rules run on Purser Cloud's own events; none is tuned on a real company's history yet, and shipped logs outside Purser are not ruled on.",
+   "evidence": "src/guard/detectors.ts: new rules agent-overreach, connector-trouble, reading-refused, strange-money and unusual-behaviour beside account-takeover, alert-silencing and tamper-alarm; docs/security/guard-redteam.json (what each of the 53 red-team attacks leaves in the log and which rule sees it); test/guard-behaviour.test.ts; test/guard-takeover.test.ts; src/sentinel/layers.ts; src/sentinel/sensors/",
+   "gap": "Only unusual-behaviour has a measured false-alarm rate; a revoked agent that keeps trying writes no audit row; nothing is tuned on a real company, and logs shipped outside Purser are not ruled on.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -9461,9 +9461,9 @@
   {
    "id": "X-PLAN-058",
    "title": "The Rust advisories (RUSTSEC-2026-0387, -0220, rsa Marvin, tracing-subscriber)",
-   "status": "open_code",
-   "evidence": "docs/security/vex/README.md (open, affected); mpctls/osv-scanner.toml",
-   "gap": "RUSTSEC-2026-0387 and -0220 are still recorded as open and affected in mpctls and the Purser Key firmware; crates not updated or replaced.",
+   "status": "partial",
+   "evidence": "The Purser Key firmware no longer locks the affected crypto-bigint (hardware/purser-key/firmware/p256-host, Cargo.lock); the other Rust advisories have dated not_affected statements; docs/security/advisories/waiting.json; docs/security/vex/README.md; mpctls/osv-scanner.toml",
+   "gap": "crypto-bigint 0.5.5 stays in mpctls/ until TLSNotary moves (looked at again by 5 March 2027); the Solo 2 board build has its own lockfile with the older p256 crate.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -10211,9 +10211,9 @@
   {
    "id": "X-591-016",
    "title": "Pin and record every model version and agent package; verify signatures",
-   "status": "partial",
-   "evidence": "cloud/src/ask/model.ts; docs/security/cbom.cdx.json; scripts/ai-bom.ts (npm run ai-bom); docs/security/ai-bom.json; test/ai-bom.test.ts; src/claude/models.ts (modelRefused before every request)",
-   "gap": "Every model and AI package is inventoried and pinned (sha512); npm registry signatures are not verified (needs the network).",
+   "status": "done",
+   "evidence": "npm's registry signatures verified on every test run for every npm package the products lock, under two pinned keys (src/advisories/npmTrust.ts, test/npm-trust.test.ts); cloud/src/ask/model.ts; src/claude/models.ts (modelRefused before every request); docs/security/ai-bom.json; test/ai-bom.test.ts; docs/security/cbom.cdx.json",
+   "gap": "npm packages in tool and test lockfiles are not covered by the signature check.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"

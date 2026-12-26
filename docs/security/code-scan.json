@@ -1,9 +1,9 @@
 {
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
-  "network": 242,
+  "network": 246,
   "process": 151,
-  "file-write": 501,
+  "file-write": 508,
   "dynamic-code": 17,
   "time-literal": 58,
   "opaque-blob": 0,
@@ -264,7 +264,7 @@
    "file-write": 4
   },
   "src/cli/complianceControls.ts": {
-   "file-write": 4
+   "file-write": 5
   },
   "src/cli/complianceMap.ts": {
    "file-write": 1
@@ -393,6 +393,9 @@
    "process": 2,
    "file-write": 2
   },
+  "src/cli/mdsRefresh.ts": {
+   "network": 1
+  },
   "src/cli/metalBalance.ts": {
    "file-write": 1
   },
@@ -498,7 +501,7 @@
    "file-write": 1
   },
   "src/cli/relay.ts": {
-   "network": 1,
+   "network": 3,
    "process": 3
   },
   "src/cli/reliability.ts": {
@@ -870,6 +873,9 @@
   "src/ops/cloudDrift.ts": {
    "network": 2
   },
+  "src/ops/copyKeys.ts": {
+   "file-write": 6
+  },
   "src/ops/ctWatch.ts": {
    "network": 1
   },
@@ -1110,6 +1116,9 @@
   },
   "cloud/src/cardSignature.ts": {
    "credential": 1
+  },
+  "cloud/src/cfoStop.ts": {
+   "network": 1
   },
   "cloud/src/claude/mcp.ts": {
    "time-literal": 1

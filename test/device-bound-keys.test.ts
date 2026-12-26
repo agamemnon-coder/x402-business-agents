@@ -11,9 +11,11 @@ import { describe, expect, it } from "vitest";
 import { openDb, type DB } from "../src/db/open.js";
 import { TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
 import { confirmPasskey, openEnrolment } from "../src/passkey/ledger.js";
+import { applyModelList } from "../src/passkey/pqSecurityKeyLeg.js";
 import { processAssertion, processRegistration, type InboxItem } from "../src/passkey/process.js";
 import { challengeFor, signInChallengeFor } from "../src/passkey/storedSignature.js";
 import { createProposal } from "../src/policy/approvals.js";
+import { enrolmentRefusal } from "../src/policy/deviceBound.js";
 import { currentPolicy, loosens, validateChange } from "../src/policy/rules.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { verifyAssertion } from "../worker/src/webauthn.js";
@@ -92,6 +94,23 @@ describe("device-bound approval keys", () => {
     set(db, "approval.aaguids", YUBIKEY);
     expect(await enrol(db, new FakeAuthenticator("cross-platform", { deviceBound: true }))).toMatchObject({ status: "refused", message: expect.stringMatching(/AAGUID|model/) });
     expect((await enrol(db, new FakeAuthenticator("cross-platform", { deviceBound: true, aaguid: YUBIKEY }))).status).toBe("pending");
+  });
+
+  it("an allowlist whose every model is reported unsafe locks nobody out: another named model enrols then, and only then", async () => {
+    const db = openDb(":memory:"), OTHER = "7b5f1c3e-1111-4222-8333-444455556666", THIRD = "8c5f1c3e-1111-4222-8333-444455556666";
+    const key = (aaguid?: string) => new FakeAuthenticator("cross-platform", { deviceBound: true, ...(aaguid ? { aaguid } : {}) });
+    const list = (no: number, ...bad: string[]) => applyModelList(db, { no, nextUpdate: "2027-02-01", models: bad.map((aaguid) => ({ aaguid, status: "REVOKED", description: null })) }, T0);
+    set(db, "approval.aaguids", `${YUBIKEY},${THIRD}`);
+    list(1, YUBIKEY);
+    // One of the company's own models is still good: its list stands.
+    expect(await enrol(db, key(OTHER))).toMatchObject({ status: "refused", message: expect.stringMatching(/allowlist/) });
+    list(2, YUBIKEY, THIRD);
+    expect(await enrol(db, key(YUBIKEY))).toMatchObject({ status: "refused", message: expect.stringMatching(/unsafe/) });
+    // One that names no model is no way round the list.
+    expect(await enrol(db, key())).toMatchObject({ status: "refused", message: expect.stringMatching(/allowlist/) });
+    expect((await enrol(db, key(OTHER))).status).toBe("pending");
+    // With that key somebody can change the list again, so it stands as before.
+    expect(enrolmentRefusal(db, { backupEligible: false, aaguid: OTHER.replace("7b", "9b") })).toMatch(/allowlist/);
   });
 
   it("the Worker's verifier (relay sign-in) refuses a backup-eligible assertion when asked for a device-bound key", async () => {

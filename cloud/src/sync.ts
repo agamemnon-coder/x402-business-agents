@@ -5,6 +5,7 @@
 // All rows of a push are written in one transaction.
 
 import { kindOfDocument, scanUntrusted } from "../../src/lib/fileScan.js";
+import { foreignRow, tagText } from "../../src/lib/ledgerTag.js";
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
 import { z } from "zod";
 import { auditRowHash, continues, GENESIS, ledgerEntryHash, type AuditRowIn, type LedgerEntryIn } from "./chains.js";
@@ -159,6 +160,15 @@ async function versioned(db: TenantDb, table: Extract<Table, "vendors" | "invoic
   }
 }
 
+/** An invoice's body without the plain hash of the account: a runner from before the tokens (src/ap/accountToken.ts) still sends it. */
+function withoutAccountHash(body: Record<string, unknown>): Record<string, unknown> {
+  const r = body.reading;
+  if (!r || typeof r !== "object" || Array.isArray(r) || !("account_sha256" in r)) return body;
+  const reading: Record<string, unknown> = { ...r };
+  delete reading.account_sha256;
+  return { ...body, reading };
+}
+
 /** Splits a pushed chain into the part the cloud already holds (it must match) and the part that continues it. */
 async function chainPart<T extends { prev_hash: string }>(rows: T[], n: (r: T) => number, own: (r: T) => string, stored: (num: number) => Promise<string | null>, head: { n: number; hash: string }, recompute: (r: T) => Promise<string>, what: string): Promise<{ fresh: T[]; unchanged: number }> {
   const sorted = [...rows].sort((a, b) => n(a) - n(b));
@@ -252,7 +262,7 @@ export async function applySync(db: TenantDb, blobs: Blobs, batch: SyncBatch, no
     if (!docs.has(inv.doc_sha256) && !(await db.one("documents", { sha256: inv.doc_sha256 }))) throw new SyncRefused(422, `invoice ${inv.id} names document ${inv.doc_sha256}, which the cloud does not hold; push the document with it`);
   }
   await versioned(db, "vendors", "vendor", batch.vendors, (r: SyncBatch["vendors"][number]) => ({ name: r.name, status: r.status, updated_at: r.updated_at }), iso, out, res.vendors!);
-  await versioned(db, "invoices", "invoice", batch.invoices, (r: SyncBatch["invoices"][number]) => ({
+  await versioned(db, "invoices", "invoice", batch.invoices.map((i) => ({ ...i, body: withoutAccountHash(i.body) })), (r: SyncBatch["invoices"][number]) => ({
     vendor: r.vendor, invoice_no: r.invoice_no, due_date: r.due_date, currency: r.currency, total: r.total, status: r.status, doc_sha256: r.doc_sha256, received_at: r.received_at, updated_at: r.updated_at,
   }), iso, out, res.invoices!);
   await versioned(db, "payments", "payment", batch.payments, (r: SyncBatch["payments"][number]) => ({ invoice_id: r.invoice_id, status: r.status, updated_at: r.updated_at }), iso, out, res.payments!);
@@ -260,7 +270,9 @@ export async function applySync(db: TenantDb, blobs: Blobs, batch: SyncBatch, no
     sort_key: `${r.at}|${r.id}`, at: r.at, rail: r.rail, direction: r.direction, currency: r.currency, moved: r.moved ? 1 : 0, reconciliation: r.reconciliation,
   }), iso, out, res.transactions!);
 
-  // The audit log: append-only, continuing the cloud's chain.
+  // The audit log: append-only, continuing the cloud's chain. A row that names another company (P14-002) is refused.
+  const foreign = foreignRow(batch.audit_rows, (await sha256Hex(tagText(db.tenantId))).slice(0, 32));
+  if (foreign) throw new SyncRefused(409, `audit row ${foreign.seq}: ${foreign.reason}`, true);
   const lastAudit = (await db.select<{ seq: number; row_hash: string }>("audit_rows", {}, { order: ["seq"], desc: true, limit: 1 }))[0];
   const audit = await chainPart<AuditRowIn>(batch.audit_rows, (r) => r.seq, (r) => r.row_hash,
     async (seq) => (await db.one<{ row_hash: string }>("audit_rows", { seq }))?.row_hash ?? null,

@@ -11,14 +11,19 @@
 import { openDb } from "../../src/db/open.js";
 import { TERMS_SCHEMA, termsHash, type Terms } from "../../src/lib/terms.js";
 import { beginExecution, createProposal, decide, finishExecution, type ProposalStatus } from "../../src/policy/approvals.js";
+import { permitTypedApprovals } from "../../src/policy/typedApproval.js";
 import { Finding } from "./util.js";
+
+/** How often a proposal was approved and an execution began, over every input: a run that never gets there watches nothing. */
+export const reached = { approved: 0, begun: 0, refused_changed: 0 };
 
 const T0 = Date.parse("2026-10-30T14:00:00Z");
 const STATUSES = new Set<ProposalStatus>(["PENDING_APPROVAL", "APPROVED", "REJECTED", "EXPIRED", "SUPERSEDED", "EXECUTING", "EXECUTED", "FAILED", "NEEDS_REAPPROVAL"]);
 
 export function fuzz(data: Buffer): void {
   if (data.length < 1) return;
-  const db = openDb(":memory:");
+  // A typed prefix approves only where a test permits it, in memory (src/policy/typedApproval.ts): without this nothing here is ever approved.
+  const db = permitTypedApprovals(openDb(":memory:"));
   let now = T0;
   const ids = ["P-0001", "P-0002"];
   const signed = new Map<string, string>();
@@ -42,6 +47,8 @@ export function fuzz(data: Buffer): void {
     else if (op === 3) {
       let ran = false;
       step("beginExecution", () => { beginExecution(db, id, () => {}, at); ran = true; });
+      if (ran) reached.begun++;
+      else if (before.status === "APPROVED" && approvedAs.get(id) !== termsHash(JSON.parse(before.terms_json) as Terms)) reached.refused_changed++;
       if (ran) {
         if (before.status !== "APPROVED" && before.status !== "FAILED") throw new Finding(`an execution began on a proposal that was ${before.status}`);
         const now256 = termsHash(JSON.parse(row(id).terms_json) as Terms);
@@ -65,7 +72,7 @@ export function fuzz(data: Buffer): void {
     const after = row(id);
     if (!STATUSES.has(after.status)) throw new Finding(`a status outside the machine: ${String(after.status)}`);
     // A new approval: its terms as they stand, and no execution under it yet.
-    if (after.status === "APPROVED" && before.status !== "APPROVED") { approvedAs.set(id, termsHash(JSON.parse(after.terms_json) as Terms)); begun.set(id, 0); }
+    if (after.status === "APPROVED" && before.status !== "APPROVED") { reached.approved++; approvedAs.set(id, termsHash(JSON.parse(after.terms_json) as Terms)); begun.set(id, 0); }
   }
   db.close();
 }

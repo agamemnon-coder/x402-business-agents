@@ -30,28 +30,24 @@ const AWX_W={
     payee:'Payee (beneficiary id)',payee_bank:'Payee at',twin:'Twin at the simulated bank',check:'Payee bank check',quote:'Quote (shortfall only)',rate:'Rate',valid:'Valid until',
     conv:'Conversion',tr:'Transfer id',req:'Request id',hash:'Signed terms (SHA-256)',status:'Status',batch:'Batch',follow:'Follow the status',
     copy:'Copy',copied:'Copied',guest:'Read only. Airwallex actions run in a signed-in test company.',caps:'Used today at Airwallex: ',of:' of ',
-    sup_h:'New supplier',sup_lede:'Did your company order this, and who did? Ask that person first. Registers, domain names and collection agencies often send bills nobody ordered. You need a phone number of this supplier that is not from the invoice or its e-mail. Call them to confirm the account; an e-mail can come from the fraudster. Then Purser asks the payee\'s bank whether the account carries the supplier\'s name, and the CFO signs the new supplier with a passkey.',
-    how:'Whom you called, and on which number from your own records',street:'Street',city:'City',postcode:'Postcode',sup_go:'Check and file for the CFO',
+    sup_h:'New supplier',sup_lede:'Did your company order this, and who did? Ask that person first. Registers, domain names and collection agencies often send bills nobody ordered. You need a phone number of this supplier that is not from the invoice or its e-mail. Call them to confirm the account; an e-mail can come from the fraudster. Then Purser asks the bank whose account it is, and the supplier is signed for.',sup_bad:'Write who you called, the number and where you had it from, such as: Kim, +31 40 555 01 42, from our contract. Fill in the address too.',
+    how:'Whom you called, and on which number from your own records',street:'Street',city:'City',postcode:'Postcode',sup_go:'Check, then ask for the signature',nc_yes:'The bank says this account is in the supplier\'s name.',nc_no:'The bank could not say whose account this is.',nc_bad:'The bank does not confirm this account for the supplier. Call them on a number you already had before you pay.',nc_sim:'This is the stand-in bank: no real bank was asked.',
     pay_all:'Pay all ready',pay_all_none:'No invoice is ready to pay.',money_in:'Money in',amount:'Amount (USD)',in_go:'Simulate a deposit',
     batch_lede:'One signature over the batch total and every line.',sign:'Approve with passkey',in_ok:'Deposit booked: ',
-    test_money:'Test money · see the bank below',
     foot:'Purser Cloud · test money only: each payment runs at the Airwallex sandbox or on the simulated bank, approved with a passkey over the exact terms. No real money moves.',
     chip_title:'Test money only: payments run at the Airwallex sandbox or on the simulated bank inside Purser. No real money moves.',
-    stand_awx:'This payment runs at the Airwallex sandbox, with test money. Nothing real is paid.',
-    stand_sim:'This payment runs on the simulated bank inside Purser, with test money.'},
+    stand_awx:'This payment runs at the Airwallex sandbox, with test money. Nothing real is paid.'},
   nl:{h:'Airwallex',awx:'Airwallex-sandbox · testgeld',sim:'Nagebootste bank · testgeld',not_yet:'Nog niet gepland.',
     payee:'Begunstigde (beneficiary id)',payee_bank:'Begunstigde bij',twin:'Tweeling bij de nagebootste bank',check:'Controle bij de bank van de begunstigde',quote:'Koers (alleen het tekort)',rate:'Koers',valid:'Geldig tot',
     conv:'Omwisseling',tr:'Transfer-id',req:'Request-id',hash:'Getekende voorwaarden (SHA-256)',status:'Status',batch:'Batch',follow:'Volg de status',
     copy:'Kopieer',copied:'Gekopieerd',guest:'Alleen lezen. Airwallex-acties lopen in een ingelogd testbedrijf.',caps:'Vandaag gebruikt bij Airwallex: ',of:' van ',
-    sup_h:'Nieuwe leverancier',sup_lede:'Heeft uw bedrijf dit besteld, en wie dan? Vraag het die persoon eerst. Registers, domeinnamen en incassobureaus sturen vaak rekeningen die niemand heeft besteld. U hebt een telefoonnummer van deze leverancier nodig dat niet uit de factuur of de e-mail erbij komt. Bel om de rekening te bevestigen; een e-mail kan van de fraudeur komen. Dan vraagt Purser de bank van de begunstigde of de rekening op naam van de leverancier staat, en tekent de CFO de nieuwe leverancier met een passkey.',
-    how:'Wie u belde, en op welk nummer uit uw eigen administratie',street:'Straat',city:'Plaats',postcode:'Postcode',sup_go:'Controleer en leg voor aan de CFO',
+    sup_h:'Nieuwe leverancier',sup_lede:'Heeft je bedrijf dit besteld, en wie dan? Vraag het die persoon eerst. Registers, domeinnamen en incassobureaus sturen vaak rekeningen die niemand heeft besteld. Je hebt een telefoonnummer van deze leverancier nodig dat niet uit de factuur of de e-mail erbij komt. Bel om de rekening te bevestigen; een e-mail kan van de fraudeur komen. Daarna vraagt Purser de bank van wie de rekening is, en wordt er voor de leverancier getekend.',sup_bad:'Schrijf wie je belde, het nummer en waar je dat vandaan had, zoals: Kim, 040 555 01 42, uit ons contract. Vul ook het adres in.',
+    how:'Wie je belde, en op welk nummer uit je eigen administratie',street:'Straat',city:'Plaats',postcode:'Postcode',sup_go:'Controleer en vraag de handtekening',nc_yes:'De bank zegt dat deze rekening op naam van de leverancier staat.',nc_no:'De bank kon niet zeggen van wie deze rekening is.',nc_bad:'De bank bevestigt deze rekening niet voor de leverancier. Bel ze op een nummer dat je al had voordat je betaalt.',nc_sim:'Dit is de nagebootste bank: er is geen echte bank gevraagd.',
     pay_all:'Betaal alles wat klaarstaat',pay_all_none:'Geen factuur staat klaar om te betalen.',money_in:'Geld in',amount:'Bedrag (USD)',in_go:'Simuleer een storting',
     batch_lede:'Eén handtekening over het totaal en elke regel.',sign:'Goedkeuren met passkey',in_ok:'Storting geboekt: ',
-    test_money:'Testgeld · zie de bank hieronder',
     foot:'Purser Cloud · alleen testgeld: elke betaling loopt via de Airwallex-sandbox of de nagebootste bank, goedgekeurd met een passkey over de precieze voorwaarden. Er beweegt geen echt geld.',
     chip_title:'Alleen testgeld: betalingen lopen via de Airwallex-sandbox of de nagebootste bank binnen Purser. Er beweegt geen echt geld.',
-    stand_awx:'Deze betaling loopt via de Airwallex-sandbox, met testgeld. Er wordt niets echts betaald.',
-    stand_sim:'Deze betaling loopt via de nagebootste bank binnen Purser, met testgeld.'}};
+    stand_awx:'Deze betaling loopt via de Airwallex-sandbox, met testgeld. Er wordt niets echts betaald.'}};
 ${/* When this company's Airwallex actions are on, the engine's fixed words about the stand-in bank no longer hold for */""}
 ${/* every payment: the footer, the chip and the "At work" lines say "the bank", and the Airwallex card says which one. */""}
 var AWX_ON=false;
@@ -83,7 +79,7 @@ function awxCard(id){
     box.hidden=false;if(!r||(!r.payee&&!r.transfer)){kids.push(el('p','sub',aw('not_yet')));box.replaceChildren(...kids);return}
     const pairs=[];
     if(r.payee){pairs.push([aw('payee'),awxId(r.payee.beneficiary_id)]);pairs.push([aw('payee_bank'),awxBadge(r.payee.bank)]);if(r.payee.twin)pairs.push([aw('twin'),awxId(r.payee.twin)])}
-    if(r.name_check)pairs.push([aw('check'),r.name_check.code+(r.name_check.match?' · '+r.name_check.match:'')+' — '+r.name_check.label]);
+    if(r.name_check)pairs.push([aw('check'),nameSaid(r.name_check)]);
     if(r.quote){pairs.push([aw('quote'),awxId(r.quote.quote_id)]);pairs.push([aw('rate'),r.quote.pair+' '+r.quote.rate+' · '+r.quote.sell+' → '+r.quote.buy]);pairs.push([aw('valid'),r.quote.valid_to])}
     if(r.conversion)pairs.push([aw('conv'),r.conversion.conversion_id?el('span','',[awxId(r.conversion.conversion_id),' ',r.conversion.status||'']):r.conversion.request_id]);
     if(r.transfer){pairs.push([aw('tr'),r.transfer.transfer_id?awxId(r.transfer.transfer_id):'—']);pairs.push([aw('status'),el('b','',r.transfer.status||'—')]);pairs.push([aw('req'),awxId(r.transfer.request_id)]);pairs.push([aw('hash'),awxId(r.transfer.approval_sha256)])}
@@ -102,15 +98,20 @@ function awxBankNote(id){
   const n=el('p','fine',t('cs.eng.stand_in'));n.id='pay-bank';
   awxView(true).then((v)=>{const r=v&&(v.invoices||[]).find((x)=>x.invoice_id===id);if(r&&r.bank==='airwallex')n.textContent=aw('stand_awx')},()=>undefined);
   return n}
+${/* What the payee's bank said of the account, in words, never its codes (src/airwallex/payeeName.ts nameCheckVerdict): yes; it */""}
+${/* could not say; and every other answer is a no (another holder, no such account), never told as "could not say". */""}
+const nameSaid=(n)=>aw(n.code==='VERIFIED'&&n.match==='FULL_MATCH'?'nc_yes':/^(CANNOT_VERIFY|EXTERNAL_SERVICE_UNAVAILABLE)$/.test(n.code)?'nc_no':'nc_bad')+(n.source==='airwallex'?'':' '+aw('nc_sim'));
 ${/* A new supplier from an invoice waiting for one: the owner's own check, then the payee's bank, then the CFO's passkey. */""}
+${/* What src/ap/vendors.ts asks of the answer (20 characters) is asked here first, in the page's language, with an example. */""}
 function awxSupplier(i,show){
   const box=el('div','awx-form');const said=el('div','');said.setAttribute('role','status');
   const field=(label,name,max)=>{const inp=el('input','field');inp.name=name;inp.maxLength=max;inp.autocomplete='off';return [el('label','',[label,inp]),inp]};
   const [lh,how]=field(aw('how'),'how',300),[ls,street]=field(aw('street'),'street',120),[lc,city]=field(aw('city'),'city',80),[lp,pc]=field(aw('postcode'),'postcode',20);
   const go=btn(aw('sup_go'),'primary','shield-check');
-  go.onclick=async()=>{if(go.disabled)return;go.disabled=true;said.replaceChildren();
+  go.onclick=async()=>{if(go.disabled)return;const bad=how.value.trim().length<20?how:[street,city,pc].find((x)=>!x.value.trim());if(bad){said.replaceChildren(note(aw('sup_bad'),'bad'));return bad.focus()}
+    go.disabled=true;said.replaceChildren();
     try{const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(i.id)+'/supplier',{method:'POST',body:{how:how.value,street:street.value,city:city.value,postcode:pc.value}});
-      AWX.p=null;show(r.proposal,r.name_check?note(aw('check')+': '+r.name_check.code+(r.name_check.match?' · '+r.name_check.match:'')+' — '+r.name_check.label,r.name_check.source==='airwallex'?'ok':'info'):null)}
+      AWX.p=null;show(r.proposal,r.name_check?note(nameSaid(r.name_check),r.name_check.source==='airwallex'?'ok':'info'):null)}
     catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{go.disabled=false}};
   box.append(el('h3','',aw('sup_h')),el('p','sub',aw('sup_lede')),lh,ls,lc,lp,el('div','acts',[go]),said);
   return box}

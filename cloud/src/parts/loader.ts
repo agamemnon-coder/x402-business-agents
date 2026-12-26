@@ -21,41 +21,41 @@ partHint('shell');try{if(sessionStorage.getItem('purser.cloud.session')||/^#\/(s
 `;
 
 export const LOADER_JS = String.raw`
-// What the person typed on the page they leave for the one case that the next does not come: never a password
-// field, nor a web address or a long unbroken text, which may be a key (a chat channel's address is one). In this tab's memory only. Listened to before route() does, which takes the page away.
+${/* What the person typed on the page they leave for the one case that the next does not come: never a password */""}
+${/* field, nor a web address or a long unbroken text, which may be a key (a chat channel's address is one). In this tab's memory only. Listened to before route() does, which takes the page away. */""}
 const PART_TYPING=new WeakSet();let PART_TYPED=[];
 document.addEventListener('input',(e)=>{if(e.target)PART_TYPING.add(e.target)},true);
 addEventListener('hashchange',()=>{PART_TYPED=[...document.querySelectorAll('#view input,#view textarea')].filter((x)=>PART_TYPING.has(x)&&x.value&&!/:\/\/|\S{24}/.test(x.value)&&(x.tagName==='TEXTAREA'||['text','search','email','tel','number','date'].includes(x.type)))
   .map((x)=>[(x.labels&&x.labels[0]&&x.labels[0].textContent||x.getAttribute('aria-label')||x.placeholder||'').trim(),x.value])});
 const PART_IN=new Set(),PART_ON=new Map();
-// Each late view's own function, once every file it needs has run to its last line. The name itself stays the shell's
-// stand-in, so a file that stopped halfway leaves nothing a second opening could draw.
+${/* Each late view's own function, once every file it needs has run to its last line. The name itself stays the shell's */""}
+${/* stand-in, so a file that stopped halfway leaves nothing a second opening could draw. */""}
 const PART_VIEW={};
-// One file: in, once it has run to its last line (partIn). Its element stays, so document.scripts names all that ran.
+${/* One file: in, once it has run to its last line (partIn). Its element stays, so document.scripts names all that ran. */""}
 const partFile=(id)=>new Promise((ok,no)=>{const s=document.createElement('script');const end=(good)=>{clearTimeout(late);s.onload=s.onerror=null;if(good)ok();else no(new Error(PARTS.words.p))};
   const late=setTimeout(()=>end(false),PARTS.wait);s.onload=()=>end(PART_IN.has(id));s.onerror=()=>end(false);s.integrity=PARTS.files[id][1];s.crossOrigin='anonymous';s.async=false;s.src=PARTS.files[id][0];document.head.append(s)});
 const partOne=(id)=>{if(!PART_ON.has(id))PART_ON.set(id,partFile(id));return PART_ON.get(id)};
-// A view's files in their order: each needs only those before it, and runs once they have.
+${/* A view's files in their order: each needs only those before it, and runs once they have. */""}
 async function partsOf(view){const ids=PARTS.views[view]||[];ids.forEach(partHint);for(const id of ids)await partOne(id)}
-// The place of each rule a file brings, in the page's one stylesheet: its gap (an empty @media all{}), and its order there.
+${/* The place of each rule a file brings, in the page's one stylesheet: its gap (an empty @media all{}), and its order there. */""}
 let PART_GAPS=null;const PART_RULES=new Map();
 function partCss(rules){
   if(!PART_GAPS){const sheet=document.getElementById('look').sheet;PART_GAPS=[...sheet.cssRules].filter((r)=>r.media&&(r.media.mediaText||'all')==='all'&&!r.cssRules.length)}
   if(PART_GAPS.length!==PARTS.gaps)throw new Error(PARTS.words.p);
   for(const [gap,order,text] of rules){const had=PART_RULES.get(gap)||[];if(had.includes(order))continue;let at=0;while(at<had.length&&had[at]<order)at++;
-    // A rule this browser does not know it leaves out, as it does in a stylesheet.
+    ${/* A rule this browser does not know it leaves out, as it does in a stylesheet. */""}
     try{PART_GAPS[gap].insertRule(text,at);had.splice(at,0,order);PART_RULES.set(gap,had)}catch(e){}}}
-// The end of a file: its rules, its views, then it counts as in.
+${/* The end of a file: its rules, its views, then it counts as in. */""}
 function partIn(id,rules,views){partCss(rules);Object.assign(PART_VIEW,views);PART_IN.add(id)}
-// The words only late files say: in the page's one catalogue before the file's own code runs.
+${/* The words only late files say: in the page's one catalogue before the file's own code runs. */""}
 const partWords=(m)=>{Object.assign(L.m,m)};
-// Whether a file of this page is gone from the server: Purser was renewed since this tab was opened.
+${/* Whether a file of this page is gone from the server: Purser was renewed since this tab was opened. */""}
 async function partGone(name){for(const id of PARTS.views[name]||[])if(!PART_IN.has(id)){try{if((await fetch(PARTS.files[id][0],{cache:'no-store',signal:AbortSignal.timeout(5000)})).status===404)return true}catch(e){}}return false}
 function partFailed(gone){const w=PARTS.words,b=btn(gone?w.again:w.b,'primary r','arrow-right');b.id='part-again';b.onclick=()=>location.reload();
   const kept=PART_TYPED.map(([name,value])=>{const x=el('textarea','');x.readOnly=true;x.value=value;return el('label','',[name,x])});
   view().replaceChildren(stateBox('bad','triangle-alert',gone?w.renewed:w.h,gone?w.reload:w.p,[b]),...(kept.length?[el('div','card',[el('h2','',w.typed),...kept])]:[]))}
-// A late view opened before its files are in: the files, then the view itself; when the person has opened another page
-// meanwhile, nothing.
+${/* A late view opened before its files are in: the files, then the view itself; when the person has opened another page */""}
+${/* meanwhile, nothing. */""}
 async function partView(name,args){const live=running();
   if(!view().querySelector('.skel'))view().replaceChildren(el('div','skel',[el('span','vh',t('loading')),el('i','sk-h'),el('i','sk-l'),el('i','sk-b')]));
   try{await partsOf(name)}catch(e){const gone=await partGone(name);if(live())partFailed(gone);return}

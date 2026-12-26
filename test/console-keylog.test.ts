@@ -1,4 +1,4 @@
-// The console's key-transparency card (Settings, "The keys that can approve for you"; cloud/src/keyLogView.ts): every
+// The console's key-transparency card (#/approval-log, "The keys that can approve for you"; cloud/src/keyLogView.ts): every
 // approval key from the company's key log, those that can approve and those that cannot (with why), any key the
 // database holds that the log does not, and the device's own check: the browser keeps the last head it saw and checks the
 // RFC 9162 consistency proof itself (WebCrypto), so a fork shows in red whatever the server says.
@@ -56,13 +56,14 @@ describe("the keys that can approve for you", () => {
   });
 
   it("a fork this device sees is shown in red whatever the server says; new key events since the last look are counted; a log that does not verify lists no keys", () => {
-    const forked = keyLogViewOf(CFO, LOG, { ok: false, reason: "not consistent with the head of 2 this device saw" }, tr("en"), el, fmt)!;
+    const forked = keyLogViewOf(CFO, LOG, { ok: false, kind: "fork" }, tr("en"), el, fmt)!;
     expect(forked.find((k) => k.cls === "note-bad")).toBeTruthy();
-    expect(text(forked.find((k) => k.cls === "note-bad")!)).toMatch(/another history of the key log/);
+    expect(text(forked.find((k) => k.cls === "note-bad")!)).toMatch(/^This device saw another version of this log before\./);
     expect(text(keyLogViewOf(CFO, LOG, { ok: true, fresh: 2 }, tr("en"), el, fmt)!.find((k) => k.cls === "note-warn")!)).toMatch(/^2 key event/);
     const bad = keyLogViewOf(CFO, { ...LOG, state: "fork", reason: "rewritten" }, null, tr("en"), el, fmt)!;
     expect(bad.filter((k) => k.tag === "ul")).toEqual([]);
-    expect(text(bad[2]!)).toMatch(/does not verify \(rewritten\)/);
+    expect(text(bad[2]!)).toMatch(/^This log was rewritten\. No approval counts/);
+    for (const state of ["fork", "rollback", "bad_head", "tampered"]) expect(text(keyLogViewOf(CFO, { ...LOG, state, reason: "its latest tree head cannot be read" }, null, tr("nl"), el, fmt)![2]!)).not.toMatch(/MISSING|tree head|[{}]/);
     expect(keyLogShown({ ...CFO, demo: "demo" }, LOG)).toBe(false);
     expect(keyLogShown(CFO, { ...LOG, on: false })).toBe(false);
   });
@@ -79,9 +80,8 @@ describe("the keys that can approve for you", () => {
 
   it("the console carries the card and its words", () => {
     const html = consolePage("n0nce", { origin: "https://cloud.example", rpId: "cloud.example", mailDomain: "in.example", engine: true });
-    expect(html).toContain("async function keyLogCard()");
-    expect(html).toContain("const kt=await asked.kt.catch(");
-    expect(html).toContain("kt:ask(true,()=>keyLogCard())");
+    expect(html).toContain("async function logCard(path,id,viewOf)");
+    expect(html).toContain("logCard('/v1/engine/keylog','keylog',keyLogViewOf)");
     for (const k of Object.keys(MESSAGES.en).filter((x) => x.startsWith("cs.kt."))) {
       expect(k in MESSAGES.nl, k).toBe(true);
       expect(html).toContain(`"${k}":`);

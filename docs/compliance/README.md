@@ -123,6 +123,7 @@ flowchart LR
 | Document | What it is | Closes |
 |---|---|---|
 | [ai-policy.md](ai-policy.md) | The AI policy: no model output moves money, roles, oversight, acceptable use, review | ISO/IEC 42001 A.2.2 |
+| [control-owners.md](control-owners.md) | Every control of the map, the money invariants and the security programme: who does their part, how it is proven, what risk is left | ISO/IEC 42001 A.3.2 |
 | [ai-impact-assessment.md](ai-impact-assessment.md) | Per agent and feature: use, affected parties, risks scored, mitigations to controls, residual risk, the risk register | ISO/IEC 42001 A.5.2; EU AI Act Art. 9(2) |
 | [breach-law.md](breach-law.md), [breach-drill.md](breach-drill.md), [breach-card.nl.html](breach-card.nl.html) | When data leaks: the rules with their sources, the practice runs of the breach desk, and the one page to print | GDPR Arts. 33, 34 |
 | [instructions-for-use.md](instructions-for-use.md) | For deployers: what it does and does not, oversight, how to stop it, accuracy as measured | EU AI Act Arts. 13(3), 15(3) |

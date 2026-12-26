@@ -40,7 +40,7 @@ describe("what an ended pilot is told", () => {
     const en = endedWords(w, "intake");
     expect(en).toBe("Your pilot ended on 2026-12-21: no invoice was taken in. Everything stays readable. To go on, open Home and press \"See and choose\".");
     const nl = new Function("L", `const NL=true;${NL_JS};return nx`)({ lang: "nl", x: NL_EXACT, p: NL_PATTERNS, data: {} }) as (s: string) => string;
-    expect(nl(en)).toBe("Je pilot is geëindigd op 2026-12-21: er is geen factuur ingelezen. Alles blijft leesbaar. Wil je verder, open dan Home en druk op \"Bekijk en kies\".");
+    expect(nl(en)).toBe("Je pilot is geëindigd op 2026-12-21: er is geen factuur ingelezen. Alles blijft leesbaar. Wil je verder, open dan Start en druk op \"Bekijk en kies\".");
     expect(nl(endedWords({ ...w, ended: "invoices" }, "intake"))).toMatch(/^De 100 facturen van je pilot zijn gebruikt: er is geen factuur ingelezen\./);
   });
 });

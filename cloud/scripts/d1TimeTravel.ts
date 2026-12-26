@@ -191,7 +191,7 @@ async function readAccess(exec: Exec, db: string, file: string): Promise<AccessC
   const rows = kinds.length ? rowsOf(row, await query(exec, db, kinds.map((k) => `SELECT '${k}' AS kind, a.* FROM (${ACCESS_READS[k].sql}) a`).join("; ")), "who has access now") : [];
   return { file, rows };
 }
-const ACCESS_TABLES = [...new Set([...Object.values(ACCESS_READS).map((r) => r.table as string), "people_access", "tenants", "sessions"])];
+const ACCESS_TABLES = [...new Set([...Object.values(ACCESS_READS).map((r) => r.table as string), "people_access", "tenants", "sessions", "security_events", "cfo_old_passkeys"])];
 const tablesOf = async (exec: Exec, db: string): Promise<Set<string>> =>
   new Set(rowsOf(z.object({ name: z.string() }), await query(exec, db, `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (${ACCESS_TABLES.map((t) => `'${t}'`).join(", ")})`), "the tables that say who has access").map((r) => r.name));
 

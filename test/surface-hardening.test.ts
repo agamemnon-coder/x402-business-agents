@@ -26,6 +26,8 @@ import { CHECK_TARGETS, STATUS_PAGES } from "../src/ops/syntheticChecks.js";
 import { UPTIME_TARGETS } from "../src/ops/uptime.js";
 import { SITE_CHECK_ORIGIN, SITE_CHECK_PAGES } from "../scripts/site-check.js";
 import { sqlOver } from "./support/trySign.js";
+import { pageFaults, rawSinks, scriptsOf } from "./support/domSinks.js";
+import { withSiteBaseline } from "../worker/src/core.js";
 
 vi.mock("cloudflare:workers", () => ({
   DurableObject: class { constructor(protected ctx: unknown, protected env: unknown) {} },
@@ -129,6 +131,10 @@ function baselineFaults(path: string, kind: Kind, h: Headers): string[] {
   if (h.get("x-content-type-options") !== "nosniff") f.push("nosniff");
   if (!["no-referrer", "same-origin", "strict-origin-when-cross-origin", "strict-origin"].includes(h.get("referrer-policy") ?? "")) f.push(`referrer-policy: ${h.get("referrer-policy")}`);
   if (h.get("x-frame-options") !== "DENY") f.push(`x-frame-options: ${h.get("x-frame-options")}`);
+  if (!/camera=\(\)/.test(h.get("permissions-policy") ?? "")) f.push(`permissions-policy: ${h.get("permissions-policy")}`);
+  // Only our pictures, the files any origin may read and a redirect are loadable from another site (src/lib/resourcePolicy.ts).
+  const anywhere = h.has("location") || h.get("access-control-allow-origin") === "*" || (h.get("content-type") ?? "").startsWith("image/");
+  if (h.get("cross-origin-resource-policy") !== (anywhere ? "cross-origin" : "same-origin")) f.push(`cross-origin-resource-policy: ${h.get("cross-origin-resource-policy")}`);
   const csp = h.get("content-security-policy") ?? "";
   if (!/frame-ancestors 'none'/.test(csp)) f.push(`CSP frame-ancestors: ${csp}`);
   if (/'unsafe-(inline|eval|hashes)'|'wasm-unsafe-eval'|(^|\s)\*(\s|;|$)/.test(csp)) f.push(`CSP unsafe: ${csp}`);
@@ -158,6 +164,46 @@ describe("every public route: the baseline headers", () => {
     }
     expect(faults).toEqual([]);
   }, 60_000);
+
+  // P11-007, X-PLAN-042: read from the bytes a browser gets, so a page added later is held to it too.
+  it("every page requires Trusted Types with its own policy list, and neither it nor a script it loads writes a raw DOM sink", async () => {
+    const faults: string[] = [], files = new Set<string>();
+    let pagesSeen = 0;
+    for (const { path } of routes().filter((r) => r.kind === "page" || r.kind === "not-found")) {
+      const res = await get(`${SITE}${path}`);
+      pagesSeen++;
+      const html = await res.text();
+      for (const x of pageFaults(html, res.headers.get("content-security-policy") ?? "")) faults.push(`${path}: ${x}`);
+      for (const src of scriptsOf(html).src) files.add(new URL(src, SITE).pathname);
+    }
+    expect(pagesSeen).toBeGreaterThan(40);
+    for (const f of [...files, "/sw.js", "/assets/app.js", "/assets/approve.js"]) {
+      const res = await get(`${SITE}${f}`);
+      expect({ f, status: res.status }).toEqual({ f, status: 200 });
+      for (const x of rawSinks(await res.text())) faults.push(`${f}: ${x}`);
+    }
+    expect(faults).toEqual([]);
+  }, 60_000);
+
+  it("the answers before the router carry the baseline too: http to https, MTA-STS, workers.dev, a script the engine sends", async () => {
+    const http = await worker.fetch(new Request("http://purseragent.com/home", { headers: { "x-forwarded-proto": "http" } }), env());
+    expect([http.status, http.headers.get("location")]).toEqual([301, "https://purseragent.com/home"]);
+    const answers: [string, Response][] = [["http", http]];
+    for (const u of ["https://mta-sts.purseragent.com/.well-known/mta-sts.txt", "https://mta-sts.purseragent.com/", `${WORKERS_DEV}/home`]) answers.push([u, await get(u)]);
+    for (const [u, r] of answers) expect({ u, faults: baselineFaults(new URL(u, SITE).pathname, "file", r.headers).filter((f) => !f.startsWith("cache-control")) }).toEqual({ u, faults: [] });
+  });
+
+  it("the last step adds only what an answer lacks", async () => {
+    const own = withSiteBaseline(new Response("<p>x</p>", { headers: { "content-type": "text/html", "content-security-policy": "default-src 'none'; trusted-types purser; require-trusted-types-for 'script'", "x-frame-options": "SAMEORIGIN", "cross-origin-resource-policy": "same-site" } }));
+    expect([own.headers.get("content-security-policy"), own.headers.get("x-frame-options"), own.headers.get("cross-origin-resource-policy")]).toEqual(["default-src 'none'; trusted-types purser; require-trusted-types-for 'script'", "SAMEORIGIN", "same-site"]);
+    const bare = withSiteBaseline(new Response("<p>x</p>", { status: 500, headers: { "content-type": "text/html" } }));
+    expect(pageFaults("<p>x</p>", bare.headers.get("content-security-policy")!)).toEqual([]);
+    expect(baselineFaults("/x", "not-found", bare.headers).filter((f) => !f.startsWith("content-type"))).toEqual([]);
+    const js = withSiteBaseline(new Response("1", { headers: { "content-type": "text/javascript", "cache-control": "public, max-age=60" } }));
+    expect([js.headers.get("content-security-policy"), js.headers.get("cache-control"), js.headers.get("x-robots-tag")]).toEqual([null, "public, max-age=60", null]);
+    const cookies = withSiteBaseline(new Response(null, { status: 302, headers: new Headers([["set-cookie", "a=1"], ["set-cookie", "b=2"], ["location", "/"]]) }));
+    expect(cookies.headers.getSetCookie()).toEqual(["a=1", "b=2"]);
+  });
 
   it("misses no route: every fixed path in the Worker's router is walked", () => {
     const walked = new Set(routes().map((r) => new URL(`${SITE}${r.path}`).pathname));

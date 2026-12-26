@@ -75,20 +75,20 @@ export const WAYS_WORDS = {
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const WAYS_JS = String.raw`
-// --- A held invoice's two ways out (cloud/src/consoleWays.ts) -------------------------------------------------------------
+${/* --- A held invoice's two ways out (cloud/src/consoleWays.ts) ------------------------------------------------------------- */""}
 const WY_W=` + json(WAYS_WORDS) + String.raw`;
 const wyw=(k,v)=>{let s=WY_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
-/** Whether a person changed what was read: then the card stands beside the document, with each field in it (./consoleFix.ts). */
+${/** Whether a person changed what was read: then the card stands beside the document, with each field in it (./consoleFix.ts). */ ""}
 const waysFixed=(h)=>!!h&&h.reasons.some((r)=>r.code==='corrected');
-/** What the card offers: which sentence, which step ends the hold, and whether "do not pay this" is offered. Pure.
+${/** What the card offers: which sentence, which step ends the hold, and whether "do not pay this" is offered. Pure.
  *  What only a "no" ends says which kind it is: the bill it is a copy or a reminder of, a country not paid, a reading to correct.
- *  h: the engine's hold; o.fix: this person may correct the reading; o.reminder: the document is one; o.may: may handle invoices; o.owner; o.stopped: all payments are stopped; o.debit: the engine's debit_hold. */
+ *  h: the engine's hold; o.fix: this person may correct the reading; o.reminder: the document is one; o.may: may handle invoices; o.owner; o.stopped: all payments are stopped; o.debit: the engine's debit_hold. */ ""}
 function waysOf(h,o){
-  // Another supplier's copy is decided where both are shown: saying no to one of them can set the other free.
+  ${/* Another supplier's copy is decided where both are shown: saying no to one of them can set the other free. */""}
   const compare=h.next==='compare',d=o.debit;
-  // The supplier said it on another copy of this bill: the step is there. What else holds this one is shown first.
+  ${/* The supplier said it on another copy of this bill: the step is there. What else holds this one is shown first. */""}
   if(d&&d.of&&(h.filed||h.next==='reject'))return {say:'debit_of',go:'debit_of',carry:false,debit:false,stop:!!o.may&&!h.filed};
-  // The supplier collects it: not paying is the way out; an owner may still say, with their passkey, that you pay it yourself.
+  ${/* The supplier collects it: not paying is the way out; an owner may still say, with their passkey, that you pay it yourself. */""}
   if(h.next==='debit'||(d&&!d.of&&h.next==='reject')){const can=!!o.owner&&!o.stopped;return {say:o.owner?'debit':'debit_who',go:null,carry:false,debit:can,stop:!!o.may&&!h.filed}}
   if(!h.clear&&h.next==='reject'){const stop=!!o.may,twin=h.reasons.find((r)=>r.code==='duplicate'&&r.of);
     if(twin)return {say:o.reminder?'remind':'copy',go:'copy',of:twin.of,carry:false,stop};
@@ -99,12 +99,12 @@ function waysOf(h,o){
   if(o.stopped)return {say:'stopped',go:o.owner?'stopped':null,carry:false,stop:!!o.may};
   const fixed=waysFixed(h);
   return {say:o.owner?(fixed?'fixed':'clear'):o.may?(fixed?'fixed_who':'clear_who'):'clear_read',go:null,carry:!!o.owner,stop:!!o.may}}
-/** The card: v is the engine's view of the invoice; o.may, o.owner, o.stopped; o.moved(): the page is read again. Null when nothing holds it. */
+${/** The card: v is the engine's view of the invoice; o.may, o.owner, o.stopped; o.moved(): the page is read again. Null when nothing holds it. */ ""}
 function waysCard(v,o){
-  // One that waits for its signature when the mail came later has no hold of the checks: the page says it all the same.
+  ${/* One that waits for its signature when the mail came later has no hold of the checks: the page says it all the same. */""}
   const d=v&&v.debit_hold,h=v&&v.hold||(d?{clear:false,next:'debit',because:'direct_debit',filed:true,reasons:[{code:'direct_debit',detail:d.says,of:null}]}:null);if(!h||(!h.next&&!h.reasons.length))return null;
   const fixes=correctionShown(v).length>0,w=waysOf(h,Object.assign({},o,{debit:d,fix:!!(o.may&&v.fix&&v.fix.can),reminder:(v.findings||[]).some((f)=>f&&f.code==='reminder')})),box=el('section','card panel ways');box.id='ways';
-  // A supplier's own correction is decided on its card above, not as a copy or a plain no.
+  ${/* A supplier's own correction is decided on its card above, not as a copy or a plain no. */""}
   if(fixes&&(w.say==='reject'||w.say==='copy'))Object.assign(w,{say:'correct',go:null});
   const form=holdForm(),no=el('div','ho-form');no.hidden=true;
   const at='/v1/engine/invoices/'+encodeURIComponent(v.id),acts=[];
@@ -118,13 +118,13 @@ function waysCard(v,o){
       now:(x)=>wyw('carry_now',{id:v.id,status:x}),done:()=>({text:wyw(v.status==='blocked'||v.status==='rejected'?'debit_done_copy':'debit_done',{id:v.id}),tone:'ok'}),moved:o.moved})}}
   if(w.go){const c=w.go,b=c==='callback'||c==='over_cap'||c==='debit_of'||c==='copy'?el('a','btn'+(w.carry?'':' primary'),wyw(c+'_go',{of:w.of||d&&d.of||''})):btn(wyw(c+'_go'),'primary');
     if(c==='callback')b.href='#/callbacks';else if(c==='debit_of')b.href='#/invoices/'+encodeURIComponent(d.of);else if(c==='copy')b.href='#/invoices/'+encodeURIComponent(w.of);else if(c==='over_cap')b.href='#/sandbox';else if(c==='stopped')b.onclick=openStop;
-    // The form of the card below (./consoleFix.ts), opened and in view.
+    ${/* The form of the card below (./consoleFix.ts), opened and in view. */""}
     else if(c==='fix')b.onclick=()=>{const s=$('#fix'),open=s&&s.querySelector('.fx-b .acts .btn');if(open)open.click();if(s)s.scrollIntoView({block:'start'})};
     else b.onclick=()=>{const s=$('#same-invoice');if(s){s.tabIndex=-1;s.scrollIntoView({block:'start'});s.focus({preventScroll:true})}};
     b.dataset.act='go_'+c;acts.push(b)}
-  // A supplier's own correction: saying no to it lets the old invoice be paid, so an owner decides it on its own card (correctionCard).
+  ${/* A supplier's own correction: saying no to it lets the old invoice be paid, so an owner decides it on its own card (correctionCard). */""}
   if(w.stop&&!fixes){const b=btn(wyw('stop'),'danger');b.dataset.act='do_not_pay';acts.push(b);b.onclick=()=>{form.shut();refuse(b)}}
-  // Final, so it takes two taps and a reason; no passkey, since it can only stop money.
+  ${/* Final, so it takes two taps and a reason; no passkey, since it can only stop money. */""}
   function refuse(from){
     const i=el('textarea','field');i.id='ways-why';i.maxLength=300;i.rows=2;i.autocomplete='off';const err=el('div','ho-err');err.setAttribute('role','status');
     const go=btn(wyw('stop_go'),'danger'),back=btn(wyw('back'));back.onclick=()=>{no.hidden=true;from.focus()};
@@ -139,14 +139,14 @@ function waysCard(v,o){
     waysFixed(h)?waysSee():null,
     acts.length?el('div','acts',acts):null,form.box,no].filter(Boolean));
   return box}
-/** On a phone the document is under the card: one tap to it. */
+${/** On a phone the document is under the card: one tap to it. */ ""}
 function waysSee(){const b=btn(wyw('see'),'','file-text');b.classList.add('ways-see');b.onclick=()=>{const d=$('#as-received');if(d){d.tabIndex=-1;d.scrollIntoView({block:'start'});d.focus({preventScroll:true})}};return b}
-/**
+${/**
  * One reason in words, and the engine's own recorded text under it wherever the words are not that text: it is what is
  * signed. What a person changed is a line for each field, read out of that very text and out of nothing else: then the
  * text is folded, one tap away. Where the lines are not the whole of it, it is open. Where nobody can carry on (signs is
  * false) nothing of it is signed: then it is only what the check wrote down, folded.
- */
+ */ ""}
 const wyReason=(r,signs)=>{const x=r.code==='corrected'?fxSigned(r.detail):null,s=x?t(x.typed?'finding.corrected_typed':'finding.corrected_head'):finding(r);
   return s===r.detail?[cap(s)]:[cap(s)+(x?'.':''),x?fxList(x.fields):null,wyExact(r.detail,!!signs&&!x,signs)].filter(Boolean)};
 const wyExact=(text,open,signs)=>{const d=el('details','ways-rec',[el('summary','',wyw(signs?'recorded':'noted')),el('p','',text)]);d.open=open;return d};

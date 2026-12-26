@@ -251,7 +251,7 @@ describe("the five as holds", () => {
     const ledes = [...AWX_JS.matchAll(/sup_lede:'((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]!);
     expect(ledes).toHaveLength(2);
     expect(ledes[0]).toMatch(/^Did your company order this, and who did\? Ask that person first\. .*You need a phone number of this supplier that is not from the invoice/);
-    expect(ledes[1]).toMatch(/^Heeft uw bedrijf dit besteld, en wie dan\? Vraag het die persoon eerst\. .*U hebt een telefoonnummer van deze leverancier nodig dat niet uit de factuur/);
+    expect(ledes[1]).toMatch(/^Heeft je bedrijf dit besteld, en wie dan\? Vraag het die persoon eerst\. .*Je hebt een telefoonnummer van deze leverancier nodig dat niet uit de factuur/);
   });
 });
 

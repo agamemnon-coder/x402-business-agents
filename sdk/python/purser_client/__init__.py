@@ -41,6 +41,7 @@ OPERATIONS: Dict[str, tuple] = {
     "getPaymentDossier": ("GET", "/v1/engine/proposals/{id}/dossier"),
     "runShadowMode": ("POST", "/v1/engine/shadow"),
     "getKeyLog": ("GET", "/v1/engine/keylog"),
+    "getApprovalLog": ("GET", "/v1/engine/approval-log"),
     # Headless Purser (13 Dec 2026): an AI asks, the CFO decides. None of these approves.
     "proposeHeadlessAsk": ("POST", "/v1/headless/asks"),
     "listHeadlessAsks": ("GET", "/v1/headless/asks"),
@@ -265,6 +266,15 @@ class Purser:
         if from_size is not None and (not isinstance(from_size, int) or from_size < 0):
             raise ValueError("from_size is the size of a tree head you saw: a whole number, 0 or more")
         return self._call("getKeyLog", query={"from": from_size, "credential": credential})
+
+    def get_approval_log(self, after: Optional[int] = None, limit: Optional[int] = None, proofs: bool = False) -> Dict[str, Any]:
+        """The company's approval log (a read key): every decision on a payment with its opened leaf, oldest first from
+        after (0 for the first), and the signed head over all of them; next is the after of the next page, None at the
+        end. It reads only. The checks of the log itself are in the TypeScript client (purser-client/approval-log)."""
+        for n in (after, limit):
+            if n is not None and (not isinstance(n, int) or isinstance(n, bool) or n < 0):
+                raise ValueError("after and limit are whole numbers, 0 or more")
+        return self._call("getApprovalLog", query={"after": after, "limit": limit, "proofs": 1 if proofs else None})
 
     def ask(self, kind: str, terms: Any, idempotency_key: Optional[str] = None) -> Dict[str, Any]:
         """Ask (a propose key): kind is payment ({"invoice_id": "AP-0004"}), supplier, limit_change, rule or pause_agent.

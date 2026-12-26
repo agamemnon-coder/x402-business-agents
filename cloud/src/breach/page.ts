@@ -81,7 +81,7 @@ async function send(method,path,body){const h={};if(S)h.authorization='Bearer '+
 async function ask(ch){const a=await navigator.credentials.get({publicKey:{rpId:RP,challenge:await signCh(ch.challenge),userVerification:'required',timeout:120000}});
   return {challenge_id:ch.challenge_id,credential_id:b64(a.rawId),assertion:{authenticatorData:b64(a.response.authenticatorData),clientDataJSON:b64(a.response.clientDataJSON),signature:b64(a.response.signature)}}}
 async function signIn(){S=UP=null;const r=await send('POST','/v1/admin/signin',await ask(await send('POST','/v1/admin/signin/challenge',{})));S=r.session;UP=r.step_up}
-// The step-up lasts five minutes: when it has run out the passkey is asked once more and the same call goes again.
+${/* The step-up lasts five minutes: when it has run out the passkey is asked once more and the same call goes again. */""}
 async function api(method,path,body){try{return await send(method,path,body)}catch(e){if(e.code==='admin_step_up_required'){UP=(await send('POST','/v1/admin/step-up',await ask(await send('POST','/v1/admin/passkey/challenge',{purpose:'step-up'})))).step_up;return send(method,path,body)}if(e.status===401){S=null;await signIn();return send(method,path,body)}throw e}}
 let uid=0;const lab=(text,f)=>{f.id=f.id||'f'+(++uid);const l=el('label','q',text);l.htmlFor=f.id;return [l,f]};
 const local=(d)=>{const x=new Date(d);x.setMinutes(x.getMinutes()-x.getTimezoneOffset());return x.toISOString().slice(0,16)};
@@ -93,12 +93,12 @@ const list=(xs)=>el('ul','',xs.map((x)=>el('li','',x)));
 function bar(){document.documentElement.lang=L;document.title=t('title')+' · Purser';const b=$('.bar');b.replaceChildren(el('b','','Purser · '+t('title')));
   if(S)b.append(btn(t('back'),'link',home));const c=el('a','',t('card'));c.href='/tools/breach-card?lang='+L;c.target='_blank';c.rel='noopener';b.append(c);
   const l=btn(L==='nl'?'English':'Nederlands','link',async()=>{L=L==='nl'?'en':'nl';localStorage.setItem('purser-desk-lang',L);bar();await (RE||gate)()});b.append(l)}
-// One question on one screen: the question, its answers, a way back. RE draws the same screen again (the other language).
+${/* One question on one screen: the question, its answers, a way back. RE draws the same screen again (the other language). */""}
 let RE=null;
 function scr(q,kids,o){o=o||{};const h=el('h1','',q),s=el('section','next',[o.top?el('p','k',o.top):null,h,...kids,o.back?el('div','back',btn('← '+t('prev'),'link',o.back)):null]);main.replaceChildren(s,...(o.rest||[]).filter(Boolean));h.tabIndex=-1;h.focus({preventScroll:true});scrollTo(0,0)}
 const picks=(opts)=>el('div','ch',opts.filter(Boolean).map(([text,run,cls])=>btn(text,cls||'',run)));
 const need=(v,m)=>{if(!v)throw new Error(m);return v};
-// The moment: now, unless another one is picked.
+${/* The moment: now, unless another one is picked. */""}
 const moment=()=>{const f=time(Date.now()),box=el('div'),l=btn(t('change'),'link',async()=>{f.hidden=false;f.focus()});f.hidden=true;f.setAttribute('aria-label',t('other'));box.append(el('p','m',[t('now')+' ',l]),f);box.val=()=>f.hidden?new Date().toISOString():need(iso(f),t('other'));return box};
 function gate(){ID=null;RE=gate;main.replaceChildren(el('section','next',[el('h1','',t('start')+'?'),el('p','',t('lede')),picks([[t('start'),async()=>{await signIn();HOME=await api('GET','/v1/admin/breach');bar();if(HOME.items.some((x)=>!x.closed_at&&!x.drill))return home(HOME);form(false)},'p'],[t('look'),async()=>{await signIn();await home()}]]),el('p','m',t('signin_n'))]))}
 async function home(have){ID=null;HOME=have||await api('GET','/v1/admin/breach');bar();RE=()=>home();const H=HOME;
@@ -106,7 +106,7 @@ async function home(have){ID=null;HOME=have||await api('GET','/v1/admin/breach')
   const c=el('section','',[el('h2','',t('cases')),...(H.items.length?H.items.map((x)=>el('div','line',[el('p','',[el('b','',x.id),' · '+w(KW[x.kind])+(x.closed_at?' · '+t('closed'):'')]),x.closed_at?null:el('p','m',w(x.next.say)),btn(t('open')+' '+x.id,'link',()=>openCase(x.id))])):[el('p','',t('cases_0'))])]);
   const top=el('section','next',[el('h1','',t('start')+'?'),H.frozen?el('p','bad',t('frozen',{t:when(H.frozen.since)})):null,picks([[t('start'),()=>form(false),'p'],[t('practice'),()=>form(true)]])]),opened=H.items.some((x)=>!x.closed_at&&!x.drill);
   main.replaceChildren(...(opened?[c,top,s]:H.signs.length?[top,s,c]:[top,c,s]));scrollTo(0,0)}
-// The questions before the start, one at a time. A is what was answered; said is how the last screen says it back.
+${/* The questions before the start, one at a time. A is what was answered; said is how the last screen says it back. */""}
 const PORTAL_ONLY=['device','api_key','account'];
 function form(practice){const A={kind:null,since:null,companies:null,own:false,ongoing:null,key:null},said={},H=HOME.companies,day=(n)=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-n);return d.toISOString()},top=practice?t('practice_on'):null;
   const kind=()=>{RE=kind;scr(t('q1'),[picks(KINDS.map((k)=>[w(KW[k]),()=>{A.kind=k;A.key=null;said.kind=()=>w(KW[k]);(k==='api_key'?key:since)()}])),el('p','m',t('q1_n'))],{top,back:()=>home()})};
@@ -126,16 +126,16 @@ function form(practice){const A={kind:null,since:null,companies:null,own:false,o
 async function openCase(id){draw(await api('GET','/v1/admin/breach/'+id))}
 const post=async(b)=>draw(await api('POST','/v1/admin/breach/'+ID,b));
 const rule=(id)=>{const r=RULES.find((x)=>x.id===id);const a=el('a','',r.article);a.href=r.link;a.target='_blank';a.rel='noopener noreferrer';return el('p','m',[w(r.says)+' ',a])};
-// Whom to call: shown only here, never kept in the case.
+${/* Whom to call: shown only here, never kept in the case. */""}
 const contact=(c)=>el('div','who',c.contact?[el('p','',[el('b','',c.contact.name),' · '+c.name]),...[['mailto:'+c.contact.email,c.contact.email],['tel:'+c.contact.phone.replace(/[^+0-9]/g,''),c.contact.phone]].map(([h,x])=>{const a=el('a','',x);a.href=h;return a})]:el('p','bad',t('nocontact',{c:c.name})));
 const marked=(text)=>{const pre=el('pre');for(const x of text.split(/(\[(?:FILL IN|VUL IN): [^\]]*\])/))pre.append(/^\[(FILL|VUL)/.test(x)?el('mark','',x):x);return pre};
 const fieldsOf=(p)=>p.fields.map((f)=>f.n+'  '+f.field+'\n'+f.value).join('\n\n');
-// The one next step, one question at a time. rest: the whole case, folded away under it.
+${/* The one next step, one question at a time. rest: the whole case, folded away under it. */""}
 function step(C,rest){const n=C.next,s=C.state,c=C.companies.find((x)=>x.id===n.tenant)||{id:n.tenant,name:n.tenant,contact:null},due=C.clocks.find((k)=>k.due&&(k.state==='running'||k.state==='late')),first=()=>step(C,rest);
   const top=[s.drill?t('practice_on'):null,due?t('c_'+due.id)+': '+t(due.state==='late'?'c_late':'c_due',{t:when(due.due),h:dur(Date.parse(due.due)-Date.parse(C.now))}):null].filter(Boolean).join(' · ')||t('next');
   const show=(q,kids,back)=>scr(q,kids,{top,back,rest});
   const why=(q,send,back,extra)=>{const a=area();show(q||t('q_why'),[...(extra||[]),...lab(t('reason'),a),el('p','m',t('no_pd')),picks([[t('save'),()=>send(need(a.value.trim(),t('reason'))),'p']])],back)};
-  // A text to send: read, copy, and on to what happened with it.
+  ${/* A text to send: read, copy, and on to what happened with it. */""}
   const send=async(q,tenant,k,then,extra)=>{const P=await api('GET','/v1/admin/breach/'+C.id+'/papers'+(tenant?'?tenant='+encodeURIComponent(tenant):'')),p=P[L][k],text=k==='supervisor'?fieldsOf(p):p.text;
     const go=btn(t('copygo'),'p',async()=>{await navigator.clipboard.writeText((p.subject?p.subject+'\n\n':'')+text);then(true)});show(q,[...(extra||[]),p.gaps?el('p','m',t('gaps',{n:p.gaps})):null,el('div','ch',go),el('p','gap',p.subject?el('b','',p.subject):null),marked(text),el('div','row',btn(t('skipcopy'),'link',()=>then(false)))],first)};
   const did=(copied)=>copied?[el('p','m',t('copied_n'))]:[];
@@ -145,7 +145,7 @@ function step(C,rest){const n=C.next,s=C.state,c=C.companies.find((x)=>x.id===n.
   if(n.code==='lift')return show(w(n.say),[picks([[t('lift'),()=>post({kind:'lift'}),'p']])]);
   if(n.code==='whose')return show(w(n.say),whose(C));
   if(n.code==='aware'){const ask=(v,since,back)=>why(null,(reason)=>post(v==='no'?{kind:'no_breach',reason}:{kind:'aware',certain:v,since:since||new Date().toISOString(),reason}),back||first),
-    // This moment starts the 72 hours: it is asked by itself, never filled in for the owner.
+    ${/* This moment starts the 72 hours: it is asked by itself, never filled in for the owner. */""}
     knew=()=>show(t('a_since'),[picks([[t('justnow'),()=>ask('yes',new Date().toISOString(),knew)],[t('other'),()=>{const f=time();f.setAttribute('aria-label',t('a_since'));show(t('a_since'),[f,picks([[t('onext'),()=>ask('yes',need(iso(f),t('a_since')),knew),'p']])],knew)}]])],first);
     return show(t('q_aware'),[picks([[t('a_yes'),knew],[t('a_ny'),()=>ask('not_yet')],[t('a_no'),()=>ask('no')]]),el('div','gap',rule('edpb-aware'))])}
   if(n.code==='tell_company'){const told=(cp)=>{const at=moment(),how=(h)=>post({kind:'told',who:'company',tenant:c.id,when:at.val(),how:h,ref:null});show(t('q_told',{c:c.name}),[...did(cp),contact(c),picks([[t('mail'),()=>how('mail')],[t('phone'),()=>how('phone')],[t('letter'),()=>how('letter')]]),el('div','gap',at)],first)};

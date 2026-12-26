@@ -1,7 +1,9 @@
 # Coverage-guided fuzzing (30 November): Jazzer.js (libFuzzer for Node.js, fuzz/package-lock.json) on the parsers an
 # attacker reaches, beside the fast-check properties (npm run fuzz, nightly-evidence.yml): the relay's and the runner's
 # WebAuthn checks (DER, CBOR attestation objects and COSE keys, clientDataJSON), the invoice-text readers, the PDF
-# pre-check that inflates streams against a budget, and the phone's approval-terms decoder (fuzz/targets/). Each target
+# pre-check that inflates streams against a budget, and the phone's approval-terms decoder (fuzz/targets/). Since 25
+# December also bill files (e-mail, UBL, bank statements), device evidence, answers from outside, the approval machine,
+# the Cloud's routes, canonical JSON and the proof parsers: every target in fuzz/targets/. Each target
 # starts from its committed seeds (fuzz/corpus/); a crash, a hang (10 s) or 2 GB of memory fails the job and the input
 # is kept as an artifact, to replay with fuzz/run.sh. On a pull request that changes a fuzzed parser: 60 s per target;
 # nightly: 10 minutes per target. What each target checks and the results: docs/evidence/fuzzing-coverage-guided.md.
@@ -16,6 +18,22 @@ on:
       - "worker/src/webauthn.ts"
       - "src/ap/reading.ts"
       - "src/ap/pdfText.ts"
+      - "src/ap/eml.ts"
+      - "src/ap/xmlStrict.ts"
+      - "src/ap/structured.ts"
+      - "src/ap/peppol.ts"
+      - "src/ap/purchaseOrders.ts"
+      - "src/payouts/camt053.ts"
+      - "src/shadow/csv.ts"
+      - "src/attest/**"
+      - "src/crypto/lms/**"
+      - "src/crypto/pqenc/**"
+      - "src/lib/mailAuth.ts"
+      - "src/visa/tapSig.ts"
+      - "src/eidas/**"
+      - "src/ers/**"
+      - "src/time/roughtime.ts"
+      - "src/policy/approvals.ts"
       - "src/claude/invoiceReading.ts"
       - "src/approve/client.ts"
       - ".github/workflows/fuzz.yml"
@@ -40,7 +58,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [approval-terms, invoice-text, pdf-budget, webauthn-runner, webauthn-worker]
+        target: [approval-machine, approval-terms, bill-files, cloud-routes, device-evidence, invoice-text, jcs-canonical, outside-answers, pdf-budget, proof-parsers, webauthn-runner, webauthn-worker]
     env:
       TARGET: ${{ matrix.target }}
       SECONDS_PER: ${{ github.event_name == 'pull_request' && '60' || inputs.seconds || '600' }}

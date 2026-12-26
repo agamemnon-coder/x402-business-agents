@@ -13,6 +13,7 @@ import { sha256Hex } from "../lib/terms.js";
 import { accountOf } from "../policy/samePeople.js";
 import { ensureSecondKeyTables } from "../policy/secondKey.js";
 import type { PasskeyRow } from "./ledger.js";
+import { stoppedModelRefusal } from "./modelStatus.js";
 import { verifyEnrolmentResponse } from "./webauthn.js";
 
 const WINDOW_MS = 10 * 60 * 1000;
@@ -60,6 +61,8 @@ export async function finishSecurityKey(db: DB, a: { label: string; person?: str
   if (db.prepare("SELECT 1 FROM passkeys WHERE credential_id = ?").get(v.credentialId) || db.prepare("SELECT 1 FROM security_keys WHERE credential_id = ?").get(v.credentialId)) {
     return { ok: false, reason: "this credential is already registered: a second key must be a different key" };
   }
+  const unsafe = stoppedModelRefusal(db, v.aaguid);
+  if (unsafe) return { ok: false, reason: unsafe };
   // Outside audit 1.4: no key is enrolled on a ledger that does not match its latest signed checkpoint.
   const unanchored = checkpointRefusal(db, "key enrolment", now);
   if (unanchored) return { ok: false, reason: unanchored };

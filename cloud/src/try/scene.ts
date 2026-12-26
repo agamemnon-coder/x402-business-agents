@@ -18,7 +18,7 @@ export const SCENE_CSS = `.scene{--rx:0;--ry:0;position:relative;margin:0;perspe
 `;
 
 /** One column: the two papers as a flat stack. For inside a page's own media rule. */
-export const SCENE_NARROW_CSS = `.scene{max-width:480px}.sc-room{height:auto;display:grid;transform:none}.sc-paper,.sc-card{position:relative;width:100%;transform:none}.sc-paper{width:90%}.sc-card{justify-self:end;width:94%;margin-top:-18px;padding:18px;gap:16px}`;
+export const SCENE_NARROW_CSS = `.scene{max-width:480px}.sc-room{height:auto;display:grid;transform:none}.sc-paper,.sc-card{position:relative;width:100%;transform:none}.sc-paper{width:90%}.sc-card{justify-self:end;width:94%;margin-top:-18px;padding:18px;gap:16px;grid-template-columns:minmax(0,.8fr) minmax(max-content,1fr)}`;
 
 export const SCENE_JS = String.raw`let sceneRun=0,sceneSeal=null;
 function scene(){

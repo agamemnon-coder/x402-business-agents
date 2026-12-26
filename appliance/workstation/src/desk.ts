@@ -87,7 +87,7 @@ export function missingFilesPage(missing: string[]): { html: string; csp: string
   const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const style = "body{margin:0;min-height:100vh;display:grid;place-items:center;background:#05070d;color:#e6ebf5;font:15px/1.5 Inter,system-ui,sans-serif}main{max-width:640px;padding:32px}h1{font-size:24px;margin:0 0 4px}.en{color:#8b95aa}code{font:13px 'JetBrains Mono',monospace;color:#f5b544}li{margin:4px 0}";
   const html = `<!doctype html><html lang="nl"><head><meta charset="utf-8"><title>Purser</title><style>${style}</style></head><body><main><h1>Er ontbreken bestanden van Purser</h1><p class="en">Purser's app files are missing</p><ul>${missing.slice(0, 40).map((f) => `<li><code>${esc(f)}</code></li>`).join("")}</ul><p>Herstel / fix: <code>purser doctor</code>, then <code>run0 bootc rollback</code> or install the next image (<code>purser update --stage</code>).</p></main></body></html>`;
-  return { html, csp: `default-src 'none'; style-src 'sha256-${createHash("sha256").update(style).digest("base64")}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` };
+  return { html, csp: `default-src 'none'; style-src 'sha256-${createHash("sha256").update(style).digest("base64")}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'` };
 }
 
 export function createDesk(o: { uiDir: string; backend: DeskBackend; port?: number; globeJs?: Buffer; distDir?: string; backends?: () => Backend[]; osRelease?: () => string | null; requestLog?: RequestLog }): Server {

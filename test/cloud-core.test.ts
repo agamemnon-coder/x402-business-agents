@@ -13,9 +13,11 @@ beforeEach(() => { c = testCloud(); });
 afterEach(() => c.close());
 
 describe("the schema", () => {
-  it("is the D1 migration word for word, and splits into statements D1 can run one by one", () => {
-    expect(SCHEMA).toBe(readFileSync("cloud/migrations/0001_init.sql", "utf8"));
+  it("is the D1 migration word for word but for its remarks, and splits into statements D1 can run one by one", () => {
+    const migration = readFileSync("cloud/migrations/0001_init.sql", "utf8");
+    expect(SCHEMA).toBe(migration.split("\n").filter((l) => !l.trim().startsWith("--")).join("\n"));
     const parts = splitScript(SCHEMA);
+    expect(parts).toEqual(splitScript(migration));
     expect(parts.length).toBeGreaterThan(15);
     expect(parts.every((p) => /^CREATE (UNIQUE )?(TABLE|INDEX)/.test(p))).toBe(true);
   });

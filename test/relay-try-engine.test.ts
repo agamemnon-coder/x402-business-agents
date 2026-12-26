@@ -71,7 +71,7 @@ describe("the paths the site passes to purser-try", () => {
     const html = tryPage("n", { origin: "https://x.test", rpId: "x.test" });
     const named = [...new Set([...html.matchAll(/['"`(](\/(?:v1|try|assets)\/?[A-Za-z0-9_./-]*)/g)].map((m) => m[1]!))].sort();
     expect(named).toEqual([
-      "/assets/mona-sans.woff2", "/assets/pq-approval-worker.mjs", "/try", "/try/negotiate", "/v1/engine", "/v1/engine/compose", "/v1/engine/events", "/v1/engine/export", "/v1/engine/export.pdf", "/v1/engine/invoices", "/v1/engine/invoices/",
+      "/assets/mona-sans.woff2", "/assets/pq-approval-worker.mjs", "/try/negotiate", "/v1/engine", "/v1/engine/compose", "/v1/engine/events", "/v1/engine/export", "/v1/engine/export.pdf", "/v1/engine/invoices", "/v1/engine/invoices/",
       "/v1/engine/passkey/finish", "/v1/engine/passkey/pq/finish", "/v1/engine/passkey/pq/start", "/v1/engine/passkey/pq/wraps", "/v1/engine/passkey/start", "/v1/engine/proposals/", "/v1/engine/samples", "/v1/engine/samples/", "/v1/engine/suppliers",
       "/v1/engine/vault", "/v1/engine/vault/file", "/v1/ledger/entries", "/v1/payments", "/v1/transactions", "/v1/try/agents", "/v1/try/agents/asks/", "/v1/try/agents/passport", "/v1/try/agents/passport/draft", "/v1/try/agents/pay", "/v1/try/agents/pay/again", "/v1/try/agents/rule", "/v1/try/negotiate", "/v1/try/negotiate/agreed", "/v1/try/negotiate/recorded", "/v1/try/second/approve", "/v1/try/second/open", "/v1/try/session", "/v1/try/start",
     ]);

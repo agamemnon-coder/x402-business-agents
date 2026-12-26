@@ -83,11 +83,13 @@ const COMPANY = "a field of one company's engine, inside that company's own Dura
 const REVIEWED: Readonly<Record<string, string>> = {
   "src/redteam/doorSurface.ts world": "the red team's two companies in memory: it runs in Node, for one night's attempts, never in a Worker",
   "cloud/src/agentPassRoutes.ts seen": "one looker's own: askers() is made anew for every request that lists or opens asks",
+  "cloud/src/approvallog/setup.ts turn": COMPANY,
   "cloud/src/engine/checkpoints.ts telling": COMPANY,
   "cloud/src/engine/client.ts stub": "one request's own: engineStubs is made anew for every request (cloud/src/worker.ts envOf)",
   "cloud/src/engine/fileKey.ts asking": COMPANY,
   "cloud/src/engine/node.ts engines": "the engines of a runner in Node, which keeps no request to end",
   "cloud/src/engine/object.ts host": COMPANY,
+  "cloud/src/engine/keyModelsLoad.ts running": COMPANY,
   "cloud/src/engine/sanctionsLoad.ts running": COMPANY,
   "cloud/src/savingsPdf.ts done": "a field of the one sheet drawn for one download: made and awaited inside that request, never kept",
   "src/accounting/t0Sink.ts running": COMPANY,

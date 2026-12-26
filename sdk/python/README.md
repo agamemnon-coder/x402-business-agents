@@ -119,4 +119,7 @@ this client has no method for it (the picture at the top shows the flow). Test m
   yourself with `purser_client.keylog.check_key_log(answer, log_id, previous=seen, verify_head=...)`: the RFC 9162
   tree, the consistency with the head you kept, and that each entry is yours. Signatures are checked by the function
   you pass in. A reason in the answer is an alarm ([docs/security/key-transparency.md](../../docs/security/key-transparency.md)).
+- The approval log: `get_approval_log(after=0, limit=..., proofs=True)` reads every decision on a payment, oldest first,
+  with the signed head over them. This client only reads it: the check is in the TypeScript client
+  ([docs/security/approval-log.md](../../docs/security/approval-log.md)).
 - Tests: `python3 sdk/python/tests/test_client.py`.

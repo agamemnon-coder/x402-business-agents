@@ -612,26 +612,45 @@ impersonate an end, because each end also proves itself with a pinned hybrid key
   exporter proof needs both Ed25519 and ML-DSA-65.
 
 **Purser's private CA** (`src/crypto/pqCa.ts`, `npm run pq-ca`) has an ML-DSA-65 root, valid ten years, made from a
-32-byte seed the owner keeps offline. It issues ML-DSA-65 endpoint certificates, valid a year, with the RFC 9881
-identifiers: `id-ml-dsa-65` with parameters absent, pure ML-DSA with the empty context, and the private key in the
-seed-only PKCS#8 form that OpenSSL 3.5 reads. The DER is built by hand, as in `notary/src/selfCert.ts`: no dependency
-and no openssl command. To use it on the dial-out:
+32-byte seed that stays on one computer of the owner's. It issues ML-DSA-65 endpoint certificates, valid 90 days, with
+the RFC 9881 identifiers: `id-ml-dsa-65` with parameters absent, pure ML-DSA with the empty context, and the private key
+in the seed-only PKCS#8 form that OpenSSL 3.5 reads. The DER is built by hand, as in `notary/src/selfCert.ts`: no
+dependency and no openssl command. To use it on the dial-out (25 December 2026):
 
-1. Issue `n1-hub` with `--use server`.
-2. Put its `.pem` (the hub's certificate, then the CA's) and its `.key` in N1's key folder as `link-tls-cert.pem` and
-   `link-tls-key.pem`.
-3. Pin the same `.pem` as `HUB_CERT` on N2.
+1. `npm run pq-ca -- init --dir <ca folder>`, then `npm run pq-ca -- issue --dir <ca folder> --name n1-hub --use server
+   --hub-dir <N1's key folder>`. It writes `link-tls-cert.pem`, `link-tls-key.pem` and the revocation list
+   `link-tls-crl.pem`. It overwrites nothing: move N1's older self-signed pair out of that folder first, and do step 2
+   at the same time, because an N2 that pins the older one stops linking.
+2. On N2: `notary-n2 --configure-link <N1's IP> 7443 <N1's key_sha256> --ca roots.pem` (`HUB_CA_FILE`).
+3. Every day, from a timer on the computer with the CA folder: `npm run pq-ca -- renew --dir <ca folder>` (cron:
+   `17 5 * * *`). Where that computer is not N1, the timer also copies the three files to N1.
 
-N2 then trusts only that CA, requires the hub's certificate to be exactly the pinned one (by SHA-256), and asks for an
-ML-DSA-65 CertificateVerify (`notary/src/dialoutClient.ts`). A hub still on its old Ed25519 certificate keeps working as
-before.
+**What N2 then asks** (`notary/src/linkPki.ts`), at every dial and every hour on an open link: a certificate for the hub's
+name, inside its validity, signed by the pinned root; and a current revocation list by the CA that does not name it. The
+hub hands the lists over on the link itself (ALPN `purser-notary-link-pki/1`), so N2 needs no other address; a hub cannot
+make or date one. No list, a stale one (a list counts a week), a forged one, or one numbered below the last one N2 kept on
+its disk, and there is no link. So a CA nobody renews for a week stops the link to N2: N1's log warns two days before.
 
-The CA's life cycle (12 December, `test/pq-ca-lifecycle.test.ts`): `renewEndpoint` renews an endpoint certificate with a
-fresh key once two thirds of its life has gone; `issueCrl` signs an RFC 5280 CRL (v2, ML-DSA-65, a week at most) that
-OpenSSL 3.5 takes as a TLS context's `crl`, and `crlRefusal` refuses a revoked serial, a stale list or one by another
-key; `rolloverCa` introduces a new root with a cross-certificate each way, so during the overlap a peer holding either
-root accepts both generations (`chainRefusal`). Not yet done: a timer on N1 and N2 that calls the renewal, and the
-link's pins moved to the new root by a signed update rather than by hand.
+- **Renewal**: `renew` issues a fresh key and certificate once two thirds of the life has gone and signs a new list every
+  day. N1's hub reads the files again every minute and serves the new pair to the next link, without a restart; a key that
+  is not the certificate's is not taken. N2 needs nothing.
+  A timer that runs as root leaves the files to the owner of N1's key folder, so the hub can read its key. A folder that
+  cannot be written stops only itself; the run ends as an error that names it, and the next one finishes what a crash
+  left half done. One run at a time in a CA folder.
+- **Revocation**: `npm run pq-ca -- revoke --name n1-hub` lists every certificate made for the hub that has not ended (also
+  one renewed since its key was stolen) and issues a new one at once. An open link on a revoked one ends within the hour after the list reaches N1. A thief who runs a hub on the stolen pair can hand
+  over the last list from before the revocation: that counts until it ends, a week at most, and not at all once N2 has
+  seen a newer one. The thief still lacks the hub's notary key, without which there is no link.
+- **Root rollover**: `rollover` makes a new root beside the old one for an overlap of 60 days. Every certificate is
+  issued again under the new root and carries its cross-certificate by the old one, so an N2 that still holds the old root
+  alone keeps its link. Before the overlap ends, give N2 the new `roots.pem` (both roots). After it, `renew` drops the
+  old root and removes its seed. For a root that leaked, give N2 a `roots.pem` with the new root alone at once: the open
+  link ends within the hour, and what the old root signed counts nowhere.
+
+`test/notary-link-pki.test.ts` rehearses all three over real TLS, refusals included, and holds the notary's reading and
+Purser's (`chainRefusal`, `crlRefusal`) to the same answers. The timer, the copy to N1 and the roots file on N2 are the
+owner's steps. With `HUB_CERT` instead, N2 trusts exactly one self-signed certificate as before (made once, ten years).
+The CA adds to the hybrid proof below, it does not replace it: a stolen CA seed impersonates neither end by itself.
 
 **The hybrid proof** (`src/crypto/pqChannelAuth.ts`) is the dial-out's handshake, generalised. Each end sends its public
 keys and a nonce, checks the other's role and pinned key hash, then signs
@@ -686,7 +705,7 @@ Refusals, each tested in `test/pq-channel-auth.test.ts` (real TLS on 127.0.0.1, 
   setting, the runner's own client). The other sync-scope routes (mail, health report, the connect token) do not ask
   for the proof yet, and the TLS certificate stays Cloudflare's: a man in the middle who forges it can read a sync, not
   forge or replay one.
-- No N1 or N2 has an ML-DSA-65 certificate deployed yet: the owner runs `npm run pq-ca` once.
+- No N1 or N2 has an ML-DSA-65 certificate deployed yet: the owner runs the three steps under "Purser's private CA".
 - Caddy (Go's `crypto/tls`) in front of N1's HTTPS takes no ML-DSA certificate. The notary link therefore keeps relying
   on its own end-to-end layer there, which does not depend on TLS.
 
@@ -1061,10 +1080,15 @@ while its signature verifies (`policyChangeRecords`), and the engine's next star
 **When a leg is lost.** A passkey that is revoked, replaced or erased takes its legs with it (`src/passkey/pqLegRevoke.ts`),
 so none of them vouches again. Once the requirement is in force, a new leg needs an active leg's vouch; with the only
 leg on a lost device, or every leg gone, the way back is a recovery (`src/passkey/pqLegRecovery.ts`): a person asks,
-two different people confirm with their own active, sealed passkeys, it cools off for 72 hours on the secure clock's
-waiting time (any person can cancel it meanwhile), and for seven days after that the passkey's next leg binds without a
-vouch, once, revoking the lost one. It never lifts the requirement, and every step is audited. In Purser Cloud the
-route must check that the two are owners; no route calls it yet. The binding windows of legs are judged on the secure
+two different people confirm with their own active, sealed passkeys (or, in Purser Cloud, one person where nobody else's
+approval key can confirm, once every owner and CFO is told: [approver-continuity.md](approver-continuity.md), case 18; a
+colleague's key of a kind reported unsafe confirms nothing, so it is not waited for), it cools off for
+72 hours on the secure clock's waiting time (any owner and the CFO can stop it meanwhile), and for seven days after that the passkey's next leg binds without a
+vouch, once, revoking the lost one. A key revoked in that time, or whose kind is reported unsafe, no longer counts for
+it. A passkey that can take no new leg is refused when the recovery is asked for, with what comes first; a person with
+more than one passkey gets the leg on the one that signs. It never lifts the requirement, and every step is audited. In
+Purser Cloud
+its routes take an owner or the CFO, after a fresh passkey assertion. The binding windows of legs are judged on the secure
 clock too, as every other window.
 
 **It is never weaker than the passkey alone.** The passkey's signature over SHA-256("purser/approve/v1" ‖ terms_sha256)
@@ -1281,12 +1305,50 @@ a leg kind of its own, `security-key` (`src/passkey/pqSecurityKeyLeg.ts`):
   approves nothing until a new leg is bound.
 - **The BLOB's CRLs and its refresh (P08-007, 12 Dec 2026).** Given the CRLs of the BLOB's signing chain (DER, from
   each certificate's CRL distribution point), `verifyMdsBlob` holds every certificate to a current CRL from its issuer,
-  signed by it, that does not list it. `npm run mds:refresh -- --blob <file> --crl <file> ...` applies a BLOB the
-  owner fetched (`refreshMds`): the CRLs are required, a BLOB numbered below the last one applied is refused (a replayed
-  older BLOB would undo a revocation), and a status change that revokes a leg is audited as `mds.status_changed`.
-  Tested: test/pq-security-key-leg.test.ts ("the MDS BLOB's CRLs and its refresh"). Still open: nothing fetches the
-  BLOB and its CRLs on a schedule (the owner runs the command), and an enrolment may still pass no BLOB when the
-  company does not require attestation.
+  signed by it, that covers it and does not list it. What a list covers is read from its extensions
+  (`src/attest/crlScope.ts`, RFC 5280 5.2 and 6.3.3, 25 Dec 2026): a list for CA certificates only, for another
+  distribution point, for some reasons only, an indirect or a delta list, and one with a critical extension the code
+  does not read, are refused. AMD's and Intel's lists for the confidential machines are held to the same.
+- **Every day, by itself (25 Dec 2026).** `npm run relay` fetches the BLOB and those CRLs once a day
+  (`src/passkey/mdsFeed.ts`) while a key in use names its model, and applies them (`refreshMds`): the CRLs are required,
+  and a BLOB numbered below the last one applied is refused (a replayed older BLOB would undo a revocation). A model
+  reported unsafe revokes its attested legs, and its passkeys and security keys approve nothing new, vouch for no key
+  and are not enrolled (`src/passkey/modelStatus.ts`); what was signed before stands. The change is audited
+  (`mds.status_changed`), /health says it, and the owner is told on their alert channels, again each hour until one takes
+  it. The model of a passkey is the
+  key's own word (attestation "none"), so it is only used to refuse.
+- **Late is never a lock-out.** A feed that is down, stale, older, forged, or signed with a revoked certificate stops no
+  key; the models already stopped stay stopped. After 14 days without a good answer the owner is told once and /health
+  warns. `npm run mds:refresh` fetches now, or takes files (`-- --blob <file> --crl <file> ...`).
+  Tested: test/mds-feed.test.ts, test/pq-security-key-leg.test.ts. Still open: an enrolment may still pass no BLOB when
+  the company does not require attestation.
+- **In Purser Cloud (26 Dec 2026).** The Cloud's daily job reads the same file once for every company
+  (`cloud/src/keyModels.ts`, `cloud/src/keyModelsFetch.ts`), before the step that opens each company's engine. The file
+  is bounded in size and time, its one redirect is followed to the FIDO Alliance's own host only, and its chain, the
+  revocation lists and its signature are checked with the runner's code before anything in it is read
+  (`badModelsInBlob`: it says exactly what the full reading says, one entry at a time, because a Worker has 128 MB).
+  Only the models reported unsafe are kept, in one row of D1; an older number never replaces a newer. A day that fails
+  keeps the last good list, and `GET /v1/health` (`key_models`) says since when and why. Each engine takes the list into
+  the company's own ledger before an action, asking at most every five minutes
+  (`cloud/src/engine/keyModelsLoad.ts`), so the same refusals as on the runner work there. Every owner and the key's
+  person are told once, by which key it is, and the console says what to do in English and Dutch, also when it was the
+  only approval key ([approver-continuity.md](approver-continuity.md), case 19). Tested: test/cloud-key-models.test.ts;
+  in Cloudflare's own runtime, test/cloud-key-models-workerd.test.ts.
+- **What else such a key does not do (26 Dec 2026), on the runner and in the Cloud.** It opens no enrolment of a second
+  confirmation device, confirms no large payment as the second person, says no "yes" to a changed bank account on a
+  call-back, takes back no "no" about an account, binds no post-quantum key and confirms no recovery of one (what it
+  confirmed before the report counts no more either), and signs no key rotation. Its CFO does not count as one who signs
+  where another CFO's say is taken away ([roles.md](roles.md#taking-the-cfos-say-away)). A "no", which only ever holds a
+  payment, still counts. Tested: test/model-stopped-signs-nothing.test.ts, test/cloud-bill-call.test.ts,
+  test/cloud-two-rules-at-once.test.ts,
+  test/key-rotation.test.ts.
+- **Never a lock-out, by the company's own list either (26 Dec 2026).** When every model on `approval.aaguids` is reported
+  unsafe, and so is every key in use, nobody can sign a change of the list and none on it may be added. Then one key of
+  another model that names itself may be enrolled; it is confirmed and cools off as any new key
+  (`src/policy/deviceBound.ts` `enrolmentRefusal`). Tested: test/device-bound-keys.test.ts. A report about the all-zero
+  AAGUID, which names no model, stops nobody.
+- **What this does not reach.** A key that names no model (many synced passkeys send the all-zero AAGUID) is never on the
+  list. The passkeys people sign in to Purser Cloud with are not held against it: the Cloud keeps no model of them.
 - **Not taken.** A platform authenticator posing as a security key; an attestation key or CA that signs with ML-DSA
   (Node's X.509 cannot check one yet: refused, with that reason); ECDAA; and revocation of the authenticator's own
   attestation chain by CRL (its status comes from the BLOB).

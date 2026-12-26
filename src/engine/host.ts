@@ -67,14 +67,16 @@ import { closedThrough, postingDay, verifyLedger } from "../ledger/core.js";
 import { syncLedger } from "../ledger/feed.js";
 import { fromCents } from "../lib/money.js";
 import { confirmPasskey, activePasskey, openEnrolment, openWindow, passkeyById, pendingPasskeys } from "../passkey/ledger.js";
+import { stoppedKeys, stoppedModelRefusal, stoppedModels, type ModelStopped } from "../passkey/modelStatus.js";
 import { sealRefusal } from "../passkey/seal.js";
 import { takeCounter } from "../passkey/counter.js";
+import { FORGED_FAILURES } from "../passkey/failures.js";
 import { processAssertion, processRegistration, type InboxItem } from "../passkey/process.js";
 import { finishSecurityKey, securityKeyById, startSecurityKey } from "../passkey/securityKey.js";
 import { logEnrolment, logRevocation } from "../keylog/hooks.js";
 import { revokeLegRow, revokeLegsOfPasskey } from "../passkey/pqLegRevoke.js";
-import { cancelLegRecovery, confirmLegRecovery, requestLegRecovery } from "../passkey/pqLegRecovery.js";
-import { activeLegOf, activeLegs, checkPqLeg, CLASSICAL_LABEL, finishPqLeg, hybridPolicyOf, legLabel, legWraps, pqAsked, pqLargeOffer, pqRequired, recordPqAssertion, revokePqLeg, startPqLeg, type PqLegFinished } from "../passkey/pqLeg.js";
+import { cancelLegRecovery, confirmLegRecovery, endLegRecoveriesAgain, openLegRecovery, requestLegRecovery, usableLegRecovery, type AloneWord, type OpenRecovery } from "../passkey/pqLegRecovery.js";
+import { activeLegOf, activeLegs, checkPqLeg, CLASSICAL_LABEL, finishPqLeg, hybridPolicyOf, legLabel, legRefusal, legWraps, pqAsked, pqLargeOffer, pqRequired, recordPqAssertion, revokePqLeg, startPqLeg, type PqLegFinished } from "../passkey/pqLeg.js";
 import { markDemoLedger } from "../passkey/pqLegGuard.js";
 import { splitWarning } from "../policy/fourEyes.js";
 import { ensureSecondKeyTables, factorsByPerson, SECOND_KEY_KEYS, secondKeyMessage, secondKeyReasons } from "../policy/secondKey.js";
@@ -155,6 +157,7 @@ import { FakePayeeNames, STAND_IN_LABEL, type PayeeNameVerifier } from "../airwa
 import { matchReceipt } from "../agents/receivables.js";
 import { markSecureTimeUnavailable, SECURE_TIME_UNAVAILABLE_IN_ENGINE } from "../time/secureClock.js";
 import { addFoundPhone, addSupplierContact, CALLBACK_OUTCOMES, callbackTask, ensureCallbackTables, finderRefusal, openCallbackTask, PrintedOnBill, recordCallbackOutcome, standingConfirmation, statementToSign, unreachableFor, type CallbackOutcome, type CallbackTask, callbackRefusal } from "../policy/callbackVerify.js";
+import { accountTokens } from "../ap/accountToken.js";
 import { invoicesNaming, type PersonFound } from "../ap/personSearch.js";
 import { contactPerson, eraseContactPerson, type ContactErasure, type ContactPerson } from "../policy/callbackVerify.js";
 import { type AccountDenied, accountDenied, BILL_CALL_STAYS, billCallsNaming, billCallToSign, billNumberRefusal, recordBillCall, recordWithdrawal, withdrawToSign } from "../policy/billCall.js";
@@ -890,7 +893,7 @@ export class EngineHost {
   async status(): Promise<{
     mode: "test_money"; passkey: { credential_id: string; label: string } | null; balances: Record<string, string>; chains: { audit: boolean; ledger: boolean };
     /** Every active approval key: whose (the host's id for the person), how it was authorised, and until when it cools off. */
-    passkeys: { credential_id: string; label: string; person: string | null; how: KeyHow; cooling_until: string | null; /** When it was added. */ enrolled_at: string }[];
+    passkeys: { credential_id: string; label: string; person: string | null; how: KeyHow; cooling_until: string | null; /** When it was added. */ enrolled_at: string; /** Its model is reported unsafe: it approves nothing new (src/passkey/modelStatus.ts). */ model_stopped?: ModelStopped; /** The approval key that confirmed it, in its cooling-off, is of such a model by now. */ confirmer_stopped?: true; /** No post-quantum key can be bound to it (src/passkey/pqLeg.ts legRefusal), where payments need one. */ no_leg?: true }[];
     /** Who reads the next document: Claude (when the caps allow it), or the parser. */
     reader: "claude" | "parser";
     /** Who decides: the payables agents with Claude (when Claude may be asked), or code (task A6). */
@@ -923,7 +926,9 @@ export class EngineHost {
     pq?: { required: boolean; legs: ReturnType<typeof activeLegs> };
     /** 4 Dec, the hybrid post-quantum approval's default: the company's "require hybrid approvals" (on, in force, how, since). */
     require_hybrid: ReturnType<typeof hybridPolicyOf>;
-    security_keys: { credential_id: string; label: string; person: string | null }[];
+    /** The recovery of a lost post-quantum key that runs or is ready (src/passkey/pqLegRecovery.ts), only while there is one. */
+    pq_recovery?: OpenRecovery;
+    security_keys: { credential_id: string; label: string; person: string | null; model_stopped?: ModelStopped }[];
   }> {
     const { db, rails } = this.deps;
     const pk = activePasskey(db);
@@ -932,19 +937,27 @@ export class EngineHost {
     db.exec(PASSKEY_PEOPLE);
     db.exec(PASSKEY_TRUST);
     const now = this.now();
-    const keys = (db.prepare(`SELECT k.credential_id, k.label, k.enrolled_at, p.person, t.how, t.cooling_until FROM passkeys k LEFT JOIN engine_passkey_people p ON p.credential_id = k.credential_id
+    const keys = (db.prepare(`SELECT k.credential_id, k.label, k.enrolled_at, p.person, t.how, t.by, t.cooling_until FROM passkeys k LEFT JOIN engine_passkey_people p ON p.credential_id = k.credential_id
       LEFT JOIN engine_passkey_trust t ON t.credential_id = k.credential_id WHERE k.status = 'ACTIVE' ORDER BY k.enrolled_at, k.credential_id`).all() as
-      { credential_id: string; label: string; enrolled_at: string; person: string | null; how: KeyHow | null; cooling_until: string | null }[])
-      .map((k) => ({ credential_id: k.credential_id, label: k.label, person: k.person, how: k.how ?? "first", cooling_until: k.cooling_until && Date.parse(k.cooling_until) > now.getTime() ? k.cooling_until : null, enrolled_at: k.enrolled_at }));
+      { credential_id: string; label: string; enrolled_at: string; person: string | null; how: KeyHow | null; by: string | null; cooling_until: string | null }[])
+      .map((k) => ({ credential_id: k.credential_id, label: k.label, person: k.person, how: k.how ?? "first", by: k.by, cooling_until: k.cooling_until && Date.parse(k.cooling_until) > now.getTime() ? k.cooling_until : null, enrolled_at: k.enrolled_at }));
+    const off = new Map(stoppedKeys(db).map((k) => [k.credential_id, { model: k.description ?? k.aaguid, status: k.status }] as const));
+    const stoppedNow = (id: string): { model_stopped?: ModelStopped } => { const m = off.get(id); return m ? { model_stopped: m } : {}; };
+    // Whether the approval key that confirmed one still in its cooling-off (engine_passkey_trust: the start of its id) is of such a model now.
+    const anyOff = stoppedModels(db).length > 0;
+    const confirmerOff = (k: { how: KeyHow; by: string | null; cooling_until: string | null }): boolean => anyOff && k.how === "endorsed" && k.cooling_until !== null && k.by !== null
+      && (db.prepare("SELECT aaguid FROM passkeys WHERE substr(credential_id, 1, ?) = ?").all(k.by.length, k.by) as { aaguid: string | null }[]).some((x) => stoppedModelRefusal(db, x.aaguid) !== null);
+    const hybrid = hybridPolicyOf(db), legsNeeded = hybrid.enforced || hybrid.large_above !== null;
     return {
       mode: "test_money",
       passkey: pk ? { credential_id: pk.credential_id, label: pk.label } : null,
       ...(pqRequired(db) ? { pq: { required: true, legs: activeLegs(db) } } : {}),
       // Each approval key says whether it is hybrid (a post-quantum leg bound) or classical (no post-quantum leg).
-      passkeys: keys.map((k) => { const l = activeLegOf(db, k.credential_id); return { ...k, kind: l ? "hybrid" as const : "classical" as const, kind_words: l ? legLabel(l) : CLASSICAL_LABEL }; }),
+      passkeys: keys.map(({ by, ...k }) => { const l = activeLegOf(db, k.credential_id); return { ...k, ...(confirmerOff({ ...k, by }) ? { confirmer_stopped: true as const } : {}), ...(legsNeeded && legRefusal(db, k.credential_id, now) ? { no_leg: true as const } : {}), kind: l ? "hybrid" as const : "classical" as const, kind_words: l ? legLabel(l) : CLASSICAL_LABEL, ...stoppedNow(k.credential_id) }; }),
       // The active security keys (the second key of high-risk payments) and whose each is (null: nobody on record).
-      security_keys: (ensureSecondKeyTables(db), db.prepare("SELECT credential_id, label, person FROM security_keys WHERE status = 'ACTIVE' ORDER BY enrolled_at, rowid").all() as { credential_id: string; label: string; person: string | null }[]),
-      require_hybrid: hybridPolicyOf(db),
+      security_keys: (ensureSecondKeyTables(db), db.prepare("SELECT credential_id, label, person FROM security_keys WHERE status = 'ACTIVE' ORDER BY enrolled_at, rowid").all() as { credential_id: string; label: string; person: string | null }[]).map((k) => ({ ...k, ...stoppedNow(k.credential_id) })),
+      require_hybrid: hybrid,
+      ...((r) => (r ? { pq_recovery: r } : {}))(openLegRecovery(db, now)),
       balances: Object.fromEntries(Object.entries(balances).map(([currency, b]) => [currency, fromCents(b?.availableCents ?? 0)])),
       chains: { audit: verifyAuditChain(db).ok, ledger: verifyLedger(db).ok },
       reader: claude.on ? "claude" : "parser", agents: claude.on && this.deps.claude?.agents ? "live" : "code", spent_micros: claude.spent_micros ?? claudeCost(db, 0), cap_micros: claude.cap_micros,
@@ -1952,6 +1965,12 @@ export class EngineHost {
     return p ? { ...p, bill_calls, stays: [...p.stays, ...(bill_calls.length ? [BILL_CALL_STAYS] : [])] } : null;
   }
 
+  /** The tokens of these accounts' hashes, as this ledger sends them to the cloud (src/ap/accountToken.ts): to compare a supplier list with. */
+  accountTokens(accountSha256: string[]): string[] {
+    const token = accountTokens(this.deps.db);
+    return accountSha256.map(token);
+  }
+
   /** The invoices that name a person, by a name, an e-mail address or an IBAN, one part at a time (reads only); null when the question is too short. */
   personSearch(q: string, after?: string): Promise<PersonFound | null> {
     return invoicesNaming(this.deps.db, q, after ? { after } : {});
@@ -2005,7 +2024,7 @@ export class EngineHost {
       if (task.status !== "OPEN") return { ok: false as const, code: "conflict" as const, reason: `${task.task_id} is ${task.status.toLowerCase()}; a recorded outcome is not changed` };
       if (!(CALLBACK_OUTCOMES as readonly string[]).includes(a.outcome)) return { ok: false as const, code: "refused" as const, reason: `the outcome is one of ${CALLBACK_OUTCOMES.join(", ")}` };
       const now = this.now();
-      const allow = this.keysOf(a.person).map((k) => k.credential_id).filter((id) => !this.coolingOf(id, now));
+      const allow = this.notStopped(this.keysOf(a.person).map((k) => k.credential_id).filter((id) => !this.coolingOf(id, now)));
       if (!allow.length) return { ok: false as const, code: "refused" as const, reason: "you hold no approval passkey past its cooling-off in this company: a call-back is recorded with your own passkey" };
       let s: ReturnType<typeof statementToSign>;
       const finder = a.outcome === "CONFIRMED_ON_KNOWN_CONTACT" ? finderRefusal(db, callbackTask(db, a.task_id), allow[0]!, now.toISOString()) : null;
@@ -2060,7 +2079,7 @@ export class EngineHost {
     return this.act(async () => {
       const { db } = this.deps, now = this.now();
       if (!apInvoice(db, a.invoice_id)) return { ok: false as const, code: "not_found" as const, reason: "no invoice with this id" };
-      const allow = this.keysOf(a.person).map((k) => k.credential_id).filter((id) => !this.coolingOf(id, now));
+      const allow = this.notStopped(this.keysOf(a.person).map((k) => k.credential_id).filter((id) => !this.coolingOf(id, now)));
       if (!allow.length) return { ok: false as const, code: "refused" as const, reason: "you hold no approval passkey past its cooling-off in this company: a call is noted with your own passkey" };
       try {
         const s = billCallToSign(db, { tenant: this.billCallTenant(), invoiceId: a.invoice_id, contactId: a.contact_id, outcome: a.outcome }, now);
@@ -2104,7 +2123,7 @@ export class EngineHost {
     return this.act(async () => {
       const { db } = this.deps, now = this.now();
       if (!apInvoice(db, a.invoice_id)) return { ok: false as const, code: "not_found" as const, reason: "no invoice with this id" };
-      const allow = this.keysOf(a.person).map((k) => k.credential_id).filter((id) => !this.coolingOf(id, now));
+      const allow = this.notStopped(this.keysOf(a.person).map((k) => k.credential_id).filter((id) => !this.coolingOf(id, now)));
       if (!allow.length) return { ok: false as const, code: "refused" as const, reason: "you hold no approval passkey past its cooling-off in this company: a note is withdrawn with your own passkey" };
       try {
         const s = withdrawToSign(db, { invoiceId: a.invoice_id, noteId: a.note_id, credentialId: allow[0]! }, now);
@@ -2183,11 +2202,12 @@ export class EngineHost {
    * (it verified) that a second owner confirmed it with their passkey (`cosignRefused`: it refused one, which is audited
    * and refused here too); `recovered`, the host's word that the person's
    * account was recovered by two platform admins. Without one it stays pending (the window's ten minutes) and the
-   * answer names the challenge. Such a key may not approve for `coolingOffMs` (default 72 hours; 0: none).
+   * answer names the challenge. Such a key may not approve for `coolingOffMs` (default 72 hours; 0: none), nor may the
+   * first key where the CFO may be somebody else (`notAlone`, the host's word).
    * Whose key it is, is written once, with the key itself, and never by sending a key in again (22 Dec 2026): one that
    * is active already is answered only to its own person, and a registration is finished only by who started it.
    */
-  passkeyFinish(a: { code: string; credential: unknown; label: string; person?: string; endorsement?: unknown; cosigned?: { by: string }; cosignRefused?: string; recovered?: { by: string }; coolingOffMs?: number }): Promise<PasskeyFinished> {
+  passkeyFinish(a: { code: string; credential: unknown; label: string; person?: string; endorsement?: unknown; cosigned?: { by: string }; cosignRefused?: string; recovered?: { by: string }; coolingOffMs?: number; /** The company has another CFO: its first key cools off as well. */ notAlone?: true }): Promise<PasskeyFinished> {
     return this.act(async () => {
       const { db } = this.deps;
       const now = this.now();
@@ -2236,7 +2256,7 @@ export class EngineHost {
           const granted = await this.keyGrant(a, id, spki, now);
           if (!granted) {
             audit(db, "system", "passkey.endorsement_required", id, { active_keys: others.length }, now);
-            return { ok: false, code: "endorsement_required", reason: ENDORSEMENT_REQUIRED, endorse: { credential_id: id, spki_sha256: spki, challenge: endorsementChallenge(id, spki), keys: others } };
+            return { ok: false, code: "endorsement_required", reason: ENDORSEMENT_REQUIRED, endorse: { credential_id: id, spki_sha256: spki, challenge: endorsementChallenge(id, spki), keys: this.notStopped(others) } };
           }
           if ("refused" in granted) {
             audit(db, "system", "passkey.endorsement_refused", id, { reason: granted.refused }, now);
@@ -2249,7 +2269,7 @@ export class EngineHost {
         // with the help of the security key in the safe, which stays.
         const going = !taken ? named : this.keysOf(a.person!).filter((k) => k.label === label && k.credential_id !== id).map((k) => k.credential_id);
         replaced = going[0] ?? null;
-        const ms = how === "first" ? 0 : Number.isFinite(a.coolingOffMs) && a.coolingOffMs! >= 0 ? Math.floor(a.coolingOffMs!) : APPROVAL_KEY_COOLING_OFF_MS;
+        const ms = how === "first" && !a.notAlone ? 0 : Number.isFinite(a.coolingOffMs) && a.coolingOffMs! >= 0 ? Math.floor(a.coolingOffMs!) : APPROVAL_KEY_COOLING_OFF_MS;
         const cooling = ms > 0 ? new Date(now.getTime() + ms).toISOString() : null;
         // The new key (the ledger revokes the replaced one) and what the replaced key signed that has not run going back
         // for a new signature (voidSignedBy), in one transaction.
@@ -2292,9 +2312,9 @@ export class EngineHost {
    * window first, then the new ML-DSA credential with both keys' signatures over the binding (and an active leg's vouch
    * while one is active). From then on this company's approvals need both signatures.
    */
-  pqLegStart(a: { person: string; rpId: string; origin: string }): Promise<{ ok: true; challenge: string; user_id: string; partner: string; exclude: string[]; vouch_keys: string[]; pub_key_cred_params: { type: "public-key"; alg: number }[] } | { ok: false; reason: string }> {
+  pqLegStart(a: { person: string; rpId: string; origin: string }): Promise<{ ok: true; challenge: string; user_id: string; partner: string; exclude: string[]; vouch_keys: string[]; recovered?: true; pub_key_cred_params: { type: "public-key"; alg: number }[] } | { ok: false; reason: string }> {
     return this.act(async () => {
-      const partner = this.keysOf(a.person)[0];
+      const partner = this.legPartner(a.person);
       if (!partner) return { ok: false, reason: "add your approval passkey first: the post-quantum key is bound to it" };
       try {
         return { ok: true, partner: partner.credential_id, ...startPqLeg(this.deps.db, { partner: partner.credential_id, rpId: a.rpId, origin: a.origin }, this.now()) };
@@ -2304,10 +2324,21 @@ export class EngineHost {
 
   pqLegFinish(a: { person: string; credential: unknown; partner_binding: unknown; pq_binding: unknown; vouch?: unknown; wrap?: unknown }): Promise<PqLegFinished> {
     return this.act(async () => {
-      const partner = this.keysOf(a.person)[0];
+      const partner = this.legPartner(a.person);
       if (!partner) return { ok: false, reason: "add your approval passkey first: the post-quantum key is bound to it" };
       return finishPqLeg(this.deps.db, { partner: partner.credential_id, credential: a.credential, partner_binding: a.partner_binding, pq_binding: a.pq_binding, ...(a.vouch !== undefined ? { vouch: a.vouch } : {}), ...(a.wrap !== undefined ? { wrap: a.wrap } : {}) }, this.now());
     });
+  }
+
+  /**
+   * Which of a person's approval keys their next post-quantum key is bound to: the one whose recovery is over; else the
+   * oldest that takes one (26 Dec 2026: beside a key of a kind reported unsafe, the new key that signs); else the oldest,
+   * so they are told why not.
+   */
+  private legPartner(person: string): { credential_id: string } | undefined {
+    const { db } = this.deps, now = this.now(), mine = this.keysOf(person);
+    return mine.find((k) => usableLegRecovery(db, k.credential_id, now)) ?? mine.find((k) => !this.coolingOf(k.credential_id, now) && !legRefusal(db, k.credential_id, now))
+      ?? mine.find((k) => !legRefusal(db, k.credential_id, now)) ?? mine[0];
   }
 
   /**
@@ -2322,18 +2353,19 @@ export class EngineHost {
    * 4 Dec: recovering a lost post-quantum leg (src/passkey/pqLegRecovery.ts). The cloud's routes take a signed-in owner
    * after a fresh passkey assertion; here: a confirmation counts only with the signed-in person's own approval key (the
    * account behind it decides who is a person), and every step is in the audit log. It never lifts the requirement.
+   * `alone`: what the cloud says of one person alone, null when every owner and CFO can be told (src/passkey/pqLegRecovery.ts).
    */
-  pqLegRecoveryRequest(a: { by: string; partner: string; reason: string }): Promise<{ ok: true; recovery_id: string; challenge: string; confirm_by: string } | { ok: false; reason: string }> {
+  pqLegRecoveryRequest(a: { by: string; partner: string; reason: string; alone?: AloneWord }): Promise<{ ok: true; recovery_id: string; challenge: string; confirm_by: string } | { ok: false; reason: string }> {
     return this.act(async () => {
-      try { return { ok: true as const, ...requestLegRecovery(this.deps.db, { partner: a.partner, by: a.by, reason: a.reason }, "human", this.now()) }; } catch (e) { return { ok: false as const, reason: message(e) }; }
+      try { return { ok: true as const, ...requestLegRecovery(this.deps.db, { partner: a.partner, by: a.by, reason: a.reason }, "human", this.now(), a.alone ? { alone: a.alone } : {}) }; } catch (e) { return { ok: false as const, reason: message(e) }; }
     });
   }
 
-  pqLegRecoveryConfirm(a: { person: string; recovery_id: string; response: unknown }): Promise<{ ok: true; recovery_id: string; confirmed_by: string[]; not_before: string | null } | { ok: false; reason: string }> {
+  pqLegRecoveryConfirm(a: { person: string; recovery_id: string; response: unknown; alone?: AloneWord }): Promise<{ ok: true; recovery_id: string; confirmed_by: string[]; not_before: string | null; alone?: true } | { ok: false; reason: string }> {
     return this.act(async () => {
       const id = (a.response as { id?: unknown } | null)?.id;
       if (typeof id !== "string" || !this.keysOf(a.person).some((k) => k.credential_id === id)) return { ok: false as const, reason: "a recovery is confirmed with your own approval passkey only: this one is not yours, or not active" };
-      try { return { ok: true as const, ...confirmLegRecovery(this.deps.db, { recoveryId: a.recovery_id, response: a.response }, "human", this.now()) }; } catch (e) { return { ok: false as const, reason: message(e) }; }
+      try { return { ok: true as const, ...confirmLegRecovery(this.deps.db, { recoveryId: a.recovery_id, response: a.response }, "human", this.now(), a.alone ? { alone: a.alone } : {}) }; } catch (e) { return { ok: false as const, reason: message(e) }; }
     });
   }
 
@@ -2361,6 +2393,13 @@ export class EngineHost {
     return r?.cooling_until && Date.parse(r.cooling_until) > now.getTime() ? { how: r.how, until: r.cooling_until, since: r.enrolled_at } : null;
   }
 
+  /** Of these keys, those of a model nobody reports unsafe; all of them when none is left, so the person who signs with one is told why it does not count. */
+  private notStopped(ids: string[]): string[] {
+    const off = stoppedModels(this.deps.db).length ? new Set(stoppedKeys(this.deps.db).map((k) => k.credential_id)) : null;
+    const good = off ? ids.filter((id) => !off.has(id)) : ids;
+    return good.length ? good : ids;
+  }
+
   /** What authorises a key added while another is active: an endorsement (checked here), the host's co-signature or recovery; null: none was given. */
   private async keyGrant(a: { endorsement?: unknown; cosigned?: { by: string }; cosignRefused?: string; recovered?: { by: string } }, newId: string, spki: string, now: Date): Promise<{ how: KeyHow; by: string } | { refused: string } | null> {
     const { db } = this.deps;
@@ -2379,6 +2418,9 @@ export class EngineHost {
       // A synced key approves nothing where the company requires device-bound keys, so it lets no other key in either (24 Dec
       // 2026). The other ways stay open: a second owner's co-signature, and an account recovery.
       if (deviceBoundRefusal(db, pk, v.backupEligible)) return { refused: SYNCED_VOUCHES_NOT };
+      // Nor does a key of a model the FIDO Metadata Service reports unsafe (src/passkey/modelStatus.ts).
+      const unsafe = stoppedModelRefusal(db, pk.aaguid);
+      if (unsafe) return { refused: unsafe };
       // The write decides (src/passkey/counter.ts): a key revoked, or a counter used, while the signature was checked vouches for nothing.
       if (takeCounter(db, "passkeys", pk.credential_id, v.newCounter)) return { refused: "The key that signed for the new one was revoked or used again meanwhile: sign once more with an active approval key of this company" };
       return { how: "endorsed", by: pk.credential_id.slice(0, 8) };
@@ -2695,6 +2737,8 @@ export class EngineHost {
       const { db } = this.deps;
       const now = this.now();
       const unique = [...new Set(ids)];
+      // A wait for a lost post-quantum key that was stopped, or used, after that point does not go on either.
+      db.transaction(() => endLegRecoveriesAgain(db, unique, `Purser: ${why.slice(0, 200).replace("revoked", "ended")}`, now))();
       const active = unique.filter((id) => passkeyById(db, id)?.status === "ACTIVE");
       // A post-quantum leg revoked on its own (its own signature, a recovery) is kept by its id too.
       const hasLegs = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pq_legs'").get() !== undefined;
@@ -2749,9 +2793,13 @@ export class EngineHost {
         if (person === a.by) return { ok: false as const, reason: "a key in its cooling-off is stopped by another owner or approver, never by its own person; nothing changed" };
       } else {
         if (person !== a.by) return { ok: false as const, reason: "only its own person removes an approval key this way; nothing changed" };
-        const trusted = this.keysOf(a.by).filter((k) => k.credential_id !== a.credential_id && !this.coolingOf(k.credential_id, now));
-        if (cooling && !trusted.length) return { ok: false as const, reason: `this key is in its cooling-off until ${cooling.until}: another owner or approver stops it, or you do once another key of yours is past its own; nothing changed` };
-        if (!trusted.length) return { ok: false as const, reason: "this is your last approval key that is not cooling off: add another one first (a security key in the company safe, say); nothing changed" };
+        // A key of a model reported unsafe approves nothing, so it is not the key they keep (src/passkey/modelStatus.ts).
+        const rest = this.keysOf(a.by).filter((k) => k.credential_id !== a.credential_id), off = (id: string) => stoppedModelRefusal(db, passkeyById(db, id)?.aaguid) !== null;
+        const trusted = rest.filter((k) => !this.coolingOf(k.credential_id, now) && !off(k.credential_id));
+        // One of such a model goes while any other key of theirs stays: it approves nothing, and may stand in the way of a new one (the cap).
+        const useless = rest.length > 0 && off(a.credential_id);
+        if (cooling && !trusted.length && !useless) return { ok: false as const, reason: `this key is in its cooling-off until ${cooling.until}: another owner or approver stops it, or you do once another key of yours is past its own; nothing changed` };
+        if (!trusted.length && !useless) return { ok: false as const, reason: "this is your last approval key that is not cooling off: add another one first (a security key in the company safe, say); nothing changed" };
         // While the company requires device-bound keys, a synced key beside this one signs nothing: the last of the
         // person's keys that may still approve stays, else a sole owner could not even switch the setting off again.
         const may = deviceBoundOn(db) ? keysThatMayApprove(db, now) : [];
@@ -2777,7 +2825,7 @@ export class EngineHost {
    * executor or of what follows comes back in settled.error; the approval stays. `person`: the signed-in person, by the
    * cloud's id for them; the key must be theirs.
    */
-  approve(a: { proposal_id: string; terms_sha256: string; credential: unknown; person?: string; hold?: boolean; pq?: unknown }): Promise<{ status: string; message: string; settled: Settled | null; held?: true; code?: "cooling_off" | "copy_held" | "supplier_collects" | "not_your_key"; cooling_until?: string; cooldown_until?: string; confirmation?: ConfirmationMessage }> {
+  approve(a: { proposal_id: string; terms_sha256: string; credential: unknown; person?: string; hold?: boolean; pq?: unknown }): Promise<{ status: string; message: string; settled: Settled | null; held?: true; /** The signature itself was not a right one of a right key: for the security log, never in the answer. */ signature_refused?: true; code?: "cooling_off" | "copy_held" | "supplier_collects" | "not_your_key" | "pq_key_missing"; cooling_until?: string; cooldown_until?: string; confirmation?: ConfirmationMessage }> {
     return this.urgent(this.pullsStop(a.proposal_id), async () => {
       const { db } = this.deps;
       const now = this.now();
@@ -2816,7 +2864,8 @@ export class EngineHost {
         proposal: held ? { kind: held.kind, terms_json: held.terms_json } : null });
       if (!leg.ok) {
         audit(db, "system", "pq_leg.refused", a.proposal_id, { credential: keyId ? keyId.slice(0, 8) : null, reason: leg.reason.slice(0, 240) }, now);
-        return { status: "refused", message: `${leg.reason}. Nothing was paid.`, settled: null };
+        // Only where none was sent: one that is wrong is not lost, and the reason says what it is.
+        return { status: "refused", ...(a.pq === undefined || a.pq === null ? { code: "pq_key_missing" as const } : {}), message: `${leg.reason}. Nothing was paid.`, settled: null };
       }
       // Only these three fields travel: the decision is always an approval (rejecting is not one of the host's actions).
       const item: InboxItem = { ticket: "engine", kind: "assertion", proposal_id: null, body: JSON.stringify({ proposal_id: a.proposal_id, terms_sha256: a.terms_sha256, credential: a.credential }), received_at: now.toISOString() };
@@ -2830,7 +2879,7 @@ export class EngineHost {
       // The leg's signature is stored with the passkey's, in one transaction, before anything can run: also when it is the
       // first of several signatures (two people, a second key), since the execution guard asks every passkey's for its leg.
       const out = await processAssertion(db, item, now, (id) => { if (leg.leg && held) recordPqAssertion(db, { proposalId: id, termsSha256: held.terms_sha256, leg: leg.leg, pq: a.pq, counter: leg.counter }, now); });
-      if (out.status === "refused") return { status: out.status, message: plainRefusal(out.message), settled: null };
+      if (out.status === "refused") return { status: out.status, message: plainRefusal(out.message), settled: null, ...(out.failure && FORGED_FAILURES.has(out.failure) ? { signature_refused: true as const } : {}) };
       if (out.status !== "approved" || !out.proposalId) return { status: out.status, message: out.message, settled: null };
       // The hands-on demo: the approval is stored and the payment held, for the one pay route (paySigned) to run.
       if (a.hold) return { status: out.status, message: out.message, settled: null, held: true };

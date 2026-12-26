@@ -197,7 +197,7 @@ async function overviewNext(){
   const ags=agentStrip(AG&&AG.agents);
   const agents=cardLink(el('section','card dcard rise ov-ag',[el('div','dh',[el('h2','',sw('ag_h')),el('p','',sw('ag_sub'))]),ags||chartEmpty(t('cs.agents.no_decisions'))]),'#/agents',sw('to_agents'));
   ${/* The menu's count beside Invoices is the heading's own number (a mark in CSS: the menu's words stay the page names). */""}
-  navCount(m,pilot&&pilot.ended==='days'?[]:items,H&&H.stands);
+  navCount(m,items,H&&H.stands,pilot&&pilot.ended==='days');
   ${/* A company with nothing in it yet: its first steps right under the header (cloud/src/consoleUi.ts startCard). */""}
   const first=!items.length&&!m.demo&&!(pilot&&pilot.ended)&&typeof startCard==='function'?startCard(m):null;
   ${/* 11 Dec (Max: "widgets you arrange yourself, as Apple does; show more of what someone looks at"): each row of the
@@ -284,9 +284,9 @@ function wgMount(dash,m,W){
 `;
 
 export const OVERVIEW_PLUS_CSS = `
-/* 11 Dec: widgets (Max: "as Apple does, enterprise grade"). The bar says how the page is arranged; editing lifts each
+${/* 11 Dec: widgets (Max: "as Apple does, enterprise grade"). The bar says how the page is arranged; editing lifts each
    widget onto a card with its name, move and show controls; arranged moves glide (View Transitions where the browser has
-   them). Quick links to what this person opens most sit under it, as chips. */
+   them). Quick links to what this person opens most sit under it, as chips. */ ""}
 .wg-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: -6px 0 -4px; } .card.rows + .ov2 > .wg-bar:first-child { margin-top: 18px; }
 .wg-note { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; margin-right: auto; }
 .wg-note svg { width: 14px; height: 14px; color: var(--accent); }
@@ -407,9 +407,9 @@ a.ov-aw:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border
 .ov-feed time { font-size: 12px; color: var(--faint); white-space: nowrap; }
 .dash.ov2 > .startc { margin: 0; }
 
-/* 11 Dec (Max: "still looks simple; tighter, enterprise grade"): a polish layer over the whole console. Layered depth on
+${/* 11 Dec (Max: "still looks simple; tighter, enterprise grade"): a polish layer over the whole console. Layered depth on
    every card, a hairline highlight, tighter type, a frosted top bar, the current page as a lit pill, rows that answer the
-   pointer, figures that lift. Colours from the console's own tokens, so dark mode follows. */
+   pointer, figures that lift. Colours from the console's own tokens, so dark mode follows. */ ""}
 .card { border-radius: 18px; border-color: color-mix(in srgb, var(--border) 85%, transparent);
   box-shadow: 0 1px 1px color-mix(in srgb, #0b1020 4%, transparent), 0 10px 30px -14px color-mix(in srgb, #0b1020 22%, transparent), inset 0 1px 0 color-mix(in srgb, #fff 55%, transparent); }
 :root[data-theme="dark"] .card { box-shadow: 0 1px 0 color-mix(in srgb, #fff 6%, transparent) inset, 0 18px 40px -20px rgba(0, 0, 0, .6); }

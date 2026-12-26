@@ -7,8 +7,8 @@ told with its fix. To report one: [SECURITY.md](../../SECURITY.md).
 
 **29 findings: 22 fixed, 7 accepted with a day to look again, 0 open.** Most of
 the older records name a finding and its fix together, so the same date twice does not say how long the fix took. Beside
-them, [the VEX document](vex/purser.openvex.json) judges the scanners' advisories one by one: 87 statements,
-60 that do not touch Purser and 26 fixed.
+them, [the VEX document](vex/purser.openvex.json) judges the scanners' advisories one by one: 90 statements,
+62 that do not touch Purser and 27 fixed.
 
 This is not every weakness ever repaired: it holds what a dated record in this repository names as a finding.
 

@@ -15,7 +15,7 @@
 import { createPrivateKey, createPublicKey, hkdfSync, sign as edSign, verify as edVerify, type KeyObject } from "node:crypto";
 import { z } from "zod";
 import { keyIdOf, rawPublicKey } from "../audit/checkpoint.js";
-import { HYBRID_SCHEME, mlDsaFromSeed, pqKeyIdOf, pqSign, pqVerify, type PqSigner } from "../audit/pq.js";
+import { HYBRID_SCHEME, mlDsaFromSeed, pqKeyIdOf, pqSign, pqVerify, type PqContext, type PqSigner } from "../audit/pq.js";
 import { canonicalJson } from "./entry.js";
 
 export const KEYLOG_HEAD_SCHEMA = "purser.keylog.head/v1";
@@ -25,8 +25,8 @@ const PKCS8_ED25519 = Buffer.from("302e020100300506032b657004220420", "hex");
 /** As long as 32 random bytes in base64 at least (openssl rand -base64 32 gives 44 characters). */
 const MIN_SECRET = 43;
 
-export const TreeHead = z.object({
-  v: z.literal(KEYLOG_HEAD_SCHEMA),
+const headOf = <V extends string>(v: V) => z.object({
+  v: z.literal(v),
   log: z.string().regex(/^[0-9a-f]{32}$/),
   size: z.number().int().min(0).max(1_000_000),
   root: z.string().regex(/^[0-9a-f]{64}$/),
@@ -37,8 +37,9 @@ export const TreeHead = z.object({
   sig: z.string().regex(/^[A-Za-z0-9_-]{86}$/),
   pq_sig: z.string().regex(/^[A-Za-z0-9_-]+$/).max(5000),
 }).strict();
-export type TreeHead = z.infer<typeof TreeHead>;
-export type TreeHeadBody = Omit<TreeHead, "sig" | "pq_sig">;
+export type HeadOf<V extends string> = Omit<z.infer<ReturnType<typeof headOf<string>>>, "v"> & { v: V };
+export const TreeHead = headOf(KEYLOG_HEAD_SCHEMA);
+export type TreeHead = HeadOf<typeof KEYLOG_HEAD_SCHEMA>;
 
 /** The public half of a log key, as a verifier pins it: Ed25519 raw (32 bytes) and ML-DSA-65 raw (1952), base64url. */
 export interface KeyLogPublicKeys { publicKey: string; pqPublicKey: string }
@@ -65,45 +66,54 @@ export function keyLogSignerFromSeed(seed: Uint8Array, logId: string): KeyLogSig
  * The company's log key and blinded id, derived from the Worker secret (its text without surrounding white space) and
  * the company's id. Throws on a secret too weak to be one, naming the setting, never its value.
  */
-export function keyLogSigner(secret: string, tenantId: string, name = "PURSER_CLOUD_CHECKPOINT_KEY"): KeyLogSigner {
+export function keyLogSigner(secret: string, tenantId: string, name = "PURSER_CLOUD_CHECKPOINT_KEY", salt = SALT): KeyLogSigner {
   const text = secret.trim();
   if (text.length < MIN_SECRET || !/^[A-Za-z0-9+/=_-]+$/.test(text)) throw new Error(`${name} is not a log secret: it must be at least ${MIN_SECRET} characters of base64 or hex`);
   const ikm = Buffer.from(text, "utf8");
-  const seed = new Uint8Array(hkdfSync("sha256", ikm, SALT, `signing-key/${tenantId}`, 32));
-  const logId = Buffer.from(hkdfSync("sha256", ikm, SALT, `log-id/${tenantId}`, 16)).toString("hex");
+  const seed = new Uint8Array(hkdfSync("sha256", ikm, salt, `signing-key/${tenantId}`, 32));
+  const logId = Buffer.from(hkdfSync("sha256", ikm, salt, `log-id/${tenantId}`, 16)).toString("hex");
   return keyLogSignerFromSeed(seed, logId);
 }
 
-const bodyOf = (h: TreeHead): TreeHeadBody => {
-  const { sig: _s, pq_sig: _p, ...body } = h;
-  return body;
-};
+/** One kind of log's heads: their schema `v` (in the signed body) and their own ML-DSA context, so no log's head passes for another kind's. */
+export function treeHeads<V extends string>(v: V, use: PqContext) {
+  const schema = headOf(v);
+  return {
+    /** A stored head as an object, or a throw. */
+    parse: (raw: unknown): HeadOf<V> => schema.parse(raw) as HeadOf<V>,
 
-/** A head over `size` entries with `root`, signed with both keys. */
-export function signTreeHead(s: KeyLogSigner, size: number, root: string, ts: string): TreeHead {
-  const body: TreeHeadBody = { v: KEYLOG_HEAD_SCHEMA, log: s.logId, size, root, ts, key_id: s.keyId, pq_key_id: s.pq.keyId, sig_scheme: HYBRID_SCHEME };
-  const msg = canonicalJson(body);
-  return { ...body, sig: edSign(null, Buffer.from(msg, "utf8"), s.key).toString("base64url"), pq_sig: pqSign("keyLogHead", msg, s.pq) };
+    /** A head over `size` entries with `root`, signed with both keys. */
+    sign(s: KeyLogSigner, size: number, root: string, ts: string): HeadOf<V> {
+      const body = { v, log: s.logId, size, root, ts, key_id: s.keyId, pq_key_id: s.pq.keyId, sig_scheme: HYBRID_SCHEME };
+      const msg = canonicalJson(body);
+      return { ...body, sig: edSign(null, Buffer.from(msg, "utf8"), s.key).toString("base64url"), pq_sig: pqSign(use, msg, s.pq) };
+    },
+
+    /**
+     * Why a head is not one the pinned keys signed for this log, or null when both its signatures verify. An ML-DSA-65
+     * half that cannot be checked here (the library is not loaded) is a refusal: never read as verified.
+     */
+    refusal(raw: unknown, pinned: KeyLogPublicKeys, logId: string): string | null {
+      const parsed = schema.safeParse(raw);
+      if (!parsed.success) return "the tree head is malformed";
+      const { sig, pq_sig, ...body } = parsed.data as HeadOf<V>;
+      if (body.log !== logId) return "the tree head is another log's";
+      if (body.key_id !== keyIdOf(pinned.publicKey) || body.pq_key_id !== pqKeyIdOf(pinned.pqPublicKey)) return "the tree head is signed by a key that is not the log's";
+      const msg = canonicalJson(body);
+      try {
+        const pub = createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: pinned.publicKey }, format: "jwk" });
+        if (!edVerify(null, Buffer.from(msg, "utf8"), pub, Buffer.from(sig, "base64url"))) return "the tree head's Ed25519 signature does not verify";
+      } catch {
+        return "the tree head's Ed25519 signature does not verify";
+      }
+      const pq = pqVerify(use, msg, pq_sig, pinned.pqPublicKey);
+      if (pq === "unavailable") return "the tree head's ML-DSA-65 signature could not be checked here (the library is not loaded)";
+      return pq ? null : "the tree head's ML-DSA-65 signature does not verify";
+    },
+  };
 }
 
-/**
- * Why a head is not one the pinned keys signed for this log, or null when both its signatures verify. An ML-DSA-65
- * half that cannot be checked here (the library is not loaded) is a refusal: never read as verified.
- */
-export function headRefusal(raw: unknown, pinned: KeyLogPublicKeys, logId: string): string | null {
-  const parsed = TreeHead.safeParse(raw);
-  if (!parsed.success) return "the tree head is malformed";
-  const h = parsed.data;
-  if (h.log !== logId) return "the tree head is another log's";
-  if (h.key_id !== keyIdOf(pinned.publicKey) || h.pq_key_id !== pqKeyIdOf(pinned.pqPublicKey)) return "the tree head is signed by a key that is not the log's";
-  const msg = canonicalJson(bodyOf(h));
-  try {
-    const pub = createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: pinned.publicKey }, format: "jwk" });
-    if (!edVerify(null, Buffer.from(msg, "utf8"), pub, Buffer.from(h.sig, "base64url"))) return "the tree head's Ed25519 signature does not verify";
-  } catch {
-    return "the tree head's Ed25519 signature does not verify";
-  }
-  const pq = pqVerify("keyLogHead", msg, h.pq_sig, pinned.pqPublicKey);
-  if (pq === "unavailable") return "the tree head's ML-DSA-65 signature could not be checked here (the library is not loaded)";
-  return pq ? null : "the tree head's ML-DSA-65 signature does not verify";
-}
+const keyLogHeads = treeHeads(KEYLOG_HEAD_SCHEMA, "keyLogHead");
+/** A head of the approver-key log, signed with both keys; and why one is not the pinned keys' for this log, or null. */
+export const signTreeHead = keyLogHeads.sign;
+export const headRefusal = keyLogHeads.refusal;

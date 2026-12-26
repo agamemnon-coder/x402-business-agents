@@ -1,0 +1,458 @@
+{
+ "schema": "purser.advisories-osv/v1",
+ "as_of": "2026-12-25",
+ "lockfiles": {
+  ".semgrep/requirements.txt": "3acc5720d1b44e2a95abd70e482f717f1518501fe6498bfb5ab4dd19ae34f2dc",
+  "fuzz/package-lock.json": "dd20659e5a10a9120240aeb7fab4cabe0aed4912d0230e1170ca30ba62eda384",
+  "hardware/purser-key/firmware/Cargo.lock": "b9e75bf873be3296f011075252a7c27722646cd1dbf124cdefdf4f2ac7fda816",
+  "hardware/purser-key/firmware/size-probe/Cargo.lock": "657fb42ffd0fb0e1ed63ceb55512664b9d692a823440c7a7d075289cbbcdd1d4",
+  "hardware/purser-key/firmware/stack-probe/Cargo.lock": "02e2ff301c7988c33d6a929265b9db7f0bc3a84b31576e129e92dc0530bce4d1",
+  "integrations/n8n/package-lock.json": "eabe4f9ac079151fe077ffced2dbcc22df985420acb9873df178564ab5c3b0f8",
+  "mpctls/Cargo.lock": "fdb5110743bad4fdf3cba535fecb13cd0c3174790c827aae49524efa42de6bcb",
+  "node-linux/pq-key-host/Cargo.lock": "b7ae15b449469e7a35f06ebe4650570430d7ee0205a2e86de7a820ab299d4b60",
+  "notary/package-lock.json": "5a5fa2132242c30db47e87a9f0db1b4c775365aa8878cefd7d2381871ec66237",
+  "package-lock.json": "55e5627e8b7da0693f6877667550b50bd7bee7a271d77dc2675f4146ea73a0a2",
+  "packages/pq-scan/package-lock.json": "02576657eacc10be33ed3b078850ed775fe50354bc266486fa724bc7ed244bae",
+  "pq-authenticator/package-lock.json": "43ae19f5598df1c187242ec9e569d54d14e949be6c57de7f51f6fa50d087c640",
+  "sdk/python/build-requirements.txt": "dee10faf744b96eecd3dfb012ef04924c3a869e975e1004a3f8dce5608694c51",
+  "stark/Cargo.lock": "f52779f81b53f8231c3db320034e6e778f280af4bf78faaa72721ab1592c7bfb",
+  "test/interop/tap-ref-cdn-proxy.package-lock.json": "fdd2e10e4563debca4cff962f7742c285db294cf9eeadfe5fd5d650bbb5c13fa",
+  "test/interop/tap-ref-requirements.txt": "a8ee87bc097b0df031612e2f1cd1d3fdbf1621b7b0d1c732fc09b8b2d0dadf96",
+  "verified/guard-core/Cargo.lock": "b6e95f965548854cbf7c31b78beef1438835680d4e68df4807c703e423a06f67",
+  "verified/guard-wasm/Cargo.lock": "0322ace099bbb2a9363557fc9417d345787d838a46272358bd906ef127c97bfd",
+  "verified/zk/host/Cargo.lock": "187c7fa5e7a73304603ba2d0b21acc966c971c1ddea3c3c011c083894c221f96",
+  "verified/zk/methods/guest/Cargo.lock": "434c81b1d80d088363e819459d8e9cb5c58f04e0095facb8f637b235ba49a140",
+  "verified/zk/statement/Cargo.lock": "90fe44b147faad237014968793561b43c4d28427b3f1a0c5956413ceaf56187d",
+  "verified/zk/verify-wasm/Cargo.lock": "bede69716a0877d6b4d81030edc25e7f1d646a100413cb8124b0a2ce7a509383",
+  "wasm/libcrux-ml-dsa/Cargo.lock": "12fc63d4982bfd825bf8a992620cac45c0d9674e10a052bc72cafb8ef416c7b9",
+  "witness-server/package-lock.json": "386dca972a4e9f08ae5cde46af8b469f74ff2999d58ea68de94cdbf5f8bf24c4",
+  "worker/package-lock.json": "b85b2eba07477cbfbe2bfa6a30a695f0d5539142edc2fa260790b4e1b574f119"
+ },
+ "packages": 2920,
+ "known": [
+  {"id":"RUSTSEC-2023-0089","aliases":[],"ecosystem":"crates.io","package":"atomic-polyfill","version":"1.0.3","lockfiles":["hardware/purser-key/firmware/Cargo.lock","verified/zk/host/Cargo.lock"],"published":"2023-07-11","severity":null,"notice":"unmaintained","fixed":[]},
+  {"id":"RUSTSEC-2026-0110","aliases":[],"ecosystem":"crates.io","package":"bare-metal","version":"0.2.5","lockfiles":["hardware/purser-key/firmware/stack-probe/Cargo.lock"],"published":"2026-04-23","severity":null,"notice":"unmaintained","fixed":[]},
+  {"id":"RUSTSEC-2025-0141","aliases":[],"ecosystem":"crates.io","package":"bincode","version":"1.3.3","lockfiles":["mpctls/Cargo.lock","verified/zk/host/Cargo.lock","verified/zk/verify-wasm/Cargo.lock"],"published":"2025-12-16","severity":null,"notice":"unmaintained","fixed":[]},
+  {"id":"RUSTSEC-2026-0543","aliases":[],"ecosystem":"crates.io","package":"chrono","version":"0.4.45","lockfiles":["verified/zk/host/Cargo.lock"],"published":"2026-09-14","severity":null,"notice":"unmaintained","fixed":[]},
+  {"id":"RUSTSEC-2026-0387","aliases":[],"ecosystem":"crates.io","package":"crypto-bigint","version":"0.5.5","lockfiles":["mpctls/Cargo.lock"],"published":"2026-10-23","severity":null,"notice":null,"fixed":["0.7.6"]},
+  {"id":"RUSTSEC-2024-0388","aliases":[],"ecosystem":"crates.io","package":"derivative","version":"2.2.0","lockfiles":["verified/zk/host/Cargo.lock","verified/zk/methods/guest/Cargo.lock","verified/zk/verify-wasm/Cargo.lock"],"published":"2024-06-26","severity":null,"notice":"unmaintained","fixed":[]},
+  {"id":"RUSTSEC-2026-0574","aliases":[],"ecosystem":"crates.io","package":"heapless","version":"0.7.17","lockfiles":["hardware/purser-key/firmware/Cargo.lock","verified/zk/host/Cargo.lock"],"published":"2026-11-18","severity":null,"notice":"unsound","fixed":["0.9.4"]},
+  {"id":"RUSTSEC-2026-0575","aliases":[],"ecosystem":"crates.io","package":"heapless","version":"0.7.17","lockfiles":["hardware/purser-key/firmware/Cargo.lock","verified/zk/host/Cargo.lock"],"published":"2026-11-18","severity":null,"notice":"unsound","fixed":["0.9.4"]},
+  {"id":"RUSTSEC-2026-0576","aliases":[],"ecosystem":"crates.io","package":"heapless","version":"0.7.17","lockfiles":["hardware/purser-key/firmware/Cargo.lock","verified/zk/host/Cargo.lock"],"published":"2026-11-18","severity":null,"notice":"unsound","fixed":["0.9.4"]},
+  {"id":"RUSTSEC-2026-0577","aliases":[],"ecosystem":"crates.io","package":"heapless","version":"0.7.17","lockfiles":["hardware/purser-key/firmware/Cargo.lock","verified/zk/host/Cargo.lock"],"published":"2026-11-18","severity":null,"notice":"unsound","fixed":["0.9.4"]},
+  {"id":"RUSTSEC-2026-0578","aliases":[],"ecosystem":"crates.io","package":"heapless","version":"0.7.17","lockfiles":["hardware/purser-key/firmware/Cargo.lock","verified/zk/host/Cargo.lock"],"published":"2026-11-18","severity":null,"notice":"unsound","fixed":["0.9.4"]},
+  {"id":"RUSTSEC-2026-0579","aliases":[],"ecosystem":"crates.io","package":"heapless","version":"0.7.17","lockfiles":["hardware/purser-key/firmware/Cargo.lock","verified/zk/host/Cargo.lock"],"published":"2026-11-18","severity":null,"notice":"unsound","fixed":["0.9.4"]},
+  {"id":"RUSTSEC-2026-0580","aliases":[],"ecosystem":"crates.io","package":"heapless","version":"0.7.17","lockfiles":["hardware/purser-key/firmware/Cargo.lock","verified/zk/host/Cargo.lock"],"published":"2026-11-18","severity":null,"notice":"unsound","fixed":["0.9.4"]},
+  {"id":"RUSTSEC-2026-0581","aliases":[],"ecosystem":"crates.io","package":"heapless","version":"0.7.17","lockfiles":["hardware/purser-key/firmware/Cargo.lock","verified/zk/host/Cargo.lock"],"published":"2026-11-18","severity":null,"notice":"unsound","fixed":["0.9.4"]},
+  {"id":"RUSTSEC-2026-0582","aliases":[],"ecosystem":"crates.io","package":"heapless","version":"0.7.17","lockfiles":["hardware/purser-key/firmware/Cargo.lock","verified/zk/host/Cargo.lock"],"published":"2026-11-18","severity":null,"notice":"unsound","fixed":["0.9.4"]},
+  {"id":"RUSTSEC-2024-0436","aliases":[],"ecosystem":"crates.io","package":"paste","version":"1.0.15","lockfiles":["verified/zk/host/Cargo.lock","verified/zk/methods/guest/Cargo.lock","verified/zk/verify-wasm/Cargo.lock"],"published":"2024-10-07","severity":null,"notice":"unmaintained","fixed":[]},
+  {"id":"RUSTSEC-2026-0173","aliases":[],"ecosystem":"crates.io","package":"proc-macro-error2","version":"2.0.1","lockfiles":["hardware/purser-key/firmware/Cargo.lock","hardware/purser-key/firmware/size-probe/Cargo.lock","hardware/purser-key/firmware/stack-probe/Cargo.lock","node-linux/pq-key-host/Cargo.lock","wasm/libcrux-ml-dsa/Cargo.lock"],"published":"2026-06-07","severity":null,"notice":"unmaintained","fixed":[]},
+  {"id":"RUSTSEC-2023-0071","aliases":["CVE-2023-49092","GHSA-4grx-2x9w-596c","GHSA-c38w-74pg-36hr"],"ecosystem":"crates.io","package":"rsa","version":"0.9.10","lockfiles":["verified/zk/host/Cargo.lock"],"published":"2023-11-22","severity":"medium","notice":null,"fixed":["0.10.0"]},
+  {"id":"RUSTSEC-2026-0220","aliases":[],"ecosystem":"crates.io","package":"ruint","version":"1.17.2","lockfiles":["verified/zk/methods/guest/Cargo.lock"],"published":"2026-07-08","severity":null,"notice":null,"fixed":["1.20.0"]},
+  {"id":"RUSTSEC-2025-0134","aliases":[],"ecosystem":"crates.io","package":"rustls-pemfile","version":"1.0.4","lockfiles":["mpctls/Cargo.lock"],"published":"2025-11-28","severity":null,"notice":"unmaintained","fixed":[]},
+  {"id":"RUSTSEC-2026-0344","aliases":[],"ecosystem":"crates.io","package":"ruzstd","version":"0.7.3","lockfiles":["verified/zk/host/Cargo.lock"],"published":"2026-10-11","severity":"high","notice":null,"fixed":["0.9.1"]},
+  {"id":"RUSTSEC-2026-0649","aliases":[],"ecosystem":"crates.io","package":"serde_json","version":"1.0.145","lockfiles":["verified/guard-wasm/Cargo.lock","verified/zk/host/Cargo.lock","verified/zk/methods/guest/Cargo.lock","verified/zk/statement/Cargo.lock","verified/zk/verify-wasm/Cargo.lock"],"published":"2026-12-06","severity":null,"notice":null,"fixed":["1.0.157"]},
+  {"id":"RUSTSEC-2026-0650","aliases":[],"ecosystem":"crates.io","package":"serde_json","version":"1.0.145","lockfiles":["verified/guard-wasm/Cargo.lock","verified/zk/host/Cargo.lock","verified/zk/methods/guest/Cargo.lock","verified/zk/statement/Cargo.lock","verified/zk/verify-wasm/Cargo.lock"],"published":"2026-12-06","severity":null,"notice":null,"fixed":["1.0.157"]},
+  {"id":"RUSTSEC-2026-0659","aliases":[],"ecosystem":"crates.io","package":"serde_json","version":"1.0.145","lockfiles":["verified/guard-wasm/Cargo.lock","verified/zk/host/Cargo.lock","verified/zk/methods/guest/Cargo.lock","verified/zk/statement/Cargo.lock","verified/zk/verify-wasm/Cargo.lock"],"published":"2026-12-06","severity":null,"notice":null,"fixed":["1.0.156"]},
+  {"id":"RUSTSEC-2026-0649","aliases":[],"ecosystem":"crates.io","package":"serde_json","version":"1.0.154","lockfiles":["mpctls/Cargo.lock","stark/Cargo.lock"],"published":"2026-12-06","severity":null,"notice":null,"fixed":["1.0.157"]},
+  {"id":"RUSTSEC-2026-0650","aliases":[],"ecosystem":"crates.io","package":"serde_json","version":"1.0.154","lockfiles":["mpctls/Cargo.lock","stark/Cargo.lock"],"published":"2026-12-06","severity":null,"notice":null,"fixed":["1.0.157"]},
+  {"id":"RUSTSEC-2026-0659","aliases":[],"ecosystem":"crates.io","package":"serde_json","version":"1.0.154","lockfiles":["mpctls/Cargo.lock","stark/Cargo.lock"],"published":"2026-12-06","severity":null,"notice":null,"fixed":["1.0.156"]},
+  {"id":"RUSTSEC-2025-0055","aliases":["CVE-2025-58160","GHSA-xwfj-jgwm-7wp5"],"ecosystem":"crates.io","package":"tracing-subscriber","version":"0.2.25","lockfiles":["verified/zk/host/Cargo.lock","verified/zk/methods/guest/Cargo.lock","verified/zk/verify-wasm/Cargo.lock"],"published":"2025-08-29","severity":"low","notice":null,"fixed":["0.3.20"]},
+  {"id":"GHSA-26pv-57r2-4g6r","aliases":["CVE-2026-144616"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-12-04","severity":"medium","notice":null,"fixed":["1.22.0"]},
+  {"id":"GHSA-35jp-ww65-95wh","aliases":["CVE-2026-44494"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-05-29","severity":"high","notice":null,"fixed":["1.16.0"]},
+  {"id":"GHSA-3g43-6gmg-66jw","aliases":["CVE-2026-44495"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-05-29","severity":"high","notice":null,"fixed":["1.15.2"]},
+  {"id":"GHSA-3p68-rc4w-qgx5","aliases":["CVE-2025-62718"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-04-09","severity":"medium","notice":null,"fixed":["1.15.0"]},
+  {"id":"GHSA-3w6x-2g7m-8v23","aliases":["CVE-2026-42044"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-05-05","severity":"medium","notice":null,"fixed":["1.15.2"]},
+  {"id":"GHSA-42h9-826w-cgv3","aliases":["CVE-2026-67313"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-07-20","severity":"medium","notice":null,"fixed":["1.18.0"]},
+  {"id":"GHSA-43fc-jf86-j433","aliases":["CVE-2026-25639"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-02-09","severity":"high","notice":null,"fixed":["1.13.5"]},
+  {"id":"GHSA-445q-vr5w-6q77","aliases":["CVE-2026-42037"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-05-05","severity":"medium","notice":null,"fixed":["1.15.1"]},
+  {"id":"GHSA-4hqw-qxg8-jxx2","aliases":["CVE-2026-101900"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-09-30","severity":"medium","notice":null,"fixed":["1.20.0"]},
+  {"id":"GHSA-5c9x-8gcm-mpgx","aliases":["CVE-2026-42034"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-05-05","severity":"medium","notice":null,"fixed":["1.15.1"]},
+  {"id":"GHSA-62hf-57xw-28j9","aliases":["CVE-2026-42039"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-05-05","severity":"medium","notice":null,"fixed":["1.15.1"]},
+  {"id":"GHSA-6746-99mh-37fc","aliases":["CVE-2026-139876"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-12-22","severity":"high","notice":null,"fixed":["1.21.0"]},
+  {"id":"GHSA-6chq-wfr3-2hj9","aliases":["CVE-2026-42035"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-05-05","severity":"high","notice":null,"fixed":["1.15.1"]},
+  {"id":"GHSA-777c-7fjr-54vf","aliases":["CVE-2026-44488"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-06-04","severity":"high","notice":null,"fixed":["1.16.0"]},
+  {"id":"GHSA-7q8q-rj6j-mhjq","aliases":["CVE-2026-67319"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-07-20","severity":"medium","notice":null,"fixed":["1.18.0"]},
+  {"id":"GHSA-898c-q2cr-xwhg","aliases":["CVE-2026-44490"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-05-29","severity":"medium","notice":null,"fixed":["1.16.0"]},
+  {"id":"GHSA-9fr6-4gfg-395g","aliases":["CVE-2026-101902"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-09-30","severity":"medium","notice":null,"fixed":["1.20.0"]},
+  {"id":"GHSA-fvcv-3m26-pcqx","aliases":["CVE-2026-40175"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-04-10","severity":"medium","notice":null,"fixed":["1.15.0"]},
+  {"id":"GHSA-hfxv-24rg-xrqf","aliases":["CVE-2026-44496"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-06-04","severity":"high","notice":null,"fixed":["1.16.0"]},
+  {"id":"GHSA-j5f8-grm9-p9fc","aliases":["CVE-2026-44486"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-06-04","severity":"high","notice":null,"fixed":["1.16.0"]},
+  {"id":"GHSA-j8rh-479h-cp32","aliases":["CVE-2026-101904"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-09-30","severity":"medium","notice":null,"fixed":["1.20.0"]},
+  {"id":"GHSA-jqh4-m9w3-8hp9","aliases":["CVE-2026-67317"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-07-20","severity":"medium","notice":null,"fixed":["1.18.0"]},
+  {"id":"GHSA-m7pr-hjqh-92cm","aliases":["CVE-2026-42038"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-05-05","severity":"medium","notice":null,"fixed":["1.15.1"]},
+  {"id":"GHSA-mmx7-hfxf-jppx","aliases":["CVE-2026-67316"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-07-20","severity":"medium","notice":null,"fixed":["1.18.0"]},
+  {"id":"GHSA-p92q-9vqr-4j8v","aliases":["CVE-2026-44487"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-06-04","severity":"high","notice":null,"fixed":["1.16.0"]},
+  {"id":"GHSA-pf86-5x62-jrwf","aliases":["CVE-2026-42033"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-05-05","severity":"high","notice":null,"fixed":["1.15.1"]},
+  {"id":"GHSA-pmv8-rq9r-6j72","aliases":["CVE-2026-67312"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-07-20","severity":"medium","notice":null,"fixed":["1.18.0"]},
+  {"id":"GHSA-pmwg-cvhr-8vh7","aliases":["CVE-2026-42043"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-05-05","severity":"high","notice":null,"fixed":["1.15.1"]},
+  {"id":"GHSA-q8qp-cvcw-x6jj","aliases":["CVE-2026-42264"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-05-05","severity":"high","notice":null,"fixed":["1.15.2"]},
+  {"id":"GHSA-vf2m-468p-8v99","aliases":["CVE-2026-42036"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-05-05","severity":"medium","notice":null,"fixed":["1.15.1"]},
+  {"id":"GHSA-vh66-26gq-q6x8","aliases":["CVE-2026-101908"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-09-30","severity":"medium","notice":null,"fixed":["1.20.0"]},
+  {"id":"GHSA-w9j2-pvgh-6h63","aliases":["CVE-2026-42041"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-05-05","severity":"medium","notice":null,"fixed":["1.15.1"]},
+  {"id":"GHSA-xhjh-pmcv-23jw","aliases":["CVE-2026-42040"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-05-05","severity":"low","notice":null,"fixed":["1.15.1"]},
+  {"id":"GHSA-xx6v-rp6x-q39c","aliases":["CVE-2026-42042"],"ecosystem":"npm","package":"axios","version":"1.12.2","lockfiles":["test/interop/tap-ref-cdn-proxy.package-lock.json"],"published":"2026-05-05","severity":"medium","notice":null,"fixed":["1.15.1"]}
+ ],
+ "stated": {
+  "CVE-2026-137201": {
+   "hole": "CVE-2026-137201",
+   "published": "2026-12-15"
+  },
+  "GHSA-26pv-57r2-4g6r": {
+   "hole": "CVE-2026-144616",
+   "published": "2026-12-04"
+  },
+  "GHSA-27r3-jxmh-p828": {
+   "hole": "CVE-2026-111181",
+   "published": "2026-10-23"
+  },
+  "GHSA-2mjx-qc3c-rqvc": {
+   "hole": "CVE-2026-123613",
+   "published": "2026-09-14"
+  },
+  "GHSA-35jp-ww65-95wh": {
+   "hole": "CVE-2026-44494",
+   "published": "2026-05-29"
+  },
+  "GHSA-3924-r96c-gp9w": {
+   "hole": "CVE-2026-141514",
+   "published": "2026-12-04"
+  },
+  "GHSA-3g43-6gmg-66jw": {
+   "hole": "CVE-2026-44495",
+   "published": "2026-05-29"
+  },
+  "GHSA-3p68-rc4w-qgx5": {
+   "hole": "CVE-2025-62718",
+   "published": "2026-04-09"
+  },
+  "GHSA-3w6x-2g7m-8v23": {
+   "hole": "CVE-2026-42044",
+   "published": "2026-05-05"
+  },
+  "GHSA-42h9-826w-cgv3": {
+   "hole": "CVE-2026-67313",
+   "published": "2026-07-20"
+  },
+  "GHSA-43fc-jf86-j433": {
+   "hole": "CVE-2026-25639",
+   "published": "2026-02-09"
+  },
+  "GHSA-445q-vr5w-6q77": {
+   "hole": "CVE-2026-42037",
+   "published": "2026-05-05"
+  },
+  "GHSA-4hqw-qxg8-jxx2": {
+   "hole": "CVE-2026-101900",
+   "published": "2026-09-30"
+  },
+  "GHSA-5c9x-8gcm-mpgx": {
+   "hole": "CVE-2026-42034",
+   "published": "2026-05-05"
+  },
+  "GHSA-5fhc-4v76-7q52": {
+   "hole": "CVE-2026-141598",
+   "published": "2026-12-22"
+  },
+  "GHSA-62hf-57xw-28j9": {
+   "hole": "CVE-2026-42039",
+   "published": "2026-05-05"
+  },
+  "GHSA-6746-99mh-37fc": {
+   "hole": "CVE-2026-139876",
+   "published": "2026-12-22"
+  },
+  "GHSA-6chq-wfr3-2hj9": {
+   "hole": "CVE-2026-42035",
+   "published": "2026-05-05"
+  },
+  "GHSA-777c-7fjr-54vf": {
+   "hole": "CVE-2026-44488",
+   "published": "2026-06-04"
+  },
+  "GHSA-7q8q-rj6j-mhjq": {
+   "hole": "CVE-2026-67319",
+   "published": "2026-07-20"
+  },
+  "GHSA-898c-q2cr-xwhg": {
+   "hole": "CVE-2026-44490",
+   "published": "2026-05-29"
+  },
+  "GHSA-9fr6-4gfg-395g": {
+   "hole": "CVE-2026-101902",
+   "published": "2026-09-30"
+  },
+  "GHSA-c38w-74pg-36hr": {
+   "hole": "CVE-2023-49092",
+   "published": "2023-11-22"
+  },
+  "GHSA-c859-jr93-m5j4": {
+   "hole": "CVE-2026-140006",
+   "published": "2026-12-01"
+  },
+  "GHSA-c8m5-c952-6cm4": {
+   "hole": "CVE-2026-123609",
+   "published": "2026-10-14"
+  },
+  "GHSA-fvcv-3m26-pcqx": {
+   "hole": "CVE-2026-40175",
+   "published": "2026-04-10"
+  },
+  "GHSA-g3hv-75wg-m249": {
+   "hole": "CVE-2026-118764",
+   "published": "2026-10-30"
+  },
+  "GHSA-h2v8-394m-p7vv": {
+   "hole": "CVE-2026-123610",
+   "published": "2026-10-14"
+  },
+  "GHSA-h586-79f8-86p4": {
+   "hole": "GHSA-h586-79f8-86p4",
+   "published": "2026-12-09"
+  },
+  "GHSA-hfxv-24rg-xrqf": {
+   "hole": "CVE-2026-44496",
+   "published": "2026-06-04"
+  },
+  "GHSA-hvp5-3mrg-q5hg": {
+   "hole": "CVE-2026-140102",
+   "published": "2026-12-01"
+  },
+  "GHSA-j5f8-grm9-p9fc": {
+   "hole": "CVE-2026-44486",
+   "published": "2026-06-04"
+  },
+  "GHSA-j8rh-479h-cp32": {
+   "hole": "CVE-2026-101904",
+   "published": "2026-09-30"
+  },
+  "GHSA-jqh4-m9w3-8hp9": {
+   "hole": "CVE-2026-67317",
+   "published": "2026-07-20"
+  },
+  "GHSA-m7pr-hjqh-92cm": {
+   "hole": "CVE-2026-42038",
+   "published": "2026-05-05"
+  },
+  "GHSA-mmx7-hfxf-jppx": {
+   "hole": "CVE-2026-67316",
+   "published": "2026-07-20"
+  },
+  "GHSA-mrwp-f3q8-3g9p": {
+   "hole": "CVE-2026-116689",
+   "published": "2026-10-30"
+  },
+  "GHSA-p92q-9vqr-4j8v": {
+   "hole": "CVE-2026-44487",
+   "published": "2026-06-04"
+  },
+  "GHSA-pf86-5x62-jrwf": {
+   "hole": "CVE-2026-42033",
+   "published": "2026-05-05"
+  },
+  "GHSA-pmv8-rq9r-6j72": {
+   "hole": "CVE-2026-67312",
+   "published": "2026-07-20"
+  },
+  "GHSA-pmwg-cvhr-8vh7": {
+   "hole": "CVE-2026-42043",
+   "published": "2026-05-05"
+  },
+  "GHSA-q8qp-cvcw-x6jj": {
+   "hole": "CVE-2026-42264",
+   "published": "2026-05-05"
+  },
+  "GHSA-rfgr-cjwv-66j6": {
+   "hole": "CVE-2026-137201",
+   "published": "2026-12-15"
+  },
+  "GHSA-vf2m-468p-8v99": {
+   "hole": "CVE-2026-42036",
+   "published": "2026-05-05"
+  },
+  "GHSA-vh66-26gq-q6x8": {
+   "hole": "CVE-2026-101908",
+   "published": "2026-09-30"
+  },
+  "GHSA-vp89-2qrg-8fwc": {
+   "hole": "CVE-2026-140103",
+   "published": "2026-12-01"
+  },
+  "GHSA-w44r-93j7-qv28": {
+   "hole": "CVE-2026-123611",
+   "published": "2026-10-14"
+  },
+  "GHSA-w9j2-pvgh-6h63": {
+   "hole": "CVE-2026-42041",
+   "published": "2026-05-05"
+  },
+  "GHSA-xhjh-pmcv-23jw": {
+   "hole": "CVE-2026-42040",
+   "published": "2026-05-05"
+  },
+  "GHSA-xwfj-jgwm-7wp5": {
+   "hole": "CVE-2025-58160",
+   "published": "2025-08-29"
+  },
+  "GHSA-xx6v-rp6x-q39c": {
+   "hole": "CVE-2026-42042",
+   "published": "2026-05-05"
+  },
+  "RUSTSEC-2023-0071": {
+   "hole": "CVE-2023-49092",
+   "published": "2023-11-22"
+  },
+  "RUSTSEC-2023-0089": {
+   "hole": "RUSTSEC-2023-0089",
+   "published": "2023-07-11"
+  },
+  "RUSTSEC-2024-0388": {
+   "hole": "RUSTSEC-2024-0388",
+   "published": "2024-06-26"
+  },
+  "RUSTSEC-2024-0436": {
+   "hole": "RUSTSEC-2024-0436",
+   "published": "2024-10-07"
+  },
+  "RUSTSEC-2025-0055": {
+   "hole": "CVE-2025-58160",
+   "published": "2025-08-29"
+  },
+  "RUSTSEC-2025-0134": {
+   "hole": "RUSTSEC-2025-0134",
+   "published": "2025-11-28"
+  },
+  "RUSTSEC-2025-0141": {
+   "hole": "RUSTSEC-2025-0141",
+   "published": "2025-12-16"
+  },
+  "RUSTSEC-2026-0110": {
+   "hole": "RUSTSEC-2026-0110",
+   "published": "2026-04-23"
+  },
+  "RUSTSEC-2026-0173": {
+   "hole": "RUSTSEC-2026-0173",
+   "published": "2026-06-07"
+  },
+  "RUSTSEC-2026-0190": {
+   "hole": "RUSTSEC-2026-0190",
+   "published": "2026-06-25"
+  },
+  "RUSTSEC-2026-0204": {
+   "hole": "RUSTSEC-2026-0204",
+   "published": "2026-07-06"
+  },
+  "RUSTSEC-2026-0220": {
+   "hole": "RUSTSEC-2026-0220",
+   "published": "2026-07-08"
+  },
+  "RUSTSEC-2026-0258": {
+   "hole": "GHSA-q83h-524g-xf6h",
+   "published": "2026-08-17"
+  },
+  "RUSTSEC-2026-0285": {
+   "hole": "CVE-2026-123613",
+   "published": "2026-09-14"
+  },
+  "RUSTSEC-2026-0344": {
+   "hole": "RUSTSEC-2026-0344",
+   "published": "2026-10-11"
+  },
+  "RUSTSEC-2026-0346": {
+   "hole": "CVE-2026-123609",
+   "published": "2026-10-14"
+  },
+  "RUSTSEC-2026-0348": {
+   "hole": "CVE-2026-123610",
+   "published": "2026-10-14"
+  },
+  "RUSTSEC-2026-0349": {
+   "hole": "CVE-2026-123611",
+   "published": "2026-10-14"
+  },
+  "RUSTSEC-2026-0381": {
+   "hole": "BIT-golang-2026-111943",
+   "published": "2026-10-19"
+  },
+  "RUSTSEC-2026-0382": {
+   "hole": "BIT-golang-2026-111943",
+   "published": "2026-10-19"
+  },
+  "RUSTSEC-2026-0383": {
+   "hole": "BIT-golang-2026-111943",
+   "published": "2026-10-19"
+  },
+  "RUSTSEC-2026-0385": {
+   "hole": "RUSTSEC-2026-0385",
+   "published": "2026-10-23"
+  },
+  "RUSTSEC-2026-0386": {
+   "hole": "RUSTSEC-2026-0386",
+   "published": "2026-10-13"
+  },
+  "RUSTSEC-2026-0387": {
+   "hole": "RUSTSEC-2026-0387",
+   "published": "2026-10-23"
+  },
+  "RUSTSEC-2026-0543": {
+   "hole": "RUSTSEC-2026-0543",
+   "published": "2026-09-14"
+  },
+  "RUSTSEC-2026-0574": {
+   "hole": "RUSTSEC-2026-0574",
+   "published": "2026-11-18"
+  },
+  "RUSTSEC-2026-0575": {
+   "hole": "RUSTSEC-2026-0575",
+   "published": "2026-11-18"
+  },
+  "RUSTSEC-2026-0576": {
+   "hole": "RUSTSEC-2026-0576",
+   "published": "2026-11-18"
+  },
+  "RUSTSEC-2026-0577": {
+   "hole": "RUSTSEC-2026-0577",
+   "published": "2026-11-18"
+  },
+  "RUSTSEC-2026-0578": {
+   "hole": "RUSTSEC-2026-0578",
+   "published": "2026-11-18"
+  },
+  "RUSTSEC-2026-0579": {
+   "hole": "RUSTSEC-2026-0579",
+   "published": "2026-11-18"
+  },
+  "RUSTSEC-2026-0580": {
+   "hole": "RUSTSEC-2026-0580",
+   "published": "2026-11-18"
+  },
+  "RUSTSEC-2026-0581": {
+   "hole": "RUSTSEC-2026-0581",
+   "published": "2026-11-18"
+  },
+  "RUSTSEC-2026-0582": {
+   "hole": "RUSTSEC-2026-0582",
+   "published": "2026-11-18"
+  },
+  "RUSTSEC-2026-0620": {
+   "hole": "RUSTSEC-2026-0620",
+   "published": "2026-11-29"
+  },
+  "RUSTSEC-2026-0649": {
+   "hole": "RUSTSEC-2026-0649",
+   "published": "2026-12-06"
+  },
+  "RUSTSEC-2026-0650": {
+   "hole": "RUSTSEC-2026-0650",
+   "published": "2026-12-06"
+  },
+  "RUSTSEC-2026-0659": {
+   "hole": "RUSTSEC-2026-0659",
+   "published": "2026-12-06"
+  },
+  "RUSTSEC-2026-0664": {
+   "hole": "GHSA-h586-79f8-86p4",
+   "published": "2026-12-09"
+  }
+ }
+}

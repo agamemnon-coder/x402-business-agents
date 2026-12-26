@@ -153,7 +153,8 @@ co-sign a payment above the CFO's solo limit, their threat model and their deplo
 beside them, with their conformance kit ([partner-notaries.md](partner-notaries.md)); the keys that can approve kept in a signed,
 append-only key log (RFC 9162 Merkle tree, Ed25519 + ML-DSA-65 tree heads) that the execution guard, the CFO's device,
 the SDKs and an outside witness check, so a key added or swapped in the database approves nothing
-([key-transparency.md](key-transparency.md)); the code people run made verifiable, as Meta's Code Verify does for WhatsApp Web: reproducible Worker builds, a
+([key-transparency.md](key-transparency.md)); every approval logged the same way, blinded, so the CFO can check that none is missing or made up
+([approval-log.md](approval-log.md)); the code people run made verifiable, as Meta's Code Verify does for WhatsApp Web: reproducible Worker builds, a
 signed code manifest per deploy in Sigstore's Rekor, a deploy gate, and the verifier the PQ Authenticator and the TPM
 key host call before they sign ([code-transparency.md](code-transparency.md)); Claude reviews every pull request's diff for security flaws in
 context, beside CodeQL and Semgrep ([ai-security-review.md](ai-security-review.md)), and all the AI around the code, `@claude` and the weekly AI security audit included, with their limits ([ai-engineering.md](../ai-engineering.md)); a model that has read an invoice, an email or a webhook never chooses or calls a tool that acts: quarantined readers, a planner that sees typed fields and handles only, and taint tracking with code's release rules on every payout ([agent-separation.md](agent-separation.md)), red-teamed and fuzzed every week offline ([ai-redteam.md](ai-redteam.md)); the hardening of 19 November ([2026-11-19-hardening.md](2026-11-19-hardening.md)), the controls matrix

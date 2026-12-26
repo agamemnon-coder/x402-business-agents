@@ -38,6 +38,8 @@ export const ADMIN_PASSKEY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/admi
 export const ADMIN_STEP_UP_ALWAYS: ReadonlySet<string> = new Set(["POST /v1/admin/freeze", "POST /v1/admin/tenants/{id}/agreement", "POST /v1/admin/tenants/{id}/books/repair", "POST /v1/admin/tenants/{id}/agreement/withdraw", "GET /v1/admin/leak-contacts",
   "GET /v1/admin/tenants/{id}/agreement", "GET /v1/admin/subprocessor-agreements",
   "POST /v1/admin/subprocessor-agreements/{id}", "POST /v1/admin/subprocessor-agreements/{id}/withdraw",
+  // What is asked of other services after an erasure (25 Dec 2026, ./copiesElsewhere.ts).
+  "GET /v1/admin/copies-elsewhere", "POST /v1/admin/copies-elsewhere/{id}",
   // The breach desk, its reads too (24 Dec 2026, ./breach/desk.ts): it names which companies a leak touched.
   "GET /v1/admin/breach", "POST /v1/admin/breach", "GET /v1/admin/breach/{id}", "POST /v1/admin/breach/{id}", "GET /v1/admin/breach/{id}/papers",
   // The other way a company is told of a breach (./incidents.ts): its owners get it at once.

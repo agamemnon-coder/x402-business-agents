@@ -7,7 +7,7 @@ import { mfaOn } from "./config.js";
 import Database from "better-sqlite3";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { notFoundResponse, pageResponse, Relay, type Sql } from "../../worker/src/core.js";
+import { COMMON_HEADERS, notFoundResponse, pageResponse, Relay, withSiteBaseline, type Sql } from "../../worker/src/core.js";
 import { isTrySignPath, trySignNotFound, TrySignDesk } from "../../worker/src/trySign.js";
 import { METAL_INSPECTOR_PATH, localInspector } from "../../worker/src/metalInspector.js";
 import { isAltaTxPath, localAltaTx } from "../../worker/src/altaTx.js";
@@ -60,7 +60,7 @@ export async function startLocalRelay(opts: { port: number; token: string; /** /
           const method = req.method ?? "GET";
           const request = new Request(`${base}${req.url ?? "/"}`, { method, headers, body: method === "GET" || method === "HEAD" ? undefined : Buffer.concat(chunks) });
           const path = new URL(request.url).pathname;
-          const response = pageResponse(request, pages)
+          const response = withSiteBaseline(pageResponse(request, pages)
             ?? (isTrySignPath(path) ? await (trySign ? trySign.fetch(request) : trySignNotFound()) : null)
             ?? (path === METAL_INSPECTOR_PATH ? await metal.fetch(request) : null)
             ?? (isAltaTxPath(path) ? await altaTx.fetch(request) : null)
@@ -72,11 +72,11 @@ export async function startLocalRelay(opts: { port: number; token: string; /** /
             ?? (awxLive.paths.includes(path) ? await awxLive.fetch(request) : null)
             // /status.json: no hourly checks run on this machine (the Worker's cron runs them), so it says none has run.
             ?? (path === "/status.json" ? Response.json(summarize([], Date.now())) : null)
-            ?? (path.startsWith("/api/") || path === "/health" || path === "/health/live" ? await relay.fetch(request) : notFoundResponse(pages));
+            ?? (path.startsWith("/api/") || path === "/health" || path === "/health/live" ? await relay.fetch(request) : notFoundResponse(pages)));
           res.writeHead(response.status, Object.fromEntries(response.headers));
           res.end(Buffer.from(await response.arrayBuffer()));
         } catch (e) {
-          res.writeHead(500, { "content-type": "text/plain" });
+          res.writeHead(500, { ...COMMON_HEADERS, "content-type": "text/plain" });
           res.end(`error: ${(e as Error).message}`);
         }
       })();

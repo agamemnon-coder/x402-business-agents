@@ -49,7 +49,8 @@ const LEAKS: Record<SignKind | "slow_thief", (f: number, t: number) => SignEvent
 const false_alarms = Object.fromEntries(KINDS.map((k) => [k, 0])) as Record<SignKind, number>, found = Object.fromEntries(Object.keys(LEAKS).map((k) => [k, 0])) as Record<keyof typeof LEAKS, number>;
 const firmsHit = new Set<number>();
 let events = 0;
-const life: SignEvent[][] = [];
+/** The made-up firms, their ordinary work and one person's evenings: scripts/guard-behaviour.ts measures Sentinel Guard's baselines on the same ones. */
+export const life: SignEvent[][] = [];
 for (let f = 0; f < FIRMS; f++) {
   const all = ordinary(f); life.push(all); events += all.length;
   const upTo = (now: number) => all.filter((e) => { const t = Date.parse(e.at); return t <= now && t >= now - HISTORY_DAYS * DAY; });
@@ -61,7 +62,7 @@ for (let f = 0; f < FIRMS; f++) {
 // ---- For a slow thief: three signs that are NOT built, measured so that a choice can be made ----------------------------
 
 /** People who also work in the evening now and then, some often: without them a sign on odd hours would look too good. */
-function evenings(f: number): SignEvent[] {
+export function evenings(f: number): SignEvent[] {
   const out: SignEvent[] = [], often = late() < 0.2 ? 0.25 : 0.03;
   for (let d = 0; d < DAYS; d++) if (late() < often) {
     const t = START + d * DAY + (19 + Math.floor(late() * 5)) * 3_600_000;

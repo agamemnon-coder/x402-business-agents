@@ -304,6 +304,32 @@ async function twilioSend(cfg: NonNullable<AlertProviders["twilio"]>, out: Outbo
   return { ok, status: r.status, retryable: !ok && retryableStatus(r.status), ...(ok && typeof sid === "string" && /^[A-Z]{2}[0-9a-f]{32}$/.test(sid) ? { providerRef: sid } : {}) };
 }
 
+/**
+ * Deletes one message at Twilio (DELETE /2010-04-01/Accounts/{sid}/Messages/{message}.json). gone: this account does not
+ * have it (any more). kept: Twilio will not delete this one (409 while it is still under way). away: it does not answer,
+ * or not to this key, so the next message has no chance either.
+ */
+export async function twilioDelete(cfg: NonNullable<AlertProviders["twilio"]>, out: Outbound, sid: string): Promise<"deleted" | "gone" | "kept" | "away"> {
+  if (!/^[A-Z]{2}[0-9a-f]{32}$/.test(sid)) return "kept";
+  const r = await statusOf(out(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(cfg.accountSid)}/Messages/${sid}.json`, { method: "DELETE", redirect: "manual", ...timeout(), headers: { authorization: `Basic ${btoa(`${cfg.accountSid}:${cfg.authToken}`)}` } }));
+  if (r.status === 204) return "deleted";
+  if (r.status === 404) return "gone";
+  return retryableStatus(r.status) || r.status === 401 || r.status === 403 ? "away" : "kept";
+}
+
+/**
+ * Keeps the number of a plain notice sent by WhatsApp (sendPlain), as every alert's is kept: with it the message can be
+ * deleted at Twilio once the company leaves (./copiesElsewhere.ts). Never fails what sent it.
+ */
+export async function keepNumber(sql: Sql, tenantId: string, channel: TargetChannel, target: string, r: SendResult | null, now: Date): Promise<void> {
+  if (channel !== "whatsapp" || !r?.ok || !r.providerRef) return;
+  const at = now.toISOString(), id = `ad_${randomToken(16).replace(/[^A-Za-z0-9]/g, "x")}`;
+  try {
+    await new TenantDb(sql, tenantId).apply([{ sql: "INSERT INTO alert_deliveries (tenant_id, id, event_key, invoice_id, channel, target_id, target_mask, status, attempts, http_status, provider_ref, created_at, updated_at) VALUES (?, ?, ?, '', ?, '', ?, 'sent', 1, ?, ?, ?, ?)",
+      params: [tenantId, id, `notice|${id}`, channel, maskTarget(channel, target), r.status || null, r.providerRef, at, at] }]);
+  } catch (e) { logEvent("warn", "alert.number_not_kept", { tenant: tenantId, error: e instanceof Error ? e.message : String(e) }, now); }
+}
+
 /** An e-mail provider: one message, with an idempotency key the provider keeps (a retry is not a second e-mail). */
 export interface EmailProvider {
   readonly name: string;

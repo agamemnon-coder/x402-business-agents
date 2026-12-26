@@ -75,41 +75,41 @@ export const HOLD_WORDS = {
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const HOLDS_JS = String.raw`
-// --- One act that ends a hold (cloud/src/consoleHolds.ts) ---------------------------------------------------------------
+${/* --- One act that ends a hold (cloud/src/consoleHolds.ts) --------------------------------------------------------------- */""}
 const HO_W=` + json(HOLD_WORDS) + String.raw`;
 const how=(k,v)=>{let s=HO_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
 const HO_TAG='purser/hold-action/v1';
 const hoSha=async(...parts)=>{const us=parts.map((p)=>typeof p==='string'?new TextEncoder().encode(p):p),u=new Uint8Array(us.reduce((n,x)=>n+x.length,0));let at=0;for(const x of us){u.set(x,at);at+=x.length}return new Uint8Array(await crypto.subtle.digest('SHA-256',u))};
 const hoHex=(u)=>Array.from(u,(b)=>b.toString(16).padStart(2,'0')).join('');
-/** SHA-256 of the exact statement a confirmation is about (cloud/src/holdActions.ts holdStatementSha256). */
+${/** SHA-256 of the exact statement a confirmation is about (cloud/src/holdActions.ts holdStatementSha256). */ ""}
 async function holdStatement(s){const text=s.action==='ask_bank'?s.text.replace(/\s+/g,'').toUpperCase():s.text.trim();
   return hoHex(await hoSha(HO_TAG,Uint8Array.of(0),JSON.stringify({action:s.action,company:s.company,other:s.other||null,target:s.target,text_sha256:hoHex(await hoSha(text)),v:1})))}
-/** "I checked it, carry on": the hash of the invoice's content and of the very reasons this page lists (src/lib/holdClear.ts holdClearText). */
+${/** "I checked it, carry on": the hash of the invoice's content and of the very reasons this page lists (src/lib/holdClear.ts holdClearText). */ ""}
 const holdClearSha=async(c)=>Array.isArray(c.reasons)&&c.reasons.length?hoHex(await hoSha('purser/hold-clear/v1\n'+c.content_sha256+'\n'+JSON.stringify(c.reasons.map((r)=>[r.code,r.detail,r.of])))):'?';
-/** What the passkey signs: its own domain, never an approval's or a sign-in's. */
+${/** What the passkey signs: its own domain, never an approval's or a sign-in's. */ ""}
 const holdChallenge=(sha,nonce)=>hoSha(HO_TAG,Uint8Array.of(1),Uint8Array.from(sha.match(/../g),(h)=>parseInt(h,16)),fromB64u(nonce));
-/** The first step: the server's one confirmation for this act, its words, and what it is bound to. A rejection is bound
+${/** The first step: the server's one confirmation for this act, its words, and what it is bound to. A rejection is bound
  *  to the invoices it sets free, as the server read them, and to the old invoice its supplier corrected with it
  *  (c.corrects, signed as corrects:<id>): the list answered here is split from the very text signed, and each of them
  *  must be one the person can see (a.shown). For a release the two invoices are the act's own (pair), which
- *  is what is signed; the server's words are not. */
+ *  is what is signed; the server's words are not. */ ""}
 async function holdAsk(a,text){
   if(!hasPasskeys())throw new Error(t('cs.no_passkeys'));
   const reject=a.action==='reject',c=await api('/v1/engine/hold-actions/challenge',{method:'POST',body:Object.assign({action:a.action,target:a.target,text},a.other?{other:a.other}:{})}),company=(await me()).tenant.id;
   const bound=reject?(Array.isArray(c.frees)?[...c.frees,...(c.corrects?['corrects:'+c.corrects]:[])].join(','):'?'):a.action==='clear_check'?(Array.isArray(c.lines)&&c.lines.length?[a.other,...c.lines.map((l)=>l.key)].join(','):'?'):a.action==='clear_hold'?await holdClearSha(c):a.other,sha=await holdStatement({action:a.action,company,target:a.target,other:bound,text});
   if(sha!==c.statement_sha256)throw new Error(how('e_statement'));
   const frees=reject?(bound?bound.split(',').map((x)=>x.startsWith('corrects:')?x.slice(9):x):[]):null,unseen=(frees||[]).filter((id)=>!(a.shown||[]).includes(id));
-  // The other invoice's own page shows every copy of it; this page's own list is only as old as the page.
+  ${/* The other invoice's own page shows every copy of it; this page's own list is only as old as the page. */""}
   if(unseen.length)throw a.here&&a.here!==a.target?Object.assign(new Error(how('e_unseen_there',{ids:unseen.join(', '),id:a.target})),{open:a.target}):new Error(how('e_unseen',{ids:unseen.join(', ')}));
   return {id:c.challenge_id,sha,nonce:c.nonce,text,reasons:a.action==='clear_hold'?c.reasons:null,says:String((c.says&&c.says[NL?'nl':'en'])||''),frees,lines:a.action==='clear_check'?c.lines:null,pair:a.action==='release_copy'?[a.target,a.other]:null}}
-/**
+${/**
  * One act from its words to its answer, without a screen. a: action, target, other, here (the invoice whose page it is), shown (the invoices the person sees),
  * path (the act's own route), body(text), read() (what the engine has now: a string that changes when the act went
  * through; throws when it cannot be read), live() (whether the person is still on this act). ask(text) is the first step
  * and answers what to show; confirm() asks for the passkey and sends; drop() is the change of mind: it ends an open
  * prompt, and nothing is sent after it. confirm() answers {done}, {stopped: 'cancelled'|'replaced'},
  * {refused, error, same} or {lost, now}.
- */
+ */ ""}
 function holdAct(a){
   let turn=0,open=null,was=null,ctl=null,sent=false;
   const drop=()=>{turn++;open=null;if(ctl)ctl.abort();ctl=null};
@@ -124,17 +124,17 @@ function holdAct(a){
         proof={challenge_id:h.id,credential_id:b64u(cred.rawId),assertion:assertionOf(cred)}}
       catch(e){if(!here())return {stopped:'replaced'};ctl=null;if(e&&(e.name==='NotAllowedError'||e.name==='AbortError'))return {stopped:'cancelled'};throw e}
       if(!here())return {stopped:'replaced'};
-      // From here on it is sent: one confirmation, one request. It is spent whatever the answer.
+      ${/* From here on it is sent: one confirmation, one request. It is spent whatever the answer. */""}
       open=null;ctl=null;sent=true;
       try{return {done:await api(a.path,{method:'POST',body:Object.assign(a.body(h.text),proof)})}}
       catch(e){if(e instanceof Expired)throw e;const x=await now();return answerLost(e)?{lost:true,now:x}:{refused:true,error:e,same:x!==null&&x===was}}
       finally{sent=false}}}}
-// What an act said, kept over the page's own redraw: shown once, on the page and in the session it belongs to.
+${/* What an act said, kept over the page's own redraw: shown once, on the page and in the session it belongs to. */""}
 let HO_SAID=null;
 const hoKeep=(text,tone)=>{HO_SAID={at:location.hash,by:S&&S.token,text,tone}};
 function holdSaid(){const x=HO_SAID;HO_SAID=null;const box=el('div','ho-said');box.id='ho-said';box.setAttribute('role','status');if(x&&S&&x.by===S.token&&x.at===location.hash){box.append(note(x.text,x.tone));box.tabIndex=-1;setTimeout(()=>{if(box.isConnected){box.focus({preventScroll:true});box.scrollIntoView({block:'center'})}},60)}else box.hidden=true;return box}
-/** The two steps on the page. open(from,a): a is holdAct's, with kind, title, words, label, min, list(id) (a freed
- *  invoice in words), now(x) (what was read after a lost answer, in words), done(r) and moved(). */
+${/** The two steps on the page. open(from,a): a is holdAct's, with kind, title, words, label, min, list(id) (a freed
+ *  invoice in words), now(x) (what was read after a lost answer, in words), done(r) and moved(). */ ""}
 function holdForm(){
   const box=el('div','ho-form');box.hidden=true;let act=null,from=null;
   const shut=(back)=>{if(act)act.drop();act=null;box.hidden=true;box.replaceChildren();if(back&&from&&from.isConnected)from.focus()};
@@ -163,7 +163,7 @@ function holdForm(){
     first('')};
   return {box,open,shut}}
 const HO_NO_REJECT=['waiting_cfo','paid','rejected'];
-/** The card: same is the engine's same_invoice; o.owner: a signed-in owner; o.also: other invoices this page shows (correctionShown); o.moved(): the read model is read again. Null when nothing else has the number. */
+${/** The card: same is the engine's same_invoice; o.owner: a signed-in owner; o.also: other invoices this page shows (correctionShown); o.moved(): the read model is read again. Null when nothing else has the number. */ ""}
 function holdsCard(same,o){
   if(!same||!same.others||!same.others.length)return null;
   const box=el('section','card holds');box.id='same-invoice';const form=holdForm(),all=[same.mine,...same.others],shown=[...all.map((s)=>s.id),...(o.also||[])];
@@ -186,14 +186,14 @@ function holdsCard(same,o){
       ...(o.owner?[el('tr','ho-last',[el('td',''),el('td','',acts(x)),el('td','',acts(y))])]:[])])])]),o.owner?el('div','acts ho-both',[release(x,y)]):null]};
   box.replaceChildren(...[el('h2','',how('h')),el('p','lead',how('lede')),...same.others.flatMap((s)=>pair(same.mine,s)),o.owner?null:el('p','fine',how('owner')),form.box].filter(Boolean));
   return box}
-// --- A supplier's own correction (cloud/src/a2aCorrections.ts) ---------------------------------------------------------
-/** The other invoice of a correction, where this page is about the correction itself: rejecting it sets that one free. */
+${/* --- A supplier's own correction (cloud/src/a2aCorrections.ts) --------------------------------------------------------- */""}
+${/** The other invoice of a correction, where this page is about the correction itself: rejecting it sets that one free. */ ""}
 const correctionShown=(v)=>v&&v.correction&&v.correction.side==='new'?[v.correction.other]:[];
-/**
+${/**
  * What an owner can do about it, from either invoice's page, as holdForm's acts: reject the old one; reject the correction
  * and keep the old one; or, where no correction is left to reject, set it aside. Never one the engine would refuse: a payment
  * filed for signing comes back as waits. v: the engine's view with its correction; items: every invoice, for the other one's facts.
- */
+ */ ""}
 function correctionActs(v,items){
   const c=v.correction,mine=c.side==='old',old=mine?v.id:c.other,now=mine?c.other:v.id,by=(id)=>id===v.id?v:(items||[]).find((x)=>x.id===id)||null;
   const st={[old]:mine?v.status:c.other_status,...(now?{[now]:mine?c.other_status:v.status}:{})},shown=[v.id,c.other,...((v.same_invoice||{}).others||[]).map((x)=>x.id)].filter(Boolean),w={old,now};
@@ -206,7 +206,7 @@ function correctionActs(v,items){
   if(now&&st[now]==='waiting_cfo')waits.push(now);else if(now&&st[now]!=='rejected'){if(st[now]!=='paid')acts.push(reject(now,how('c_rej_new',w),how('c_rej_new_s',w)))}
   else{const other=c.id+':'+(now||'none');acts.push(act({kind:'set_aside',action:'set_aside',target:old,other,path:at(old)+'/correction-set-aside',body:(note)=>({other,note}),title:how('c_keep',w),words:how('c_keep_s',w),label:how('c_keep_f'),min:10,done:()=>({text:how('d_set_aside',{id:old}),tone:'ok'})}))}
   return {old,now,over:!!now&&st[now]==='rejected',list,acts,waits}}
-/** The card on the page of either invoice; null when no correction is open. What the supplier wrote is shown as text, as theirs. */
+${/** The card on the page of either invoice; null when no correction is open. What the supplier wrote is shown as text, as theirs. */ ""}
 function correctionCard(v,items,o){
   const c=v&&v.correction;if(!c)return null;const box=el('section','card holds');box.id='correction';const form=holdForm(),x=correctionActs(v,items),w={old:x.old,now:x.now};
   const link=c.other?el('a','',x.list(c.other)):null;if(link)link.href='#/invoices/'+encodeURIComponent(c.other);
@@ -215,10 +215,10 @@ function correctionCard(v,items,o){
     link?el('p','',link):null,c.reason?el('p','fine',[how('c_said')+': ',el('span','ho-mine',c.reason)]):null,
     ...(o.owner?x.waits.map((id)=>el('p','fine',how('c_wait',{id}))):[]),o.owner?(acts.length?el('div','acts',acts):null):el('p','fine',how('owner')),form.box].filter(Boolean));
   return box}
-/** What a payee's bank last said, in one sentence. */
+${/** What a payee's bank last said, in one sentence. */ ""}
 const bankSaid=(p)=>p.bank?how('b_'+(HO_W.en['b_'+p.bank.result]?p.bank.result:'not_possible'),{name:p.bank.matched_name||'–'}):how('b_none');
-/** The payee's card (its page is ./consoleSuppliers.ts): what its bank said about the account, and the question again.
- *  p: one of GET /v1/engine/payees; o.on: payee.vop is on; o.owner; o.moved(). */
+${/** The payee's card (its page is ./consoleSuppliers.ts): what its bank said about the account, and the question again.
+ *  p: one of GET /v1/engine/payees; o.on: payee.vop is on; o.owner; o.moved(). */ ""}
 function payeeBankCard(p,o){
   const box=el('section','card holds');box.id='payee-bank';const form=holdForm(),b=btn(how(p.bank?'ask':'ask_first'));b.dataset.act='ask_bank';
   const find=async()=>{const x=((await api('/v1/engine/payees',{bg:true})).items||[]).find((y)=>y.beneficiary_id===p.beneficiary_id);if(!x)throw new Error(p.beneficiary_id);return x};

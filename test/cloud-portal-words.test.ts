@@ -1,6 +1,7 @@
 // What the portal says about a payment, about Home's count and about the company's security (21 Dec 2026): the pages'
 // own pure functions, run on made-up answers. A sent payment is never called paid, a refused one never looks signed, a
 // stored key or hash never stands in a sentence, and only what a check says now is "on".
+import { continuityOf } from "../cloud/src/continuity.js";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { drawNothingEarly } from "./support/pdfFrame.js";
@@ -198,6 +199,11 @@ describe("the Security centre's first part", () => {
     const T = P.securityTopOf(me, { ...fine, engine: { ...fine.engine, my_passkey: false, passkeys: [] }, alerts: { targets: [], channels: {} } });
     expect(T.open.map((o) => o.k)).toEqual(["p_none", "p_tell"]);
     expect(T.sign[0]!.on).toBe(false);
+  });
+  it("a key of a kind reported unsafe is named, with the way to what to do", () => {
+    const off = continuityOf([{ id: "u1", display_name: "Carla", role: "owner" }], [{ credential_id: "k", label: "Carla", person: "u1", cooling_until: null, model_stopped: { model: "Bad Key 5", status: "REVOKED" } }], { hasCfo: false });
+    const T = P.securityTopOf(me, { ...fine, engine: { ...fine.engine, continuity: off } });
+    expect(T.open).toEqual([{ k: "p_one", h: "The key “Carla” is no longer safe", p: "Its kind is on the FIDO Alliance's list of unsafe keys. It signs nothing any more. Settings says what to do.", href: "#/settings?at=continuity" }]);
   });
   it("a finding is named in words, the platform's own record is not counted, and an old list is off", () => {
     const f = (id: string, layer = "runtime") => ({ id, layer, severity: "critical", title: "raw title" });

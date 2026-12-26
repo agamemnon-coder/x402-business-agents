@@ -238,6 +238,8 @@ describe("the figures and the text a person sends", () => {
       const { subject, text } = followUp({ lang, to: "Sam Smith", company: "Bakker\nTechniek", closing, asked });
       expect(subject + text).not.toMatch(/%|€|EUR|price|prijs|contract|guarantee|garantie|partner|certified|discount|korting|undefined|null|0 (hours|uur)/i);
       expect(text).toContain("Bakker Techniek"); expect(text).toMatch(/^(Hi|Hoi) Sam,/); expect(text).toMatch(/\nMax$/);
+      // The page by the name the menu gives it in this language.
+      if (lang === "nl") expect(text).not.toMatch(/\bHome\b/);
     }
     const en = followUp({ lang: "en", to: "Sam Smith", company: "Bakker Techniek", closing: C(), asked: null }).text;
     expect(en).toContain("14 of your own invoices went in. In 1 Purser saw possible fraud or a double bill.");

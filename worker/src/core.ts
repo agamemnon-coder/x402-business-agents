@@ -40,6 +40,8 @@ import { pushPayloadRefusal } from "../../src/lib/pushPayload.js";
 import { alarmRules, cleanDetail, STRANGER_KINDS, STRANGER_NETWORK_ROWS_PER_HOUR, STRANGER_RESERVED_PER_HOUR, STRANGER_SHARED_PER_DAY, STRANGER_SHARED_PER_HOUR, truncatedIp, windowStart, type AlarmRule, type SecurityKind } from "../../src/lib/securityEvents.js";
 import { BY_TOKEN, checkRelaySignature, checkRunnerKeyProof, checkRunnerSignature, RELAY_NONCE_TTL_MS, RELAY_SIG_HEADER, RUNNER_KEY, RUNNER_SIG_HEADER, runnerKeyId } from "./relaySig.js";
 import { prefersMarkdown } from "../../src/lib/acceptMarkdown.js";
+import { resourcePolicyOf } from "../../src/lib/resourcePolicy.js";
+import { withTrustedTypes } from "../../src/ui/trustedTypes.js";
 
 /** A Durable Object's SQL values: text, numbers, null, and since 15 Dec 2026 a blob (the pilot desk's sample invoice). */
 export type SqlValue = string | number | null | ArrayBuffer;
@@ -300,6 +302,26 @@ export const APPROVAL_PERMISSIONS_POLICY = PERMISSIONS_POLICY.replace("payment=(
 export const PAGE_HEADERS: Record<string, string> = {
   ...COMMON_HEADERS, "content-type": "text/html; charset=utf-8", "permissions-policy": PERMISSIONS_POLICY, "cross-origin-opener-policy": "same-origin",
 };
+
+/**
+ * The baseline on every answer of the site, in one place (as cloud/src/baseHeaders.ts for the cloud): each route's
+ * answer, a redirect, an error and what the engine or a Durable Object sent gets the headers it lacks; one it set
+ * itself wins. Then two that follow from the answer:
+ *   - a page requires Trusted Types (P11-007; src/ui/trustedTypes.ts): one that names no policy of its own may make none;
+ *   - Cross-Origin-Resource-Policy, by the one rule in src/lib/resourcePolicy.ts.
+ */
+export function withSiteBaseline(res: Response): Response {
+  if (res.status === 101) return res;
+  const h = new Headers(res.headers), type = (h.get("content-type") ?? "").toLowerCase(), html = type.startsWith("text/html");
+  const base = html ? PAGE_HEADERS : COMMON_HEADERS;
+  for (const k of ["strict-transport-security", "x-content-type-options", "referrer-policy", "x-frame-options", "permissions-policy", ...(html ? ["cross-origin-opener-policy"] : [])]) if (!h.has(k)) h.set(k, base[k]!);
+  // A script from the engine keeps none, as the cloud sent it: a worker runs under its own answer's policy.
+  if (!h.has("content-security-policy") && !type.includes("javascript")) h.set("content-security-policy", NON_PAGE_CSP);
+  if (html) h.set("content-security-policy", withTrustedTypes(h.get("content-security-policy")!));
+  if (res.status >= 400 && !h.has("cache-control")) h.set("cache-control", "no-store");
+  if (!h.has("cross-origin-resource-policy")) h.set("cross-origin-resource-policy", resourcePolicyOf(h, res.status));
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
+}
 
 /** A page that may ask the browser for Secure Payment Confirmation: the approval permissions policy in place of the common one. */
 function spcPage(res: Response): Response {

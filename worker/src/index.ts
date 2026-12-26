@@ -6,7 +6,7 @@ import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import { AwxGatewayDesk, type GatewayEnv } from "./awxGateway.js";
 import { ProofLedger, type SeenAsk } from "./awxProof.js";
 import type { GatewayAnswer, GatewayRequest } from "../../src/airwallex/gatewayRules.js";
-import { COMMON_HEADERS, markdownResponse, notFoundResponse, pageResponse, Relay, type LiveAgentsSpend } from "./core.js";
+import { COMMON_HEADERS, markdownResponse, notFoundResponse, pageResponse, Relay, type LiveAgentsSpend, withSiteBaseline } from "./core.js";
 import { goResponse } from "./go.js";
 import { httpsRedirect } from "../../src/lib/httpsRedirect.js";
 import { TryDesk } from "./try.js";
@@ -529,7 +529,7 @@ export default {
   /** Every request, with one request line of Purser's own (./requestLine.ts): method, path without its query, status,
    *  time. Cloudflare's invocation logs are off (wrangler.jsonc), so no URL query, header or visitor location is logged. */
   fetch(req, env): Promise<Response> {
-    return withRequestLine(req, () => siteFetch(req, env));
+    return withRequestLine(req, async () => withSiteBaseline(await siteFetch(req, env)));
   },
 } satisfies ExportedHandler<Env>;
 

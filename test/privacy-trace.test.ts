@@ -15,7 +15,8 @@ import { openDb, type DB } from "../src/db/open.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { EN } from "./fakes/apInvoices.js";
 import { emlWith, pdfOf } from "./fakes/pdf.js";
-import { ORIGIN, RP, addPerson, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
+import { landLeaves } from "../cloud/src/eraseNow.js";
+import { ORIGIN, RP, addPerson, signIn, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
 const EMP = "Wilhelmina Proefpersoon", MARRIED = "Wilhelmina Voorbeeld", EMP_MAIL = "wilhelmina@werkgever.example";
 const CONTACT = "Sander Canarius", CONTACT_MAIL = "sander.canarius@bergtex.example", CONTACT_PHONE = "+49 7121 555 0142";
@@ -144,11 +145,15 @@ describe("two made-up people in a local copy, followed everywhere", () => {
   });
 
   it("the employee's erasure: gone everywhere but in the record of who approved a payment", async () => {
-    ok(await owner("POST", `/v1/users/${emp.id}/erase`));
+    // They are the CFO: it waits 72 hours, in which nothing is gone yet (cloud/src/cfoGone.ts), and is then carried out.
+    expect(ok(await owner("POST", `/v1/users/${emp.id}/erase`)).status).toBe(202);
+    c.clock.now = new Date(c.clock.now.getTime() + 72 * 3_600_000);
+    expect(await landLeaves(c.env, c.clock.now)).toEqual({ erased: 1, dropped: 0 });
+    A.session = await signIn(c, "werkgever", A.ownerPasskey);
     expect(await where("employee")).toEqual(Object.keys(EMPLOYEE_STAYS).sort());
-    // The change a key proposed is refused, not left waiting without its words.
-    expect(await c.env.sql.all("SELECT status, decided_by, body FROM pending_changes WHERE tenant_id = ?", [A.id])).toEqual([{ status: "rejected", decided_by: "purser:person_erased", body: '{"erased":true,"role":"viewer"}' }]);
-    expect((await c.env.sql.first<{ detail: string }>("SELECT detail FROM erasures WHERE tenant_id = ?", [A.id]))!.detail).toMatch(/taken out of 0 key name\(s\) and 1 proposed change\(s\); 1 feedback note\(s\) deleted.*; 1 waiting change\(s\) refused$/);
+    // The change a key proposed was past its day by then: it is expired, never confirmed, and its words are gone.
+    expect(await c.env.sql.all("SELECT status, decided_by, body FROM pending_changes WHERE tenant_id = ?", [A.id])).toEqual([{ status: "pending", decided_by: null, body: '{"erased":true,"role":"viewer"}' }]);
+    expect((await c.env.sql.first<{ detail: string }>("SELECT detail FROM erasures WHERE tenant_id = ?", [A.id]))!.detail).toMatch(/taken out of 0 key name\(s\) and 1 proposed change\(s\); 1 feedback note\(s\) deleted.*; 0 waiting change\(s\) refused$/);
   });
 
   it("the company leaves: its export holds the books, and after the purge neither person is anywhere", async () => {

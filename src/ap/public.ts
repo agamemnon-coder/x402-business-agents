@@ -1,7 +1,7 @@
 // An inbox invoice as it leaves the runner's own process: on the local JSON routes (src/servers/payables.ts) and in the
 // cloud push (src/cloudsync/client.ts). The reading's account is masked like everywhere else, the last four and the
 // account's hash (the same hash the ledger keeps for the supplier's account), never the full IBAN or account number
-// (screenshot pass S5, seam review L2). The full account stays in the ledger and on the CFO's phone for a new supplier.
+// (screenshot pass S5, seam review L2). In the cloud push the hash is a token (./accountToken.ts). The full account stays in the ledger and on the CFO's phone for a new supplier.
 
 import { ibanSha } from "../agents/invoice.js";
 import { reviewIsAi } from "../lib/aiMark.js";

@@ -113,12 +113,12 @@ export const STOPPED_BY: Record<string, string> = {
 
 
 export const TODAY_JS = String.raw`
-// --- What needs me now (cloud/src/consoleToday.ts) --------------------------------------------------------------------
+${/* --- What needs me now (cloud/src/consoleToday.ts) -------------------------------------------------------------------- */""}
 const TD_W=` + scriptJson(TODAY_WORDS) + String.raw`;
 function td(k,v){const W=TD_W[NL?'nl':'en'];let s=W[k]??TD_W.en[k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s}
 const TD_WHY=` + scriptJson(WHY) + String.raw`,TD_NEXT=` + scriptJson(NEXT) + String.raw`,TD_STOP=` + scriptJson(STOPPED_BY) + String.raw`;
 const stoppedWhy=(check)=>td(TD_STOP[check]||'b_other');
-// Why an invoice is held: its most serious finding in one line (heldReason above, the same rule).
+${/* Why an invoice is held: its most serious finding in one line (heldReason above, the same rule). */""}
 const TD_FIRST=` + scriptJson(HELD_FIRST) + String.raw`,TD_LAST=` + scriptJson(HELD_LAST) + String.raw`;
 function heldOf(i){const every=(i.findings||[]).filter(Boolean),hard=every.filter((f)=>f.level!=='warn'&&f.level!=='info'),all=hard.length?hard:every;
   const codes=new Set(all.flatMap((f)=>[f.code,...(f.signals||[]).map((s)=>s.code)])),of=(every.find((f)=>f.code==='duplicate'&&f.of)||{}).of||'';
@@ -128,20 +128,20 @@ function heldOf(i){const every=(i.findings||[]).filter(Boolean),hard=every.filte
   return {key:code==='reminder'&&of?'w_remind':TD_WHY[code]||'w_person',of}}
 const heldKey=(i)=>heldOf(i).key;
 const heldWhy=(i)=>{const h=heldOf(i);return td(h.key,{id:h.of})};
-// Ready, and still something a check noted: that, never "every check passed".
+${/* Ready, and still something a check noted: that, never "every check passed". */""}
 const readyWhy=(i)=>(i.findings||[]).some((f)=>f&&f.level!=='info')?heldWhy(i):td('n_ready');
-// What to do about it, in a few words; empty where the reason says it already.
+${/* What to do about it, in a few words; empty where the reason says it already. */""}
 const heldNext=(i)=>{const k=TD_NEXT[heldKey(i)];return k?td(k):''};
-/** Words that stay on one line: a date is never broken in two. */
+${/** Words that stay on one line: a date is never broken in two. */ ""}
 const nb=(s)=>String(s).replace(/ /g,'\u00a0');
 const tdLab=(h,n,href)=>el('div','lab',[el('h2','',h),n?(()=>{const a=el('a','',n);a.href=href;return a})():null]);
 const tdN=(n)=>td('words')[n]||String(n);
-// What stands in front of a row: the payment's seal, drawn from the hash of its terms, or an icon where there are none.
+${/* What stands in front of a row: the payment's seal, drawn from the hash of its terms, or an icon where there are none. */""}
 const tdSeal=(sha,state,sigs)=>{const s=el('span','td-seal');s.setAttribute('aria-hidden','true');s.dataset.purserSeal='';s.dataset.termsSha256=sha;s.dataset.state=state;s.dataset.signatures=sigs||'passkey';return s};
 const tdMark=(icon,cls)=>el('span','td-mark'+(cls?' '+cls:''),ic(icon));
 const tdRow=(o)=>{const main=el(o.href?'a':'div','td-m',[el('b','',o.name),el('span','m',o.sub)]);if(o.href)main.href=o.href;
   return el('div','row-s td-r',[o.mark,main,el('span','amt num',o.amt),el('div','td-do',o.right)])};
-/** How many of the invoices are this person's to act on, and which: to sign first, else held, else ready. One number for the heading and the menu. */
+${/** How many of the invoices are this person's to act on, and which: to sign first, else held, else ready. One number for the heading and the menu. */ ""}
 const TD_ON=['signed','alone','running','file'];
 function homeCount(m,items,stands){const at=stands||{},sc=m.scopes||[],may=!!m.approves||sc.includes('approve'),own=sc.includes('admin'),work=own||sc.includes('ap');
   const mine=(i)=>{const s=at[i.id];return s==='guard'?own:s==='blocked'?may||own:s==='unfinished'||s==='refused_there'?may||work:may};
@@ -150,27 +150,31 @@ function homeCount(m,items,stands){const at=stands||{},sc=m.scopes||[],may=!!m.a
   return {may,sign,others,out,held,ready,k,n:k?({sign,held,ready})[k].length:0}}
 const wayRows=(out,at)=>out.filter((i)=>at[i.id]!=='file');
 const fileRows=(items,at)=>items.filter((i)=>i.own_bank?!obDone(i.own_bank):i.status==='waiting_cfo'&&at[i.id]==='file');
-// That number beside Invoices in the menu, on whatever page this person opens first: read once for a sign-in, then again with Home.
-let NAV_N=null;
-function navCount(m,items,stands){const a=document.querySelector('#tabs a[data-tab=invoices]');if(!a)return;NAV_N=S&&S.token;const n=homeCount(m,items,stands).n;if(n)a.dataset.n=String(n);else delete a.dataset.n}
-async function navCountOnce(){if(!S||NAV_N===S.token)return;const tok=NAV_N=S.token;delete (document.querySelector('#tabs a[data-tab=invoices]')||{dataset:{}}).dataset.n;
-  try{const [m,l]=await Promise.all([me(),api('/v1/invoices?limit=200')]);const items=l.items||[],H=items.some((i)=>i.status==='waiting_cfo')?await api('/v1/home').catch(()=>null):null;if(S&&S.token===tok)navCount(m,items,H&&H.stands)}catch(e){}}
+${/* That number beside Invoices in the menu, on whatever page this person opens first: read once for a sign-in, then again with Home. */""}
+let NAV_N=null,NAV_T,NAV_R=0,NAV_OVER;
+${/* Something was changed here (an invoice in, a payment signed): the number is read again, or it would stay wrong until Home is opened. */""}
+function navCountSoon(){clearTimeout(NAV_T);NAV_T=setTimeout(()=>navCountOnce(1),900)}
+${/* over: Home says the pilot is over, so nothing counts here any more. Never asked for from another page: GET /v1/pilot/summary notes that an owner read that notice. */""}
+function navCount(m,items,stands,over){const a=document.querySelector('#tabs a[data-tab=invoices]');if(!a)return;NAV_R++;NAV_N=S&&S.token;if(over!=null)NAV_OVER=over&&NAV_N;const n=NAV_OVER===NAV_N?0:homeCount(m,items,stands).n;if(n)a.dataset.n=String(n);else delete a.dataset.n}
+${/* Another session's number goes at once, before its own is read; an answer that a newer one overtook is not used. */""}
+async function navCountOnce(again){if(!S||!again&&NAV_N===S.token)return;const run=++NAV_R,tok=S.token;if(NAV_N!==tok)delete (document.querySelector('#tabs a[data-tab=invoices]')||{dataset:{}}).dataset.n;NAV_N=tok;
+  try{const [m,l]=await Promise.all([me(),api('/v1/invoices?limit=200')]);const items=l.items||[],H=items.some((i)=>i.status==='waiting_cfo')?await api('/v1/home').catch(()=>null):null;if(S&&S.token===tok&&run===NAV_R)navCount(m,items,H&&H.stands)}catch(e){}}
 /** The heading and its line, what needs this person, the figures and what was just paid. */
 function todayTop(m,items,H,o){
   const now=o.now,owner=(m.scopes||[]).includes('admin'),over=!!(o.pilot&&o.pilot.ended==='days'),Q=homeCount(m,over?[]:items,H&&H.stands),off=!!o.stopped;
   const at=(i)=>'#/invoices/'+encodeURIComponent(i.id);
-  // A data breach whose hours run is what waits when nothing else does; else it stands above the heading (./consoleGov.ts).
+  ${/* A data breach whose hours run is what waits when nothing else does; else it stands above the heading (./consoleGov.ts). */""}
   const B=o.breach||null,solo=!!B&&!B.unread&&!over&&!off&&!Q.k;
   const h=over?td('over_h'):off?td('stopped'):!Q.k?(solo?B.text:B||o.waits?gvw('home_pay0'):td('n0')):td({sign:'sign',held:'heldh',ready:'ready'}[Q.k]+(Q.n===1?'1':'n'),{n:tdN(Q.n)});
   const wk=H&&H.weeks.length?H.weeks[H.weeks.length-1].alone:0;
   const say=(k,n,mid)=>n?td(k+(n===1?'1':''),{n:mid?tdN(n).toLowerCase():tdN(n)}):null;
   const line=over?td('over_p'):off?td('s_stop'):solo?gvw('home_pay0'):[say('s_alone',wk,1),Q.k==='sign'?say('s_held',Q.held.length):null,Q.k==='sign'||Q.k==='held'?say('s_ready',Q.ready.length):null].filter(Boolean).join(' ')||td('sub',{company:m.tenant.name||'',day:stampDay(now)});
   const out=[el('div','head td-h',[el('div','',[el('h1','',h),el('p','lede',line)]),solo?gvLook():null])];const top=out[0];if(solo)top.id='td-incident';else if(B)out.unshift(gvBox(B));
-  // What one person made less strict and still waits (./consoleWait.ts): under a data breach, whose hours run.
+  ${/* What one person made less strict and still waits (./consoleWait.ts): under a data breach, whose hours run. */""}
   if(o.waits)out.splice(B?1:0,0,o.waits);
   const ro=readOnlyLine();if(ro)out.push(ro);
   if(idNote&&!String(location.hash).startsWith('#/settings')){out.push(el('div','td-note',note(idNote[0],idNote[1])));idNote=null}
-  // Once per person and per text: what the AI can get wrong (./consoleMay.ts).
+  ${/* Once per person and per text: what the AI can get wrong (./consoleMay.ts). */""}
   const told=aiCard(m);if(told)out.push(told);
   const box=o.box,way=box&&!over?welcomeLine(box.time&&box.time.told,items,H):null,later=[];const ends=pilotEndLine(o.pilot);if(ends)out.push(ends);
   if(!way&&!over&&!items.length&&!m.demo){const b=el('a','btn primary',td('empty_b'));b.href='#/invoices';out.push(el('div','card rows td-first',[el('div','row-s',[tdMark('receipt'),el('div','',[el('b','',td('empty_h')),el('span','m',td('empty_p'))]),b])]))}
@@ -193,19 +197,19 @@ function todayTop(m,items,H,o){
   if(box){const cc=claudeWork();cc.set(box.claude,items.length>0);cc.el.hidden=!box.claude;later.push(el('div','td-fig',[timeCard(box.time),cc.el,...(H&&(H.totals.alone+H.totals.signed||H.held.total)?[paidCard(H),heldCard(H)]:[])]))}
   group('td-held','held',Q.held,'held',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:heldWhy(i),amt:maI(i),mark:i.status==='blocked'?tdMark('octagon-x','bad'):tdMark(ST_IC[i.status]||'triangle-alert'),right:link('why','',i)}),'f_heldn');
   group('td-ready','ready',Q.ready.filter((i)=>i!==first),'ready',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:billOpen(i)?td('at_unfinished'):readyWhy(i)+(i.due_date?', '+nb(td('due',{day:dday(i.due_date)})):''),amt:maI(i),mark:tdMark(billOpen(i)?'triangle-alert':'circle-check'),right:link(billOpen(i)?'look':'send','',i)}),'f_readyn');
-  // What suppliers print for paying early (src/ap/printedDiscount.ts): what it saves and until when, the nearest day first.
+  ${/* What suppliers print for paying early (src/ap/printedDiscount.ts): what it saves and until when, the nearest day first. */""}
   const disc=over?[]:o.discounts||[];
   if(disc.length){const c=el('div','card rows',disc.slice(0,3).map((d)=>tdRow({name:String(d.vendor||d.id),href:at(d),sub:nb(td('disc_until',{day:dday(d.until)})),amt:ma(d.currency,d.keep),mark:tdMark('receipt'),right:link('look','',d)})));
     c.id='td-disc';later.push(tdLab(td('disc_h')),c)}
   const file=fileRows(items,over?{}:(H&&H.stands)||{});
   if(file.length){const c=el('div','card rows',file.slice(0,3).map((i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:i.own_bank?obState(i.own_bank):obw('cooling'),amt:maI(i),mark:tdMark(i.own_bank?OB_IC[i.own_bank.state]:'clock'),right:(()=>{const a=el('a','btn',obw('open'));a.href=at(i);a.setAttribute('aria-label',obw('open')+': '+(i.vendor||i.id));return a})()})));c.id='td-file';
     out.push(tdLab(obw('home_h'),file.length>3?td('see_all',{n:file.length}):null,'#/invoices?f=bank_file'),c)}
-  // Nobody has anything to do: the newest payment is the sheet, stamped.
+  ${/* Nobody has anything to do: the newest payment is the sheet, stamped. */""}
   const lastPaid=!Q.k&&!first&&!off&&H&&H.paid[0];if(lastPaid)out.push(tdSheet('paid',lastPaid,null));
   const fo=el('div','td-folds',folds);fo.hidden=!folds.length;if(folds.length||items.length)out.push(fo);if(items.length&&!over&&!off&&!m.demo)finderLine(fo);
-  // After an update, once, under everything that is held or waits (./consoleNews.ts); not while payments are stopped.
+  ${/* After an update, once, under everything that is held or waits (./consoleNews.ts); not while payments are stopped. */""}
   const news=items.length&&!over&&!off?newsLine(m):null,last=[Q.k?way:null,news].filter(Boolean);
-  // Nothing to act on: the first steps are the thing to do, so they stand first, right under the heading.
+  ${/* Nothing to act on: the first steps are the thing to do, so they stand first, right under the heading. */""}
   if(way&&!Q.k)out.splice(out.indexOf(top)+1,0,way);
   if(o.pilot&&o.pilot.pilot)(o.pilot.ended||o.pilot.warned?out:later).push(...pilotLines(o.pilot));
   if(!box&&H&&(H.totals.alone+H.totals.signed||H.held.total))later.push(el('div','td-fig',[paidCard(H),heldCard(H)]));
@@ -214,26 +218,26 @@ function todayTop(m,items,H,o){
     c.id='td-paid';later.push(tdLab(td(H.paid.every((p)=>p.settled)?'paid_h':'paid_sent_h'),td('all_pay'),'#/transactions'),c)}
   if(!box&&owner&&!m.demo&&CFG.tells&&!CFG.tells.email){const a=el('a','btn',td('off_mail_b'));a.href='#/connections?at=alerts';const c=el('div','card rows',[el('div','row-s',[el('div','',[el('b','',td('off_mail_h')),el('span','m',td('off_mail_p'))]),a])]);c.id='td-off';out.push(el('div','lab',''),c)}
   return {now:out,later,end:last}}
-/** The site's engraved ribbon (its card scene, src/ui/railScenes.ts), drawn here as 22 threads in its four inks: a picture, never a fact. */
+${/** The site's engraved ribbon (its card scene, src/ui/railScenes.ts), drawn here as 22 threads in its four inks: a picture, never a fact. */ ""}
 function tdWave(){const P=Math.PI,N=22,steps=22,W=440,at=(u,f)=>122+62*(.24+.76*Math.sin(u*P*1.5+.5)**2)*Math.sin(u*4.8*P+f)*Math.cos(f*.5+u*2.4),e=1e-3,dx=W/steps;let d='';
   for(let n=0;n<N;n++){const f=n/N*2*P,sl=(i)=>(at(i/steps+e,f)-at(i/steps-e,f))/(2*e)/steps/3;d+='M-6 '+at(0,f).toFixed(1);
     for(let i=0;i<steps;i++){const a=at(i/steps,f),b=at((i+1)/steps,f);d+='c'+[dx/3,sl(i),2*dx/3,b-a-sl(i+1),dx,b-a].map((v)=>v.toFixed(1)).join(' ')}}
   const ink=pcEl('linearGradient',{id:'td-ink',gradientUnits:'userSpaceOnUse',x1:70,x2:410},['#1f3fd6','#1f3fd6','#7429cf','#cc1f73','#007f78'].map((c,i)=>pcEl('stop',{offset:i/4,'stop-color':c,'stop-opacity':i?1:0})));
   return pcEl('svg',{class:'td-wave',viewBox:'0 40 428 170','aria-hidden':'true',focusable:'false',preserveAspectRatio:'xMidYMid slice'},[pcEl('defs',{},ink),pcEl('path',{d,fill:'none',stroke:'url(#td-ink)','stroke-width':.9,'stroke-opacity':.62})])}
-/** The one thing first, as a sheet of the family's paper with its ribbon: who, how
- *  much, why it lies here, and one button. A paid one carries the stamp. */
+${/** The one thing first, as a sheet of the family's paper with its ribbon: who, how
+ *  much, why it lies here, and one button. A paid one carries the stamp. */ ""}
 function tdSheet(k,i,row,label){const paid=k==='paid',name=String(paid?i.payee||i.invoice_id||i.id:i.vendor||i.id),href=paid?(i.invoice_id?'#/invoices/'+encodeURIComponent(i.invoice_id):null):'#/invoices/'+encodeURIComponent(i.id);
-  // What the sheet says is what stands in the ledger: paid only once the bank settled it, every check passed only when none noted anything.
+  ${/* What the sheet says is what stands in the ledger: paid only once the bank settled it, every check passed only when none noted anything. */""}
   const noted=k==='ready'&&readyWhy(i)!==td('n_ready'),sent=paid&&!i.settled,said=label||td(sent?'signed_h':noted?'ready_h':'sh_'+k),art=tdWave();
   const at=!paid&&k==='sign'&&row.querySelector('.td-m .m'),why=paid?td(i.by==='alone'?'by_purser':i.signatures==='passkey,pq'?'by_signed_pq':'by_signed',{day:dday(i.at)}):at?at.textContent:k==='held'?heldWhy(i)+(heldNext(i)?'. '+heldNext(i)+'.':'.'):noted?readyWhy(i)+'.':(i.due_date?nb(td('due',{day:dday(i.due_date)})):i.invoice_no||'');
   const go=paid?null:row.querySelector('.td-do .btn');if(go){go.className='td-go'+(k==='sign'?' sign':'');if(k==='sign'&&go.textContent===td('sign')){go.textContent=td('sheet_sign');go.setAttribute('aria-label',td('sheet_sign')+': '+name)}}
   const who=el(href?'a':'b','td-who',name);if(href)who.href=href;
   return el('section','td-sheet td-r k-'+k,[art,el('h2','td-l',said),who,el('p','td-amt num',paid?ma(i.currency,i.amount):maI(i)),el('p','td-y',why),paid?el('span','td-stamp'+(sent?' sent':''),sent?td('sent'):[ic('check'),td('paid')]):go])}
-// Paid per week: Purser alone below, signed by a person on top, on one scale with its amounts at the right.
+${/* Paid per week: Purser alone below, signed by a person on top, on one scale with its amounts at the right. */""}
 function paidCard(H){const T=H.totals,sum=T.alone_cents+T.signed_cents,sec=el('section','card td-c',[el('h2','k',td('c_paid'))]);
   if(!sum){sec.classList.add('td-none');sec.append(el('p','td-big','–'),el('p','m',td('c_none')));return sec}
   const C=H.currency,ws=H.weeks.map((w)=>({...w,s:w.alone_cents+w.signed_cents})),top=Math.max(...ws.map((w)=>w.s));
-  // The scale's step: 1, 2 or 5 times a power of ten, so that two to four lines stand under the highest week.
+  ${/* The scale's step: 1, 2 or 5 times a power of ten, so that two to four lines stand under the highest week. */""}
   let step=Math.pow(10,Math.floor(Math.log10(top)));step=[step/5,step/2,step,step*2,step*5].find((x)=>top/x<=4)||step*5;const max=Math.max(top,step);
   const W=560,HH=212,L0=0,R=506,B=182,Y=(v)=>B-v/max*(B-14),bw=Math.min(40,(R-L0)/ws.length-16),X=(i)=>L0+(R-L0)/ws.length*(i+.5);
   const g=sv('svg',{viewBox:'0 0 '+W+' '+HH,class:'td-svg'}),no=(w)=>{const d=new Date(w+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+3);const y=new Date(Date.UTC(d.getUTCFullYear(),0,4));return 1+Math.round((d-y)/864e5/7-((3-(y.getUTCDay()+6)%7)/7))};
@@ -247,17 +251,17 @@ function paidCard(H){const T=H.totals,sum=T.alone_cents+T.signed_cents,sec=el('s
   sec.append(el('p','td-big num',mc(C,sum)),g,el('p','td-lg',[el('span','k1',td('c_alone')),el('span','k2',td('c_signed'))]),
     chartTable([td('c_week'),td('c_alone'),td('c_signed'),td('c_total')],ws.map((w)=>[no(w.week)+', '+dday(w.week),mc(C,w.alone_cents)+' ('+w.alone+')',mc(C,w.signed_cents)+' ('+w.signed+')',mc(C,w.s)])));
   if(H.other_currencies.length)sec.append(el('p','m',td('c_other',{cur:H.other_currencies.join(', ')})));return sec}
-// What the checks held, by reason: a row each with its count, so the bars need no table of their own.
+${/* What the checks held, by reason: a row each with its count, so the bars need no table of their own. */""}
 function heldCard(H){const h=H.held,sec=el('section','card td-c',[el('h2','k',td('c_held'))]);
   sec.append(el('p','td-big num',h.total===1?td('c_held1'):td('c_heldn',{n:h.total})));if(!h.total){sec.append(el('p','m',td('c_held0')));return sec}
   const by=new Map();for(const r of h.reasons){const k=TD_WHY[r.code]||'w_person';by.set(k,(by.get(k)||0)+r.count)}
   const rs=[...by].sort((a,b)=>b[1]-a[1]),shown=rs.slice(0,5);
   sec.append(el('ul','td-why',shown.map(([k,n])=>{const bar=el('i','');bar.style.width=(n/h.total*100).toFixed(1)+'%';return el('li','',[el('span','',td(k)),el('b','num',String(n)),el('span','td-bar',bar)])})),
-    // Said only when it adds something: that every one still waits is the page's own heading.
+    ${/* Said only when it adds something: that every one still waits is the page's own heading. */""}
     ...(h.waiting===h.total?[]:[el('p','m',h.waiting?h.waiting===1?td('c_wait1'):td('c_wait',{n:h.waiting}):td('c_wait0'))]));return sec}
 const stampDay=(ms)=>new Intl.DateTimeFormat(NL?'nl-NL':'en-GB',{day:'numeric',month:'long',year:'numeric'}).format(new Date(ms));
-// A pilot company's own line: where it stands, what ends when, the report; near and past the end, what happens next.
-/** The last seven days, and after the end: one calm line at the top that leads to the closing page (./consoleClosing.ts); null before that. */
+${/* A pilot company's own line: where it stands, what ends when, the report; near and past the end, what happens next. */""}
+${/** The last seven days, and after the end: one calm line at the top that leads to the closing page (./consoleClosing.ts); null before that. */ ""}
 function pilotEndLine(p){const E=p&&p.pilot&&p.end;if(!E||E.phase==='running')return null;const day=(d)=>nb(stampDay(Date.parse(d+'T12:00:00Z'))),over=E.phase==='over';
   const h=over?E.closes_on?td(E.waits?'p_over_ask':'p_over',{close:day(E.closes_on)}):td('p_over_wait'):td({week:'p_n',day:'p_day',last:'p_last'}[E.phase],{n:E.days_left}),a=el('a','btn primary',td('p_next_b'));a.href='#/closing';a.id='td-closing';
   const c=el('div','card rows',[el('div','row-s',[el('div','',[el('b','',h),el('span','m',td(E.phase==='last'?'p_data':'p_next',{close:day(E.closes_on||E.ends_on)}))]),a])]);c.id='td-end';return c}
@@ -266,7 +270,7 @@ function pilotLines(p){const day=(d)=>stampDay(Date.parse(d+'T12:00:00Z'));const
   if(p.ended==='days'){if(p.receipt)rows.push(el('div','row-s',[el('div','',(()=>{const a=el('a','',td('p_receipt'));a.href=new URL(p.receipt).hash;return a})()),link('p_over_b','#/settings?at=set-data')]))}
   else if(p.ended==='invoices')rows.push(el('div','row-s',[el('div','',el('b','w1',[ic('triangle-alert'),' ',td('p_used',{limit:p.invoices.limit})])),link('p_next_b','#/closing')]));
   const c=el('div','card rows',rows);c.id='td-pilot';return [tdLab(td('p_h')),c]}
-// The receipt of an ended pilot's deletion (GET /v1/pilot/deletion/{receipt}): open to whoever has its address; days only.
+${/* The receipt of an ended pilot's deletion (GET /v1/pilot/deletion/{receipt}): open to whoever has its address; days only. */""}
 async function deletedView(q){title(td('d_h'));const r=q.get('r')||'';const say=(k,v)=>siCard([el('h1','',td('d_h')),el('p','m',td(k,v))]);
   if(!/^[A-Za-z0-9]{20,64}$/.test(r))return say('d_none');
   try{const d=await api('/v1/pilot/deletion/'+r,{token:'-'});const day=(x)=>stampDay(Date.parse(x+'T12:00:00Z'));say('d_'+d.state,{closed:d.closed_on?day(d.closed_on):'',after:d.deletes_after?day(d.deletes_after):'',deleted:d.deleted_on?day(d.deleted_on):''})}

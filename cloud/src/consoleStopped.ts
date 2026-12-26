@@ -40,7 +40,7 @@ export const STOPPED_NL: readonly (readonly [string, string])[] = [
 ];
 
 export const STOPPED_JS = String.raw`
-// --- Stopped files (cloud/src/consoleStopped.ts) --------------------------------------------------------------------------
+${/* --- Stopped files (cloud/src/consoleStopped.ts) -------------------------------------------------------------------------- */""}
 const SF_W=` + json(STOPPED_WORDS) + String.raw`,SF_WHY=` + json({ en: Object.fromEntries(Object.entries(FILE_REFUSED).map(([k, w]) => [k, w.en])), nl: Object.fromEntries(Object.entries(FILE_REFUSED).map(([k, w]) => [k, w.nl])) }) + String.raw`;
 const sfw=(k,v)=>{let s=SF_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
 function sfCard(f,owner){

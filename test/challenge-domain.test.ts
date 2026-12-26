@@ -5,6 +5,7 @@
 // the runner, the synchronous re-check, the phone page, the relay, Purser Cloud, the receipt and proof-bundle verifiers
 // (Node and browser), and that a stored v0 approval made before the switch still verifies while one dated after it
 // does not. Breaks if any of them signs or accepts the other ceremony's challenge, or a raw hash after the switch.
+import { cfoStopPage } from "../cloud/src/cfoStop.js";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import Database from "better-sqlite3";
@@ -205,5 +206,14 @@ describe("the second person's tag (24 Dec 2026)", () => {
     expect(new Set(all).size).toBe(all.length);
     // The console's page signs the same words (cloud/src/consoleWait.ts).
     expect(WAIT_JS).toContain(`enc.encode('${domain.SECOND_PERSON_TAG}')`);
+  });
+});
+
+describe("the tag of a CFO who says no (26 Dec 2026)", () => {
+  it("is its own: what stops a removal is no sign-in, no approval and no second person, and the page signs exactly that", async () => {
+    const text = "a".repeat(64);
+    const all = await Promise.all([domain.cfoStopChallengeOf(text), domain.secondPersonChallengeOf(text), domain.accessReviewChallengeOf(text), domain.signInChallengeOf(text), domain.approvalChallengeOf(text)]);
+    expect(new Set(all).size).toBe(all.length);
+    expect(cfoStopPage("n", { rpId: "app.example", nl: false })).toContain(`encode('${domain.CFO_STOP_TAG}')`);
   });
 });

@@ -17,6 +17,7 @@ import { airiSummaryLine, type AiriRunRecord } from "../redesign/airiRun.js";
 import { loadRecord } from "../redesign/run.js";
 import { AGENT_DISPLAY } from "../config/brand.js";
 import { CARDS, INITIAL_MANDATES } from "../config/policy.js";
+import { TT_NONE_CSP } from "../ui/trustedTypes.js";
 
 /** The run the premiere tells (05 to 09, 13). */
 export const MAIN_RUN_FILE = "docs/demo/main-run.json";
@@ -841,7 +842,7 @@ const inlineHash = (page: string, tag: "script" | "style") => {
 /** Only the page's own script and style run; it loads nothing but the font from its own origin. */
 export const PREMIERE_CSP = [
   "default-src 'none'", `script-src ${inlineHash(TEMPLATE, "script")}`, `style-src ${inlineHash(TEMPLATE, "style")}`,
-  "font-src 'self'", "img-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
+  "font-src 'self'", "img-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'", TT_NONE_CSP,
 ].join("; ");
 
 /** The records and the README, read now (the film is built when it is recorded). */

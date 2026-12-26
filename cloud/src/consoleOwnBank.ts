@@ -71,60 +71,60 @@ export const OWN_BANK_PAGE_WORDS = {
 
 
 export const OWN_BANK_JS = String.raw`
-// --- Paying from the company's own bank (cloud/src/consoleOwnBank.ts) ----------------------------------------------------
+${/* --- Paying from the company's own bank (cloud/src/consoleOwnBank.ts) ---------------------------------------------------- */""}
 const OB_W=` + scriptJson(OWN_BANK_PAGE_WORDS) + String.raw`,OB_S=` + scriptJson(OWN_BANK_WORDS) + String.raw`,OB_U=` + scriptJson(UNMATCHED_WORDS) + String.raw`;
 const obw=(k,v)=>{let s=OB_W[NL?'nl':'en'][k]??OB_W.en[k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
 const OB_KIND='bank_file_payment';
-/** Where a file stands, in the engine's one sentence for it (src/lib/ownBankWords.ts). Never "paid". Pure. */
+${/** Where a file stands, in the engine's one sentence for it (src/lib/ownBankWords.ts). Never "paid". Pure. */ ""}
 const obState=(o)=>{const W=OB_S[NL?'nl':'en'];return o.on&&(o.state==='booked'||o.state==='returned')?W[o.state+'_on'].split('{day}').join(nb(day(o.on))):W[o.state]||W.filed};
 const OB_IC={filed:'file-text',pending:'clock',booked:'landmark',confirmed:'landmark',returned:'triangle-alert',check:'triangle-alert',unpaid:'triangle-alert',thrown_away:'triangle-alert',given_back:'file-text'};
 const obFlag=(f)=>obw(OB_W.en['f_'+f]?'f_'+f:'h_check');
-/** One flagged line, as an owner signs for it: its amount, its day and what is wrong with it. */
+${/** One flagged line, as an owner signs for it: its amount, its day and what is wrong with it. */ ""}
 const obLine=(l)=>obw(l.on?'line_on':'line',{amount:ma(l.currency,l.amount),day:l.on?nb(day(l.on)):'',what:obFlag(l.flag)});
-/** The bank has it, by its own line or by an owner's record of what it said: nothing about it is still open to pay. */
+${/** The bank has it, by its own line or by an owner's record of what it said: nothing about it is still open to pay. */ ""}
 const obDone=(o)=>!!o&&(o.state==='booked'||o.state==='confirmed');
-/** What stands under that sentence: what it means for the person. [[text, warn]]. Pure. */
+${/** What stands under that sentence: what it means for the person. [[text, warn]]. Pure. */ ""}
 function obSays(o){
   if(o.state==='check')return [...(o.lines&&o.lines.length>1?o.lines.map((l)=>[obLine(l),true]):[[obFlag(o.flag),true]]),[obw('check')]];
   if(o.state==='filed'&&o.stopped)return [[obw('stopped'),true]];
   if(o.state==='filed')return [...(o.reopened?[[obw('reopened'),true]]:[]),[obw('test')],[obw('stmt_s')]];
   return [[obw(o.state),o.state==='returned'||o.state==='unpaid']]}
-/** The bank's lines without Purser's reference that this bill may be of (src/payouts/unmatchedLines.ts): they tell, and
- *  change nothing. The box is there while empty, so a statement added on this page fills it. Pure but for its nodes. */
+${/** The bank's lines without Purser's reference that this bill may be of (src/payouts/unmatchedLines.ts): they tell, and
+ *  change nothing. The box is there while empty, so a statement added on this page fills it. Pure but for its nodes. */ ""}
 function obStrays(){const box=el('div','ob-strays');box.id='unmatched-lines';const W=OB_U[NL?'nl':'en'];
   box.fill=(ls)=>{ls=ls||[];box.replaceChildren(...ls.map((l)=>el('p','ob-state',[ic('triangle-alert'),el('b','',(l.on?W.line_on.split('{day}').join(nb(day(l.on))):W.line).split('{amount}').join(nb(cur(l.currency)+gap(l.currency)+amount(l.amount))))])),...(ls.length?[el('p','m',ls[0].file?W.why_file:W.why)]:[]));return box};
   return box}
-/** The line under the terms of such a payment, where the others name their bank. */
+${/** The line under the terms of such a payment, where the others name their bank. */ ""}
 const obHow=()=>{const p=el('p','fine',obw('how'));p.id='pay-bank';return p};
-/** The other way to pay a bill that is ready: only where the engine could (euro), and asked for by who files payments. */
+${/** The other way to pay a bill that is ready: only where the engine could (euro), and asked for by who files payments. */ ""}
 function obOffer(i,act,go){
   const box=el('div','ob-offer');box.id='own-bank-pay';if(String(i.currency)!=='EUR')return null;
   engineCall('/v1/engine/own-account',{bg:true}).then((r)=>{const a=r.account||{};
     if(!a.set){const l=el('a','',obw('pay_set'));l.href='#/settings?at=own-bank';box.replaceChildren(el('p','fine',obw('pay_need')),l);return}
     const b=btn(obw('pay'),'','landmark');b.dataset.act='own_bank';act(b,go);box.replaceChildren(b,el('p','fine',obw('pay_s',{last4:a.iban_last4||''})))},()=>undefined);
   return box}
-/** What became of the file: its state, the file itself for who signs, and the statement that says it was booked.
- *  o: the payment card's (inv, approve, write, moved()); p: the proposal; read(): the engine's own_bank for this bill. */
+${/** What became of the file: its state, the file itself for who signs, and the statement that says it was booked.
+ *  o: the payment card's (inv, approve, write, moved()); p: the proposal; read(): the engine's own_bank for this bill. */ ""}
 function obFile(o,p){
   const id=o.inv.id,box=el('div','ob-file');box.id='own-bank-file';const said=el('div','');said.setAttribute('role','status');
   const fresh=async()=>((await engineCall('/v1/engine/invoices')).items||[]).find((y)=>y.id===id)||null,read=async()=>((await fresh())||{}).own_bank||null;
   function draw(s){
     box.dataset.state=s.state;const kids=[el('p','ob-state',[ic(OB_IC[s.state]||'file-text'),el('b','',obState(s))]),...obSays(s).map(([w,bad])=>el('p',bad?'ob-warn':'m',w))];
-    // Once any line of a statement is there, pending too, the bank has it: nothing invites a second upload.
+    ${/* Once any line of a statement is there, pending too, the bank has it: nothing invites a second upload. */""}
     const ready=s.state==='filed'&&!s.stopped;
     if(ready&&o.approve){const g=btn(obw('get'),'','download');g.dataset.act='file';g.onclick=async()=>{g.disabled=true;said.replaceChildren();
         try{const f=(await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/bank-file')).bank_file;saveFile(new Blob([f.xml],{type:'application/xml'}),'TEST-'+String(f.msg_id).replace(/[^\w-]+/g,'_')+'.xml')}
         catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{g.disabled=false}};
       kids.push(el('div','acts',[g]))}
     else if(ready)kids.push(el('p','fine',obw('get_who')));
-    // A wrong "did not pay" can still be put right, never the other way round.
+    ${/* A wrong "did not pay" can still be put right, never the other way round. */""}
     const late=!!s.reopened||s.state==='unpaid',asks=s.state==='check'?s.lines&&!s.lines.length?[]:['paid','not_paid']:s.stopped?[...(late&&o.owner?['paid']:[]),'not_paid']:late&&o.owner?['paid']:[];
     if(asks.length){if(o.owner){const form=holdForm(),answers=asks.map((said_)=>{const gone=!!s.stopped&&said_==='not_paid',name=obw(gone?'clear_nothing':late?'clear_late':'clear_'+said_),b=btn(name);b.dataset.act='clear_check';b.dataset.answer=said_;
         b.onclick=()=>form.open(b,{kind:'clear_check',action:'clear_check',target:p.id,other:said_,path:'/v1/engine/proposals/'+encodeURIComponent(p.id)+'/own-bank-check',body:(reason)=>({answer:said_,reason}),read:async()=>obState(await read()||{state:'filed'}),
           title:name,words:obw(gone?'clear_nothing_s':'clear_'+said_+(said_==='not_paid'&&!s.reopens?'_shut':'_s')),label:obw('clear_f'),min:10,list:obLine,now:(x)=>obw('clear_now',{state:x}),done:()=>({text:obw('clear_done'),tone:'ok'}),moved:async()=>{const now=await read();if(now){draw(now);said.replaceChildren(note(obw('clear_done'),'ok'))}await engineCall('/v1/engine/sync',{method:'POST'}).catch((e)=>{if(e instanceof Expired)throw e});await o.moved()}});return b});
         kids.push(...(late?[]:[el('p','ob-ask',obw('clear_h'))]),el('div','acts',answers),form.box)}
       else kids.push(el('p','fine',obw('clear_who')))}
-    // Never uploaded: an owner's, over exactly this file. The bill then leaves this file, so the page is read again.
+    ${/* Never uploaded: an owner's, over exactly this file. The bill then leaves this file, so the page is read again. */""}
     if(s.throw_sha256&&o.owner){const form=holdForm(),b=btn(obw('throw'));b.dataset.act='throw_file';
       b.onclick=()=>form.open(b,{kind:'throw_file',action:'throw_file',target:p.id,other:s.throw_sha256,path:'/v1/engine/proposals/'+encodeURIComponent(p.id)+'/file-thrown-away',body:(reason)=>({xml_sha256:s.throw_sha256,reason}),read:async()=>obState(await read()||{state:'thrown_away'}),
         title:obw('throw'),words:obw('throw_s'),label:obw('throw_f'),min:10,now:(x)=>obw('clear_now',{state:x}),done:()=>({text:obw('throw_done'),tone:'ok'}),moved:async()=>{await engineCall('/v1/engine/sync',{method:'POST'}).catch((e)=>{if(e instanceof Expired)throw e});await o.moved()}});
@@ -137,7 +137,7 @@ function obFile(o,p){
         try{const r=(await engineCall('/v1/engine/bank-statements',{method:'POST',xml:await x.text()})).statement;
           const x1=await fresh(),now=x1&&x1.own_bank,maybe=!!x1&&(x1.unmatched_lines||[]).length>0;if(now)draw(now);if(o.strays)o.strays.fill(x1&&x1.unmatched_lines);
           said.replaceChildren(note(obw(r.again?'s_again':(r.lines||[]).some((l)=>l.proposal_id===p.id)?'s_read':maybe?'s_maybe':'s_none'),r.again?'info':'ok'));
-          // The console's list reads the cloud's copy: an owner's page has the engine feed it, a CFO's import did; then the page's head follows.
+          ${/* The console's list reads the cloud's copy: an owner's page has the engine feed it, a CFO's import did; then the page's head follows. */""}
           if((ME&&ME.scopes||[]).includes('admin'))await engineCall('/v1/engine/sync',{method:'POST'}).catch((e)=>{if(e instanceof Expired)throw e});await o.moved()}
         catch(e){if(!(e instanceof Expired)){const c=/^([a-z0-9_]+): /.exec(e.message||'');said.replaceChildren(note(obw(c&&OB_W.en['e_'+c[1]]?'e_'+c[1]:'e_other'),'bad'),...(c&&!OB_W.en['e_'+c[1]]?[el('p','fine',e.message.slice(c[0].length))]:[]))}}
         finally{if(b.isConnected){b.disabled=false;b.replaceChildren(...kept)}}};
@@ -145,8 +145,8 @@ function obFile(o,p){
     box.replaceChildren(...kids,said)}
   if(o.inv.own_bank)draw(o.inv.own_bank);else read().then((s)=>{if(s)draw(s)},(e)=>{if(!(e instanceof Expired))box.replaceChildren(note(e.message,'bad'))});
   return box}
-/** Settings: the company's own account. An owner sets it in two steps: the three values, then the passkey over exactly
- *  those (holdAct, ./consoleHolds.ts), so nobody can swap one in between. Everyone else reads its last four digits. */
+${/** Settings: the company's own account. An owner sets it in two steps: the three values, then the passkey over exactly
+ *  those (holdAct, ./consoleHolds.ts), so nobody can swap one in between. Everyone else reads its last four digits. */ ""}
 async function ownAccountCard(m){
   if(!CFG.engine||m.demo)return null;
   let a;try{a=(await api('/v1/engine/own-account')).account}catch(e){if(e instanceof Expired)throw e;return null}
@@ -168,7 +168,7 @@ async function ownAccountCard(m){
         catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{save.disabled=false}};
       kids.push(...[a.waiting?note(obw(a.waiting===1?'set_waiting1':'set_waiting',{n:a.waiting}),'warn'):null,el('p','m',obw('set_test')),el('div','form2',[fld(obw('set_name'),name),fld(obw('set_iban'),iban),fld(obw('set_bic'),bic)]),el('div','acts',[save,no])].filter(Boolean))}
     card.replaceChildren(...kids,said)}
-  /** The second step: the account in full, once, as typed here, and the passkey over it. */
+  ${/** The second step: the account in full, once, as typed here, and the passkey over it. */ ""}
   function sure(body,mineNow){
     const go=btn(obw('set_save'),'sign','scan-face'),no=btn(obw('set_back'),''),hd=el('h3','',obw('set_sure'));go.id='own-save';hd.tabIndex=-1;
     no.onclick=()=>{if(mineNow.sent())return;mineNow.drop();said.replaceChildren();draw(body)};

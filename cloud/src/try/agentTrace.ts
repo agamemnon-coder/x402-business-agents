@@ -48,16 +48,16 @@ const agentTraceOf=(T,S,W)=>{
   const model=(id)=>{const x=/^claude-([a-z]+)-(\d{1,2})(?:-(\d{1,2})(?!\d))?/.exec(code(id));return x?W.who.claude+' '+cap(x[1])+' '+x[2]+(x[3]?'.'+x[3]:''):W.who.claude};
   const secs=(ms)=>(ms/1000).toFixed(1)+' s';
   const said=(v)=>typeof v==='string'&&v.length<=200?v.replace(/\s+$/,''):'';
-  // 15 Nov polish: an amount in code's own text as the page writes every amount (EUR 1,850.00); an agent's quoted
-  // words are left exactly as it wrote them.
+  ${/* 15 Nov polish: an amount in code's own text as the page writes every amount (EUR 1,850.00); an agent's quoted */""}
+  ${/* words are left exactly as it wrote them. */""}
   const money=(t)=>t.replace(/\b([A-Z]{3}) (\d{4,})(\.\d{2})\b/g,(_,c,n,d)=>c+' '+n.replace(/\B(?=(\d{3})+(?!\d))/g,',')+d);
   const act=(v)=>code(v)?(own(W.actions,v)?W.actions[v]:words(v)):'';
   const rails=(o)=>code(o)&&own(T.rails,o)?T.rails[o]:'';
-  // A rule in the trace's words where it has them (the agent's limit), else the code in plain words.
+  ${/* A rule in the trace's words where it has them (the agent's limit), else the code in plain words. */""}
   const ruleOf=(by)=>code(by)?fill(T.rule,{rule:own(T.rules,by)?T.rules[by]:words(by)}):'';
-  // 15 Nov (jury): no concern of the agent's own and none of code's, and the CFO step is the rails' (as tryEvents.ts).
+  ${/* 15 Nov (jury): no concern of the agent's own and none of code's, and the CFO step is the rails' (as tryEvents.ts). */""}
   const clearOf=(f)=>f.source==='claude'&&f.action==='ask_cfo'&&f.code_requires==='ask_cfo'&&f.outcome==='ask_cfo'&&f.concerns===0&&!code(f.codes)&&f.overridden!==true;
-  // This invoice's Checker: its working rows (fields.agent checker) and its decision, in the engine's order.
+  ${/* This invoice's Checker: its working rows (fields.agent checker) and its decision, in the engine's order. */""}
   const mine=(items)=>(Array.isArray(items)?items:[]).filter((e)=>e&&typeof e==='object'&&typeof e.event==='string')
     .map((e)=>({e,f:e.fields&&typeof e.fields==='object'?e.fields:{}}))
     .filter(({e,f})=>e.event==='ap.checker_decided'||f.agent==='checker')
@@ -65,7 +65,7 @@ const agentTraceOf=(T,S,W)=>{
   const last=(m,name)=>{for(let i=m.length-1;i>=0;i--)if(m[i].e.event===name)return m[i];return null};
   function traceOf(items){
     const all=mine(items),rows=[];
-    // One run only: the rows of the task (the subject) of the last tool call or run, so an earlier invoice's never mix in.
+    ${/* One run only: the rows of the task (the subject) of the last tool call or run, so an earlier invoice's never mix in. */""}
     const dec=last(all,'ap.checker_decided');
     const work=all.filter((x)=>x.e.event!=='ap.checker_decided'&&(!dec||(num(x.e.seq)||0)<(num(dec.e.seq)||0)));
     const task=work.length?work[work.length-1].e.subject:null;
@@ -74,7 +74,7 @@ const agentTraceOf=(T,S,W)=>{
     const ms=run&&typeof run.f.claude_ms==='string'&&/^\d{1,9}(,\d{1,9}){0,11}$/.test(run.f.claude_ms)?run.f.claude_ms.split(',').map(Number):[];
     const who=model((run&&run.f.model)||(m.find((x)=>code(x.f.model))||{f:{}}).f.model);
     let turn=0;
-    // A Claude call's row before the first tool call of its turn; the calls with no tool (its last words) at the run.
+    ${/* A Claude call's row before the first tool call of its turn; the calls with no tool (its last words) at the run. */""}
     const upTo=(t)=>{while(turn<t){turn++;rows.push({kind:'claude',text:fill(T.turn,{model:who,t:turn}),sub:'',own:'',time:ms[turn-1]!==undefined?secs(ms[turn-1]):'',refused:false})}};
     for(const {e,f} of m){
       if(e.event==='agent.tool'){
@@ -91,7 +91,7 @@ const agentTraceOf=(T,S,W)=>{
       const clear=clearOf(f);
       rows.push(claude?{kind:'decision',text:clear?T.decidedClear:fill(T.decided,{action:act(f.action)}),sub:'',own:said(f.reason),time:'',refused:false}
         :{kind:'decision',text:T.fallback,sub:fill(T.decided,{action:act(f.action)}),own:'',time:'',refused:false});
-      // The rule: what overrode the decision when something did (with code's why); else, Claude's own call within code's checks.
+      ${/* The rule: what overrode the decision when something did (with code's why); else, Claude's own call within code's checks. */""}
       const rule=code(f.overridden_by)?ruleOf(f.overridden_by):clear?ruleOf(code(f.code_rule)||'no_alone_limit'):claude?T.ownRule:'';
       if(rails(f.outcome))rows.push({kind:'rails',text:rails(f.outcome),sub:[rule,code(f.overridden_by)||!claude?said(f.enforced):''].filter(Boolean).join(' · '),own:'',time:'',refused:false});
     }

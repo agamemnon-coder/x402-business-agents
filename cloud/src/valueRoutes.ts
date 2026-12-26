@@ -25,6 +25,7 @@ import { z } from "zod";
 import { AuthError, type Caller } from "./auth.js";
 import { sha256Hex } from "./crypto.js";
 import { checkFigures, HELD_STATUSES, heldByChecks, holdingFindings, loadInvoices, parsedBody, READ_ROWS, type Invoice, type InvoiceBody, type InvoiceRow } from "./pilotFigures.js";
+import { ACCOUNT_TOKEN, sameAccountToken } from "../../src/lib/accountToken.js";
 import { requireOwnInvoicesOpen } from "./pilotAgreement.js";
 import { BadRequest } from "./read.js";
 import type { Sql } from "./store.js";
@@ -392,7 +393,8 @@ interface ListRow { id: string; name: string; name_key: string; country: string;
 /**
  * The account key Purser hashes an IBAN by (src/payouts/routes.ts accountKey: a UK IBAN as its sort code and account
  * number, any other as written without spaces, upper case), hashed as src/agents/invoice.ts ibanSha does: the hash an
- * invoice's reading carries (account_sha256), so the two compare without either holding the IBAN.
+ * invoice's reading carries in the engine. It is never stored here: the company's engine makes a token of it (src/ap/
+ * accountToken.ts), and two tokens compare without this database holding the IBAN, or a hash that can be tried back to it.
  */
 export async function accountSha(iban: string): Promise<string> {
   const i = iban.replace(/[\s-]/g, "").toUpperCase();
@@ -409,16 +411,22 @@ export function ibanValid(iban: string): boolean {
 
 export const SUPPLIERS_MAX = 1000;
 
+/** In the place of a token, for a company without an engine to make one: a full IBAN was given, and only its last four are kept. */
+export const FULL_GIVEN = "full";
+const HASH = /^[0-9a-f]{64}$/;
+/** The hashes' tokens, from the company's engine. */
+export type AccountTokens = (hashes: string[]) => Promise<string[]>;
+
 /**
  * The company's supplier list from a CSV (name, IBAN or its last four, country): new names added; a name already on the
  * list with the same account and country is left as it is. An account (or country) that differs from the one listed is
  * refused, never overwritten: a list whose account an import could swap would show a fraudster's account as "as on your
  * list"; a changed bank account is checked and called back on its own page. A full IBAN is checked (mod 97, its country
- * against the one given) and kept only as its last four and its account hash: never stored, never in an answer. Over-long
+ * against the one given) and kept only as its last four and its token: never stored, never in an answer. Over-long
  * names are refused, not cut. A supplier on the list is not on file: its first invoice still waits for a person's check
  * and the CFO's passkey over the new payee (src/ap/vendors.ts), as every new supplier's does.
  */
-export async function importSuppliers(db: TenantDb, caller: Caller, csv: string, now: Date): Promise<{ rows: number; added: number; unchanged: number; listed: number; on_file_rule: string }> {
+export async function importSuppliers(db: TenantDb, caller: Caller, csv: string, now: Date, tokens?: AccountTokens): Promise<{ rows: number; added: number; unchanged: number; listed: number; on_file_rule: string }> {
   const user = valuePerson(caller);
   const rows = csvRows(csv);
   if (rows.length < 2) throw new BadRequest("the file has no suppliers under its header row (name, iban, country); nothing was imported");
@@ -426,9 +434,15 @@ export async function importSuppliers(db: TenantDb, caller: Caller, csv: string,
   const col = columns(rows[0]!, { name: ["name", "supplier", "leverancier", "naam"], iban: ["iban", "iban_last4", "account", "rekening"], country: ["country", "land"] }, ["country"]);
   const have = new Map((await db.select<ListRow>("supplier_list", {}, { limit: READ_ROWS })).map((r) => [r.name_key, r] as const));
   const wrong: string[] = [];
-  const parsed = new Map<string, { name: string; k: string; country: string; last4: string; sha: string | null; row: number }>();
-  const same = (a: { last4: string; sha: string | null; country: string }, b: { iban_last4?: string; last4?: string; iban_sha256?: string | null; sha?: string | null; country: string }) =>
-    a.last4 === (b.iban_last4 ?? b.last4) && a.sha === ((b.iban_sha256 ?? b.sha) ?? null) && a.country === b.country;
+  type P = { name: string; k: string; country: string; last4: string; sha: string | null; row: number };
+  const read: P[] = [], tokenOf = new Map<string, string>();
+  const twin = (a: P, b: P) => a.last4 === b.last4 && a.sha === b.sha && a.country === b.country;
+  /** The same account as the one listed: by its token, or by the hash a row from before 25 December 2026 still holds. One that cannot be compared (another ledger's key) is taken for the same when its last four are: what is listed stays as it is. */
+  const asListed = (a: P, b: ListRow): boolean => {
+    if (a.last4 !== b.iban_last4 || a.country !== b.country || (a.sha === null) !== (b.iban_sha256 === null)) return false;
+    if (a.sha === null || b.iban_sha256 === null) return true;
+    return HASH.test(b.iban_sha256) ? a.sha === b.iban_sha256 : sameAccountToken(tokenOf.get(a.sha), b.iban_sha256) ?? true;
+  };
   for (const [i, r] of rows.slice(1).entries()) {
     const n = i + 2, name = cellText(r[col.name!], 140), acct = (r[col.iban!] ?? "").replace(/[\s-]/g, "").toUpperCase();
     let country = col.country! >= 0 ? (r[col.country!] ?? "").trim().toUpperCase() : "";
@@ -441,17 +455,29 @@ export async function importSuppliers(db: TenantDb, caller: Caller, csv: string,
       last4 = acct.slice(-4); sha = await accountSha(acct); country = acct.slice(0, 2);
     } else { wrong.push(`row ${n}: the account is a full IBAN (its check digits are wrong or it is cut short) or its last four characters`); continue; }
     if (!/^[A-Z]{2}$/.test(country)) { wrong.push(`row ${n}: the country is two letters, like NL`); continue; }
-    const p = { name, k: key(name), country, last4, sha, row: n };
+    read.push({ name, k: key(name), country, last4, sha, row: n });
+  }
+  const hashes = [...new Set([...read.map((p) => p.sha), ...[...have.values()].map((l) => l.iban_sha256)].filter((h): h is string => h !== null && HASH.test(h)))];
+  if (tokens && hashes.length) {
+    let made: string[] = [];
+    try { made = await tokens(hashes); } catch { /* said below */ }
+    if (made.length !== hashes.length || !made.every((t) => ACCOUNT_TOKEN.test(t))) throw new BadRequest("the company's engine did not answer, so the accounts could not be compared or kept safely; nothing was imported: try again in a minute");
+    made.forEach((t, i) => tokenOf.set(hashes[i]!, t));
+  }
+  const parsed = new Map<string, P>();
+  for (const p of read) {
     const twice = parsed.get(p.k), listed = have.get(p.k);
-    if (twice && !same(p, twice)) { wrong.push(`row ${n}: the same supplier as row ${twice.row} with another account or country`); continue; }
-    if (listed && !same(p, listed)) { wrong.push(`row ${n}: listed on ${listed.imported_at.slice(0, 10)} with another account or country; an import never changes a listed account (a changed bank account is checked and called back on its own page)`); continue; }
+    if (twice && !twin(p, twice)) { wrong.push(`row ${p.row}: the same supplier as row ${twice.row} with another account or country`); continue; }
+    if (listed && !asListed(p, listed)) { wrong.push(`row ${p.row}: listed on ${listed.imported_at.slice(0, 10)} with another account or country; an import never changes a listed account (a changed bank account is checked and called back on its own page)`); continue; }
     parsed.set(p.k, p);
   }
   if (wrong.length) throw new BadRequest(`${wrong.slice(0, 5).join("; ")}${wrong.length > 5 ? `; and ${wrong.length - 5} more` : ""}; nothing was imported`);
   const fresh = [...parsed.values()].filter((p) => !have.has(p.k));
   if (have.size + fresh.length > SUPPLIERS_MAX) throw new BadRequest(`the list would hold more than ${SUPPLIERS_MAX} suppliers; nothing was imported`);
-  const at = now.toISOString();
-  if (fresh.length) await db.apply([db.callerGuard(caller, at), ...fresh.map((p) => db.insert("supplier_list", { id: `sl_${crypto.randomUUID()}`, name: p.name, name_key: p.k, country: p.country, iban_last4: p.last4, iban_sha256: p.sha, imported_at: at, imported_by: user }))]);
+  const at = now.toISOString(), kept = (h: string | null) => (h === null ? null : tokenOf.get(h) ?? FULL_GIVEN);
+  // A hash from before 25 December 2026 becomes a token with the first import after it.
+  const old = [...have.values()].filter((l) => l.iban_sha256 !== null && tokenOf.has(l.iban_sha256));
+  if (fresh.length || old.length) await db.apply([db.callerGuard(caller, at), ...old.map((l) => db.update("supplier_list", { id: l.id }, { iban_sha256: kept(l.iban_sha256) })), ...fresh.map((p) => db.insert("supplier_list", { id: `sl_${crypto.randomUUID()}`, name: p.name, name_key: p.k, country: p.country, iban_last4: p.last4, iban_sha256: kept(p.sha), imported_at: at, imported_by: user }))]);
   return {
     rows: rows.length - 1, added: fresh.length, unchanged: parsed.size - fresh.length, listed: have.size + fresh.length,
     on_file_rule: "On your list is not on file: a new supplier's first invoice still waits for a person's check of its bank details and the CFO's passkey over the new payee. A listed account is never changed by an import.",
@@ -465,7 +491,7 @@ export async function suppliersSummary(db: TenantDb, q: URLSearchParams): Promis
   const vendors = await db.select<{ id: string; name: string; status: string; body_json: string }>("vendors", {}, { order: ["name"], limit: READ_ROWS });
   const invoices = await db.select<InvoiceRow>("invoices", {}, { order: ["received_at"], desc: true, limit: READ_ROWS });
   const list = await db.select<ListRow>("supplier_list", {}, { order: ["name"], limit: READ_ROWS });
-  interface Sup { name: string; on_file: boolean; vendor_id: string | null; status: string; listed: ListRow | null; invoices: number; held: number; paid: number; unreadable: number; totals: Map<string, { cents: number; count: number }>; last: { invoice_id: string; invoice_no: string; received_at: string; currency: string; total: string; status: string; last4: string | null; sha: string | null } | null }
+  interface Sup { name: string; on_file: boolean; vendor_id: string | null; status: string; listed: ListRow | null; invoices: number; held: number; paid: number; unreadable: number; totals: Map<string, { cents: number; count: number }>; last: { invoice_id: string; invoice_no: string; received_at: string; currency: string; total: string; status: string; last4: string | null; token: string | null } | null }
   const sups = new Map<string, Sup>();
   const sup = (name: string): Sup => {
     const k = key(name);
@@ -490,15 +516,16 @@ export async function suppliersSummary(db: TenantDb, q: URLSearchParams): Promis
     else { const t = s.totals.get(r.currency) ?? { cents: 0, count: 0 }; t.cents += c; t.count++; s.totals.set(r.currency, t); }
     if (!s.last || r.received_at > s.last.received_at) {
       const b = parsedBody(r.body_json);
-      s.last = { invoice_id: r.id, invoice_no: clean(r.invoice_no, 120), received_at: r.received_at, currency: r.currency, total: r.total, status: r.status, last4: b?.iban_last4?.toUpperCase() ?? null, sha: b?.reading?.account_sha256 ?? null };
+      s.last = { invoice_id: r.id, invoice_no: clean(r.invoice_no, 120), received_at: r.received_at, currency: r.currency, total: r.total, status: r.status, last4: b?.iban_last4?.toUpperCase() ?? null, token: b?.reading?.account_token ?? null };
     }
   }
-  // The account the last invoice asks to be paid to, against the one the company listed: its hash when both have one,
-  // else its last four. A difference is said; it changes nothing (the checks hold such an invoice on their own).
+  // The account the last invoice asks to be paid to, against the one the company listed: its token when both have one,
+  // else its last four; where a full IBAN was listed, the same last four alone are never called the same account. A difference is said; it changes nothing (the checks hold such an invoice on their own).
   const account = (s: Sup): "matches" | "differs" | "not_compared" => {
     if (!s.listed || !s.last) return "not_compared";
-    if (s.listed.iban_sha256 && s.last.sha) return s.listed.iban_sha256 === s.last.sha ? "matches" : "differs";
-    if (s.last.last4) return s.listed.iban_last4 === s.last.last4 ? "matches" : "differs";
+    const same = sameAccountToken(s.listed.iban_sha256, s.last.token);
+    if (same !== null) return same ? "matches" : "differs";
+    if (s.last.last4) return s.listed.iban_last4 !== s.last.last4 ? "differs" : s.listed.iban_sha256 ? "not_compared" : "matches";
     return "not_compared";
   };
   // Who listed each supplier, by name (an erased person is said as such, never their old name).
@@ -519,7 +546,7 @@ export async function suppliersSummary(db: TenantDb, q: URLSearchParams): Promis
 
 // ---- The routes -------------------------------------------------------------------------------------------------------
 
-export interface ValueCtx { url: URL; db: TenantDb | null; now: Date; caller: Caller | null; env: { sql: Sql } }
+export interface ValueCtx { url: URL; db: TenantDb | null; now: Date; caller: Caller | null; env: { sql: Sql; engine?: ((tenantId: string) => { accountTokens(hashes: string[]): Promise<string[]> }) | undefined } }
 export interface ValueKit<C extends ValueCtx> { json(status: number, body: unknown): Response; body<T>(c: C, schema: z.ZodType<T>, maxBytes?: number): Promise<T> }
 export interface ValueRoute<C extends ValueCtx> { method: "GET" | "POST"; path: string; summary: string; need: "read" | "ap"; run: (c: C) => Promise<Response> }
 
@@ -549,7 +576,7 @@ export function valueRoutes<C extends ValueCtx>(kit: ValueKit<C>): ValueRoute<C>
       kit.json(200, await suppliersSummary(c.db!, c.url.searchParams)) },
     { method: "POST", path: "/v1/suppliers/import", summary: "The company's supplier list, from a signed-in person with a fresh passkey assertion (session only: a key is refused, 403): { csv } (at most 200 KB), its first row naming the columns name, iban and country (a full IBAN, checked by its check digits and kept only as its last four and the account's SHA-256, or its last four; the country, two letters, may come from the IBAN). A name already listed with the same account and country is left as it is; with another account or country the whole file is refused (400): an import never changes a listed account (a changed bank account is checked and called back on its own page). Any row that does not read refuses the whole file (400, the rows named). On the list is not on file: a new supplier's first invoice still waits for a person's check of its bank details and the CFO's passkey over the new payee (src/ap/vendors.ts); nothing is paid, approved or added at the bank by it.", need: "ap", run: async (c) => {
       await requireOwnInvoicesOpen(c.env.sql, c.caller!.tenantId, c.now);
-      return kit.json(200, await importSuppliers(c.db!, c.caller!, (await kit.body(c, CsvBody, CSV_MAX_BYTES + 1000)).csv, c.now));
+      return kit.json(200, await importSuppliers(c.db!, c.caller!, (await kit.body(c, CsvBody, CSV_MAX_BYTES + 1000)).csv, c.now, c.env.engine ? async (h) => c.env.engine!(c.caller!.tenantId).accountTokens(h) : undefined));
     } },
   ];
 }

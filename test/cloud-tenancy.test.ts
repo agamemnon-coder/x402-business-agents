@@ -143,7 +143,7 @@ describe("two companies", () => {
       // 12 Dec (P07-020): confirming or cancelling a lost laptop's TPM re-enrolment; the engine is the caller's own
       // company's, so another company's re-enrolment is not in it (test/cloud-tenancy-matrix.test.ts).
       "POST /v1/engine/notary/devices/reenrolments/{id}/proof", "POST /v1/engine/notary/devices/reenrolments/{id}/confirm", "POST /v1/engine/notary/devices/reenrolments/{id}/cancel",
-      // 4 Dec (verify-fixes): confirming or cancelling the recovery of a lost post-quantum key, an owner's after a fresh
+      // 4 Dec (verify-fixes): confirming or cancelling the recovery of a lost post-quantum key, an owner's or the CFO's after a fresh
       // passkey assertion. The engine is the caller's own company's, so another company's recovery is not in it.
       "POST /v1/engine/passkey/pq/recovery/{id}/confirm", "POST /v1/engine/passkey/pq/recovery/{id}/cancel",
       "POST /v1/engine/proposals/{id}/approve",

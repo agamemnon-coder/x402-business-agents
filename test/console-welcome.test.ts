@@ -23,6 +23,8 @@ describe("the first steps of a sandbox company", () => {
     for (const w of [WELCOME_WORDS, TRACE_WORDS]) {
       expect(Object.keys(w.nl)).toEqual(Object.keys(w.en));
       for (const v of [...Object.values(w.en), ...Object.values(w.nl)]) expect(String(v).length).toBeGreaterThan(0);
+      // The Dutch menu calls the first page Start (cs.nav.overview): no Dutch word names another.
+      for (const [k, v] of Object.entries(w.nl)) expect(String(v), k).not.toMatch(/\bHome\b/);
     }
   });
 

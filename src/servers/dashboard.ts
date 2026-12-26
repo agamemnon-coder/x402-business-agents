@@ -28,7 +28,7 @@ import { filmTimeline } from "../film/script.js";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import express from "express";
-import type { NextFunction, Request, Response } from "express";
+import type { Response } from "express";
 import type { DB } from "../db/open.js";
 import { buildSnapshot } from "../dashboard/snapshot.js";
 import { treasuryView } from "../treasury/view.js";
@@ -74,7 +74,8 @@ import { buildLiveTimeline } from "../live/timeline.js";
 import { health, prometheus } from "../ops/health.js";
 import type { DisputeCase } from "../seller/desk.js";
 import { disputeReportHtml } from "../seller/report.js";
-import { TT_CSP, ttDefaultJs } from "../ui/trustedTypes.js";
+import { TT_CSP, TT_NONE_CSP, ttDefaultJs } from "../ui/trustedTypes.js";
+import { localBaseline, localEnd } from "./localHeaders.js";
 import { pilotScopePage } from "../redesign/pilotScope.js";
 import { PRESS_PICTURES, pressPage } from "../redesign/press.js";
 import { bankCheckPage } from "../redesign/bankCheck.js";
@@ -197,11 +198,14 @@ const inlineHash = (page: string, tag: "script" | "style") => {
   if (!m) throw new Error(`the page has no inline ${tag}`);
   return `'sha256-${createHash("sha256").update(m[1]!, "utf8").digest("base64")}'`;
 };
+/** Trusted Types for a page with a script: the one default policy where that script makes it, else no policy at all, so
+ *  the name is never left free for another script to take. */
+const ttFor = (page: string) => (page.includes("trustedTypes.createPolicy('default'") ? TT_CSP : TT_NONE_CSP);
 /** `app`: the page may be installed (src/pwa/): its manifest and its service worker, from this origin only. */
 const cspFor = (page: string, app = false) => [
   "default-src 'none'", `script-src ${inlineHash(page, "script")}`, `style-src ${inlineHash(page, "style")}`, "connect-src 'self'",
   "font-src 'self'", "img-src 'self'", ...(app ? ["manifest-src 'self'", "worker-src 'self'"] : []), "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
-  TT_CSP,
+  ttFor(page),
 ].join("; ");
 
 /** "30 October": a recording's day, in words (UTC), the same on every device. */
@@ -333,7 +337,7 @@ const METAL_FILE = new URL("../../docs/demo/metal.json", import.meta.url);
 const metalData = () => JSON.parse(readFileSync(METAL_FILE, "utf8")) as { dispute: DisputeCase | null };
 // The partner pages (src/redesign/partners.ts): short, picture first, the details folded; no script (but /airwallex's one,
 // below), so a style-only policy.
-const styleOnlyCsp = (page: string) => ["default-src 'none'", `style-src ${inlineHash(page, "style")}`, "font-src 'self'", "img-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"].join("; ");
+const styleOnlyCsp = (page: string) => ["default-src 'none'", `style-src ${inlineHash(page, "style")}`, "font-src 'self'", "img-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'", TT_NONE_CSP].join("; ");
 export const METAL_PAGE = withSeo(metalPage(), "/alta");
 /** /metal's inspector on a local server (this dashboard, the judge's): the record's read of 12 November, no chain call. */
 const METAL_DESK = localInspector(inspectorRecord().recorded);
@@ -367,7 +371,7 @@ export const CLAUDE_PAGE = withSeo(claudePage(), "/claude");
 // /airwallex has one inline script (OPEN_TARGET_JS: a link into its cards' fold opens it), hashed like its style. Since
 // 15 Nov it also reads the agents' cards live from this origin (GET /api/awx/agent-cards, src/redesign/cardCent.ts), so
 // its policy allows requests to the site itself only (connect-src 'self'), as /metal's and /status's do.
-const styleAndScriptCsp = (page: string) => ["default-src 'none'", `script-src ${inlineHash(page, "script")}`, `style-src ${inlineHash(page, "style")}`, "font-src 'self'", "img-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'", TT_CSP].join("; ");
+const styleAndScriptCsp = (page: string) => ["default-src 'none'", `script-src ${inlineHash(page, "script")}`, `style-src ${inlineHash(page, "style")}`, "font-src 'self'", "img-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'", ttFor(page)].join("; ");
 export const VISA_CSP = withRails(styleAndScriptCsp(VISA_PAGE));
 export const AIRWALLEX_CSP = withRails(cspFor(AIRWALLEX_PAGE));
 // Since 13 Dec 2026 one script, the silk light behind the page (src/ui/siteFlow.ts): its hash and the style's.
@@ -548,7 +552,7 @@ export const METAL_REPORT = (() => {
   return c ? withMeta(disputeReportHtml(c).replace(/(<\/h1>)/, `$1\n<p><strong>${SIMULATED_CUSTOMER}</strong></p>\n<p>${TESTNET_NOTE}</p>`)) : null;
 })();
 export const METAL_REPORT_CSP = METAL_REPORT ? [
-  "default-src 'none'", `style-src ${inlineHash(METAL_REPORT, "style")}`, "img-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
+  "default-src 'none'", `style-src ${inlineHash(METAL_REPORT, "style")}`, "img-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'", TT_NONE_CSP,
 ].join("; ") : "";
 
 /** The public demo page (K5 replay) plays a recorded run; no request, no key, nothing live. */
@@ -575,6 +579,7 @@ export interface DashboardOptions {
 export function dashboardApp(db: DB, opts: DashboardOptions) {
   const app = express();
   app.disable("x-powered-by");
+  app.use(localBaseline);
   app.disable("etag");
 
   // The ledger shows payments and addresses: answer loopback hosts only (DNS rebinding).
@@ -584,9 +589,6 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
       res.status(403).type("text/plain").send("forbidden host");
       return;
     }
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Referrer-Policy", "no-referrer");
-    res.setHeader("Cache-Control", "no-store");
     next();
   });
 
@@ -844,9 +846,7 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
     res.redirect(302, `${opts.approvalsUrl.replace(/\/$/, "")}/#${id}`);
   });
 
-  app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
-    res.status(500).type("text/plain").send(`error: ${err.message}`);
-  });
+  localEnd(app);
 
   return app;
 }

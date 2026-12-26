@@ -182,7 +182,7 @@ function signedInCfo(c: AgentPassCtx): Caller {
  * erased the CFO could have made the new one. Rejecting an ask and revoking a passport stay open: they only hold back.
  */
 function notInCfoWait(who: Caller): void {
-  if (who.approvesFrom) throw new AgentPassRefused(403, "cfo_gone_waits", `the company's last CFO was erased: signing for an agent counts from ${who.approvesFrom}, or once a second owner confirms it`);
+  if (who.approvesFrom) throw new AgentPassRefused(403, "cfo_gone_waits", `the company's last CFO was erased: signing for an agent counts from ${who.approvesFrom}`);
 }
 
 /**

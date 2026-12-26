@@ -666,8 +666,8 @@ export const PRODUCTS_CSS = `.awflag { margin: 18px 0 8px; color: var(--muted); 
 .awt details.awdet .v { display: block; margin: 6px 0 2px; }
 .awt .y { font-size: 14px; color: var(--muted); line-height: 1.4; }
 .awt .i { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; color: var(--faint); font-variant-numeric: tabular-nums; }
-/* The whole tile leads to its proof (21 Nov, Max: "no dead zones, and every figure goes somewhere"): the proof link
-   covers the card; Details, the figure and the id stay links of their own above it. */
+${/* The whole tile leads to its proof (21 Nov, Max: "no dead zones, and every figure goes somewhere"): the proof link
+   covers the card; Details, the figure and the id stay links of their own above it. */ ""}
 .awt { position: relative; }
 .awt .d a.pr::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .awt details.awdet > summary, .awt details.awdet a { position: relative; z-index: 1; }
@@ -687,11 +687,11 @@ ol.aws li.ok b { background: var(--ok-soft); color: var(--ok); } ol.aws li.bad b
 .folds .awrb .card { border: 0; border-radius: 0; box-shadow: none; background: none; padding: 0 0 10px; }
 .folds .flow { padding: 6px 0 10px; } .folds > details > p.src { margin: 0 0 10px; color: var(--faint); font-size: 14px; overflow-wrap: anywhere; }
 details#${PLATFORM_FOLD_ID}, details#${MAIN_RUN_FOLD_ID}, li#${MAIN_RUN_FX_ID}, details#${AWX_RUN_STEPS_ID}, details#${AIRI_RUN_STEPS_ID} { scroll-margin-top: 80px; }
-/* The flow's arrows turn upright on a phone and reach over the fold's header: they never take a tap. */
+${/* The flow's arrows turn upright on a phone and reach over the fold's header: they never take a tap. */ ""}
 .awxp .folds .flow .arrow { pointer-events: none; }
-/* Tap targets (jury panel, 12 Nov): on a phone every link and fold header in the page is at least 44 px high. A link
+${/* Tap targets (jury panel, 12 Nov): on a phone every link and fold header in the page is at least 44 px high. A link
    inside a sentence keeps its place in the line and grows by its padding; a pill grows by a clear border. The docs
-   links stand in a list, one row of 44 px each, so no link's padding covers the one above it (review, 12 Nov). */
+   links stand in a list, one row of 44 px each, so no link's padding covers the one above it (review, 12 Nov). */ ""}
 @media (max-width: 700px) { .awxp a.pf, .awxp .awswift a { padding: 14px 0; } .awxp a.open { min-height: 44px; }
   .awxp ul.awd a.pf { display: flex; align-items: center; min-height: 44px; padding: 0; } .awxp ul.awd .sep { display: none; }
   .awxp a.awm { border: 9px solid transparent; background-clip: padding-box; margin: -9px; } }

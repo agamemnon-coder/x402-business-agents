@@ -100,6 +100,7 @@ import { SPC_JS } from "./consoleSpc.js";
 import { PERMISSIONS_POLICY } from "./baseHeaders.js";
 import { VOICE_CSS, VOICE_JS } from "./consoleVoice.js";
 import { CONTINUITY_VIEW_JS } from "./continuityView.js";
+import { APPROVAL_LOG_VIEW_JS } from "./approvalLogView.js";
 import { KEYLOG_VIEW_JS } from "./keyLogView.js";
 import { PQ_HYBRID_JS, PQ_WORKER_PATH } from "./pqHybridUi.js";
 import { TT_CSP, ttDefaultJs } from "../../src/ui/trustedTypes.js";
@@ -120,6 +121,7 @@ import { approveViewCsp, approveViewId, approveViewPage } from "./approveView.js
 import { INCIDENT_BAR, INCIDENT_CSS, INCIDENT_JS } from "./breach/consoleIncident.js";
 import { BREACH_DESK_PATH, breachDeskCsp, breachDeskPage } from "./breach/page.js";
 import { BREACH_CARD_PATH, breachCard, breachCardCsp } from "./breach/card.js";
+import { CFO_STOP_PATH, cfoStopCsp, cfoStopPage } from "./cfoStop.js";
 import { ADMIN_PASSKEY_PATH, adminPasskeyCsp, adminPasskeyPage } from "./adminPasskeyPage.js";
 import { SESSION_JS } from "./sessionWarn.js";
 import { INVOICE_LIST_JS } from "./invoiceList.js";
@@ -176,7 +178,7 @@ ul.plain li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .appbar .test { margin-left: 12px; padding: 5px 9px; font-size: 12px; background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 30%, var(--surface)); }
 @media (max-width: 640px) { .appbar .test .tl { display: none; } }
 label.check { display: flex; gap: 8px; align-items: flex-start; margin: 12px 0; font-size: 14px; line-height: 1.45; }
-label.check input { margin-top: 3px; }
+label.check input { margin-top: 3px; } .form-row label.check { display: flex; font-weight: 460; }
 .appbar .spacer { margin-left: auto; }
 .auth { max-width: 460px; margin: 7vh auto 40px; padding: 28px; }
 .auth h1 { font-size: 26px; letter-spacing: -.02em; margin: 0 0 6px; }
@@ -671,6 +673,7 @@ async function api(path,o){
   ${/* The answer's code, body and status go with the error (a new approval key's endorsement asks for a second step; a
      gateway's 5xx is an answer that did not arrive, cloud/src/approvalAnswer.ts). */""}
   if(r.status===503&&j.code==='platform_frozen')frozenNow();
+  if(r.ok&&o.method&&!o.bg)navCountSoon();
   if(!r.ok){const x=new Error(srvSaid(j.error||r.statusText));x.code=j.code;x.body=j;x.status=r.status;throw x}
   return j}
 // The passkey check before a sensitive setting (alert targets, keys, people, connector tokens): the person's own passkey
@@ -1481,7 +1484,7 @@ function payCard(o){
     ${/* A batch that ran and left this line unpaid: the line stands alone, is not run again by itself, and is cancelled here. */""}
     return ran?{q:p,held:decidedCard(p,eng,decided(p))}:{q,held:decidedCard(q,eng,decided(q,!!p.batch))}};
   ${/* The engine says it (src/policy/practiceNow.ts): this one goes out at once, so no word here about a wait it does not have. */""}
-  const noChannel=(p)=>p.practice_now?note(t('cs.eng.practice_now'),'info'):p.kind!=='policy_change'&&((eng&&eng.cancel_window)||{}).minutes>0&&eng.alert_channels===0?el('p','note-info',[t('cs.eng.no_channel')+' ',channelLink()]):null;
+  const noChannel=(p)=>p.practice_now?note(t('cs.eng.practice_now'),'info'):WAITS_KINDS.includes(p.kind)&&((eng&&eng.cancel_window)||{}).minutes>0&&eng.alert_channels===0?el('p','note-info',[t('cs.eng.no_channel')+' ',channelLink()]):null;
   ${/* An earlier payment of the same invoice (./billState.ts): out, not known, or ''. From the invoice's own list, and from the engine's routes. */""}
   const earlier=(p)=>{if(p&&MOVES_NOTHING.includes(p.kind))return '';const xs=[earlierIn(o.unsettled&&o.unsettled(),p&&p.id),earlierOn(p)];return xs.includes('out')?'out':xs.find(Boolean)||''};
   function proposal(p){
@@ -1556,7 +1559,7 @@ function payCard(o){
     ${/* The first of two people: their signature is stored, and the card says who is next, not that it was refused. */""}
     if(st==='cosigned'){proposal(Object.assign({},p,{cosigned_by:(p.cosigned_by||[]).concat(mine.credential_id)}));said.replaceChildren(note(r.message,'info'));return}
     ${/* The engine's own words, for a refusal as for an approval. */""}
-    if(r.status!=='approved'){said.replaceChildren(note(r.message,'bad'));return}
+    if(r.status!=='approved'){said.replaceChildren(note(r.code==='pq_key_missing'?t('cs.pq.lost_here'):r.message,'bad'));return}
     ${/* Which signatures the seal draws is the engine's to say: the post-quantum rings only when that leg is bound to this payment. */""}
     const nt=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)).then((q)=>q.proposal&&q.proposal.signed_note,(e)=>{if(e instanceof Expired)throw e;return null});
     sealOf(p).to('signed',null,noteSigs(nt));
@@ -1847,7 +1850,7 @@ async function claudeCard(m,owner){
   const lab=el('label','check',[prop,' ',t('cs.claude.propose')]);lab.htmlFor='claude-propose';
   ${/* The pilot sandbox: a submit-only token for the company's own AI (submit_invoice, POST /v1/ai/invoices); never with propose. */""}
   const sub=el('input','');sub.type='checkbox';sub.id='claude-submit';const subLab=el('label','check',[sub,' ',t('cs.claude.submit')]);subLab.htmlFor='claude-submit';subLab.hidden=!(ME&&ME.sandbox&&ME.sandbox.on);
-  // A laptop's reading key (POST /v1/security/device-read-keys): Purser OS reads with it; it never proposes or approves, and a lost report ends it.
+  ${/* A laptop's reading key (POST /v1/security/device-read-keys): Purser OS reads with it; it never proposes or approves, and a lost report ends it. */""}
   const lap=el('input','');lap.type='checkbox';lap.id='claude-laptop';const lapLab=el('label','check',[lap,' ',t('cs.claude.laptop')]);lapLab.htmlFor='claude-laptop';
   const only=[prop,sub,lap];for(const x of only)x.onchange=()=>{if(x.checked)for(const y of only)if(y!==x)y.checked=false};
   const mk=btn(t('cs.claude.make'),'primary','key-round');mk.id='claude-make';
@@ -2287,7 +2290,7 @@ async function settingsView(q){
   ${/* The cards that ask the server ask it together, and each is waited for in its place below (docs/portal-speed.md): one
      after another, this page waited nine times for the line. A card nobody waits for any more fails without a word. */""}
   const ask=(on,card)=>{if(!on)return null;const p=(async()=>card())();p.catch(()=>{});return p},mineToo=m.kind==='session'&&!m.demo;
-  const asked={ids:ask(mineToo,()=>identitiesCard(m)),sessions:ask(mineToo,()=>sessionsCard()),policy:ask(true,()=>policyCard()),notify:ask(true,()=>notifyCard(m)),ownBank:ask(true,()=>ownAccountCard(m)),cont:ask(true,()=>continuityCard()),kt:ask(true,()=>keyLogCard()),security:ask(owner&&mineToo,()=>securityCard(m)),menu:ask(owner&&!m.demo,()=>menuPagesCard())};
+  const asked={ids:ask(mineToo,()=>identitiesCard(m)),sessions:ask(mineToo,()=>sessionsCard()),policy:ask(true,()=>policyCard()),notify:ask(true,()=>notifyCard(m)),ownBank:ask(true,()=>ownAccountCard(m)),cont:ask(true,()=>continuityCard()),kt:ask(true,()=>logsOn(m)),security:ask(owner&&mineToo,()=>securityCard(m)),menu:ask(owner&&!m.demo,()=>menuPagesCard())};
   ${/* The pages' language: an owner sets the company's; a signed-in person may choose their own (or follow the company).
      Each is a row with its label right before its select: the company's under Company details, one's own under Profile. */""}
   const langSel=(opts,value,id)=>{const s=el('select','field');s.id=id;for(const [v,l] of opts){const o=el('option','',l);o.value=v;if(v===value)o.selected=true;s.append(o)}return s};
@@ -2316,8 +2319,8 @@ async function settingsView(q){
   const estop=await stopSoon();
   ${/* If a passkey or a person is lost (./continuityView.ts): the continuity check, one's own approval keys, the veto, recoveries. */""}
   const cont=await asked.cont.catch((e)=>{if(e instanceof Expired)throw e;return null});
-  ${/* The keys that can approve for you, from the company's key log, checked on this device too (./keyLogView.ts). */""}
-  const kt=await asked.kt.catch((e)=>{if(e instanceof Expired)throw e;return null});
+  ${/* The keys that can approve for you stand on the page of the two logs, checked on this device (./approvalLogView.ts). */""}
+  const kt=(await asked.kt.catch((e)=>{if(e instanceof Expired)throw e;return false}))?el('div','card panel',[el('h2','',t('cs.kt.title')),(()=>{const a=el('a','btn',t('cs.al.open'));a.href='#/approval-log';return a})()]):null;
   ${/* The approver's own security key: its own card for a CFO, inside Security for an owner (securityCard). */""}
   if(!live())return;
   const cards={profile:you,identities:ids,'security-key':null,continuity:cont,keylog:kt,sessions,'company-details':company,'own-bank':ownBank,policy,access,estop,waiting:await waitCard(m),laptops:laptopsCard(m),'security-settings':securitySettingsCard(m),'shadow-mode':shadowCard(),'negotiation-agent':betaCard(),feedback:fb,'sign-out':danger};
@@ -2373,10 +2376,11 @@ async function settingsView(q){
     ${/* A person's lifecycle (cloud/src/people.ts): deactivate or reactivate, and the role; each asks for the owner's
        passkey (api() runs the step-up when the server asks for it), and the table is drawn again from the server.
        What becomes of the role shown and of an open invite: ./consolePeople.ts. */""}
-    const change=peopleActs({api,draw:drawPeople,say:(w)=>people.append(note(w,'bad')),shown:()=>invites.dataset.for||'',clear:()=>{delete invites.dataset.for;invites.replaceChildren()},invite,after:(r)=>{
+    const change=peopleActs({api,draw:drawPeople,say:(w)=>people.append(note(w,'bad')),shown:()=>invites.dataset.for||'',clear:()=>{delete invites.dataset.for;invites.replaceChildren()},invite,after:(r,p)=>{
       ${/* Who still hears of payments after someone left: a phone or a chat names no person, so the owner looks. */""}
+      if(r&&r.waits_until){people.append(note(t('cs.eng.cfo_leaves',{name:p.display_name,at:myAt(r.waits_until)}),'warn'));if(r.cfo_told[0]!=='s')people.append(note(t('cs.eng.cfo_untold',{name:p.display_name}),'warn'))}
       if(r&&r.alert_targets_left){const left=r.alert_targets_left;if(left.length)people.append(note(t('cs.leaver_hears',{list:left.map((x)=>x.to).join(', ')}),'warn'));else if(r.alert_targets_removed)people.append(note(t('cs.leaver_none'),'warn'))}
-      const named=[...((r&&r.key_names_to_check)||[]),...((r&&r.changes_to_check)||[])];if(named.length)people.append(note(t('cs.erase_left',{ids:named.join(', ')}),'warn'))}});
+      const named=[...((r&&r.key_names_to_check)||[]),...((r&&r.changes_to_check)||[])];if(named.length)people.append(note(t('cs.erase_left',{ids:named.join(', ')}),'warn'));people.append(...copiesLink(r,t,el,p.display_name))}});
     for(const p of u.items){const acts=el('td','r acts');const off=!!p.deactivated_at;
       const st=p.erased_at?null:off?'deactivated':p.passkeys>0||(p.linked_accounts||[]).length?'active':'invited';
       if(!p.erased_at){const tog=btn(t(off?'cs.reactivate':'cs.deactivate'),off?'':'danger',off?'circle-check':'ban');
@@ -2681,7 +2685,7 @@ function platformView(){
       const redraw=async()=>{const again=await adminCall('/v1/admin/companies');if(again.r.ok)await draw(again.j,null)};
       const notes=el('div','',fb?[fb]:[]);
       out.replaceChildren(...(untold?[untold]:[]),...pkTabs([{k:'keys',box:el('div','',[...[pilotEndsCard(opsCall,ends,redraw)].filter(Boolean),pilotKeysCard(opsCall,cs.map((c)=>c.slug),redraw,keys),progressCard(opsCall,far,redraw)])},
-        {k:'companies',n:cs.length,box:el('div','',[tiles,el('section','section',[leakContactsBox(opsCall),subprocessorsBox(opsCall)]),el('section','section',[make]),el('section','section',[el('div','card list pfl',[el('div','scroll',tbl)])])])},...(fb?[{k:'notes',box:notes}]:[])]))};
+        {k:'companies',n:cs.length,box:el('div','',[tiles,el('section','section',[leakContactsBox(opsCall),copiesBox(opsCall),subprocessorsBox(opsCall)]),el('section','section',[make]),el('section','section',[el('div','card list pfl',[el('div','scroll',tbl)])])])},...(fb?[{k:'notes',box:notes}]:[])]))};
       draw(j,null)}
     catch(e){token='';up=null;status.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'))}finally{b.disabled=false}};
   tok.onkeydown=(e)=>{if(e.key==='Enter')b.click()};
@@ -2747,7 +2751,7 @@ async function route(){
     ${/* The first minute's film is asked for as the first steps open, where it has not been played (./consoleOpening.ts). */""}
     if(path==='/welcome'&&S.via==='starter'&&!wlMarks().opened)pwFilm('openingView').catch(()=>{});
     const m=/^\/invoices\/([^/]+)(?:\/([a-z]{1,12}))?$/.exec(path);
-    if(m)return await invoiceView(decodeURIComponent(m[1]),m[2]);
+    if(m){await invoiceView(decodeURIComponent(m[1]),m[2]);return navCountOnce()}
     const sp=/^\/suppliers\/([^/]+)$/.exec(path);
     if(sp)return await payeeView(decodeURIComponent(sp[1]));
     if(path==='/books/codes'){await codesView();shell();const b=$('#crumbs b');if(b)b.textContent=bkw('h');return}
@@ -2759,7 +2763,7 @@ async function route(){
       ${/* The line on top names the tab in words, not its address. */""}
       const cb=$('#crumbs b');if(cb&&rcf[1]&&run===RUN)cb.textContent=recTabName(rcf[1]);return}
     ${/* 14 Nov: Invoices has its tab back (the invoices only); Books holds the ledger, the VAT overview and the exports. */""}
-    const pages={'/welcome':welcomeView,'/company':companyView,'/claude':claudeView,'/overview':overviewView,'/agents':agentsView,'/invoices':invoicesView,'/books':booksView,'/transactions':transactionsView,'/cash':cashView,'/receivables':receivablesView,'/tokenisation':tokensView,'/airwallex':airwallexView,'/connections':connectionsView,'/settings':settingsView,'/security':securityView,'/security-settings':securitySettingsView,'/laptops':laptopsView,'/shadow':shadowView,'/passports':passportsView,'/register':registerView,'/pq':pqView,'/suppliers':suppliersView,'/finder':finderView,'/exit':exitView,'/closing':closingView,'/incident':incidentView,'/onboarding':onboardingView,'/more':moreView,'/whats-new':newsView,...(CFG.engine?{'/orders':ordersView,'/stopped':stoppedView,'/archive':archiveView,'/callbacks':callbacksView,'/sandbox':sandboxView,'/pilot':pilotView}:{})};
+    const pages={'/welcome':welcomeView,'/company':companyView,'/claude':claudeView,'/overview':overviewView,'/agents':agentsView,'/invoices':invoicesView,'/books':booksView,'/transactions':transactionsView,'/cash':cashView,'/receivables':receivablesView,'/tokenisation':tokensView,'/airwallex':airwallexView,'/connections':connectionsView,'/settings':settingsView,'/security':securityView,'/security-settings':securitySettingsView,'/laptops':laptopsView,'/shadow':shadowView,'/passports':passportsView,'/register':registerView,'/approval-log':logsView,'/pq':pqView,'/suppliers':suppliersView,'/finder':finderView,'/exit':exitView,'/closing':closingView,'/incident':incidentView,'/onboarding':onboardingView,'/more':moreView,'/whats-new':newsView,...(CFG.engine?{'/orders':ordersView,'/stopped':stoppedView,'/archive':archiveView,'/callbacks':callbacksView,'/sandbox':sandboxView,'/pilot':pilotView}:{})};
     ${/* An address the console has no page for: its own title (the top bar read the last page's: production walkthrough, 3 Dec). */""}
     if(!pages[path]){title(t('cs.not_here'));view().replaceChildren(el('div','expired',[el('h1','',t('cs.not_here')),(()=>{const a=el('a','btn',t('cs.back_overview'));a.href='#/overview';return a})()]));shell();return}
     await pages[path](q);shell();navCountOnce();
@@ -3066,7 +3070,7 @@ export function consolePage(n: string, cfg: ConsoleConfig): string {
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
-  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS + SAY_JS + EASY_JS + KEEPER_JS + READ_JS + SIGN_SAY_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + EVENTS_JS + OPS_JS + PILOT_KEYS_JS + START_JS + WELCOME_JS + OPENING_STAGE_JS + OPENING_JS + CLOSING_JS + TRACE_JS + HOLDS_JS + WAYS_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + FAQ_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + STILL_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + ORDERS_JS + FINDER_JS + INCIDENT_JS + BOOK_CODES_JS + STOPPED_JS + STOPPED_LINE_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + DOSSIER_JS + RECORDS_JS + GOV_JS + WAIT_JS + LAPTOPS_JS + MAY_JS + PROOF_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS + PRINT_CHECKS_JS + PEOPLE_JS);
+  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS + SAY_JS + EASY_JS + KEEPER_JS + READ_JS + SIGN_SAY_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + EVENTS_JS + OPS_JS + PILOT_KEYS_JS + START_JS + WELCOME_JS + OPENING_STAGE_JS + OPENING_JS + CLOSING_JS + TRACE_JS + HOLDS_JS + WAYS_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + FAQ_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + STILL_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + ORDERS_JS + FINDER_JS + INCIDENT_JS + BOOK_CODES_JS + STOPPED_JS + STOPPED_LINE_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + DOSSIER_JS + RECORDS_JS + GOV_JS + WAIT_JS + LAPTOPS_JS + MAY_JS + PROOF_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_LOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS + PRINT_CHECKS_JS + PEOPLE_JS);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
 <meta name="color-scheme" content="light dark"><meta name="robots" content="noindex, follow">
@@ -3095,13 +3099,16 @@ export function pdfViewPage(n: string, origin: string): string {
 <script type="module" nonce="${n}">
 import {getDocument,GlobalWorkerOptions} from ${lib};
 const LIMIT_MS=15000,MAX_PAGES=6;
-let worker=null,task=null,timer=null,done=false;
+let worker=null,task=null,timer=null,done=false,made='';
+${/* Trusted Types: this frame's one policy lets through the one worker address it made itself, nothing else. */""}
+const urls=window.trustedTypes?trustedTypes.createPolicy('purser-pdf',{createScriptURL:(u)=>u===made?u:null}):null;
 const size=()=>parent.postMessage({type:'size',h:document.documentElement.scrollHeight},'*');
 function fail(){if(done)return;done=true;try{task&&task.destroy()}catch(e){}try{worker&&worker.terminate()}catch(e){}document.body.textContent='';parent.postMessage({type:'failed'},'*')}
 addEventListener('message',async(ev)=>{
   if(ev.source!==parent||done)return;const d=ev.data||{};if(d.type!=='pdf'||!(d.data instanceof ArrayBuffer))return;
   timer=setTimeout(fail,LIMIT_MS);
-  worker=new Worker(URL.createObjectURL(new Blob(['import('+JSON.stringify(${lib})+');'],{type:'text/javascript'})));
+  made=URL.createObjectURL(new Blob(['import('+JSON.stringify(${lib})+');'],{type:'text/javascript'}));
+  worker=new Worker(urls?urls.createScriptURL(made):made);
   try{
     ${/* pdf.js in the worker says it is ready once its import has run; anything sent before that would be lost. */""}
     await new Promise((ok,no)=>{worker.addEventListener('message',ok,{once:true});worker.addEventListener('error',no,{once:true})});
@@ -3118,7 +3125,7 @@ parent.postMessage({type:'ready'},'*');
 }
 
 export const pdfViewCsp = (n: string, origin: string) =>
-  `sandbox allow-scripts; default-src 'none'; script-src 'nonce-${n}' ${origin}/assets/pdfjs.mjs; worker-src blob:; style-src 'nonce-${n}'; img-src blob: data:; font-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'`;
+  `sandbox allow-scripts; default-src 'none'; script-src 'nonce-${n}' ${origin}/assets/pdfjs.mjs; worker-src blob:; style-src 'nonce-${n}'; img-src blob: data:; font-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; require-trusted-types-for 'script'; trusted-types purser-pdf`;
 
 /** The worker's own policy (a worker runs under the CSP of its own response): no fetch, no import, no eval, nothing framed. */
 export const PQ_WORKER_CSP = "default-src 'none'; script-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
@@ -3178,6 +3185,11 @@ export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Pr
   if (url.pathname === ADMIN_PASSKEY_PATH || url.pathname === `${ADMIN_PASSKEY_PATH}/`) {
     const n = nonce();
     return new Response(adminPasskeyPage(n, { rpId: env.rpId }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": adminPasskeyCsp(n) } });
+  }
+  // Where a CFO says no to their own removal, with their passkey and no sign-in (./cfoStop.ts): its own strict CSP.
+  if (url.pathname === CFO_STOP_PATH || url.pathname === `${CFO_STOP_PATH}/`) {
+    const n = nonce(), nl = /^nl\b/i.test(req.headers.get("accept-language") ?? "");
+    return new Response(cfoStopPage(n, { rpId: env.rpId, nl }), { status: 200, headers: { ...PAGE_HEADERS, vary: "accept-language", "content-security-policy": cfoStopCsp(n) } });
   }
   // The CFO's dedicated approval screen (./approveView.ts): a page of its own, nothing else on it, its own strict CSP.
   const approveId = env.engine ? approveViewId(url.pathname) : null;

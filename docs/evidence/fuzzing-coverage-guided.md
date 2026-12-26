@@ -4,7 +4,7 @@
 
 # Coverage-guided fuzzing with Jazzer.js
 
-**Nine fuzz targets on the parsers an attacker reaches, the encoders whose bytes are signed, the approval state machine and the Cloud API routes; the first runs (30 November 2026) found one real problem, a slow regular expression in the invoice reader, and two of our own oracles to correct.**
+**Twelve fuzz targets on the parsers an attacker reaches, the files and device evidence that arrive from outside, the encoders whose bytes are signed, the approval state machine and the Cloud API routes; the first runs (30 November 2026) found one real problem, a slow regular expression in the invoice reader, and two of our own oracles to correct; the round of 25 December found two readers that failed with the wrong error.**
 
 [![fuzz](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/fuzz.yml/badge.svg)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/fuzz.yml)&nbsp;[![Jazzer.js 4.0.0, libFuzzer](https://img.shields.io/badge/Jazzer.js-4.0.0_%C2%B7_libFuzzer-007f78?style=flat-square&labelColor=0b1c2c)](#how-it-runs)&nbsp;[![Findings: 1 open (a slow regular expression)](https://img.shields.io/badge/findings-1_open_%C2%B7_slow_regex-46596a?style=flat-square&labelColor=0b1c2c)](#findings)
 
@@ -31,6 +31,9 @@ everything else is the parser working.
 | `proof-parsers` | What a verifier reads from outside, years later perhaps (P18-014, 12 Dec): an RFC 4998 evidence record (`src/ers/ers.ts` decode, encode back, verify), a signed note, checkpoint and cosigned head (`src/witness/tlog.ts`), a vkey, and a witness list chain (`src/witness/membership.ts`) | a decoder throwing anything but its own refusal; a record that does not survive encode and decode; a verifier that promises a verdict throwing; a head or a chain verified against keys or a pin no input can reach. Seeds and 2,000 fixed inputs in CI (`test/fuzz-p18-targets.test.ts`) |
 | `approval-machine` | The approval state machine, `src/policy/approvals.ts` (P18-014, 12 Dec): two proposals of one in-memory ledger approved (right or wrong prefix), rejected, begun, finished, expired by the clock, their stored terms raised by a cent or their expiry column pushed out by a database writer, in the order the input says | an execution beginning on a proposal not APPROVED (or FAILED, retried), on terms not the ones approved, after the signed expiry, or twice under one approval; a status outside the machine; a step throwing anything but a refusal. Seeds and 300 fixed sequences in CI |
 | `cloud-routes` | Purser Cloud's request handler, `cloud/src/app.ts` (P18-014, 12 Dec): any route of the route table, its parameters and body from the input, any method, as nobody, the company's key, the owner's session or the platform admin; an in-memory database, every outbound call a stand-in | a 5xx answer; a JSON error without its sentence; the handler throwing. Seeds and 400 fixed requests in CI |
+| `bill-files` | The files a company is sent or puts in itself (P18-014, 25 Dec): an e-mail with attachments (`src/ap/eml.ts`), an e-invoice in UBL or KSeF (`src/ap/structured.ts`), a camt.053 statement (`src/payouts/camt053.ts`), the lists of past payments and purchase orders (`src/shadow/csv.ts`, `src/ap/purchaseOrders.ts`) | anything thrown but the reader's own refusal; a pass over 2 s; an amount that is no whole number of cents; an attachment larger than its e-mail; a statement read from a file with a DTD |
+| `device-evidence` | What a machine hands over as proof of itself (P18-014, 25 Dec): TPM, TDX and SEV-SNP evidence, a boot event log, certificates and revocation lists as DER (`src/attest/`), a sealed envelope's frame, LMS and HSS signatures (`src/crypto/`) | anything thrown but the reader's own refusal; a pass over 2 s; an LMS or HSS signature that verifies under a key nobody has; an event log whose replay throws once it was read |
+| `outside-answers` | What another server says (P18-014, 25 Dec): an e-mail's sender results (`src/lib/mailAuth.ts`), the signature headers of Visa's Trusted Agent Protocol (`src/visa/tapSig.ts`), an RFC 3161 time stamp (`src/eidas/tsa.ts`), a Roughtime answer (`src/time/roughtime.ts`) | anything thrown but the reader's own refusal; a pass over 2 s; a sender shown as proven without the trusted server's line; a stamp or answer accepted that nobody signed |
 
 Seeds ([fuzz/corpus/](../../fuzz/corpus/), written by [fuzz/seeds.ts](../../fuzz/seeds.ts)): the committed proposals'
 canonical terms, the committed invoices, a real registration and assertion from the software passkey
@@ -76,6 +79,12 @@ it (the ledger's schema).
 edges, 307 MB, **no finding**. The oracle was checked by hand: the phone's encoder made to sort keys by code point
 instead of UTF-16 code unit fails the committed seeds at once.
 
+**25 December 2026, the third round (P18-014)** (a busy Linux container, Node 22.23.5): `bill-files` 175,087 and 208,686
+inputs; `device-evidence` 1,773,771 after two repairs (5 below); `outside-answers` 459,490; `approval-machine` 2,224
+after its repair (6 below). The last run of each had **no finding**. The three new targets then ran 90 s each in a plain
+loop without Jazzer.js, with random changes to their seeds: 1,158,325, 611,873 and 1,824,197 inputs, no finding. The
+seeds and changed seeds of each run in CI (`test/fuzz-p18-targets.test.ts`).
+
 ## Findings
 
 **1. Open: a regular expression that backtracks exponentially (invoice reader).** `parseApFallback` took 3.7 s under
@@ -103,6 +112,16 @@ inputs on a record whose DER length the reader does not accept: `decodeEvidenceR
 `Error` instead of its own `ErsError`. The verifier caught it (a "malformed" verdict), but a caller that catches only
 `ErsError` would not. Every refusal of the decoder is now an `ErsError` (`src/ers/ers.ts`); the input is a test
 (`test/fuzz-p18-targets.test.ts`).
+
+**5. Fixed, 25 Dec: two readers that failed with the wrong error.** `device-evidence` found a certificate or revocation
+list with an empty element inside, which gave a `TypeError` instead of `DerError` (`src/attest/der.ts`, in four places),
+and a TPM public area that holds no valid key, which gave Node's `TypeError` instead of `Tpm2Error`
+(`src/attest/tpm2.ts`). No wrong verdict came of either.
+
+**6. Corrected, ours, 25 Dec: the approval machine approved nothing.** Since typed approvals ended on 22 December the
+target `approval-machine` approved and executed nothing, and its CI test still passed. It approves again (a
+typed approval is permitted in its in-memory test ledger only), and the test now fails when the target stops getting
+there.
 
 Nothing was found in the WebAuthn, CBOR, DER, PDF pre-check or approval-terms paths in these runs. A fuzzer that finds
 nothing in a minute is not a proof; the nightly runs are ten times longer, every night.

@@ -2,7 +2,7 @@
 
 <!-- Made by npm run controls:fresh (src/compliance/fresh.ts). Never edit it: renew the record, then run it again. -->
 
-No proof was too old on 25 December 2026. A state with a day in it ends on that day: after it, read the row as too old, whatever it says.
+No proof was too old on 26 December 2026. A state with a day in it ends on that day: after it, read the row as too old, whatever it says.
 
 Of 38 controls: 14 have a dated record within its limit, 3 such a record of only a part (their rows name the rest), 16 only a test on made-up data, 3 only a page, 2 nothing that shows it happened, 0 a proof that is too old, 0 a last run that did not pass.
 

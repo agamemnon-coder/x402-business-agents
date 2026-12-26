@@ -881,3 +881,20 @@ CREATE TABLE IF NOT EXISTS key_uses (tenant_id TEXT NOT NULL, kind TEXT NOT NULL
 -- how soon a session nobody uses ends (idle_minutes; 0: as the role says, and never longer), and how many days an e-mail
 -- stays that brought no invoice (mail_days). One row per company, id 'main'; every query carries tenant_id.
 CREATE TABLE IF NOT EXISTS security_choices (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), idle_minutes INTEGER NOT NULL DEFAULT 0, mail_days INTEGER NOT NULL DEFAULT 30, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+-- Copies outside Purser Cloud when a person or a company is erased (25 Dec 2026; cloud/src/copiesElsewhere.ts): one row
+-- per place that may hold one, with who asks for it, from which day, by when, and what came of it. No name or address:
+-- `about` is 'company' or 'person:<id>', refs the numbers of messages still to delete at the message service (left) and
+-- how many there were (n). receipt: the address the answer is read at. from_on null: it starts when the company's data
+-- is deleted. Kept after the company is gone, as the proof, until a year after the last row was done.
+CREATE TABLE IF NOT EXISTS copies_elsewhere (tenant_id TEXT NOT NULL, about TEXT NOT NULL, service TEXT NOT NULL, id TEXT NOT NULL UNIQUE, receipt TEXT NOT NULL, way TEXT NOT NULL CHECK (way IN ('purser', 'itself', 'owner', 'theirs', 'nothing')), made_at TEXT NOT NULL, from_on TEXT, due_on TEXT, refs TEXT NOT NULL DEFAULT '', reminded_at TEXT, done_at TEXT, done_by TEXT, outcome TEXT CHECK (outcome IN ('erased', 'none_found', 'kept_by_law', 'period_ended')), proof TEXT, PRIMARY KEY (tenant_id, about, service));
+CREATE INDEX IF NOT EXISTS copies_elsewhere_by_receipt ON copies_elsewhere (receipt);
+-- A CFO's sign-in passkeys that an owner removed (26 Dec 2026; cloud/src/cfoStop.ts): the public half only, kept so the
+-- CFO can still say no when an owner first takes their passkey away and then their place. Such a passkey signs nothing
+-- in: it only stops, on the page /cfo-stop, their own removal and an approval key someone else just got. The row goes
+-- when the person is erased, when the company closes and with the company's purge.
+-- The public key is part of the key: whoever makes a passkey chooses its id, so no other key takes the place of one here.
+CREATE TABLE IF NOT EXISTS cfo_old_passkeys (tenant_id TEXT NOT NULL, credential_id TEXT NOT NULL, user_id TEXT NOT NULL, x TEXT NOT NULL, y TEXT NOT NULL, created_at TEXT NOT NULL, removed_at TEXT NOT NULL, PRIMARY KEY (tenant_id, credential_id, user_id, x, y));
+-- The kinds of approval key the FIDO Alliance reports unsafe (26 Dec 2026, cloud/src/keyModels.ts): one row for every
+-- company, id 'current'. When its list was last tried and how that went, and the last list that was read well: its number,
+-- when the next is due, and the models it stops (JSON: model id, status, name). No company's data.
+CREATE TABLE IF NOT EXISTS key_models (id TEXT PRIMARY KEY CHECK (id = 'current'), tried_at TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('running', 'read', 'failed')), code TEXT, failing_since TEXT, read_at TEXT, list_no INTEGER, next_update TEXT, models TEXT);

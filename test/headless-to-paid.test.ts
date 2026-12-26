@@ -79,7 +79,8 @@ describe("a webhook's signature", () => {
     ] as const) expect(await verifyWebhook(b, h, s, { now: at }), `${String(h)} ${String(at)}`).toBe(false);
   });
   it("and no method of the client approves", () => {
-    expect(Object.getOwnPropertyNames(Purser.prototype).filter((m) => /approv|sign|reject|release/i.test(m))).toEqual([]);
+    // The one name with such a word in it reads the log of approvals (GET, 25 Dec 2026).
+    expect(Object.getOwnPropertyNames(Purser.prototype).filter((m) => /approv|sign|reject|release/i.test(m))).toEqual(["getApprovalLog"]);
   });
 });
 

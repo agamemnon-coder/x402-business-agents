@@ -187,7 +187,7 @@ describe("6. a captured signature sent again", () => {
     // One never handled (captured in transit), moved to P-0002 with P-0002's hash: it is over P-0001's challenge, so it does not verify.
     const unsent = faceId(c, p1);
     const moved = await c.host.approve({ ...unsent, proposal_id: p2.id, terms_sha256: p2.terms_sha256 });
-    expect(moved).toEqual({ status: "refused", message: "This signature is over other terms than the ones on screen. Nothing was paid.", settled: null });
+    expect(moved).toEqual({ status: "refused", message: "This signature is over other terms than the ones on screen. Nothing was paid.", settled: null, signature_refused: true });
     expect(statusOf(c.db, p2.id)).toBe("PENDING_APPROVAL");
     expect(c.bank.transfers).toHaveLength(1);
   });

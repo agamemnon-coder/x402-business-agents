@@ -71,7 +71,7 @@ export const DIALOG_CSS = `
 #pilot[popover]::backdrop { background: rgba(11, 28, 44, .66); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #pilot[popover]::backdrop { background: rgba(2, 8, 14, .78); } }
 :root[data-theme="dark"] #pilot[popover]::backdrop { background: rgba(2, 8, 14, .78); }
-/* Two halves when open (only then: a closed popover keeps the browser's own display: none). */
+${/* Two halves when open (only then: a closed popover keeps the browser's own display: none). */ ""}
 #pilot[popover]:popover-open { display: grid; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 860px) { #pilot[popover]:popover-open { grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr); } }
 .bzf { position: relative; min-width: 0; }
@@ -80,18 +80,18 @@ button.bzx:hover { color: var(--text); background: var(--raise); }
 .pr-form { padding: 28px 28px 24px; min-width: 0; }
 .pr-form > h2 { font-size: 26px; padding-right: 48px; }
 .pr-form > p.pr-lead { margin: 6px 0 0; color: var(--muted); }
-/* Sign in with a provider: shown only for the providers the Worker has set (worker/src/pilotSignin.ts); the portal's look. */
+${/* Sign in with a provider: shown only for the providers the Worker has set (worker/src/pilotSignin.ts); the portal's look. */ ""}
 .pr-sso { display: grid; gap: 10px; margin: 22px 0 0; }
 .pr-sso[hidden], .pr-sso a[hidden], .pr-who[hidden] { display: none; }
 .pr-sso a, button.pr-or { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-weight: 600; text-decoration: none; transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease); }
 .pr-sso a:hover, button.pr-or:hover { border-color: var(--muted); background: var(--raise); }
 .pr-sso svg { flex: none; width: 20px; height: 20px; }
-/* The e-mail way looks like the other three, so nobody without such an account takes it for a line of text; once open it is the fields' heading. */
+${/* The e-mail way looks like the other three, so nobody without such an account takes it for a line of text; once open it is the fields' heading. */ ""}
 button.pr-or { width: 100%; font: inherit; font-weight: 600; cursor: pointer; }
 button.pr-or[aria-expanded="true"] { border-color: transparent; background: none; }
 p.pr-sso-note { margin: 2px 0 0; font-size: 14px; text-align: center; color: var(--muted); }
 p.pr-who { display: flex; align-items: center; gap: 10px; margin: 18px 0 0; font-size: 14px; }
-/* With sign-in buttons the e-mail fields wait behind "Continue with e-mail" (script only: without it they show at once). */
+${/* With sign-in buttons the e-mail fields wait behind "Continue with e-mail" (script only: without it they show at once). */ ""}
 .pp-sso:not(.pp-mail) #pilot-form { display: none; }
 form.bzf-g { margin: 16px 0 0; display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
 .bzf-g label { display: grid; gap: 6px; min-width: 0; font-size: 14px; }
@@ -99,9 +99,9 @@ form.bzf-g { margin: 16px 0 0; display: grid; gap: 14px; grid-template-columns: 
 .bzf-g input:not([type="hidden"]):not([type="checkbox"]):not([type="file"]), .bzf-g textarea { width: 100%; min-height: 48px; padding: 11px 14px; border-radius: 12px; border: 1px solid var(--muted); background: var(--bg); color: var(--text); font: 400 16px/1.5 var(--font); }
 .bzf-g textarea { min-height: 88px; resize: vertical; }
 .bzf-g ::placeholder { color: var(--muted); opacity: 1; }
-/* As exact as the rule that draws the border, or that one wins and a wrong field never shows. */
+${/* As exact as the rule that draws the border, or that one wins and a wrong field never shows. */ ""}
 .bzf-g.tried :invalid, .bzf-g :user-invalid, .bzf-g.tried input:not([type="hidden"]):not([type="checkbox"]):not([type="file"]):invalid, .bzf-g input:not([type="hidden"]):not([type="checkbox"]):not([type="file"]):user-invalid { border-color: var(--warn); }
-/* The honeypot (src/business/pilotRequest.ts): out of sight and out of the layout, never reached by a person. */
+${/* The honeypot (src/business/pilotRequest.ts): out of sight and out of the layout, never reached by a person. */ ""}
 .bzf-g .hp { position: absolute; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; }
 label.pr-terms { display: flex; align-items: flex-start; gap: 10px; color: var(--muted); cursor: pointer; }
 label.pr-terms input { flex: none; }
@@ -111,11 +111,11 @@ form.tried label.pr-terms input:invalid { outline: 2px solid var(--warn); outlin
 details.pr-more > summary { list-style: none; display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
 details.pr-more > summary::-webkit-details-marker { display: none; }
 details.pr-more > summary::before { content: "+"; width: 16px; text-align: center; font-size: 18px; line-height: 1; } details.pr-more[open] > summary::before { content: "\\2212"; }
-/* Folded means not there, in every browser: Firefox keeps the boxes of a closed details (content-visibility), so say it. */
+${/* Folded means not there, in every browser: Firefox keeps the boxes of a closed details (content-visibility), so say it. */ ""}
 details.pr-more:not([open]) > .pr-mb { display: none; }
 .pr-mb { display: grid; gap: 14px; padding: 6px 0 4px; }
 small.pr-n { justify-self: end; }
-/* The sample invoice: one quiet row; a click or a dropped file lands in the input that covers it. */
+${/* The sample invoice: one quiet row; a click or a dropped file lands in the input that covers it. */ ""}
 .pr-drop { position: relative; display: block; }
 .pr-drop .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .pr-drop label { position: absolute; inset: 0; z-index: 2; }
@@ -136,7 +136,7 @@ small.pr-n { justify-self: end; }
 .bzf-g .act p { margin: 0; text-align: center; font-size: 14px; color: var(--muted); } .bzf-g .act a { color: var(--text); }
 .bzf-st { margin: 0; padding: 12px 14px; border-radius: 12px; font-size: 14px; background: var(--raise); }
 .bzf-st.bad { color: var(--warn); } .bzf-st[hidden] { display: none; }
-/* Received: the reference, and three steps. */
+${/* Received: the reference, and three steps. */ ""}
 .pr-done { display: grid; gap: 8px; }
 .pr-done[hidden], #pilot-form[hidden], .pr-form.sent > h2, .pr-form.sent > .pr-lead, .pr-form.sent > .pr-sso, .pr-form.sent > .pr-who { display: none; }
 .pr-done h3 { font-size: 24px; line-height: 1.2; letter-spacing: -.02em; } .pr-done p { margin: 0; color: var(--muted); }
@@ -147,7 +147,7 @@ p.pr-done-copy { color: var(--muted); }
 ol.pr-next { counter-reset: pr-n; list-style: none; margin: 10px 0 14px; padding: 0; display: grid; gap: 10px; }
 ol.pr-next li { counter-increment: pr-n; display: flex; align-items: center; gap: 10px; }
 ol.pr-next li::before { content: counter(pr-n); display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 8px; font-size: 14px; font-weight: 600; background: var(--raise); }
-/* The pass: the left half, on its own paper. */
+${/* The pass: the left half, on its own paper. */ ""}
 .pp { --pp-paper: #f4f7f6; --pp-ink: #0b1c2c; --pp-soft: #46596a; --pp-line: rgba(11, 28, 44, .14); position: relative; display: grid; align-content: center; gap: 16px; min-width: 0; padding: 32px 30px; background: var(--raise); border-right: 1px solid var(--line); perspective: 1100px; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pp { --pp-paper: #0a1724; --pp-ink: #eef4f6; --pp-soft: #a5b8c5; --pp-line: rgba(238, 244, 246, .16); } }
 :root[data-theme="dark"] .pp { --pp-paper: #0a1724; --pp-ink: #eef4f6; --pp-soft: #a5b8c5; --pp-line: rgba(238, 244, 246, .16); }
@@ -178,12 +178,12 @@ ${tickCss("label.pp-show input", "--bg")}
 ol.pp-next { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 14px; color: var(--muted); counter-reset: pp-n; }
 ol.pp-next li { counter-increment: pp-n; display: flex; gap: 10px; align-items: baseline; }
 ol.pp-next li::before { content: counter(pp-n); flex: none; font-family: var(--mono); font-size: 12px; color: var(--text); }
-/* Sent: the steps stand once, beside the reference (the received screen's list); the pass turns toward the viewer once. */
+${/* Sent: the steps stand once, beside the reference (the received screen's list); the pass turns toward the viewer once. */ ""}
 .pp-card.stamped ~ ol.pp-next { display: none; }
 @keyframes pp-turn { from { transform: rotateY(-22deg) rotateX(8deg) scale(.97); } to { transform: rotateY(0) rotateX(0) scale(1); } }
 @media (prefers-reduced-motion: no-preference) { .pp-card.turn { animation: pp-turn .9s var(--ease) 1 both; } }
 @media (prefers-reduced-motion: reduce) { .pr-sso a { transition: none; } }
-/* A phone: the pass is a low strip on top; the sign-up first in reach. */
+${/* A phone: the pass is a low strip on top; the sign-up first in reach. */ ""}
 @media (max-width: 859px) {
   #pilot[popover] { width: calc(100vw - 16px); max-height: calc(var(--pp-vh, 100dvh) - 16px); margin: 8px auto auto; border-radius: 16px; }
   .pp { padding: 12px 14px; border-right: 0; border-bottom: 1px solid var(--line); gap: 8px; }
@@ -219,8 +219,8 @@ export const PASS_JS = `(function () {
   if (showL) showL.hidden = false;
   var seal = PurserSeal.seal(slot, { sha: WAIT, signatures: "passkey", state: "waiting" });
   function v(n) { var el = form.elements.namedItem(n); return el ? String(el.value || "") : ""; }
-  // The seal: a SHA-256 of the domain, the name and the e-mail as typed (trimmed, the address in lower case); the ink
-  // arrives once, the first time, and changes with every field after. Empty again: the rings again.
+  ${/* The seal: a SHA-256 of the domain, the name and the e-mail as typed (trimmed, the address in lower case); the ink */""}
+  ${/* arrives once, the first time, and changes with every field after. Empty again: the rings again. */""}
   var last = WAIT, printed = false, timer = 0, turn = 0;
   function engrave() {
     var name = v("name").trim(), email = v("email").trim().toLowerCase(), mine = ++turn;
@@ -233,7 +233,7 @@ export const PASS_JS = `(function () {
       if (!printed) { printed = true; seal.print({ sha: hex, state: "signed" }); } else seal.set({ sha: hex, state: "signed" });
     }, function () {});
   }
-  // The line under the button says what is kept, as the form is filled (KEEP_WORDS).
+  ${/* The line under the button says what is kept, as the form is filled (KEEP_WORDS). */""}
   var keep = $("pilot-keep");
   function kept() {
     if (!keep) return;
@@ -242,7 +242,7 @@ export const PASS_JS = `(function () {
   }
   form.addEventListener("change", kept);
   function named() { if (!nameEl) return; var on = !!(show && show.checked) && !!v("name").trim(); nameEl.hidden = !on; nameEl.textContent = on ? v("name").trim() : ""; }
-  // With sign-in buttons the e-mail fields wait behind "Continue with e-mail"; anything typed or filled in opens them.
+  ${/* With sign-in buttons the e-mail fields wait behind "Continue with e-mail"; anything typed or filled in opens them. */""}
   function openMail() { if (pop) pop.classList.add("pp-mail"); if (mail) mail.setAttribute("aria-expanded", "true"); }
   if (mail) mail.addEventListener("click", function () { openMail(); var n = form.elements.namedItem("name"); if (n && n.focus) { try { n.focus(); } catch (x) {} } });
   form.addEventListener("input", function () { if (v("name") || v("email")) openMail(); named(); kept(); clearTimeout(timer); timer = setTimeout(engrave, 160); });
@@ -253,14 +253,14 @@ export const PASS_JS = `(function () {
     if (!any || v("name") || v("email")) openMail();
     named(); engrave();
   });
-  // The request's states, told by the form's script: stamped only with a reference of the Worker's shape.
+  ${/* The request's states, told by the form's script: stamped only with a reference of the Worker's shape. */""}
   function day(d) { try { return d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }); } catch (x) { return ""; } }
   var ref = "";
   form.addEventListener("pilot:state", function (e) {
     var s = e && e.detail ? e.detail.state : "";
     if (s === "signin-failed" || s === "failed" || s === "toomany" || s === "offline") {
       openMail();
-      // Said where it can be read: on a phone the line under the button can be below the fold.
+      ${/* Said where it can be read: on a phone the line under the button can be below the fold. */""}
       var said2 = $("pilot-status");
       if (said2 && said2.scrollIntoView) setTimeout(function () { try { said2.scrollIntoView({ block: "nearest" }); } catch (x) {} }, 50);
     }
@@ -274,7 +274,7 @@ export const PASS_JS = `(function () {
     if (card) { card.classList.add("stamped"); var still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches; if (!still) card.classList.add("turn"); }
     if (save) save.hidden = false;
   });
-  // A phone's keyboard: the dialog is as tall as what is left of the screen, and the send button stays in reach.
+  ${/* A phone's keyboard: the dialog is as tall as what is left of the screen, and the send button stays in reach. */""}
   var vv = typeof visualViewport !== "undefined" ? visualViewport : null;
   if (vv && pop && pop.style && pop.style.setProperty) { var fit = function () { pop.style.setProperty("--pp-vh", vv.height + "px"); }; fit(); vv.addEventListener("resize", fit); }
   form.addEventListener("focusin", function (e) {
@@ -282,7 +282,7 @@ export const PASS_JS = `(function () {
     if (!act || !t || (t.name !== "name" && t.name !== "email")) return;
     setTimeout(function () { try { act.scrollIntoView({ block: "nearest" }); if (t.scrollIntoView) t.scrollIntoView({ block: "nearest" }); } catch (x) {} }, 320);
   });
-  // The picture: the pass as it stands, drawn on a canvas here; its file is named by the reference alone.
+  ${/* The picture: the pass as it stands, drawn on a canvas here; its file is named by the reference alone. */""}
   if (save) save.addEventListener("click", function () {
     if (!card || !card.getBoundingClientRect) return;
     var box = card.getBoundingClientRect(), k = 2, c = document.createElement("canvas"), g = c.getContext("2d");
@@ -303,7 +303,7 @@ export const PASS_JS = `(function () {
       document.body.append(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
     }, "image/png");
   });
-  // Something the form already said before this script ran (a sign-in that did not finish): its fields are open.
+  ${/* Something the form already said before this script ran (a sign-in that did not finish): its fields are open. */""}
   var said = $("pilot-status");
   if (said && !said.hidden) openMail();
   named(); engrave();

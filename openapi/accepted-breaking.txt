@@ -1,4 +1,4 @@
-Changes to the published API that break a caller on purpose within a major version, each because leaving it would weaken a payment check. CI's oasdiff step passes over exactly these lines and fails on any other (docs/releasing.md). Emptied when the major version moves.
+Changes to the published API that break a caller on purpose within a major version, each because leaving it would weaken a payment check, or because only the specification's words change and no caller stops working (the entry says which). CI's oasdiff step passes over exactly these lines and fails on any other (docs/releasing.md). Emptied when the major version moves.
 
 22 December 2026. Releasing a payment held because no alert target confirmed the signature takes a signed-in person's fresh passkey; an API key with the approve scope can no longer do it.
 error at openapi/purser.yaml, in API POST /v1/engine/proposals/{id}/release the endpoint scheme security `bearer: [approve]` was removed from the API
@@ -7,3 +7,8 @@ error at openapi/purser.yaml, in API POST /v1/engine/proposals/{id}/release the 
 error at openapi/purser.yaml, in API POST /v1/headless/auditor-links the endpoint scheme security `bearer: [read]` was removed from the API
 error at openapi/purser.yaml, in API POST /v1/headless/channels the endpoint scheme security `bearer: [admin]` was removed from the API
 error at openapi/purser.yaml, in API POST /v1/headless/email-senders the endpoint scheme security `bearer: [admin]` was removed from the API
+
+26 December 2026. The recovery of a lost post-quantum key is now also the CFO's, not only an owner's. Only a signed-in person after a fresh passkey assertion ever reached these three, never a key; an owner's sign-in holds `read` beside `admin`, so nobody who could call them stops being able to, and the route itself still refuses anyone who is neither an owner nor the CFO.
+error at openapi/purser.yaml, in API POST /v1/engine/passkey/pq/recovery the security scope `read` was added to the endpoint's security scheme `bearer`
+error at openapi/purser.yaml, in API POST /v1/engine/passkey/pq/recovery/{id}/cancel the security scope `read` was added to the endpoint's security scheme `bearer`
+error at openapi/purser.yaml, in API POST /v1/engine/passkey/pq/recovery/{id}/confirm the security scope `read` was added to the endpoint's security scheme `bearer`

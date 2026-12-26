@@ -4,6 +4,7 @@
 // thief of the lost phone could still sign a payment with it: after the recovery that key approves nothing, what it
 // approved that has not run goes back for a new signature, and every owner is told. A new approval key the recovered
 // owner enrols starts from scratch (its cooling-off, cloud/src/console.ts).
+import { tenantTag } from "../src/audit/ledgerTenant.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PRIVACY_NOTICE } from "../cloud/src/privacy.js";
 import type { EmailProvider } from "../cloud/src/alerts.js";
@@ -85,7 +86,7 @@ describe("a completed owner recovery ends the lost owner's approval keys", () =>
     const ledger = ledgers.get(A.id)!;
     expect(ledger.prepare("SELECT status, label FROM passkeys WHERE credential_id = ?").get(lostPhone.credentialId)).toEqual({ status: "REVOKED", label: "Owner (revoked: owner recovery)" });
     const revoked = ledger.prepare("SELECT payload_json FROM audit_log WHERE event = 'passkey.revoked' AND subject = ?").all(lostPhone.credentialId) as { payload_json: string }[];
-    expect(revoked.map((r) => JSON.parse(r.payload_json) as unknown)).toEqual([{ reason: "the owner's account was recovered: approval keys from before the recovery are revoked" }]);
+    expect(revoked.map((r) => JSON.parse(r.payload_json) as unknown)).toEqual([{ reason: "the owner's account was recovered: approval keys from before the recovery are revoked", ledger_tenant: tenantTag(A.id) }]);
   });
 
   it("when the engine cannot be reached, the recovery stands; the revocation is retried until it lands, and never takes a key enrolled after the recovery", async () => {

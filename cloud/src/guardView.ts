@@ -39,20 +39,20 @@ export const GUARD_WORDS = {
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const GUARD_VIEW_JS = String.raw`
-// --- Sentinel Guard on #/security (./guardView.ts) -----------------------------------------------------------------------
+${/* --- Sentinel Guard on #/security (./guardView.ts) ----------------------------------------------------------------------- */""}
 const GD_W=` + json(GUARD_WORDS) + String.raw`;
 function gdw(k,v){const W=GD_W[NL?'nl':'en'];let s=W[k]??GD_W.en[k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s}
-// g: GET /v1/security/guard. h: {stamp(iso), btn(text,cls,icon), undo(id), stop()}: undo and stop ask for the passkey.
+${/* g: GET /v1/security/guard. h: {stamp(iso), btn(text,cls,icon), undo(id), stop()}: undo and stop ask for the passkey. */""}
 function guardViewOf(g,el,h){
   const pill=(cls,text)=>el('span','pill sc-pill '+cls,text),lang=NL?'nl':'en';
-  // What an answer says stands next to the button it is about.
+  ${/* What an answer says stands next to the button it is about. */""}
   const status=()=>{const s=el('div','gd-msg');s.setAttribute('role','status');return s};
   const withPasskey=(b,msg,run)=>{b.onclick=async()=>{b.disabled=true;try{await run();}catch(e){if(!h.quiet(e))msg.replaceChildren(el('p','note-bad',(e&&e.message)||String(e)))}finally{b.disabled=false}}};
   const cv=g.canary;const canary=cv.drift.length?pill('sev-high',gdw('g_canary_bad')):cv.last_at?pill('sev-none',gdw('g_canary_ok',{when:h.stamp(cv.last_at)})):pill('sev-info',gdw('g_canary_none'));
   const meta=el('div','sc-chips gd-meta',[canary,pill(g.log_intact?'sev-none':'sev-critical',gdw(g.log_intact?'g_log_ok':'g_log_bad')),pill('sev-info',g.triage==='on'?gdw('g_model',{model:g.model}):gdw('g_triage_off'))]);
   const four=(lines)=>el('dl','gd-four',lines.flatMap((x,i)=>[el('dt','',gdw('l_'+i)),el('dd','',x)]));
   const none=g.cases.length>1&&g.cases.every((c)=>c.told===0);
-  // Written by a model, and marked so for a machine too (EU AI Act, Article 50).
+  ${/* Written by a model, and marked so for a machine too (EU AI Act, Article 50). */""}
   const aiSaid=(x)=>{const p=el('p','',gdw('g_ai',{x}));p.setAttribute('data-ai-generated','true');return p};
   const caseOf=(c)=>{const msg=status();
     const undo=c.stops.map((s)=>{const u=h.btn(gdw('u_'+s.action,{t:s.target}),'','scan-face');withPasskey(u,msg,async()=>{await h.undo(s.id);u.replaceWith(el('p','note-ok',gdw('g_undone')))});u.dataset.id=s.id;return u});

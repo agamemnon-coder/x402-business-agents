@@ -134,11 +134,11 @@ const JS = `
   function el(tag, cls, kids) { var n = document.createElement(tag); if (cls) n.className = cls; (kids || []).forEach(function (k) { if (k !== null && k !== undefined) n.appendChild(typeof k === "string" ? document.createTextNode(k) : k); }); return n; }
   function ic(name) { var s = document.createElement("span"); s.innerHTML = D.icons[name]; var n = s.firstChild; n.setAttribute("class", "i"); return n; }
   function status(text, bad) { $("v-status").textContent = text; $("v-status").className = "status" + (bad ? " bad" : ""); }
-  // Money as people read it: EUR 1,794.50.
+  ${/* Money as people read it: EUR 1,794.50. */""}
   function eur(cur, a) { var n = Number(a); if (a === undefined || a === null || a === "" || !isFinite(n)) return null; return (cur || "") + " " + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function row(label, val) { return val === undefined || val === null || val === "" ? [] : [el("dt", "", [label]), el("dd", "", [String(val)])]; }
-  // 22 Dec 2026: a verdict is about the file on the page. A new file takes the old one's verdict away at once (also a file
-  // that cannot be read), and only the newest check writes: a slower one of an earlier file says nothing.
+  ${/* 22 Dec 2026: a verdict is about the file on the page. A new file takes the old one's verdict away at once (also a file */""}
+  ${/* that cannot be read), and only the newest check writes: a slower one of an earlier file says nothing. */""}
   var newest = 0;
   function clear() {
     $("v-verdict").hidden = true; ["ok", "failed", "unchecked"].forEach(function (k) { delete $("v-verdict").dataset[k]; });
@@ -158,20 +158,20 @@ const JS = `
         var li = el("li", c.unchecked ? "unk" : c.ok ? "ok" : "bad", [ic(c.unchecked ? "triangle-alert" : c.ok ? "check" : "octagon-x"), el("b", "", [c.unchecked ? "NOT CHECKED" : c.ok ? "pass" : "FAIL"]), el("span", "", [el("em", "", [c.check + ": "]), c.detail])]);
         li.dataset.check = c.check; return li;
       }));
-      // A bundle without Purser's signature says so (4 Dec): made before hybrid bundles, or made or left without one.
-      // And one without the post-quantum signature says the passkey signed alone (21 Dec).
+      ${/* A bundle without Purser's signature says so (4 Dec): made before hybrid bundles, or made or left without one. */""}
+      ${/* And one without the post-quantum signature says the passkey signed alone (21 Dec). */""}
       var notes = v.checks.length > 1 ? [v.approval && v.approval.state === "passkey-alone" ? v.approval.words : "", v.purser && v.purser.state === "none" ? v.purser.words : ""] : [];
       $("v-purser").textContent = notes.filter(Boolean).map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1) + "."; }).join(" ");
       var t = b && typeof b.terms === "object" && b.terms ? b.terms : {}, d = b && b.decision ? b.decision : {};
       $("v-terms").replaceChildren.apply($("v-terms"), [].concat(row("Decision", d.outcome), row("Payee", t.beneficiary_name || t.vendor), row("Amount", eur(t.currency, t.amount)),
         row("Account", t.iban_last4 ? "···· " + t.iban_last4 : null), row("Proposal", b && b.proposal_id), row("Site (rpId)", b && b.rp_id),
         b && b.asked && b.asked.terms ? row("Asked amount", eur(b.asked.terms.currency, b.asked.terms.amount)) : [],
-        // A negotiated payment (15 Nov): what the agents agreed, beside the signed terms (not part of what is checked).
+        ${/* A negotiated payment (15 Nov): what the agents agreed, beside the signed terms (not part of what is checked). */""}
         b && b.negotiation ? [].concat(row("Negotiated", "invoice " + b.negotiation.original_invoice_no + ": " + eur(b.negotiation.currency, b.negotiation.original_amount) + " to " + eur(b.negotiation.currency, b.negotiation.agreed_amount)),
           row("Discount", eur(b.negotiation.currency, b.negotiation.discount)), row("Agreement SHA-256", b.negotiation.agreement_sha256), row("Turns", b.negotiation.turns),
           b.negotiation.superseded ? row("Original", "superseded by the negotiated terms") : []) : []));
       $("v-terms").hidden = false;
-      // The refusal's line of "What this proves" only for a refusal's bundle (one with the asked terms).
+      ${/* The refusal's line of "What this proves" only for a refusal's bundle (one with the asked terms). */""}
       $("v-means-refusal").hidden = !(b && b.asked);
       $("v-means-signed").hidden = !(b && b.purser_signature);
       status(name ? "Checked " + name + " in this browser; nothing was sent anywhere." : "");

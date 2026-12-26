@@ -243,8 +243,14 @@ What this did not close then, a passkey written into the database file, the outs
   Since 12 December (P11-007, X-PLAN-042) the phone pages and the installed app's start page also require Trusted
   Types: their script's first statement is the one default policy (`src/ui/trustedTypes.ts`), which lets only `/sw.js`
   through as a script URL and no HTML but one of Purser's icons; Ask Purser and /try's admin page require them with no
-  policy at all (`test/trusted-types-pages.test.ts`). The local payables page is not yet covered (its PDF viewer's
-  worker needs its own script URL checked in a browser first).
+  policy at all (`test/trusted-types-pages.test.ts`). Since 25 December every page Purser serves does: the local payables, books and
+  vault pages, the frame a supplier's PDF is drawn in (one policy of its own name, `purser-pdf`, for the one worker
+  address it made itself) and each page whose script makes no policy, or that has none (`trusted-types 'none'`,
+  so no script can take the name). Both Workers add the directive to a
+  page whose policy lacks it in the last step of every answer (`withSiteBaseline`, `worker/src/core.ts`; `withBaseline`,
+  `cloud/src/baseHeaders.ts`). Proof: `test/trusted-types-walk.test.ts` and `test/surface-hardening.test.ts` read each
+  served page and the scripts it loads for a raw DOM sink; `npx tsx test/browser/trusted-types.check.ts` injects each
+  sink in Chromium, and opens the same pages with Trusted Types taken away.
 - **Finding 1.3, a passkey written into the database.** Before, it was enrolled. Now the enrolment ceremony seals each
   passkey: an HMAC of its id, public key, RP id, origin, person and enrolment time, with a key outside the ledger
   (`PURSER_ENROLMENT_SEAL_KEY`, or `passkey-seal.key` in the keys directory; `src/passkey/seal.ts`). The intake of a
@@ -303,6 +309,18 @@ What it does not cover, said plainly:
 - **Task cards** keep their own control: single-use, the task's merchant categories, the approved amount,
   closed by Airwallex after the one purchase. They are not frozen between purchases, since they make only one.
 - **Cost.** Two more Airwallex calls per purchase (thaw and refreeze).
+
+### The company is in every audit row's hash (25 December)
+
+Each company has a ledger of its own, and each row of its audit log is chained to the one before. A row says which row it is
+and what happened, but it did not say whose it was: a row copied from another company's log and chained in again with right
+hashes looked like the company's own. In Purser Cloud each new row now carries `ledger_tenant`, 128 bits of SHA-256 over the
+company's id, in the payload its hash covers (`src/audit/ledgerTenant.ts`, `src/lib/ledgerTag.ts`). A row that names another
+company is a log that does not verify, so no money moves on it; the cloud's read model refuses it on the way in, and an
+export or a dossier with rows of two companies does not verify. Rows from before carry no name and verify as before, and so
+does a row an older version of the Worker writes: what is refused is another company's name, not a missing one. Whoever can
+write the whole log can write the name too; that is what the signed checkpoints below are for. A runner's ledger holds one
+company and names none. Tests: `test/audit-tenant-tag.test.ts`.
 
 ### Signed audit checkpoints (20 November, outside audit 1.4)
 
@@ -711,6 +729,13 @@ fixed, each with a test that failed before.
 ## Security headers and rate limits (checked 2 November)
 
 Read from the code that serves each answer and asserted in `test/security-headers.test.ts`.
+
+Since 25 December one last step adds what an answer lacks, on every kind of answer: `withSiteBaseline`
+(`worker/src/core.ts`) on the site, `withBaseline` (`cloud/src/baseHeaders.ts`) in Purser Cloud, `localBaseline`
+(`src/servers/localHeaders.ts`) on the pages of this machine, whose unknown addresses and errors no longer show Express's
+own page. New on all three: `cross-origin-resource-policy` (`src/lib/resourcePolicy.ts`: `same-origin`, but for a picture,
+a file any origin may read and a redirect, which holds nothing). Not set by Purser: the headers of an error page
+Cloudflare itself shows.
 
 | Where | Headers | Finding |
 |---|---|---|

@@ -465,13 +465,15 @@ describe("the events and the archive", () => {
   });
 });
 
-describe("recovering a lost post-quantum key (4 Dec verification): owners only, a fresh passkey, the caller's own tenant", () => {
+describe("recovering a lost post-quantum key (4 Dec verification): owners and the CFO only (26 Dec 2026: the CFO signs, so a lost key is theirs to recover, and theirs to stop), a fresh passkey, the caller's own tenant", () => {
   const SECRET = "test-only-session-secret-0123456789abcdef";
   const SESSION = "test-only-session-token";
   const ASK = { partner: "cred-max-00000001", reason: "the laptop holding the post-quantum key was stolen" };
   const ASSERTION = { id: "cred-cfo-0001", rawId: "cred-cfo-0001", type: "public-key", response: {} };
   const fresh = async (caller: Caller) => ({ authorization: `Bearer ${SESSION}`, [STEP_UP_HEADER]: (await stepUpToken(SECRET, SESSION, caller, new Date("2026-11-20T10:00:00Z"))).token });
   const seen: Json[] = [];
+  /** A host that cannot say whether anyone hears of it lets no person start it alone. */
+  const ALONE = { refused: "nobody can be told here, so one person alone cannot start this" };
   const engine: Partial<EngineApi> = {
     pqLegRecoveryRequest: async (a) => { seen.push({ request: a }); return { ok: true, recovery_id: "R-0123456789abcdef", challenge: "ch", confirm_by: "2026-11-21T10:00:00.000Z" }; },
     pqLegRecoveryConfirm: async (a) => { seen.push({ confirm: a }); return a.person === "u_cfo" ? { ok: true, recovery_id: a.recovery_id, confirmed_by: ["Carla CFO"], not_before: null } : { ok: false, reason: "not yours" }; },
@@ -483,12 +485,12 @@ describe("recovering a lost post-quantum key (4 Dec verification): owners only, 
     { path: "/v1/engine/passkey/pq/recovery/{id}/cancel", params: ["R-0123456789abcdef"], body: {} },
   ];
 
-  it("refuses a key, a non-owner, an OIDC sign-in and an owner without a fresh passkey assertion; the engine is never asked", async () => {
+  it("refuses a key, a viewer, an accountant, an OIDC sign-in and an owner without a fresh passkey assertion; the engine is never asked", async () => {
     seen.length = 0;
-    const cfo: Caller = { ...session(), role: "cfo" };
+    const viewer: Caller = { ...session(), role: "viewer" }, accountant: Caller = { ...session(), role: "accountant" };
     const oidc = { ...session(), via: "oidc" } as Caller;
     for (const r of routes) {
-      for (const caller of [key(), cfo, oidc]) {
+      for (const caller of [key(), viewer, accountant, oidc]) {
         await expect(run({ method: "POST", path: r.path, params: r.params, body: r.body, caller, engine, env: { sessionSecret: SECRET }, headers: await fresh(caller) }), `${r.path}`).rejects.toThrow(AuthError);
       }
       await expect(run({ method: "POST", path: r.path, params: r.params, body: r.body, engine, env: { sessionSecret: SECRET } })).rejects.toThrow(StepUpRequired);
@@ -508,7 +510,7 @@ describe("recovering a lost post-quantum key (4 Dec verification): owners only, 
     expect(confirm.status).toBe(200);
     const cancel = await run({ method: "POST", path: routes[2]!.path, params: routes[2]!.params, body: {}, engine, env: { sessionSecret: SECRET }, headers: await fresh(owner), heard });
     expect(cancel).toMatchObject({ status: 200, json: { cancelled: "R-0123456789abcdef" } });
-    expect(seen).toEqual([{ request: { by: "Carla CFO", ...ASK } }, { confirm: { person: "u_cfo", recovery_id: "R-0123456789abcdef", response: ASSERTION } }, { cancel: { by: "Carla CFO", recovery_id: "R-0123456789abcdef" } }]);
+    expect(seen).toEqual([{ request: { by: "Carla CFO", ...ASK, alone: ALONE } }, { confirm: { person: "u_cfo", recovery_id: "R-0123456789abcdef", response: ASSERTION, alone: ALONE } }, { cancel: { by: "Carla CFO", recovery_id: "R-0123456789abcdef" } }]);
     expect(heard.told.map(([k]) => k)).toEqual(["approval_key.pq_recovery_requested", "approval_key.pq_recovery_confirmed", "approval_key.pq_recovery_cancelled"]);
     // A malformed recovery id is not asked about.
     expect(await run({ method: "POST", path: routes[2]!.path, params: ["R-../x"], body: {}, engine, env: { sessionSecret: SECRET }, headers: await fresh(owner) })).toMatchObject({ status: 404 });

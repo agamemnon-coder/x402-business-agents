@@ -11,6 +11,7 @@ import type { DB } from "../src/db/open.js";
 import { BILL_CALL_CODES } from "../cloud/src/engine/routes.js";
 import { BILL_CALL_OUTCOMES, BILL_CALL_TAG, recordBillCall, recordWithdrawal } from "../src/policy/billCall.js";
 import { CALLBACK_TAG, standingConfirmation } from "../src/policy/callbackVerify.js";
+import { applyModelList } from "../src/passkey/pqSecurityKeyLeg.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { addPerson, listedSession, ORIGIN, RP, signIn, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
@@ -320,6 +321,30 @@ describe("a no is withdrawn by another owner only", () => {
     expect(() => recordWithdrawal(db(), {}, "x", "treasury" as never)).toThrow(/only a person withdraws/);
     expect(count("bill_call_withdrawals")).toBe(0);
     expect((await view(held)).account_denied).not.toHaveProperty("withdrawn");
+  });
+
+  it("not with a key of a kind reported unsafe (src/passkey/modelStatus.ts): it takes no no back and notes no yes", async () => {
+    const MODEL = "6a5f1c3e-1111-4222-8333-444455556666", list = (n: number, off: boolean) => applyModelList(db(), { no: n, nextUpdate: "2027-02-01", models: off ? [{ aaguid: MODEL, status: "REVOKED", description: "Bad Key 5" }] : [] }, new Date());
+    const had = (db().prepare("SELECT aaguid FROM passkeys WHERE credential_id = ?").get(phone.credentialId) as { aaguid: string | null }).aaguid, notes = count("bill_calls");
+    db().prepare("UPDATE passkeys SET aaguid = ? WHERE credential_id = ?").run(MODEL, phone.credentialId);
+    list(1, true);
+    const st = await ask(s1, held, no), r = await post(s1, held, { note_id: no, recorded_at: st.json.recorded_at, credential: sign(phone, st.json.challenge as string) });
+    expect(r.status).not.toBe(200);
+    expect(r.json.error).toMatch(/kind of key as unsafe/);
+    const yes = await said(s1, phone, held, before.contact_id, "THEIRS");
+    expect(yes.status).not.toBe(201);
+    expect(yes.json.error).toMatch(/kind of key as unsafe/);
+    expect([count("bill_calls"), count("bill_call_withdrawals")]).toEqual([notes, 0]);
+    // Beside a key that works, the stopped one is not offered.
+    expect(st.json.allow).toEqual([phone.credentialId]);
+    const cols = (db().pragma("table_info(passkeys)") as { name: string }[]).map((x) => x.name).join(", ");
+    db().prepare(`INSERT INTO passkeys (${cols}) SELECT ${cols.replace("credential_id", "'k-spare'").replace(/\blabel\b/, "'Spare'").replace("aaguid", "NULL")} FROM passkeys WHERE credential_id = ?`).run(phone.credentialId);
+    db().prepare("INSERT INTO engine_passkey_people (credential_id, person) SELECT 'k-spare', person FROM engine_passkey_people WHERE credential_id = ?").run(phone.credentialId);
+    expect((await ask(s1, held, no)).json.allow).toEqual(["k-spare"]);
+    db().prepare("DELETE FROM engine_passkey_people WHERE credential_id = 'k-spare'").run();
+    db().prepare("DELETE FROM passkeys WHERE credential_id = 'k-spare'").run();
+    list(2, false);
+    db().prepare("UPDATE passkeys SET aaguid = ? WHERE credential_id = ?").run(had, phone.credentialId);
   });
 
   it("another owner does: the note is kept, both are shown and audited, the bill stays held; without that key the no is back", async () => {

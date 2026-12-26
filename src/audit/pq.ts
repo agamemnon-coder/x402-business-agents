@@ -81,6 +81,8 @@ export const PQ_CONTEXT = {
   proofBundle: "purser.proof-bundle/v2",
   /** A signed tree head of a company's approver-key log (4 Dec; src/keylog/head.ts, docs/security/key-transparency.md). */
   keyLogHead: "purser.keylog.head/v1",
+  /** A signed tree head of a company's approval log (25 Dec; src/approvallog/, docs/security/approval-log.md). */
+  approvalLogHead: "purser.approval-log.head/v1",
   /** A deploy's code manifest (4 Dec; src/codeTransparency/, docs/security/code-transparency.md). */
   codeManifest: "purser.code-manifest/v1",
   /** The measured engine's image manifest (4 Dec; src/attest/engineManifest.ts, docs/security/confidential-engine.md). */

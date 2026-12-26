@@ -17,6 +17,7 @@ import { openDb, type DB } from "../src/db/open.js";
 import { confirmPasskey, fingerprintOf, openEnrolment } from "../src/passkey/ledger.js";
 import { processRegistration, type InboxItem } from "../src/passkey/process.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
+import { applyModelList } from "../src/passkey/pqSecurityKeyLeg.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { memoryKek, rotationContext } from "./support/rotation.js";
 
@@ -309,6 +310,16 @@ describe("a notary key: the CFO's passkey over the rotation's own challenge", ()
     const stranger = new FakeAuthenticator();
     const r = await completeRotation(n.ctx, { rotationId: p.rotation_id, cfo: { credential_id: stranger.credentialId, assertion: stranger.sign({ challenge: rotationChallenge(p.rotation_hash!), origin: ORIGIN, rpId: RP }) }, now: at(1) });
     expect(r.detail).toMatch(/not an active approval passkey of this company/);
+  });
+
+  it("nor does the CFO's key once its kind is reported unsafe (src/passkey/modelStatus.ts): the rotation goes on waiting", async () => {
+    const n = await notaryCompany(), MODEL = "6a5f1c3e-1111-4222-8333-444455556666";
+    const p = await rotate(n.ctx, { cls: "notary", keyId: n.first.descriptor.key_id, now: at(1) });
+    n.db.prepare("UPDATE passkeys SET aaguid = ?").run(MODEL);
+    applyModelList(n.db, { no: 1, nextUpdate: "2027-02-01", models: [{ aaguid: MODEL, status: "REVOKED", description: null }] }, at(1));
+    const r = await completeRotation(n.ctx, { rotationId: p.rotation_id, cfo: { credential_id: n.hw.credentialId, assertion: n.hw.sign({ challenge: rotationChallenge(p.rotation_hash!), origin: ORIGIN, rpId: RP, counter: 1 }) }, now: at(1) });
+    expect(r.status).not.toBe("ACTIVE");
+    expect(r.detail).toMatch(/kind of key as unsafe/);
   });
 });
 

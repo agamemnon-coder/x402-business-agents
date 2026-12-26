@@ -42,6 +42,7 @@
     "intent": "purser.checkpoint-intent/v1",
     "proofBundle": "purser.proof-bundle/v2",
     "keyLogHead": "purser.keylog.head/v1",
+    "approvalLogHead": "purser.approval-log.head/v1",
     "codeManifest": "purser.code-manifest/v1",
     "engineImage": "purser.engine-image-manifest/v1",
     "keyRotation": "purser.key-rotation/v1",

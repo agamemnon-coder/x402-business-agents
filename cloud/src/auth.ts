@@ -487,8 +487,8 @@ async function fromSession(sql: Sql, secret: string, token: string, now: Date, o
   }
   if (p.m !== undefined) throw new AuthError(401, "bad session");
   const hasCfo = p.r === "owner" ? await companyHasCfo(sql, p.t) : false;
-  // The last CFO was erased: approving waits, or a second owner confirms (./cfoGone.ts). A CFO now was made one since (the
-  // wait starts only when nobody else counted as one), so the owner who erased the last one could have made them: they wait too.
+  // The last CFO was erased, sooner than 72 hours after it was asked for: approving waits (./cfoGone.ts). A CFO now was
+  // made one since, so the owner who erased the last one could have made them: they wait too.
   const waits = p.r === "cfo" || (p.r === "owner" && !hasCfo) ? await approvalsWait(sql, p.t, now) : null;
   const scopes = scopesOf(p.r, { companyHasCfo: hasCfo, waits: !!waits });
   const approves = approvesAs(p.r, scopes);
@@ -638,7 +638,7 @@ export function need(c: Caller, scope: Scope): void {
   if (c.via && c.role && !hasScope(c.scopes, scope) && hasScope(scopesOf(c.role, { companyHasCfo: false }), scope)) throw new PasskeyRequired(scope === "approve" ? "approve payments" : "do this");
   if (scope === "approve" && !hasScope(c.scopes, scope)) {
     throw new AuthError(403, c.kind === "key" ? "a key never approves: approving is a signed-in CFO's passkey over the exact terms"
-      : c.approvesFrom ? `the company's last CFO was erased: ${c.role === "cfo" ? "a new CFO's" : "an owner's"} approval counts from ${c.approvesFrom}, or once a second owner confirms it (docs/security/approver-continuity.md)`
+      : c.approvesFrom ? `the company's last CFO was erased: ${c.role === "cfo" ? "a new CFO's" : "an owner's"} approval counts from ${c.approvesFrom} (docs/security/approver-continuity.md)`
       : c.role === "owner" ? "this company has a CFO: the CFO approves payments, not an owner (separation of duties; docs/security/roles.md)"
         : "only the CFO approves payments (or an owner, in a company with no CFO)");
   }
@@ -760,31 +760,35 @@ export async function companyOfPasskey(sql: Sql, credentialId: string): Promise<
   return rows.length === 1 ? rows[0]!.tenant_id : null;
 }
 
-/** `challengeOf`: the company the challenge was issued for, when the sign-in named none (ANY_COMPANY). */
-export async function passkeyLogin(sql: Sql, a: { tenantId: string; challengeOf?: string; challengeId: string; credentialId: string; assertion: AssertionB64; rpId: string; origin: string; secret: string; now: Date; client?: { userAgent: string | null; ip: string | null } }): Promise<{ token: string; role: Role; user_id: string; idle_ms: number; absolute_ms: number }> {
-  // Used once, whatever the outcome, and taken atomically: the same assertion sent several times at once gets one
-  // session (the update succeeds for one request only); a failed attempt cannot be retried with the same challenge.
-  const iso = a.now.toISOString();
-  if (!a.challengeId.startsWith("c")) throw new AuthError(401, "the sign-in challenge is unknown, used or expired");
-  // The company the challenge was issued for: none when the sign-in named none (ANY_COMPANY).
-  const of = a.challengeOf ?? a.tenantId;
-  let ch: { challenge: string };
-  const derived = await statelessChallengeBytes(a.secret, of, a.challengeId, a.now);
+/**
+ * The bytes of a sign-in challenge issued for `of` (a company, ANY_COMPANY, or a ceremony of its own: ./cfoStop.ts).
+ * Used once, whatever the outcome, and taken atomically: the same assertion sent several times at once gets one
+ * session (the update succeeds for one request only); a failed attempt cannot be retried with the same challenge.
+ */
+export async function takeChallenge(sql: Sql, secret: string, of: string, challengeId: string, now: Date): Promise<string> {
+  const iso = now.toISOString(), gone = () => new AuthError(401, "the sign-in challenge is unknown, used or expired");
+  if (!challengeId.startsWith("c")) throw gone();
+  const derived = await statelessChallengeBytes(secret, of, challengeId, now);
   if (derived) {
     // A stateless challenge (newChallenge): taken by writing its row, used at once; a second take of the same id meets
     // the row (its primary key) and is refused. The row goes with the housekeeping once its end is past.
-    const end = new Date(parseInt(STATELESS_CHALLENGE_ID.exec(a.challengeId)![2]!, 36)).toISOString();
+    const end = new Date(parseInt(STATELESS_CHALLENGE_ID.exec(challengeId)![2]!, 36)).toISOString();
     // The rows takes write go once their end is past: anyone may post a sign-in, so none stays for good (review 1.7).
     await sql.run("DELETE FROM challenges WHERE tenant_id = ? AND expires_at <= ?", [of, iso]);
-    const taken = await sql.run("INSERT INTO challenges (id, tenant_id, challenge, expires_at, used_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING", [a.challengeId, of, "stateless", end, iso]);
-    if (taken.changes !== 1) throw new AuthError(401, "the sign-in challenge is unknown, used or expired");
-    ch = { challenge: derived };
-  } else {
-    if (STATELESS_CHALLENGE_ID.test(a.challengeId)) throw new AuthError(401, "the sign-in challenge is unknown, used or expired");
-    const taken = await sql.run("UPDATE challenges SET used_at = ? WHERE id = ? AND tenant_id = ? AND used_at IS NULL AND expires_at > ?", [iso, a.challengeId, of, iso]);
-    if (taken.changes !== 1) throw new AuthError(401, "the sign-in challenge is unknown, used or expired");
-    ch = (await sql.first<{ challenge: string }>("SELECT challenge FROM challenges WHERE id = ? AND tenant_id = ?", [a.challengeId, of]))!;
+    const taken = await sql.run("INSERT INTO challenges (id, tenant_id, challenge, expires_at, used_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING", [challengeId, of, "stateless", end, iso]);
+    if (taken.changes !== 1) throw gone();
+    return derived;
   }
+  if (STATELESS_CHALLENGE_ID.test(challengeId)) throw gone();
+  const taken = await sql.run("UPDATE challenges SET used_at = ? WHERE id = ? AND tenant_id = ? AND used_at IS NULL AND expires_at > ?", [iso, challengeId, of, iso]);
+  if (taken.changes !== 1) throw gone();
+  return (await sql.first<{ challenge: string }>("SELECT challenge FROM challenges WHERE id = ? AND tenant_id = ?", [challengeId, of]))!.challenge;
+}
+
+/** `challengeOf`: the company the challenge was issued for, when the sign-in named none (ANY_COMPANY). */
+export async function passkeyLogin(sql: Sql, a: { tenantId: string; challengeOf?: string; challengeId: string; credentialId: string; assertion: AssertionB64; rpId: string; origin: string; secret: string; now: Date; client?: { userAgent: string | null; ip: string | null } }): Promise<{ token: string; role: Role; user_id: string; idle_ms: number; absolute_ms: number }> {
+  // The company the challenge was issued for: none when the sign-in named none (ANY_COMPANY).
+  const ch = { challenge: await takeChallenge(sql, a.secret, a.challengeOf ?? a.tenantId, a.challengeId, a.now) };
   const db = new TenantDb(sql, a.tenantId);
   const cred = await db.one<{ user_id: string; x: string; y: string; counter: number }>("credentials", { credential_id: a.credentialId });
   if (!cred) throw new AuthError(401, "unknown passkey");
@@ -877,6 +881,8 @@ export async function enrolPasskey(sql: Sql, a: { tenantId: string; enrolmentId:
   const person = await db.one<{ erased_at: string | null; role: Role; session_gen: number }>("users", { id: e.user_id });
   if (!person || person.erased_at || (await isDeactivated(sql, a.tenantId, e.user_id))) throw new AuthError(401, "this person has no access");
   if (await db.one("credentials", { credential_id: a.credentialId })) throw new AuthError(401, "this passkey is already enrolled");
+  // Nor another key under the id of a CFO's passkey that was removed (./cfoStop.ts); that very passkey may come back.
+  if (await sql.first("SELECT 1 AS x FROM cfo_old_passkeys WHERE tenant_id = ? AND credential_id = ? AND (x <> ? OR y <> ?)", [a.tenantId, a.credentialId, a.x, a.y])) throw new AuthError(401, "this passkey is already enrolled");
   // Checked again when the passkey is written (red team round 5: an owner enrolment the starter key started was still
   // good after the first owner's passkey existed and the starter key was revoked): whoever started it is still live
   // (the key not revoked or expired, the signed-in person not erased); and an owner's passkey that no signed-in owner

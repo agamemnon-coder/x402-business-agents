@@ -55,7 +55,7 @@ const readJson = <T>(p: string): T => JSON.parse(readFileSync(new URL(`../../${p
 /** "3 Nov": a record's day, as the run's label writes it. */
 const shortDay = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(iso));
 
-const CSS = `/* The deep proof, one closed line each (Max, 7 Nov: less text in sight). */
+const CSS = `${/* The deep proof, one closed line each (Max, 7 Nov: less text in sight). */ ""}
 details.deep { margin-top: 14px; border-top: 1px solid var(--border); }
 details.deep > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; min-height: 56px; font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
 details.deep > summary::-webkit-details-marker { display: none; }
@@ -67,10 +67,10 @@ details.deep h2.sec { display: none; }
 .company li { font-size: 16px; line-height: 1.45; border-left: 1px solid var(--track); padding-left: 12px; }
 .company a { color: var(--text); font-weight: 600; text-decoration: none; white-space: nowrap; }
 details.deep section.band { padding: 8px 0 20px; border-top: 0; } details.deep section.band .wrap { padding: 0; } details.deep .sechead { display: none; }
-/* The jury's order (12 Nov): the heading, then the guarantees at once; the partners; the run's label with its numbers. */
+${/* The jury's order (12 Nov): the heading, then the guarantees at once; the partners; the run's label with its numbers. */ ""}
 .proofp { padding: 18px 0 24px; }
 .proofp h1 {  font-weight: 600; letter-spacing: -.02em; margin: 8px 0 6px; }
-/* The walkthrough at the top (Max, 14 Nov). */
+${/* The walkthrough at the top (Max, 14 Nov). */ ""}
 .proofp .pwatch { display: flex; flex-wrap: wrap; gap: 8px 12px; margin: 0 0 18px; }
 .proofp .pwatch a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--track); background: var(--accent-soft); color: var(--text); font-weight: 600; font-size: 16px; text-decoration: none; }
 .proofp .pwatch a:hover { text-decoration: underline; }
@@ -88,21 +88,21 @@ details.deep section.band { padding: 8px 0 20px; border-top: 0; } details.deep s
 .num .v { font-size: 28px; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1.05; }
 .num .l { font-size: 16px; font-weight: 600; color: var(--muted); line-height: 1.3; }
 .num .note, .more p.note, .pcard p.note { font-size: 14px; font-weight: 400; color: var(--muted); line-height: 1.35; margin-top: 4px; }
-/* The stops by cause, under their figure: one short line each. */
+${/* The stops by cause, under their figure: one short line each. */ ""}
 .num .parts { display: grid; gap: 1px; margin-top: 6px; font-size: 14px; font-weight: 400; color: var(--muted); line-height: 1.35; }
 .num .parts b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .num.claude .v { color: var(--claude); } .num.code .v { color: var(--metal); } .num.awx .v { color: var(--awx); } .num.stop .v { color: var(--bad); }
 h2.sec { font-size: 24px; font-weight: 600; margin: 24px 0 10px; }
 .partners { display: grid; gap: 10px; align-items: start; }
 @media (min-width: 900px) { .partners { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-/* A partner card, closed: its name, its strongest claim as its one link, and the fold's header in the name's row. */
+${/* A partner card, closed: its name, its strongest claim as its one link, and the fold's header in the name's row. */ ""}
 .pcard { position: relative; padding: 14px 18px; display: flex; flex-direction: column; gap: 6px; }
 .pcard .ph { display: flex; align-items: center; gap: 10px; min-height: 28px; }
 .pcard .ph .logo { height: 30px; padding: 0 10px; }
 .pcard .ph .logo + h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .pcard .ph h3 { font-size: 18px; }
 .noend { display: block; font-size: 14px; color: var(--muted); margin: 6px 0 0; }
-/* The card's main claim reads as a link, the same on all three cards (review 12 Nov): the accent colour, an accent underline. */
+${/* The card's main claim reads as a link, the same on all three cards (review 12 Nov): the accent colour, an accent underline. */ ""}
 .pcard > ul.lead a.c { font-size: 16px; }
 .pcard .what { font-size: 16px; }
 .pcard > details.fold { border-top: 0; padding-top: 0; }
@@ -136,23 +136,23 @@ a.pf { color: var(--text); font-weight: 600; text-decoration: none; font-size: 1
 .more h3 { font-size: 18px; margin: 0; display: flex; align-items: center; gap: 8px; }
 .more h3 .n { font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; flex: none; }
 .more p { margin: 0; color: var(--muted); font-size: 16px; }
-/* The archive, its own closed line: one link a row. */
+${/* The archive, its own closed line: one link a row. */ ""}
 #archive ul.pl { margin: 4px 4px 16px; gap: 0; } #archive ul.pl li { border-left: 0; padding-left: 0; }
 #archive ul.pl a.pf { display: flex; align-items: center; min-height: 44px; padding-block: 0; }
-/* The utility links, last: one quiet row. */
+${/* The utility links, last: one quiet row. */ ""}
 .util { display: flex; flex-wrap: wrap; gap: 0 22px; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }
 .util .open { color: var(--muted); font-weight: 600; min-height: 44px; } .util .open:hover { color: var(--text); }
 ${READBACK_CSS}
 ${AIRI_CSS}
 ${LEAD_CSS}
-/* Tap targets on a phone or a tablet (jury, 12 Nov): every link and every fold header at least 44 px high. A link in a
- * line of text grows by padding above and below, which moves no line; a link or header that is a box gets the height. */
+${/* Tap targets on a phone or a tablet (jury, 12 Nov): every link and every fold header at least 44 px high. A link in a
+ * line of text grows by padding above and below, which moves no line; a link or header that is a box gets the height. */ ""}
 @media (max-width: 899px) {
   :where(.proofp) a { padding-block: 15px; }
   :where(.proofp) summary { min-height: 44px; }
   .proofp .open, .proofp ul.lead .ks a { display: inline-flex; align-items: center; min-height: 44px; padding-block: 0; }
   .proofp ul.lead .ks { gap: 0 14px; }
-  /* A link that is a filled pill ("5 of 5 checks pass"): the same pill, inside a clear border that makes up the height. */
+  ${/* A link that is a filled pill ("5 of 5 checks pass"): the same pill, inside a clear border that makes up the height. */ ""}
   .proofp a.awm { border: solid transparent; border-width: 9px 0; background-clip: padding-box; margin-block: -9px -5px; }
 }`;
 
@@ -561,7 +561,7 @@ const COMMANDS_CSS = `
 .pq-band ul.scale[data-look="strip"] b { font-size: 24px; }
 .pq-band ul.scale[data-look="strip"] small { font-size: 14px; }
 .pq-old { margin: 8px 0 14px; } .pq-old > h3 { font-size: 16px; font-weight: 600; margin: 6px 0 8px; }
-/* The card-cent card's ids (src/redesign/cardCent.ts), read at 14 px on /proof like every line in a card. */
+${/* The card-cent card's ids (src/redesign/cardCent.ts), read at 14 px on /proof like every line in a card. */ ""}
 .proofp ul.awc small { font-size: 14px; }
 `;
 

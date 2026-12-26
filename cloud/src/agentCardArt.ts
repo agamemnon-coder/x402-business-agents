@@ -148,7 +148,7 @@ export const CARD_ART_CSS = `
 .acard.p-sky { --acc: #86aecb; }
 .acard.p-bullion { --acc: #c9b27a; }
 .acard.p-brand { --acc: var(--brand); }
-/* A place for a card that does not exist yet: a dashed outline in a card's shape, never a card. */
+${/* A place for a card that does not exist yet: a dashed outline in a card's shape, never a card. */ ""}
 .nocard { display: grid; place-content: center; justify-items: center; gap: 10px; box-sizing: border-box; width: 100%; max-width: 420px; aspect-ratio: 1.586; padding: 16px; border: 1.5px dashed currentColor; border-radius: 4.2%/6.7%; color: var(--muted, #9ca3af); text-align: center; font-size: 15px; line-height: 1.4; }
 .nocard svg { width: 30px; height: 30px; stroke-width: 1.2; opacity: .75; }
 @media (prefers-reduced-motion: reduce) { .acard, .acard .ac-bar > span { transition: none; } .acard { transform: none; } }
@@ -169,7 +169,7 @@ export const CARD_LIVE_CSS = `
 .pcbk-b { position: absolute; inset: 25% 8% 7%; display: flex; flex-direction: column; gap: 1.6cqw; font-size: clamp(12px, 4cqw, 16px); line-height: 1.25; }
 .pcbk-h { font-weight: 600; color: ${FAMILY.dark.ink}; } .pcbk-r { display: flex; justify-content: space-between; gap: 12px; } .pcbk-r > span { flex: none; color: ${FAMILY.dark.soft}; } .pcbk-r b { min-width: 0; font-weight: 600; text-align: right; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .pcbk-f { margin-top: auto; color: ${FAMILY.dark.soft}; }
-/* The light: a soft pool where the pointer is, a breath of teal at its edge; from the upper left while the card has the focus. */
+${/* The light: a soft pool where the pointer is, a breath of teal at its edge; from the upper left while the card has the focus. */ ""}
 .ac-shine { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .35s; background: radial-gradient(58cqw 46cqw at var(--mx, 24%) var(--my, 12%), rgba(255,255,255,.3), rgba(63,208,191,.13) 42%, transparent 72%); mix-blend-mode: screen; }
 .pcard.lit .ac-shine, .pcard-b:focus-visible .ac-shine, .pcard-c:focus-visible + .pcard-b .ac-shine { opacity: 1; }
 .pcard-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

@@ -36,3 +36,22 @@ export async function refusesOnly<T>(what: string, expected: RegExp[], f: () => 
     throw new Finding(`${what} threw something other than its own refusal`, e);
   }
 }
+
+/** What a reader may throw: its own errors only. */
+export type Refusal = abstract new (...a: never[]) => Error;
+
+/**
+ * `f`'s answer, or undefined when it refused with one of `own`. Anything else thrown is a finding (a TypeError, RangeError
+ * or ReferenceError also where a plain Error is the reader's own), and so is more than 2 s of this process's own work.
+ */
+export function only<T>(what: string, own: readonly Refusal[], f: () => T): T | undefined {
+  const began = process.cpuUsage();
+  let out: T | undefined;
+  try { out = f(); } catch (e) {
+    const slip = e instanceof TypeError || e instanceof RangeError || e instanceof ReferenceError;
+    if (slip || !own.some((c) => e instanceof c)) throw new Finding(`${what} threw something other than its own refusal`, e);
+  }
+  const used = process.cpuUsage(began), ms = (used.user + used.system) / 1000;
+  if (ms > 2_000) throw new Finding(`${what} took ${Math.round(ms)} ms`);
+  return out;
+}

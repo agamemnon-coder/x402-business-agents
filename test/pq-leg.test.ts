@@ -162,7 +162,7 @@ describe("binding the leg: both keys sign one hash naming both", () => {
     const c = await company();
     const first = new SoftLeg();
     expect(await bind(c, first)).toMatchObject({ ok: true });
-    expect(await bind(c, new SoftLeg())).toEqual({ ok: false, reason: "this passkey already has a post-quantum key: it is replaced only with that key's own signature (vouch), or after a recovery two people confirmed and that has cooled off" });
+    expect(await bind(c, new SoftLeg())).toEqual({ ok: false, reason: "this passkey already has a post-quantum key: it is replaced only with that key's own signature (vouch), or after a recovery that has waited its 72 hours" });
     const stranger = new SoftLeg();
     expect(await bind(c, new SoftLeg(), { vouch: stranger })).toMatchObject({ ok: false });
     const next = new SoftLeg(-50);

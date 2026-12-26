@@ -28,21 +28,21 @@ export const NOTE_WORDS = {
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const NOTE_JS = String.raw`
-// --- The note of a signed payment (cloud/src/consoleNote.ts) -----------------------------------------------------------
+${/* --- The note of a signed payment (cloud/src/consoleNote.ts) ----------------------------------------------------------- */""}
 const SN_W=` + json(NOTE_WORDS) + String.raw`;
 const sn=(k,v)=>{let s=SN_W[NL?'nl':'en'][k]??SN_W.en[k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
-// The exact terms, read and hashed by this page itself; the approval screen's own code, in a scope of its own.
+${/* The exact terms, read and hashed by this page itself; the approval screen's own code, in a scope of its own. */""}
 const snTerms=(()=>{` + APPROVE_TERMS_JS + String.raw`;return {check:avCheck}})();
 const snWords=(n)=>{const ks=n.signatures.filter((s)=>s!=='passkey').map((s)=>sn('s_'+s));
   return {amount:ma(n.currency,n.amount),to:sn('to',{payee:n.payee}),detail:[n.invoice_no?sn('inv',{no:snInv(n)}):'',n.due?sn('due',{day:day(n.due)}):'',n.account_ending?sn('acct',{last4:n.account_ending}):''].filter(Boolean).join(', '),
     signed:[sn('s1'),...ks].reduce((a,k,i,all)=>i===0?k:a+(i===all.length-1?sn('and'):', ')+k,''),at:stamp(n.signed_at),sandbox:sn('sandbox'),serial:n.terms_sha256.slice(0,12).toUpperCase().replace(/(.{4})(?=.)/g,'$1 ')}};
 function snPlain(n,w){return el('div','snote',[el('div','sn-top',[el('b','','Purser'),el('span','sn-no',w.serial)]),el('p','sn-amt',w.amount),el('p','sn-to',w.to),w.detail?el('p','m',w.detail):null,el('p','sn-by',w.signed),el('p','m',w.at),el('p','m sn-sb',w.sandbox)])}
-// Every value the note shows is in the terms that hash to the fingerprint; when it was signed and with which keys are the approval's.
+${/* Every value the note shows is in the terms that hash to the fingerprint; when it was signed and with which keys are the approval's. */""}
 const snSame=(n,t)=>String(t.amount)===n.amount&&String(t.currency)===n.currency&&[t.beneficiary_name,t.vendor,t.payee,(t.creditor||{}).name].includes(n.payee)&&(!n.invoice_no||[t.invoice_no,t.invoice].includes(n.invoice_no))&&(!n.account_ending||String(t.iban_last4||t.account||(t.creditor||{}).iban_last4||'').replace(/[^A-Za-z0-9]/g,'').endsWith(n.account_ending));
 const noteSigs=(n)=>n&&n.signatures.includes('post_quantum')?'passkey,pq':'passkey';
-// The register writes "number · supplier"; the note says the number only.
+${/* The register writes "number · supplier"; the note says the number only. */""}
 const snInv=(n)=>{const no=String(n.invoice_no||''),tail=' · '+n.payee;return no.endsWith(tail)?no.slice(0,-tail.length):no};
-// The note is printed and shared, so its own words are English on every page; the lines under it are the page's.
+${/* The note is printed and shared, so its own words are English on every page; the lines under it are the page's. */""}
 const noteFields=(n)=>({sha:n.terms_sha256,signatures:noteSigs(n),amount:ma(n.currency,n.amount),payee:n.payee,invoice:snInv(n),due:n.due?day(n.due):'',account:n.account_ending||'',at:stamp(n.signed_at),check:'Check it on this payment’s page in Purser'});
 function signedNote(n){
   const w=snWords(n),said=el('div','');said.setAttribute('role','status');
@@ -65,6 +65,6 @@ function signedNote(n){
   const words=el('p','m sn-words',[el('b','',w.signed),' '+w.at+'. '+w.sandbox]);
   const box=el('section','signed-note',[el('div','sn-l',[art||el('div','card',plain),art?words:null]),el('div','card sn-r',[share,print,save,check,said,el('p','m',sn('how')),el('details','',[el('summary','',sn('fp')),el('code','mono sn-fp',n.terms_sha256)])])]);
   box.id='signed-note';box.setAttribute('aria-label',sn('aria'));return box}
-// The engine's view of one payment request, with its note (signed_note) once a person signed it; null when it can't be read.
+${/* The engine's view of one payment request, with its note (signed_note) once a person signed it; null when it can't be read. */""}
 async function noteOf(proposalId){try{return (await engineCall('/v1/engine/proposals/'+encodeURIComponent(proposalId))).proposal||null}catch(e){if(e instanceof Expired)throw e;return null}}
 `;

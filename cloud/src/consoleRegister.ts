@@ -27,6 +27,7 @@ export const REGISTER_WORDS = {
     approved: "Approved", rejected: "Rejected", alone: "Within the limit", other: "Other",
     all: "All", filter: "Show", outcome: "Outcome", who: "Who", amount: "Amount", inv_total: "invoice total, not the amount signed", invoice: "Invoice", terms: "Terms hash", row: "Audit row",
     older: "Load older", none_h: "No payment is decided yet", none: "The first one you sign or reject stands here, with its seal.",
+    log: "Check that no approval in your name is missing or made up",
     note: "Reading the register approves nothing: above the limit only the CFO's passkey over the exact terms does.",
   },
   nl: {
@@ -35,17 +36,18 @@ export const REGISTER_WORDS = {
     approved: "Goedgekeurd", rejected: "Afgewezen", alone: "Binnen de limiet", other: "Overig",
     all: "Alle", filter: "Toon", outcome: "Uitkomst", who: "Wie", amount: "Bedrag", inv_total: "factuurtotaal, niet het getekende bedrag", invoice: "Factuur", terms: "Hash voorwaarden", row: "Auditregel",
     older: "Oudere laden", none_h: "Er is nog geen betaling besloten", none: "De eerste die je tekent of afwijst staat hier, met haar zegel.",
+    log: "Controleer of er geen goedkeuring op jouw naam mist of verzonnen is",
     note: "Het register lezen keurt niets goed: boven de limiet doet alleen de passkey van de CFO over de exacte voorwaarden dat.",
   },
 } as const;
 
 export const REGISTER_JS = String.raw`
-// --- The approvals register (12 Dec 2026) ----------------------------------------------------------------------------
+${/* --- The approvals register (12 Dec 2026) ---------------------------------------------------------------------------- */""}
 const RGW=` + json(REGISTER_WORDS) + String.raw`;
 const rgw=(k,v)=>vxw(RGW,k,v);
 const RG_COLS=` + json(REGISTER_CSV_COLUMNS) + String.raw`;
 const RG_PAGES=` + String(REGISTER_CSV_PAGES) + String.raw`;
-// One CSV cell: src/lib/csv.ts, the same guard every export uses.
+${/* One CSV cell: src/lib/csv.ts, the same guard every export uses. */""}
 ` + CSV_QUOTED_JS + String.raw`
 const rgCsv=(items)=>[RG_COLS.join(','),...items.map((r)=>RG_COLS.map((k)=>csvQuoted(r[k])).join(','))].join('\r\n')+'\r\n';
 const rgKind=(o)=>o==='approved'?'approved':o==='rejected'||o==='too_late'?'rejected':o==='within_limit'?'alone':'other';
@@ -62,8 +64,8 @@ async function registerView(){const onPage=running();
     catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{csv.disabled=false}};
   const top=head(rgw('h'),rgw('lede'),[csv]);
   if(!items.length){if(!onPage())return;view().replaceChildren(el('div','vx',[head(rgw('h')),still('seal',rgw('none_h'),rgw('none'),[])]));return}
-  // 24 Dec 2026: a list of signatures, not a table of hashes. Each row carries the small seal of the terms that were
-  // signed (drawn from their hash, ./consoleStill.ts); who, the hash and the audit row fold out of it.
+  ${/* 24 Dec 2026: a list of signatures, not a table of hashes. Each row carries the small seal of the terms that were */""}
+  ${/* signed (drawn from their hash, ./consoleStill.ts); who, the hash and the audit row fold out of it. */""}
   const list=el('ul','rows');
   const word={approved:['ok',rgw('approved')],alone:['quiet',rgw('alone')]};
   const row=(r)=>{const [tone,w]=r.outcome==='rejected'?['bad',rgw('rejected')]:word[rgKind(r.outcome)]||['quiet',r.outcome_words];
@@ -79,14 +81,16 @@ async function registerView(){const onPage=running();
   const segBox=el('div','');
   const count=()=>{const n={approved:0,rejected:0,alone:0,other:0};for(const r of items)n[rgKind(r.outcome)]++;return n};
   const draw=()=>{const n=count(),kinds=Object.keys(n).filter((k)=>n[k]);
-    // A choice of one is no choice: the filter shows only the outcomes there are, each with its number.
+    ${/* A choice of one is no choice: the filter shows only the outcomes there are, each with its number. */""}
     segBox.replaceChildren(...(kinds.length>1?[vxSeg(rgw('filter'),[['all',rgw('all')+' '+items.length],...kinds.map((k)=>[k,rgw(k)+' '+n[k]])],filter,(v)=>{filter=v;draw()})]:[]));
     list.replaceChildren(...items.filter((r)=>filter==='all'||rgKind(r.outcome)===filter).map(row))};
   const older=btn(rgw('older'),'','arrow-right');older.hidden=!R.more;
   older.onclick=async()=>{older.disabled=true;try{R=await api('/v1/approvals/register?before='+encodeURIComponent(R.next_before));items.push(...R.items);older.hidden=!R.more;draw()}
     catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{older.disabled=false}};
   draw();
-  if(!onPage())return;view().replaceChildren(el('div','vx',[top,said,segBox,list,el('div','row2',[older]),el('p','vx-fine',rgw('note'))]));
+  ${/* The way to the two logs, once one of them says it is on (./consoleSettings.ts logsOn). */""}
+  const log=el('p','');me().then(logsOn).then((on)=>{if(on){const a=el('a','',rgw('log'));a.href='#/approval-log';log.append(a)}},()=>{});
+  if(!onPage())return;view().replaceChildren(el('div','vx',[top,said,segBox,list,el('div','row2',[older]),el('p','vx-fine',rgw('note')),log]));
   riseIn();
 }
 `;

@@ -229,16 +229,16 @@ const CSS = `.testband { background: var(--text); color: var(--bg); text-align: 
 .testband .i { width: 13px; height: 13px; vertical-align: -2px; margin-right: 5px; }
 .testband .row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0 10px; }
 .testband .tl { white-space: nowrap; }
-/* "What's real?": one link in the band, opened on demand; its lines in a panel under the band. */
+${/* "What's real?": one link in the band, opened on demand; its lines in a panel under the band. */ ""}
 .testband details.wr > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; min-height: 24px; margin: -4px 0; color: inherit; text-decoration: underline; text-underline-offset: 2px; font-weight: 650; }
 .testband details.wr > summary::-webkit-details-marker { display: none; }
 .testband details.wr[open] { flex-basis: 100%; }
 .wr-body { display: grid; gap: 10px; padding: 14px 16px; margin: 8px auto 4px; max-width: 760px; font: 400 16px/1.5 var(--font); text-align: left; color: var(--text); }
 .wr-body h3 { font-size: 16px; margin: 0; } .wr-body ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
-/* The site's header is opaque here: cards scroll under it. */
+${/* The site's header is opaque here: cards scroll under it. */ ""}
 header.top { background: var(--bg); }
 main { padding: 16px 0 28px; }
-/* One progress indicator: five dots and "2 of 5 · Signed". */
+${/* One progress indicator: five dots and "2 of 5 · Signed". */ ""}
 .prog { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; max-width: 640px; }
 ol.dots { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; }
 ol.dots li { width: 10px; height: 10px; border-radius: 50%; background: var(--border); }
@@ -246,7 +246,7 @@ ol.dots li.done { background: var(--ok); } ol.dots li.on { background: var(--acc
 ol.dots li .t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .prog .count { margin: 0; font: 600 14px/1.3 var(--font); color: var(--muted); }
 .prog { flex-wrap: wrap; }
-/* The story: one screen at a time, one card; from 1024 px the diagram beside it. */
+${/* The story: one screen at a time, one card; from 1024 px the diagram beside it. */ ""}
 .story { display: grid; gap: 20px; align-items: start; }
 .scr { padding: 22px 20px 0; display: grid; gap: 14px; max-width: 640px; min-width: 0; }
 .scr[hidden], .diagram[hidden] { display: none; }
@@ -254,13 +254,13 @@ ol.dots li .t { position: absolute; width: 1px; height: 1px; overflow: hidden; c
 .scr h1, .scr h2 { font-size: clamp(25px, 3vw, 32px); line-height: 1.15; letter-spacing: -.02em; font-weight: 600; outline: none; }
 .scr .lead1 { font-size: 18px; line-height: 1.45; color: var(--text); }
 .scr .q { font-size: 18px; font-weight: 600; }
-/* The one main action, always in sight on a phone: it sticks to the bottom of the screen while the card scrolls. */
+${/* The one main action, always in sight on a phone: it sticks to the bottom of the screen while the card scrolls. */ ""}
 .bar { position: sticky; bottom: 0; z-index: 5; display: grid; gap: 8px; margin: 2px -20px 0; padding: 12px 20px calc(14px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--border); border-radius: 0 0 var(--radius, 18px) var(--radius, 18px); }
 .bar .btn { justify-content: center; width: 100%; }
 .btn.big { min-height: 56px; font-size: 16px; padding: 0 26px; }
 .btn[disabled] { opacity: .45; cursor: not-allowed; }
 .btn[hidden] { display: none; }
-/* A text link: the second action, never a second button. */
+${/* A text link: the second action, never a second button. */ ""}
 .tlink { background: none; border: 0; padding: 0; font: 600 16px/1.4 var(--font); color: var(--accent); text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; }
 .tlink:hover { text-decoration: underline; }
 .links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; }
@@ -269,7 +269,7 @@ details.fold > summary::-webkit-details-marker { display: none; }
 details.fold > summary::after { content: "▾"; font-size: 14px; } details.fold[open] > summary::after { content: "▴"; }
 details.fold > .fbody { display: grid; gap: 12px; padding: 4px 0 6px; }
 details.fold.quiet > summary { color: var(--muted); font-weight: 600; font-size: 16px; }
-/* One sentence shows; the rest is behind "more". */
+${/* One sentence shows; the rest is behind "more". */ ""}
 details.more { font-size: 14px; color: var(--muted); }
 details.more > summary { cursor: pointer; display: inline-flex; align-items: center; min-height: 32px; font-weight: 600; color: var(--accent); }
 details.more > p { margin: 4px 0 0; }
@@ -277,14 +277,14 @@ details.more > p { margin: 4px 0 0; }
 .status { font-size: 16px; color: var(--muted); overflow-wrap: anywhere; margin: 0; }
 .status:empty { display: none; }
 .status.bad { color: var(--bad); font-weight: 600; } .status.ok { color: var(--ok); font-weight: 600; }
-/* Screen 1: the agent's request. */
+${/* Screen 1: the agent's request. */ ""}
 .who { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; font-weight: 600; font-size: 16px; }
 .who .pill { white-space: normal; }
 .who .av { width: 32px; height: 32px; background: var(--a-treasury); color: var(--text); }
 .who .av .i { width: 17px; height: 17px; }
 .says { font-size: 16px; line-height: 1.45; margin: 0; }
-/* The agent's own words as they are: no quote marks around them (Max's review). */
-/* Screen 1: the agents' steps, each one a real answer from the server; the fields fade in as they arrive. */
+${/* The agent's own words as they are: no quote marks around them (Max's review). */ ""}
+${/* Screen 1: the agents' steps, each one a real answer from the server; the fields fade in as they arrive. */ ""}
 ol.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .st { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; align-items: start; }
 .st > * { min-width: 0; }
@@ -300,7 +300,7 @@ ol.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .st .fld:nth-child(2) { animation-delay: .12s; } .st .fld:nth-child(3) { animation-delay: .24s; } .st .fld:nth-child(4) { animation-delay: .36s; } .st .fld:nth-child(5) { animation-delay: .48s; } .st .fld:nth-child(6) { animation-delay: .6s; }
 @keyframes fin { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .st .fld { animation: none; } }
-/* Once folded under "What the agents did", the fields stay as they are: opening the fold does not reveal them again. */
+${/* Once folded under "What the agents did", the fields stay as they are: opening the fold does not reveal them again. */ ""}
 ol.steps.settled .fld { animation: none; }
 ul.ticks { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; flex-basis: 100%; }
 ul.ticks li { display: flex; gap: 6px; align-items: flex-start; overflow-wrap: anywhere; } ul.ticks li .i { flex: none; margin-top: 2px; color: var(--ok); } ul.ticks li.bad .i { color: var(--bad); }
@@ -328,7 +328,7 @@ dl.world dt { color: var(--muted); } dl.world dd { margin: 0; font-weight: 600; 
 .chk b { display: flex; align-items: center; gap: 6px; }
 .chk.fail { background: var(--bad-soft); color: var(--text); } .chk.fail b { color: var(--bad); }
 .chk.pass { background: var(--sunken); } .chk.pass b { color: var(--accent); }
-/* A hash, shortened (first 12 and last 8 characters): tap it for all 64, Copy for the clipboard. */
+${/* A hash, shortened (first 12 and last 8 characters): tap it for all 64, Copy for the clipboard. */ ""}
 .hash { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 6px 6px 6px 10px; }
 .hash .exp { flex: 1 1 12ch; min-width: 0; text-align: left; background: none; border: 0; padding: 4px 0; cursor: pointer; color: var(--text); }
 .hash code { font: 600 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text); }
@@ -338,7 +338,7 @@ dl.world dt { color: var(--muted); } dl.world dd { margin: 0; font-weight: 600; 
 .hash code, pre.terms { overflow-wrap: anywhere; word-break: break-all; }
 pre.terms { margin: 0; white-space: pre-wrap; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--sunken); border-radius: 10px; padding: 10px; }
 .basis { font-size: 14px; color: var(--faint); margin: 0; }
-/* The payment a rule stopped, and its three locks. */
+${/* The payment a rule stopped, and its three locks. */ ""}
 .prop { padding: 16px; display: grid; gap: 12px; max-width: 100%; }
 .prop > * { min-width: 0; }
 .prop .eyebrow { margin: 0; font-size: 14px; }
@@ -356,7 +356,7 @@ pre.terms { margin: 0; white-space: pre-wrap; font: 14px/1.5 ui-monospace, SFMon
 .fxq.live .tag { background: var(--ok); color: var(--surface); }
 .fxq.recorded { background: var(--sunken); } .fxq.recorded .tag { background: var(--border); color: var(--text); }
 .fxq > * { min-width: 0; overflow-wrap: anywhere; }
-/* Screen 2: signed. */
+${/* Screen 2: signed. */ ""}
 .bigok { display: flex; align-items: center; gap: 14px; }
 .bigok .i { width: 56px; height: 56px; flex: none; color: var(--ok); }
 .line { display: flex; align-items: flex-start; gap: 10px; font-size: 16px; line-height: 1.45; }
@@ -365,13 +365,13 @@ pre.terms { margin: 0; white-space: pre-wrap; font: 14px/1.5 ui-monospace, SFMon
 .line.ok .i { color: var(--ok); } .line.bad .i { color: var(--bad); }
 .line b { display: block; }
 .receipt code { font: 600 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--sunken); border-radius: 6px; padding: 1px 5px; overflow-wrap: anywhere; }
-/* Screens 3 and 4: choices as chips. */
+${/* Screens 3 and 4: choices as chips. */ ""}
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { min-height: 46px; padding: 0 16px; border-radius: 999px; border: 1.5px solid var(--border); background: var(--surface); color: var(--text); font: 600 16px/1 var(--font); cursor: pointer; font-variant-numeric: tabular-nums; }
 .chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .chip[disabled] { opacity: .5; cursor: not-allowed; }
 .chip .now { display: inline-flex; vertical-align: -3px; margin-left: 6px; color: var(--ok); }
-/* The refusal: what was signed and what was sent, the changed row marked, the others quiet. */
+${/* The refusal: what was signed and what was sent, the changed row marked, the others quiet. */ ""}
 .refused { display: grid; gap: 10px; padding: 14px 16px; border-radius: 16px; background: var(--bad-soft); }
 .refused[hidden] { display: none; }
 .refused > * { min-width: 0; margin: 0; }
@@ -384,8 +384,8 @@ table.diff th { font-weight: 600; font-size: 14px; }
 table.diff tr.chg td { color: var(--text); font-weight: 600; background: var(--surface); }
 table.diff tr.chg td:last-child { color: var(--bad); }
 .outcome { font-size: clamp(19px, 2vw, 22px); font-weight: 600; color: var(--bad); }
-/* 1.3: the fake invoice, the fooled agent, the verdict (code's), the lesson. Calm (Max's review): a plain card, the red
-   kept for what differs and for the block. */
+${/* 1.3: the fake invoice, the fooled agent, the verdict (code's), the lesson. Calm (Max's review): a plain card, the red
+   kept for what differs and for the block. */ ""}
 .tricked { display: grid; gap: 10px; padding: 14px 16px; border-radius: 16px; background: var(--sunken); border: 1px solid var(--border); }
 .tricked .doc { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--surface); border: 1px dashed var(--border); font: 400 14px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tricked .fooled { margin: 0; font-size: 16px; color: var(--muted); }
@@ -394,13 +394,13 @@ table.diff tr.chg td:last-child { color: var(--bad); }
 .tricked ul.calls { list-style: none; padding: 0; } .tricked ul.calls li { overflow-wrap: anywhere; margin-top: 6px; }
 .tricked .lesson { margin: 0; font-weight: 600; font-size: 16px; }
 .tricked ul { margin: 6px 0 0; padding-left: 18px; } .tricked li.blocks { color: var(--bad); font-weight: 600; }
-/* 1.4: what a looser rule adds to the worst case. */
+${/* 1.4: what a looser rule adds to the worst case. */ ""}
 .wdiff { margin: 4px 0 0; font-weight: 600; font-size: 16px; } .wdiff.up { color: var(--bad); } .wdiff.down { color: var(--ok, var(--accent)); }
-/* 6c: the world's hash chain on the closing card. */
+${/* 6c: the world's hash chain on the closing card. */ ""}
 .chainbox { display: grid; gap: 8px; justify-items: start; padding: 12px 14px; border-radius: 14px; background: var(--sunken); }
 .chainbox[hidden], #c-verify[hidden] { display: none; }
 .chainbox .cline { margin: 0; font-size: 16px; overflow-wrap: anywhere; } .chainbox code { font: 600 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-/* 1.5: the closing card's two other ways on, as buttons. */
+${/* 1.5: the closing card's two other ways on, as buttons. */ ""}
 .end .ends { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0 0; }
 .outcome[hidden] { display: none; }
 .hashes { display: grid; gap: 8px; } .hashes p { margin: 0; }
@@ -410,15 +410,15 @@ table.diff tr.chg td:last-child { color: var(--bad); }
 .tf label, .tf .send { display: grid; gap: 4px; font-size: 14px; font-weight: 600; color: var(--muted); }
 .tf input, .tf select { font: 600 16px/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 10px; min-height: 46px; padding: 8px 10px; width: 100%; }
 .tf .chg input, .tf .chg select { border-color: var(--bad); }
-/* Screen 4: the rule. */
+${/* Screen 4: the rule. */ ""}
 .worst { font-weight: 600; font-size: 18px; line-height: 1.35; padding: 10px 12px; border-left: 4px solid var(--accent); border-radius: 10px; background: var(--sunken); }
 ul.locks1 { list-style: none; padding: 0; display: grid; gap: 6px; }
 ul.locks1 li { display: flex; align-items: flex-start; gap: 8px; font-size: 16px; line-height: 1.4; }
 ul.locks1 li .i { color: var(--ok); flex: none; margin-top: 2px; }
-/* Each lock's channel, in front of its line (Max's review). */
+${/* Each lock's channel, in front of its line (Max's review). */ ""}
 ul.locks1 li .ch, .lock .ch, .lkh .ch { flex: none; display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; background: var(--sunken); color: var(--muted); font: 600 14px/1.5 var(--font); white-space: nowrap; }
 ul.locks1 li .ch { min-width: 76px; justify-content: center; }
-/* The worst case, and right under it why a looser rule needs a signature. */
+${/* The worst case, and right under it why a looser rule needs a signature. */ ""}
 .argue { display: grid; gap: 6px; padding: 10px 12px; border-left: 4px solid var(--accent); border-radius: 10px; background: var(--sunken); }
 .argue > * { margin: 0; min-width: 0; } .argue .worst { padding: 0; border: 0; background: none; border-radius: 0; }
 .argue.looser .worst.chg { color: var(--bad); }
@@ -427,7 +427,7 @@ ul.locks1 li .ch { min-width: 76px; justify-content: center; }
 p.worst.chg { color: var(--accent); }
 ul.locks1 li.chg { font-weight: 600; } ul.locks1 li.chg .i { color: var(--accent); }
 .note { font-weight: 600; } .note.looser { color: var(--accent); } .note.stricter { color: var(--ok); }
-/* Screen 5: the next invoice, and the way on. */
+${/* Screen 5: the next invoice, and the way on. */ ""}
 .next { display: grid; gap: 6px; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--border); }
 .next > * { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .next .amt { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -440,7 +440,7 @@ nav.end .btn { justify-content: center; min-height: 56px; font-size: 16px; }
 .pill.alone { white-space: normal; background: var(--ok-soft, var(--accent-soft)); color: var(--ok); justify-self: start; }
 .pill.said-before { white-space: normal; justify-self: start; }
 .polnote { white-space: normal; background: var(--accent-soft); color: var(--accent); justify-self: start; }
-/* Every field of the policy (#71), behind "Show all fields and what Purser sends". */
+${/* Every field of the policy (#71), behind "Show all fields and what Purser sends". */ ""}
 .policy > * { min-width: 0; }
 #p-body[hidden] { display: none; }
 .phead { display: flex; align-items: center; gap: 12px; }
@@ -480,8 +480,8 @@ nav.end .btn { justify-content: center; min-height: 56px; font-size: 16px; }
 .lk dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 10px; margin: 0; font-size: 14px; }
 .lk dt { color: var(--muted); } .lk dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; } .lk dd.chg { color: var(--accent); }
 .others { display: grid; gap: 12px; }
-/* The diagram: one policy, three locks; the part of it each screen is about lights up. Below 1024 px it is hidden
-   (a one-row phone version pushed screen 1 past its word budget at 360 px; the screens name the locks themselves). */
+${/* The diagram: one policy, three locks; the part of it each screen is about lights up. Below 1024 px it is hidden
+   (a one-row phone version pushed screen 1 past its word budget at 360 px; the screens name the locks themselves). */ ""}
 .diagram { display: none; }
 @media (min-width: 1024px) {
   .story { grid-template-columns: minmax(0, 1fr) minmax(0, 420px); gap: 28px; max-width: 1140px; }
@@ -522,16 +522,16 @@ const JS = `
     (kids || []).forEach(function (k) { if (k !== null && k !== undefined) n.appendChild(typeof k === "string" ? document.createTextNode(k) : k); });
     return n;
   }
-  // One sentence, and the rest behind a native "more" toggle.
+  ${/* One sentence, and the rest behind a native "more" toggle. */""}
   function more(text) { return el("details", "more", [el("summary", "", ["more"]), el("p", "", [text])]); }
   function ic(name) { var s = document.createElement("span"); s.innerHTML = D.icons[name]; return s.firstChild; }
   function status(id, text, tone) { var n = $(id); n.textContent = text; n.className = "status" + (tone ? " " + tone : ""); }
-  // Motion (150 to 400 ms each, never in the way): with prefers-reduced-motion, the end state at once.
+  ${/* Motion (150 to 400 ms each, never in the way): with prefers-reduced-motion, the end state at once. */""}
   function still() { return !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches); }
-  // A class whose animation plays again each time (taken off, the layout read, put back).
+  ${/* A class whose animation plays again each time (taken off, the layout read, put back). */""}
   function replay(n, cls) { n.classList.remove(cls); if (still()) return; void n.offsetWidth; n.classList.add(cls); }
-  // A number that counts up: the element holds its final words at once (what a screen reader and a test read); while
-  // it counts, those words are see-through and the counting words are drawn over them (data-count, a ::after).
+  ${/* A number that counts up: the element holds its final words at once (what a screen reader and a test read); while */""}
+  ${/* it counts, those words are see-through and the counting words are drawn over them (data-count, a ::after). */""}
   function countTo(n, text, at) {
     n.textContent = text;
     if (n.raf) cancelAnimationFrame(n.raf);
@@ -549,7 +549,7 @@ const JS = `
     n.raf = requestAnimationFrame(f);
   }
 
-  // ── The five screens: one shows at a time; the dots, the count and the diagram follow it. ──
+  ${/* ── The five screens: one shows at a time; the dots, the count and the diagram follow it. ── */""}
   function go(n) {
     panelNow();
     S.screen = n;
@@ -561,16 +561,16 @@ const JS = `
     }
     $("pg-count").textContent = n === 0 ? "6 steps · about a minute" : n === 7 ? "Done" : n + " of 6 · " + D.steps[n - 1];
     $("diagram").dataset.step = String(n);
-    // At the start the page is already at the top: scrolling there now would force a layout in the middle of the
-    // script (a long task on a phone), so the first call scrolls with the first frame instead.
+    ${/* At the start the page is already at the top: scrolling there now would force a layout in the middle of the */""}
+    ${/* script (a long task on a phone), so the first call scrolls with the first frame instead. */""}
     if (S.begun) window.scrollTo({ top: 0, behavior: "instant" });
     else { S.begun = true; requestAnimationFrame(function () { window.scrollTo({ top: 0, behavior: "instant" }); }); }
     var h = $("scr-" + n).querySelector("h1, h2");
     if (h && n > 0) h.focus({ preventScroll: true });
   }
 
-  // A hash as the page shows it: the first 12 and last 8 characters (the first 8 stressed), the whole hash on a tap,
-  // with Copy. Copy that fails (no clipboard) shows the whole hash to select instead.
+  ${/* A hash as the page shows it: the first 12 and last 8 characters (the first 8 stressed), the whole hash on a tap, */""}
+  ${/* with Copy. Copy that fails (no clipboard) shows the whole hash to select instead. */""}
   function hashBox(h, cls) {
     var code = el("code", "", []);
     var show = function (all) { code.replaceChildren(el("b", "", [h.slice(0, 8)]), all ? h.slice(8) : h.slice(8, 12) + "…" + h.slice(-8)); };
@@ -600,16 +600,16 @@ const JS = `
   function group(s) { return String(s).replace(/\\B(?=(\\d{3})+(?!\\d))/g, ","); }
   function amt(cur, s) { var p = String(s).split("."); return cur + " " + group(p[0]) + (p.length > 1 ? "." + p[1] : ""); }
   function eur(s) { var p = String(s).split("."); return "EUR " + group(p[0]) + "." + (p[1] || "00"); }
-  // Short euros for the rule: €2,000 (cents only when there are any).
+  ${/* Short euros for the rule: €2,000 (cents only when there are any). */""}
   function euro(s) { var p = String(s).split("."); return "€" + group(p[0]) + (p[1] && p[1] !== "00" ? "." + p[1] : ""); }
   function iban(s) { return String(s).replace(/(.{4})/g, "$1 ").trim(); }
 
-  // Bytes.
+  ${/* Bytes. */""}
   function toB64u(buf) { var u = new Uint8Array(buf), s = ""; for (var i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/, ""); }
   function fromB64u(s) { var b = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)); var u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
   function hexToBytes(h) { var u = new Uint8Array(h.length / 2); for (var i = 0; i < u.length; i++) u[i] = parseInt(h.substr(2 * i, 2), 16); return u; }
   function sha256(text) { return crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)).then(function (d) { return Array.from(new Uint8Array(d)).map(function (b) { return b.toString(16).padStart(2, "0"); }).join(""); }); }
-  // Canonical JSON (RFC 8785 for terms without numbers), as the approval page and the server compute it.
+  ${/* Canonical JSON (RFC 8785 for terms without numbers), as the approval page and the server compute it. */""}
   function canon(v) {
     if (v === null || typeof v === "boolean" || typeof v === "string") return JSON.stringify(v);
     if (Array.isArray(v)) return "[" + v.map(canon).join(",") + "]";
@@ -643,7 +643,7 @@ const JS = `
     }
     var m = Math.floor(ms / 60000), s = Math.floor((ms % 60000) / 1000);
     document.querySelectorAll("[data-left]").forEach(function (n) { n.textContent = (n.dataset.left === "in" ? "in " : "") + m + " min " + String(s).padStart(2, "0") + " s"; });
-    // The quote's own countdown; once it has passed, the signature it would carry is worthless: get a new quote.
+    ${/* The quote's own countdown; once it has passed, the signature it would carry is worthless: get a new quote. */""}
     var gone = false;
     document.querySelectorAll("[data-until]").forEach(function (n) {
       var q = Date.parse(n.dataset.until) - Date.now();
@@ -652,7 +652,7 @@ const JS = `
     });
     if (gone) quoteExpired();
   }
-  // While the quote is expired, the one action on screen 1 is "Get a new quote": no signature until new terms are here.
+  ${/* While the quote is expired, the one action on screen 1 is "Get a new quote": no signature until new terms are here. */""}
   function quoteExpired() {
     if (S.signed || !S.x || !S.x.terms.fx) return;
     S.quoteGone = true;
@@ -662,7 +662,7 @@ const JS = `
     status("q-status", "Quote expired. Get a fresh one and sign again.", "bad");
   }
 
-  // ── Screen 1: the world opens when the page is shown; the agents' steps; the agent's request, and one button. ──
+  ${/* ── Screen 1: the world opens when the page is shown; the agents' steps; the agent's request, and one button. ── */""}
   function openWorld() {
     if (S.opening) return;
     if (S.world) { runAgents(); return; }
@@ -686,8 +686,8 @@ const JS = `
   }
   $("go-retry").addEventListener("click", openWorld);
 
-  // The agents' steps (spec 6b): one request per step, in order; each step drawn from the server's own answer. While a
-  // step runs elsewhere the server says "busy" and the page asks again in a moment.
+  ${/* The agents' steps (spec 6b): one request per step, in order; each step drawn from the server's own answer. While a */""}
+  ${/* step runs elsewhere the server says "busy" and the page asks again in a moment. */""}
   function stepRow(name) { return $("st-" + name); }
   function stepWho(row, who, label, live) {
     var b = el("b", "", [who]);
@@ -749,8 +749,8 @@ const JS = `
       });
     })();
   }
-  // "What the agents did": the steps (moved into the fold), each call with its model, time and request id, the plan in
-  // code's words and what the reader read.
+  ${/* "What the agents did": the steps (moved into the fold), each call with its model, time and request id, the plan in */""}
+  ${/* code's words and what the reader read. */""}
   function agentsFold(a) {
     var body = $("s1-did-body");
     $("s1-steps").classList.add("settled");
@@ -785,15 +785,15 @@ const JS = `
     }, function (e) { return { ok: false, again: true, msg: passkeyError(e) }; });
   }
 
-  // Who wrote the agent's sentence: Claude Opus live, a labelled stand-in (local checks only), its recording, or the
-  // fixed text, each with why, as the server labels it.
+  ${/* Who wrote the agent's sentence: Claude Opus live, a labelled stand-in (local checks only), its recording, or the */""}
+  ${/* fixed text, each with why, as the server labels it. */""}
   function voiceLabel(v) { return v ? v.label : "fixed text, no model call"; }
   function agentLine(p) {
     var pill = el("span", "pill" + (p.voice && p.voice.source === "live" ? " live" : ""), [voiceLabel(p.voice)]);
     pill.dataset.voice = p.voice ? p.voice.source : "fixed";
     return el("div", "who", [el("span", "av", [ic("landmark")]), p.agent, pill]);
   }
-  // On screen 1 the heading names the agent: its avatar and who wrote the sentence only.
+  ${/* On screen 1 the heading names the agent: its avatar and who wrote the sentence only. */""}
   function askLine(p) {
     var w = agentLine(p);
     w.childNodes[1].remove();
@@ -818,16 +818,16 @@ const JS = `
   }
   function fxFrom(q) { return q.source === "stand-in" ? "a stand-in (a local check, not Airwallex)" : "the Airwallex sandbox (a test environment)"; }
   function fxLine(q) { return amt(q.buy_currency, q.buy_amount) + " for " + amt(q.sell_currency, q.sell_amount) + " at " + q.client_rate + " · quote " + q.quote_id.slice(0, 8) + "…"; }
-  // No live quote (no sandbox key, or the limit reached): said in four words; the terms show the main run's, labelled.
+  ${/* No live quote (no sandbox key, or the limit reached): said in four words; the terms show the main run's, labelled. */""}
   function quoteLine(t) {
-    // Max, 8 Nov: "USD 982.95" right under "EUR 1,850.00" read as the price of the whole invoice; it is only the
-    // shortfall's, so the line says which part is bought, and for what.
+    ${/* Max, 8 Nov: "USD 982.95" right under "EUR 1,850.00" read as the price of the whole invoice; it is only the */""}
+    ${/* shortfall's, so the line says which part is bought, and for what. */""}
     if (t.fx) return el("span", "fx", ["Shortfall " + amt(t.fx.buy_currency, t.fx.buy_amount) + " = " + amt(t.fx.sell_currency, t.fx.sell_amount) + (t.fx.source === "stand-in" ? ", stand-in quote" : ", live Airwallex quote")]);
     return el("span", "fx", ["no live quote now"]);
   }
 
-  // The world's proposals: T-0002 is screen 1's request, T-0001 (stopped by a rule) is behind its closed line; T-0003,
-  // the next invoice, is screen 5's. Every other state (a policy that made one wait, or blocked one) shows on screen 5.
+  ${/* The world's proposals: T-0002 is screen 1's request, T-0001 (stopped by a rule) is behind its closed line; T-0003, */""}
+  ${/* the next invoice, is screen 5's. Every other state (a policy that made one wait, or blocked one) shows on screen 5. */""}
   function showProposals(list) {
     S.list = list;
     return Promise.all(list.map(function (p) {
@@ -835,7 +835,7 @@ const JS = `
       return sha256(canon(terms)).then(function (h) { return { p: p, terms: terms, mine: h, same: canon(terms) === p.canonical && h === p.terms_sha256 }; });
     })).then(function (rows) {
       S.rows = rows;
-      // Each payment's check as it was first seen (T-0002 arrives with the agents' last step, T-0003 after signing).
+      ${/* Each payment's check as it was first seen (T-0002 arrives with the agents' last step, T-0003 after signing). */""}
       if (!S.firstCheck) S.firstCheck = {};
       rows.forEach(function (x) { if (!(x.p.proposal_id in S.firstCheck)) S.firstCheck[x.p.proposal_id] = x.p.check; });
       var t2 = rows.filter(function (x) { return x.p.proposal_id === D.waiting; })[0];
@@ -854,11 +854,11 @@ const JS = `
     if (advice) advice.id = "s1-advice";
     $("s1-ask").replaceChildren.apply($("s1-ask"), [askLine(p), el("p", "says", [p.says]), advice].filter(Boolean));
     $("s1-ask").hidden = false; $("s1-pay").hidden = false; $("s1-terms").hidden = false;
-    // One line: the payee as a person reads it (the terms behind "Show the exact terms" name it in full, "(test payee)").
+    ${/* One line: the payee as a person reads it (the terms behind "Show the exact terms" name it in full, "(test payee)"). */""}
     $("s1-to").replaceChildren(t.payee.replace(/ \\(test payee\\)$/, "") + " · ", el("span", "nw", [t.reference.replace(/^Invoice /, "")]));
     $("s1-amt").textContent = amt(t.currency, t.amount);
     $("s1-fx").replaceWith(Object.assign(quoteLine(t), { id: "s1-fx" }));
-    // The exact terms: the table, the hash this device computed, every field as hashed, the quote, the CFO's sheet.
+    ${/* The exact terms: the table, the hash this device computed, every field as hashed, the quote, the CFO's sheet. */""}
     var facts = factsOf(p, t);
     var left = el("dd", "", []); left.dataset.left = "in";
     facts.append(el("dt", "", ["Proposal expires"]), left);
@@ -879,7 +879,7 @@ const JS = `
     if (S.credId) $("k-status").textContent = "Your test passkey is kept (" + S.credId.slice(0, 10) + "…). Sign these terms.";
   }
 
-  // "Sign with Face ID": the test passkey first when there is none (one tap, two prompts), then the signature.
+  ${/* "Sign with Face ID": the test passkey first when there is none (one tap, two prompts), then the signature. */""}
   $("go-sign").addEventListener("click", function () {
     var b = $("go-sign"), x = S.x;
     if (!x || !x.same) return;
@@ -891,7 +891,7 @@ const JS = `
     });
   });
 
-  // "Get a new quote": new terms (the new quote in them), checked on this device again, to sign again.
+  ${/* "Get a new quote": new terms (the new quote in them), checked on this device again, to sign again. */""}
   $("go-quote").addEventListener("click", function () {
     var btn = $("go-quote");
     btn.disabled = true;
@@ -911,7 +911,7 @@ const JS = `
     });
   });
 
-  // At the Airwallex lock: the live quote used in this signature, or, without one, the main run's, labelled recorded.
+  ${/* At the Airwallex lock: the live quote used in this signature, or, without one, the main run's, labelled recorded. */""}
   function lockQuote() {
     var f = S.fx, box;
     if (f && f.status !== "unavailable") {
@@ -933,7 +933,7 @@ const JS = `
     return box;
   }
 
-  // The payment a rule stopped: nothing to sign, and which of the three locks stopped it, each with its real example.
+  ${/* The payment a rule stopped: nothing to sign, and which of the three locks stopped it, each with its real example. */""}
   function blocked(x) {
     var p = x.p, t = x.terms;
     var locks = el("div", "locks", [el("h3", "", ["Which lock stopped it"])]);
@@ -959,7 +959,7 @@ const JS = `
     a.dataset.proposal = p.proposal_id;
     return a;
   }
-  // A payment whose check the visitor's policy turned around says so (was blocked, now passes; or the reverse).
+  ${/* A payment whose check the visitor's policy turned around says so (was blocked, now passes; or the reverse). */""}
   function policyNote(p, was) {
     if (!S.firstCheck || S.firstCheck[p.proposal_id] !== was) return null;
     var n = el("p", "pill polnote", [was === "fail" ? "Was blocked by a rule; the policy you set lets it pass" : "Was allowed; the stricter policy you set blocks it"]);
@@ -970,8 +970,8 @@ const JS = `
   function assertionOf(c) {
     return { id: c.id, rawId: toB64u(c.rawId), type: c.type, response: { clientDataJSON: toB64u(c.response.clientDataJSON), authenticatorData: toB64u(c.response.authenticatorData), signature: toB64u(c.response.signature) } };
   }
-  // What the passkey signs to approve (30 Nov, scheme v1): SHA-256("purser/approve/v1" followed by the terms hash's 32
-  // bytes), never the raw hash, so no sign-in challenge can ever be an approval.
+  ${/* What the passkey signs to approve (30 Nov, scheme v1): SHA-256("purser/approve/v1" followed by the terms hash's 32 */""}
+  ${/* bytes), never the raw hash, so no sign-in challenge can ever be an approval. */""}
   function approveChallenge(sha) {
     var t = new TextEncoder().encode("purser/approve/v1"), h = hexToBytes(sha), u = new Uint8Array(t.length + h.length);
     u.set(t, 0); u.set(h, t.length);
@@ -983,7 +983,7 @@ const JS = `
     });
   }
 
-  // Screen 1's signature, checked by the server; verified, screen 2.
+  ${/* Screen 1's signature, checked by the server; verified, screen 2. */""}
   function sign(x, b) {
     status("s1-status", "Waiting for Face ID…");
     return getSignature(x.mine).then(function (c) {
@@ -996,19 +996,19 @@ const JS = `
         S.signed = { x: x, a: a, d: r.data };
         status("s1-status", "Signed, verified and executed in your test world.", "ok");
         showResult(x, r.data);
-        // The next invoice arrived with this signature: the world as it is now, for screens 4 and 5.
+        ${/* The next invoice arrived with this signature: the world as it is now, for screens 4 and 5. */""}
         if (r.data.proposals) { policyState(r.data); worldFacts(r.data.world); fillForm(); S.base = renderLocks(S.locks[S.agent], false); return showProposals(r.data.proposals); }
       });
     }, function (e) { status("s1-status", passkeyError(e), "bad"); b.disabled = false; });
   }
 
-  // ── Screen 2: signed and verified. ──
+  ${/* ── Screen 2: signed and verified. ── */""}
   function showResult(x, d) {
     $("r-hash").replaceChildren(hashBox(d.terms_sha256));
     $("r-checks").replaceChildren(el("span", "small muted", ["Checked by the server with the relay's passkey verifier."]), more("Checked: " + d.checks.join(", ") + "."));
     var e = d.executed;
     $("r-exec").replaceChildren(el("span", "small muted", [eur(e.amount) + " to " + e.payee.replace(/ \\(test payee\\)$/, "") + "."]), more("Test transfer " + e.id + ": " + eur(e.amount) + " to " + e.payee + (e.fx_bought ? ", after converting " + eur(e.fx_bought) + " for " + amt("USD", e.fx_sold) : "") + ". Test balances now " + eur(e.balance_after) + " and " + amt("USD", e.usd_after) + ". " + (e.fee ? e.fee + " " : "") + "By the " + e.by + "."));
-    // The receipt to /try/verify in the link's #fragment, which a browser never sends to a server.
+    ${/* The receipt to /try/verify in the link's #fragment, which a browser never sends to a server. */""}
     $("r-verify").href = "/try/verify#receipt=" + toB64u(new TextEncoder().encode(JSON.stringify(receipt())));
     resetTamper();
     S.did.signed = true;
@@ -1016,7 +1016,7 @@ const JS = `
   }
   $("go-cheat").addEventListener("click", function () { go(3); cheat("cent"); });
 
-  // ── The receipt: everything needed to check the signature offline, and nothing secret (no world token). ──
+  ${/* ── The receipt: everything needed to check the signature offline, and nothing secret (no world token). ── */""}
   function receipt() {
     var s = S.signed, a = s.a, k = s.d.public_key;
     return {
@@ -1025,7 +1025,7 @@ const JS = `
       public_key: { kty: k.kty, crv: k.crv, x: k.x, y: k.y }, credential_id: a.id, rp_id: location.hostname, origin: location.origin,
       assertion: { authenticatorData: a.response.authenticatorData, clientDataJSON: a.response.clientDataJSON, signature: a.response.signature },
       verified_by_server_at: s.d.executed.at, verify: "npm run verify-receipt -- receipt.json",
-      // 6c: the world's hash chain when it was signed; its signature row is this signature (the checks find it).
+      ${/* 6c: the world's hash chain when it was signed; its signature row is this signature (the checks find it). */""}
       chain: s.d.chain ? { length: s.d.chain.length, head: s.d.chain.head, rows: s.d.chain.rows } : undefined
     };
   }
@@ -1038,7 +1038,7 @@ const JS = `
     setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
   });
 
-  // ── Screen 3: try to cheat. The signed terms with one thing changed, sent with the same signature. ──
+  ${/* ── Screen 3: try to cheat. The signed terms with one thing changed, sent with the same signature. ── */""}
   var LABEL = { amount: "Amount", payee_iban: "IBAN", currency: "Currency", "fx.client_rate": "FX rate" };
   function get(t, k) { return k.split(".").reduce(function (o, x) { return o && o[x]; }, t); }
   function fieldsOf(t) { return D.fields.filter(function (k) { return get(t, k) !== undefined && get(t, k) !== null; }); }
@@ -1051,7 +1051,7 @@ const JS = `
     if (t.fx) $("t-rate").value = t.fx.client_rate;
     edited();
   }
-  // The visitor's terms: the signed ones with the fields as typed (amounts to two decimals, IBANs without spaces).
+  ${/* The visitor's terms: the signed ones with the fields as typed (amounts to two decimals, IBANs without spaces). */""}
   function typed() {
     var s = S.signed, t = JSON.parse(s.x.p.canonical);
     var a = $("t-amount").value.trim().replace(/,/g, "");
@@ -1077,7 +1077,7 @@ const JS = `
     status("t-status", r.error || (r.changed.length ? "Changed: " + r.changed.map(function (k) { return LABEL[k]; }).join(", ") + ". Send it with the signature you made." : ""), r.error ? "bad" : "");
   }
   ["t-amount", "t-iban", "t-currency", "t-rate"].forEach(function (id) { $(id).addEventListener("input", edited); $(id).addEventListener("change", edited); });
-  // A chip: the signed values back, one thing changed, sent at once.
+  ${/* A chip: the signed values back, one thing changed, sent at once. */""}
   function cheat(kind) {
     var t = S.signed && S.signed.x.terms;
     if (!t) return;
@@ -1103,7 +1103,7 @@ const JS = `
         tr.dataset.row = k;
         return tr;
       });
-      // The two hashes side by side under the fields, every character that differs marked.
+      ${/* The two hashes side by side under the fields, every character that differs marked. */""}
       var hr = el("tr", "hrow", [el("td", "", ["Hash"]), el("td", "", [hashPair(s.x.mine, s.x.mine)]), el("td", "", [hashPair(h, s.x.mine)])]);
       hr.dataset.row = "hash";
       $("t-table").replaceChildren(el("table", "diff", [el("thead", "", [el("tr", "", [Object.assign(el("th", "", []), { ariaLabel: "Field" }), el("th", "", ["Signed"]), el("th", "", ["Sent"])])]), el("tbody", "", rows.concat([hr]))]));
@@ -1112,7 +1112,7 @@ const JS = `
         el("div", "", [el("p", "small muted", ["Your changed terms hash to:"]), hashBox(h, "new")])
       ]));
       return post("sign", { token: S.token, proposal_id: s.x.p.proposal_id, canonical: changed, credential: s.a }).then(function (q) {
-        // A refused signature is an answer (200, verified false); an error status is a refusal too, never "accepted".
+        ${/* A refused signature is an answer (200, verified false); an error status is a refusal too, never "accepted". */""}
         var refused = q.status !== 200 || !q.data || q.data.verified !== true;
         $("tamper").className = refused ? "refused" : "refused accepted";
         $("t-icon").replaceChildren(ic(refused ? "octagon-x" : "triangle-alert"));
@@ -1130,7 +1130,7 @@ const JS = `
       });
     });
   }
-  // The first 12 characters of a hash, those that differ from the other one marked.
+  ${/* The first 12 characters of a hash, those that differ from the other one marked. */""}
   function hashPair(h, other) {
     var c = el("code", "hp", h.slice(0, 12).split("").map(function (x, i) { return x === other.charAt(i) ? x : el("span", "hx", [x]); }).concat(["…"]));
     c.title = h;
@@ -1154,9 +1154,9 @@ const JS = `
   $("go-trick").addEventListener("click", function () { go(4); });
   $("go-rule").addEventListener("click", function () { go(5); pick(null); });
 
-  // ── Screen 4: change the rule. One question; the full policy (#71) behind "Show all fields and what Purser sends". ──
-  // The values in force and the three locks come from the server, computed there by Purser's own code; this page only
-  // shows them. A stricter change holds at once; a looser one is refused until the visitor signs its exact terms.
+  ${/* ── Screen 4: change the rule. One question; the full policy (#71) behind "Show all fields and what Purser sends". ── */""}
+  ${/* The values in force and the three locks come from the server, computed there by Purser's own code; this page only */""}
+  ${/* shows them. A stricter change holds at once; a looser one is refused until the visitor signs its exact terms. */""}
   var P = D.policy;
   function show(v) { return Array.isArray(v) ? v.join(", ") : v; }
   function inForce() { var a = S.policy.agents[S.agent], o = {}; P.fields.forEach(function (f) { o[f] = f === "reserve_floor" ? S.policy.reserve_floor : a[f]; }); return o; }
@@ -1240,8 +1240,8 @@ const JS = `
   function worstCase(x) {
     if (!x) return;
     $("p-expo-head").textContent = x.headline; $("p-expo-tasks").textContent = x.tasks;
-    // Screen 4, in one line beside the choice: "Worst case: …" (the figure as everywhere; "set by policy" is the screen).
-    // Screens 5 and 6: the worst case in a CFO's words, from the rule in force; the full figure behind "more".
+    ${/* Screen 4, in one line beside the choice: "Worst case: …" (the figure as everywhere; "set by policy" is the screen). */""}
+    ${/* Screens 5 and 6: the worst case in a CFO's words, from the rule in force; the full figure behind "more". */""}
     if (S.policy && S.expoMonth) { countTo($("s4-worst"), W.rule.worst + " " + euro(String(S.expoMonth.in_force / 100)) + " a month", null); S.shown = null; }
     $("s4-full").textContent = x.headline;
     var ul = $("p-expo-how");
@@ -1261,9 +1261,9 @@ const JS = `
     if (w.usd_balance) { $("w-usd").textContent = amt("USD", w.usd_balance); $("w-usd-floor").textContent = amt("USD", w.usd_floor); }
   }
   function inForceView() { S.pending = null; $("p-refused").hidden = true; $("p-expo-next").hidden = true; S.base = renderLocks(S.locks[S.agent], false); }
-  // The full policy and its three panels (behind "Show all fields and what Purser sends", from screen 5): drawn when
-  // the browser is idle after the world opens and after the agents' answers, not in the same task as screen 1, so
-  // neither is one long task on a phone; any screen change draws a pending one at once, before it is shown.
+  ${/* The full policy and its three panels (behind "Show all fields and what Purser sends", from screen 5): drawn when */""}
+  ${/* the browser is idle after the world opens and after the agents' answers, not in the same task as screen 1, so */""}
+  ${/* neither is one long task on a phone; any screen change draws a pending one at once, before it is shown. */""}
   var panelJob = null;
   function panelLater() {
     if (panelJob) return;
@@ -1277,8 +1277,8 @@ const JS = `
     j.run();
   }
 
-  // The three locks in one line each, for the Treasury agent: Purser's limit to pay alone (the chosen one, when one is
-  // chosen), the Airwallex card's limits, the Alta mandate's cap; from the policy in force, as Purser's code made them.
+  ${/* The three locks in one line each, for the Treasury agent: Purser's limit to pay alone (the chosen one, when one is */""}
+  ${/* chosen), the Airwallex card's limits, the Alta mandate's cap; from the policy in force, as Purser's code made them. */""}
   function ruleLines(alone) {
     if (!S.policy) return;
     var a = S.policy.agents.treasury, m = S.locks.treasury.metal.params;
@@ -1287,39 +1287,39 @@ const JS = `
     $("rl-purser").classList.toggle("chg", v !== now);
     $("rl-awx").lastChild.textContent = "Airwallex card: " + euro(a.per_tx) + " each, " + euro(a.monthly) + " a month";
     $("rl-metal").lastChild.textContent = "Alta mandate: " + String(Number(m.cap)) + " test USD each";
-    // The diagram says the same, beside the story.
+    ${/* The diagram says the same, beside the story. */""}
     $("dg-purser").textContent = euro(v) + " alone, ${ALONE_PER_DAY} a day"; $("dg-awx").textContent = euro(a.per_tx) + " each, " + euro(a.monthly) + " a month"; $("dg-metal").textContent = String(Number(m.cap)) + " test USD each";
     document.querySelectorAll("#rule-chips .chip").forEach(function (b) {
-      // The amount in force is marked with a tick (its name says so to a screen reader).
+      ${/* The amount in force is marked with a tick (its name says so to a screen reader). */""}
       b.replaceChildren(euro(b.dataset.alone), b.dataset.alone === now ? Object.assign(el("span", "now", [ic("check")]), { title: "in force" }) : "");
       b.setAttribute("aria-label", euro(b.dataset.alone) + (b.dataset.alone === now ? ", in force" : ""));
     });
   }
-  // A chip: the rule the visitor would set, and what it takes: a signature if looser, nothing if stricter.
+  ${/* A chip: the rule the visitor would set, and what it takes: a signature if looser, nothing if stricter. */""}
   function pick(v) {
     S.choice = v;
     var now = S.policy.agents.treasury.alone;
     document.querySelectorAll("#rule-chips .chip").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.alone === v)); });
     ruleLines(v);
-    // The worst case moves with the choice: the server's figure for that amount, marked as not yet in force.
+    ${/* The worst case moves with the choice: the server's figure for that amount, marked as not yet in force. */""}
     var x = S.expoAlone && v ? S.expoAlone[v] : null;
     if (x) $("s4-full").textContent = x;
-    // One honest number (a juror, 7 Nov): the worst case a month this choice sets, and what it adds or takes, both
-    // as the server computed them (1.4).
+    ${/* One honest number (a juror, 7 Nov): the worst case a month this choice sets, and what it adds or takes, both */""}
+    ${/* as the server computed them (1.4). */""}
     var m = S.expoMonth;
     var at = m && v && m.alone[v] !== undefined ? m.alone[v] : m ? m.in_force : 0, delta = m ? at - m.in_force : 0;
     S.delta = delta;
     var worstWords = function (a, d) { return W.rule.worst + " " + monthEuro(a) + " a month" + (d ? " (" + (d > 0 ? "+" : "−") + monthEuro(Math.abs(d)) + ")" : ""); };
-    // The worst case and the difference count up (or down) from what was shown to the new figures.
+    ${/* The worst case and the difference count up (or down) from what was shown to the new figures. */""}
     var was = S.shown || { at: at, delta: delta };
     var whole = function (c) { return Math.round(c / 100) * 100; };
     countTo($("s4-worst"), worstWords(at, delta), v && (was.at !== at || was.delta !== delta) ? function (p) { return worstWords(whole(was.at + (at - was.at) * p), whole(was.delta + (delta - was.delta) * p)); } : null);
     S.shown = { at: at, delta: delta };
-    // The difference in brackets keeps to one line (jury review, 7 Nov, #26): its own span, white-space: nowrap.
+    ${/* The difference in brackets keeps to one line (jury review, 7 Nov, #26): its own span, white-space: nowrap. */""}
     var wn = $("s4-worst"), cut = delta ? wn.textContent.lastIndexOf(" (") : -1;
     if (cut > 0) { var ds = document.createElement("span"); ds.className = "delta"; ds.textContent = wn.textContent.slice(cut + 1); wn.textContent = wn.textContent.slice(0, cut + 1); wn.appendChild(ds); }
     $("s4-worst").classList.toggle("chg", !!delta);
-    // The three locks light up one by one for the amount chosen.
+    ${/* The three locks light up one by one for the amount chosen. */""}
     if (v) replay($("s4-locks"), "lit");
     var looser = v && cents(v) > cents(now), stricter = v && cents(v) < cents(now);
     var btn = $("go-apply"), note = $("s4-note");
@@ -1331,7 +1331,7 @@ const JS = `
     status("s4-status", "");
   }
   document.querySelectorAll("#rule-chips .chip").forEach(function (b) { b.addEventListener("click", function () { pick(b.dataset.alone); }); });
-  // Apply (stricter) or sign (looser): the same request the full form sends, for the Treasury agent's "may pay alone".
+  ${/* Apply (stricter) or sign (looser): the same request the full form sends, for the Treasury agent's "may pay alone". */""}
   $("go-apply").addEventListener("click", function () {
     var v = S.choice, btn = $("go-apply");
     if (!v) return;
@@ -1343,7 +1343,7 @@ const JS = `
       if (q.status !== 200) { status("s4-status", d.error || ("error " + q.status), "bad"); btn.disabled = false; return; }
       if (d.applied) return ruled(d, false);
       if (!d.needs_signature) { status("s4-status", d.reason || "Nothing changed.", ""); btn.disabled = false; return; }
-      // Looser: the exact terms of the change, checked on this device, signed with the passkey, checked by the server.
+      ${/* Looser: the exact terms of the change, checked on this device, signed with the passkey, checked by the server. */""}
       var terms = JSON.parse(d.canonical);
       return sha256(canon(terms)).then(function (h) {
         if (!(canon(terms) === d.canonical && h === d.terms_sha256)) { status("s4-status", "The terms do not hash to the hash the server sent. Do not sign.", "bad"); return; }
@@ -1360,7 +1360,7 @@ const JS = `
       });
     });
   });
-  // The rule holds: the full form and the locks follow it, and screen 5 shows what the agent does with its next invoice.
+  ${/* The rule holds: the full form and the locks follow it, and screen 5 shows what the agent does with its next invoice. */""}
   function ruled(d, signed) {
     var before = S.base;
     policyState(d); worldFacts(d.world); fillForm();
@@ -1368,13 +1368,13 @@ const JS = `
     S.base = renderLocks(S.locks[S.agent], false, before);
     S.lastRule = { signed: signed, alone: S.policy.agents.treasury.alone, ran: d.paid_alone || [] };
     S.did.rule = signed ? "signed" : "applied";
-    // Screen 6, one small line (Max, 7 Nov): the new rule and what it did to the worst case.
+    ${/* Screen 6, one small line (Max, 7 Nov): the new rule and what it did to the worst case. */""}
     $("s5-worst").textContent = "Your new rule: up to " + euro(S.policy.agents.treasury.alone) + " alone, ${ALONE_PER_DAY} times a day" + (S.delta ? " (" + (S.delta > 0 ? "+" : "−") + monthEuro(Math.abs(S.delta)) + " a month worst case)" : "") + ".";
     status("s4-status", "");
     return showProposals(d.proposals).then(function () { go(6); });
   }
 
-  // The full policy (#71): every field, the three panels and the worst case, as before.
+  ${/* The full policy (#71): every field, the three panels and the worst case, as before. */""}
   function policyApplied(d, signed) {
     var before = S.base;
     policyState(d);
@@ -1448,7 +1448,7 @@ const JS = `
   $("go-see").addEventListener("click", function () { go(6); });
   $("go-again").addEventListener("click", function () { go(5); pick(null); });
 
-  // ── Screen 5: the next invoice under the rule in force; any other payment the visitor's policy changed. ──
+  ${/* ── Screen 5: the next invoice under the rule in force; any other payment the visitor's policy changed. ── */""}
   function drawNext(rows) {
     var x = rows.filter(function (r) { return r.p.proposal_id === D.next.id; })[0];
     var box = $("s5-next");
@@ -1470,7 +1470,7 @@ const JS = `
         el("div", "", [agentLine(p), el("p", "says", [p.says]), el("span", "pill said-before", [D.policy.saidBefore])])]) : null
     );
   }
-  // The payment on its way: Purser's rule, then the card and mandate limits, then paid (green); or held at Purser's rule.
+  ${/* The payment on its way: Purser's rule, then the card and mandate limits, then paid (green); or held at Purser's rule. */""}
   function flowOf(state) {
     var stop = function (name, words) { var li = el("li", "fs f-" + name, [el("span", "fd", [ic(name === "paid" ? "check" : "lock")]), words]); li.dataset.stop = name; return li; };
     var f = el("ol", "flow", [stop("purser", "Purser"), stop("rail", "Airwallex · Alta"), stop("paid", "Paid")]);
@@ -1478,7 +1478,7 @@ const JS = `
     f.setAttribute("aria-label", state === "alone" || state === "signed" ? "Through Purser's rule, the card and mandate limits, then paid" : state === "blocked" ? "Stopped at Purser's rule" : "Held at Purser's rule: it waits for your signature");
     return f;
   }
-  // Payments other than the story's, when the visitor's policy changed what they do: each as it is, signable when it waits.
+  ${/* Payments other than the story's, when the visitor's policy changed what they do: each as it is, signable when it waits. */""}
   function drawOthers(rows) {
     var list = rows.filter(function (x) { return x.p.proposal_id !== D.next.id && !(S.signed && x.p.proposal_id === S.signed.x.p.proposal_id) && (S.firstCheck[x.p.proposal_id] !== x.p.check || x.p.status === "executed"); });
     var box = $("s5-others");
@@ -1518,10 +1518,10 @@ const JS = `
     return a;
   }
 
-  // ── Screen 4: try to trick the agent. A fixed fake invoice goes to the server, which runs Purser's own fraud and
-  // injection code on it (worker/src/trick.ts); the page shows the invoice, the fooled agent's words and the verdict. ──
+  ${/* ── Screen 4: try to trick the agent. A fixed fake invoice goes to the server, which runs Purser's own fraud and */""}
+  ${/* injection code on it (worker/src/trick.ts); the page shows the invoice, the fooled agent's words and the verdict. ── */""}
   function trick(attack) {
-    // The instruction has done its job once an invoice is picked; the result says the rest (and keeps the screen short).
+    ${/* The instruction has done its job once an invoice is picked; the result says the rest (and keeps the screen short). */""}
     var kp = $("k-pick"); if (kp) kp.hidden = true;
     document.querySelectorAll("#trick-chips .chip").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.attack === attack)); b.disabled = true; });
     status("k2-status", "Purser is checking the invoice…");
@@ -1531,15 +1531,15 @@ const JS = `
       if (q.status !== 200 || !r) { status("k2-status", (q.data && q.data.error) || ("error " + q.status), "bad"); return; }
       status("k2-status", "");
       $("k-doc").textContent = r.invoice.shows; $("k-full").textContent = r.invoice.text;
-      // The IBAN on file for the payee it claims to be, and the invoice's own, side by side: what differs in red.
-      // Country and check digits compared in place, the account number from the right (IBANs differ in length by country).
+      ${/* The IBAN on file for the payee it claims to be, and the invoice's own, side by side: what differs in red. */""}
+      ${/* Country and check digits compared in place, the account number from the right (IBANs differ in length by country). */""}
       var mark = function (s, other) { return el("code", "", s.split("").map(function (x, i) { var o = i < 4 ? other.charAt(i) : other.charAt(other.length - s.length + i); return x === o ? x : el("span", "hx", [x]); })); };
       var known = el("span", "ib known", [ic("check"), mark(r.known.iban, r.known.iban)]), now = el("span", "ib new", [ic("triangle-alert"), mark(r.invoice.iban, r.known.iban)]);
       known.setAttribute("role", "group"); known.setAttribute("aria-label", "The IBAN on file for " + r.known.vendor + ": " + r.known.iban);
       now.setAttribute("role", "group"); now.setAttribute("aria-label", "The IBAN on this invoice: " + r.invoice.iban);
       known.dataset.iban = r.known.iban; now.dataset.iban = r.invoice.iban;
       $("k-ibans").replaceChildren(known, el("span", "neq", ["≠"]), now);
-      // What the agent read (live Sonnet, labelled; or code's reading, labelled why), then the code's verdict.
+      ${/* What the agent read (live Sonnet, labelled; or code's reading, labelled why), then the code's verdict. */""}
       $("k-says").textContent = r.agent.read;
       $("k-label").textContent = r.agent.label;
       $("k-label").className = "pill " + (r.agent.live ? "live" : "said-before");
@@ -1559,7 +1559,7 @@ const JS = `
   }
   document.querySelectorAll("#trick-chips .chip").forEach(function (b) { b.addEventListener("click", function () { trick(b.dataset.attack); }); });
 
-  // ── The closing card (1.5): what this visitor did, in order, then the three ways on. ──
+  ${/* ── The closing card (1.5): what this visitor did, in order, then the three ways on. ── */""}
   $("go-done").addEventListener("click", function () {
     var it = W.done.items, d = S.did, parts = [];
     if (d.signed) parts.push(it.signed);
@@ -1569,7 +1569,7 @@ const JS = `
     if (d.alone) parts.push(it.alone);
     $("d-list").textContent = parts.join(" · ") + ".";
     go(7);
-    // 6c: the world's hash chain, as the server has it now.
+    ${/* 6c: the world's hash chain, as the server has it now. */""}
     if (S.token) post("chain", { token: S.token }).then(function (r) {
       if (r.status !== 200 || !r.data.chain) return;
       S.fullChain = r.data.chain;
@@ -1580,7 +1580,7 @@ const JS = `
       status("c-status", "");
     });
   });
-  // The chain, recomputed here: each row's SHA-256 over its canonical JSON (without its hash), each prev the row before's.
+  ${/* The chain, recomputed here: each row's SHA-256 over its canonical JSON (without its hash), each prev the row before's. */""}
   function rowCanon(r) { return "{\\"at\\":" + JSON.stringify(r.at) + ",\\"data_sha256\\":" + JSON.stringify(r.data_sha256) + ",\\"kind\\":" + JSON.stringify(r.kind) + ",\\"prev\\":" + JSON.stringify(r.prev) + ",\\"seq\\":" + r.seq + "}"; }
   function checkChain(rows) {
     var prev = "0".repeat(64), i = 0;
@@ -1610,7 +1610,7 @@ const JS = `
   });
   $("go-start").addEventListener("click", function () { go(1); });
 
-  // The end's links (from the data block, as the locks': the page's markup carries no outside link).
+  ${/* The end's links (from the data block, as the locks': the page's markup carries no outside link). */""}
   document.querySelectorAll("#t-end a[data-end]").forEach(function (a) {
     var e = D.end[Number(a.dataset.end)];
     a.href = e.href;
@@ -1618,7 +1618,7 @@ const JS = `
   });
   $("t-film").href = D.film.href;
 
-  // ── Start: the world opens when the page is shown (not while it is prerendered or in a background tab). ──
+  ${/* ── Start: the world opens when the page is shown (not while it is prerendered or in a background tab). ── */""}
   if (!window.PublicKeyCredential || !navigator.credentials) {
     status("w-status", "This browser has no passkeys (WebAuthn). Open this page in Safari, Chrome, Edge or Firefox on a recent phone or laptop.", "bad");
     $("go-sign").disabled = true;
@@ -1799,7 +1799,7 @@ const DIAGRAM_STEPS = `
 @media (min-width: 1024px) {
   .diagram[data-step="1"] .d-purser, .diagram[data-step="1"] .d-sign, .diagram[data-step="2"] .d-sign, .diagram[data-step="3"] .d-sign,
   .diagram[data-step="4"] .d-purser, .diagram[data-step="5"] .dlocks .dn, .diagram[data-step="6"] .d-alone, .diagram[data-step="7"] .dn { opacity: 1; border-color: var(--accent); background: var(--accent-soft); animation: dnlit .35s ease-out both; }
-  /* Each step lights its part as it opens: the locks one after the other. */
+  ${/* Each step lights its part as it opens: the locks one after the other. */ ""}
   .diagram .dlocks li:nth-child(2) { animation-delay: .08s; } .diagram .dlocks li:nth-child(3) { animation-delay: .16s; }
   .diagram[data-step="6"] .d-alone { border-color: var(--ok); background: var(--ok-soft, var(--accent-soft)); }
   .diagram .dstop { display: none; } .diagram[data-step="1"] .dstop { display: block; color: var(--bad); font-weight: 600; }
@@ -1811,13 +1811,13 @@ const DIAGRAM_STEPS = `
  * (nothing waits for it); with prefers-reduced-motion the end state shows at once, and the script counts nothing. */
 export const MOTION = `
 .story .card { background: var(--card); }
-/* Signed and verified: the tick draws itself in, with a soft green glow. */
+${/* Signed and verified: the tick draws itself in, with a soft green glow. */ ""}
 .bigok .i { animation: glow .4s ease-out both; }
 .bigok .i > * { stroke-dasharray: 100; stroke-dashoffset: 0; animation: draw .32s cubic-bezier(.65, 0, .35, 1) both; }
 .bigok .i > :last-child { animation-duration: .24s; animation-delay: .16s; }
 @keyframes draw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
 @keyframes glow { }
-/* Try to cheat: the card shakes once; the changed field lights red; the two hashes side by side. */
+${/* Try to cheat: the card shakes once; the changed field lights red; the two hashes side by side. */ ""}
 .refused.shake { animation: shake .34s cubic-bezier(.36, .07, .19, .97) both; }
 @keyframes shake { 15%, 85% { transform: translateX(-2px); } 30%, 70% { transform: translateX(4px); } 45% { transform: translateX(-4px); } 60% { transform: translateX(3px); } }
 table.diff tr.chg td { animation: lightred .4s ease-out both; }
@@ -1825,7 +1825,7 @@ table.diff tr.chg td { animation: lightred .4s ease-out both; }
 table.diff tr.hrow td { border-bottom: 0; }
 code.hp { font: 600 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text); overflow-wrap: anywhere; }
 .hx { color: var(--bad); font-weight: 600; }
-/* Trick the agent: the fake invoice slides in, the IBANs side by side, then the block. */
+${/* Trick the agent: the fake invoice slides in, the IBANs side by side, then the block. */ ""}
 .tricked.go .doc, .tricked.go .ibans { animation: slidein .3s ease-out both; }
 .tricked.go .ibans { animation-delay: .06s; }
 .tricked.go .outcome { animation: blockin .22s ease-out .18s both; }
@@ -1836,9 +1836,9 @@ code.hp { font: 600 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, mon
 .ibans .ib code { font: 600 14px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; min-width: 0; }
 .ibans .ib .i { flex: none; } .ibans .known .i { color: var(--ok); } .ibans .new { border-color: var(--bad); } .ibans .new .i { color: var(--bad); }
 .ibans .neq { font-weight: 600; color: var(--bad); }
-/* On a phone the two IBANs one above the other, right-aligned, so the account numbers line up digit for digit. */
+${/* On a phone the two IBANs one above the other, right-aligned, so the account numbers line up digit for digit. */ ""}
 @media (max-width: 640px) { .ibans { display: grid; grid-template-columns: max-content; gap: 6px; } .ibans .ib { justify-content: space-between; } .ibans .neq { display: none; } }
-/* Change the rule: the figures count (countTo in the script), the three locks light up one by one. */
+${/* Change the rule: the figures count (countTo in the script), the three locks light up one by one. */ ""}
 #s4-worst .delta { white-space: nowrap; }
 .counting { position: relative; -webkit-text-fill-color: transparent; }
 .counting::after { content: attr(data-count); position: absolute; inset: 0; padding: inherit; -webkit-text-fill-color: currentColor; overflow: hidden; }
@@ -1846,7 +1846,7 @@ ul.locks1 li { border-radius: 8px; margin: 0 -6px; padding: 2px 6px; }
 ul.locks1.lit li { animation: lockon .26s ease-out both; }
 ul.locks1.lit li:nth-child(2) { animation-delay: .1s; } ul.locks1.lit li:nth-child(3) { animation-delay: .2s; }
 @keyframes lockon { from { background: var(--accent-soft); transform: translateX(-3px); } to { background: transparent; transform: none; } }
-/* Pays alone: the payment moves through the locks (Purser, then Airwallex and Alta, then paid) and ends green. */
+${/* Pays alone: the payment moves through the locks (Purser, then Airwallex and Alta, then paid) and ends green. */ ""}
 ol.flow { list-style: none; margin: 4px 0 2px; padding: 0; position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 ol.flow::before, ol.flow::after { content: ""; position: absolute; top: 13px; left: 16.6%; right: 16.6%; height: 3px; border-radius: 3px; background: var(--border); }
 ol.flow::after { background: var(--ok); transform-origin: left; transform: scaleX(0); }
@@ -1864,7 +1864,7 @@ ol.flow[data-state="blocked"] .f-purser .fd { border-color: var(--bad); color: v
 @keyframes fill { from { transform: scaleX(0); } to { transform: none; } }
 @keyframes stop { from { transform: scale(.7); background: var(--surface); border-color: var(--border); color: var(--muted); } }
 @keyframes dnlit { from { transform: translateX(-4px); } to { transform: none; } }
-/* prefers-reduced-motion: the end state, at once. */
+${/* prefers-reduced-motion: the end state, at once. */ ""}
 @media (prefers-reduced-motion: reduce) {
   .story *, .story *::before, .story *::after { animation: none !important; transition: none !important; }
 }`;
@@ -1887,30 +1887,30 @@ export const STAGE = `
 .story .scr .bar { background: var(--bg); border-top-color: rgba(255,255,255,.07); }
 .story .btn.primary { background: var(--card); color: #0b0d18; border-color: transparent; }
 .story .btn.primary[disabled] { box-shadow: none; }
-/* Progress as Home's step chips: the dots grow into pills, the one in hand lit violet, the done ones green. */
+${/* Progress as Home's step chips: the dots grow into pills, the one in hand lit violet, the done ones green. */ ""}
 ol.dots { gap: 6px; }
 ol.dots li { position: relative; width: 26px; height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--border) 85%, var(--text)); }
 ol.dots li.on { width: 44px; background: var(--card); }
 ol.dots li.done { background: var(--ok); }
-/* The Face ID moment: the signed tick on a phone screen, its ring scanning once. */
+${/* The Face ID moment: the signed tick on a phone screen, its ring scanning once. */ ""}
 .story .bigok { position: relative; justify-self: start; padding: 16px 20px 16px 16px; border-radius: 22px; border: 1px solid rgba(255,255,255,.08);
   background: var(--card); }
 .story .bigok::before { content: ""; position: absolute; top: 6px; left: 50%; width: 40px; height: 5px; margin-left: -20px; border-radius: 4px; background: #070810; }
 .story .bigok .i { border-radius: 50%; animation: glow .4s ease-out both, scanring .4s cubic-bezier(.22,1,.36,1) both; }
 @keyframes scanring { }
-/* The hash you signed: mono on the stage, typed in from the left. */
+${/* The hash you signed: mono on the stage, typed in from the left. */ ""}
 .story .hash { background: #0a0c16; border-color: var(--line); }
 .story .hash code { color: #d9e8ff; animation: typein .4s steps(16, end) both; }
 @keyframes typein { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
-/* Refused: the card shakes (above) and the tag is stamped on, rotated, red. */
+${/* Refused: the card shakes (above) and the tag is stamped on, rotated, red. */ ""}
 .story .refused { background: var(--card); border: 1px solid rgba(255,107,112,.35); }
 .story .refused .tagr { padding: 6px 14px; border-radius: 10px; border: 2px solid var(--bad); background: rgba(255,107,112,.12); color: var(--bad);
   font: 600 14px/1.2 var(--font); transform: rotate(-4deg); animation: stamp .3s cubic-bezier(.2,1.4,.4,1) both; }
 @keyframes stamp { from { opacity: 0; transform: rotate(-4deg) scale(1.6); } to { opacity: 1; transform: rotate(-4deg) scale(1); } }
-/* The money line: Agent → Purser → Airwallex lit, a pulse running along it as the payment goes through. */
+${/* The money line: Agent → Purser → Airwallex lit, a pulse running along it as the payment goes through. */ ""}
 .story ol.flow::before { background: rgba(255,255,255,.08); }
 .story ol.flow::after { background: none; }
-/* The end: a receipt card, mono ids as chips. */
+${/* The end: a receipt card, mono ids as chips. */ ""}
 .story .chainbox { width: 100%; box-sizing: border-box; padding: 16px 18px; border-radius: 18px; border: 1px dashed var(--line); background: var(--card); }
 .story .chainbox code { display: inline-block; padding: 2px 8px; border-radius: 8px; background: var(--raise); color: #d9e8ff; }
 `;

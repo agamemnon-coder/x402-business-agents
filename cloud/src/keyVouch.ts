@@ -23,12 +23,15 @@
 import type { TenantDb } from "./tenant.js";
 
 /** An active approval key as the engine lists it (GET /v1/engine passkeys). `how` "endorsed": another approval key confirmed it. */
-export interface VouchKey { credential_id: string; person: string | null; how?: string; cooling_until: string | null; enrolled_at?: string }
+export interface VouchKey { credential_id: string; person: string | null; how?: string; cooling_until: string | null; enrolled_at?: string; /** Its model is reported unsafe. It still counts as the CFO's key here: that a maker's model broke lets no owner in the CFO's place. */ model_stopped?: unknown }
 
 /** At most 240 characters each: the engine keeps that much of a refusal (src/engine/host.ts keyGrant). */
 const CFO_KEY_ONLY = "this company has a CFO whose approval key works: only a CFO's own approval key confirms a new one, not an owner. If that CFO is gone, an owner deactivates them; if the phone is lost, an owner deactivates and then reactivates them first";
 const CFO_KEY_WAITS = "a CFO's new approval key still waits its cooling-off: no owner confirms a key before that CFO can. If that CFO is gone, an owner deactivates them; if the phone is lost, an owner deactivates and then reactivates them first";
 const OWN_KEY_FIRST = "this person holds an approval key that works, so the owner who added or last invited them does not confirm another: they use their own approval key. If the phone is lost, an owner deactivates and then reactivates them first";
+// The key is of a kind reported unsafe: it still counts as its person's (VouchKey model_stopped), but no refusal calls it one that works.
+const CFO_KEY_STOPPED = "the approval keys of this company's CFOs are of a kind reported unsafe, so they confirm nothing. An owner first deactivates and then reactivates every CFO who holds one (Settings, People); after that an owner confirms the new key";
+const OWN_KEY_STOPPED = "this person's approval key is of a kind reported unsafe. The owner who added or last invited them confirms a new one only after an owner deactivates and then reactivates them (Settings, People)";
 const NOT_THE_INVITER = "the owner who added or last invited this person cannot also confirm their approval key while the company has another owner: ask the other owner";
 
 /** The people of these roles who have access: not erased, not deactivated. */
@@ -72,14 +75,35 @@ async function broughtIn(db: TenantDb, person: string): Promise<Set<string>> {
 export async function vouchRefusal(db: TenantDb, a: { enrolling: string; voucher: string | null; with: "cosign" | "key"; keys: readonly VouchKey[] }): Promise<string | null> {
   const cfos = await vouchingCfos(db, a.keys);
   // A CFO's key that itself still waits passes here: the engine refuses it (src/engine/host.ts keyGrant).
-  if (cfos) return a.with === "key" && a.voucher !== null && cfos.has(a.voucher) ? null : a.keys.some((k) => k.person !== null && !k.cooling_until && cfos.has(k.person)) ? CFO_KEY_ONLY : CFO_KEY_WAITS;
+  if (cfos) {
+    if (a.with === "key" && a.voucher !== null && cfos.has(a.voucher)) return null;
+    // Each refusal names the way that works now: while another CFO's new key waits, that is to wait for it, whoever's key stopped.
+    const good = a.keys.filter((k) => k.person !== null && !k.model_stopped && cfos.has(k.person));
+    return !good.length ? CFO_KEY_STOPPED : good.some((k) => !k.cooling_until) ? CFO_KEY_ONLY : CFO_KEY_WAITS;
+  }
   if (a.voucher === null || a.voucher === a.enrolling) return null;
   const by = await broughtIn(db, a.enrolling);
   if (!by.has(a.voucher)) return null;
-  if (a.keys.some((k) => k.person === a.enrolling && !k.cooling_until)) return OWN_KEY_FIRST;
+  const own = a.keys.filter((k) => k.person === a.enrolling && !k.cooling_until);
+  if (own.length) return own.every((k) => k.model_stopped) ? OWN_KEY_STOPPED : OWN_KEY_FIRST;
   const others = (await activePeople(db, "owner")).filter((o) => o !== a.enrolling && !by.has(o));
   // An owner who was added but never made a passkey confirms nothing: they do not count as the other owner.
   return others.length && (await db.count("credentials", { user_id: { in: others } })) > 0 ? NOT_THE_INVITER : null;
+}
+
+/**
+ * In a company without a CFO, whether another owner may confirm a new approval key of `person` as things stand: "yes";
+ * "again": the only ones there are may, once the person was deactivated and reactivated (OWN_KEY_STOPPED); "nobody": no
+ * other owner has a sign-in passkey. For the advice on the Settings card (./continuity.ts), by the rule above itself.
+ */
+export async function ownerMayConfirm(db: TenantDb, person: string, keys: readonly VouchKey[]): Promise<"yes" | "again" | "nobody"> {
+  let some = false;
+  for (const o of await activePeople(db, "owner")) {
+    if (o === person || !(await db.count("credentials", { user_id: o }))) continue;
+    if ((await vouchRefusal(db, { enrolling: person, voucher: o, with: "cosign", keys })) === null) return "yes";
+    some = true;
+  }
+  return some ? "again" : "nobody";
 }
 
 /**
@@ -91,7 +115,8 @@ export async function vouchRefusal(db: TenantDb, a: { enrolling: string; voucher
  */
 export function agentSignerRefusal(a: { person: string; passkeySince: string; keys: readonly VouchKey[]; waitMs: number; now: Date }): { code: "no_approval_key" | "cooling_off"; reason: string } | null {
   if (a.waitMs === 0) return null;
-  const ready = a.keys.filter((k) => k.person === a.person && !k.cooling_until);
+  // Nor does a key of a model reported unsafe stand for the CFO here: it approves nothing itself.
+  const ready = a.keys.filter((k) => k.person === a.person && !k.cooling_until && !k.model_stopped);
   if (!ready.length) return { code: "no_approval_key", reason: "the CFO signs for an agent once they hold an approval key past its cooling-off: add one in Settings" };
   const since = Date.parse(a.passkeySince), ends = since + a.waitMs;
   if (ends <= a.now.getTime() || ready.some((k) => k.enrolled_at !== undefined && since <= Date.parse(k.enrolled_at))) return null;

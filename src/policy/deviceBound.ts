@@ -18,6 +18,8 @@ import { decodeAttestationObject, isoBase64URL, parseAuthenticatorData } from "@
 import type { DB } from "../db/open.js";
 import { sealRefusal } from "../passkey/seal.js";
 import type { PasskeyRow } from "../passkey/ledger.js";
+import { ZERO_AAGUID } from "../passkey/mdsWhere.js";
+import { stoppedModelRefusal } from "../passkey/modelStatus.js";
 import { aaguidList, NO_DEVICE_BOUND_KEY } from "./deviceBoundWords.js";
 import { policyValue } from "./rules.js";
 
@@ -85,7 +87,7 @@ export function keysThatMayApprove(db: DB, now: Date): string[] {
   return (db.prepare("SELECT * FROM passkeys WHERE status = 'ACTIVE'").all() as PasskeyRow[]).filter((k) => {
     const until = (trust?.get(k.credential_id) as { cooling_until: string | null } | undefined)?.cooling_until;
     return !(until && !(Date.parse(until) <= now.getTime())) && (!owned || !!owned.get(k.credential_id))
-      && enrolledAsSynced(k.registration_json) === false && !onceSignedAsSynced(db, k.credential_id) && !sealRefusal(db, k);
+      && enrolledAsSynced(k.registration_json) === false && !onceSignedAsSynced(db, k.credential_id) && !sealRefusal(db, k) && !stoppedModelRefusal(db, k.aaguid);
   }).map((k) => k.credential_id);
 }
 
@@ -103,7 +105,13 @@ export function deviceBoundSwitchRefusal(db: DB, to: string, now: Date): string 
 /** Why a new key may not be enrolled under the policy, or null. */
 export function enrolmentRefusal(db: DB, k: { backupEligible: boolean; aaguid: string | null }): string | null {
   if (deviceBoundOn(db) && k.backupEligible) return NOT_DEVICE_BOUND;
-  const allowed = aaguidList(policyValue(db, AAGUIDS_KEY));
-  if (allowed.length && !allowed.includes(String(k.aaguid ?? "").toLowerCase())) return `this authenticator model (AAGUID ${k.aaguid ?? "unknown"}) is not on the company's allowlist of approval keys (approval.aaguids)`;
+  const allowed = aaguidList(policyValue(db, AAGUIDS_KEY)), model = String(k.aaguid ?? "").toLowerCase();
+  // Every model on the list is reported unsafe, and so is every key in use (26 Dec 2026, src/passkey/modelStatus.ts):
+  // nobody can sign a change of the list, and none on it may be added, which would be a lock-out for good. Then one other
+  // key that names its model may be added; it is confirmed and cools off as every new key.
+  const stopped = (x: string | null) => stoppedModelRefusal(db, x) !== null;
+  if (allowed.length && model && model !== ZERO_AAGUID && allowed.every(stopped)
+    && (db.prepare("SELECT aaguid FROM passkeys WHERE status = 'ACTIVE'").all() as { aaguid: string | null }[]).every((x) => stopped(x.aaguid))) return null;
+  if (allowed.length && !allowed.includes(model)) return `this authenticator model (AAGUID ${k.aaguid ?? "unknown"}) is not on the company's allowlist of approval keys (approval.aaguids)`;
   return null;
 }

@@ -24,6 +24,10 @@
       "types": "./dist/keylog.d.ts",
       "default": "./dist/keylog.js"
     },
+    "./approval-log": {
+      "types": "./dist/approval-log.d.ts",
+      "default": "./dist/approval-log.js"
+    },
     "./guard": {
       "types": "./dist/adapters/guard.d.ts",
       "default": "./dist/adapters/guard.js"

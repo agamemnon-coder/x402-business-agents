@@ -94,6 +94,7 @@ try {
   await A.page.waitForSelector(".pk-list li:nth-child(3)", { timeout: 60_000 });
   const pilotKeys = await A.page.locator(".pk-list code").allTextContents();
   ok(pilotKeys.length === 3 && new Set(pilotKeys).size === 3 && pilotKeys.every((k) => /^pck_/.test(k)), "one press makes three pilot keys, each its own, shown once");
+  await A.page.waitForSelector(".pk-row.off >> nth=2", { timeout: 20_000 }).catch(() => undefined);
   ok(await A.page.locator(".pk-row.off").count() === 3, "and the window shows three keys nobody used yet");
   await snap(A.page, "02k-admin-keys");
   await A.page.click("#pk-tab-companies");
@@ -177,6 +178,8 @@ try {
   await C.page.click("#helpbtn"); await C.page.click("#fbfab");
   await C.page.waitForSelector("#fbpanel", { timeout: 10_000 });
   await snap(C.page, "10a-desk-report");
+  // Nobody at Purser can answer a question without knowing where: the box says so before it is sent (25 Dec 2026).
+  ok(/e-mail or phone number/.test((await C.page.getAttribute("#fbx-text", "placeholder")) ?? ""), "the desk says how an answer reaches her");
   await C.page.fill("#fbx-text", "The pilot page is clear, but I missed a back button.");
   const sentNote = C.page.waitForResponse((r) => r.url().endsWith("/v1/feedback") && r.request().method() === "POST", { timeout: 15_000 });
   await C.page.click("#fbx-send");

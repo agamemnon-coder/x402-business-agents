@@ -34,7 +34,7 @@ import { SEAL_KEY_FILE } from "../src/passkey/sealKeyFile.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
 import { PQ_PIN_FALLBACK_KEY, PQ_REQUIRED_KEY } from "../src/policy/pqPolicyRule.js";
 import { approvalSignatureRefusal } from "../src/policy/signedApproval.js";
-import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
+import { sha256Hex, TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { setSystemDefaultAloneLimit, TRIAL_DEFAULT_LABEL } from "../src/policy/aloneLimit.js";
 import { approveWithinLimit, createProposal, decide, nextProposalId } from "../src/policy/approvals.js";
 import { EN } from "./fakes/apInvoices.js";
@@ -146,6 +146,20 @@ describe("checking a dossier offline", () => {
     expect(r.checks.map((c) => c.check)).toEqual(expect.arrayContaining(["format", "terms hash", "payment block", "signature 1", "audit rows", "company signature", "checkpoint"]));
     // Its rows are this payment's only: they do not run on to the signed head, and the company's signature vouches for them.
     expect(dossier.audit.rows.at(-1)!.seq - dossier.audit.rows[0]!.seq).toBeGreaterThan(dossier.audit.rows.length - 1);
+  });
+
+  it("fails on rows of two companies, each with a right hash (P14-002)", () => {
+    const tagged = (tag: (i: number) => string) => {
+      const d = JSON.parse(JSON.stringify(dossier)) as PaymentDossier, rows = d.audit.rows.sort((x, y) => x.seq - y.seq);
+      rows.forEach((r, i) => {
+        r.payload = { ...r.payload, ledger_tenant: tag(i) };
+        if (i && rows[i - 1]!.seq === r.seq - 1) r.prev_hash = rows[i - 1]!.row_hash;
+        r.row_hash = sha256Hex(r.prev_hash + jcs({ seq: r.seq, ts: r.ts, actor: r.actor, event: r.event, subject: r.subject, payload: r.payload } as unknown as Json));
+      });
+      return verifyDossier(d).checks.find((c) => c.check === "audit rows")!;
+    };
+    expect(tagged(() => "a".repeat(32)).ok).toBe(true);
+    expect(tagged((i) => (i === 1 ? "b" : "a").repeat(32))).toMatchObject({ ok: false, detail: expect.stringContaining("the row names another company than the rows before it") as string });
   });
 
   it("fails on one cent changed in the terms, one audit row changed, or a signature changed", () => {

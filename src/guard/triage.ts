@@ -120,7 +120,8 @@ const none = (note: string, model: string | null = null): Triage => ({ source: "
 /** The triage of one company's findings; never throws for the model's sake, and changes nothing. */
 export async function triage(tenant: string, findings: readonly GuardFinding[], ask: TriageAsk | null, model: string = GUARD_MODEL_DEFAULT): Promise<Triage> {
   if (!ask) return none("no API key is configured: no triage; the guard runs on its detectors alone");
-  const real = findings.filter((f) => f.tenant === tenant && !f.synthetic);
+  // How a person normally works is nobody's but the company's: what is unusual about it never goes to a model (25 Dec).
+  const real = findings.filter((f) => f.tenant === tenant && !f.synthetic && f.kind !== "unusual-behaviour");
   if (!real.length) return none("no finding to triage");
   const input = triageInput(tenant, real);
   let got: { model: string | null; input: unknown; note?: string };

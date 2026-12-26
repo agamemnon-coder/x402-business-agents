@@ -7,13 +7,14 @@ import { fromCents } from "../lib/money.js";
 import { verifyLedger } from "./core.js";
 import { ageing, balanceSheet, cashByCurrency, profitAndLoss, trialBalance, vatOverview } from "./reports.js";
 import { stockOnHand } from "./stock.js";
+import { TT_NONE_CSP } from "../ui/trustedTypes.js";
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const money = (c: number) => (c < 0 ? `-${fromCents(-c)}` : fromCents(c));
 
 const CSS = "body{font:14px/1.45 system-ui,sans-serif;margin:24px;color:#111;background:#fff}h1{font-size:20px}h2{font-size:16px;margin-top:28px}table{border-collapse:collapse;margin:8px 0}td,th{padding:3px 10px;border-bottom:1px solid #ddd;text-align:left}td.n{text-align:right;font-variant-numeric:tabular-nums}.note{color:#555;max-width:720px}.bad{color:#b00020;font-weight:600}.ok{color:#0a7a3d;font-weight:600}@media(prefers-color-scheme:dark){body{background:#111;color:#eee}td,th{border-color:#333}.note{color:#aaa}}";
 
-export const LEDGER_PAGE_CSP = `default-src 'none'; style-src 'sha256-${createHash("sha256").update(CSS).digest("base64")}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+export const LEDGER_PAGE_CSP = `default-src 'none'; style-src 'sha256-${createHash("sha256").update(CSS).digest("base64")}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; ${TT_NONE_CSP}`;
 
 function table(head: string[], rows: string[][], numeric: number[] = []): string {
   if (!rows.length) return "<p class=\"note\">Nothing posted yet.</p>";

@@ -6,7 +6,9 @@
 // What it cannot do, on purpose: approve. Approving a payment is a signed-in person's passkey over the exact terms, in
 // Purser Cloud; the API refuses every key there, and this client has no method for it.
 
+import type { ApprovalLogAnswer } from "./approval-log.js";
 import type { KeyLogAnswer } from "./keylog.js";
+export type { ApprovalLogAnswer } from "./approval-log.js";
 export type { KeyLogAnswer } from "./keylog.js";
 
 /** A supplier invoice as the company's records hold it (OpenAPI: Invoice). */
@@ -104,6 +106,7 @@ export const OPERATIONS = {
   getPaymentDossier: ["GET", "/v1/engine/proposals/{id}/dossier"],
   runShadowMode: ["POST", "/v1/engine/shadow"],
   getKeyLog: ["GET", "/v1/engine/keylog"],
+  getApprovalLog: ["GET", "/v1/engine/approval-log"],
   // Headless Purser (13 Dec 2026): an AI asks, the CFO decides. None of these approves.
   proposeHeadlessAsk: ["POST", "/v1/headless/asks"],
   listHeadlessAsks: ["GET", "/v1/headless/asks"],
@@ -342,6 +345,16 @@ export class Purser {
   getKeyLog(q: { from?: number; credential?: string } = {}): Promise<KeyLogAnswer> {
     if (q.from !== undefined && !(Number.isInteger(q.from) && q.from >= 0)) throw new Error("from is the size of a tree head you saw: a whole number, 0 or more");
     return this.#call("getKeyLog", undefined, { from: q.from, credential: q.credential });
+  }
+
+  /**
+   * The approval log: every decision on a payment with its opened leaf, oldest first from `after` (0 for the first), and
+   * the signed head over all of them; `next` is the `after` of the next page, null at the end. Hand every page to
+   * checkApprovalLog from purser-client/approval-log, with `proofs: true` so it can check each passkey signature itself.
+   */
+  getApprovalLog(q: { after?: number; limit?: number; proofs?: boolean } = {}): Promise<ApprovalLogAnswer> {
+    for (const n of [q.after, q.limit]) if (n !== undefined && !(Number.isInteger(n) && n >= 0)) throw new Error("after and limit are whole numbers, 0 or more");
+    return this.#call("getApprovalLog", undefined, { after: q.after, limit: q.limit, proofs: q.proofs ? 1 : undefined });
   }
 
   /**

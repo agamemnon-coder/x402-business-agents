@@ -50,6 +50,13 @@ export function children(t: Tlv): Tlv[] {
   return out;
 }
 
+/** The first element of a constructed value that must have one. */
+function firstOf(t: Tlv, what: string): Tlv {
+  const c = children(t)[0];
+  if (!c) throw new DerError(`${what} is empty`);
+  return c;
+}
+
 /** The single element `buf` holds (nothing after it). */
 export function parseDer(buf: Uint8Array): Tlv {
   const t = readTlv(buf, 0);
@@ -109,6 +116,7 @@ export function certParts(der: Uint8Array): CertParts {
     if (!exts || exts.tag !== 0x30) throw new DerError("bad extensions");
     for (const ext of children(exts)) {
       const parts = children(ext);
+      if (!parts.length) throw new DerError("an extension is empty");
       const oid = oidOf(parts[0]!);
       const value = parts[parts.length - 1]!;
       if (value.tag !== 0x04) throw new DerError("an extension's value is not an OCTET STRING");
@@ -153,6 +161,22 @@ export interface CrlParts {
   nextUpdate: Date | null;
   /** Revoked serial numbers, lowercase hex as intHexOf writes them. */
   revoked: string[];
+  /** The list's own extensions, and those of its entries: what it covers is in them (./crlScope.ts). */
+  extensions: DerExtension[];
+  entryExtensions: DerExtension[];
+}
+
+/** One extension as a list carries it (RFC 5280 section 4.1): value is extnValue's contents. */
+export interface DerExtension { oid: string; critical: boolean; value: Uint8Array }
+
+function extensionList(seq: Tlv): DerExtension[] {
+  if (seq.tag !== 0x30) throw new DerError("bad extensions");
+  return children(seq).map((e) => {
+    const p = children(e);
+    const value = p[p.length - 1];
+    if (p.length < 2 || p.length > 3 || value?.tag !== 0x04 || (p.length === 3 && (p[1]!.tag !== 0x01 || p[1]!.value.length !== 1))) throw new DerError("a malformed extension");
+    return { oid: oidOf(p[0]!), critical: p.length === 3 && p[1]!.value[0] !== 0, value: value.value };
+  });
 }
 
 /** Reads a DER CRL (v2). Reads only: the caller checks the signature, the issuer and the dates. */
@@ -169,8 +193,19 @@ export function crlParts(der: Uint8Array): CrlParts {
   let nextUpdate: Date | null = null;
   if (f[i] && (f[i]!.tag === 0x17 || f[i]!.tag === 0x18)) nextUpdate = timeOf(f[i++]!);
   const revoked: string[] = [];
-  if (f[i]?.tag === 0x30) for (const entry of children(f[i]!)) revoked.push(intHexOf(children(entry)[0]!));
-  const outerAlg = oidOf(children(sigAlg)[0]!);
-  if (oidOf(children(alg)[0]!) !== outerAlg) throw new DerError("the CRL names two signature algorithms");
-  return { tbs: tbs.der, signatureAlgorithm: outerAlg, signature: sig.value.subarray(1), issuer: issuer.der, thisUpdate: timeOf(thisUpdate), nextUpdate, revoked };
+  const entryExtensions: DerExtension[] = [];
+  if (f[i]?.tag === 0x30) {
+    for (const entry of children(f[i++]!)) {
+      const e = children(entry);
+      revoked.push(intHexOf(firstOf(entry, "a CRL entry")));
+      if (e[2]) entryExtensions.push(...extensionList(e[2]));
+    }
+  }
+  let extensions: DerExtension[] = [];
+  if (f[i]?.tag === 0xa0) extensions = extensionList(firstOf(f[i++]!, "a CRL's extensions"));
+  if (f[i]) throw new DerError("a CRL with a field this reader does not know");
+  if (new Set(extensions.map((e) => e.oid)).size !== extensions.length) throw new DerError("a CRL extension appears twice");
+  const outerAlg = oidOf(firstOf(sigAlg, "a CRL's signature algorithm"));
+  if (oidOf(firstOf(alg, "a CRL's signature algorithm")) !== outerAlg) throw new DerError("the CRL names two signature algorithms");
+  return { tbs: tbs.der, signatureAlgorithm: outerAlg, signature: sig.value.subarray(1), issuer: issuer.der, thisUpdate: timeOf(thisUpdate), nextUpdate, revoked, extensions, entryExtensions };
 }

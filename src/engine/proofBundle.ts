@@ -4,6 +4,7 @@
 // 4 Dec: countersigned by the engine with the company's audit checkpoint key pair, Ed25519 and ML-DSA-65
 // (src/proof/bundleSignature.ts), when its checkpoints are on; else it goes unsigned, labelled so by the checks.
 
+import { LEDGER_TENANT } from "../lib/ledgerTag.js";
 import { isoCBOR } from "@simplewebauthn/server/helpers";
 import type { DB } from "../db/open.js";
 import { ledgerRows, type LedgerEntry } from "../ledger/core.js";
@@ -91,7 +92,8 @@ export function proofBundle(db: DB, p: ProofInput): ProofBundle | null {
   const asked = sha === termsHash(p.sent as unknown as Terms) ? undefined
     : { terms: p.sent, canonical: canonicalTerms(p.sent as unknown as Terms), sha256: termsHash(p.sent as unknown as Terms) };
   const negotiated = invoice ? db.prepare("SELECT payload_json FROM audit_log WHERE event = 'ap.negotiated' AND subject = ? ORDER BY seq DESC LIMIT 1").get(invoice.id) as { payload_json: string } | undefined : undefined;
-  const negotiation = negotiated ? JSON.parse(negotiated.payload_json) as NonNullable<ProofBundle["negotiation"]> : undefined;
+  // What was negotiated, without the row's own mark of whose log it is (src/lib/ledgerTag.ts).
+  const negotiation = negotiated ? Object.fromEntries(Object.entries(JSON.parse(negotiated.payload_json) as object).filter(([k]) => k !== LEDGER_TENANT)) as unknown as NonNullable<ProofBundle["negotiation"]> : undefined;
   const chain = storedChain(db, p.proposalId);
   // The AI provenance of the invoice it pays (docs/security/ai-provenance.md), when the ledger shows an AI step or holds a record.
   const aiProvenance = (() => { try { return aiProvenanceBundle(db, p.proposalId, ledgerTenant(db)); } catch { return null; } })();

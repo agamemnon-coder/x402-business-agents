@@ -196,7 +196,7 @@ describe("the pay route's edges", () => {
 });
 
 describe("the export", () => {
-  it("is the product's sync format: it parses, and applySync writes it into a fresh tenant whose invoices and ledger match", async () => {
+  it("is the product's sync format: it parses, and applySync writes it into a fresh tenant whose invoices and ledger match, but never another company's audit log", async () => {
     const v = await visitor();
     const approval = v.phone.sign({ challenge: v.proposal.challenge, origin: ORIGIN, rpId: RP, counter: 1 });
     await c.req("POST", `/v1/engine/proposals/${v.proposal.id}/approve`, { key: v.s, body: { terms_sha256: v.proposal.terms_sha256, credential: approval } });
@@ -216,7 +216,16 @@ describe("the export", () => {
     const fresh = testCloud();
     try {
       const T = await fresh.tenant("restored");
-      for (const b of doc.batches) expect((await fresh.req("POST", "/v1/sync", { key: T.key, body: b })).status).toBe(200);
+      // The audit rows name the test company in their hash (P14-002, src/lib/ledgerTag.ts): no other company takes them, nor the rest of their batch.
+      const batches = doc.batches as { audit_rows?: unknown[] }[];
+      expect(batches.filter((b) => b.audit_rows?.length).length).toBeGreaterThan(0);
+      for (const b of batches) {
+        if (b.audit_rows?.length) {
+          const no = await fresh.req("POST", "/v1/sync", { key: T.key, body: b });
+          expect({ status: no.status, error: no.json.error }).toEqual({ status: 409, error: expect.stringMatching(/^audit row \d+: the row names another company$/) });
+        }
+        expect((await fresh.req("POST", "/v1/sync", { key: T.key, body: { ...b, audit_rows: [] } })).status).toBe(200);
+      }
       const strip = (items: Record<string, unknown>[]) => items.map((i) => ({ ...i, tenant_id: undefined }));
       for (const path of ["/v1/invoices", "/v1/ledger/entries"]) {
         const mine = (await c.req("GET", path, { key: v.s })).json.items as Record<string, unknown>[];
