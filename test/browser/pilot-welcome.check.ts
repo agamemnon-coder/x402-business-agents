@@ -24,8 +24,8 @@ import { recordTestAgreement } from "../support/pilotAgreement.js";
 import { seedCommittedSanctionsList } from "../support/sanctionsCloud.js";
 
 process.env["OAUTH_TOKEN_KEY"] ??= Buffer.from("test-field-seal-key-not-a-secret").toString("base64");
-// CHECK_SLOW=4 waits longer on a busy machine; a second argument (a pattern) takes only the pictures whose name fits.
-const shots = process.argv[2] ?? "", only = new RegExp(process.argv[3] ?? "."), SLOW = Number(process.env.CHECK_SLOW ?? 1);
+// CHECK_SLOW=4 waits longer on a busy machine; a second argument takes only the pictures with that in their name.
+const shots = process.argv[2] ?? "", only = process.argv[3] ?? "", SLOW = Number(process.env.CHECK_SLOW ?? 1);
 if (shots) mkdirSync(shots, { recursive: true });
 const PORT = 8890 + Math.floor(Math.random() * 90), ORIGIN = `http://localhost:${PORT}`;
 const dir = mkdtempSync(join(tmpdir(), "pilot-welcome-"));
@@ -58,7 +58,7 @@ async function look(p: Page, name: string, fullPage = false) {
   for (const [tag, width, height, colorScheme] of LOOKS) {
     await p.setViewportSize({ width, height }); await p.emulateMedia({ colorScheme }); await p.waitForTimeout(120);
     ok(await p.evaluate("document.documentElement.scrollWidth <= innerWidth"), `${name} fits, ${tag}`);
-    if (shots && only.test(name)) { await p.waitForTimeout(250); await p.screenshot({ path: join(shots, `${name}-${tag}.png`), fullPage }); }
+    if (shots && name.includes(only)) { await p.waitForTimeout(250); await p.screenshot({ path: join(shots, `${name}-${tag}.png`), fullPage }); }
   }
   await p.setViewportSize({ width: 1440, height: 900 });
 }
