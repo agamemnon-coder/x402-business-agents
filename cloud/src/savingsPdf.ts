@@ -42,7 +42,7 @@ export const SAVINGS_PDF_WORDS = {
     how: "How we counted",
     note_told: "You told us that {n} {invoices} a month take you {t}: {m} minutes each.",
     note_counts: "An invoice Purser paid saves all of that. One you signed saves it less {s} {sign_minutes} to sign, which is our assumption. One held for you or turned down saves nothing, whatever happened next.", note_failed: "Neither does one whose payment failed or came back.", note_unsaid: "Nor one that was paid while our records do not show who decided.", note_checked: "One that passed every check but names a real bank account was not paid in this pilot, and saves nothing here.", note_open: "{n} open {invoices} left out.", note_aside: "{n} {invoices} Purser set aside left out.", note_credits: "{n} credit {notes} left out.", note: "note", notes: "notes",
-    note_practice: "{n} practice {invoices} left out.", note_down: "We round the month down.", note_promise: "This is an estimate from a test on test money, not a promise.",
+    note_practice: "{n} practice {invoices} left out.", note_part: "Only your newest {n} invoices are counted.", note_ai_part: "Of Claude's calls, only the newest are counted.", note_down: "We round the month down.", note_promise: "This is an estimate from a test on test money, not a promise.",
     sign_minute: "minute", sign_minutes: "minutes",
     page: "Page {n} of {of}", h: "h", min: "min",
   },
@@ -65,7 +65,7 @@ export const SAVINGS_PDF_WORDS = {
     how: "Zo telden we",
     note_told: "Je vertelde ons dat {n} {invoices} per maand je {t} kosten: {m} minuten per stuk.",
     note_counts: "Een factuur die Purser betaalde, bespaart dat helemaal. Een die jij tekende, bespaart dat op {s} {sign_minutes} tekenen na; dat is onze aanname. Een die voor je is tegengehouden of afgewezen bespaart niets, wat er daarna ook gebeurde.", note_failed: "Ook een waarvan de betaling mislukte of terugkwam, bespaart niets.", note_unsaid: "En ook een die betaald is terwijl niet vastligt wie besliste.", note_checked: "Een die door elke controle kwam maar een echt rekeningnummer noemt, is in deze pilot niet betaald en bespaart hier niets.", note_open: "{n} open {invoices} niet meegeteld.", note_aside: "{n} {invoices} die Purser opzij legde niet meegeteld.", note_credits: "{n} {notes} niet meegeteld.", note: "creditnota", notes: "creditnota's",
-    note_practice: "{n} {invoices} niet meegeteld.", note_down: "De maand ronden we naar beneden af.", note_promise: "Dit is een schatting uit een test met testgeld, geen belofte.",
+    note_practice: "{n} {invoices} niet meegeteld.", note_part: "Alleen je nieuwste {n} facturen zijn meegeteld.", note_ai_part: "Van de keren dat Claude werkte, tellen alleen de nieuwste mee.", note_down: "De maand ronden we naar beneden af.", note_promise: "Dit is een schatting uit een test met testgeld, geen belofte.",
     sign_minute: "minuut", sign_minutes: "minuten",
     page: "Pagina {n} van {of}", h: "u", min: "min",
   },
@@ -107,7 +107,7 @@ export function savingsHash(o: { company: string; asOf: string; s: Savings }): s
   return createHash("sha256").update(JSON.stringify(["purser/savings/v2", o.company, o.asOf, s.told.invoices_per_month, s.told.minutes_per_month, s.told.minutes_per_invoice, s.sign_minutes,
     s.seen.alone, s.seen.signed, s.seen.unsaid, s.seen.failed, s.seen.held, s.seen.checked, s.seen.open, s.seen.aside, s.seen.credits, s.seen.total, s.saved_minutes, s.share, s.month && [s.month.before_minutes, s.month.after_minutes, s.month.saved_minutes],
     s.stopped.n, Object.entries(s.stopped.cents).sort(([a], [b]) => (a < b ? -1 : 1)), s.ai && [s.ai.reads, s.ai.tokens], s.period && [s.period.from, s.period.to],
-    s.rows.map((r) => [r.date, r.supplier, r.invoice_no, r.amount, r.currency, r.how, r.saved_minutes, r.ref])])).digest("hex");
+    s.rows.map((r) => [r.date, r.supplier, r.invoice_no, r.amount, r.currency, r.how, r.saved_minutes, r.ref]), ...(s.partial || s.ai?.partial ? [[!!s.partial, !!s.ai?.partial]] : [])])).digest("hex");
 }
 
 // ---- Letters ----
@@ -311,7 +311,7 @@ export function savingsPdf(o: { company: string; lang: Lang; asOf: string; s: Sa
     fill(w.note_counts, { s: decimal(s.sign_minutes, lang), sign_minutes: s.sign_minutes === 1 ? w.sign_minute : w.sign_minutes }),
     s.seen.failed ? w.note_failed : "", s.seen.unsaid ? w.note_unsaid : "", s.seen.checked ? w.note_checked : "",
     s.seen.aside ? fill(w.note_aside, { n: n(s.seen.aside), invoices: invoices(s.seen.aside) }) : "", s.seen.credits ? fill(w.note_credits, { n: n(s.seen.credits), notes: s.seen.credits === 1 ? w.note : w.notes }) : "",
-    s.seen.open > 0 ? fill(w.note_open, { n: n(s.seen.open), invoices: invoices(s.seen.open) }) : "", s.practice ? fill(w.note_practice, { n: n(s.practice), invoices: lang === "nl" ? (s.practice === 1 ? "oefenfactuur" : "oefenfacturen") : invoices(s.practice) }) : "", month && saved > 0 ? w.note_down : "", w.note_promise].filter(Boolean).join(" ");
+    s.seen.open > 0 ? fill(w.note_open, { n: n(s.seen.open), invoices: invoices(s.seen.open) }) : "", s.practice ? fill(w.note_practice, { n: n(s.practice), invoices: lang === "nl" ? (s.practice === 1 ? "oefenfactuur" : "oefenfacturen") : invoices(s.practice) }) : "", s.partial ? fill(w.note_part, { n: n(s.seen.total) }) : "", s.ai?.partial ? w.note_ai_part : "", month && saved > 0 ? w.note_down : "", w.note_promise].filter(Boolean).join(" ");
   const noteLines = wrap(notes, W - 110, BODY), FOOT = PH - 30, notesTop = FOOT - 20 - noteLines.length * 12.5;
 
   const FIRST_TOP = 362, NEXT_TOP = 134, bottom = (p: number) => (p === 0 ? notesTop - 12 : FOOT - 22);

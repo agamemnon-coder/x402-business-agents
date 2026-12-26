@@ -133,10 +133,14 @@ async function open(key: CryptoKey, iv: string, ct: string, aad: string): Promis
   return new TextDecoder().decode(plain);
 }
 
+/** A sealed format is switched off (below): what was sealed in it is whole, and opens once the switch is back. */
+export class SealFormatOff extends SealError {
+  constructor(message: string) { super(message); this.name = "SealFormatOff"; }
+}
 /** The crypto-agility switch (4 Dec; src/config/cryptoAgility.ts, kind sealed-format): a format off the list opens nothing. */
 export function formatAllowed(v: typeof V1 | typeof V2 | "v4"): void {
   const off = cryptoRefusal("sealed-format", v);
-  if (off) throw new SealError(`a ${v} sealed value: ${off}`);
+  if (off) throw new SealFormatOff(`a ${v} sealed value: ${off}`);
 }
 
 /** Opens a v1 value with one key; a wrong key, a tampered value or another company's/field's value throws (and says no more). */

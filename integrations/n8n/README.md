@@ -13,6 +13,10 @@ Status:
 | Installed and run in a clean n8n instance | **Not yet** |
 | Published to npm | Yes: `n8n-nodes-purser` 0.2.0, 1 December 2026, by the owner by hand; later versions through `.github/workflows/publish.yml` ([docs/releasing.md](../../docs/releasing.md)) |
 
+**Not released yet:** 0.2.0 on npm does not show the Invoice ID field, so its "Get" and "Propose Payment" cannot name an
+invoice. The code here does show it; it reaches npm with the next version (0.2.1), which the owner releases. Until then
+use a build from this folder for those two operations.
+
 Built against `n8n-workflow` 2.49.7 (the version n8n 2.49 uses), pinned with a lockfile; the node imports only its
 types, so the compiled package needs nothing installed at run time.
 

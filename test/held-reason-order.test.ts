@@ -2,9 +2,10 @@
 // supplier", as every other bill was. The most serious finding is named, in the console and in Ask Purser alike.
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
+import { OUTSIDE_JS } from "../cloud/src/consolePaidElsewhere.js";
 import { heldReason, HELD_FIRST, TODAY_JS, WHY, type HeldInvoice } from "../cloud/src/consoleToday.js";
 
-const page = (nl: boolean) => runInNewContext(`const NL=${nl},isCn=(i)=>i.doc_kind==='credit_note';${TODAY_JS};({heldWhy,heldNext,heldKey})`) as { heldWhy(i: HeldInvoice): string; heldNext(i: HeldInvoice): string; heldKey(i: HeldInvoice): string };
+const page = (nl: boolean) => runInNewContext(`const NL=${nl},isCn=(i)=>i.doc_kind==='credit_note';${OUTSIDE_JS};${TODAY_JS};({heldWhy,heldNext,heldKey})`) as { heldWhy(i: HeldInvoice): string; heldNext(i: HeldInvoice): string; heldKey(i: HeldInvoice): string };
 const f = (code: string, level: string, more = {}) => ({ code, level, ...more });
 const NEW = f("new_supplier", "wait"), REAL = f("sandbox_real_iban", "block");
 const inv = (findings: HeldInvoice["findings"] & object[], doc_kind = "invoice"): HeldInvoice => ({ status: "blocked", doc_kind, findings });
@@ -34,6 +35,15 @@ describe("why an invoice is held, in one line", () => {
     expect(page(true).heldKey(i)).toBe(key);
     expect(page(true).heldWhy(i)).toMatch(nl);
     expect(page(false).heldWhy(i)).not.toMatch(/\{|undefined/);
+  });
+
+  // A company's own bill (cloud/src/ownInvoice.ts): its page goes by the answer first, never by the sandbox's own stop.
+  it.each([
+    [{ say: "check", because: "other_account" }, [NEW, REAL], "w_own_check"], [{ say: "hold", code: "not_checked" }, [NEW, REAL], "w_not_checked"],
+    [{ say: "hold", code: "direct_debit" }, [NEW, REAL], "w_debit"], [{ say: "hold", code: "sum_mismatch" }, [REAL, NEW, f("sum_mismatch", "review")], "w_sum"],
+  ])("an own bill's answer %o", (own, findings, key) => {
+    const i = { ...inv(findings), own } as HeldInvoice;
+    for (const nl of [true, false]) { expect(page(nl).heldKey(i)).toBe(key); expect(page(nl).heldWhy(i)).not.toMatch(/\{|undefined/); }
   });
 
   it("ranks only findings that have words of their own", () => {

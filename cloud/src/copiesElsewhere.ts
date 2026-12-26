@@ -120,7 +120,7 @@ async function rowsOf<T extends object>(sql: Sql, q: string, params: SqlValue[])
 async function placesOf(sql: Sql, tenantId: string, person: string | null, d: Deployment): Promise<string[]> {
   const all = await whoGets(sql, tenantId, d), on = new Set(all.filter((p) => p.group !== "off").map((p) => p.id));
   const sent = await rowsOf<{ v: string }>(sql, "SELECT DISTINCT channel AS v FROM alert_deliveries WHERE tenant_id = ? AND status = 'sent'", [tenantId]);
-  const by: Record<string, string> = { whatsapp: "twilio", email: "resend", slack: "slack", teams: "microsoft", ntfy: "ntfy" };
+  const by: Record<string, string> = { whatsapp: "twilio", email: d.mail === "cloudflare" ? "cloudflare" : "resend", slack: "slack", teams: "microsoft", ntfy: "ntfy" };
   for (const s of sent) if (by[s.v]) on.add(by[s.v]!);
   // Switched off since, but it read for this company before.
   if (!on.has("anthropic") && (await rowsOf(sql, "SELECT 1 AS n FROM claude_reads WHERE tenant_id = ? AND reader = 'claude' LIMIT 1", [tenantId])).length) on.add("anthropic");

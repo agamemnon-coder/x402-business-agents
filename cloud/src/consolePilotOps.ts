@@ -67,7 +67,7 @@ ${/* --- While a pilot runs (cloud/src/consolePilotOps.ts) ---------------------
 const OP_W=` + json(OPS_WORDS) + String.raw`;
 const opw=(k,v)=>{let s=OP_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
 const OP_LIM=['invoice_max_eur','day_eur','month_eur','budget_eur','invoice_quota'];
-${/** The limits request from what was typed: only what changed, and a reason once something goes up; or {error}. Pure. */ ""}
+${/** The limits request from what was typed: only what changed, and a reason once something goes up; or {error}. Pure. */""}
 function opsLimits(now,f){const body={};let up=false;
   for(const k of OP_LIM){const raw=String(f[k]??'').trim();if(k==='invoice_quota'&&raw===''&&now[k]===null)continue;
     if(!/^\d{1,9}$/.test(raw)||Number(raw)<1)return {error:opw('e_whole',{field:opw(k)}),field:k};
@@ -75,7 +75,7 @@ function opsLimits(now,f){const body={};let up=false;
   if(!Object.keys(body).length)return {error:opw('e_same')};
   const why=String(f.reason||'').trim();if(up&&why.length<3)return {error:opw('e_reason'),field:'reason'};
   if(why.length>=3)body.reason=why;return {body}}
-${/** A pilot's window in the operator's list, and more of it: the API needs a reason, so the page asks one first. */ ""}
+${/** A pilot's window in the operator's list, and more of it: the API needs a reason, so the page asks one first. */""}
 function opsPilot(c,call){const P=c.pilot,w=el('span','sub pfpilot',t(P.ended?'cs.pf.pilot_ended':'cs.pf.pilot_runs',{end:String(P.ends_at).slice(0,10),u:P.used,l:P.invoice_limit})),x=btn(t('cs.pf.pilot_extend')),out=el('span','op-ext');
   x.classList.add('sm');x.id='op-extend-'+c.slug;out.setAttribute('role','status');
   x.onclick=()=>{x.hidden=true;const why=el('input','field'),go=btn(opw('ext_go'),'primary'),no=el('button','linkish',opw('start_back')),said=el('span','op-out');no.type='button';why.maxLength=300;why.autocomplete='off';why.id='op-ext-why-'+c.slug;
@@ -86,7 +86,7 @@ function opsPilot(c,call){const P=c.pilot,w=el('span','sub pfpilot',t(P.ended?'c
       catch(e){said.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'));go.disabled=false}};
     out.replaceChildren(el('label','op-f',[el('span','',opw('ext_why')),why]),el('span','op-acts',[go,no]),said);why.focus()};
   return el('span','pfpilot-w',[w,x,out])}
-${/** A company's row on the operator's page: its start link while nobody started it, and a pilot's limits. call(path,body): the admin's call with its step-up. */ ""}
+${/** A company's row on the operator's page: its start link while nobody started it, and a pilot's limits. call(path,body): the admin's call with its step-up. */""}
 function opsRow(c,call){const kids=[],at='/v1/admin/tenants/'+encodeURIComponent(c.id);
   if(c.start&&!c.closed){const said=el('p','',c.start.link_until?opw('start_until',{day:stamp(c.start.link_until)}):opw('start_none')),out=el('div','op-out');out.setAttribute('role','status');
     const ask=btn(opw('start_new'));ask.id='op-start-'+c.slug;
@@ -114,8 +114,8 @@ function opsRow(c,call){const kids=[],at='/v1/admin/tenants/'+encodeURIComponent
   const td=el('td','op-cell',kids);td.colSpan=5;return el('tr','op-row',[td])}
 ${/** What to say, and what to offer, for an approved payment that did not go through (ProposalView.again, src/engine/host.ts):
  *  heading, words, who approved, why, action. "Pay it again" is said only for a check that a new payment can pass: a refusal
- *  this page does not know, or one that may be a tamper, says stop. bank: from the payment's own record; null: not known. over: the pilot's last day is over. Pure. */ ""}
-const OP_ANEW=['payee_changed','payee_no_match','quote'],OP_OTHER=['already_paid','payout_underway','filed_at_own_bank','paid_before_restore'];
+ *  this page does not know, or one that may be a tamper, says stop. bank: from the payment's own record; null: not known. over: the pilot's last day is over. Pure. */""}
+const OP_ANEW=['payee_changed','payee_no_match','quote','paused_since'],OP_OTHER=['already_paid','payout_underway','filed_at_own_bank','paid_before_restore'];
 const opsOver=(eng)=>!!(eng&&eng.pilot_ends_at&&!(Date.parse(eng.pilot_ends_at)>Date.now()));
 const opsAgain=(a,write,bank,over)=>{const s=a&&a.state,why=a&&a.why?opw('again_why',{why:a.why}):null,by=a&&a.by?opw(a.by==='code'?'by_code':'by_person'):null;
   ${/* After a pilot's last day nothing is paid (cloud/src/pilotWindow.ts pilotOver): no second try and nothing to make payable. */""}
@@ -130,7 +130,7 @@ const opsAgain=(a,write,bank,over)=>{const s=a&&a.state,why=a&&a.why?opw('again_
   if(s==='at_bank')return {h:opw('bank_h'),b:opw('bank_b'),by:null,why:null,tone:'warn',go:null,who:null};
   if(s==='mismatch')return {h:opw('mis_h'),b:opw('mis_b'),by:null,why:null,tone:'bad',go:null,who:null};
   return null};
-${/** The block on the payment's page. look(proposal,bank,eng) draws it, or hides it. o.write: may try again (admin); o.fresh(): the page read again. */ ""}
+${/** The block on the payment's page. look(proposal,bank,eng) draws it, or hides it. o.write: may try again (admin); o.fresh(): the page read again. */""}
 function payAgain(o){const box=el('section','card panel op-again');box.id='pay-again';box.hidden=true;
   const look=(p,bank,eng)=>{const v=opsAgain(p&&p.again,o.write,bank,opsOver(eng));box.hidden=!v;if(!v){box.replaceChildren();return}
     const said=el('div','op-out');said.setAttribute('role','status');let b=null;

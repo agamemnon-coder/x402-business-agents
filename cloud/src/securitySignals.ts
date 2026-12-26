@@ -16,7 +16,7 @@ import type { TenantDb } from "./tenant.js";
 export const STRUCTURING_EVENT = "payment.structuring_held";
 export const SIGNAL_HOURS_DEFAULT = 24;
 export const SIGNAL_HOURS_MAX = 24 * 7;
-/** Rows read from the security log per export, newest first. */
+/** Rows read per count, newest first; when there were more, the count says it is at least that. */
 export const SIGNAL_ROWS_MAX = 5000;
 
 const LOG_KINDS = ["passkey.failure", "tamper.alarm", "webhook.signature_failure", "rate.limited", "integrity.alarm"] as const;
@@ -53,7 +53,9 @@ export async function runtimeSignals(sql: Sql, tdb: TenantDb, tenantId: string, 
   await securityLogTable(sql);
   const rows = await sql.all<{ at: string; kind: string; detail_json: string }>(
     `SELECT at, kind, detail_json FROM security_log WHERE tenant_id = ? AND at >= ? AND kind IN (${LOG_KINDS.map(() => "?").join(", ")}) ORDER BY seq DESC LIMIT ?`,
-    [tenantId, from, ...LOG_KINDS, SIGNAL_ROWS_MAX]);
+    [tenantId, from, ...LOG_KINDS, SIGNAL_ROWS_MAX + 1]);
+  const logCut = rows.length > SIGNAL_ROWS_MAX;
+  if (logCut) rows.length = SIGNAL_ROWS_MAX;
   const events: { at: string; signal: SignalId; n?: number }[] = [];
   // Rows left out past the log's cap still count: by the minute for the last day, and an earlier whole day's by its log.suppressed row.
   const missed = await missedEvents(sql, tenantId, from);
@@ -68,8 +70,8 @@ export async function runtimeSignals(sql: Sql, tdb: TenantDb, tenantId: string, 
   const createdAt = (await sql.first<{ created_at: string }>("SELECT created_at FROM tenants WHERE id = ?", [tenantId]))?.created_at ?? null;
   for (const r of rows) { const s = signalOf(r.kind, r.detail_json, r.at, createdAt); if (s) events.push({ at: r.at, signal: s }); }
   let held: { ts: string }[] = [];
-  let structuringRead = true;
-  try { held = await tdb.select<{ ts: string }>("audit_rows", { event: STRUCTURING_EVENT, ts: { op: ">=", v: from } }, { order: ["ts"], desc: true, limit: SIGNAL_ROWS_MAX }); } catch { structuringRead = false; }
+  let structuringRead = true, structuringCut = false;
+  try { const r = await tdb.upTo<{ ts: string }>("audit_rows", { event: STRUCTURING_EVENT, ts: { op: ">=", v: from } }, { order: ["ts", "seq"], desc: true, max: SIGNAL_ROWS_MAX }); held = r.rows; structuringCut = r.cut; } catch { structuringRead = false; }
   for (const r of held) events.push({ at: r.ts, signal: "structuring_alerts" });
   events.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
 
@@ -82,7 +84,8 @@ export async function runtimeSignals(sql: Sql, tdb: TenantDb, tenantId: string, 
     const mine = events.filter((e) => e.signal === id);
     const perHour = new Map<string, number>();
     for (const e of mine) perHour.set(hourOf(e.at), (perHour.get(hourOf(e.at)) ?? 0) + (e.n ?? 1));
-    signals[id] = { count: mine.reduce((n, e) => n + (e.n ?? 1), older[id] ?? 0), peak_hour: Math.max(0, ...perHour.values()), last_at: mine[0] ? new Date(mine[0].at).toISOString() : null, source: SOURCE[id] };
+    signals[id] = { count: mine.reduce((n, e) => n + (e.n ?? 1), older[id] ?? 0), peak_hour: Math.max(0, ...perHour.values()), last_at: mine[0] ? new Date(mine[0].at).toISOString() : null,
+      source: (id === "structuring_alerts" ? structuringCut : logCut) ? `${SOURCE[id]}: at least this many, there were more rows than one count reads` : SOURCE[id] };
   }
   return RuntimeSignals.parse({
     schema: SIGNALS_SCHEMA, tenant: tenantId, generated_at: now.toISOString(), window: { from, to: now.toISOString(), hours: h },

@@ -6,7 +6,7 @@
 import { agentName } from "../../../src/config/brand.js";
 import { ALONE_EVENTS, ALONE_KEY, aloneFrom, type AloneRecord, type AloneRow } from "../../../src/lib/aloneRule.js";
 import { changeBehind } from "../signedChange.js";
-import { agentOf, feedLine, openingCash } from "../dashboard.js";
+import { agentOf, feedLine, invoiceSpend, openingCash } from "../dashboard.js";
 import { STOPPED_BY, TODAY_WORDS } from "../consoleToday.js";
 import { ON_ITS_WAY, paymentStands, standsOf, type Standing } from "../portalHome.js";
 import { report } from "../read.js";
@@ -178,16 +178,16 @@ export async function cfoPolicy(db: TenantDb): Promise<Json> {
   };
 }
 
-/** Money out, by agent (each agent's own card; invoices the CFO approved as one line) or by supplier, per currency. */
+/** Money out, by agent (each agent's own card; invoices the CFO approved as one line, those Purser paid within the limit as another) or by supplier, per currency. */
 export async function spendBy(db: TenantDb, by: "agent" | "supplier", from: string | null, to: string | null): Promise<Json> {
   const rows = (await txs(db)).filter((t) => t.direction === "out" && (!from || dayOf(t.at) >= from) && (!to || dayOf(t.at) <= to));
   const groups = new Map<string, { key: string; label: string; currency: string; cents: number; count: number; declined: number; via: Set<string> }>();
   for (const t of rows) {
     let key: string, label: string;
     if (by === "agent") {
-      const a = t.invoice ? null : agentOf(t);
-      key = t.invoice ? "invoices" : a ?? "other";
-      label = t.invoice ? "Supplier invoices, CFO-approved" : a ? `${agentName(a)}, own card` : "Other";
+      const a = t.invoice ? null : agentOf(t), i = t.invoice ? invoiceSpend(t) : null;
+      key = i ? i.key : a ?? "other";
+      label = i ? i.label : a ? `${agentName(a)}, own card` : "Other";
     } else {
       label = t.invoice?.vendor || t.counterparty || "Unknown";
       key = label.toLowerCase();

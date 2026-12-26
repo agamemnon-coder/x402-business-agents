@@ -40,11 +40,11 @@ export function overviewStack(): StackItem[] {
 export const OVERVIEW_PLUS_JS = String.raw`
 ${/* --- The Overview's two more charts (cloud/src/consoleOverviewPlus.ts) ------------------------------------------------- */""}
 const opMonday=(day)=>{const d=new Date(String(day).slice(0,10)+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);return d.toISOString().slice(0,10)};
-function opWeeks(D,W){
+function opWeeks(D,W,tall){
   const per={};for(const d of D.cash||[]){const k=opMonday(d.day);const w=per[k]||(per[k]={week:k,in:0,out:0});w.in+=toCents(d.in);w.out+=toCents(d.out)}
   const ws=Object.values(per).sort((a,b)=>a.week.localeCompare(b.week));
   if(!ws.length)return chartEmpty(t('cs.op.sup_none'));
-  const H=210,l=10,b=26,tp=20,max=Math.max(1,...ws.map((w)=>Math.max(w.in,w.out))),step=(W-l*2)/ws.length,bw=Math.max(6,Math.min(24,step*0.3));
+  const H=tall||210,l=10,b=26,tp=20,max=Math.max(1,...ws.map((w)=>Math.max(w.in,w.out))),step=(W-l*2)/ws.length,bw=Math.max(6,Math.min(24,step*0.3));
   const g=sv('svg',{viewBox:'0 0 '+W+' '+H,width:W,height:H,class:'chart flows opweeks',role:'img','aria-label':t('cs.op.weeks_title')});
   const h=(n)=>n/max*(H-tp-b);
   ws.forEach((w,k)=>{const cx=l+step*k+step/2;const col=sv('g',{class:'col'},[sv('rect',{x:l+step*k,y:0,width:step,height:H-b,class:'hit'})]);
@@ -132,6 +132,10 @@ function ovNet(){
   const a=el('a','card ovn',[c,el('div','ovn-b',[el('div','ovn-h',[el('b','',[el('i','ovn-p'),sw('net_h')]),el('span','',sw('net_sub'))]),el('ul','',rows)])]);
   a.href='#/connections';a.title=sw('net_to');return a}
 function ovGlobe(){` + globeScript({ selector: "a.ovn canvas.ovn-c", avoid: ".ovn-b", maxR: 52, places: [[4.9, 52.37, "", true]], view: [-6, 34, 12], links: ".ovn-d", labels: false }) + String.raw`}
+${/* The charts of a row, once it has a size and each time it changes: a chart whose card ends above its neighbour is drawn again, that much higher. */""}
+function ovFill(dash){if(typeof ResizeObserver!=='function')return;const high=(e)=>e.getBoundingClientRect().height,o=new ResizeObserver((es)=>{for(const r of new Set(es.map((e)=>e.target.parentElement)))for(const c of r?r.children:[]){const g=c.grow&&c.querySelector('svg.chart'),by=[...r.children].filter((x)=>x!==c&&x.offsetTop===c.offsetTop);if(!g||!by.length||!high(c))continue;
+      const now=+g.getAttribute('height'),own=c.own||(c.own=now),want=Math.min(560,Math.round(own+Math.max(0,Math.max(...by.map(high))-(high(c)-now+own))));if(Math.abs(want-now)>8)c.grow(want)}});
+  for(const c of dash.querySelectorAll('.ov-row:not(.ov-k) > *'))o.observe(c)}
 async function overviewNext(){
   const here=location.hash;title(t('cs.nav.overview'));
   const soft=(p)=>api(p).catch((e)=>{if(e instanceof Expired)throw e;return null});
@@ -144,7 +148,7 @@ async function overviewNext(){
   if(location.hash!==here)return;
   const items=all.items||[],C=(D&&D.currency)||'EUR',now=m.demo&&m.demo.as_of?Date.parse(m.demo.as_of):Date.now();
   const gone={has:(id)=>TD_ON.includes(((H&&H.stands)||{})[id])},wait=items.filter((i)=>i.status==='waiting_cfo'&&!gone.has(i.id)),todo=items.filter((i)=>['ready','needs_review','needs_vendor'].includes(i.status));
-  const open=items.filter((i)=>!['paid','rejected','blocked'].includes(i.status));
+  const open=items.filter((i)=>!['paid','paid_elsewhere','rejected','blocked'].includes(i.status));
   const sumOf=(xs)=>xs.reduce((n,i)=>n+inC(i),0);
   ${/* The header: the page's name, the company and the day its figures stand at (the demo's own end, else today).
      On a phone the work comes first (site audit, 2 Dec: the globe filled the first screen): the connected-rails card,
@@ -152,6 +156,8 @@ async function overviewNext(){
   const phone=matchMedia('(max-width: 640px)').matches,net=m.demo?ovNet():null;
   ${/* What needs this person now, first (cloud/src/consoleToday.ts); the figures and charts follow under their own line. */""}
   const {now:today1,later,end}=todayTop(m,items,H,{now,pilot,stopped:stopOn(eng),first:eng&&eng.practice_first,discounts:eng&&eng.discounts,breach:gvClock(m,clocks),waits:waitLine(m,waits),box:inSandbox(m)?{time,claude}:null});
+  ${/* The mails that brought no invoice (./consoleMailLeft.ts): before the figures, one line, only when there are any. */""}
+  if(mlMay(m)){const at=today1.findIndex((x)=>x.classList.contains('td-fig')||x.id==='td-paid');today1.splice(at<0?today1.length:at,0,mailHome(m))}
   ${/* Four figures, each from the records; a change or a meter only where the records hold what it compares with.
      The cash position: the books' opening balance plus what moved since (GET /v1/dashboard money.cash, each day's balance),
      the ledger's bank when every movement is booked, as Books and Cash & FX show it. */""}
@@ -184,10 +190,10 @@ async function overviewNext(){
   const approve=el('section','card dcard rise ov-appr',[el('div','ov-ah',[el('span','ov-ai',ic('scan-face')),el('div','',[el('h2','',t('cs.ov2.appr_h')),el('p','',t('cs.ov2.appr_sub'))])]),wait[0]?Object.assign(el('a','ov-aw',[el('span','ov-awl',[ic('clock'),t('status.waiting_cfo')]),el('span','ov-awi',[el('b','',wait[0].vendor||''),el('b','num',ma(wait[0].currency,wait[0].total))]),el('small','mono',wait[0].invoice_no||wait[0].id)]),{href:'#/invoices/'+encodeURIComponent(wait[0].id)}):null,go,el('p','fine',t('cs.ov2.appr_fine'))]);
   ${/* The flow beside the cash, with 7, 30 or 90 days; the whole plot answers on hover. */""}
   const wide=innerWidth>=1280,full=view().clientWidth||960,cw=Math.round(wide?full*7/12-60:full-40);
-  const cv=el('div','cv'),seg=el('div','ov-seg');let span=30;
-  const draw=()=>{const n=Math.min(span,days.length);cv.replaceChildren(D&&days.length?cashChart(Object.assign({},D,{cash:days.slice(-n)}),cw):chartEmpty(t('cs.dash.net_none')));[...seg.children].forEach((b)=>b.classList.toggle('on',+b.dataset.d===span))};
+  const cv=el('div','cv'),seg=el('div','ov-seg');let span=30,tall=0;
+  const draw=()=>{const n=Math.min(span,days.length);cv.replaceChildren(D&&days.length?cashChart(Object.assign({},D,{cash:days.slice(-n)}),cw,tall):chartEmpty(t('cs.dash.net_none')));[...seg.children].forEach((b)=>b.classList.toggle('on',+b.dataset.d===span))};
   [7,30,90].forEach((d)=>{const b=el('button','ov-sb',d+'D');b.type='button';b.dataset.d=String(d);b.onclick=()=>{span=d;draw()};seg.append(b)});draw();
-  const cash=el('section','card dcard rise ov-cash',[el('div','dh withseg',[el('div','',[el('h2','',t('cs.dash.cash_title')),el('p','',D&&D.since?t('cs.ov2.cash_sub',{cur:cur(C),date:dday(D.since)}):t('cs.dash.net_none'))]),seg]),cv]);
+  const cash=el('section','card dcard rise ov-cash',[el('div','dh withseg',[el('div','',[el('h2','',t('cs.dash.cash_title')),el('p','',D&&D.since?t('cs.ov2.cash_sub',{cur:cur(C),date:dday(D.since)}):t('cs.dash.net_none'))]),seg]),cv]);cash.grow=(h)=>{tall=h;draw()};
   const flow=payFlow(items,(BK&&BK.bookings)||{},dups,C);
   ${/* What happened, newest first, in the records' words; each row opens the invoice it names, or the agents' decisions. */""}
   const feedHref=(f)=>{const i=items.find((x)=>(x.invoice_no&&f.text.includes(x.invoice_no))||f.text.includes(x.id));return i?'#/invoices/'+encodeURIComponent(i.id):'#/agents'};
@@ -202,19 +208,23 @@ async function overviewNext(){
   const first=!items.length&&!m.demo&&!(pilot&&pilot.ended)&&typeof startCard==='function'?startCard(m):null;
   ${/* 11 Dec (Max: "widgets you arrange yourself, as Apple does; show more of what someone looks at"): each row of the
      Overview is a widget (wgDefs below) the person shows, hides and orders; unarranged, the ones they open most rise. */""}
-  const more=D&&days.length?el('div','ov-row ov-r66 ov-more',[cardLink(dcard('opw',t('cs.op.weeks_title'),t('cs.op.weeks_sub',{cur:cur(C),date:dday(D.since)}),opWeeks(D,Math.round(wide?full/2-60:full-40))),'#/transactions',sw('to_tx')),cardLink(dcard('ops',t('cs.op.sup_title'),t('cs.op.sup_sub'),opSuppliers()),'#/transactions',sw('to_tx'))]):null;
+  const opW=Math.round(wide?full/2-60:full-40),weeks=D&&days.length?cardLink(dcard('opw',t('cs.op.weeks_title'),t('cs.op.weeks_sub',{cur:cur(C),date:dday(D.since)}),opWeeks(D,opW)),'#/transactions',sw('to_tx')):null;if(weeks)weeks.grow=(h)=>weeks.lastElementChild.replaceWith(opWeeks(D,opW,h));
+  const more=weeks?el('div','ov-row ov-r66 ov-more',[weeks,cardLink(dcard('ops',t('cs.op.sup_title'),t('cs.op.sup_sub'),opSuppliers()),'#/transactions',sw('to_tx'))]):null;
   ${/* 13 Dec 2026 (Max: "remove the system map; make it enterprise"): the system map is gone; the
      key figures come first as one grid of six (the four of the books, then the passports and post-quantum), then the
      work, the cash beside the agents, what happened beside the rails, the flow (hidden unless shown) and the two charts. */""}
-  const W=[['figures',kpis],['work',el('div','ov-row ov-r84',[table,approve])],['money',el('div','ov-row ov-r75',[cash,agents])],// The rails with a recorded run are Purser's own record: shown in the demo company, never as this company's connections.
+  const W=[['figures',kpis],['work',el('div','ov-row ov-r84',[table,approve])],['money',el('div','ov-row ov-r75',[days.length>1?cash:null,agents])],// The rails with a recorded run are Purser's own record: shown in the demo company, never as this company's connections.
     ['activity',m.demo?el('div','ov-row ov-r75',[act,ovRails()]):el('div','ov-row',[act])],['flow',el('div','ov-row',[flow])],['more',more]].filter((w)=>w[1]);
   const dash=el('div','dash ov2',[first]);
   ${/* On a phone the work comes first, the figures next, then the rails' globe card, then the rest (site audit, 2 Dec).
      A phone keeps the same hidden widgets as the laptop (11 Dec 2026: the invoices' flow starts hidden everywhere). */""}
   if(phone){const off=wgState(m).hidden;dash.append(...W.filter((w)=>!off.includes(w[0])).map((w)=>w[1]),...(net?[net]:[]))}
-  else{wgMount(dash,m,W);if(net)dash.append(net)}
+  else wgMount(dash,m,W);
+  ${/* No card is half empty: each is as high as what it holds, and a chart beside a longer list is drawn as high as that list. */""}
+  ${/* A sandbox company never reads Airwallex's account (it would be refused): no card for it. */""}
+  const live=m.sandbox&&m.sandbox.on?null:awlOverview(),tail=net&&!phone&&live?el('div','ov-row ov-r66',[net,live]):live;ovFill(dash);
   ${/* What was on this page before stays, folded under its own line: open or closed as this person left it. */""}
-  const rest=items.length||m.demo?el('details','td-rest',[el('summary','',td('rest')),...later,dash,/* A sandbox company never reads Airwallex's account (it would be refused): no card for it. */m.sandbox&&m.sandbox.on?null:awlOverview()]):dash;
+  const rest=items.length||m.demo?el('details','td-rest',[el('summary','',td('rest')),...later,dash,tail]):dash;
   if(rest!==dash){const k='purser.cloud.rest';try{rest.open=localStorage.getItem(k)==='1'}catch(e){}rest.addEventListener('toggle',()=>{try{localStorage.setItem(k,rest.open?'1':'')}catch(e){}})}
   view().replaceChildren(el('div','td-page',[...today1,...(rest===dash?later:[]),rest,...end]));PurserSeal.slots(view());
   ${/* The small Earth measures its card, so it is drawn once the card shows. */""}
@@ -286,7 +296,7 @@ function wgMount(dash,m,W){
 export const OVERVIEW_PLUS_CSS = `
 ${/* 11 Dec: widgets (Max: "as Apple does, enterprise grade"). The bar says how the page is arranged; editing lifts each
    widget onto a card with its name, move and show controls; arranged moves glide (View Transitions where the browser has
-   them). Quick links to what this person opens most sit under it, as chips. */ ""}
+   them). Quick links to what this person opens most sit under it, as chips. */""}
 .wg-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: -6px 0 -4px; } .card.rows + .ov2 > .wg-bar:first-child { margin-top: 18px; }
 .wg-note { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; margin-right: auto; }
 .wg-note svg { width: 14px; height: 14px; color: var(--accent); }
@@ -337,8 +347,8 @@ canvas.ovn-c { position: absolute; z-index: -1; left: 0; top: 0; width: 100%; he
 .ovn-d { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); } .ovn-r.live .ovn-d { background: var(--ok); }
 @media (max-width: 760px) { .ov-head > .tools, a.ovn { width: 100%; } a.ovn { min-height: 116px; } .dash.ov2::before { top: -110px; height: 560px; } }
 @media (prefers-reduced-motion: reduce) { a.ovn { transition: none; } }
-.ov-row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
-.ov-row > * { min-width: 0; margin: 0 !important; height: 100%; box-sizing: border-box; } .ov-row > :only-child { grid-column: 1 / -1; }
+.ov-row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 20px; align-items: start; } .ov-row.ov-k { align-items: stretch; }
+.ov-row > * { min-width: 0; margin: 0 !important; box-sizing: border-box; } .ov-row > a.ovn { width: 100%; } .td-rest > .ov-row { margin: 16px 0 26px; } .ov-row > :only-child { grid-column: 1 / -1; }
 .ov-k > * { grid-column: span 4; } .ov-r84 > :first-child { grid-column: span 8; } .ov-r84 > :last-child { grid-column: span 4; }
 .ov-r75 > :first-child { grid-column: span 7; } .ov-r75 > :last-child { grid-column: span 5; } .ov-r66 > * { grid-column: span 6; }
 @media (max-width: 1279px) { .ov-r75 > *, .ov-r84 > * { grid-column: span 12 !important; } }
@@ -409,7 +419,7 @@ a.ov-aw:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border
 
 ${/* 11 Dec (Max: "still looks simple; tighter, enterprise grade"): a polish layer over the whole console. Layered depth on
    every card, a hairline highlight, tighter type, a frosted top bar, the current page as a lit pill, rows that answer the
-   pointer, figures that lift. Colours from the console's own tokens, so dark mode follows. */ ""}
+   pointer, figures that lift. Colours from the console's own tokens, so dark mode follows. */""}
 .card { border-radius: 18px; border-color: color-mix(in srgb, var(--border) 85%, transparent);
   box-shadow: 0 1px 1px color-mix(in srgb, #0b1020 4%, transparent), 0 10px 30px -14px color-mix(in srgb, #0b1020 22%, transparent), inset 0 1px 0 color-mix(in srgb, #fff 55%, transparent); }
 :root[data-theme="dark"] .card { box-shadow: 0 1px 0 color-mix(in srgb, #fff 6%, transparent) inset, 0 18px 40px -20px rgba(0, 0, 0, .6); }

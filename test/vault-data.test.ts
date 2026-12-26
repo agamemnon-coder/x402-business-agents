@@ -2,7 +2,9 @@
 // stored ledger, never computed from thin air.
 import { rmSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { invoiceDocs, monthData, receiptData, receipts, suppliersData, yearData } from "../src/vault/data.js";
+import { closePaidElsewhere, reopenPaidElsewhere } from "../src/ap/paidElsewhere.js";
+import { apInvoice } from "../src/ap/store.js";
+import { invoiceDocs, monthData, receiptData, receipts, statusAt, suppliersData, yearData } from "../src/vault/data.js";
 import { vaultWorld, type VaultWorld } from "./fakes/vaultWorld.js";
 
 let w: VaultWorld;
@@ -41,6 +43,33 @@ describe("the vault's data", () => {
     expect(m.blocked[0]!.reasons.join(" ")).toMatch(/subtotal/);
     expect(m.spend).toEqual([{ vendor: "Bergtex Textil GmbH", currency: "EUR", total: "1850.00", count: 1 }]);
     expect(m.pnl.length).toBeGreaterThan(0);
+  });
+
+  it("a bill a person closed as paid another way is no blocked one: its own line, in the month it was closed", async () => {
+    const was = monthData(w.db, w.month);
+    expect(was).not.toHaveProperty("paid_elsewhere");
+    const [y, mo] = w.month.split("-").map(Number) as [number, number], next = new Date(Date.UTC(y, mo, 3, 10)), nextMonth = next.toISOString().slice(0, 7), last = `${w.month}-28T00:00:00.000Z`;
+    const person = { by: "usr_owner", actor: "human" as const };
+    closePaidElsewhere(w.db, w.blockedId, { ...person, how: "own_bank", paidOn: `${nextMonth}-02` }, next);
+    // The month it came in stays as it was then; the row itself says blocked in both.
+    expect(monthData(w.db, w.month)).toEqual(was);
+    expect(statusAt(w.db, apInvoice(w.db, w.blockedId)!, last)).toBe("blocked");
+    const m = monthData(w.db, nextMonth);
+    expect(m.paid_elsewhere).toEqual([{ vendor: "Bergtex Textil GmbH", invoice_no: "BTX-2026-22", amount: expect.stringMatching(/^EUR /), paid_on: `${nextMonth}-02` }]);
+    expect([m.blocked, m.open, m.paid]).toEqual([[], [], []]);
+    // Opened again within that month: what it is then, and no longer said to be paid.
+    await reopenPaidElsewhere(w.db, { now: () => new Date(next.getTime() + 86_400_000), agents: false }, w.blockedId, { ...person, note: "it was another bill" });
+    expect(monthData(w.db, nextMonth)).not.toHaveProperty("paid_elsewhere");
+    expect(statusAt(w.db, apInvoice(w.db, w.blockedId)!, new Date(next.getTime() + 60_000).toISOString())).toBe("paid_elsewhere");
+  });
+
+  it("closed in the month it came in: not among the blocked, whose reasons are never empty", () => {
+    const at = new Date(`${w.month}-27T10:00:00Z`);
+    closePaidElsewhere(w.db, w.blockedId, { by: "usr_owner", actor: "human", how: "card", paidOn: null }, at);
+    const m = monthData(w.db, w.month);
+    expect(m.blocked).toEqual([]);
+    expect(m.paid_elsewhere).toEqual([expect.objectContaining({ invoice_no: "BTX-2026-22", paid_on: null })]);
+    expect(m.paid.map((p) => p.invoice_no)).toEqual(["BTX-2026-21"]);
   });
 
   it("lists the suppliers on file with only the last four IBAN digits", () => {

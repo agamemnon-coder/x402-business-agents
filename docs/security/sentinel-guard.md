@@ -209,10 +209,16 @@ at most three hours a day without the owner deciding, with the passkey, to stop 
   stopped (`nextTurn`), also after a pass that was cut off.
 - **A sign of life (24 December).** A pass writes the time when it finished without an error for more than half of its
   companies; a company with nothing to report counts as finished. `/v1/health` says `guard_ok: false` when no pass did
-  for twenty minutes (`cloud/src/monitor.ts cloudHealth`). Beside it, `guard_failed` says for how many companies the last
+  for twenty minutes (`cloud/src/monitor.ts cloudHealth`), or for eighty where the deployment's configuration says that its
+  only cron is hourly (`GUARD_EVERY=hourly`, the demo's; unset is twenty, and production always is). Beside it, `guard_failed` says for how many companies the last
   pass failed: a count, never a name (the log has the company). One company the guard fails for every time shows there,
   while `guard_ok` stays true for the others: watch both. It does not turn the answer into a 503: payments go on, and
   whoever reads the health has to look at this field.
+- **Before the long jobs (26 December).** In the hourly or daily run the guard passes before the jobs that open
+  every company's engine or read a whole store, and again after the nightly autopilot on the run in which it fetched a
+  company's books: those rows can be a day old. Only the wipe of the demo's visitor companies and what starts by itself
+  that hour go before it, each for at most a minute: one that takes longer goes on beside the guard
+  (`cloud/src/worker.ts scheduled`). It passes there during the platform freeze too.
 - **An incident lasts as long as it goes on (24 December).** It takes over a higher severity. After a quiet day the same
   finding opens a new one.
 - **The daily canary.** Once a day the guard injects a synthetic signature burst and a canary trip into a company that

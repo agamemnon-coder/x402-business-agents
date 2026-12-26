@@ -284,6 +284,16 @@ describe("a cut-off answer is asked for once more", () => {
     expect(JSON.stringify(sent[1])).not.toContain("t0");
     expect(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'agent.cut_off'").get()).toEqual({ n: 1 });
   });
+  it("an outage after a cut-off answer is not an outage from the start: the model had begun to answer", async () => {
+    const gone = () => ({ beta: { messages: { create: async () => { throw new Error("529 overloaded"); } } } }) as unknown as Parameters<typeof runAgent>[2];
+    const { client } = fake([cut]);
+    let asked = 0;
+    const once = { beta: { messages: { create: async (...a: unknown[]) => { if (asked++) throw new Error("529 overloaded"); return (client as unknown as { beta: { messages: { create(...a: unknown[]): Promise<unknown> } } }).beta.messages.create(...a); } } } } as unknown as Parameters<typeof runAgent>[2];
+    const run = await runAgent(openDb(":memory:"), { ...spec([add]), retryDelayMs: 0 }, once);
+    expect(run.status).toBe("unavailable");
+    expect(run.down).toBeUndefined();
+    expect((await runAgent(openDb(":memory:"), { ...spec([add]), retryDelayMs: 0 }, gone())).down).toBe(true);
+  });
   it("a second cut-off ends the run: never a third call", async () => {
     const { client, sent } = fake([cut, cut, say("5")]);
     expect(await runAgent(openDb(":memory:"), spec([add]), client)).toMatchObject({ status: "incomplete", note: "the answer was cut off twice" });

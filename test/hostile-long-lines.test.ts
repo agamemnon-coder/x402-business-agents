@@ -146,7 +146,7 @@ describe("through the inbox", () => {
     expect(findingTold(f).detail).toMatch(/^Purser did not read this in full/);
     expect(MESSAGES.nl["finding.not_in_full"]).toMatch(/^Purser heeft dit niet helemaal gelezen/);
     await recheck(db, { now: () => now, reader: parserOnly }, ["AP-0001"]);
-    // And once a person typed its amounts it still goes to the CFO: a line that long is never checked for hidden words.
+    // Beside the hold, the note that code could not check a line that long for hidden words (src/ap/pdfText.ts): once a person typed its amounts, the CFO signs.
     expect(rows()).toEqual([{ status: "needs_review", codes: ["no_text", "text_not_checked"] }]);
   }, 60_000);
 

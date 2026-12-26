@@ -24,6 +24,7 @@ import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import type { DB } from "../db/open.js";
 import { correctedStop } from "../lib/correctionFields.js";
 import { WITHIN_LIMIT } from "../lib/aloneRule.js";
+import { aloneAgentPaused, alonePauseTouched } from "./rules.js";
 import { termsHash, type Terms } from "../lib/terms.js";
 import { approvalHashOf } from "../metal/ownersExecute.js";
 import { passkeyById } from "../passkey/ledger.js";
@@ -301,6 +302,22 @@ export function payoutUnderWay(db: DB, proposalId: string, o: { own?: boolean; m
 }
 
 /**
+ * Why a payment that code approved to be paid alone may not go out, or null: the Payer or the Checker is paused (by the
+ * CFO, or by Sentinel Guard), or was paused at some moment since that approval, a pause lifted in between included. Such
+ * an approval pays nothing any more: the invoice is paid again on a new proposal. A payment a person signed is not
+ * touched. Asked by the execution guard and, through signerStopped, right before every create at the bank.
+ */
+export function pausedSinceApproval(db: DB, proposalId: string): string | null {
+  const a = approvalOf(db, proposalId);
+  if (a?.method !== POLICY_METHOD) return null;
+  const now = aloneAgentPaused(db);
+  const name = now === "checker" ? "Checker" : "Payer";
+  if (now) return `the ${name} agent is paused, and this payment was approved by code to be paid alone: nothing is sent; a person decides`;
+  if (alonePauseTouched(db, a.created_at)) return "the Payer or Checker agent was paused after code approved this payment to be paid alone: nothing is sent on that approval; pay the invoice again";
+  return null;
+}
+
+/**
  * Why nothing new may be sent on `proposalId`'s approval now, or null. Asked right before EVERY create at the bank (a
  * transfer, a conversion, an Airwallex batch, its items, its submit), also by a run the execution guard let begin: the
  * keys behind a passkey approval stopped since they signed, no signature stands behind it at all, a typed hash prefix
@@ -317,7 +334,7 @@ export function signerStopped(db: DB, proposalId: string): string | null {
  * stays open to be looked up.
  */
 export function resendStopped(db: DB, proposalId: string, requestId: string): string | null {
-  const key = keyStopped(db, proposalId), why = key ? `the approval key that signed ${proposalId} stopped since (${key})` : signedBeforeRelease(db, proposalId);
+  const key = keyStopped(db, proposalId), why = key ? `${pausedSinceApproval(db, proposalId) ? `the approval by code of ${proposalId} does not stand` : `the approval key that signed ${proposalId} stopped since`} (${key})` : signedBeforeRelease(db, proposalId);
   return why ? `${why}; nothing is found at Airwallex under ${requestId} and nothing is sent again on it: the payout stays open and is looked up, a person whose key is active signs a new proposal` : null;
 }
 
@@ -328,7 +345,7 @@ function keyStopped(db: DB, proposalId: string): string | null {
   if (!p || !a) return null;
   if (a.method === POLICY_METHOD) {
     const c = policyApprovalCheck(db, proposalId, { signature: true });
-    return c.ok ? null : c.reason;
+    return c.ok ? pausedSinceApproval(db, proposalId) : c.reason;
   }
   if (a.method === "passkey") return passkeyRefusal(db, p, a, true);
   const typed = typedApprovalRefusal(db);

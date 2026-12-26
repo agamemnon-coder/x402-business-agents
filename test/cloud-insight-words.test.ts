@@ -2,7 +2,8 @@
 // each direction, with or without an invoice, an approval given or still missing, a booking or none, flags and proof;
 // and the CFO policy from the company's own rows: each agent's card as issued with a raise on top, settings, decisions.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { auditTrail, cfoPolicy, explain } from "../cloud/src/claude/insight.js";
+import { auditTrail, cfoPolicy, explain, spendBy } from "../cloud/src/claude/insight.js";
+import { dashboard } from "../cloud/src/dashboard.js";
 import { TenantDb } from "../cloud/src/tenant.js";
 import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
@@ -84,6 +85,41 @@ describe("the CFO policy from the company's rows", () => {
   it("a company with no rows has the fixed rules and nothing else", async () => {
     const p = await cfoPolicy(db) as { agent_cards: unknown[]; settings: unknown[]; policy_version: unknown; decisions: Record<string, number> };
     expect(p).toMatchObject({ agent_cards: [], settings: [], policy_version: null, decisions: { approved: 0, rejected: 0, expired: 0 } });
+  });
+
+  const LIMIT = { key: "ap.alone_eur", proposal_id: "P-LIM", to: "500.00" };
+  const TRY_DEFAULT = () => row("system", "policy.system_default", "ap.alone_eur", { value: "250.00", label: "system default of a /try test company (TRY_ALONE_LIMIT), not signed by the CFO" });
+  const signedLimit = () => db.apply([
+    row("human", "proposal.created", "P-LIM", { kind: "policy_change", terms_sha256: "ab" }), row("human", "proposal.approved", "P-LIM", { method: "passkey", terms_sha256: "ab" }),
+    row("human", "proposal.executing", "P-LIM", {}), row("human", "policy.changed", "ap.alone_eur", LIMIT), row("human", "proposal.executed", "P-LIM", {})]);
+
+  it("the first rule names the limit in force and who set it; with none, or one nobody signed for, the CFO signs every invoice", async () => {
+    const first = async () => (await cfoPolicy(db) as { rules: string[] }).rules[0]!;
+    const EVERY = "Every supplier invoice is paid only after the CFO signs its exact terms (payee, account, amount, currency) with Face ID. A changed term needs a new signature.";
+    expect(await first()).toBe(EVERY);
+    // A change that names no signed proposal is no limit.
+    await db.apply([row("human", "policy.changed", "ap.alone_eur", { ...LIMIT, proposal_id: "P-NO" })]);
+    expect(await first()).toBe(EVERY);
+    await signedLimit();
+    expect(await first()).toMatch(/Up to EUR 500\.00 Purser's code may pay a supplier invoice alone.*a limit the CFO signed, P-LIM.*Above it.*the CFO signs its exact terms/);
+    expect(await first()).not.toMatch(/Every supplier invoice/);
+    // A default written after a person's change is no limit either (src/lib/aloneRule.ts).
+    await db.apply([TRY_DEFAULT()]);
+    expect(await first()).toBe(EVERY);
+  });
+
+  it("a test company's own default is named as a limit nobody signed", async () => {
+    await db.apply([TRY_DEFAULT()]);
+    expect((await cfoPolicy(db) as { rules: string[] }).rules[0]).toMatch(/Up to EUR 250\.00 .*(not signed|nobody signed)/i);
+  });
+
+  it("an invoice Purser paid within the limit is never counted as one the CFO approved, in the breakdown and on the dashboard", async () => {
+    const put = (id: string, amount: string, approval: Record<string, unknown>) => db.insert("transactions", { id, sort_key: id, at: "2026-11-10T00:00:00Z", rail: "airwallex_transfer", direction: "out", currency: "EUR", moved: 1, reconciliation: "matched", version: 1, body_sha256: "",
+      body_json: JSON.stringify(tx({ id, at: "2026-11-10T00:00:00Z", amount, fee: null, approval: approval as never })) });
+    await db.apply([put("t1", "1850.00", { required: true, authority: "the CFO's approval of the exact terms" }), put("t2", "484.00", { required: false, authority: "Purser's code, within the limit to pay alone" })]);
+    const want = [{ key: "invoices", label: "Supplier invoices, CFO-approved", amount: "1850.00", count: 1 }, { key: "invoices_alone", label: "Supplier invoices, paid by Purser within the limit", amount: "484.00", count: 1 }];
+    expect((await spendBy(db, "agent", null, null) as { items: unknown[] }).items).toMatchObject(want);
+    expect((await dashboard(db) as { spend: unknown[] }).spend).toMatchObject(want);
   });
 
   it("a payment's trail: each row that names it, the bank's words for its own steps, and its bookings", async () => {

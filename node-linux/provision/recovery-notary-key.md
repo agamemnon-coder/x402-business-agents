@@ -14,8 +14,8 @@ the installed system:
 
 1. Copy the repository on a USB stick, `npm ci --offline` from a prepared cache, or bring a built `notary/` and the
    repository's `src/cli/keySplit.ts`.
-2. Make the key pair on a tmpfs: `mkdir -m 700 /run/rk && NOTARY_DATA_DIR=/run/rk node notary/dist/cli.js keys`.
-   Write down the public keys it prints (they are pinned in Purser as the recovery notary's).
+2. Make the key pair on a tmpfs: `mkdir -m 700 /run/rk && NOTARY_DATA_DIR=/run/rk node notary/dist/cli.js keys --create`.
+   Write down the public keys it prints (they are pinned in Purser as the recovery notary's). Run again, it makes nothing.
 3. Split each key file, 2 of 3:
    `npm run key-split -- split --k 2 --n 3 --in /run/rk/notary-ed25519.pem --out /run/rk/shares-ed --labels owner,safe,advisor`
    and the same for `notary-ml-dsa-65.seed`. key-split refuses a secret file others can read, never writes inside a git

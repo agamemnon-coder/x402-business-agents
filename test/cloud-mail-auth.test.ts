@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileMail } from "../cloud/src/edge/inbox.js";
 import { receiveEmail } from "../cloud/src/mail.js";
 import { envelopeShown, fromAddressOf, headersOf, senderAuthOf, TRUSTED_AUTHSERV } from "../cloud/src/mailAuth.js";
-import { parseEml, splitAt } from "../src/ap/eml.js";
+import { parseEml, splitAt } from "../src/lib/eml.js";
 import { mailAuthRecord } from "../src/lib/mailAuth.js";
 import { EN } from "./fakes/apInvoices.js";
 import { emlWith, pdfOf } from "./fakes/pdf.js";

@@ -46,7 +46,8 @@ describe("no practice copy", { timeout: 60_000 }, () => {
 
   it("of an invoice the checks hold: a known supplier's bill with another account, and a duplicate", async () => {
     // Bergtex is on file with another account: were it live, Purser would hold or block this bill.
-    const changed = await upload(S, bill("Bergtex Textil GmbH", "BTX-2026-71", REAL), "changed");
+    // (Its total is its own: another bill to this same account for the same total would be held as its copy, 24 Dec 2026.)
+    const changed = await upload(S, bill("Bergtex Textil GmbH", "BTX-2026-71", REAL, "714.00", "600.00", "114.00"), "changed");
     expect(heldByChecks(changed.would!), JSON.stringify(changed.would)).toBe(true);
     const n = await count(S);
     expect((await copy(S, changed.id)).json).toMatchObject({ code: "copy_held" });

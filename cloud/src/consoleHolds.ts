@@ -20,18 +20,18 @@ export const HOLD_WORDS = {
     h: "Two invoices with the same number and total", lede: "One may be a copy, under another name and account. Compare them before anything is paid. If you are not sure, call both suppliers on a number you already had.",
     this_one: "This invoice", other_one: "The other one", supplier: "Supplier", number: "Number", total: "Total", dated: "Dated", came: "Came in", account: "Pays to", on_file: "On file", status: "Now", ends: "Account ending {n}", none: "No account read",
     same: "The same account", differs: "Another account: ending {n}", unknown: "Not a supplier you know yet",
-    reject: "Reject this copy", release: "Release: not a copy", ask: "Ask the bank again", ask_first: "Ask the bank", bank_at: "Whose account is it?", owner: "An owner decides this, with their passkey.", filed: "Filed for signing. It stays held until you decide.", over: "Nothing to decide on this one.",
+    reject: "Reject this copy", release: "Release: not a copy", ask: "Ask the bank again", ask_first: "Ask the bank", bank_at: "Whose account is it?", owner: "An owner decides this, with their passkey.", filed: "Filed for signing. It stays stopped until you decide.", over: "Nothing to decide on this one.",
     reject_s: "The rejected invoice is never paid. Say why; it is kept with the invoice.", reject_f: "Why you reject {name}",
     release_s: "Both are real, from two suppliers. Say how you checked; it is kept with both.", release_f: "How you checked both suppliers (10 characters or more)",
     ask_s: "Type the account from your own contract, not from an invoice. Purser keeps only its last four characters.", ask_f: "The full account number (IBAN)",
     via: "You logged in with an account. Your passkey is asked once first, to let you in. That decides nothing.",
     next: "Continue", back: "Go back", cancel: "Cancel", e_short: "Write a little more.", e_iban: "Type the whole account number.",
     go_reject: "Reject with Face ID", go_release: "Release with Face ID", go_ask_bank: "Ask with Face ID", go_clear_check: "Record with Face ID", go_throw_file: "Throw it away with Face ID", go_clear_hold: "Carry on with Face ID", go_release_debit: "Pay it ourselves with Face ID", yours: "You wrote", yours_iban: "The account you typed",
-    frees_1: "This sets free 1 held invoice", frees_n: "This sets free {n} held invoices", frees_0: "This sets no held invoice free.", lines_1: "You sign for this line", lines_n: "You sign for these {n} lines",
-    e_statement: "The server asked to confirm something else than what you chose. Nothing was signed.", e_unseen: "This would also set free {ids}, which is not on this page. Nothing was signed. Reload the page and compare it first.", e_unseen_there: "This would also set free {ids}, which has the same number and total as {id} but is not on this page. Nothing was signed. Decide it on the page of {id}: every invoice it sets free is there.", open: "Open {id}", pair: "You record that these two are both real", e_off: "This cannot be decided here yet. The invoice stays held, and nothing is paid.", e_start: "The server did not answer. Nothing was decided.",
+    frees_1: "This sets free 1 stopped invoice", frees_n: "This sets free {n} stopped invoices", frees_0: "This sets no stopped invoice free.", lines_1: "You sign for this line", lines_n: "You sign for these {n} lines",
+    e_statement: "The server asked to confirm something else than what you chose. Nothing was signed.", e_unseen: "This would also set free {ids}, which is not on this page. Nothing was signed. Reload the page and compare it first.", e_unseen_there: "This would also set free {ids}, which has the same number and total as {id} but is not on this page. Nothing was signed. Decide it on the page of {id}: every invoice it sets free is there.", open: "Open {id}", pair: "You record that these two are both real", e_off: "This cannot be decided here yet. The invoice stays stopped, and nothing is paid.", e_start: "The server did not answer. Nothing was decided.",
     cancelled: "Face ID was cancelled. Nothing was sent.", unchanged: "Nothing changed.",
     lost: "The answer did not arrive, so it is not known whether this went through.", lost_unread: "It could not be read again either. Reload this page before you try once more.",
-    now: "{id} now reads: {status}.", still: "{id} is still held with {other}.", freed: "{id} is no longer held with {other}.",
+    now: "{id} now reads: {status}.", still: "{id} is still stopped with {other}.", freed: "{id} is no longer stopped with {other}.",
     d_reject: "{id} is rejected. It is never paid.", d_release: "Recorded: {id} and {other} are both real.",
     c_h_old: "Its supplier says this invoice is wrong", c_h_new: "Its supplier sent this to put another invoice right",
     c_old: "They sent {now} instead. {old} is not paid until an owner decides which one is right.", c_new: "It replaces {old}. {old} is not paid until an owner decides which one is right.",
@@ -47,18 +47,18 @@ export const HOLD_WORDS = {
     h: "Twee facturen met hetzelfde nummer en totaal", lede: "Een ervan kan een kopie zijn, onder een andere naam en rekening. Vergelijk ze voordat er iets betaald wordt. Twijfel je, bel dan beide leveranciers op een nummer dat je al had.",
     this_one: "Deze factuur", other_one: "De andere", supplier: "Leverancier", number: "Nummer", total: "Totaal", dated: "Datum", came: "Ontvangen", account: "Betalen op", on_file: "In je administratie", status: "Nu", ends: "Rekening eindigt op {n}", none: "Geen rekening gelezen",
     same: "Dezelfde rekening", differs: "Andere rekening: eindigt op {n}", unknown: "Nog geen bekende leverancier",
-    reject: "Wijs deze kopie af", release: "Geef vrij: geen kopie", ask: "Vraag de bank opnieuw", ask_first: "Vraag de bank", bank_at: "Van wie is de rekening?", owner: "Een eigenaar beslist dit, met zijn passkey.", filed: "Klaargezet om te tekenen. Hij blijft vastgehouden tot je beslist.", over: "Over deze valt niets te beslissen.",
+    reject: "Wijs deze kopie af", release: "Geef vrij: geen kopie", ask: "Vraag de bank opnieuw", ask_first: "Vraag de bank", bank_at: "Van wie is de rekening?", owner: "Een eigenaar beslist dit, met zijn passkey.", filed: "Klaargezet om te tekenen. Hij blijft tegengehouden tot je beslist.", over: "Over deze valt niets te beslissen.",
     reject_s: "De afgewezen factuur wordt nooit betaald. Zeg waarom; dat blijft bij de factuur bewaard.", reject_f: "Waarom je {name} afwijst",
     release_s: "Geef alleen vrij als beide facturen echt zijn, van twee leveranciers. Schrijf op hoe je dat controleerde; dat blijft bij beide bewaard.", release_f: "Hoe je beide leveranciers controleerde (10 tekens of meer)",
     ask_s: "Typ het rekeningnummer uit je eigen contract, niet dat van een factuur. Purser bewaart alleen de laatste vier tekens.", ask_f: "Het hele rekeningnummer (IBAN)",
     via: "Je bent ingelogd met een account. Daarom vraagt Purser eerst één keer je passkey om in te loggen. Daarmee beslis je nog niets.",
     next: "Verder", back: "Terug", cancel: "Annuleren", e_short: "Schrijf iets meer.", e_iban: "Typ het hele rekeningnummer.",
     go_reject: "Wijs af met Face ID", go_release: "Geef vrij met Face ID", go_ask_bank: "Vraag met Face ID", go_clear_check: "Leg vast met Face ID", go_throw_file: "Gooi weg met Face ID", go_clear_hold: "Ga door met Face ID", go_release_debit: "Toch zelf betalen met Face ID", yours: "Je schreef", yours_iban: "De rekening die je typte",
-    frees_1: "Dit geeft 1 vastgehouden factuur vrij", frees_n: "Dit geeft {n} vastgehouden facturen vrij", frees_0: "Dit geeft geen vastgehouden factuur vrij.", lines_1: "Je tekent voor deze regel", lines_n: "Je tekent voor deze {n} regels",
-    e_statement: "De server vroeg iets anders te bevestigen dan je koos. Er is niets getekend.", e_unseen: "Dit zou ook {ids} vrijgeven, en die staat niet op deze pagina. Er is niets getekend. Laad de pagina opnieuw en vergelijk hem eerst.", e_unseen_there: "Dit zou ook {ids} vrijgeven. Die heeft hetzelfde nummer en totaal als {id}, maar staat niet op deze pagina. Er is niets getekend. Beslis het op de pagina van {id}: daar staat elke factuur die vrijkomt.", open: "Open {id}", pair: "Je legt vast dat deze twee allebei echt zijn", e_off: "Dit kan hier nog niet beslist worden. De factuur blijft vastgehouden en er wordt niets betaald.", e_start: "De server antwoordde niet. Er is niets beslist.",
+    frees_1: "Dit geeft 1 tegengehouden factuur vrij", frees_n: "Dit geeft {n} tegengehouden facturen vrij", frees_0: "Dit geeft geen tegengehouden factuur vrij.", lines_1: "Je tekent voor deze regel", lines_n: "Je tekent voor deze {n} regels",
+    e_statement: "De server vroeg iets anders te bevestigen dan je koos. Er is niets getekend.", e_unseen: "Dit zou ook {ids} vrijgeven, en die staat niet op deze pagina. Er is niets getekend. Laad de pagina opnieuw en vergelijk hem eerst.", e_unseen_there: "Dit zou ook {ids} vrijgeven. Die heeft hetzelfde nummer en totaal als {id}, maar staat niet op deze pagina. Er is niets getekend. Beslis het op de pagina van {id}: daar staat elke factuur die vrijkomt.", open: "Open {id}", pair: "Je legt vast dat deze twee allebei echt zijn", e_off: "Dit kan hier nog niet beslist worden. De factuur blijft tegengehouden en er wordt niets betaald.", e_start: "De server antwoordde niet. Er is niets beslist.",
     cancelled: "Face ID is geannuleerd. Er is niets verstuurd.", unchanged: "Er is niets veranderd.",
     lost: "Het antwoord kwam niet aan, dus het is niet bekend of dit is doorgegaan.", lost_unread: "Opnieuw lezen lukte ook niet. Laad deze pagina opnieuw voordat je het nog eens probeert.",
-    now: "{id} staat nu op: {status}.", still: "{id} wordt nog steeds vastgehouden met {other}.", freed: "{id} wordt niet meer vastgehouden met {other}.",
+    now: "{id} staat nu op: {status}.", still: "{id} is nog steeds tegengehouden met {other}.", freed: "{id} is niet meer tegengehouden met {other}.",
     d_reject: "{id} is afgewezen. Hij wordt nooit betaald.", d_release: "Vastgelegd: {id} en {other} zijn allebei echt.",
     c_h_old: "De leverancier zegt dat deze factuur niet klopt", c_h_new: "Hiermee verbetert de leverancier een andere factuur",
     c_old: "Hij stuurde {now} in de plaats. {old} wordt niet betaald tot een eigenaar beslist welke klopt.", c_new: "Hij vervangt {old}. {old} wordt niet betaald tot een eigenaar beslist welke klopt.",
@@ -81,18 +81,18 @@ const how=(k,v)=>{let s=HO_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entri
 const HO_TAG='purser/hold-action/v1';
 const hoSha=async(...parts)=>{const us=parts.map((p)=>typeof p==='string'?new TextEncoder().encode(p):p),u=new Uint8Array(us.reduce((n,x)=>n+x.length,0));let at=0;for(const x of us){u.set(x,at);at+=x.length}return new Uint8Array(await crypto.subtle.digest('SHA-256',u))};
 const hoHex=(u)=>Array.from(u,(b)=>b.toString(16).padStart(2,'0')).join('');
-${/** SHA-256 of the exact statement a confirmation is about (cloud/src/holdActions.ts holdStatementSha256). */ ""}
+${/** SHA-256 of the exact statement a confirmation is about (cloud/src/holdActions.ts holdStatementSha256). */""}
 async function holdStatement(s){const text=s.action==='ask_bank'?s.text.replace(/\s+/g,'').toUpperCase():s.text.trim();
   return hoHex(await hoSha(HO_TAG,Uint8Array.of(0),JSON.stringify({action:s.action,company:s.company,other:s.other||null,target:s.target,text_sha256:hoHex(await hoSha(text)),v:1})))}
-${/** "I checked it, carry on": the hash of the invoice's content and of the very reasons this page lists (src/lib/holdClear.ts holdClearText). */ ""}
+${/** "I checked it, carry on": the hash of the invoice's content and of the very reasons this page lists (src/lib/holdClear.ts holdClearText). */""}
 const holdClearSha=async(c)=>Array.isArray(c.reasons)&&c.reasons.length?hoHex(await hoSha('purser/hold-clear/v1\n'+c.content_sha256+'\n'+JSON.stringify(c.reasons.map((r)=>[r.code,r.detail,r.of])))):'?';
-${/** What the passkey signs: its own domain, never an approval's or a sign-in's. */ ""}
+${/** What the passkey signs: its own domain, never an approval's or a sign-in's. */""}
 const holdChallenge=(sha,nonce)=>hoSha(HO_TAG,Uint8Array.of(1),Uint8Array.from(sha.match(/../g),(h)=>parseInt(h,16)),fromB64u(nonce));
 ${/** The first step: the server's one confirmation for this act, its words, and what it is bound to. A rejection is bound
  *  to the invoices it sets free, as the server read them, and to the old invoice its supplier corrected with it
  *  (c.corrects, signed as corrects:<id>): the list answered here is split from the very text signed, and each of them
  *  must be one the person can see (a.shown). For a release the two invoices are the act's own (pair), which
- *  is what is signed; the server's words are not. */ ""}
+ *  is what is signed; the server's words are not. */""}
 async function holdAsk(a,text){
   if(!hasPasskeys())throw new Error(t('cs.no_passkeys'));
   const reject=a.action==='reject',c=await api('/v1/engine/hold-actions/challenge',{method:'POST',body:Object.assign({action:a.action,target:a.target,text},a.other?{other:a.other}:{})}),company=(await me()).tenant.id;
@@ -109,7 +109,7 @@ ${/**
  * and answers what to show; confirm() asks for the passkey and sends; drop() is the change of mind: it ends an open
  * prompt, and nothing is sent after it. confirm() answers {done}, {stopped: 'cancelled'|'replaced'},
  * {refused, error, same} or {lost, now}.
- */ ""}
+ */""}
 function holdAct(a){
   let turn=0,open=null,was=null,ctl=null,sent=false;
   const drop=()=>{turn++;open=null;if(ctl)ctl.abort();ctl=null};
@@ -134,7 +134,7 @@ let HO_SAID=null;
 const hoKeep=(text,tone)=>{HO_SAID={at:location.hash,by:S&&S.token,text,tone}};
 function holdSaid(){const x=HO_SAID;HO_SAID=null;const box=el('div','ho-said');box.id='ho-said';box.setAttribute('role','status');if(x&&S&&x.by===S.token&&x.at===location.hash){box.append(note(x.text,x.tone));box.tabIndex=-1;setTimeout(()=>{if(box.isConnected){box.focus({preventScroll:true});box.scrollIntoView({block:'center'})}},60)}else box.hidden=true;return box}
 ${/** The two steps on the page. open(from,a): a is holdAct's, with kind, title, words, label, min, list(id) (a freed
- *  invoice in words), now(x) (what was read after a lost answer, in words), done(r) and moved(). */ ""}
+ *  invoice in words), now(x) (what was read after a lost answer, in words), done(r) and moved(). */""}
 function holdForm(){
   const box=el('div','ho-form');box.hidden=true;let act=null,from=null;
   const shut=(back)=>{if(act)act.drop();act=null;box.hidden=true;box.replaceChildren();if(back&&from&&from.isConnected)from.focus()};
@@ -162,8 +162,8 @@ function holdForm(){
       box.replaceChildren(...[hd,el('p','ho-says',h.says),list,el('p','fine',[how(a.kind==='ask_bank'?'yours_iban':'yours')+': ',el('span','ho-mine',h.text)]),el('div','acts',[go,no]),err].filter(Boolean));box.dataset.step='2';hd.focus()};
     first('')};
   return {box,open,shut}}
-const HO_NO_REJECT=['waiting_cfo','paid','rejected'];
-${/** The card: same is the engine's same_invoice; o.owner: a signed-in owner; o.also: other invoices this page shows (correctionShown); o.moved(): the read model is read again. Null when nothing else has the number. */ ""}
+const HO_NO_REJECT=['waiting_cfo','paid','paid_elsewhere','rejected'];
+${/** The card: same is the engine's same_invoice; o.owner: a signed-in owner; o.also: other invoices this page shows (correctionShown); o.moved(): the read model is read again. Null when nothing else has the number. */""}
 function holdsCard(same,o){
   if(!same||!same.others||!same.others.length)return null;
   const box=el('section','card holds');box.id='same-invoice';const form=holdForm(),all=[same.mine,...same.others],shown=[...all.map((s)=>s.id),...(o.also||[])];
@@ -182,18 +182,18 @@ function holdsCard(same,o){
     const row=(k,f)=>{const th=el('th','',how(k));th.scope='row';return el('tr','',[th,el('td','',f(x)),el('td','',f(y))])},hd=(k)=>{const h=el('th','',how(k));h.scope='col';return h};
     const acts=(s)=>el('div','ho-acts',[HO_NO_REJECT.includes(s.status)?el('p','fine',how(s.status==='waiting_cfo'?'filed':'over')):reject(s)]);
     return [el('div','scroll',[el('table','ho-t',[el('thead','',[el('tr','',[el('td',''),hd('this_one'),hd('other_one')])]),el('tbody','',[row('supplier',(s)=>s.id===x.id?s.vendor||t('unknown_supplier'):link(s)),row('number',(s)=>s.invoice_no||'–'),row('total',(s)=>el('b','num',ma(s.currency,s.total)||'–')),
-      row('dated',(s)=>s.issue_date?nb(day(s.issue_date)):'–'),row('came',(s)=>s.received_at?nb(day(String(s.received_at).slice(0,10))):'–'),row('account',(s)=>s.iban_last4?how('ends',{n:s.iban_last4}):how('none')),row('on_file',(s)=>[file(s),s.payee?el('span','ho-bank',bank(s)):null]),row('status',(s)=>statusWords(s.status,s.status_words)),
+      row('dated',(s)=>s.issue_date?nb(day(s.issue_date)):'–'),row('came',(s)=>s.received_at?nb(day(String(s.received_at).slice(0,10))):'–'),row('account',(s)=>s.iban_last4?how('ends',{n:s.iban_last4}):how('none')),row('on_file',(s)=>[file(s),s.payee?el('span','ho-bank',bank(s)):null]),row('status',(s)=>stWord(s.status,s.status_words)),
       ...(o.owner?[el('tr','ho-last',[el('td',''),el('td','',acts(x)),el('td','',acts(y))])]:[])])])]),o.owner?el('div','acts ho-both',[release(x,y)]):null]};
   box.replaceChildren(...[el('h2','',how('h')),el('p','lead',how('lede')),...same.others.flatMap((s)=>pair(same.mine,s)),o.owner?null:el('p','fine',how('owner')),form.box].filter(Boolean));
   return box}
 ${/* --- A supplier's own correction (cloud/src/a2aCorrections.ts) --------------------------------------------------------- */""}
-${/** The other invoice of a correction, where this page is about the correction itself: rejecting it sets that one free. */ ""}
+${/** The other invoice of a correction, where this page is about the correction itself: rejecting it sets that one free. */""}
 const correctionShown=(v)=>v&&v.correction&&v.correction.side==='new'?[v.correction.other]:[];
 ${/**
  * What an owner can do about it, from either invoice's page, as holdForm's acts: reject the old one; reject the correction
  * and keep the old one; or, where no correction is left to reject, set it aside. Never one the engine would refuse: a payment
  * filed for signing comes back as waits. v: the engine's view with its correction; items: every invoice, for the other one's facts.
- */ ""}
+ */""}
 function correctionActs(v,items){
   const c=v.correction,mine=c.side==='old',old=mine?v.id:c.other,now=mine?c.other:v.id,by=(id)=>id===v.id?v:(items||[]).find((x)=>x.id===id)||null;
   const st={[old]:mine?v.status:c.other_status,...(now?{[now]:mine?c.other_status:v.status}:{})},shown=[v.id,c.other,...((v.same_invoice||{}).others||[]).map((x)=>x.id)].filter(Boolean),w={old,now};
@@ -206,7 +206,7 @@ function correctionActs(v,items){
   if(now&&st[now]==='waiting_cfo')waits.push(now);else if(now&&st[now]!=='rejected'){if(st[now]!=='paid')acts.push(reject(now,how('c_rej_new',w),how('c_rej_new_s',w)))}
   else{const other=c.id+':'+(now||'none');acts.push(act({kind:'set_aside',action:'set_aside',target:old,other,path:at(old)+'/correction-set-aside',body:(note)=>({other,note}),title:how('c_keep',w),words:how('c_keep_s',w),label:how('c_keep_f'),min:10,done:()=>({text:how('d_set_aside',{id:old}),tone:'ok'})}))}
   return {old,now,over:!!now&&st[now]==='rejected',list,acts,waits}}
-${/** The card on the page of either invoice; null when no correction is open. What the supplier wrote is shown as text, as theirs. */ ""}
+${/** The card on the page of either invoice; null when no correction is open. What the supplier wrote is shown as text, as theirs. */""}
 function correctionCard(v,items,o){
   const c=v&&v.correction;if(!c)return null;const box=el('section','card holds');box.id='correction';const form=holdForm(),x=correctionActs(v,items),w={old:x.old,now:x.now};
   const link=c.other?el('a','',x.list(c.other)):null;if(link)link.href='#/invoices/'+encodeURIComponent(c.other);
@@ -215,10 +215,10 @@ function correctionCard(v,items,o){
     link?el('p','',link):null,c.reason?el('p','fine',[how('c_said')+': ',el('span','ho-mine',c.reason)]):null,
     ...(o.owner?x.waits.map((id)=>el('p','fine',how('c_wait',{id}))):[]),o.owner?(acts.length?el('div','acts',acts):null):el('p','fine',how('owner')),form.box].filter(Boolean));
   return box}
-${/** What a payee's bank last said, in one sentence. */ ""}
+${/** What a payee's bank last said, in one sentence. */""}
 const bankSaid=(p)=>p.bank?how('b_'+(HO_W.en['b_'+p.bank.result]?p.bank.result:'not_possible'),{name:p.bank.matched_name||'–'}):how('b_none');
 ${/** The payee's card (its page is ./consoleSuppliers.ts): what its bank said about the account, and the question again.
- *  p: one of GET /v1/engine/payees; o.on: payee.vop is on; o.owner; o.moved(). */ ""}
+ *  p: one of GET /v1/engine/payees; o.on: payee.vop is on; o.owner; o.moved(). */""}
 function payeeBankCard(p,o){
   const box=el('section','card holds');box.id='payee-bank';const form=holdForm(),b=btn(how(p.bank?'ask':'ask_first'));b.dataset.act='ask_bank';
   const find=async()=>{const x=((await api('/v1/engine/payees',{bg:true})).items||[]).find((y)=>y.beneficiary_id===p.beneficiary_id);if(!x)throw new Error(p.beneficiary_id);return x};

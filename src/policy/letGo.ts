@@ -14,6 +14,7 @@ import { conflictForBill } from "../agents/euroBill.js";
 import { familyConflict, invoicesOf, thrownFileLike } from "../ap/billFamily.js";
 import { apInvoice } from "../ap/store.js";
 import { CONFLICT_EVENTS } from "../payouts/rowConflict.js";
+import { outsideRefusal } from "./paidOutside.js";
 
 /** The audit row of a failed payment let through to look up and adopt only, though its invoice is held or let go. */
 export const CLONE_LOOKUP_ONLY = "clone.lookup_only";
@@ -56,6 +57,9 @@ export function invoiceRefusal(db: DB, proposalId: string, opts: { replacement?:
   // A bill the supplier collects itself is paid nothing until a person releases exactly that (./debitHold.ts), whatever filed it.
   const debit = directDebitRefusal(db, proposalId);
   if (debit) return debit;
+  // A bill a person closed as paid another way is paid nothing until a person opens it again (./paidOutside.ts), whatever filed it.
+  const outside = outsideRefusal(db, proposalId);
+  if (outside) return outside;
   const elsewhere = conflictElsewhere(db, proposalId);
   if (elsewhere) return `the bank held a payment of this bill under ${elsewhere} that is not on record, so nothing more is paid for it; a person checks it at the bank`;
   const earlier = earlierFileRefusal(db, proposalId);
@@ -69,7 +73,7 @@ export function invoiceRefusal(db: DB, proposalId: string, opts: { replacement?:
       // A file of the same amount to the same account was thrown away, and the bank said after this was planned that it had paid
       // it: whoever signed may have signed what they had on screen, without that word. A new payment says so, and is signed
       // with that known.
-      const bill = apInvoice(db, i.id), like = bill ? thrownFileLike(db, { ...bill, iban: bill.reading.iban }) : null;
+      const bill = apInvoice(db, i.id), like = bill ? thrownFileLike(db, { ...bill, iban: bill.unopened ? undefined : bill.reading.iban }) : null;
       if (like?.named != null && !db.prepare("SELECT 1 FROM audit_log WHERE event = 'proposal.created' AND subject = ? AND seq > ?").get(proposalId, like.named)) {
         const out = db.prepare("SELECT 1 FROM bank_files WHERE proposal_id = ?").get(proposalId);
         return `your bank's statement shows since this was prepared that a file of this same amount to this same account (${like.proposal_id}), thrown away as never uploaded, was paid after all: ${out ? "check first whether this payment's own file was uploaded, then " : ""}check that this is another bill, cancel this payment, and sign a new one`;

@@ -225,6 +225,90 @@ in its Durable Object (`cloud/src/engine/fileKey.ts`). What is and is not covere
   Purser as a customer's does, and they can write the event too. Not built: that setting signed by the owner's passkey and checked before use, or the
   allowed KMS accounts anchored outside the database.
 
+### A company's papers
+
+Since 24 December 2026 the KYB form a company fills in and its owners' names (`headless_kyb`) and the exact terms of an ask
+(`headless_asks`), with their SHA-256, are AES-256-GCM under the company's `fields` data key, or its own KMS key, bound to company, table, column and
+row (`cloud/src/sealedContent.ts`; which columns: `cloud/src/sealedContentColumns.ts`). They are the company's data, not secrets
+of Purser, so both exports hold them readable; one that does not open is named and counted there, and never filed or shown.
+
+- **The daily job** (`resealAll`) encrypts what was stored before, 200 rows at a time and at most 2,000 values a run, and
+  moves them to a key wrapped again or to the company's own key.
+- **A company under its own KMS key**: its papers move once. The move is marked as over (`paper_seal_state`) by the first
+  daily run, at least an hour after the key was set, that finds no paper to move and none that waits for a key: a request
+  that sealed a paper just before the key was set may store it just after. A paper that stands readable or under Purser's
+  key after the mark was put there behind Purser's back: it stays refused, no job encrypts it, and
+  `sealed.downgrade_refused` says so. Until the mark, usually one or two days, such a paper is still taken for one that waits,
+  and is moved. The mark is never taken back, so an error of the database, or a sealing key that is away or unusable, never leads to it.
+- **While a key is only away** (the company's own refuses Purser; `OAUTH_TOKEN_KEY` or `PURSER_DEK_PQ_KEY` is unset or
+  is no key) an ask is refused in words, over the API, MCP, a chat or a mail, and nothing is stored; an export is
+  refused (409) and never ready with papers missing (`GET /v1/export?incomplete=accept` gives what opens now). The
+  stop of the agents works without the key: it is asked as a fixed sentence (`cloud/src/headless/stopAsk.ts`), and
+  filed for the CFO's passkey. One asked before is filed as the stop of all agents; where it named one agent, the ask
+  and the auditor's view say so (`filed_as`).
+- **Purser's identity check** (`pilot_kyb`) is under a data key of Purser's own (`OWN_KEYS_ID` in `tenant_deks`): it must open for
+  seven years, longer than the keys of a company that left.
+- **What an owner sees of all this**: Settings, "What is encrypted" (`cloud/src/encryptedView.ts`): counted from the database when
+  asked, with what waits, what does not open and what stays readable.
+
+### A company's accounts
+
+A SHA-256 of an IBAN is a fingerprint, not encryption: beside the last four digits, which stand next to it, a Belgian IBAN comes
+back in seconds (`test/account-mark.test.ts` does it). Since 24 December the code can keep, per company, a keyed fingerprint in
+its place: `k1.<key id>.<HMAC-SHA-256>` under a key derived from the company's engine file key (`accountKeyOf`,
+`cloud/src/accountKey.ts`). It is **off** until `PURSER_SEAL_ACCOUNTS` is `on`.
+The cloud's database takes no plain SHA-256 of an account from a push or an import, on or off: a company without marks has a token
+there, `t1.<key id>.<HMAC-SHA-256>` under a random key of its own ledger that is sent nowhere (`src/ap/accountToken.ts`), or, where no
+engine answers, a note that only the last four are known. A mark beside a token is "not compared", never the same account; the
+company's next import of its list puts marks in their place.
+
+- **What changes when it is on.** The next time a company's engine opens, its whole ledger is converted in one transaction
+  (`src/db/accountConvert.ts`): every fingerprint of an account becomes a mark, those an e-mail wrote included, and full IBANs, readings, corrections, bank files and
+  the agents' messages are encrypted (`src/db/sealedColumns.ts`; a new agent message already before that, `sealWords`). A failure leaves the ledger as it was, working, and logs
+  `ledger_accounts_not_marked`. The daily job moves the cloud's own supplier list and readings, 500 rows a run, and logs `accounts_marked`.
+- **What does not.** What people sign: a bank file's terms and a call-back's statement name the account by its plain SHA-256 as
+  before, and the bank's own checks see the IBAN itself.
+- **A value that does not open holds.** Without the key, or with another one, no question about an account is answered: a payment is
+  not proposed, planned or executed, and it is never read as "no such account". One invoice whose reading does not open holds
+  that invoice; the others go on. The emergency stop needs no key.
+- **A lost key ends that company's payments.** Its marks cannot be made again under a new key, so until the lost key is back
+  nothing is paid from that ledger. Before setting it on: the offline copy of `OAUTH_TOKEN_KEY` exists and has been read back
+  ([The sealing key: set, and left alone](#the-sealing-key-set-and-left-alone)), and a restore drill has put `engine_file_keys` back.
+  When it was lost for good, the engine's own ledger still pays nothing; the cloud's supplier list can be taken into use again
+  ([When the file key was replaced](#when-the-file-key-was-replaced)).
+- **There is no way back.** Setting it off converts no further company; one converted stays so, and a version of the code from before
+  cannot read its ledger.
+- **What stays readable, also with it on**: the terms of a new or changed supplier (`proposals.terms_json` holds the full IBAN the
+  CFO signs) and the plain SHA-256 in a bank file's terms; what a call-back's signed statement is a hash of; audit rows written before,
+  which a hash chain keeps as they are; the company's own IBAN in its settings; a bank statement's remittance text; a document's
+  mail details; the stand-in bank's state in a test company; and everything in a company's own runner, which has no such key, with what
+  it pushes. A database page that held a plain value is freed, not overwritten, and the platform's 30 days of history still hold it.
+- **A value that is no fingerprint** (neither a SHA-256, a mark nor a token) is left as it is and counted (`accounts_malformed` in the
+  log); it equals no account, and the company's other rows go on.
+
+#### When the file key was replaced
+
+After the operator has declared the sealing key lost, a company's engine makes a new file key (`engine_file_key_replaced_after_loss`
+in the log). The cloud's database still names the old one for its accounts (`account_mark_state.kid`), so from then on every import of
+a supplier list is refused and the daily job logs `accounts_mark_waits`, each day, until a person does this. Nothing does it by itself.
+
+1. Look for `engine_file_key_replaced_after_loss` with this company in the log. Without it the key is only away: put it back, and the
+   list opens as it was; none of this is needed.
+2. With the new key in place, take the marks of the old one out of the cloud's database (`npx wrangler d1 execute purser-cloud
+   --remote -c cloud/wrangler.jsonc --command "..."`). Both statements do nothing for a company without a file key:
+
+   ```sql
+DELETE FROM supplier_list WHERE tenant_id = '<company>' AND iban_sha256 LIKE 'k1.%' AND EXISTS (SELECT 1 FROM engine_file_keys WHERE tenant_id = '<company>' AND id = 'main');
+DELETE FROM account_mark_state WHERE tenant_id = '<company>' AND id = 'main' AND EXISTS (SELECT 1 FROM engine_file_keys WHERE tenant_id = '<company>' AND id = 'main');
+   ```
+
+3. The company imports its supplier list again from its own file; it is marked under the new key. A supplier on the list was never on
+   file: this approves no payee and pays nothing.
+
+A reading that still carries a mark of the old key says "not compared". This brings back the list only:
+an engine's ledger that was converted under the lost key stays closed for payments until that key is found. A company that has to go on
+without it starts as a new company from its export, which brings no mark along (`cloud/src/restore.ts`).
+
 ### The sealing key: set, and left alone
 
 `OAUTH_TOKEN_KEY` is set on both deployments, `purser-cloud` and `purser-try` (names checked on 22 December, never values).
@@ -331,12 +415,13 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `PILOT_SHARE_KEY` | Since 21 December: HMAC key of a trial report's share link in the pilot in 5 minutes (`cloud/src/try/pilotFive.ts`); at least 32 characters, else no report is shared (503) | Worker secret (purser-try) | maintainer | 1 year; at once on suspicion (a new key ends every shared link) |
 | `PURSER_SEALING_KEYS_LOST` | Since 22 December, only after a loss (never for a key that leaked): the public ids of sealing keys the operator declares lost for good, so that new data keys may be made beside what they wrapped ([The sealing key: set, and left alone](#the-sealing-key-set-and-left-alone)); no secret | Worker setting | maintainer | stays set |
 | `PURSER_PLAIN_FILES_REFUSED` | Since 22 December: "1" refuses every company file that stands unencrypted, whatever the database says: the no-downgrade anchor outside it ([The company's files](#the-companys-files)). Set once every company's older files are encrypted | Worker setting | maintainer | stays set |
+| `PURSER_SEAL_ACCOUNTS` | Since 24 December: "on" converts each company's ledger, when its engine next opens, to accounts as marks under the company's own key with account numbers and read text encrypted, and lets the daily job do the same for the cloud's supplier lists and readings ([A company's accounts](#a-companys-accounts)). Off until the owner sets it: a company converted once cannot go back, and a lost key then ends its payments. Not a secret | Worker setting | maintainer | stays set |
 | Each file's key (`sealed_files`) and each engine's (`engine_file_keys`) | Since 22 December: a random AES-256 key per file, and one per company for its engine's documents, stored only wrapped under the company's `documents` data key or its own KMS key | D1, wrapped | the code | the file's life; wrapped again when the data key is rotated; deleted with the company |
 | Each company's data keys (`tenant_deks`) | One AES-256-GCM key per company and purpose sealing its tokens, fields and, since 22 December, its files' keys (`v4`); 32 random bytes, stored only wrapped by `OAUTH_TOKEN_KEY`, never exported or restored | D1, wrapped | the code (the daily job) | 1 year (`DEK_MAX_AGE_DAYS`), and on demand (`rotateTenantDek`); deleted when retired and unused, and with the company |
 | `AIRWALLEX_OAUTH_CLIENT_SECRET` | Airwallex OAuth client secret (Connect Airwallex) | Worker secret | maintainer | 1 year, or as Airwallex requires |
 | `MONEYBIRD_OAUTH_CLIENT_SECRET` | Moneybird OAuth client secret (Connect Moneybird) | Worker secret | maintainer | 1 year |
 | `AIRWALLEX_PARTNER_WEBHOOK_SECRET` | Checks Airwallex platform webhooks' signatures | Worker secret | maintainer | 1 year, with Airwallex |
-| `RESEND_API_KEY` | Sends approval alerts by e-mail | Worker secret | maintainer | 1 year |
+| `RESEND_API_KEY` | Optional: with `ALERT_EMAIL_FROM` set too, Purser Cloud's e-mail goes through Resend. Without it Cloudflare's Email Sending carries it, through a binding that needs no key (cloud/src/mailOut.ts) | Worker secret | maintainer | 1 year |
 | `TWILIO_AUTH_TOKEN` | Sends approval alerts by WhatsApp | Worker secret | maintainer | 1 year |
 | `KIT11_ANTHROPIC_API_KEY` | Claude in the engine (capped spend), also the runner's | Worker secret; runner environment | maintainer | 90 days |
 | `AWS_BEARER_TOKEN_BEDROCK` | Since 21 December, optional: an Amazon Bedrock API key, sent as a bearer token to Bedrock in the region `AI_BEDROCK_REGION` names, for the Claude fallback hop when Anthropic's API is down, slow or rate-limited (`src/lib/aiChain.ts`). Read only when `AI_BEDROCK_REGION` and `AI_BEDROCK_MODELS` are set too, all three parse; otherwise the hop stays off and one line names which setting failed, never its value. It carries the same prompts the Claude key does and approves nothing; redacted from logs (`src/lib/redact.ts`). Give it a Bedrock-only identity in AWS, limited to InvokeModel on the models the map names | Worker secret (Purser Cloud, the site Worker); runner environment | maintainer | 90 days, as the Claude key, or at once on suspicion: a new key in AWS, `wrangler secret put`, then revoke the old one |

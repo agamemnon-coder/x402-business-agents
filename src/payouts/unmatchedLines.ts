@@ -19,6 +19,7 @@
 // EndToEndId and no creditor account, and one that is still pending. For a bill without a file, a line the bank gave no
 // creditor account for is not shown here: the import's own answer lists it.
 
+import { accountMark, AccountsHeld } from "../db/accountMark.js";
 import type { DB } from "../db/open.js";
 import { ibanSha } from "../agents/invoice.js";
 import { fromCents, toCents } from "../lib/money.js";
@@ -36,7 +37,12 @@ const bare = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
 const BY_ITS_REFERENCE = (l: string) => `EXISTS (SELECT 1 FROM bank_files b WHERE b.request_id = ${l}.request_id AND substr(b.terms_sha256, 1, 35) = ${l}.end_to_end_id)`;
 interface Row { amount_cents: number; currency: string; booking_date: string | null; iban_sha256: string | null; end_to_end_id: string | null; remittance: string }
 
-function rows(db: DB, q: { total: string; currency: string; issue_date: string | null; accounts: ReadonlySet<string>; filed: boolean }): Row[] {
+/** An account as the ledger writes it, or null where that cannot be told now: then every line of the amount is shown, never none. */
+function marked(db: DB, sha: string): string | null {
+  try { return accountMark(db, sha); } catch (e) { if (e instanceof AccountsHeld) return null; throw e; }
+}
+
+function rows(db: DB, q: { total: string; currency: string; issue_date: string | null; accounts: ReadonlySet<string> | null; filed: boolean }): Row[] {
   let cents: number;
   try { cents = toCents(q.total); } catch { return []; }
   if (!(cents > 0)) return [];
@@ -45,15 +51,16 @@ function rows(db: DB, q: { total: string; currency: string; issue_date: string |
         OR (outcome = 'booked' AND EXISTS (SELECT 1 FROM bank_statement_entries o WHERE o.request_id = e.request_id AND o.entry_key <> e.entry_key AND o.credit_debit = 'DBIT' AND o.reversal = 0
           AND o.entry_status = 'BOOK' AND ${BY_ITS_REFERENCE("o")}))))) AND credit_debit = 'DBIT' AND reversal = 0 AND (entry_status = 'BOOK' OR ?) AND amount_cents = ? AND currency = ? ORDER BY rowid`)
     .all(q.filed ? 1 : 0, cents, q.currency) as Row[])
-    .filter((l) => (l.iban_sha256 === null ? q.filed && l.end_to_end_id === null : q.accounts.has(l.iban_sha256)))
+    .filter((l) => (l.iban_sha256 === null ? q.filed && l.end_to_end_id === null : q.accounts === null || q.accounts.has(l.iban_sha256)))
     .filter((l) => !l.booking_date || !q.issue_date || l.booking_date >= q.issue_date);
 }
 
-export function unmatchedLines(db: DB, inv: { vendor: string; invoice_no: string; currency: string; total: string; issue_date: string | null; iban: string | null }, o: { settled: boolean; filed?: boolean }): UnmatchedLine[] {
+export function unmatchedLines(db: DB, inv: { vendor: string; invoice_no: string; currency: string; total: string; issue_date: string | null; /** Undefined: not known now, so every line of the amount may be its own. */ iban: string | null | undefined }, o: { settled: boolean; filed?: boolean }): UnmatchedLine[] {
   const accounts = new Set((db.prepare("SELECT iban_sha256 FROM beneficiaries WHERE status = 'ACTIVE' AND lower(name) = lower(?)").all(inv.vendor) as { iban_sha256: string }[]).map((b) => b.iban_sha256));
-  if (inv.iban?.trim()) accounts.add(ibanSha(plainIban(inv.iban)));
+  const own = inv.iban === undefined ? null : inv.iban?.trim() ? marked(db, ibanSha(plainIban(inv.iban))) : undefined;
+  if (own) accounts.add(own);
   const no = bare(inv.invoice_no);
-  return rows(db, { ...inv, accounts, filed: !!o.filed && !o.settled })
+  return rows(db, { ...inv, accounts: own === null ? null : accounts, filed: !!o.filed && !o.settled })
     .filter((l) => !o.settled || (no.length >= 4 && bare(l.remittance).includes(no)))
     .slice(0, SHOWN)
     .map((l) => ({ amount: fromCents(l.amount_cents), currency: l.currency, on: l.booking_date, ...(o.filed && !o.settled ? { file: true as const } : {}) }));
@@ -61,7 +68,7 @@ export function unmatchedLines(db: DB, inv: { vendor: string; invoice_no: string
 
 /** Whether such a line may be the payment of a file that was made, by its signed terms: said when it is handed out (./ownBank.ts fileWarning). */
 export const maybeThisFile = (db: DB, t: { total: string; currency: string; iban_sha256: string; issue_date: string | null }): boolean =>
-  rows(db, { ...t, accounts: new Set([t.iban_sha256]), filed: true }).length > 0;
+  rows(db, { ...t, accounts: ((m) => (m === null ? null : new Set([m])))(marked(db, t.iban_sha256)), filed: true }).length > 0;
 
 /** The same, as one sentence where a payment is signed. */
 export const unmatchedWarning = (l: UnmatchedLine, lang: "en" | "nl"): string => {

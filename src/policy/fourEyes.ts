@@ -9,6 +9,7 @@
 // and a payee change held by the firewall as a payee_change. Since 24 Dec a payment is weighed with the earlier payments
 // to the same payee that one person approved within the split window (payeeTotals): one bill cut into parts is one bill.
 
+import { DocUnopenable } from "../db/ledgerSeal.js";
 import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
 import type { ProposalRow } from "./approvals.js";
@@ -182,12 +183,18 @@ interface ReadPayment { t: Record<string, unknown>; who: Set<string>; ref: strin
 export interface EarlierRead { rows: Map<string, Approved>; payments: Map<string, ReadPayment | null>; names: Map<string, string> }
 export const earlierRead = (): EarlierRead => ({ rows: new Map(), payments: new Map(), names: new Map() });
 
+/** An account that cannot be told now, as the company's key is away (src/db/accountMark.ts): it may be any other's. */
+const UNTOLD = "account:?";
+const isAccount = (x: string): boolean => x.startsWith("account:");
+
 /** Whom one payment pays, on every signal its terms and the payees on file give: the beneficiary, its accounts, its names. */
 function payeeSignals(db: DB, t: Record<string, unknown>, names: Map<string, string>): Set<string> {
-  const accounts = payeeAccountsOf(db, t);
+  let accounts: string[], untold = false;
+  try { accounts = payeeAccountsOf(db, t); } catch (e) { if (!(e instanceof DocUnopenable)) throw e; accounts = []; untold = true; }
   return new Set([
     ...(typeof t.beneficiary_id === "string" ? [`id:${t.beneficiary_id}`] : []),
     ...accounts.map((a) => `account:${a}`),
+    ...(untold ? [UNTOLD] : []),
     // Terms whose payee is not on file show the end of its account only: with the bank, that is what there is to compare.
     ...(accounts.length === 0 && typeof t.iban_last4 === "string" && typeof t.bic === "string" ? [`account:${t.iban_last4}|${t.bic}`] : []),
     ...payeeNamesOf(db, t).map((n) => { let l = names.get(n); if (l === undefined) names.set(n, l = legalName(n)); return l; }).filter(Boolean).map((n) => `name:${n}`),
@@ -221,7 +228,8 @@ export function payeeTotals(db: DB, p: { kind: string; terms_json: string }, now
     }
     return x ? [{ ...x, payout: r.payout ?? null }] : [];
   });
-  const same = (a: Set<string>, b: Set<string>) => { for (const x of a) if (b.has(x)) return true; return false; };
+  const anyones = (a: Set<string>, b: Set<string>) => a.has(UNTOLD) && [...b].some(isAccount);
+  const same = (a: Set<string>, b: Set<string>) => { for (const x of a) if (b.has(x)) return true; return anyones(a, b) || anyones(b, a); };
   return mine.map((m) => {
     const theirs = mine.filter((x) => x === m || same(x.who, m.who));
     const filed = oncePerPayout(parts.filter((x) => same(x.who, m.who)).map(({ ref, count, payout }) => ({ ref, ...count, payout })))

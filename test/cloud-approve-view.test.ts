@@ -8,7 +8,7 @@
 // name hides or reorders text. Another company reads none of the terms.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import { APPROVE_TERMS_JS, approveViewCsp, approveViewId, approveViewPage } from "../cloud/src/approveView.js";
+import { APPROVE_OPEN_JS, APPROVE_TERMS_JS, approveViewCsp, approveViewId, approveViewPage } from "../cloud/src/approveView.js";
 import { challengeFor } from "../src/passkey/storedSignature.js";
 import { canonicalTerms } from "../src/try/receipt.js";
 import { MESSAGES } from "../src/ui/i18n.js";
@@ -24,10 +24,11 @@ interface Proposal { id: string; status: string; terms_sha256: string; challenge
 interface TermsView { proposal_id: string; status: string; terms_sha256: string; canonical: string; expires_at: string | null }
 /** One of each kind of character that draws nothing: spaces of no width, directions, fillers, marks, tags, selectors. */
 const UNSEEN = [..."\u00AD\u034F\u061C\u115F\u17B4\u180B\u200B\u200E\u202E\u2060\u2065\u2066\u206A\u206F\u2800\u3164\uFE0F\uFEFF\uFFA0\uFFF9\uFFFB\u{1BCA0}\u{1D159}\u{1D173}\u{13430}\u{16FE4}\u{E0041}\u{E0100}\u{E01EF}\uE000\uFFFE\uD83D"];
-const H = new Function(`${APPROVE_TERMS_JS}\nreturn { avCheck, avModel, avRows, avFlags, avVisible, avAmount, avChallenge, avNotYou };`)() as {
+const H = new Function(`${APPROVE_TERMS_JS}${APPROVE_OPEN_JS}\nreturn { avOpen, avCheck, avModel, avRows, avFlags, avVisible, avAmount, avChallenge, avNotYou };`)() as {
   avNotYou: (me: unknown) => [string, Record<string, string>?];
   avCheck: (v: unknown, p: unknown) => Promise<{ ok: true; terms: Record<string, unknown>; hash: string; challenge: string } | { ok: false; why: string }>;
   avModel: (t: Record<string, unknown>, lang: "en" | "nl") => Model;
+  avOpen: (t: Record<string, unknown>, m: Model, lang: "en" | "nl") => Open;
   avRows: (t: unknown) => Row[];
   avFlags: (s: string) => string[];
   avVisible: (s: string) => string;
@@ -319,6 +320,77 @@ describe("Unicode that could mislead in a payee's name (P06-046)", () => {
     const m = H.avModel({ kind: "supplier_payment", amount: "100.00", currency: "EUR", beneficiary_name: "Acme", account: "NL91​ABNA0417164300", invoice_no: "INV 1" }, "en");
     expect(m.odd).toEqual(["account", "invoice_no"]);
     expect(m.rows.find((r) => r.path === "account")!.flags).toContain("hidden");
+  });
+});
+
+/** The rows the screen leaves open, and what it says of each line of a batch: words by key, or a field under its own name. */
+interface Open { rows: { k?: string; raw?: string; text?: string; say?: [string, Record<string, string>]; time?: string; day?: string; each?: boolean; paths: string[] }[]; lines: { k: string; paths: string[] }[][] }
+const openOf = (t: Record<string, unknown>, lang: "en" | "nl" = "en") => H.avOpen(t, H.avModel(t, lang), lang);
+/** The same terms with one field at a path changed. */
+function changed(t: Record<string, unknown>, path: string, to: unknown): Record<string, unknown> {
+  const copy = structuredClone(t), parts = path.match(/[^.[\]]+/g)!;
+  const at = parts.slice(0, -1).reduce<Record<string, unknown>>((v, k) => v[k] as Record<string, unknown>, copy);
+  at[parts.at(-1)!] = to;
+  return copy;
+}
+
+describe("what stays open under the amount and the payee, and what goes under 'All N signed fields'", () => {
+  let one: Record<string, unknown>;
+  beforeAll(async () => { const { v } = await read((await invoiceToPay(A)).id); one = { ...JSON.parse(v.canonical) as Record<string, unknown>, conversion: null }; });
+  const converted = () => ({ ...one, conversion: { request_id: "c43edb88-d986-45b7-9934-f7d2a24f672d", quote_id: "q_10", client_rate: "1.0850", valid_to: "2099-12-26T06:56:17.612Z", buy_currency: "EUR", buy_amount: "1026.12", sell_currency: "USD", sell_amount: "1113.35" } });
+
+  it("in words: the invoice, the fees, the way with its bank code, an exchange with its rate, and until when it can be signed", () => {
+    expect(openOf(one).rows.map((r) => r.k)).toEqual(["av.invoice", "av.o.costs", "av.o.way", "av.o.until"]);
+    const nl = openOf(converted(), "nl").rows;
+    expect(nl.find((r) => r.k === "av.o.exchange")!.say).toEqual(["av.o.exchanged", { sell: "USD 1.113,35", buy: "EUR 1.026,12", rate: "1,0850" }]);
+    expect(nl.find((r) => r.k === "av.o.costs")!.text).toBe("EUR 20,00");
+    expect(nl.find((r) => r.k === "av.o.way")!.say![1]).toEqual({ way: String(one.method), bic: String(one.bic) });
+    expect(nl.at(-1)).toMatchObject({ k: "av.o.until", time: one.expires_at });
+    expect(nl.some((r) => r.raw)).toBe(false);
+  });
+
+  it("the terms themselves are not touched: every field is still in the whole list, in canonical order", () => {
+    const m = H.avModel(one, "en");
+    expect(canonicalTerms(rebuilt(m.rows))).toBe(canonicalTerms(one));
+  });
+
+  it("a field with a value nobody expects stays open under its own name, whichever field it is", () => {
+    for (const terms of [one, converted()]) for (const [path, value] of leaves(terms)) {
+      for (const odd of [value === null ? false : null, "something new", typeof value === "string" ? `${value}\u202E` : "x"]) {
+        const t = changed(terms, path, odd), m = H.avModel(t, "en"), open = openOf(t);
+        // Open: its own row, in words or raw, or the amount, the payee and the account at the top.
+        const at = [...open.rows.flatMap((r) => r.paths), ...m.shown.map((x) => x.path)];
+        expect(at, `${path} = ${odd}`).toContain(path);
+      }
+    }
+  });
+
+  it("a field this page does not know stays open, and so does one that changes who pays or who gets a fee", () => {
+    expect(openOf({ ...one, paying_account: "acct_2" }).rows.find((r) => r.raw === "paying_account")).toMatchObject({ text: "acct_2" });
+    expect(openOf({ ...one, vendor: "Somebody Else B.V." }).rows.find((r) => r.k === "av.vendor")).toMatchObject({ text: "Somebody Else B.V." });
+    expect(openOf({ ...one, reference: "PAY-9" }).rows.find((r) => r.k === "av.reference")).toMatchObject({ text: "PAY-9" });
+    expect(openOf({ ...one, attempt: "2" }).rows.find((r) => r.raw === "attempt")).toMatchObject({ text: "2" });
+    expect(openOf({ ...one, test_money: false }).rows.find((r) => r.raw === "test_money")).toMatchObject({ text: "false" });
+    const fee = openOf({ ...one, platform_fee: { amount: "1.00", currency: "EUR", bps: "10", to_account: "acct_purser", request_id: "r-1" } }).rows;
+    expect(fee.find((r) => r.k === "av.o.fee")!.say).toEqual(["av.o.fee_to", { amount: "EUR 1.00", account: "acct_purser" }]);
+    // The total the document names, when it is not the amount that is paid.
+    expect(openOf({ ...one, document_total_line: "Total due 9.99" }).rows.some((r) => r.raw === "document_total_line")).toBe(true);
+    // Another kind of approval than a payment: nothing is assumed about its fields.
+    expect(openOf({ schema: "kit11.approval-terms/v3", kind: "policy_change", changes: [{ key: "limit", to: "500.00" }] }).rows.map((r) => r.raw)).toEqual(["changes[0].key", "changes[0].to", "kind"]);
+  });
+
+  it("a batch: what is the same for every payment once, what differs with its payment, and an unexpected line field open", () => {
+    const line = (n: number, x: Record<string, unknown> = {}) => ({ proposal_id: `P-000${n}`, kind: "invoice_payment", terms_sha256: "a".repeat(64), terms: { ...one, amount: `${n}00.00`, document_total_line: `Total ${n}00,00`, ...x } });
+    const batch = (...lines: ReturnType<typeof line>[]) => ({ schema: one.schema, tenant: one.tenant, policy_version: one.policy_version, kind: "payment_batch", proposal_id: "P-0009", expires_at: one.expires_at, count: String(lines.length), totals: { EUR: "300.00" }, test_money: true, lines });
+    const same = openOf(batch(line(1), line(2)));
+    expect(same.rows.map((r) => [r.k, r.each ?? false])).toEqual([["av.o.costs", true], ["av.o.way", true], ["av.o.until", false]]);
+    expect(same.lines).toEqual([[], []]);
+    const other = openOf(batch(line(1), line(2, { bic: "BYLADEM1001", surprise: "x" })));
+    expect(other.lines.map((ls) => ls.map((r) => [r.k, r.paths.at(-1)]))).toEqual([[["av.o.way", "lines[0].terms.bic"]], [["av.o.way", "lines[1].terms.bic"]]]);
+    expect(other.rows.find((r) => r.raw)).toMatchObject({ raw: "lines[1].terms.surprise", text: "x" });
+    // A line that runs out at another moment than the batch, or a count that is not theirs: open.
+    expect(openOf(batch(line(1), line(2, { expires_at: "2026-01-01T00:00:00Z" }))).rows.some((r) => r.raw === "lines[1].terms.expires_at")).toBe(true);
+    expect(openOf({ ...batch(line(1), line(2)), count: "3" }).rows.some((r) => r.raw === "count")).toBe(true);
   });
 });
 

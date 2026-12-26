@@ -27,7 +27,7 @@
 // Documents and transcriptions from before are read as they are and encrypted in small batches as the engine is used, each
 // read back before the plain one is deleted, in one transaction; when none is left, a plain one is refused.
 
-import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes } from "node:crypto";
 import type { DocStore } from "../../../src/ap/docStore.js";
 import { DocUnopenable, LEDGER_SEALED, transcriptionAad, type LedgerSeal } from "../../../src/db/ledgerSeal.js";
 import type { DoStorage } from "../../../src/db/doSql.js";
@@ -35,6 +35,7 @@ import { fromB64, toB64u } from "../crypto.js";
 import { logEvent } from "../log.js";
 import { SealError } from "../sealed.js";
 import { fieldKeyring, reportUnopenable } from "../sealedFields.js";
+import { accountKeyOf } from "../accountKey.js";
 import { canSealFor, engineFileKeyAad, fileSealTables, unwrapFileKey, wrapFileKey } from "../sealedFiles.js";
 import type { Sql } from "../store.js";
 import { DekLost, foreignSealingKeys, keepLostDek } from "../tenantDek.js";
@@ -93,7 +94,9 @@ export function engineFiles(o: EngineFileKeyOptions): EngineFiles {
   let changed = true;
   const told: { sha: string; kind: "sealed.unopenable" | "sealed.downgrade_refused" }[] = [];
 
-  const forget = (next: Key) => { if (key.is === "on") for (const k of [key.raw, ...key.older]) k.fill(0); if (key.is !== next.is || (next.is === "unavailable" && next.wrong)) changed = true; key = next; };
+  /** The company's account keys of the file keys at hand (src/db/accountMark.ts), made when first asked for and forgotten with them. */
+  let accountKeys: { kid: string; key: Buffer }[] | null = null;
+  const forget = (next: Key) => { for (const k of accountKeys ?? []) k.key.fill(0); accountKeys = null; if (key.is === "on") for (const k of [key.raw, ...key.older]) k.fill(0); if (key.is !== next.is || (next.is === "unavailable" && next.wrong)) changed = true; key = next; };
   const need = (what: string): Buffer => {
     if (key.is === "on") return key.raw;
     throw new DocUnopenable(key.is === "off" ? `${what} is kept encrypted, and this deployment has no key for it (OAUTH_TOKEN_KEY)` : `${what}: ${key.why}`);
@@ -317,6 +320,15 @@ export function engineFiles(o: EngineFileKeyOptions): EngineFiles {
   };
   const seal: LedgerSeal = {
     on: () => key.is !== "off",
+    // A ledger stays marked under the key it was converted with: a key replaced after a loss is another one, so until the
+    // lost one opens again nothing about an account is answered, and nothing is paid (docs/security/key-management.md).
+    mark(kid, text) {
+      const raw = need("an account of this company cannot be compared");
+      accountKeys ??= [raw, ...(key.is === "on" ? key.older : [])].map((r) => accountKeyOf(r, tenantId));
+      const k = kid === null ? accountKeys[0]! : accountKeys.find((x) => x.kid === kid);
+      if (!k) throw new DocUnopenable("the accounts of this company were marked with a key that is not here (lost, or another company's): nothing about an account is answered until it is back");
+      return { kid: k.kid, hex: createHmac("sha256", k.key).update(text).digest("hex") };
+    },
     plainRefused: () => o.plainRefused === true || state.get(NO_PLAIN_TEXT) !== null,
     seal(text, aad) {
       const iv = randomBytes(IV);

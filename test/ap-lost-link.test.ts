@@ -20,7 +20,7 @@ import { holdAsked } from "../src/ap/holdClearance.js";
 import { cancelApproved, closeAsStale, closeBlocked, decide, type ProposalRow } from "../src/policy/approvals.js";
 import { recordBlocked } from "../src/policy/blocked.js";
 import { cloneHoldRefusal, openCloneHolds } from "../src/policy/cloneHold.js";
-import { createBatch, removeBatchLine } from "../src/policy/batch.js";
+import { createBatch, removeBatchLine, withdrawBatch } from "../src/policy/batch.js";
 import { consultHub } from "../src/hub/consult.js";
 import { runIdOf, worldId } from "../src/hub/runs.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
@@ -228,6 +228,20 @@ describe("a payment filed, and its bill never marked", () => {
     setSystemDefaultAloneLimit(w.db, "500.00", NOW);
     const next = await payApInvoice(w.db, w.awx, w.id, NOW);
     expect(next).toMatchObject({ kind: "proposed", declined: { why: expect.stringContaining(`you took this out of a batch (${pid}), so you decide`) as string } });
+    expect(next.alone).toBeUndefined();
+    expect(w.payments().map((p) => p.status)).toEqual(["SUPERSEDED", "PENDING_APPROVAL"]);
+  });
+
+  it("its batch cancelled by a person before it was signed: filed again, but code does not pay it alone; the CFO signs it", async () => {
+    const w = await world(), out = await payApInvoice(w.db, w.awx, w.id, NOW);
+    if (out.kind !== "proposed") throw new Error(out.reason);
+    const pid = out.proposal.proposal_id, batch = createBatch(w.db, [pid], "treasury", NOW);
+    expect(withdrawBatch(w.db, batch.proposal_id, "Test Owner", NOW)).toMatchObject({ ok: true });
+    await syncPayments(w.db, { now: () => NOW });
+    expect(apInvoice(w.db, w.id)!.status).toBe("ready");
+    setSystemDefaultAloneLimit(w.db, "500.00", NOW);
+    const next = await payApInvoice(w.db, w.awx, w.id, NOW);
+    expect(next).toMatchObject({ kind: "proposed", declined: { why: expect.any(String) as string } });
     expect(next.alone).toBeUndefined();
     expect(w.payments().map((p) => p.status)).toEqual(["SUPERSEDED", "PENDING_APPROVAL"]);
   });

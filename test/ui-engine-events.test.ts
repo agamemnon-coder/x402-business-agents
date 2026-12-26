@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { Script } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { publicEvent, type EngineEvent } from "../src/engine/events.js";
+import { SILENT_AGENT } from "../src/lib/noProposal.js";
 import { EVENT_LINE_JS, eventLine } from "../src/ui/engineEvents.js";
 import { DATA_NL, I18N_JS, MESSAGES } from "../src/ui/i18n.js";
 
@@ -20,7 +21,7 @@ const row = (event: string, payload: unknown, actor = "system") => publicEvent({
 // Payloads as the engine writes them: every field any event on the list picks, in the two shapes an amount comes in.
 const RICH = { status: "ready", to: "paid", from: "waiting_cfo", read_by: "parser", total: "1850.00", currency: "EUR", findings: [{ code: "possible_duplicate", detail: "x" }, { code: "iban_invalid", detail: "y" }],
   model: "claude-sonnet-5-5", pages: 2, readings: 1, invoice_id: "AP-0001", request_id: "req-1", cost_usd_micros: 3100, kind: "supplier_payment", method: "passkey", buy: "EUR 100.00", fee: "EUR 0.50", paid: 1, of: 2, files: 2, corrections: 0, proposal_id: "P-0001" };
-const PAYLOADS: Record<string, unknown>[] = [{}, { ...RICH, amount: "EUR 13.40" }, { ...RICH, amount: "25000.00" }];
+const PAYLOADS: Record<string, unknown>[] = [{}, { ...RICH, amount: "EUR 13.40" }, { ...RICH, amount: "25000.00" }, ...Object.keys(SILENT_AGENT).map((why) => ({ why }))];
 const LANGS = ["en", "nl"] as const;
 const neutral = (lang: "en" | "nl") => MESSAGES[lang]["cs.eng.step"];
 
@@ -60,7 +61,7 @@ describe("a line for every event", () => {
   });
 
   it("the catalogue holds no line for an event that is not on the list", () => {
-    const lines = Object.keys(MESSAGES.en).filter((k) => k.startsWith("cs.eng.ev.")).map((k) => k.slice("cs.eng.ev.".length).replace(/_(plain|why|reread|afterfail|still)$/, ""));
+    const lines = Object.keys(MESSAGES.en).filter((k) => k.startsWith("cs.eng.ev.")).map((k) => k.slice("cs.eng.ev.".length).replace(/_(plain|why|reread|afterfail|still|payer|checker)$/, ""));
     expect(lines.length).toBeGreaterThan(70);
     expect(lines.filter((n) => !NAMES.includes(n))).toEqual([]);
   });
@@ -68,7 +69,7 @@ describe("a line for every event", () => {
   it("uses the fields the event shows: the amount, the status in words, what the checks found", () => {
     const got = eventLine(row("ap.received", { status: "needs_review", read_by: "parser", total: "1850.00", currency: "EUR", findings: [{ code: "duplicate" }, { code: "new_supplier" }] }), "en").text;
     expect(got).toContain("EUR 1,850.00");
-    expect(got).toContain("needs a person");
+    expect(got).toContain("checked: stopped");
     expect(got).toContain(MESSAGES.en["cs.w.f.duplicate"].toLowerCase());
     expect(got).toContain(MESSAGES.en["finding.new_supplier"]);
     const nl = eventLine(row("ap.received", { status: "ready", read_by: "parser", total: "1850.00", currency: "EUR", findings: [] }), "nl").text;

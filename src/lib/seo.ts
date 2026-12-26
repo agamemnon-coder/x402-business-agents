@@ -80,6 +80,8 @@ export const SEO_PAGES: Readonly<Record<string, SeoPage>> = {
   "/watch": { title: "Demo video: AI agents pay invoices within CFO limits · Purser", name: "Demo video", sources: [`${R}filmWatch.ts`] },
   "/proof": { title: "Proof: every AI agent payment with its record · Purser", name: "Proof", sources: [`${R}proof.ts`] },
   "/verify": { title: "Verify an AI agent payment's passkey signature · Purser", name: "Verify a payment", sources: ["src/proof/verifyPage.ts"] },
+  // 24 Dec 2026: the game: a visitor changes a bill and the product's own checks answer.
+  "/rob": { title: "Try to rob Purser: test invoice fraud checks yourself · Purser", name: "Try to rob Purser", sources: [`${R}rob.ts`, "src/rob/view.ts"] },
   "/runs": { title: "Live runs of AI agent payments, newest first · Purser", name: "Live runs", parent: "/proof", sources: [`${R}runs.ts`] },
   "/trace": { title: "Trace an AI agent payment, step by step · Purser", name: "Trace a payment", parent: "/proof", sources: [`${R}trace.ts`] },
   "/security": { title: "Security for AI agent payments: limits, passkeys, audit · Purser", name: "Security", sources: [`${R}security.ts`] },

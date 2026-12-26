@@ -6,34 +6,34 @@
 
 export const BILL_CALL_WORDS = {
   en: {
-    h: "Call the supplier", sec_h: "Bills to call about", sec_none: "No bill is held for its bank account now.",
+    h: "Call the supplier", sec_h: "Bills to call about", sec_none: "No bill is stopped for its bank account now.",
     lede: "{vendor} asks for payment to an account ending in {n}. Call a number you already had, never the one on this bill, and ask: is this your account?",
     pick: "Which number do you call?", said: "What did they say?", THEIRS: "Yes, this is our account", NOT_THEIRS: "No, this is not our account", NO_ANSWER: "Nobody answered",
     save: "Note it with Face ID", key: "Set up Face ID for signing", key_s: "You sign this note, so set up Face ID for signing first. You do that once.", key_who: "You have no Face ID for signing here, so ask an owner or the CFO to make this call.", is_note: "This is a note. Purser pays nothing with it: you pay at your own bank.", is_note_other: "This is a note. Purser pays nothing with it.",
     again: "Do you pay this supplier with Purser later? Then call once more: that counts as a new check.",
     none: "There is no phone number of {vendor} that you had before this bill. Add one you know from somewhere else.", none_who: "There is no phone number of {vendor} that you had before this bill. An owner can add one here.",
-    number: "Phone number", where: "Where you found it (a contract, an earlier paid bill; not this bill or a mail)", add: "Add this number",
+    number: "Phone number", where: "Where you found it (not this bill or a mail)", add: "Add this number",
     not_usable: "This number cannot be used, so it was not added: it is also on a bill with this account or in its mail, or the place you found it is a bill or a mail. Find another one.",
-    done_THEIRS: "Noted: you called, and it is their account. The bill stays held here.", done_NOT_THEIRS: "Noted: this is not their account. Do not pay this bill. Purser says so first on every bill with this account.", done_NO_ANSWER: "Noted: nobody answered. Try again later.",
+    done_THEIRS: "Noted: you called, and it is their account. The bill stays stopped here.", done_NOT_THEIRS: "Noted: this is not their account. Do not pay this bill. Purser says so first on every bill with this account.", done_NO_ANSWER: "Noted: nobody answered. Try again later.",
     notes: "What was noted", by: "by {person}", gone: "The signature under this note no longer checks out.", erased: "The contact was erased, so the signature under this note can no longer be checked.",
     denied: "{vendor} said on {day}: this is not our account number.", denied_other: "Another supplier, {vendor}, was asked about this same account number on {day} and said: this is not ours. This bill now asks for it in another name. Do not pay it before you have called.", noted_by: "Noted by {person}.",
     withdrawn: "Withdrawn on {day} by {person}.", withdrawn_gone: "It was withdrawn on {day}, but that signature no longer counts, so the warning is back.", withdrawn_h: "On {day} it was noted that {vendor} said: this is not our account number.", someone: "someone",
-    wrong: "Noted by mistake? Another owner than the one who noted it can withdraw it.", withdraw: "Withdraw it with Face ID", withdraw_done: "Withdrawn. The note stays, with your name under it. This bill is still held.", withdraw_cancelled: "Face ID was cancelled. Nothing was withdrawn.", see: "Open {id}", cancelled: "Face ID was cancelled. Nothing was noted.", first: "Choose what they said first.",
+    wrong: "Noted by mistake? Another owner than the one who noted it can withdraw it.", withdraw: "Withdraw it with Face ID", withdraw_done: "Withdrawn. The note stays, with your name under it. This bill is still stopped.", withdraw_cancelled: "Face ID was cancelled. Nothing was withdrawn.", see: "Open {id}", cancelled: "Face ID was cancelled. Nothing was noted.", first: "Choose what they said first.",
   },
   nl: {
-    h: "Bel de leverancier", sec_h: "Facturen waarover je belt", sec_none: "Er wordt nu geen factuur aangehouden om het rekeningnummer.",
+    h: "Bel de leverancier", sec_h: "Facturen waarover je belt", sec_none: "Er is nu geen factuur tegengehouden om het rekeningnummer.",
     lede: "{vendor} vraagt om te betalen op een rekening die eindigt op {n}. Bel een nummer dat je al had, nooit het nummer op deze factuur, en vraag: is dit jullie rekening?",
     pick: "Welk nummer bel je?", said: "Wat zeiden ze?", THEIRS: "Ja, dit is onze rekening", NOT_THEIRS: "Nee, dit is niet onze rekening", NO_ANSWER: "Er nam niemand op",
     save: "Noteer met Face ID", key: "Stel Face ID in voor tekenen", key_s: "Je tekent deze notitie. Stel daarom eerst Face ID in voor tekenen. Dat doe je een keer.", key_who: "Je hebt hier geen Face ID om te tekenen. Vraag een eigenaar of de CFO om te bellen.", is_note: "Dit is een notitie. Purser betaalt hier niets mee: betalen doe je bij je eigen bank.", is_note_other: "Dit is een notitie. Purser betaalt hier niets mee.",
     again: "Betaal je deze leverancier later echt met Purser? Bel dan nog een keer: dat telt als nieuwe controle.",
     none: "Er is geen telefoonnummer van {vendor} dat je al had voor deze factuur. Voeg er een toe dat je ergens anders van kent.", none_who: "Er is geen telefoonnummer van {vendor} dat je al had voor deze factuur. Een eigenaar kan er hier een toevoegen.",
-    number: "Telefoonnummer", where: "Waar je het vond (een contract, een eerder betaalde factuur; niet deze factuur of een mail)", add: "Voeg dit nummer toe",
+    number: "Telefoonnummer", where: "Waar je het vond (niet deze factuur of een mail)", add: "Voeg dit nummer toe",
     not_usable: "Dit nummer kan niet, dus het is niet toegevoegd: het staat ook op een factuur met deze rekening of in de mail erbij, of je vond het op een factuur of in een mail. Zoek een ander nummer.",
-    done_THEIRS: "Genoteerd: je belde, en het is hun rekening. De factuur blijft hier aangehouden.", done_NOT_THEIRS: "Genoteerd: dit is niet hun rekening. Betaal deze factuur niet. Purser zegt dit voortaan als eerste bij elke factuur met deze rekening.", done_NO_ANSWER: "Genoteerd: er nam niemand op. Probeer het later nog eens.",
+    done_THEIRS: "Genoteerd: je belde, en het is hun rekening. De factuur blijft hier tegengehouden.", done_NOT_THEIRS: "Genoteerd: dit is niet hun rekening. Betaal deze factuur niet. Purser zegt dit voortaan als eerste bij elke factuur met deze rekening.", done_NO_ANSWER: "Genoteerd: er nam niemand op. Probeer het later nog eens.",
     notes: "Wat er genoteerd is", by: "door {person}", gone: "De handtekening onder deze notitie klopt niet meer.", erased: "Het contact is gewist, dus de handtekening onder deze notitie is niet meer na te kijken.",
     denied: "{vendor} zei op {day}: dit is niet ons rekeningnummer.", denied_other: "Een andere leverancier, {vendor}, is op {day} gevraagd naar ditzelfde rekeningnummer en zei: dit is niet van ons. Nu vraagt deze factuur erom onder een andere naam. Betaal niet voordat je hebt gebeld.", noted_by: "Genoteerd door {person}.",
     withdrawn: "Ingetrokken op {day} door {person}.", withdrawn_gone: "Dit is op {day} ingetrokken, maar die handtekening telt niet meer. De waarschuwing is dus terug.", withdrawn_h: "Op {day} is genoteerd dat {vendor} zei: dit is niet ons rekeningnummer.", someone: "iemand",
-    wrong: "Per ongeluk genoteerd? Een andere eigenaar dan wie het noteerde kan het intrekken.", withdraw: "Trek het in met Face ID", withdraw_done: "Ingetrokken. De notitie blijft staan, met jouw naam eronder. Deze factuur blijft aangehouden.", withdraw_cancelled: "Face ID is geannuleerd. Er is niets ingetrokken.", see: "Open {id}", cancelled: "Face ID is geannuleerd. Er is niets genoteerd.", first: "Kies eerst wat ze zeiden.",
+    wrong: "Per ongeluk genoteerd? Een andere eigenaar dan wie het noteerde kan het intrekken.", withdraw: "Trek het in met Face ID", withdraw_done: "Ingetrokken. De notitie blijft staan, met jouw naam eronder. Deze factuur blijft tegengehouden.", withdraw_cancelled: "Face ID is geannuleerd. Er is niets ingetrokken.", see: "Open {id}", cancelled: "Face ID is geannuleerd. Er is niets genoteerd.", first: "Kies eerst wat ze zeiden.",
   },
 } as const;
 
@@ -59,7 +59,7 @@ function billDenied(d,here,o){if(!d)return null;o=o||{};const other=!!(o.vendor&
   box.append(el('p','fine',blcw('wrong')),el('div','row2',[go]),msg);return box}
 ${/** One bill's card. b: one of GET /v1/engine/bill-calls; o.owner: may add a number; o.key: has a passkey for signing; o.may: may make one; o.listed: on Call-backs, so it names the bill. */ ""}
 function billCallCard(b,o){
-  const box=el('section',o.listed?'cbrow bill-call':'card panel bill-call'),msg=el('div','');if(!o.listed)box.id='bill-call';msg.setAttribute('role','status');msg.setAttribute('aria-live','polite');
+  const box=el('section',o.listed?'cbrow bill-call':'bill-call'),msg=el('div','');if(!o.listed)box.id='bill-call';msg.setAttribute('role','status');msg.setAttribute('aria-live','polite');
   const say=(text,tone)=>msg.replaceChildren(note(text,tone)),fail=(e)=>{if(!(e instanceof Expired))say(e&&e.name==='NotAllowedError'?blcw('cancelled'):e.message,'bad')};
   const at='/v1/engine/bill-calls/'+encodeURIComponent(b.invoice_id);
   const radios=(name,legend,items)=>{const f=el('fieldset','cbout',[el('legend','',legend)]);for(const [v,label] of items){const r=el('input','');r.type='radio';r.name=name;r.value=v;r.id=name+'-'+v;if(items.length===1)r.checked=true;const l=el('label','',label);l.htmlFor=r.id;f.append(el('div','radio',[r,l]))}return f};
@@ -85,16 +85,16 @@ function billCallCard(b,o){
     return [who,said,el('div','row2',[go])]};
   const notes=()=>b.notes.length?[el('h3','',blcw('notes')),el('ul','cbdone',b.notes.map((n)=>el('li','',[el('b','',blcw(n.outcome)),' · ',cbWhen(n.recorded_at),...(n.person?[' · '+blcw('by',{person:n.person})]:[]),...(n.contact_erased?[' · '+blcw('erased')]:n.stands?[]:[' · '+blcw('gone')]),...(n.withdrawn?[' · '+blcw(n.withdrawn.stands?'withdrawn':'withdrawn_gone',{day:blcDay(n.withdrawn.at),person:n.withdrawn.person||blcw('someone')})]:[])])))]:[];
   function draw(){const link=el('a','',b.vendor+' · '+(b.invoice_no||b.invoice_id));link.href='#/invoices/'+encodeURIComponent(b.invoice_id);
-    box.replaceChildren(...[o.listed?el('h3','',link):el('h2','',blcw('h')),o.listed?billDenied(b.denied,b.invoice_id,{vendor:b.vendor}):null,el('p','',blcw('lede',{vendor:b.vendor,n:b.account_last4})),...(!b.contacts.length?add():o.key?call():first()),msg,...notes(),
-      el('p','fine',blcw(ME&&ME.sandbox?'is_note':'is_note_other')),el('p','fine',blcw('again'))].filter(Boolean))}
+    box.replaceChildren(...[o.listed?el('h3','',link):null,o.listed?billDenied(b.denied,b.invoice_id,{vendor:b.vendor}):null,el('p','',blcw('lede',{vendor:b.vendor,n:b.account_last4})),...(!b.contacts.length?add():o.key?call():first()),msg,...notes(),
+      el('p','fine',blcw(o.own?'is_note':'is_note_other')+' '+blcw('again'))].filter(Boolean))}
   draw();return box}
-${/** The card's place on a bill's own page: filled once the engine answered, and empty where there is nothing to call about. */ ""}
-function billCallAt(id,o){const at=el('div','bill-call-at');engineCall('/v1/engine/bill-calls/'+encodeURIComponent(id)).then((r)=>{const b=r.bill;if(b)at.replaceChildren(billCallCard(b,o))},(e)=>{if(!(e instanceof Expired))at.replaceChildren(note(e.message,'bad'))});return at}
+${/** Its place on a bill's own page, in the card that says what to do now (./consoleWays.ts): filled once the engine answered, and empty where there is nothing to call about. */ ""}
+function billCallAt(id,o){const at=el('div','bill-call-at');engineCall('/v1/engine/bill-calls/'+encodeURIComponent(id)).then((r)=>{const b=r.bill;if(b){at.replaceChildren(billCallCard(b,o));if(at.got)at.got()}},(e)=>{if(!(e instanceof Expired))at.replaceChildren(note(e.message,'bad'))});return at}
 ${/** Call-backs: every bill somebody should call about. */ ""}
 const billCallList=(r,o)=>el('section','card panel',[el('h2','',blcw('sec_h')),...(r.bills.length?r.bills.map((b)=>billCallCard(b,Object.assign({listed:true},o))):[el('p','sub',blcw('sec_none'))])]);
 `;
 
 export const BILL_CALL_CSS = `
-.bill-call-at:empty { display: none; } .bill-call { margin: 0 0 20px; } .bill-call h2 { margin: 0 0 6px; } .bill-call h3 { margin: 16px 0 6px; } .bill-call fieldset { margin-top: 12px; } #account-denied { margin: 0 0 16px; } .denied-at { margin: 0 0 16px; } .denied-at #account-denied { margin: 0 0 6px; }
+.bill-call-at:empty { display: none; } .bill-call { margin: 0 0 20px; } .bill-call h2 { margin: 0 0 6px; } .bill-call h3 { margin: 16px 0 6px; } .bill-call fieldset, .bill-call .row2 { margin-top: 12px; } .bill-call .form2 { margin-top: 12px; align-items: end; } #account-denied { margin: 0 0 16px; } .denied-at { margin: 0 0 16px; } .denied-at #account-denied { margin: 0 0 6px; }
 @media (max-width: 760px) { .bill-call .row2 .btn { width: 100%; min-height: 44px; } }
 `;

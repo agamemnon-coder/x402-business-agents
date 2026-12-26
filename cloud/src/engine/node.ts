@@ -5,11 +5,13 @@
 // every ledger; the Durable Object (one per company, on its own SQLite) is what keeps one.
 //
 // This file loads the whole engine. The Worker's entry point never imports it (test/cloud-engine.test.ts holds that).
-import { TRY_ALONE_LIMIT, TRY_FX_QUOTE_MAX_MARKUP_BPS } from "../../../src/config/policy.js";
+import { EUR_FLOOR_CENTS, TRY_ALONE_LIMIT, TRY_FX_QUOTE_MAX_MARKUP_BPS } from "../../../src/config/policy.js";
+import { PRACTICE_FREE_CENTS } from "../../../src/config/practice.js";
 import { CLOUD_COMPANY_DEFAULTS, companyDefaultsFor, isDemoCompany, TRIAL_DEFAULTS, type CompanyDefaults } from "../../../src/policy/companyDefaults.js";
 import { useDocStore, type DocStore } from "../../../src/ap/docStore.js";
 import { useLedgerTenant } from "../../../src/audit/ledgerTenant.js";
 import { openDb, type DB } from "../../../src/db/open.js";
+import { ledgerSealed } from "../../../src/db/sealedCount.js";
 import { EngineHost, parserOnly } from "../../../src/engine/host.js";
 import { bankToText, standInBank } from "../../../src/engine/standInBank.js";
 import type { Blobs, Sql } from "../store.js";
@@ -44,6 +46,7 @@ import { companyKeyLog, keyLogging, type CompanyKeyLog } from "../keylog/setup.j
 import { bothLogs, companyApprovalLog } from "../approvallog/setup.js";
 import { reapplyKeptRevocations, revocationMirroring } from "../keylog/revocations.js";
 import { frozenForRows, reapplyKeptFreezes } from "./freezesKept.js";
+import { reapplyKeptPayouts } from "./payoutsKept.js";
 import { reapplyKeptStops, stopMirroring, type StopsKnown } from "./stopsKept.js";
 import { endMirroring, reapplyKeptEnds, type EndedKnown } from "./approvalsKept.js";
 import type { OwnerNoticeEnv } from "../ownerNotice.js";
@@ -125,8 +128,10 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   // P14-002, as in the Durable Object: every audit row from here on names this company.
   useLedgerTenant(db, tenantId);
   useDocStore(db, env.docsFor?.(tenantId) ?? memoryDocs());
+  // A sandbox company (../pilot.ts): test IBANs only, and its test euros, as in the Durable Object (./hostWorker.ts).
+  const sandbox = (await companyMode(env.sql, tenantId))?.sandbox ? { ibanAllowed: isTestIban, freeEurCents: PRACTICE_FREE_CENTS } : undefined;
   const kept = { text: null as string | null };
-  const bank = standInBank({ load: () => kept.text, save: (text) => { kept.text = text; } });
+  const bank = standInBank({ load: () => kept.text, save: (text) => { kept.text = text; } }, sandbox && EUR_FLOOR_CENTS + PRACTICE_FREE_CENTS);
   const books = readModel({ tenant, blobs: env.blobs, now: env.now ?? (() => new Date()), sql: env.sql, notice: env.notice ?? env.keyLog?.notice, accepted: () => accepted(), told: env.told });
   const notes = new Map<string, string>();
   const fx = env.liveFx
@@ -150,11 +155,9 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   const awx = wireAirwallex({ bank: rail, store, guard, port: env.awxGateway ?? null, proof: proofForGateway(db, tenantId), ...(env.awxStandIn ? { standIn: env.awxStandIn } : {}), stop: companyStop(db, async () => await closedWords(env.sql, tenantId) ?? await over() ?? await otherLedger()), filed: { ...register, over, otherLedger } });
   // Above what the gateway lets through without a signature the CFO signs, whatever the limit to pay alone.
   useGatewayAloneCap(db, () => awx.routed.current === "airwallex");
-  // A sandbox company (../pilot.ts): test IBANs only, as in the Durable Object (./hostWorker.ts).
   const pilotFive = await pilotFiveEngineOptions(env.sql, tenantId, TRIAL_DEFAULTS);
-  const sandbox = (await companyMode(env.sql, tenantId))?.sandbox ? { sandbox: { ibanAllowed: isTestIban } } : {};
   const host = new EngineHost({
-    ...sandbox,
+    ...(sandbox ? { sandbox } : {}),
     // Which bank a payment is planned at, and whose its payee is: only the simulated one of both counts as practice.
     planBank: (payee: string) => (awx.routed.current === "simulated" && awx.routed.bankOfId("ben", payee) === "simulated" ? "simulated" : "airwallex"),
     others: (person: string | null) => otherDeciders(env.sql, tenantId, person, env.now ? env.now() : new Date()),
@@ -175,6 +178,8 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   const approvals = env.keyLog ? await companyApprovalLog({ db, sql: env.sql, tenantId, secret: env.keyLog.secret, otherLedger, ...(env.keyLog.notice ? { notice: env.keyLog.notice } : {}) }) : null;
   const keyLog = keys && approvals ? bothLogs(keys, approvals) : null;
   // P07-023, as the Durable Object does: with the key log on or off; a D1 that cannot be read fails the start.
+  // First what may be paid (./payoutsKept.ts): a key revoked since then does not send such a payment back.
+  await reapplyKeptPayouts({ db, sql: env.sql, tenantId, atAirwallex: (id) => store.set(`req:${id}`, { bank: "airwallex", twin: null }), ...(env.now ? { now: env.now } : {}) });
   const keptRevocations = await reapplyKeptRevocations({ db, sql: env.sql, tenantId, host, otherLedger, ...(env.keyLog?.notice ? { notice: env.keyLog.notice } : {}) });
   const keptStops = await reapplyKeptStops({ db, sql: env.sql, tenantId, otherLedger, ...(env.now ? { now: env.now } : {}) });
   const keptEnds = await reapplyKeptEnds({ db, sql: env.sql, tenantId, otherLedger, ...(env.now ? { now: env.now } : {}) });
@@ -251,18 +256,22 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       approve: async (a) => (await acts()).approve(a),
       securitySettings: async () => (await host()).securitySettings(),
       moneySlo: async (d) => (await host()).moneySlo(d),
+      sealedCount: async () => { await host(); return ledgerSealed((await engines.get(tenantId)!).db); },
       changeSecurity: async (changes, a) => (await host()).changeSecurity(changes, a),
       proposeCooldown: async (minutes, by, byId) => (await host()).proposeCooldown(minutes, by, byId),
       policyWaits: async () => (await host()).policyWaits(),
       policyWaitConfirm: async (a) => (await host()).policyWaitConfirm(a),
       policyWaitStop: async (a) => (await host()).policyWaitStop(a),
       cancel: async (proposalId, by) => (await host()).cancel(proposalId, by),
+      removeLine: async (a) => (await host()).removeLine(a),
       retry: async (proposalId, o) => (await acts()).retry(proposalId, o),
       confirmation: async (a) => (await host()).confirmation(a),
       releaseHold: async (a) => (await host()).releaseHold(a),
       guardHold: async (a) => (await host()).guardHold(a),
       guardFreeze: async (a) => (await host()).guardFreeze(a),
       guardFrozen: async () => { const h = await host(); return frozenForRows(h.guardFrozen(), (await engines.get(tenantId)!).otherLedger); },
+      guardPause: async (a) => (await host()).guardPause(a),
+      guardPaused: async () => { const h = await host(); return frozenForRows(h.guardPaused(), (await engines.get(tenantId)!).otherLedger); },
       alarmPause: async (a) => (await host()).alarmPause(a),
       sync: async () => (await host()).sync(),
       booksPlan: async () => { const h = await host(); return (await engines.get(tenantId)!).books.actions(h).booksPlan(); },
@@ -321,6 +330,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       readFiled: async (sha) => (await host()).readFiled(sha),
       knownMailSender: async (address) => (await host()).knownMailSender(address),
       doNotPay: async (a) => (await host()).doNotPay(a),
+      outside: async (a) => (await host()).outside(a),
       clearInvoiceHold: async (a) => (await host()).clearInvoiceHold(a),
       releaseDebit: async (a) => (await host()).releaseDebit(a),
       practiceCopy: async (id, by) => (await host()).practiceCopy(id, by),

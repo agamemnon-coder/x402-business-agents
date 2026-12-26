@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ACCESS_KINDS, ACCESS_READS, endAgainSql, type AccessRow } from "../cloud/src/accessKept.js";
 import { companyHasCfo } from "../cloud/src/auth.js";
 import { askLeave, openLeaves } from "../cloud/src/cfoGone.js";
+import { keepOldPasskeyStmt } from "../cloud/src/cfoStop.js";
 import { landLeaves } from "../cloud/src/eraseNow.js";
 import { endMirroring, ENDED_TABLE, reapplyKeptEnds } from "../cloud/src/engine/approvalsKept.js";
 import { nodeEngines } from "../cloud/src/engine/node.js";
@@ -15,6 +16,9 @@ import { importTenant } from "../cloud/src/restore.js";
 import type { Sql, SqlValue } from "../cloud/src/store.js";
 import type { DocStore } from "../src/ap/docStore.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
+import { approveWithinLimit } from "../src/policy/approvals.js";
+import { ensureSecondKeyTables } from "../src/policy/secondKey.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { addPasskey, addPerson, ORIGIN, RP, signIn, TEST_CLOUD_DEFAULTS, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
@@ -153,6 +157,26 @@ describe("Purser Cloud's database put back in time", { timeout: 60_000 }, () => 
     expect(await sql.all("SELECT credential_id, user_id, x FROM cfo_old_passkeys")).toEqual([{ credential_id: cfo.passkey.credential_id, user_id: cfo.id, x }]);
   });
 
+  it("and where it was their only one: with no passkey left they are still the CFO it was taken from", async () => {
+    const c = cloud(), t = await c.tenant("northwind"), sql = c.env.sql, cfo = await addPerson(c, "northwind", t.session, "cfo", "Carla"), other = await addPerson(c, "northwind", t.session, "cfo", "Wim Was");
+    const back = await point(sql);
+    for (const p of [cfo, other]) {
+      const keep = keepOldPasskeyStmt(t.id, p.passkey.credential_id, "2026-11-08T13:00:00.000Z");
+      await sql.run(keep.sql, keep.params);
+      await sql.run("DELETE FROM credentials WHERE credential_id = ?", [p.passkey.credential_id]);
+      await sql.run("INSERT INTO people_access (tenant_id, user_id, deactivated_at, deactivated_by, updated_at) VALUES (?, ?, 'x', 'u', 'x') ON CONFLICT(tenant_id, user_id) DO UPDATE SET deactivated_at = 'x'", [t.id, p.id]);
+    }
+    // One of them is no CFO any more: that one says nothing.
+    await sql.run("UPDATE users SET role = 'viewer' WHERE id = ?", [other.id]);
+    const now = await accessNow(sql);
+    await back();
+    await sql.run("DELETE FROM cfo_old_passkeys");
+    await endAgain(sql, now);
+    await refused(c, "northwind", cfo.passkey);
+    const x = Buffer.from(cfo.passkey.pk.key.qx.slice(2), "hex").toString("base64url");
+    expect(await sql.all("SELECT credential_id, user_id, x FROM cfo_old_passkeys")).toEqual([{ credential_id: cfo.passkey.credential_id, user_id: cfo.id, x }]);
+  });
+
   it("a CFO's removal that waited in the older copy is closed: they may have stopped it since", async () => {
     const c = cloud(), t = await c.tenant("northwind"), sql = c.env.sql, cfo = await addPerson(c, "northwind", t.session, "cfo", "Carla");
     await askLeave(sql, { tenantId: t.id, person: cfo.id, by: t.owner, byUser: t.owner, caller: { kind: "session", principal: t.owner }, now: c.clock.now });
@@ -262,6 +286,34 @@ describe("an engine put back to before a signed payment was taken back", { timeo
     await c.req("GET", "/v1/engine", { key: t.session });
     expect(status()).toBe("NEEDS_REAPPROVAL");
     expect(w.db().prepare("SELECT COUNT(*) AS n FROM transfers").get()).toEqual({ n: 0 });
+    // And code does not pay that bill alone afterwards, also within the limit: a person signs it.
+    setSystemDefaultAloneLimit(w.db(), "5000.00");
+    expect((await c.req("POST", "/v1/engine/sync", { key: t.key })).status).toBe(200);
+    const asked = await c.req("POST", `/v1/engine/invoices/${id}/pay`, { key: t.session }), again = asked.json.proposal as Proposal;
+    expect(again, JSON.stringify(asked.json)).toBeTruthy();
+    expect(again.id).not.toBe(p.id);
+    expect(approveWithinLimit(w.db(), { proposalId: again.id, agent: "test", rule: "within the limit", limit: { amount: "5000.00", currency: "EUR" } })).toMatchObject({ ok: false, reason: expect.stringContaining(`was refused before (${p.id}), so a person signs it`) });
+    expect(w.db().prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(again.id)).toEqual({ status: "PENDING_APPROVAL" });
+    expect(w.db().prepare("SELECT COUNT(*) AS n FROM transfers").get()).toEqual({ n: 0 });
+  });
+
+  it("the first of one person's two keys: the security key alone does not finish what was cancelled", async () => {
+    const w = await world(), { c, t } = w, yubi = new FakeAuthenticator("cross-platform");
+    const s = await c.req("POST", "/v1/engine/security-key/start", { key: t.session });
+    expect((await c.req("POST", "/v1/engine/security-key/finish", { key: t.session, body: { credential: yubi.register({ challenge: s.json.challenge as string, origin: ORIGIN, rpId: RP }) } })).status).toBe(200);
+    w.db().prepare("INSERT INTO settings (key, value, updated_at) VALUES ('approval.second_key_eur', '100.00', 'x') ON CONFLICT(key) DO UPDATE SET value = '100.00'").run();
+    const id = ((await c.req("POST", "/v1/engine/samples/clean", { key: t.session })).json.invoice as { id: string }).id;
+    const p = (await c.req("POST", "/v1/engine/batch", { key: t.session, body: { invoice_ids: [id] } })).json.proposal as Proposal;
+    const sign = (a: FakeAuthenticator, counter: number) => c.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key: t.session, body: { terms_sha256: p.terms_sha256, credential: a.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter }) } });
+    expect((await sign(w.phone, 1)).json).toMatchObject({ status: "second_key" });
+    const copy = (w.db() as unknown as { serialize(): Buffer }).serialize();
+    // Taken back while it waited for the second key.
+    const no = await c.req("POST", `/v1/engine/proposals/${p.id}/cancel`, { key: t.session, body: {} });
+    expect(no.status, JSON.stringify(no.json)).toBe(200);
+    w.restart(copy);
+    expect((await sign(yubi, 1)).json).not.toMatchObject({ status: "approved" });
+    expect(w.db().prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(p.id)).toEqual({ status: "NEEDS_REAPPROVAL" });
+    expect(w.db().prepare("SELECT COUNT(*) AS n FROM transfers").get()).toEqual({ n: 0 });
   });
 
   const ledger = (status: string, sha: string) => {
@@ -283,6 +335,44 @@ describe("an engine put back to before a signed payment was taken back", { timeo
     expect(statusOf(theirs)).toBe("APPROVED");
     const no = () => Promise.reject(new Error("D1 is unavailable"));
     await expect(reapplyKeptEnds({ db: ledger("APPROVED", a), sql: { ...sql, all: no }, tenantId: "t_1", otherLedger: null })).rejects.toThrow(/unavailable/);
+  });
+
+  it("the first of two signatures, on a payment or batch that was taken back later: it does not wait for the second one again", async () => {
+    const sql = cloud().env.sql, a = "a".repeat(64), b = "b".repeat(64);
+    const first = (status: string, sha: string, signed: string | null) => {
+      const db = ledger(status, sha);
+      db.prepare("DELETE FROM approvals").run();
+      if (signed) db.prepare("INSERT INTO cosignatures (proposal_id, credential_id, person, approver, terms_sha256, assertion_sha256, created_at) VALUES ('P-0001', 'k', 'Carla', 'Carla', ?, 's', 'x')").run(signed);
+      return db;
+    };
+    await reapplyKeptEnds({ db: first("SUPERSEDED", a, a), sql, tenantId: "t_1", otherLedger: null });
+    // Never signed, or signed over other terms: nothing to keep.
+    await reapplyKeptEnds({ db: first("SUPERSEDED", b, null), sql, tenantId: "t_1", otherLedger: null });
+    await reapplyKeptEnds({ db: first("SUPERSEDED", b, a), sql, tenantId: "t_1", otherLedger: null });
+    expect(await sql.all("SELECT terms_sha256 FROM approvals_ended")).toEqual([{ terms_sha256: a }]);
+    const older = first("PENDING_APPROVAL", a, a);
+    expect((await reapplyKeptEnds({ db: older, sql, tenantId: "t_1", otherLedger: null })).sentBack).toEqual(["P-0001"]);
+    expect(statusOf(older)).toBe("NEEDS_REAPPROVAL");
+  });
+
+  it("the first of one person's two keys, the same; a ledger that never had a second key opens as before", async () => {
+    const sql = cloud().env.sql, a = "a".repeat(64), b = "b".repeat(64);
+    const first = (status: string, sha: string, signed: string) => {
+      const db = ledger(status, sha);
+      db.prepare("DELETE FROM approvals").run();
+      ensureSecondKeyTables(db);
+      db.prepare("INSERT INTO second_factors (proposal_id, credential_id, person, factor, terms_sha256, assertion_sha256, created_at) VALUES ('P-0001', 'k', 'Carla', 'passkey', ?, 's', 'x')").run(signed);
+      return db;
+    };
+    await reapplyKeptEnds({ db: first("SUPERSEDED", b, a), sql, tenantId: "t_1", otherLedger: null });
+    expect(await sql.all("SELECT terms_sha256 FROM approvals_ended")).toEqual([]);
+    await reapplyKeptEnds({ db: first("SUPERSEDED", a, a), sql, tenantId: "t_1", otherLedger: null });
+    expect(await sql.all("SELECT terms_sha256 FROM approvals_ended")).toEqual([{ terms_sha256: a }]);
+    const older = first("PENDING_APPROVAL", a, a), without = ledger("APPROVED", b);
+    expect((await reapplyKeptEnds({ db: older, sql, tenantId: "t_1", otherLedger: null })).sentBack).toEqual(["P-0001"]);
+    expect(statusOf(older)).toBe("NEEDS_REAPPROVAL");
+    expect(without.prepare("SELECT 1 FROM sqlite_master WHERE name = 'second_factors'").get()).toBeUndefined();
+    expect((await reapplyKeptEnds({ db: without, sql, tenantId: "t_1", otherLedger: null })).sentBack).toEqual([]);
   });
 
   it("an end D1 refuses stands, is recorded, and is written after the next action; not while the ledger may be another company's", async () => {

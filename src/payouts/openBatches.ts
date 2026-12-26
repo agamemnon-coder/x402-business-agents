@@ -17,6 +17,7 @@ import type { DB } from "../db/open.js";
 import { sha256Hex } from "../lib/terms.js";
 import { recordBlocked, recordLookupClear } from "../policy/blocked.js";
 import { hashFirst } from "../policy/hashFirst.js";
+import { unansweredPutBack } from "./sentBeforeRestore.js";
 import { closedUnsent, companyKey, laterAttemptIds, type PayoutBill } from "./requestId.js";
 
 /** Constant, so that a later clear look-up ends exactly this finding (recordLookupClear); the batch's id is in the audit row. */
@@ -53,15 +54,16 @@ export const billRequestIds = (db: DB, bill: PayoutBill, requestId: string): str
 /**
  * Asked before an approved payment runs on its own. Held: the approval stays as it was, shown as blocked with the reason.
  * Asked before the first send only, as refuseIfLedgerBehind is: once the ledger holds the payout's row, a re-run looks up
- * and adopts that payout, and a listing that does not answer must not stand in its way. The signed hash comes before it:
- * changed terms reach nothing outside Purser, this listing included.
+ * and adopts that payout, and a listing that does not answer must not stand in its way. A row put back after a restore
+ * (./sentBeforeRestore.ts) is no send of this ledger's own and may have gone out in such a batch: for it the batches are
+ * read. The signed hash comes before it: changed terms reach nothing outside Purser, this listing included.
  */
 export async function refuseIfInUnknownBatch(db: DB, batches: BatchTransferRail | null, proposalId: string): Promise<void> {
   if (!batches) return;
   hashFirst(db, proposalId);
   const t = JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string }).terms_json) as PayoutBill & { transfer_request_id?: string };
   const id = t.transfer_request_id;
-  if (!id || db.prepare("SELECT 1 FROM transfers WHERE request_id = ?").get(id)) return;
+  if (!id || (db.prepare("SELECT 1 FROM transfers WHERE request_id = ?").get(id) && !unansweredPutBack(db, id))) return;
   let held: HeldInBatch | null;
   try { held = await lineInUnknownBatch(db, batches, billRequestIds(db, t, id)); } catch (cause) {
     recordBlocked(db, proposalId, BATCHES_UNREAD, new Date(), "payment_unchecked");

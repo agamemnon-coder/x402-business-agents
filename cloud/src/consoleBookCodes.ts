@@ -20,7 +20,7 @@ export const BOOK_CODES_WORDS = {
     last: "Last changed on {at}.", read_only: "An owner, the accountant or the AP clerk changes these.",
     imp_h: "Bring your list", imp_lede: "A CSV from your bookkeeping package, with the columns code and name.",
     imp_kind: "What is in it", imp_file: "Your list (CSV)", imp_go: "Import list", imp_done: "{added} added, {renamed} renamed. {codes} on your list.", imp_big: "At most 200 KB.",
-    b_h: "Booked as", b_h_not: "Not in the books yet", b_not: "It is booked once its checks pass.", b_go: "Change booking", b_acct: "Account", b_vat: "VAT", b_cc: "Cost centre", b_why: "Why", b_why_ph: "Lunch with a customer",
+    b_h: "Booked as", b_h_not: "Not in the books yet", b_not: "It is booked once its checks pass, or once you say it is paid.", b_go: "Change booking", b_acct: "Account", b_vat: "VAT", b_cc: "Cost centre", b_why: "Why", b_why_ph: "Lunch with a customer",
     b_none: "No code yet", b_net: "{net} and {vat} VAT", b_novat: "{net}, no VAT", b_save: "Save booking", b_stop: "Cancel", b_line: "Line {n}",
     b_closed: "{m} is closed, so the change is posted in {p}.", b_only: "The amounts and the supplier stay as they are.",
     b_parts: "{a} at 9% and {b} at 21%.", b_rest: "Worked out from the VAT: {a} at {r}% and {b} without VAT. Check it against the bill; a few cents can differ.",
@@ -39,7 +39,7 @@ export const BOOK_CODES_WORDS = {
     last: "Laatst gewijzigd op {at}.", read_only: "Een eigenaar, de accountant of de administratie wijzigt deze.",
     imp_h: "Breng je lijst mee", imp_lede: "Een CSV uit je boekhoudpakket, met de kolommen nummer en omschrijving.",
     imp_kind: "Wat erin staat", imp_file: "Je lijst (CSV)", imp_go: "Lijst importeren", imp_done: "{added} toegevoegd, {renamed} hernoemd. {codes} op je lijst.", imp_big: "Hoogstens 200 KB.",
-    b_h: "Geboekt als", b_h_not: "Nog niet in de boeken", b_not: "De factuur wordt geboekt zodra de controles in orde zijn.", b_go: "Boeking wijzigen", b_acct: "Rekening", b_vat: "Btw", b_cc: "Kostenplaats", b_why: "Waarom", b_why_ph: "Lunch met een klant",
+    b_h: "Geboekt als", b_h_not: "Nog niet in de boeken", b_not: "De factuur wordt geboekt zodra de controles in orde zijn, of zodra je zegt dat hij betaald is.", b_go: "Boeking wijzigen", b_acct: "Rekening", b_vat: "Btw", b_cc: "Kostenplaats", b_why: "Waarom", b_why_ph: "Lunch met een klant",
     b_none: "Nog geen code", b_net: "{net} en {vat} btw", b_novat: "{net}, geen btw", b_save: "Boeking opslaan", b_stop: "Annuleren", b_line: "Regel {n}",
     b_closed: "{m} is afgesloten, dus de wijziging komt in {p}.", b_only: "De bedragen en de leverancier blijven zoals ze zijn.",
     b_parts: "{a} tegen 9% en {b} tegen 21%.", b_rest: "Berekend uit de btw: {a} tegen {r}% en {b} zonder btw. Leg het naast de factuur; een paar cent verschil kan.",
@@ -172,7 +172,7 @@ function bkCodes(D,kind,may,said){
   box.append(el('div','row2',[save]));return box}
 ${/** #/books/codes. */ ""}
 async function codesView(open,told){
-  title(bkw('h'));
+  title(bkw('h'));CRUMB=bkw('h');
   const [D,who]=await Promise.all([api('/v1/books/codes'),me()]),may=bkMay(who);
   let kind=['account','vat','cost_centre'].includes(open)?open:'account';
   const back=el('a','back',[ic('arrow-left'),' '+bkw('back')]);back.href='#/books';

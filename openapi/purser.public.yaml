@@ -714,6 +714,29 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/security/encrypted":
+    get:
+      operationId: getWhatIsEncrypted
+      tags:
+        - Access
+      summary: "What is encrypted of this company's, counted from the database now (./encryptedView.ts): key { whose (purser or company), state (here, away, none) }, and per kind (files, texts in the engine's records, the text of scans, the keys of the models' words, papers, asks, secrets, check) how much is encrypted, how much still stands readable and what it waits for (daily: the daily job; switch: Purser converts the company's records; engine: its engine encrypts them as it works; never: their record cannot be rewritten; key: this cloud has no key), and how much does not open (the newest of each kind are tried). Null: not counted now. accounts: fingerprints of account numbers under a key, and as a plain SHA-256. stays_readable: what Purser does not encrypt itself. Numbers only, never a value. A signed-in owner."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/security/devices/lost/challenge":
     post:
       operationId: lostDeviceChallenge
@@ -812,7 +835,7 @@ paths:
       operationId: setCustomerKey
       tags:
         - Access
-      summary: "Seal the company's secrets under its own key: { mode: byok | hyok, provider: aws-kms | gcp-kms, key: the key's ARN or Cloud KMS CryptoKey name }. Purser first makes and unwraps a data key under it (bound to the company), then seals every secret it keeps for the company under it, and from then on refuses any value under its own key. A signed-in owner after a fresh passkey assertion, never a key; every owner is told. { mode: platform } once set is refused (byok_downgrade_refused): revoking the key in the KMS is how it ends."
+      summary: "Seal the company's secrets under its own key: { mode: byok | hyok, provider: aws-kms | gcp-kms, key: the key's ARN or Cloud KMS CryptoKey name }. Purser first makes and unwraps a data key under it (bound to the company), then seals every secret it keeps for the company under it, and from then on refuses any value under its own key. State migrating: some are not under it yet, and the daily job goes on (moved and left are null where the move was cut off). A signed-in owner after a fresh passkey assertion, never a key; every owner is told. { mode: platform } once set is refused (byok_downgrade_refused): revoking the key in the KMS is how it ends."
       security:
         - session:
             - admin
@@ -1389,7 +1412,7 @@ paths:
       operationId: pushBillsToXero
       tags:
         - Company
-      summary: "Send the company's supplier invoices that its connected Xero organisation does not hold yet to Xero as DRAFT bills (a signed-in owner): { from?, to? } (issue days). Each invoice goes once; at most 25 a push. Purser never authorises, pays or marks a bill paid in Xero: a person approves each draft there. Answers { pushed, already, failed, remaining }."
+      summary: "Send the company's supplier invoices that its connected Xero organisation does not hold yet to Xero as DRAFT bills (a signed-in owner): { from?, to? } (issue days). Each invoice goes once; at most 25 a push. Purser never authorises, pays or marks a bill paid in Xero: a person approves each draft there. Answers { pushed, already, failed, held, remaining }."
       security:
         - bearer:
             - admin
@@ -2279,7 +2302,7 @@ paths:
       operationId: getCompanyPages
       tags:
         - Company
-      summary: "Which pages the console's menu shows: { non_ap, chosen, pages }. non_ap: the pages outside accounts payable (Receivables, Agents, Tokenisation); hidden by default for a pilot company, shown for every other; chosen: an owner set it. Only the menu: every route stays."
+      summary: "Which pages the console's menu shows: { non_ap, chosen, pages }. non_ap: the pages outside accounts payable (Receivables, Agents and their cards, Tokenisation); hidden by default for a pilot company, shown for every other; chosen: an owner set it. Only the menu: every route stays."
       security:
         - bearer:
             - read
@@ -3438,6 +3461,90 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/mail/no-invoice":
+    get:
+      operationId: listMailWithoutInvoice
+      tags:
+        - Company
+      summary: "E-mails sent to the company's address that brought no invoice, or left a file out, until a person says what they were (a signed-in owner or AP clerk; never a key): the state, a code for the reason and how many files were left. What a mail says is not here."
+      security:
+        - session:
+            - ap
+      x-purser-needs: ap
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/mail/{id}/summary":
+    get:
+      operationId: readMailWithoutInvoice
+      tags:
+        - Company
+      summary: "One of those e-mails, read from the stored (encrypted) message when asked: who sent it, its subject, its files with the reason each was left out, and its web links as text."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - session:
+            - ap
+      x-purser-needs: ap
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/mail/{id}/settle":
+    post:
+      operationId: settleMailWithoutInvoice
+      tags:
+        - Company
+      summary: "Say what such an e-mail was: { as: uploaded or not_invoice }. It leaves the list; who said so and when is kept. The first answer stands."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - session:
+            - ap
+      x-purser-needs: ap
+      x-purser-session-only: true
       responses:
         "200":
           description: OK
@@ -5048,7 +5155,7 @@ paths:
       operationId: exportCompany
       tags:
         - Company
-      summary: "Everything the cloud holds for the company; documents listed, each fetched from /v1/documents/{sha256}. Needs admin and read; with a key, the record of data breaches comes without its words."
+      summary: "Everything the cloud holds for the company; documents listed, each fetched from /v1/documents/{sha256}. does_not_open counts the papers that do not open and names their columns (null in their rows). 409 while only the key to them is away; ?incomplete=accept then answers with what opens now. Needs admin and read; with a key, the record of data breaches comes without its words."
       security:
         - bearer:
             - admin
@@ -5072,7 +5179,7 @@ paths:
       operationId: stageExport
       tags:
         - Company
-      summary: "Build the company's export into the store in parts (one at a time, kept a day); returns a 15-minute, single-use signed link to its manifest, which needs no key: manifest_link (a bare URL and the x-purser-export-link header to send, for a program) or manifest_url (the same signature in the query, for a browser). Needs admin and read."
+      summary: "Build the company's export into the store in parts (one at a time, kept a day); returns a 15-minute, single-use signed link to its manifest, which needs no key: manifest_link (a bare URL and the x-purser-export-link header to send, for a program) or manifest_url (the same signature in the query, for a browser). does_not_open, in the answer and the manifest, counts the papers that do not open and names their columns; while only the key to them is away the export is refused (409) and marked failed. Needs admin and read."
       security:
         - bearer:
             - admin
@@ -6186,6 +6293,99 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/engine/invoices/{id}/paid-elsewhere":
+    post:
+      operationId: closePaidElsewhere
+      tags:
+        - Engine (payments)
+      summary: "Say a bill was already paid another way (a signed-in owner or AP clerk; never a key, an agent or a model): { how: card, direct_debit or own_bank, paid_on? (YYYY-MM-DD, today or earlier) }. Purser never pays it; it stays in the books as a settled cost and a later copy is still held as a double. 409 once a payment of it is filed, signed, under way or made, and for a bill that looks like a copy. Answers { invoice, already }."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                how:
+                  type: string
+                  enum:
+                    - card
+                    - direct_debit
+                    - own_bank
+                paid_on:
+                  type: string
+                  pattern: "^\\d{4}-\\d{2}-\\d{2}$"
+              required:
+                - how
+              additionalProperties: false
+      security:
+        - session:
+            - ap
+      x-purser-needs: ap
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/invoices/{id}/paid-elsewhere/reopen":
+    post:
+      operationId: reopenPaidElsewhere
+      tags:
+        - Engine (payments)
+      summary: "Open a bill again that was closed as already paid another way (a signed-in owner or AP clerk; never a key, an agent or a model): { note } (3 to 300 characters), kept with the bill. It goes through every check again, and the CFO signs its payment whatever the amount. Pays nothing. Answers { invoice }."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+                  minLength: 3
+                  maxLength: 300
+              required:
+                - note
+              additionalProperties: false
+      security:
+        - session:
+            - ap
+      x-purser-needs: ap
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/engine/invoices/{id}/hold-cleared":
     post:
       operationId: carryOnHeldInvoice
@@ -7092,7 +7292,7 @@ paths:
       operationId: listPayableInvoices
       tags:
         - Engine (payments)
-      summary: "The engine's invoices: status, whether it can be paid, what the checks found, its payment proposal if one was filed, and same_invoice where another supplier's invoice has the same number and total: held, and both side by side; correction where the supplier's own agent said an invoice is wrong and nobody decided yet: { id, side (old or new), other (the other invoice, or null: it has not come in), other_status, reason (the supplier's words, to a signed-in person only) }; unsettled as on GET /v1/invoices, for each that is not paid; { items }."
+      summary: "The engine's invoices: status, whether it can be paid, what the checks found, its payment proposal if one was filed, and same_invoice where another supplier's invoice has the same number and total: held, and both side by side; correction where the supplier's own agent said an invoice is wrong and nobody decided yet: { id, side (old or new), other (the other invoice, or null: it has not come in), other_status, reason (the supplier's words, to a signed-in person only) }; unsettled as on GET /v1/invoices, for each that is not paid; own on a sandbox company's own invoice (a real bank account, never paid here): say pay (every check passed and the whole account is on the company's supplier list: pay it at your own bank), check or hold; { items }."
       security:
         - bearer:
             - read
@@ -8253,7 +8453,7 @@ paths:
       operationId: approveProposal
       tags:
         - Engine (payments)
-      summary: "Approve a proposal with the approval passkey (a session only; the approve scope: the CFO, or an owner of a company with no CFO): { terms_sha256, credential } with the passkey's signature over the proposal's challenge. Answers { status, message, settled }: only status approved pays (on the stand-in bank), and settled says paid, booked, archived and fed; a signature over other terms is refused and nothing runs. The key must be the signed-in person's own: another person's, or one with nobody on record, is refused (403 not_your_key) and nothing is stored. A key still in its cooling-off (new or recovered) is refused: 403 cooling_off with cooling_until, nothing paid, told to the owners. A payment of an invoice held as a possible copy of another supplier's is refused before any signature is taken: 409 copy_held."
+      summary: "Approve a proposal with the approval passkey (a session only; the approve scope: the CFO, or an owner of a company with no CFO): { terms_sha256, credential } with the passkey's signature over the proposal's challenge. Answers { status, message, settled }: only status approved pays (on the stand-in bank), and settled says paid, booked, archived and fed; a signature over other terms is refused and nothing runs. The key must be the signed-in person's own: another person's, or one with nobody on record, is refused (403 not_your_key) and nothing is stored. A key still in its cooling-off (new or recovered) is refused: 403 cooling_off with cooling_until, nothing paid, told to the owners. A payment of an invoice held as a possible copy of another supplier's is refused before any signature is taken: 409 copy_held; so is one, or a batch with one, whose payee now has another account on file than the terms name: 409 account_differs."
       parameters:
         - name: id
           in: path
@@ -8306,13 +8506,62 @@ paths:
       operationId: cancelProposal
       tags:
         - Engine (payments)
-      summary: "Cancel an approved payment before it is paid (a session only; the approve scope: the CFO, or an owner of a company with no CFO), typically in the CFO's cancel window after the confirmation on another channel showed terms you did not mean. A batch is cancelled with its lines. Answers { cancelled }; the proposal is closed for good (NEEDS_REAPPROVAL), proposal.cancelled is in the audit log, and every owner is told. 409 with the reason when it is not an approved payment that waits (paid, running, never approved, already cancelled). A key cannot cancel."
+      summary: "Cancel an approved payment before it is paid (a session only; the approve scope: the CFO, or an owner of a company with no CFO), typically in the CFO's cancel window after the confirmation on another channel showed terms you did not mean. A batch is cancelled with its lines, also one that still waits for its signature: it and its payments are then SUPERSEDED (proposal.superseded in the audit log) and its invoices are ready to pay again. Answers { cancelled }; an approved proposal is closed for good (NEEDS_REAPPROVAL), proposal.cancelled is in the audit log, and every owner is told. 409 with the reason when it is neither (paid, running, a single payment never approved, one payment of a batch, already cancelled). A key cannot cancel."
       parameters:
         - name: id
           in: path
           required: true
           schema:
             type: string
+      security:
+        - bearer:
+            - approve
+      x-purser-needs: approve
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/proposals/{id}/lines/{line}/remove":
+    post:
+      operationId: removeBatchLine
+      tags:
+        - Engine (payments)
+      summary: "Take one payment out of a batch that waits for its signature (a session only; the approve scope: the CFO, or an owner of a company with no CFO): { credential }, the person's own approval passkey over the challenge the batch's proposal gives for that line (removals). It pays and approves nothing: the batch is closed, the line's invoice can be paid on its own later, always with a signature, and the other payments wait as a new batch with a new hash. Answers { removed, proposal }, the new batch or null when nothing is left; batch.line_removed is in the audit log and every owner is told. 404 no such batch in this company; 409 not_a_batch, not_waiting (signed, sent, closed or past its time), not_in_batch, may_be_paid; 403 bad_signature, not_your_key, cooling_off. A key or an agent cannot."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: line
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                credential:
+                  type: object
+                  propertyNames:
+                    type: string
+                  additionalProperties: {}
+              required:
+                - credential
+              additionalProperties: false
       security:
         - bearer:
             - approve
@@ -9911,7 +10160,7 @@ paths:
       operationId: getHome
       tags:
         - Company
-      summary: "The console's first screen, from the company's own rows: `weeks` (eight, each week's Monday: payments an agent made within its limits, `alone`, and those a person had to sign, `signed`, with integer cents) and `totals` in the currency most payments used (`other_currencies` names the rest); `held` (invoices of those weeks the checks held for a person: total, waiting now, paid later, and by reason: a finding's code); `terms` (the SHA-256 of the exact terms each waiting invoice's payment asks to sign); `stands` (where a payment somebody decided on stands, by invoice: signed, alone (Purser pays it within the limit, nobody signed), no_channel (signed, held until the approver lets it go), guard (held by Sentinel Guard), blocked (stopped after the decision, by the check in `stopped_by`), running (on its way) or unfinished; a line of a batch stands where its batch does; an invoice not in it still needs its signature); `paid` (the last five payments: settled says the bank confirmed it, signatures is passkey, or passkey,pq when a post-quantum signature over the same terms is in the audit log). Reads only."
+      summary: "The console's first screen, from the company's own rows: `weeks` (eight, each week's Monday: payments an agent made within its limits, `alone` (`alone_invoices`: those that paid an invoice, not a purchase on a card), and those a person had to sign, `signed`, with integer cents) and `totals` in the currency most payments used (`other_currencies` names the rest); `held` (invoices of those weeks the checks held for a person: total, waiting now, paid later, and by reason: a finding's code); `terms` (the SHA-256 of the exact terms each waiting invoice's payment asks to sign); `stands` (where a payment somebody decided on stands, by invoice: signed, alone (Purser pays it within the limit, nobody signed), no_channel (signed, held until the approver lets it go), guard (held by Sentinel Guard), blocked (stopped after the decision, by the check in `stopped_by`), running (on its way) or unfinished; a line of a batch stands where its batch does; an invoice not in it still needs its signature); `paid` (the last five payments: settled says the bank confirmed it, signatures is passkey, or passkey,pq when a post-quantum signature over the same terms is in the audit log). Reads only."
       security:
         - bearer:
             - read
@@ -11754,7 +12003,7 @@ paths:
       operationId: proposeHeadlessAsk
       tags:
         - Company
-      summary: "An AI or an integration asks (the propose scope; a read-only key is refused, 403): { kind: payment | supplier | limit_change | rule | pause_agent, terms } (src/headless/terms.ts, parsed strictly; memos and names are data). Answers 201 { ask } with its terms, their SHA-256, and the CFO app's signing link; executed is always false. 30 a minute per key, 300 an hour per company. Terms from an invoice of the company's own (extracted) and a new supplier are 403 agreement_missing (or another code of docs/pilot/agreement-gate.md) until the company's signed pilot agreement is recorded, as an upload is; nothing is stored."
+      summary: "An AI or an integration asks (the propose scope; a read-only key is refused, 403): { kind: payment | supplier | limit_change | rule | pause_agent, terms } (src/headless/terms.ts, parsed strictly; memos and names are data). Answers 201 { ask } with its terms, their SHA-256, and the CFO app's signing link; executed is always false. 30 a minute per key, 300 an hour per company. While the key to the company's papers is away: 409 (customer_key_unavailable or sealing_key_unavailable) and nothing is stored, but for pause_agent, kept with a fixed reason. Terms from an invoice of the company's own (extracted) and a new supplier are 403 agreement_missing (or another code of docs/pilot/agreement-gate.md) until the company's signed pilot agreement is recorded, as an upload is; nothing is stored."
       parameters:
         - name: Idempotency-Key
           in: header
@@ -11841,7 +12090,7 @@ paths:
       operationId: getHeadlessAsk
       tags:
         - Company
-      summary: "One ask: its exact terms, their SHA-256, where it came from, where it stands (status, and status_words for a person), the engine proposal it was filed as (with the approval screen's link), and payment: { proposal_id, status (waiting_for_cfo, being_paid, paid, rejected, expired, failed or unknown), status_words, paid, checked_at }, read from the engine now; null before a person filed it, paid null when it cannot be read. executed stays false: an ask never pays. Another company's ask is 404."
+      summary: "One ask: its exact terms, their SHA-256, where it came from, where it stands (status, and status_words for a person), the engine proposal it was filed as (with the approval screen's link), and payment: { proposal_id, status (waiting_for_cfo, being_paid, paid, rejected, expired, failed or unknown), status_words, paid, checked_at }, read from the engine now; null before a person filed it, paid null when it cannot be read. executed stays false: an ask never pays. 409 when its terms do not open (ask_does_not_open) or wait for a key that is away (ask_key_away); a stop then comes without its terms (key_away), and is filed as the stop of all agents: filed_as says so afterwards where the ask named one agent. Another company's ask is 404."
       parameters:
         - name: id
           in: path

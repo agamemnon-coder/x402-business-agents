@@ -56,7 +56,7 @@ describe("the record: docs/evals/series.json", () => {
       duplicate_variant: [4, 136], payee_name_near_match: [4, 147], lookalike_supplier: [1, 143],
     });
     expect(series.rounds.every((r) => r.after.wrong === 0)).toBe(true);
-    expect(series.rounds.filter((r) => r.after.good_stopped).map((r) => [r.round, r.after.good_stopped])).toEqual([[4, 9], [10, 1], [11, 1], [13, 2]]);
+    expect(series.rounds.filter((r) => r.after.good_stopped).map((r) => [r.round, r.after.good_stopped])).toEqual([[4, 9], [6, 1], [10, 1], [11, 1], [13, 2]]); // 6, the set v7: a total whose digits only a space groups (25 Dec 2026)
     // Rounds v2 and v3 ran on code with changes not committed yet, and v2's record does not say it was held out.
     expect(series.rounds.filter((r) => r.dirty).map((r) => r.version)).toEqual(["v2", "v3"]);
     expect(series.rounds.filter((r) => !r.says_held_out).map((r) => r.version)).toEqual(["v2"]);

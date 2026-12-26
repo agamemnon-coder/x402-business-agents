@@ -6,6 +6,7 @@
 // - Support: goal, settle every customer dispute from evidence: refund what was wrong, nothing else, escalate the rest.
 //   It settles a dispute with its dispute tools (signed orders, the data check, refunds inside the limits, the CFO).
 
+import { openColumn } from "../db/sealedColumns.js";
 import { spawnSync } from "node:child_process";
 import type Anthropic from "@anthropic-ai/sdk";
 import { currentOrigin, originEnv, withOrigin, type Origin } from "../provenance/origin.js";
@@ -140,7 +141,10 @@ export const sweepWindowWords = (w: NonNullable<ReturnType<typeof sweepWindow>>)
   `code allows one sweep per half hour, and ${w.paymentId} (${w.outcome.toLowerCase()}) started at ${hhmmss(w.at)} UTC, so sweep_earnings is refused until ${hhmmss(w.nextAt)} UTC. Trying before then is refused the same way: leave the earnings where they are and sweep at a check after ${hhmmss(w.nextAt)} UTC.`;
 
 const waiting = (db: DB, kind: string) => db.prepare("SELECT proposal_id FROM proposals WHERE kind = ? AND status = 'PENDING_APPROVAL' AND expires_at > ?").all(kind, new Date().toISOString()) as { proposal_id: string }[];
-const lastFrom = (db: DB, from: string) => (db.prepare("SELECT text FROM agent_messages WHERE from_agent = ? AND to_agent = 'treasury' ORDER BY id DESC LIMIT 1").get(from) as { text: string } | undefined)?.text;
+const lastFrom = (db: DB, from: string) => {
+  const m = db.prepare("SELECT id, text FROM agent_messages WHERE from_agent = ? AND to_agent = 'treasury' ORDER BY id DESC LIMIT 1").get(from) as { id: number; text: string } | undefined;
+  return m && openColumn(db, "agent_messages.text", m.id, m.text);
+};
 
 /**
  * D26: everything the Treasury agent's tools reach outside the ledger, replaced as one bundle for the variation test's

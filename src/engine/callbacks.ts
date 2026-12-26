@@ -6,12 +6,14 @@
 // keeps in the audit log only). Opening a task, adding a contact and recording an outcome are the library's functions,
 // called by the engine host (src/engine/host.ts) inside its action queue. Nothing here approves or pays anything.
 
+import { DocUnopenable } from "../db/ledgerSeal.js";
+import { openColumn, type SealedColumn } from "../db/sealedColumns.js";
 import { createHash } from "node:crypto";
 import { ibanSha } from "../agents/invoice.js";
 import type { DB } from "../db/open.js";
 import { ensurePayeeCoolingTables, type CoolingRow } from "../policy/payeeCooling.js";
 import {
-  addedAfter, CALLBACK_OUTCOMES, callbackOn, changeOfPayeeChange, changeToVerify, ensureCallbackTables, finderWithOthers, outcomesFor, phoneFor, printedOn, recordedDenial, standingConfirmation, unreachableFor,
+  addedAfter, CALLBACK_OUTCOMES, callbackOn, changeToVerify, ensureCallbackTables, finderWithOthers, outcomesFor, phoneFor, printedOn, recordedDenial, standingConfirmation, unreachableFor,
   type CallbackOutcome, type CallbackTask, type ChangeToVerify, type ContactRow,
 } from "../policy/callbackVerify.js";
 import { apInvoices, type ApInvoiceRow } from "../ap/store.js";
@@ -68,13 +70,16 @@ export function maskedAccount(iban: string | null | undefined, last4: string): s
 
 /** The change that made an account a payee's (a payee change B-…, or a new supplier N-…), as the call-back verifies it. */
 export function changeOfAccount(db: DB, row: CoolingRow): ChangeToVerify & { account: string } {
-  const pc = (() => { try { return db.prepare("SELECT change_id, new_iban FROM payee_changes WHERE proposal_id = ?").get(row.source_proposal_id) as { change_id: string; new_iban: string } | undefined; } catch { return undefined; } })();
+  // For the page only: one that does not open is shown by its last four, and the queue stays readable.
+  const shown = (column: SealedColumn, id: string, iban: string): string => {
+    try { return maskedAccount(openColumn(db, column, id, iban), row.account_last4); } catch (e) { if (!(e instanceof DocUnopenable)) throw e; return maskedAccount(null, row.account_last4); }
+  };
+  const pc = (() => { try { return db.prepare("SELECT change_id, vendor, new_iban, source, created_at FROM payee_changes WHERE proposal_id = ?").get(row.source_proposal_id) as { change_id: string; vendor: string; new_iban: string; source: string | null; created_at: string } | undefined; } catch { return undefined; } })();
   if (pc) {
-    const c = changeOfPayeeChange(db, pc.change_id);
-    return { ...c, accountSha256: row.account_sha256, accountLast4: row.account_last4, account: maskedAccount(pc.new_iban, row.account_last4) };
+    return { ...changeToVerify(db, { vendor: pc.vendor, accountSha256: row.account_sha256, accountLast4: row.account_last4, changeRef: pc.change_id, requestedAt: pc.created_at, source: pc.source }), account: shown("payee_changes.new_iban", pc.change_id, pc.new_iban) };
   }
   const pa = (() => { try { return db.prepare("SELECT add_id, iban, source, created_at FROM payee_adds WHERE proposal_id = ?").get(row.source_proposal_id) as { add_id: string; iban: string; source: string | null; created_at: string } | undefined; } catch { return undefined; } })();
-  if (pa) return { ...changeToVerify(db, { vendor: row.vendor, accountSha256: row.account_sha256, accountLast4: row.account_last4, changeRef: pa.add_id, requestedAt: pa.created_at, source: pa.source, newSupplier: row.reason === "new_payee" }), account: maskedAccount(pa.iban, row.account_last4) };
+  if (pa) return { ...changeToVerify(db, { vendor: row.vendor, accountSha256: row.account_sha256, accountLast4: row.account_last4, changeRef: pa.add_id, requestedAt: pa.created_at, source: pa.source, newSupplier: row.reason === "new_payee" }), account: shown("payee_adds.iban", pa.add_id, pa.iban) };
   // No request on record (cannot happen for a change Purser made): the account's own start, and nothing it came with.
   return { ...changeToVerify(db, { vendor: row.vendor, accountSha256: row.account_sha256, accountLast4: row.account_last4, changeRef: row.source_proposal_id, requestedAt: row.started_at, source: null }), account: maskedAccount(null, row.account_last4) };
 }
@@ -99,7 +104,10 @@ export function phoneOnFileFor(db: DB, invoiceId: string): string | null {
   ensureCallbackTables(db);
   const i = db.prepare("SELECT vendor, received_at, reading_json FROM ap_invoices WHERE id = ?").get(invoiceId) as { vendor: string; received_at: string; reading_json: string | null } | undefined;
   if (!i) return null;
-  const iban = (() => { try { const v = (JSON.parse(i.reading_json ?? "{}") as { iban?: unknown } | null)?.iban; return typeof v === "string" ? v.replace(/\s/g, "") : ""; } catch { return ""; } })();
+  // What was read of the bill does not open now: whether a number came with it cannot be told, so none is said to be on file.
+  let read = "{}";
+  try { if (i.reading_json) read = openColumn(db, "ap_invoices.reading_json", invoiceId, i.reading_json); } catch (e) { if (e instanceof DocUnopenable) return null; throw e; }
+  const iban = (() => { try { const v = (JSON.parse(read) as { iban?: unknown } | null)?.iban; return typeof v === "string" ? v.replace(/\s/g, "") : ""; } catch { return ""; } })();
   const { found: _later, ...change } = changeToVerify(db, { vendor: i.vendor, accountSha256: iban ? ibanSha(iban) : "", accountLast4: iban.slice(-4), changeRef: invoiceId, requestedAt: i.received_at, source: invoiceId });
   // A number a person found later serves the signed call-back of its own account; it was not "on file" when this bill came.
   return phoneFor(db, { ...change, requestedAt: i.received_at })?.contact_id ?? null;

@@ -42,7 +42,7 @@ const WAITS = `today's invoices by e-mail from senders this company has not paid
 
 /**
  * The most invoices an e-mail can file, without reading it (the Worker carries no e-mail parser): each PDF or photo that
- * the engine takes (src/ap/eml.ts) says so in the header before it, and a header ends at a blank line, so there are never
+ * the engine takes (src/lib/eml.ts) says so in the header before it, and a header ends at a blank line, so there are never
  * more of them than pieces between blank lines that name one. The words of an e-mail can name one too: then it is one more.
  * Anyone may send 25 MB of blank lines, so past MOST_PIECES it stops looking and says as many as one e-mail can file.
  */

@@ -5,14 +5,14 @@
 #
 #   sudo node-linux/provision/notary-keys.sh
 #
-# The notary's own code makes the keys (notary/dist/cli.js keys, approval-notary branch), with NOTARY_DATA_DIR on a
+# The notary's own code makes the keys (notary/dist/cli.js keys --create), with NOTARY_DATA_DIR on a
 # private tmpfs; nothing of the notary is changed. Needs the notary installed under /opt/purser/notary.
 set -euo pipefail
 umask 077
 here="$(cd "$(dirname "$0")" && pwd)"
 work=$(mktemp -d -p /run purser-notary-keys.XXXXXX)
 trap 'find "$work" -type f -exec shred -u {} + 2>/dev/null; rm -rf "$work"' EXIT
-NOTARY_DATA_DIR="$work" /usr/bin/node /opt/purser/notary/dist/cli.js keys >/dev/null
+NOTARY_DATA_DIR="$work" /usr/bin/node /opt/purser/notary/dist/cli.js keys --create >/dev/null
 for f in notary-ed25519.pem notary-ml-dsa-65.seed; do
   [ -s "$work/$f" ] || { echo "the notary did not write $f" >&2; exit 1; }
 done

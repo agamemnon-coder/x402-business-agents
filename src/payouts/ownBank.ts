@@ -11,10 +11,13 @@
 //
 // Test money only: a pilot company's file is never uploaded to a bank.
 
+import { sameAccount, storeAccount } from "../db/accountMark.js";
+import { DocUnopenable } from "../db/ledgerSeal.js";
+import { openColumn, sealColumn } from "../db/sealedColumns.js";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { checkInvoice, ibanSha } from "../agents/invoice.js";
-import { closedPayoutRefusal, type NegotiatedPayment } from "../agents/euroBill.js";
+import { closedPayoutRefusal, invoiceAlreadyHandled, type NegotiatedPayment } from "../agents/euroBill.js";
 import type { AirwallexRail } from "../airwallex/port.js";
 import type { FraudFinding } from "../policy/fraud.js";
 import { INVOICE_PROPOSAL_TTL_MS } from "../config/policy.js";
@@ -138,15 +141,18 @@ export async function planFromOwnBank(db: DB, rail: AirwallexRail, inv: OwnBankI
   const before = await ownBankRefusal(outside, { requestId: rid.requestId, beneficiaryId });
   if (before) return no(before.words);
 
-  const sha = ibanSha(iban), doc = sha256Hex(documentText), read = JSON.stringify({ ...inv, iban });
+  const sha = storeAccount(db, ibanSha(iban)), doc = sha256Hex(documentText), read = sealColumn(db, "invoices.extracted_json", inv.invoice_no, JSON.stringify({ ...inv, iban }));
   db.prepare("INSERT OR IGNORE INTO invoices (invoice_no, vendor, amount, currency, due_date, iban_sha256, bic, beneficiary_id, doc_sha256, extracted_json, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'RECEIVED')")
     .run(inv.invoice_no, inv.vendor, inv.amount, inv.currency, inv.due_date, sha, inv.bic, beneficiaryId, doc, read);
   const row = db.prepare("SELECT vendor, amount, currency, due_date, iban_sha256, beneficiary_id, doc_sha256 FROM invoices WHERE invoice_no = ?").get(inv.invoice_no) as
     { vendor: string; amount: string; currency: string; due_date: string; iban_sha256: string; beneficiary_id: string | null; doc_sha256: string };
-  const same = row.vendor === inv.vendor && row.amount === inv.amount && row.currency === inv.currency && row.due_date === inv.due_date && row.iban_sha256 === sha && row.beneficiary_id === beneficiaryId && row.doc_sha256 === doc;
-  if (!same) return no("Purser's payment records hold an earlier version of this invoice (another amount, day, account or document), so no bank file is planned from it: a person checks which one is right");
+  const same = row.vendor === inv.vendor && row.amount === inv.amount && row.currency === inv.currency && row.due_date === inv.due_date && sameAccount(db, row.iban_sha256, sha) && row.beneficiary_id === beneficiaryId && row.doc_sha256 === doc;
+  // 24 Dec 2026: the terms of a request that ran out barred the bill for good once it was corrected, or, without a due
+  // date, from the next day on. They are replaced only while nothing of this bill can still be paid.
+  if (!same && !replaceLapsed(db, { ...inv, iban_sha256: sha, beneficiary_id: beneficiaryId, doc_sha256: doc, read }, now)) return no("Purser's payment records hold an earlier version of this invoice (another amount, day, account or document), so no bank file is planned from it: a person checks which one is right");
   // A supplier payment planned earlier put this same invoice there without its IBAN (src/payouts/plan.ts).
-  db.prepare("UPDATE invoices SET extracted_json = ? WHERE invoice_no = ? AND json_extract(extracted_json, '$.iban') IS NULL").run(read, inv.invoice_no);
+  const kept = (db.prepare("SELECT extracted_json AS j FROM invoices WHERE invoice_no = ?").get(inv.invoice_no) as { j: string | null }).j;
+  if (kept && !(JSON.parse(openColumn(db, "invoices.extracted_json", inv.invoice_no, kept)) as { iban?: unknown }).iban) db.prepare("UPDATE invoices SET extracted_json = ? WHERE invoice_no = ? AND extracted_json = ?").run(read, inv.invoice_no, kept);
 
   // A bank's answer only when there is one, still good when the last moment to sign has come; else "not_checked", and the page says so.
   const lastMoment = new Date(now.getTime() + planningFor(cooldownMinutes(db), INVOICE_PROPOSAL_TTL_MS).ttlMs);
@@ -154,6 +160,29 @@ export async function planFromOwnBank(db: DB, rail: AirwallexRail, inv: OwnBankI
   if (payeeCheck.result === "no_match") return no(`the bank of ${ben.name} answered that this name does not belong to this account: nothing is planned until a person checks the supplier`);
   const out = proposeBankFilePayment(db, { invoiceNo: inv.invoice_no, payeeCheck, ...(document ? { document } : {}) }, now);
   return out.kind === "refused" ? no(out.reason) : out;
+}
+
+/**
+ * Puts this reading of a bill in the place of the one an earlier request left on the payment ledger, and says so in the
+ * audit log; false, and nothing changes, unless every request for the bill ran out unsigned (EXPIRED, SUPERSEDED, or past
+ * its last moment) and no payout of it, so no bank file either, was ever written, whatever became of it. Unsigned is read
+ * from the signatures on record, its own or its batch's, never from the status: a signed request can run out too.
+ */
+function replaceLapsed(db: DB, x: OwnBankInvoice & { iban_sha256: string; beneficiary_id: string; doc_sha256: string; read: string }, now: Date): boolean {
+  return db.transaction((): boolean => {
+    if (invoiceAlreadyHandled(db, x.invoice_no, now, undefined, { vendor: x.vendor, accountSha256: x.iban_sha256 })) return false;
+    if (db.prepare("SELECT 1 FROM transfers WHERE invoice_no = ?").get(x.invoice_no)) return false;
+    if (db.prepare("SELECT 1 FROM proposals WHERE json_extract(terms_json, '$.invoice_no') = ? AND NOT (status IN ('EXPIRED', 'SUPERSEDED') OR (status = 'PENDING_APPROVAL' AND expires_at <= ?))").get(x.invoice_no, now.toISOString())) return false;
+    if (db.prepare(`WITH asked AS (SELECT proposal_id AS id FROM proposals WHERE json_extract(terms_json, '$.invoice_no') = ?)
+      SELECT 1 FROM (SELECT proposal_id FROM approvals UNION ALL SELECT proposal_id FROM cosignatures)
+      WHERE proposal_id IN (SELECT id FROM asked UNION ALL SELECT batch_id FROM batch_lines WHERE proposal_id IN (SELECT id FROM asked)) LIMIT 1`).get(x.invoice_no)) return false;
+    const before = db.prepare("SELECT amount, due_date, doc_sha256 FROM invoices WHERE invoice_no = ? AND vendor = ? AND status = 'RECEIVED'").get(x.invoice_no, x.vendor) as { amount: string; due_date: string; doc_sha256: string } | undefined;
+    if (!before) return false;
+    db.prepare("UPDATE invoices SET amount = ?, currency = ?, due_date = ?, iban_sha256 = ?, bic = ?, beneficiary_id = ?, doc_sha256 = ?, extracted_json = ? WHERE invoice_no = ?")
+      .run(x.amount, x.currency, x.due_date, x.iban_sha256, x.bic, x.beneficiary_id, x.doc_sha256, x.read, x.invoice_no);
+    audit(db, "treasury", "invoice.terms_replaced", x.invoice_no, { from: before, to: { amount: x.amount, due_date: x.due_date, doc_sha256: x.doc_sha256 }, why: "every earlier request for this bill ran out unsigned and no payout of it was ever written" }, now);
+    return true;
+  }).immediate();
 }
 
 /**
@@ -224,7 +253,8 @@ export function ownBankState(db: DB, proposalId: string): OwnBankState | null {
   if (booked || pending || partPaidCents(db, proposalId) > 0) return say("unpaid");
   if (givenBack(db, proposalId)) return say("given_back");
   // A file that may never go out again has its own way out (givesBack); any other one can be thrown away.
-  const stopped = fileStopped(db, proposalId) !== null, may = stopped ? null : fileToThrow(db, proposalId);
+  // Whether it is stopped cannot be told while its account does not open: then only what was true before is offered.
+  const stopped = ((): boolean => { try { return fileStopped(db, proposalId) !== null; } catch (e) { if (e instanceof DocUnopenable) return false; throw e; } })(), may = stopped ? null : fileToThrow(db, proposalId);
   return { ...say("filed"), ...(all.length ? { reopened: true as const } : {}), ...(stopped ? { stopped: true as const } : {}), ...(may?.ok ? { throw_sha256: may.xml_sha256 } : {}) };
 }
 
@@ -244,7 +274,7 @@ export function fileStopped(db: DB, proposalId: string): string | null {
   if (stopped) return stopped;
   const c = (JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string }).terms_json) as BankFileTerms).creditor;
   const b = db.prepare("SELECT status, iban_sha256, bic FROM beneficiaries WHERE beneficiary_id = ?").get(c.beneficiary_id) as { status: string; iban_sha256: string; bic: string } | undefined;
-  return b && b.status === "ACTIVE" && b.iban_sha256 === c.iban_sha256 && b.bic === c.bic ? null : `the signed account of ${c.name} is no longer the one on file`;
+  return b && b.status === "ACTIVE" && sameAccount(db, b.iban_sha256, c.iban_sha256) && b.bic === c.bic ? null : `the signed account of ${c.name} is no longer the one on file`;
 }
 
 /**

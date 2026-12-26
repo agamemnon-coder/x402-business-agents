@@ -5,8 +5,12 @@
 // unreadable and Purser says so, without failing anything else and without falling back. No network; made-up keys.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isEnvelope } from "../cloud/src/envelope.js";
-import { fieldAad, fieldKeyring, isSealed, openField, resealAll } from "../cloud/src/sealedFields.js";
-import { sealUnderDek } from "../cloud/src/tenantDek.js";
+import { createAsk } from "../cloud/src/headless/asks.js";
+import { KybBody, saveKyb } from "../cloud/src/headless/kyb.js";
+import { contentAad, fieldAad, fieldKeyring, isSealed, openField, papersUnderOwnKey, resealAll, useFieldKey } from "../cloud/src/sealedFields.js";
+import type { Sql } from "../cloud/src/store.js";
+import { TenantDb } from "../cloud/src/tenant.js";
+import { sealUnderDek, useDekPqKey } from "../cloud/src/tenantDek.js";
 import { CustomerKeyDowngrade, CustomerKeyUnavailable, useTenantKeys } from "../cloud/src/tenantKeys.js";
 import { addPerson, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { fakeAwsKms, fakeSymmetricKey, testCredentials, type FakeAwsKms, type FakeSymmetricKey } from "./fakes/kms.js";
@@ -34,6 +38,8 @@ afterEach(() => { useTenantKeys(null); c.close(); });
 const up = (who = t) => stepUpHeaders(c, who.session, who.ownerPasskey);
 const setKey = async (body: Record<string, unknown> = { mode: "byok", provider: "aws-kms", key: ARN }, who = t) => c.req("POST", "/v1/security/customer-key", { key: who.session, headers: await up(who), body });
 const addTarget = async (who = t, target = EMAIL) => c.req("POST", "/v1/alerts/targets", { key: who.session, headers: await up(who), body: { channel: "email", target } });
+/** The daily job, so many days after the clock's now. */
+const daily = (day: number) => resealAll(c.env.sql, new Date(c.clock.now.getTime() + day * 86_400_000));
 const targetRow = async (tenantId: string) => (await c.env.sql.first<{ id: string; target: string }>("SELECT id, target FROM alert_targets WHERE tenant_id = ?", [tenantId]))!;
 
 describe("setting the company's own key is an owner's act", () => {
@@ -108,6 +114,171 @@ describe("the company's secrets move under its key; another company's do not", (
     expect((await resealAll(c.env.sql, c.clock.now)).unopenable).toBe(0);
     // By its id: the company has two targets by now, and a SELECT without ORDER BY may answer either.
     expect((await c.env.sql.first<{ target: string }>("SELECT target FROM alert_targets WHERE tenant_id = ? AND id = ?", [t.id, after.id]))!.target).toBe(after.target);
+  });
+
+  it("the company's papers (its KYB form, its asks) move under its key too, and are read and refused under it as its secrets are", async () => {
+    const form = { company: { legal_name: "Quackenbush Tents B.V.", registration_no: "87654321", country: "NL", address: "Kade 1" }, ubos: [{ name: "Zelda Quackenbush", ownership_pct: 60, country: "NL" }] };
+    expect((await c.req("POST", "/v1/headless/kyb", { key: t.session, body: form })).status).toBe(200);
+    const asked = ((await c.req("POST", "/v1/headless/asks", { key: t.key, body: { kind: "pause_agent", terms: { agent: "all", reason: "a drill" } } })).json.ask as { id: string }).id;
+    expect((await setKey()).json).toMatchObject({ state: "enforced", moved: 4, left: 0 });
+    const row = () => c.env.sql.first<{ company_json: string; ubos_json: string }>("SELECT company_json, ubos_json FROM headless_kyb WHERE tenant_id = ?", [t.id]);
+    const r = (await row())!;
+    expect([r.company_json, r.ubos_json].every(isEnvelope)).toBe(true);
+    expect((await c.req("GET", "/v1/headless/kyb", { key: t.session })).json.ubos).toEqual(form.ubos);
+    expect((await c.req("GET", `/v1/headless/asks/${asked}`, { key: t.key })).json.ask).toMatchObject({ terms: { agent: "all" } });
+    // The daily job of the next day finds nothing left to move, so the move is over.
+    expect(await papersUnderOwnKey(t.id)).toBe(false);
+    expect(await daily(1)).toMatchObject({ customerKey: 0, unopenable: 0 });
+    expect(await papersUnderOwnKey(t.id)).toBe(true);
+    // Readable owners planted in the row are refused from then on, as a secret would be.
+    await c.env.sql.run("UPDATE headless_kyb SET ubos_json = '[]' WHERE tenant_id = ?", [t.id]);
+    expect((await c.req("GET", "/v1/headless/kyb", { key: t.session })).status).toBe(409);
+    // And they stay refused: the daily job does not encrypt what was put there under the company's key.
+    await c.env.sql.run("UPDATE headless_kyb SET company_json = ? WHERE tenant_id = ?", [await sealUnderDek(c.env.sql, (await fieldKeyring())!, t.id, "fields", JSON.stringify(form.company), contentAad("headless_kyb", "company_json", t.id, "kyb")), t.id]);
+    const planted = await row();
+    for (let day = 0; day < 2; day++) expect(await resealAll(c.env.sql, c.clock.now)).toMatchObject({ unopenable: 2, customerKey: 0 });
+    expect(await row()).toEqual(planted);
+    expect((await c.req("GET", "/v1/headless/kyb", { key: t.session })).status).toBe(409);
+    const told = await c.env.sql.all<{ kind: string }>("SELECT DISTINCT kind FROM security_events WHERE tenant_id = ? AND kind LIKE 'sealed.%'", [t.id]);
+    expect(told).toEqual([{ kind: "sealed.downgrade_refused" }]);
+    const seen = (await c.req("GET", "/v1/security/encrypted", { key: t.session })).json.kinds as { id: string }[];
+    expect(seen.find((k) => k.id === "papers")).toMatchObject({ readable: 0, does_not_open: 2 });
+    // An owner fills the form in again, and it is the company's own once more.
+    expect((await c.req("POST", "/v1/headless/kyb", { key: t.session, body: form })).status).toBe(200);
+    expect(await resealAll(c.env.sql, c.clock.now)).toMatchObject({ unopenable: 0 });
+  });
+
+  it("a company that worked under its own key before its papers were encrypted: they move once, by the daily job, and are refused from then on", async () => {
+    await setKey();
+    const plant = (ubos: string) => c.env.sql.run("INSERT INTO headless_kyb (tenant_id, id, company_json, ubos_json, status, updated_at, updated_by) VALUES (?, 'kyb', '{}', ?, 'draft', 'x', 'x') ON CONFLICT(tenant_id, id) DO UPDATE SET ubos_json = excluded.ubos_json", [t.id, ubos]);
+    await plant('[{"name":"Zelda"}]');
+    expect(await daily(1)).toMatchObject({ customerKey: 2, unopenable: 0 });
+    // The run that moved them does not end the move: the next one, which finds nothing, does.
+    expect(await papersUnderOwnKey(t.id)).toBe(false);
+    expect(await daily(2)).toMatchObject({ customerKey: 0, unopenable: 0 });
+    expect((await c.req("GET", "/v1/headless/kyb", { key: t.session })).json.ubos).toEqual([{ name: "Zelda" }]);
+    await plant("[]");
+    expect(await daily(3)).toMatchObject({ customerKey: 0, unopenable: 1 });
+    expect((await c.req("GET", "/v1/headless/kyb", { key: t.session })).status).toBe(409);
+  });
+
+  it("with the sealing key away the papers' first move is not over: what waits is moved once it is back", async () => {
+    expect((await c.req("POST", "/v1/headless/asks", { key: t.key, body: { kind: "limit_change", terms: { key: "ap.alone_eur", to: "100.00", reason: "lower" } } })).status).toBe(201);
+    useFieldKey(null);
+    await setKey();
+    useFieldKey(undefined);
+    expect(await resealAll(c.env.sql, c.clock.now)).toMatchObject({ customerKey: 2, unopenable: 0 });
+    expect(((await c.req("GET", "/v1/headless/asks", { key: t.key })).json.asks as { terms: unknown }[])[0]!.terms).toMatchObject({ to: "100.00" });
+  });
+
+  const FORM = { company: { legal_name: "Quackenbush Tents B.V.", registration_no: "87654321", country: "NL", address: "Kade 1" }, ubos: [{ name: "Zelda Quackenbush", ownership_pct: 60, country: "NL" }] };
+  const kyb = () => c.req("GET", "/v1/headless/kyb", { key: t.session });
+  const told = async () => (await c.env.sql.all<{ kind: string }>("SELECT DISTINCT kind FROM security_events WHERE tenant_id = ? AND kind LIKE 'sealed.%'", [t.id])).map((e) => e.kind);
+
+  it("a database read that fails once during the first move decides nothing about a paper: the next daily job moves it", async () => {
+    expect((await c.req("POST", "/v1/headless/kyb", { key: t.session, body: FORM })).status).toBe(200);
+    const first = c.env.sql.first.bind(c.env.sql);
+    let failed = 0;
+    const flaky = (broken: () => boolean) => { c.env.sql.first = (async (q: string, p?: never[]) => { if (/FROM tenant_deks WHERE tenant_id = \? AND id = \?/.test(q) && broken()) { failed++; throw new Error("D1_ERROR: Network connection lost."); } return first(q, p); }) as Sql["first"]; };
+    flaky(() => failed === 0);
+    // The key is set, and the owners are told; the move was cut off, and the answer says that it is not over.
+    expect((await setKey()).json).toMatchObject({ mode: "byok", state: "migrating", moved: null, left: null });
+    expect(failed).toBe(1);
+    expect(await papersUnderOwnKey(t.id)).toBe(false);
+    // Nor in the daily job: it fails, is logged there, and says nothing of the papers.
+    flaky(() => failed === 1);
+    await expect(daily(1)).rejects.toThrow(/Network connection lost/);
+    expect(await papersUnderOwnKey(t.id)).toBe(false);
+    expect(await daily(2)).toMatchObject({ customerKey: 2, unopenable: 0 });
+    expect((await kyb()).json.ubos).toEqual(FORM.ubos);
+    await daily(3);
+    expect(await papersUnderOwnKey(t.id)).toBe(true);
+    expect((await kyb()).json.ubos).toEqual(FORM.ubos);
+    expect(await told()).toEqual([]);
+  });
+
+  it("another company's papers are not called broken either when the daily job cannot read the database", async () => {
+    expect((await c.req("POST", "/v1/headless/kyb", { key: t.session, body: FORM })).status).toBe(200);
+    await c.env.sql.run("UPDATE tenant_deks SET created_at = '2020-01-01T00:00:00.000Z' WHERE tenant_id = ?", [t.id]);
+    const first = c.env.sql.first.bind(c.env.sql);
+    c.env.sql.first = (async (q: string, p?: never[]) => { if (/FROM tenant_deks WHERE tenant_id = \? AND id = \?/.test(q)) throw new Error("D1_ERROR: Network connection lost."); return first(q, p); }) as Sql["first"];
+    await expect(daily(1)).rejects.toThrow(/Network connection lost/);
+    expect(await told()).toEqual([]);
+    c.env.sql.first = first;
+    expect(await daily(2)).toMatchObject({ content: 2, unopenable: 0 });
+    expect((await kyb()).json.ubos).toEqual(FORM.ubos);
+  });
+
+  it("an unusable PURSER_DEK_PQ_KEY during the first move does not end it: once it is put right the papers move and open", async () => {
+    const pq = Buffer.alloc(32, 7).toString("base64");
+    try {
+      useDekPqKey(pq);
+      expect((await c.req("POST", "/v1/headless/kyb", { key: t.session, body: FORM })).status).toBe(200);
+      useDekPqKey("no key at all");
+      expect((await setKey()).json).toMatchObject({ state: "migrating", left: 2 });
+      await daily(1);
+      await daily(2);
+      expect(await papersUnderOwnKey(t.id)).toBe(false);
+      expect((await kyb()).status).toBe(409);
+      useDekPqKey(pq);
+      expect(await daily(3)).toMatchObject({ customerKey: 2, unopenable: 0 });
+      expect((await kyb()).json.ubos).toEqual(FORM.ubos);
+      await daily(4);
+      expect(await papersUnderOwnKey(t.id)).toBe(true);
+      // The company's log says a key was away, never that a paper is broken or was planted.
+      expect(await told()).toEqual(["sealed.key_missing"]);
+    } finally { useDekPqKey(null); }
+  });
+
+  it("a paper whose own check fails is broken: it is told, and does not keep the move of the others open", async () => {
+    expect((await c.req("POST", "/v1/headless/kyb", { key: t.session, body: FORM })).status).toBe(200);
+    await c.env.sql.run("UPDATE headless_kyb SET ubos_json = company_json WHERE tenant_id = ?", [t.id]);
+    expect((await setKey()).json).toMatchObject({ moved: 1, left: 1 });
+    await daily(1);
+    expect(await papersUnderOwnKey(t.id)).toBe(true);
+    expect(await told()).toEqual(expect.arrayContaining(["sealed.unopenable"]));
+  });
+
+  /** A database in which the company sets its own key just before the first write of `table` commits. */
+  const keySetBefore = (table: string): { sql: Sql; set: () => boolean } => {
+    let done = false;
+    const race = async (qs: string[]) => { if (done || !qs.some((q) => new RegExp(`^(?:INSERT INTO|UPDATE) ${table}\\b`).test(q))) return; done = true; expect((await setKey()).status).toBe(200); };
+    const sql: Sql = { all: (q, p) => c.env.sql.all(q, p), first: (q, p) => c.env.sql.first(q, p), exec: (q) => c.env.sql.exec(q), run: async (q, p) => { await race([q]); return c.env.sql.run(q, p); }, batch: async (b) => { await race(b.map((x) => x.sql)); return c.env.sql.batch(b); } };
+    return { sql, set: () => done };
+  };
+
+  it("an ask sealed under Purser's key and stored just after the company set its own is the company's: it opens, and moves", async () => {
+    const r = keySetBefore("headless_asks");
+    const made = await createAsk(r.sql, { tenantId: t.id, kind: "limit_change", terms: { key: "ap.alone_eur", to: "100.00", reason: "lower" }, source: "api", by: "test", now: c.clock.now, origin: "https://cloud.test" });
+    expect(r.set()).toBe(true);
+    const stored = async () => (await c.env.sql.first<{ terms_json: string }>("SELECT terms_json FROM headless_asks WHERE id = ?", [made.id]))!.terms_json;
+    expect(isEnvelope(await stored())).toBe(false);
+    const seen = async () => { const a = await c.req("GET", `/v1/headless/asks/${made.id}`, { key: t.key }); expect(a.status, JSON.stringify(a.json)).toBe(200); expect(a.json.ask).toMatchObject({ terms: { to: "100.00" } }); };
+    await seen();
+    // Even a daily job in that same minute, which finds nothing left once it moved them, does not end the move.
+    expect(await daily(0)).toMatchObject({ customerKey: 2, unopenable: 0 });
+    await daily(0);
+    expect(await papersUnderOwnKey(t.id)).toBe(false);
+    expect(isEnvelope(await stored())).toBe(true);
+    await seen();
+    await daily(1);
+    expect(await papersUnderOwnKey(t.id)).toBe(true);
+    await seen();
+    expect(await told()).toEqual([]);
+  });
+
+  it.each(["first", "changed"])("and so is a KYB form (%s) saved while the key is set", async (KIND) => {
+    const owner = { kind: "session", role: "owner", user: "u_owner", tenantId: t.id, principal: "u_owner", scopes: new Set() } as never;
+    if (KIND === "changed") expect((await c.req("POST", "/v1/headless/kyb", { key: t.session, body: { ...FORM, ubos: [] } })).status).toBe(200);
+    const r = keySetBefore("headless_kyb");
+    await saveKyb(new TenantDb(r.sql, t.id), owner, KybBody.parse(FORM), c.clock.now);
+    expect(r.set()).toBe(true);
+    expect((await kyb()).json.ubos).toEqual(FORM.ubos);
+    await daily(1);
+    await daily(2);
+    expect(await papersUnderOwnKey(t.id)).toBe(true);
+    expect((await kyb()).json.ubos).toEqual(FORM.ubos);
+    expect(await told()).toEqual([]);
   });
 
   it("a v3 value copied into another company's row does not open there", async () => {

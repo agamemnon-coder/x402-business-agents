@@ -2,7 +2,9 @@
 // housekeeping, expired staged exports). Bindings and secrets come from cloud/wrangler.jsonc and `wrangler secret put`; nothing secret is in git.
 
 import { sendAlarmPushes } from "./alarmPush.js";
+import { markOldAccounts } from "./accountMarks.js";
 import { remindDueReviews } from "./accessReviewSign.js";
+import { useDemoCompanyFile } from "./guest/seedFile.js";
 import { runMonthlyDigests } from "./monthlyDigest.js";
 import { noticeModelChanges } from "./agentModels.js";
 import { freezeState } from "./platformFreeze.js";
@@ -29,7 +31,7 @@ import { forwardAllEvidence } from "./evidenceSink.js";
 import { pruneRecoveryRequests, retryRecoveryRevocations } from "./recovery.js";
 import { tellAnnounced } from "./announcedTold.js";
 import { runMailEnds } from "./mailEnds.js";
-import { pruneAgreements, useBedrockSetting } from "./pilotAgreement.js";
+import { pruneAgreements, useBedrockSetting, useMailSetting } from "./pilotAgreement.js";
 import { pruneKyb } from "./pilotKyb.js";
 import { seedSanctionsList } from "./sanctionsList.js";
 import { readKeyModels } from "./keyModels.js";
@@ -38,6 +40,7 @@ import { pruneSecurityLog } from "./securityLog.js";
 import { d1Sql, type D1Like, type R2Like, type Sql } from "./store.js";
 import { ENGINE_MODE, engineStubs, type EngineNamespace } from "./engine/client.js";
 import { placementLookup, placementSetting } from "./engine/placement.js";
+import { withinRate } from "./auth.js";
 import { pruneAutopilot, runAutopilot } from "./edge/autopilot.js";
 import { runScheduledCheckpoints } from "./checkpointSchedule.js";
 import { consumeMail, enqueueMail, requeueWaitingMail, type MailQueue, type QueuedMessage } from "./edge/inbox.js";
@@ -62,7 +65,9 @@ import { startDue } from "./looseningWait.js";
 import { landLeaves } from "./eraseNow.js";
 import type { ConnectEnv } from "./connect.js";
 import type { OidcEnv } from "./oidc.js";
-import { resendEmail, type AlertProviders } from "./alerts.js";
+import type { AlertProviders } from "./alerts.js";
+import { mailOf } from "./mailOut.js";
+import type { SendEmailBinding } from "../../worker/src/pilotMail.js";
 import { forRequest } from "./hostOrigin.js";
 import type { AwxReadBinding } from "./awxLive.js";
 import type { AwxReadPort } from "./claude/awxCodemode.js";
@@ -187,6 +192,12 @@ export interface Bindings {
   GUARD_MODEL?: string;
   /** "off" keeps Sentinel Guard on its detectors alone even with a key; any other value lets it triage when the key is set. */
   GUARD_TRIAGE?: string;
+  /**
+   * "hourly": this deployment has no five-minute cron, so Sentinel Guard passes once an hour, with the hourly job, and GET
+   * /v1/health waits that long before it says that the guard is silent (./monitor.ts guardSilentMs). Unset, any other word,
+   * and the production deployment always: the five-minute rhythm.
+   */
+  GUARD_EVERY?: string;
   /** The hands-on demo's bot check secret (cloud/src/try/botCheck.ts); a secret set by hand, read only by that check. */
   TRY_BOTCHECK_SECRET?: string;
   /** Cloudflare Turnstile's secret key for the /try start (cloud/src/try/turnstile.ts); a secret set by hand, read only by that check. */
@@ -226,6 +237,8 @@ export interface Bindings {
    */
   PURSER_DEK_CLASSICAL_REFUSED?: string;
   PURSER_SEALING_KEYS_LOST?: string;
+  /** "on": accounts as marks under each company's own key (./sealingEnv.ts). */
+  PURSER_SEAL_ACCOUNTS?: string;
   /** During a rotation of PURSER_CLOUD_CHECKPOINT_KEY: the one before it, whose composite keys still verify (./pqSigning.ts). */
   PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS?: string;
   /**
@@ -249,8 +262,9 @@ export interface Bindings {
   EXACT_OAUTH_CLIENT_SECRET?: string;
   /**
    * Approval alerts (cloud/src/alerts.ts). WhatsApp through Twilio: the account SID and auth token (secrets) and the
-   * WhatsApp sender (the sandbox's number in a demo). E-mail through Resend: its API key (a secret) and the From address.
-   * Unset: those channels record no_provider; Slack, Teams and the signed webhook need nothing here.
+   * WhatsApp sender (the sandbox's number in a demo). E-mail through Resend: its API key (a secret) and the From address;
+   * without those two through Cloudflare's Email Sending (./mailOut.ts): the binding ALERT_EMAIL, no key, and its sender's
+   * address ALERT_EMAIL_SENDER (a var). Unset: those channels record no_provider; Slack, Teams and the signed webhook need nothing here.
    * ALERTS_LIVE_MONEY "on" drops the [TEST MONEY] mark, for a company that pays with real money (none does yet).
    */
   TWILIO_ACCOUNT_SID?: string;
@@ -258,6 +272,8 @@ export interface Bindings {
   TWILIO_WHATSAPP_FROM?: string;
   RESEND_API_KEY?: string;
   ALERT_EMAIL_FROM?: string;
+  ALERT_EMAIL?: SendEmailBinding;
+  ALERT_EMAIL_SENDER?: string;
   ALERTS_LIVE_MONEY?: string;
   /**
    * Sign in with Google, Microsoft, GitHub or Apple (cloud/src/oidc.ts): the OpenID Connect clients the platform registers once;
@@ -307,12 +323,12 @@ export interface Bindings {
   AWX_GATEWAY?: AwxReadPort;
 }
 
-/** What approval alerts are sent with: Twilio for WhatsApp and Resend for e-mail, each only when all its settings are there. */
+/** What approval alerts are sent with: Twilio for WhatsApp, and Resend or Cloudflare for e-mail (./mailOut.ts), each only when all its settings are there. */
 export function alertsOf(b: Bindings): AlertProviders {
-  const out = (url: string, init: RequestInit) => fetch(url, init);
+  const email = mailOf(b, (url, init) => fetch(url, init));
   return {
     ...(b.TWILIO_ACCOUNT_SID && b.TWILIO_AUTH_TOKEN && b.TWILIO_WHATSAPP_FROM ? { twilio: { accountSid: b.TWILIO_ACCOUNT_SID, authToken: b.TWILIO_AUTH_TOKEN, whatsappFrom: b.TWILIO_WHATSAPP_FROM } } : {}),
-    ...(b.RESEND_API_KEY && b.ALERT_EMAIL_FROM ? { email: resendEmail({ apiKey: b.RESEND_API_KEY, from: b.ALERT_EMAIL_FROM }, out) } : {}),
+    ...(email ? { email } : {}),
     testMoney: b.ALERTS_LIVE_MONEY !== "on",
   };
 }
@@ -348,6 +364,9 @@ export function oidcOf(b: Bindings): OidcEnv | undefined {
 /** The part of the Workers runtime's ExecutionContext used here: work that may finish after the answer is sent. */
 interface Waits { waitUntil(p: Promise<unknown>): void }
 
+/** In a run that is not the five-minute one: how long the guard waits for each job before it, and the jobs after it for the guard. */
+const BEFORE_GUARD_MS = 60_000, GUARD_MS = 5 * 60_000;
+
 let integrityLogged = false;
 
 /** Which integrity keys are unset where the engine runs (never a value); logged once per isolate while one is. */
@@ -379,9 +398,12 @@ function envOf(b: Bindings): CloudEnv {
   if (!b.SESSION_SECRET || b.SESSION_SECRET.length < 32) throw new Error("SESSION_SECRET is not set (wrangler secret put SESSION_SECRET)");
   // Where Claude's second route is on, the agreement gate asks for Amazon's row of the register too (./pilotAgreement.ts).
   useBedrockSetting(Boolean(b.AI_BEDROCK_REGION && b.AI_BEDROCK_MODELS && b.AWS_BEARER_TOKEN_BEDROCK));
+  // And for Resend's row only where Resend sends the mail (./mailOut.ts).
+  useMailSetting(alertsOf(b).email?.name === "cloudflare");
   // Post-quantum (12 Dec 2026; docs/security/post-quantum.md): the composite (Ed25519 + ML-DSA-65) keys of its export manifests, security-event checkpoints and webhooks.
   useCloudPqSecret(b.PURSER_CLOUD_CHECKPOINT_KEY ?? null, b.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS ?? null);
   const assets = b.ASSETS;
+  useDemoCompanyFile(assets ? (path) => assets.fetch(new Request(new URL(path, b.ORIGIN))) : null);
   const sql = d1Sql(b.DB);
   // The keys that seal the webhook secret, alert targets and chat hooks (./sealedFields.ts) and every company's files
   // (./sealedFiles.ts) at rest: the tokens' key, its hybrid wrap, and which KMS a company's own key may be in.
@@ -414,7 +436,7 @@ function envOf(b: Bindings): CloudEnv {
     // The pilot page says whether Claude reads here, and if not, which var and secret the operator sets (never a value).
     pilotClaude: { engine_claude: b.ENGINE_CLAUDE === "on", key: !!b.KIT11_ANTHROPIC_API_KEY },
     askSecrets: [b.SESSION_SECRET, ...(b.KIT11_ANTHROPIC_API_KEY ? [b.KIT11_ANTHROPIC_API_KEY] : []), ...(b.AWS_BEARER_TOKEN_BEDROCK ? [b.AWS_BEARER_TOKEN_BEDROCK] : [])],
-    guard: { ...(b.GUARD_MODEL ? { model: b.GUARD_MODEL } : {}), triage: !!b.KIT11_ANTHROPIC_API_KEY && b.GUARD_TRIAGE !== "off" },
+    guard: { ...(b.GUARD_MODEL ? { model: b.GUARD_MODEL } : {}), triage: !!b.KIT11_ANTHROPIC_API_KEY && b.GUARD_TRIAGE !== "off", hourly: b.GUARD_EVERY === "hourly" && b.DEPLOYMENT !== "production" },
     edge: { stats: b.STATS !== "off" }, production: true, integrity: integrityOf(b), ...(b.APPROVAL_KEY_COOLING_HOURS && /^\d{1,4}$/.test(b.APPROVAL_KEY_COOLING_HOURS) ? { approvalKeyCoolingHours: Number(b.APPROVAL_KEY_COOLING_HOURS) } : {}), ...(b.ALERT_TARGET_DELAY_HOURS && /^\d{1,3}$/.test(b.ALERT_TARGET_DELAY_HOURS) ? { targetActivationHours: Number(b.ALERT_TARGET_DELAY_HOURS) } : {}), ...(connect ? { connect } : {}), ...(oidc ? { oidc } : {}), alerts: alertsOf(b), ...(b.AWX_READ ? { awxRead: b.AWX_READ } : {}), ...(b.AWX_CARDS ? { awxCards: b.AWX_CARDS } : {}), ...(b.AWX_GATEWAY ? { awxGateway: b.AWX_GATEWAY } : {}) };
 }
 
@@ -467,12 +489,12 @@ export default {
     if ((await freezeState(env.sql)).on) { for (const m of batch.messages) m.retry({ delaySeconds: 300 }); return; }
     await consumeMail({ sql: env.sql, blobs: env.blobs, engine: env.engine }, batch.messages);
   },
-  async scheduled(event: unknown, b: Bindings): Promise<void> {
+  async scheduled(event: unknown, b: Bindings, ctx?: Waits): Promise<void> {
     const env = envOf(b);
     await cloudPqLibs(b);
     await ensureSchema(env.sql);
-    // Sentinel Guard (./guard.ts, docs/security/sentinel-guard.md): every five minutes on its own cron, and after the
-    // daily jobs on the daily one. It only tightens; one that fails is logged and keeps nothing else from running.
+    // Sentinel Guard (./guard.ts, docs/security/sentinel-guard.md): every five minutes on its own cron, and in every
+    // other run before its long jobs. It only tightens; one that fails is logged and keeps nothing else from running.
     const guard = async () => {
       try {
         const r = await guardCron({ sql: env.sql, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs, origin: env.origin, engine: env.engine, askModel: env.guard?.triage && b.KIT11_ANTHROPIC_API_KEY ? claudeAskModel(b.KIT11_ANTHROPIC_API_KEY, aiFetch(b, { told: aiTeller(env.sql) }), anthropicBaseUrl(b)) : null, modelSetting: env.guard?.model }, new Date());
@@ -536,25 +558,54 @@ export default {
     // During the platform freeze (./platformFreeze.ts, review 1.6) only what reads or only tightens runs: the guard, the
     // retried key revocations, the log shipping and the /try sweep. The drip, the purge, the reseal and the rest wait.
     const frozen = (await freezeState(env.sql)).on;
-    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await closedKeys(); await ship(); if (!frozen) { await loosened(); await leaves(); await drip(); await atServices(); } return; }
-    if (!frozen) { await loosened(); await leaves(); await drip(); }
-    await recoveryRevocations();
-    await closedKeys();
-    await ship();
-    // The hands-on deployment: visitors' companies past their 24 hours are wiped (cloud/src/try/sweep.ts), whatever
-    // the other jobs do: it runs first and on its own, so neither of them failing can skip it.
-    if (env.tryIt) {
-      // Lane A's Claude reservations older than ten minutes are closed at their full amount (cloud/src/engine/spend.ts).
-      try { await sweepTry({ sql: env.sql, blobs: env.blobs, ...(env.engine ? { engine: env.engine } : {}), settle: expireStale, now: new Date() }); } catch (e) {
-        logEvent("error", "try_sweep_failed", { error: e instanceof Error ? e.message : String(e) });
-      }
-    }
-    if (frozen) { logEvent("warn", "daily_jobs_frozen", { note: "the platform freeze stands: the purge, the export sweep and the platform jobs wait until it is lifted" }); return; }
     // Each job on its own: one that fails is logged and never keeps the others from running. The purge and the export sweep
     // too (24 Dec 2026: before, a purge that failed as a whole skipped every retention job after it, that day).
     const edge = async (event: string, run: () => Promise<unknown>) => {
       try { await run(); } catch (e) { logEvent("error", event, { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
+    // A public list whose site gave no file is asked for again three hours later (./askAgain.ts), at the end of a five-minute
+    // run and one list a run: 11.6 MB, or 32 MB in parts, beside the 128 MB and 30 s of CPU of such a run. Nothing due: one row read each.
+    const listsAgain = async () => {
+      if (!env.engine) return;
+      let asked = false;
+      await edge("key_models_error", async () => { asked = (await readKeyModels(env.sql, env.outbound!, new Date(), {}, "again")) !== null; });
+      if (!asked) await edge("sanctions_list_renewal_error", () => renewSanctionsList(env.sql, env.outbound!, new Date(), { asset: env.asset }, "again"));
+    };
+    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await closedKeys(); await ship(); if (!frozen) { await loosened(); await leaves(); await drip(); await atServices(); await listsAgain(); } return; }
+    // The daily run (Purser Cloud) or the hourly one, the only one of purser-try, whose guard passes here and nowhere else.
+    // Cloudflare ends a run at 15 minutes, so the jobs that open every company's engine or read much come after the guard. Only
+    // this goes before it: the wipe of the visitors' companies, due every hour whatever else happens, and what starts by itself
+    // now (a loosened setting, a CFO's leave), which the guard must see. What the jobs after it find, the next pass reads: it
+    // looks a day back. Only the autopilot brings rows as old as that, so the guard passes again after it. A job that takes
+    // longer than its time here is not stopped: it goes on beside the next (ctx.waitUntil, to the end of the run).
+    const atMost = async (job: string, ms: number, run: () => Promise<void>): Promise<boolean> => {
+      const work = run();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<true>((ok) => { timer = setTimeout(() => ok(true), ms); });
+      const goesOn = (await Promise.race([work, late])) === true;
+      if (goesOn) { logEvent("warn", "job_goes_on_beside", { job, after_s: ms / 1000 }); ctx?.waitUntil(work); }
+      clearTimeout(timer);
+      return !goesOn;
+    };
+    // The hands-on deployment: visitors' companies past their 24 hours are wiped (cloud/src/try/sweep.ts), whatever
+    // the other jobs do: it runs first and on its own, so neither of them failing can skip it.
+    if (env.tryIt) await atMost("try_sweep", BEFORE_GUARD_MS, async () => {
+      // Lane A's Claude reservations older than ten minutes are closed at their full amount (cloud/src/engine/spend.ts).
+      try { await sweepTry({ sql: env.sql, blobs: env.blobs, ...(env.engine ? { engine: env.engine } : {}), settle: expireStale, now: new Date() }); } catch (e) {
+        logEvent("error", "try_sweep_failed", { error: e instanceof Error ? e.message : String(e) });
+      }
+    });
+    if (!frozen) { await atMost("loosened", BEFORE_GUARD_MS, loosened); await atMost("cfo_leaves", BEFORE_GUARD_MS, leaves); }
+    const guarded = await atMost("guard", GUARD_MS, guard);
+    if (!frozen) await drip();
+    await recoveryRevocations();
+    await closedKeys();
+    await ship();
+    if (frozen) { logEvent("warn", "daily_jobs_frozen", { note: "the platform freeze stands: the purge, the export sweep and the platform jobs wait until it is lifted" }); return; }
+    // A job that is a day's work and long (it opens every engine, or reads a store): once each UTC day, also where the cron is
+    // hourly. Claimed before it starts, in the rate limits' table, so a run that Cloudflare ends in one of these leaves the
+    // jobs after it to the next hour instead of ending there again. One that fails is tried the next day, as on the daily cron.
+    const daily = (event: string, job: string, run: () => Promise<unknown>) => edge(event, async () => { if (await withinRate(env.sql, `daily:${job}`, new Date(), { windowSec: 86_400, max: 1 })) await run(); });
     // What this run deleted, as counts and nothing else: the one line that shows the deletion happened, and on which day.
     const deleted = { companies: null as number | null, exports: null as number | null, spent_states: null as number | null };
     await edge("purge_failed", async () => { deleted.companies = (await purgeExpired(env.sql, env.blobs, new Date(), env.engine)).length; });
@@ -598,27 +649,38 @@ export default {
     await edge("sealing_change_failed", async () => { await noteSealingChanges(env.sql, new Date(), moved); });
     // 22 Dec 2026: files stored before they were encrypted, a small batch a day, and every file's key under the key that is
     // current now (./sealedFiles.ts). The engines encrypt their own as they are opened (./engine/fileKey.ts).
-    await edge("files_seal_failed", async () => {
+    await daily("files_seal_failed", "files_seal", async () => {
       const r = await asSealedFiles(env.blobs)!.seal();
       logEvent(r.unopenable || r.blocked ? "error" : "info", "files_encrypted", { ...r });
+    });
+    // 24 Dec 2026: the fingerprints of accounts stored plain here before (./accountMarks.ts); nothing without PURSER_SEAL_ACCOUNTS.
+    // Each company's own ledger is converted when its engine opens (./engine/hostWorker.ts).
+    await edge("accounts_mark_failed", async () => {
+      const r = await markOldAccounts(env.sql, new Date());
+      if (r.companies) logEvent(r.failed ? "error" : "info", "accounts_marked", { ...r });
     });
     // 12 Dec 2026: a signed checkpoint (Ed25519 + ML-DSA-65) over each company's security events (./securityCheckpoints.ts).
     await edge("security_checkpoints_failed", async () => {
       const r = await runSecurityCheckpoints(env.sql, new Date());
       if (r.made || r.failed) logEvent(r.failed ? "warn" : "info", "security_checkpoints", r);
     });
-    // 26 Dec 2026: the FIDO Alliance's list of unsafe kinds of approval key, once a day whatever the cron (./keyModels.ts).
+    // 26 Dec 2026: the FIDO Alliance's list of unsafe kinds of approval key, once a day whatever the cron (./keyModels.ts),
+    // and three hours after an attempt that got no file.
     // Before the next step, which opens every company's engine: each takes the list then, so its owners hear today.
     if (env.engine) await edge("key_models_error", () => readKeyModels(env.sql, env.outbound!, new Date()));
     // Signed audit checkpoints on a schedule (./engine/checkpoints.ts, controls L1): every company's engine opened, so a
     // quiet company's chain is signed and its anchor moved (signed) too; one without the key fails closed and is logged.
-    if (env.engine) await edge("checkpoint_schedule_failed", () => runScheduledCheckpoints(env.sql, env.engine!, { now: new Date() }));
+    if (env.engine) await daily("checkpoint_schedule_failed", "checkpoints", () => runScheduledCheckpoints(env.sql, env.engine!, { now: new Date() }));
     // The nightly autopilot (cloud/src/edge/autopilot.ts): each company's engine synced and its digest written, once a day.
-    if (env.engine && b.AUTOPILOT !== "off") await edge("autopilot_failed", () => runAutopilot(env.sql, env.engine!, { now: new Date() }));
+    // What it brought here from an engine can be a day old, and past the guard's day an hour from now: read in this run too.
+    if (env.engine && b.AUTOPILOT !== "off") await edge("autopilot_failed", async () => {
+      const r = await runAutopilot(env.sql, env.engine!, { now: new Date() });
+      if (guarded && r.done.length + r.failed.length) await atMost("guard", GUARD_MS, guard);
+    });
     await edge("autopilot_prune_failed", () => pruneAutopilot(env.sql, new Date()));
     // P15-010: the newest rows of every log table swept for a key, a whole account or an address (./storeSweep.ts):
     // where and which kind go to the log, never the value; a finding is an error to look into.
-    await edge("store_sweep_failed", async () => {
+    await daily("store_sweep_failed", "store_sweep", async () => {
       const r = await sweepCloudLogs(env.sql);
       logEvent(r.findings.length ? "error" : "info", "store_sweep", { tables: r.tables.length, rows: r.rows, capped: r.capped, findings: r.findings.length, first: r.findings.slice(0, 20) });
     });
@@ -672,7 +734,6 @@ export default {
       await edge("stats_write_failed", () => writeCounts(env.sql, new Date(), b.DB));
       await edge("stats_prune_failed", () => pruneCounts(env.sql, new Date()));
     }
-    await guard();
     // 24 Dec 2026: the sanctions list renewed from the EU's own file, once a day whatever the cron (./sanctionsRenewal.ts).
     // Late in the job: it reads 32 MB in parts (about 5 s of CPU), and one that died there would have skipped nothing else
     // but the sweep below. Only where engines screen against it.
@@ -680,8 +741,8 @@ export default {
     // P15-010: and the object store (./blobSweep.ts): a key in any object, any object outside a company's own places, of
     // a company gone or of an export past its day is a finding; accounts and addresses are counted per place. Last of
     // the daily jobs: it reads up to 500 objects, and if that runs the invocation into its CPU limit, the prunes, the
-    // key-expiry warnings, the evidence forwarding and the guard above have already run.
-    await edge("blob_sweep_failed", async () => {
+    // key-expiry warnings and the evidence forwarding above have already run.
+    await daily("blob_sweep_failed", "blob_sweep", async () => {
       const r = await sweepCloudBlobs(env.sql, env.blobs, new Date());
       logEvent(r.findings.length ? "error" : "info", "blob_sweep", { objects: r.objects, read: r.read, partial: r.partial, window: r.window, holding: r.holding, findings: r.findings.length, first: r.findings.slice(0, 20) });
     });

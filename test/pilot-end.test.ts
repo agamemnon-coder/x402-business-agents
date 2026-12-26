@@ -63,6 +63,16 @@ describe("the notices", () => {
     expect(await c.env.sql.first("SELECT told_ended_at FROM pilot_end WHERE tenant_id = ?", [p.id])).toEqual({ told_ended_at: null });
   });
 
+  it("the notice of one end has one key for each owner, so a run again the same day cannot send it twice where the first answer was lost", async () => {
+    const keys: string[] = [], e: PilotEndEnv = { ...env(), alerts: { email: { name: "fake", send: async (m) => { keys.push(m.idempotencyKey); return { ok: false, status: 0, retryable: false, lost: true }; } } } };
+    await runPilotEnds(e, at(30)); await runPilotEnds(e, at(30.1));
+    expect(keys).toHaveLength(2);
+    expect(new Set(keys).size).toBe(1);
+    await extendPilotWindow(c.env.sql, p.id, { days: 30, invoices: 0 }, "platform:x", at(31));
+    await runPilotEnds(e, at(60.5));
+    expect(new Set(keys).size).toBe(2);
+  });
+
   it("an extension starts them again for the new end, and an old end closes nothing", async () => {
     await run(25); await run(30);
     await extendPilotWindow(c.env.sql, p.id, { days: 30, invoices: 0 }, "platform:x", at(31));

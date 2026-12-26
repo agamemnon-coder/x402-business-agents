@@ -11,7 +11,7 @@
 
 import { isClosingKey } from "../../src/ledger/reports.js";
 import { csvCell } from "../../src/lib/csv.js";
-import { bookedBills, bookedEntries, type BillLine, type BookedBill } from "./bookCodes.js";
+import { billLine, bookedBills, bookedEntries, type BillLine, type BookedBill } from "./bookCodes.js";
 import type { SyncBatch } from "./sync.js";
 import type { TenantDb } from "./tenant.js";
 
@@ -86,21 +86,28 @@ const cents = (c: number) => (c / 100).toFixed(2);
 
 export const CSV_FORMATS = { xero: ["bills", "journals"], quickbooks: ["bills"], exact: ["bills", "journals"], lines: ["bills"] } as const;
 export type CsvFormat = keyof typeof CSV_FORMATS;
-/** A file, and how many bills (or journal entries) are not in it because a line needs a code (./bookCodes.ts). */
-export interface CsvFile { text: string; left_out: number; missing: string[] }
+/** What a file does not hold for another reason than a code, so nobody takes it for the whole: bills still held, entries in another currency. */
+export interface LeftOut { held: string[]; currency: string[] }
+/** The same for a header (x-purser-not-in-file): per reason how many, and the first twenty ids. Null when nothing was left out. */
+export function leftOutHeader(l: LeftOut): string | null {
+  const said = Object.entries(l).filter(([, ids]) => ids.length).map(([why, ids]) => [why, { n: ids.length, ids: ids.slice(0, 20).map((x: string) => x.replace(/[^\w.-]/g, "_").slice(0, 60)) }]);
+  return said.length ? JSON.stringify(Object.fromEntries(said)) : null;
+}
+/** A file, how many bills (or journal entries) are not in it because a line needs a code (./bookCodes.ts), and what else is not. */
+export interface CsvFile { text: string; left_out: number; missing: string[]; named: LeftOut }
 
 /**
  * One file: the header row each product documents, one row per booked line, with the company's own accounts and VAT
  * codes where it keeps a list. The VAT rate is the VAT code's own; a bill with a line that has no code is not in the file.
  */
 export async function billsCsv(db: TenantDb, format: CsvFormat, from: string | null, to: string | null): Promise<CsvFile> {
-  const { bills, needs } = await bookedBills(db, from, to);
-  const what = (b: BookedBill) => `${b.vendor} invoice ${b.invoice_no} (Purser ${b.id})`;
+  const { bills, needs, held } = await bookedBills(db, from, to);
+  const what = billLine;
   // The company's code, else the rate the code stands for, else Purser's code ("PRC_EU"): never a figure worked out from the
   // amounts. VAT that is not Dutch input VAT keeps its code (P21N, PF_DE19): a bare "21%" would be claimed back on import.
   const tax = (l: BillLine) => (l.own_vat || l.rate === null || l.claimed !== "yes" ? l.vat_code : `${l.rate}%`);
   const rows = (row: (b: BookedBill, l: BillLine, n: number) => (string | number)[]) => bills.flatMap((b) => b.lines.map((l, i) => row(b, l, i + 1)));
-  const file = (header: string[], r: (string | number)[][]): CsvFile => ({ text: csv(header, r), left_out: needs.length, missing: [...new Set(needs.flatMap((n) => n.codes))].sort() });
+  const file = (header: string[], r: (string | number)[][]): CsvFile => ({ text: csv(header, r), left_out: needs.length, missing: [...new Set(needs.flatMap((n) => n.codes))].sort(), named: { held, currency: [] } });
   if (format === "xero") {
     // Xero, "Import bills and credit notes": one row per line, grouped by InvoiceNumber; dates DD/MM/YYYY; amounts
     // tax-exclusive here (choose "Tax exclusive" at import).
@@ -121,14 +128,21 @@ export async function billsCsv(db: TenantDb, format: CsvFormat, from: string | n
   // Exact Online, "Inkoopboekingen" import template, its columns verbatim; dates year-month-day (Exact's D2), decimal dot
   // (N1). Bedrag is with VAT, as in the template's own example row (365.33, of which BTW-bedrag 58.33 at 19%).
   return file(["Dagboek: Code", "Boekjaar", "Periode", "Boekstuknummer", "Omschrijving: Kopregel", "Factuurdatum", "Vervaldatum", "Valuta", "Wisselkoers", "Betalingsconditie: Code", "Ordernummer", "Uw ref.", "Betalingsreferentie", "Code", "Naam", "Grootboekrekening", "Omschrijving", "BTW-code", "BTW-percentage", "Bedrag", "Aantal", "BTW-bedrag", "Opmerkingen", "Project", "Van", "Naar", "1099", "Kostenplaats: Code", "Kostenplaats: Omschrijving", "Kostendrager: Code", "Kostendrager: Omschrijving"],
-    rows((b, l) => { const d = b.issue_date ?? b.due_date; return ["", d.slice(0, 4), String(Number(d.slice(5, 7))), "", `${b.vendor} ${b.invoice_no}`, d, b.due_date, b.currency, "", "", "", b.invoice_no, "", "", b.vendor, l.account, what(b), l.own_vat || l.claimed !== "yes" ? l.vat_code : "", l.rate ?? "", cents(l.net_cents + l.vat_cents), 1, cents(l.vat_cents), `Purser ${b.id}`, "", "", "", "", l.cost_centre, "", "", ""]; }));
+    rows((b, l) => { const d = b.issue_date || b.due_date; return ["", d.slice(0, 4), String(Number(d.slice(5, 7))), "", `${b.vendor} ${b.invoice_no}`, d, b.due_date, b.currency, "", "", "", b.invoice_no, "", "", b.vendor, l.account, what(b), l.own_vat || l.claimed !== "yes" ? l.vat_code : "", l.rate ?? "", cents(l.net_cents + l.vat_cents), 1, cents(l.vat_cents), `Purser ${b.id}`, "", "", "", "", l.cost_centre, "", "", ""]; }));
 }
 
-/** The ledger's entries between two days as journals: Xero manual journals (debit +, credit −) or Exact memoriaal. */
+/** The currency the companies' books are kept in: a Xero manual journal names none, so it can hold no other. */
+const BASE = "EUR";
+/**
+ * The ledger's entries between two days as journals: Xero manual journals (debit +, credit −) or Exact memoriaal. Xero's
+ * file has no column for a currency: an entry in another one is left out and named, never written as if it were euros.
+ */
 export async function journalsCsv(db: TenantDb, format: "xero" | "exact", from: string | null, to: string | null): Promise<CsvFile> {
   const { entries, left_out, missing } = await bookedEntries(db, from, to);
   const rows: (string | number)[][] = [];
+  const named: LeftOut = { held: [], currency: [] };
   for (const { entry: e, lines } of entries) {
+    if (format === "xero" && lines.some((l) => l.line.currency !== BASE)) { named.currency.push(String(e.entry_id)); continue; }
     lines.forEach((l, i) => {
       const amount = cents(l.line.debit_cents - l.line.credit_cents);
       if (format === "xero") rows.push([i === 0 ? `${e.description} (Purser entry ${e.entry_id})` : "", i === 0 ? dmy(e.posting_date) : "", e.description, l.account, l.vat_code, amount]);
@@ -136,9 +150,9 @@ export async function journalsCsv(db: TenantDb, format: "xero" | "exact", from: 
     });
   }
   // Xero, "Add, import and post manual journals": Narration and Date on a journal's first row only; debits positive.
-  if (format === "xero") return { text: csv(["*Narration", "*Date", "Description", "*AccountCode", "*TaxRate", "*Amount"], rows), left_out, missing };
+  if (format === "xero") return { text: csv(["*Narration", "*Date", "Description", "*AccountCode", "*TaxRate", "*Amount"], rows), left_out, missing, named };
   // Exact Online, "Memoriaalboekingen" import template, its columns verbatim; one Bedrag, debit positive, credit negative.
-  return { text: csv(["Dagboek: Code", "Boekjaar", "Periode", "Boekstuknummer", "Valuta", "Wisselkoers", "Boekingsdatum", "Grootboekrekening", "Omschrijving", "Onze ref.", "Bedrag", "Aantal", "BTW-code", "BTW-percentage", "BTW-bedrag", "Opmerkingen", "Project", "Kostenplaats: Code", "Kostenplaats: Omschrijving", "Kostendrager: Code", "Kostendrager: Omschrijving", "Code", "Naam"], rows), left_out, missing };
+  return { text: csv(["Dagboek: Code", "Boekjaar", "Periode", "Boekstuknummer", "Valuta", "Wisselkoers", "Boekingsdatum", "Grootboekrekening", "Omschrijving", "Onze ref.", "Bedrag", "Aantal", "BTW-code", "BTW-percentage", "BTW-bedrag", "Opmerkingen", "Project", "Kostenplaats: Code", "Kostenplaats: Omschrijving", "Kostendrager: Code", "Kostendrager: Omschrijving", "Code", "Naam"], rows), left_out, missing, named };
 }
 
 /**
@@ -242,7 +256,7 @@ export interface ConnectionsCatalogue {
 export function connectionsCatalogue(origin: string): ConnectionsCatalogue {
   const client = (name: string, kind: ConnectionKind, anchor: string, what: string): Omit<Connection, keyof Extra> => ({ name, kind, direction: "read", group: "ai", where: `${origin}/connect-ai`, what, doc: doc(`docs/connect-claude.md#${anchor}`) });
   return {
-    rule: "Every connection reads, notifies or exports. None moves money, approves a payment, changes a limit or writes to Purser's books; an accounting system receives drafts or entries a person there checks. Every payment needs the CFO's Face ID in Purser Cloud.",
+    rule: "Every connection reads, notifies or exports. None moves money, approves a payment, changes a limit or writes to Purser's books; an accounting system receives drafts or entries a person there checks. Every payment a connection asks for needs the CFO's Face ID in Purser Cloud.",
     connections: ([
       { name: "T:0 (outside ledger)", kind: "sandbox", direction: "export", group: "rails", where: "npm run t0 (src/accounting/t0.ts, the runner)", what: "Copies Purser's journal entries to T:0, a second ledger, and compares the two, account by account. It moves no money.", doc: doc("docs/t0.md") },
       { name: "MCP server (Connect any AI)", kind: "live", direction: "read", group: "ai", where: `${origin}/mcp`, what: "Claude, ChatGPT or another AI app reads your books and answers your questions. It can never approve or pay.", doc: doc("docs/connect-any-ai.md") },

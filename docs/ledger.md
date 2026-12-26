@@ -61,8 +61,8 @@ once; run it as often as you like.
 | `npm run ledger -- vat --quarter 2026Q4` | Overview for the Dutch VAT return (rubrics 1a to 5c) |
 | `npm run ledger -- ageing receivables` / `payables` | Open customer and supplier invoices, by due date |
 | `npm run ledger -- cash` / `stock` | Cash per account and currency; stock at average cost |
-| `npm run ledger -- close --month 2026-11` | Locks a month and every month before it; a late item posts on the first day after the last closed month |
-| `npm run ledger -- close --year 2026` | Moves the year's result to retained earnings and locks the year |
+| `npm run ledger -- close --month 2026-11` | Locks a month and every month before it, for good: refused while the month is not over, and while an earlier month with entries is still open unless `--with-earlier` is added. A late item posts on the first day after the last closed month |
+| `npm run ledger -- close --year 2026` | Moves the year's result to retained earnings and locks the year, once it is over (the same two refusals) |
 | `npm run ledger -- export --csv` / `--json` | Every line; the JSON carries the chain check |
 | `npm run ledger -- verify` | Recomputes the ledger's hash chain from the first entry |
 | `npm run ledger -- serve` | All reports on a read-only page at http://127.0.0.1:4500/ |

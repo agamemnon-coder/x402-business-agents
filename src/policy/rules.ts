@@ -7,7 +7,8 @@ import { agentName } from "../config/brand.js";
 import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { stopped } from "./velocity.js";
-import { GUARD_PREFIX, guardPaused, isGuardKey } from "./guardHold.js";
+import { ALONE_AGENTS, type AloneAgent } from "../lib/aloneAgents.js";
+import { GUARD_PREFIX, guardKeys, guardPaused, isGuardKey } from "./guardHold.js";
 import { PERSON_STOP_KEY, PERSON_STOP_RULE, personStopRef, personStopWords, standingPersonStop, type PersonStop } from "./personStop.js";
 import { activeAlarmPause, ALARM_PAUSE_KEY, ALARM_PAUSE_RULE, alarmPauseWords, type AlarmPause } from "./alarmPause.js";
 import { agentsOn } from "../config/agents.js";
@@ -377,6 +378,20 @@ export function paused(db: DB, agent: string): boolean {
   const row = db.prepare("SELECT value FROM settings WHERE key = ?").get(`pause.${agent}`) as { value: string } | undefined;
   // Sentinel Guard's pause (src/policy/guardHold.ts) stops the agent the same way; only the CFO's passkey lifts it.
   return row?.value === "on" || guardPaused(db, agent);
+}
+
+/** The Payer or the Checker, when it is paused. */
+export const aloneAgentPaused = (db: DB): AloneAgent | undefined => ALONE_AGENTS.find((a) => paused(db, a));
+
+/**
+ * Whether a pause of the Payer or the Checker was set or lifted at or after `since`: the settings keep the time of their
+ * last change, so a pause that came and went is seen too.
+ */
+export function alonePauseTouched(db: DB, since: string): boolean {
+  const keys = ALONE_AGENTS.flatMap((a) => [`pause.${a}`, guardKeys.pause(a)]);
+  const rows = db.prepare(`SELECT updated_at FROM settings WHERE key IN (${keys.map(() => "?").join(", ")})`).all(...keys) as { updated_at: string }[];
+  // A time that cannot be read counts as after: refused rather than paid.
+  return rows.some((r) => !(Date.parse(r.updated_at) < Date.parse(since)));
 }
 
 export function policyValue(db: DB, key: string): string {

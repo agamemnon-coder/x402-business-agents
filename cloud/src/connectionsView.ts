@@ -157,4 +157,7 @@ function connectionsViewOf(cat,t,tk,el,o){
  * The marks the cards show, as data URLs (the console's img-src allows data:): every file of cloud/src/brandLogos.gen.ts
  * and the Airwallex wordmark of the "Built on" badge. The console passes them to connectionsViewOf as o.logos.
  */
-export const CONNECTIONS_LOGOS_JS = `const BRAND_LOGOS=${JSON.stringify({ airwallex: { name: "Airwallex", uri: AIRWALLEX_LOGO_DATA_URL }, ...Object.fromEntries(Object.entries(BRAND_LOGOS).map(([k, v]) => [k, { name: v.name, uri: v.uri }])) }).replace(/</g, "\\u003c")};\n`;
+const logos: Record<string, { name: string; uri: string }> = { airwallex: { name: "Airwallex", uri: AIRWALLEX_LOGO_DATA_URL }, ...Object.fromEntries(Object.entries(BRAND_LOGOS).map(([k, v]) => [k, { name: v.name, uri: v.uri }])) };
+const said = (v: unknown): string => JSON.stringify(v).replace(/</g, "\\u003c");
+// Claude's own by itself too: the pages that show only that one do not load the others (docs/portal-parts.md).
+export const CONNECTIONS_LOGOS_JS = `const CLAUDE_LOGO=${said(logos.claude)};\nconst BRAND_LOGOS=Object.assign(${said({ ...logos, claude: undefined })},{claude:CLAUDE_LOGO});\n`;

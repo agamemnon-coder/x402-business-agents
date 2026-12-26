@@ -26,7 +26,8 @@ export interface Party { id: string; name: string; does: string; data: string[];
  * What this deployment sends with: its e-mail service, and whether this company's payments can go to Airwallex.
  * `bank: false` only where its engine says so (Purser's own test bank pays); not known counts as yes.
  */
-export interface Deployment { mail?: boolean; bank?: boolean }
+export interface Deployment { /** "cloudflare": through the service that serves Purser itself (./mailOut.ts); true: through Resend. */ mail?: boolean | "cloudflare"; bank?: boolean }
+export const mailedBy = (a: { email?: { name: string } } | undefined): boolean | "cloudflare" => (a?.email?.name === "cloudflare" ? "cloudflare" : !!a?.email);
 
 type Provider = { id: string; name: string; service: string; location: string; criticality: string; transfer: { data_country: string }; data_shared?: { level: string; what: string }[] };
 const PROVIDERS = (REGISTER as { providers: Provider[] }).providers;
@@ -72,7 +73,8 @@ export const RULES: Readonly<Record<string, (u: Uses, d: Deployment) => Group>> 
   anthropic: claude,
   "aws-bedrock": (u) => (bedrockInUse() ? claude(u) : "off"),
   // Every owner's security notice goes by e-mail where this deployment has an e-mail service; an alert only where set.
-  resend: (u, d) => (d.mail ? "always" : when(u.alerts.has("email"))),
+  // Where Cloudflare sends the mail, nothing goes to Resend.
+  resend: (u, d) => (d.mail === "cloudflare" ? "off" : d.mail ? "always" : when(u.alerts.has("email"))),
   twilio: (u) => when(u.alerts.has("whatsapp")),
   slack: (u) => when(u.alerts.has("slack") || u.hooks.has("slack")),
   ntfy: (u) => when(u.alerts.has("ntfy")),

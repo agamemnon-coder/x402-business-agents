@@ -80,7 +80,7 @@ describe("the keyboard, the screen reader and small screens", () => {
     const scope = await page("/pilot-scope");
     expect(scope).toMatch(/\.ps input:focus-visible,\.ps select:focus-visible,\.ps textarea:focus-visible\{outline: 3px/);
     expect(scope).not.toMatch(/\.ps input:focus[^{]*\{[^}]*outline: none/);
-    expect(await page("/verify")).toContain(".pick label:has(+ input:focus-visible) { outline: 3px");
+    expect(await page("/verify")).toContain(".act .btn:has(input:focus-visible) { outline: 3px");
     expect(await page("/business")).toContain(".pr-drop:has(input:focus-visible) .pr-dz { outline: 3px");
     expect(await page("/proof")).toContain(".proofp :is(a, button, summary, input) { scroll-margin-top: 130px; }");
   });
@@ -134,7 +134,7 @@ describe("the portal", () => {
     expect(portal).toContain(":root:root:root:root body .btn.danger.solid { color: var(--surface) !important; }");
   });
   it("the beta row's title is one element, never '[object HTMLSpanElement]'", () => {
-    expect(portal).toContain("settingsRow(el('span','',[NL?'Onderhandelagent ':'Negotiation agent ',el('span','wl-beta',wl('beta'))])");
+    expect(portal).toContain("settingsRow(el('span','',[NL?'Onderhandelagent ':'Negotiation agent ',el('span','wl-beta',wlw('beta'))])");
   });
   it("on a phone the people, the agents and a page's buttons stay inside the page", () => {
     expect(portal).toContain("#view table.ppl td:nth-child(3) { grid-column: 1 / -1; }");

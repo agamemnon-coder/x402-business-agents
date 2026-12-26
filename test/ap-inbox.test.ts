@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ibanSha } from "../src/agents/invoice.js";
 import { ingestDocument, ingestEmail, type InboxDeps } from "../src/ap/inbox.js";
-import { parseEml } from "../src/ap/eml.js";
+import { parseEml } from "../src/lib/eml.js";
 import { apInvoice, apInvoices } from "../src/ap/store.js";
 import type { Asker } from "../src/ap/read.js";
 import { openDb, type DB } from "../src/db/open.js";

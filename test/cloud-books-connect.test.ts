@@ -152,6 +152,25 @@ describe("each company connects its own Xero", () => {
     expect((await c.req("GET", "/v1/connect/xero/token", { key: b.key })).status).toBe(409);
   });
 
+  it("a bill still held is not sent, and the answer names it; one that Xero holds already is not named again", async () => {
+    await connect(a, "xero", ORG_A);
+    await seedBills(a, "A");
+    // Held: not in the books, as the ledger's feed leaves it (cloud/src/bookCodes.ts bookedBills).
+    const hold = async (on: boolean) => {
+      await c.env.sql.run("UPDATE invoices SET status = ? WHERE tenant_id = ? AND id = 'AP-A-2'", [on ? "needs_review" : "ready", a.id]);
+      await c.env.sql.run("UPDATE ledger_entries SET entry_json = json_set(entry_json, '$.source_key', ?) WHERE tenant_id = ? AND entry_id = 2", [on ? "other" : "ap-accrual|AP-A-2", a.id]);
+    };
+    await hold(true);
+    const one = await c.req("POST", "/v1/connect/xero/bills", { key: a.session, body: {} });
+    expect(one.json).toMatchObject({ pushed: [{ invoice_id: "AP-A-1" }], failed: [], remaining: 0, held: ["AP-A-2"] });
+    expect(f.bills).toHaveLength(1);
+    // Released and sent; held again later, it is in Xero all the same.
+    await hold(false);
+    expect((await c.req("POST", "/v1/connect/xero/bills", { key: a.session, body: {} })).json).toMatchObject({ pushed: [{ invoice_id: "AP-A-2" }], held: [] });
+    await hold(true);
+    expect((await c.req("POST", "/v1/connect/xero/bills", { key: a.session, body: {} })).json).toMatchObject({ pushed: [], held: [] });
+  });
+
   it("sends each bill once, as a DRAFT ACCPAY with Purser's VAT, never authorised or paid", async () => {
     await connect(a, "xero", ORG_A);
     await seedBills(a, "A");

@@ -104,7 +104,8 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | What a person would be able to do in each role, before it is changed (24 Dec); the route itself then admits only a signed-in owner | `GET /v1/users/{id}/role-rights` | yes | yes | no | no | no | no | admin |
 | Stop a waiting change (24 Dec); the route itself then admits only an owner or the CFO, and no key | `POST /v1/waiting/{id}/stop` | yes | yes | yes | yes | yes | yes | none (session only) |
 | Find the invoices that name a person (24 Dec); the route itself then admits only an owner with their passkey | `POST /v1/engine/person-search` | yes | yes | yes | yes | yes | yes | none (session only) |
-| Cancel an approved payment before it is paid (the cancel window) | `POST /v1/engine/proposals/{id}/cancel` | no | yes | yes | no | no | no | never |
+| Cancel an approved payment before it is paid (the cancel window), or a batch that waits for its signature | `POST /v1/engine/proposals/{id}/cancel` | no | yes | yes | no | no | no | never |
+| Take a payment out of a batch before it is signed | `POST /v1/engine/proposals/{id}/lines/{line}/remove` | no | yes | yes | no | no | no | never |
 | File a waiting headless ask into the engine as a proposal (approves nothing: the CFO then signs its exact terms) | `POST /v1/headless/asks/{id}/file` | no | yes | yes | no | no | no | never |
 | Reject a waiting headless ask | `POST /v1/headless/asks/{id}/reject` | no | yes | yes | no | no | no | never |
 | Draft a delegation's terms (a record of who may prepare; never makes a deputy an approver) | `POST /v1/headless/delegations/draft` | no | yes | yes | no | no | no | never |
@@ -158,6 +159,11 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Close a purchase order | `POST /v1/engine/purchase-orders/close` | yes | yes | no | no | no | yes | none (session only) |
 | Bring purchase orders as a CSV | `POST /v1/engine/purchase-orders/import` | yes | yes | no | no | no | yes | none (session only) |
 | Say that a held invoice is not paid (final, with a reason, every owner told; no passkey, since it can only stop money; never one that sets another invoice free; 22 Dec) | `POST /v1/engine/invoices/{id}/do-not-pay` | yes | yes | no | no | no | yes | none (session only) |
+| Say that a bill was already paid another way (Purser never pays a closed bill; 24 Dec) | `POST /v1/engine/invoices/{id}/paid-elsewhere` | yes | yes | no | no | no | yes | none (session only) |
+| Open such a bill again (the CFO then signs its payment whatever its amount; 24 Dec) | `POST /v1/engine/invoices/{id}/paid-elsewhere/reopen` | yes | yes | no | no | no | yes | none (session only) |
+| See which mails brought no invoice (24 Dec) | `GET /v1/mail/no-invoice` | yes | yes | no | no | no | yes | none (session only) |
+| Read one of those mails: sender, subject, files and links (24 Dec) | `GET /v1/mail/{id}/summary` | yes | yes | no | no | no | yes | none (session only) |
+| Say what such a mail was (24 Dec) | `POST /v1/mail/{id}/settle` | yes | yes | no | no | no | yes | none (session only) |
 | Add a new supplier from an invoice (a payee, then the CFO's passkey) | `POST /v1/engine/invoices/{id}/supplier` | yes | yes | no | no | no | no | admin |
 | Add a supplier contact to the master data, from the company's own records (the call-back is made on it; a signed-in owner, fresh passkey assertion) | `POST /v1/engine/supplier-contacts` | yes | yes | no | no | no | no | none (session only) |
 | Put a phone number on file that the owner found themselves, for a new or changed account with no number from before the change that can be reached; for a changed account whose new bill prints it too, someone else then records the yes, where there is someone else (a signed-in owner, fresh passkey assertion) | `POST /v1/engine/callbacks/accounts/{id}/phone` | yes | yes | no | no | no | no | none (session only) |
@@ -240,7 +246,7 @@ approval key, then approvals. Now (src/engine/host.ts `passkeyFinish`, cloud/src
 - **What stays open** in who confirms a key:
   - The owners can end the CFO's say, one of them or all together, but never at once and never unheard: "Taking the CFO's
     say away" below. **A CFO without an address on record gets no e-mail**, and neither does anyone while the
-    company's Purser Cloud has no e-mail provider; then only the owners and the company's log have it, and the answer to
+    company's Purser Cloud has no e-mail provider ([cloud.md](../cloud.md#purser-clouds-own-e-mail)); then only the owners and the company's log have it, and the answer to
     the owner says so (`cfo_told`). When an owner changes the address first, the old address is told of that.
   - While no CFO holds a key that is past its cooling-off, or one that a CFO's own key confirmed, an only owner can still
     confirm a key on the CFO's account, or one for a person of their own. That is so in the first 72 hours of a first

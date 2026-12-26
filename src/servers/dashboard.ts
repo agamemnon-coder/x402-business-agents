@@ -50,6 +50,7 @@ import { bandLogoFiles } from "../redesign/integrations.js";
 import { trySignPage } from "../try/sign.js";
 import { tryVerifyPage } from "../try/verify.js";
 import { verifyBundlePage } from "../proof/verifyPage.js";
+import { ROB_PATH, robPage } from "../redesign/rob.js";
 import { adminKeyPage } from "../ops/adminKeyPage.js";
 import { inboxPage } from "../ops/inboxPage.js";
 import { PROOF_SAMPLES } from "../proof/bundle.js";
@@ -510,6 +511,9 @@ export const PROOF_SAMPLE_TEXT: Record<string, string> = Object.fromEntries(Obje
 export const VERIFY_BUNDLE_PAGE = withSeo(verifyBundlePage({ paid: JSON.parse(PROOF_SAMPLE_TEXT[PROOF_SAMPLES.paid]!), refused: JSON.parse(PROOF_SAMPLE_TEXT[PROOF_SAMPLES.refused]!) }), "/verify");
 // worker-src 'self': the ML-DSA check runs in the site's own worker (src/proof/verifyPage.ts VERIFY_PQ_JS).
 export const VERIFY_BUNDLE_CSP = cspFor(VERIFY_BUNDLE_PAGE).replace("connect-src 'self'", "connect-src 'none'").replace(/(; worker-src [^;]+)?$/, "; worker-src 'self'");
+/** /rob, "Try to rob Purser" (24 Dec 2026): the checks run in the page's own Worker, and the page may open no connection. */
+export const ROB_PAGE = withSeo(robPage(), ROB_PATH);
+export const ROB_CSP = cspFor(ROB_PAGE).replace("connect-src 'self'", "connect-src 'none'").replace(/(; worker-src [^;]+)?$/, "; worker-src 'self'");
 // /tools/admin-key: a Purser Cloud platform admin key made in the owner's browser (src/ops/adminKeyPage.ts), with the
 // code of npm run cloud:admin-key. No server call at all: connect-src 'none', as /verify.
 export const ADMIN_KEY_PAGE = adminKeyPage();

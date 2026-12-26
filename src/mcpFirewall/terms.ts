@@ -67,12 +67,14 @@ function byNames(args: Record<string, unknown>) {
   return out;
 }
 
-const knownName = (key: string) => AMOUNT_KEYS.has(key) || MINOR_KEYS.has(key) || CURRENCY_KEYS.has(key) || PAYEE_KEYS.has(key) || REFERENCE_KEYS.has(key);
+/** What a common argument name says a value is, or null: an amount, a currency, a payee or a reference. */
+const commonName = (key: string) => AMOUNT_KEYS.has(key) || MINOR_KEYS.has(key) ? "amount" : CURRENCY_KEYS.has(key) ? "currency" : PAYEE_KEYS.has(key) ? "payee" : REFERENCE_KEYS.has(key) ? "reference" : null;
 
 /**
  * Why the arguments cannot all be shown for certain, or null: the first key, at any depth, that no default name and no
  * path in the owner's map covers (inside a payee also a payee detail, inside an amount object its `value`), or a nesting
- * deeper than the terms show. Fail closed: an argument nobody named is never forwarded on a signature that did not name it.
+ * deeper than the terms show. With a map only the mapped paths are read, so an amount, currency or payee under a common
+ * name the map leaves out is refused as well: the rules would work with the other one. Fail closed: an argument nobody named is never forwarded on a signature that did not name it.
  */
 function unrecognised(args: Record<string, unknown>, cls: "money" | "payee", map: ArgMap | undefined): string | null {
   const mapped = map ? [map.amount, map.currency, ...[map.payee ?? []].flat(), map.reference].filter((p): p is string => typeof p === "string" && p !== "") : [];
@@ -87,7 +89,9 @@ function unrecognised(args: Record<string, unknown>, cls: "money" | "payee", map
     }
     for (const k of Object.keys(v).sort()) {
       const p = path ? `${path}.${k}` : k, key = keyOf(k);
-      const ok = isMapped(p) || knownName(key) || (ctx === "payee" && PAYEE_DETAIL_KEYS.has(key)) || (ctx === "amount" && key === "value");
+      const says = commonName(key);
+      if (map && says && says !== "reference" && !isMapped(p)) return `the argument ${p.slice(0, 200)} names ${says === "amount" ? "an amount" : `a ${says}`} that the firewall's configuration does not map; nothing is filed on a guess`;
+      const ok = isMapped(p) || says !== null || (ctx === "payee" && PAYEE_DETAIL_KEYS.has(key)) || (ctx === "amount" && key === "value");
       if (!ok) return `the argument ${p.slice(0, 200)} is not recognised: no default argument name covers it and the firewall's configuration does not map it`;
       const r = visit(v[k], p, depth + 1, ctx === "payee" || PAYEE_KEYS.has(key) ? "payee" : AMOUNT_KEYS.has(key) ? "amount" : "top");
       if (r) return r;

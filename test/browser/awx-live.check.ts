@@ -142,9 +142,12 @@ try {
     ok(await page.$eval(".awov a.awov-go", (a) => a.getAttribute("href")) === "#/airwallex", `${name}: the Overview card opens the Airwallex tab`);
     ok((await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 0, `${name}: the Overview is no wider than the screen`);
     if (shots) await (await page.$(".awov"))!.screenshot({ path: join(shots, `console-overview-airwallex-standin-${name}.png`) });
-    // The Agents tab links here.
+    // The Agents tab links here, behind its line for whoever does the technology (26 Dec).
     await page.goto(`${ORIGIN}/#/agents`);
-    await page.waitForSelector("#view a[href='#/airwallex']");
+    const fold = page.locator("#view details.rg-fold", { has: page.locator("a[href='#/airwallex']") });
+    await fold.locator("> summary").click();
+    await fold.locator("a[href='#/airwallex']").click();
+    await page.waitForSelector("#view .aw-transfers");
     ok(true, `${name}: the Agents tab links to the agents' live cards`);
     await ctx.close();
   }

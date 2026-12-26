@@ -31,7 +31,8 @@ import { practiceAloneRefusal, practiceLimitInForce } from "./practiceAlone.js";
 import { aloneGate } from "./aloneGate.js";
 import { ANOMALY_HELD, ANOMALY_SCORED, anomalyCodes, anomalyReasons, anomalyScore } from "./anomaly.js";
 import { twoPeopleReason, twoPeopleWhy, withTwoPeople } from "./usualAmount.js";
-import { ALONE_KINDS, approvalSignatureRefusal, POLICY_METHOD, resumeRefusal, WITHIN_LIMIT } from "./signedApproval.js";
+import { sentUnread } from "../payouts/sentBeforeRestore.js";
+import { ALONE_KINDS, approvalSignatureRefusal, pausedSinceApproval, payoutUnderWay, POLICY_METHOD, resumeRefusal, WITHIN_LIMIT } from "./signedApproval.js";
 import { typedApprovalRefusal } from "./typedApproval.js";
 import { notaryRefusalDetail } from "../notary/guard.js";
 import { requestedInside } from "../engine/requestedBy.js";
@@ -55,6 +56,7 @@ import { VOP_HELD, vopHold, vopRefusal } from "./vop.js";
 import { cloneHoldRefusal } from "./cloneHold.js";
 import { refusedBefore } from "./refusedBefore.js";
 import { CLONE_LOOKUP_ONLY, invoiceRefusal } from "./letGo.js";
+import { outsideRefusal } from "./paidOutside.js";
 import { directDebitRefusal, everCollected } from "./debitHold.js";
 import { ANOMALY_MODEL_HELD, anomalyModelHold } from "../fraudmodel/gate.js";
 import { FRAUD_INTEL_HELD, fraudIntelHold } from "../fraudintel/ledger.js";
@@ -110,9 +112,9 @@ export function nextProposalId(db: DB): string {
   return `P-${String(n + 1).padStart(4, "0")}`;
 }
 
-/** A proposal the caller's guard refused inside createProposal's transaction; nothing was written. */
+/** A proposal refused at filing; nothing was written. `byGuard`: by the caller's own guard inside the transaction (another plan of the bill, say). */
 export class ProposalRefused extends Error {
-  constructor(readonly reason: string) { super(`proposal refused: ${reason}`); this.name = "ProposalRefused"; }
+  constructor(readonly reason: string, readonly byGuard = false) { super(`proposal refused: ${reason}`); this.name = "ProposalRefused"; }
 }
 
 /**
@@ -142,7 +144,7 @@ export function createProposal(
   return db.transaction(() => {
     // A caller's guard runs inside the write lock (BEGIN IMMEDIATE), so no other run can file between its check and the insert.
     const refused = args.guard?.(db) ?? null;
-    if (refused) throw new ProposalRefused(refused);
+    if (refused) throw new ProposalRefused(refused, true);
     // 30 Nov (security review finding 2): a payment for a person is filed only with a confirmation channel, or opted out.
     const unconfirmed = confirmationRefusal(db, args.terms as { kind?: unknown; amount?: unknown; currency?: unknown });
     if (unconfirmed) throw new ProposalRefused(unconfirmed);
@@ -189,6 +191,17 @@ function expireIfDue(db: DB, p: ProposalRow, now: Date): boolean {
     audit(db, "system", "proposal.expired", p.proposal_id, { expires_at: p.expires_at }, now);
   }
   return true;
+}
+
+/**
+ * One request whose time to be signed has passed is closed now (24 Dec): its bill is filed anew, and must not wait for the
+ * next sync to notice. Only one that still waits: never an approved, running, failed or filed payment. True: it is closed.
+ */
+export function lapseWaiting(db: DB, proposalId: string, local: Date): boolean {
+  return db.transaction((): boolean => {
+    const p = db.prepare("SELECT * FROM proposals WHERE proposal_id = ? AND status = 'PENDING_APPROVAL'").get(proposalId) as ProposalRow | undefined;
+    return !!p && expireIfDue(db, p, secureTimes(db, local).expiry);
+  }).immediate();
 }
 
 /**
@@ -378,7 +391,7 @@ export { POLICY_METHOD, WITHIN_LIMIT };
  * records code's rule as its origin (src/executors/index.ts approvalOrigin). Governance (26 Nov): a task mandate or task
  * token (src/policy/aloneGate.ts; `invoice.issueDate` is the date Purser's own parser read, `alsoRead` what a model read) and the anomaly hold can refuse too.
  */
-export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { currency: string; amount: string }; rule: string; agent: string; invoice?: { issueDate?: string | null; alsoRead?: readonly (string | null)[] }; taskToken?: string }, now = new Date()): { ok: true } | WithinLimitRefusal {
+export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { currency: string; amount: string }; rule: string; agent: string; proposedBy?: "payer" | "code"; invoice?: { issueDate?: string | null; alsoRead?: readonly (string | null)[] }; taskToken?: string }, now = new Date()): { ok: true } | WithinLimitRefusal {
   return db.transaction((): { ok: true } | WithinLimitRefusal => {
     const no = (reason: string, code?: WithinLimitRefusal["code"]): WithinLimitRefusal => ({ ok: false as const, reason, ...(code ? { code } : {}) });
     const p = get(db, args.proposalId);
@@ -403,7 +416,10 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     // 22 Dec 2026: a bill the supplier collects itself is never approved by code (src/policy/debitHold.ts).
     const debit = directDebitRefusal(db, p.proposal_id);
     if (debit) return no(`${p.proposal_id}: ${debit}`, "direct_debit");
-    // Nor once a person released it, on this copy of the bill or on another: the CFO signs it with that known.
+    // 24 Dec 2026: nor one a person closed as paid another way (src/policy/paidOutside.ts).
+    const outside = outsideRefusal(db, p.proposal_id);
+    if (outside) return no(`${p.proposal_id}: ${outside}`);
+    // Nor once a person released a collected bill, on this copy of it or on another: the CFO signs it with that known.
     if (everCollected(db, p.proposal_id)) return no(`${p.proposal_id}: its supplier said it collects this bill itself, and a person released it: the CFO signs it`, "direct_debit");
     // 24 Dec 2026: nor a bill of which a person refused a payment before (./refusedBefore.ts).
     const refused = refusedBefore(db, terms as Parameters<typeof refusedBefore>[1]);
@@ -514,6 +530,8 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     transition(db, p.proposal_id, "PENDING_APPROVAL", "APPROVED");
     audit(db, "system", WITHIN_LIMIT, p.proposal_id, {
       terms_sha256: p.terms_sha256, approver, method: POLICY_METHOD, agent: args.agent, rule: args.rule.slice(0, 600),
+      // `agent` is whose limits and task mandates it was checked against, also at the execution; this is who proposed it.
+      ...(args.proposedBy ? { proposed_by: args.proposedBy } : {}),
       // Within the limit, the amount is a string and the currency is the limit's own (aloneDecision).
       amount: String(amount), currency: args.limit.currency, limit: `${args.limit.currency} ${args.limit.amount}`, policy_version: policy.version, ...EARLIER_COUNTED,
       // Where the limit comes from, in words: signed by the CFO (and which policy change), or a labelled system default.
@@ -788,6 +806,10 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
           audit(db, "system", REFUSED_UNSIGNED, proposalId, { reason: unsigned.slice(0, 400), terms_sha256: recomputed, check: sig ? "unsigned" : notary!.check }, now);
           return { unsigned, check: sig ? "unsigned" : notary!.check };
         }
+        // A pause of the Payer or the Checker since code approved it to be paid alone (src/policy/signedApproval.ts). A
+        // re-run whose payout may be at the bank goes on to look it up; signerStopped refuses anything new there.
+        const resting = payoutUnderWay(db, proposalId, { own: true }) ? null : pausedSinceApproval(db, proposalId);
+        if (resting) throw new Error(`${proposalId}: ${resting}`);
         // Again inside the write lock, so nothing can change between the gate and the transition.
         const why = hubGateRefusal(db, p, now);
         if (why) throw new Error(why);
@@ -825,7 +847,7 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
         if (vop) throw new Error(`${proposalId}: ${vop}`);
         // Round 7 (second review B3): an invoice this pays that another supplier's invoice copies (the same number and
         // total) is paid nothing, signed or not, until a person decides (src/policy/cloneHold.ts); nor is one that was
-        // rejected or given back since it was signed, or that its supplier collects itself (src/policy/letGo.ts, 22 Dec). A FAILED re-run that may have reached
+        // rejected or given back since it was signed, closed as paid another way, or that its supplier collects itself (src/policy/letGo.ts, 22 Dec). A FAILED re-run that may have reached
         // the bank is let through to look up and adopt only, as for sanctions above: the executors ask the same again
         // right before every create and send nothing. A batch has no such ask of its own here, so it stays refused.
         const held = invoiceRefusal(db, proposalId);
@@ -979,6 +1001,8 @@ export function cancelApproved(db: DB, proposalId: string, who: { by: string; ho
     try { kind = String((JSON.parse(p.terms_json) as { kind?: unknown }).kind ?? p.kind); } catch { /* the column's kind */ }
     if (!COOLDOWN_KINDS.has(kind)) return { ok: false, reason: `${proposalId} is a ${kind}: only a payment is cancelled this way; nothing changed` };
     const batch = signedBatchOf(db, proposalId);
+    // Restored to before its bank answered (src/payouts/sentBeforeRestore.ts): cancelling would say nothing was paid.
+    if (payoutUnderWay(db, proposalId) || sentUnread(db, proposalId)) return { ok: false, reason: `${proposalId} may already be at the bank, and Purser is looking it up: it cannot be cancelled now; nothing changed` };
     if (batch && get(db, batch).status !== "FAILED") return { ok: false, reason: `${proposalId} is a line of batch ${batch}, which the CFO signed as one: cancel the batch; nothing changed` };
     const w = cancelWindowOf(db, proposalId);
     const lines = kind === BATCH_KIND

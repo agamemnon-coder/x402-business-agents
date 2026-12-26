@@ -236,6 +236,11 @@ CREATE TABLE IF NOT EXISTS inbound_mail (
   received_at TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('queued', 'done', 'refused')),
   note TEXT,
+  filed INTEGER,
+  left_json TEXT,
+  settled_at TEXT,
+  settled_by TEXT,
+  settled_as TEXT,
   PRIMARY KEY (tenant_id, id)
 );
 
@@ -869,6 +874,13 @@ CREATE TABLE IF NOT EXISTS engine_events (tenant_id TEXT NOT NULL, id TEXT NOT N
 -- nobody answered before Purser closed the company: when its data is deleted). pilot_answers: the three questions at the end, once.
 CREATE TABLE IF NOT EXISTS pilot_next (tenant_id TEXT NOT NULL, id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('go_on', 'talk', 'desk')), want TEXT, reach TEXT NOT NULL CHECK (reach IN ('mail', 'phone')), contact TEXT NOT NULL, suits TEXT NOT NULL DEFAULT '', question TEXT NOT NULL DEFAULT '', by_user TEXT NOT NULL, at TEXT NOT NULL, handled_at TEXT, handled_by TEXT, reminded_at TEXT, PRIMARY KEY (tenant_id, id));
 CREATE TABLE IF NOT EXISTS pilot_answers (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), miss TEXT CHECK (miss IN ('very', 'bit', 'not')), missing TEXT NOT NULL DEFAULT '', quote_ok INTEGER NOT NULL DEFAULT 0 CHECK (quote_ok IN (0, 1)), by_user TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+-- The accounts' fingerprints as marks under each company's own key (24 Dec 2026, 0140_account_marks.sql;
+-- cloud/src/accountMarks.ts): which key a company's marks here were made with, and how many plain ones the daily job has
+-- left to move. Nothing is written without the Worker setting PURSER_SEAL_ACCOUNTS.
+CREATE TABLE IF NOT EXISTS account_mark_state (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), kid TEXT NOT NULL, plain_left INTEGER, checked_at TEXT, PRIMARY KEY (tenant_id, id));
+-- Since when a company's papers are all under its own KMS key (cloud/src/sealedFields.ts moveToCustomerKey): a readable one
+-- found after that is refused, and never encrypted as if it were the company's.
+CREATE TABLE IF NOT EXISTS paper_seal_state (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), customer_key_at TEXT, PRIMARY KEY (tenant_id, id));
 -- A signed payment that was taken back (0118_approvals_ended.sql).
 CREATE TABLE IF NOT EXISTS approvals_ended (tenant_id TEXT NOT NULL, terms_sha256 TEXT NOT NULL, ended_at TEXT NOT NULL, PRIMARY KEY (tenant_id, terms_sha256));
 -- A planned change of this cloud's own sealing keys (25 Dec 2026, 0110_sealing_key_changes.sql; cloud/src/sealingChange.ts):

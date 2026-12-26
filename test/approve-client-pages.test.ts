@@ -115,9 +115,17 @@ function stub(o: { page?: string; hash?: string; search?: string; pathname?: str
 /** Lets the page's promises (fetch, WebCrypto) settle, advancing the stood-in clock by `ms` too. */
 const realSetTimeout = globalThis.setTimeout;
 const realPause = (ms: number) => new Promise((r) => realSetTimeout(r, ms));
+// WebCrypto works on threads of its own, which a busy machine keeps waiting: what is not answered yet is counted, and
+// settle() waits for it.
+let working = 0;
+for (const name of ["digest", "importKey", "verify", "sign", "encrypt", "decrypt", "deriveBits", "deriveKey"] as const) {
+  const real = (crypto.subtle[name] as (...a: unknown[]) => Promise<unknown>).bind(crypto.subtle);
+  Object.defineProperty(crypto.subtle, name, { configurable: true, value: async (...a: unknown[]) => { working++; try { return await real(...a); } finally { working--; } } });
+}
 async function settle(ms = 0): Promise<void> {
   const quiet = async () => {
     for (let i = 0; i < 12; i++) {
+      for (; working > 0; i = 0) await realPause(1);
       await new Promise((r) => setImmediate(r));
       await vi.advanceTimersByTimeAsync(0);
       if (i % 4 === 3) await realPause(2);

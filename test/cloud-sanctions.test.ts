@@ -99,6 +99,14 @@ async function fileBig(api: Api) {
   const up = await api.upload({ bytes: await pdfOf(EN), filename: `bergtex-${++counter}.pdf`, mime: "application/pdf" });
   return api.propose(up.invoice!.id);
 }
+/** Another Bergtex invoice above the limit to pay alone. */
+async function fileOther(api: Api) {
+  const o = await api.compose({ supplier_key: "bergtex", invoice_no: "INV-SCR-91", amount: "912.00", issue_date: day(0), due_date: day(14), iban: SEEDED_SUPPLIERS[0]!.iban });
+  if ("refused" in o) throw new Error(o.refused.message);
+  return api.propose(o.invoice!.id);
+}
+/** The uploaded list is gone from D1. */
+const unseed = (cloud: Database.Database) => { for (const t of ["sanctions_list_parts", "sanctions_list"]) cloud.exec(`DELETE FROM ${t}`); };
 /** A small Bergtex invoice (within the limit to pay alone). */
 async function fileSmall(api: Api, no: string) {
   const small = await api.compose({ supplier_key: "bergtex", invoice_no: no, amount: "321.00", issue_date: day(0), due_date: day(14), iban: SEEDED_SUPPLIERS[0]!.iban });
@@ -117,12 +125,19 @@ async function approveAndPay(api: Api, p: { id: string; terms_sha256: string; ch
 describe("the engine's gates in Purser Cloud, with the list from D1", { timeout: 60_000 }, () => {
   it("no list uploaded: missing, warned on /v1/health; a payment above the limit is held, one within it still paid alone", async () => {
     const w = world([A]);
+    seedCleanSanctionsListSync(w.cloud);
     const api = await w.open(A);
-    expect(listState(7)).toMatchObject({ status: "missing", words: expect.stringContaining(NOT_UPLOADED) });
-    expect(await sanctionsHealth(w.sql, new Date())).toMatchObject({ ok: false, status: "missing" });
     await enrol(api);
+    // Filed while there was a list; the guard asks again when it is paid.
     const big = await fileBig(api);
     if (!big.ok) throw new Error(big.reason);
+    unseed(w.cloud);
+    later();
+    // Nothing above the limit is filed now, so nobody is asked for Face ID over it.
+    const again = await fileOther(api);
+    expect(again).toEqual({ ok: false, reason: expect.stringMatching(/^sanctions_hold: no sanctions list could be loaded.*waits until the list is updated.*nothing was filed, so there is nothing to sign yet$/) });
+    expect(listState(7)).toMatchObject({ status: "missing", words: expect.stringContaining(NOT_UPLOADED) });
+    expect(await sanctionsHealth(w.sql, new Date())).toMatchObject({ ok: false, status: "missing" });
     const before = w.transfers(A);
     const { pay } = await approveAndPay(api, big.proposal);
     expect(pay).toMatchObject({ outcome: "refused", layers: { signature: { verified: true }, executor: { accepted: false, said: expect.stringMatching(/sanctions_hold:/) } } });
@@ -230,14 +245,48 @@ describe("the engine's gates in Purser Cloud, with the list from D1", { timeout:
 
   it("a stale list: warned on /v1/health and a payment above the limit held, as a missing one", async () => {
     const w = world([A]);
-    seedCleanSanctionsListSync(w.cloud, cleanSanctionsList("2026-10-01T00:00:00.000Z"));
+    seedCleanSanctionsListSync(w.cloud);
     const api = await w.open(A);
-    expect(await sanctionsHealth(w.sql, new Date())).toMatchObject({ ok: false, status: "stale" });
     await enrol(api);
     const big = await fileBig(api);
     if (!big.ok) throw new Error(big.reason);
+    seedCleanSanctionsListSync(w.cloud, cleanSanctionsList("2026-10-01T00:00:00.000Z"));
+    later();
+    // The next one says it before anyone signs: nothing is filed, and its invoice stays ready to pay.
+    const next = await fileOther(api);
+    expect(next).toEqual({ ok: false, reason: expect.stringMatching(/^sanctions_hold: the sanctions list was last updated 2026-10-01.*nothing was filed/) });
+    expect((await api.invoices()).find((i) => i.invoice_no === "INV-SCR-91")).toMatchObject({ status: "ready", proposal: null });
+    expect(await sanctionsHealth(w.sql, new Date())).toMatchObject({ ok: false, status: "stale" });
     const { pay } = await approveAndPay(api, big.proposal);
     expect(pay).toMatchObject({ outcome: "refused", transfers_before: 0, transfers_after: 0, layers: { executor: { said: expect.stringMatching(/sanctions_hold: the sanctions list was last updated 2026-10-01/) } } });
+  });
+
+  it("a stale or missing list and a batch of small invoices: the batch is refused, none of its payments waits on its own, and every invoice is ready again", async () => {
+    for (const list of ["stale", "missing"] as const) {
+      const w = world([A]);
+      seedCleanSanctionsListSync(w.cloud);
+      const api = await w.open(A);
+      await enrol(api);
+      const ids: string[] = [];
+      for (const [no, amount] of [["SM-1", "100.00"], ["SM-2", "120.00"], ["BIG-3", "900.00"]] as const) {
+        const o = await api.compose({ supplier_key: "bergtex", invoice_no: no, amount, issue_date: day(0), due_date: day(14), iban: SEEDED_SUPPLIERS[0]!.iban });
+        if ("refused" in o) throw new Error(o.refused.message);
+        ids.push(o.invoice!.id);
+      }
+      const stands = async () => (await api.invoices()).filter((i) => ids.includes(i.id)).map((i) => [i.invoice_no, i.status, i.proposal]).sort();
+      if (list === "stale") seedCleanSanctionsListSync(w.cloud, cleanSanctionsList("2026-10-01T00:00:00.000Z")); else unseed(w.cloud);
+      later();
+      for (let press = 1; press <= 2; press++) {
+        expect(await api.proposeBatch(ids), `${list}, press ${press}`).toMatchObject({ ok: false, reason: expect.stringMatching(/sanctions_hold: .*nothing was filed/), not_planned: [{ id: ids[2], reason: expect.stringContaining("sanctions_hold") }] });
+        expect(w.ledger(A).prepare("SELECT proposal_id FROM proposals WHERE status IN ('PENDING_APPROVAL', 'APPROVED')").all()).toEqual([]);
+        expect(await stands()).toEqual([["BIG-3", "ready", null], ["SM-1", "ready", null], ["SM-2", "ready", null]]);
+      }
+      // The list is up to date again: the same three go in one batch, and nothing was paid meanwhile.
+      seedCleanSanctionsListSync(w.cloud);
+      later();
+      expect(w.transfers(A)).toBe(0);
+      expect(await api.proposeBatch(ids)).toMatchObject({ ok: true, not_planned: [], planned: [{ id: ids[0] }, { id: ids[1] }, { id: ids[2] }] });
+    }
   });
 
   it("a part of the stored list changed in D1: refused, the list counts as missing (fail closed)", async () => {
@@ -433,13 +482,20 @@ describe("the deployment's own list, taken from its static files after a deploy"
     if (!big.ok) throw new Error(big.reason);
     expect((await approveAndPay(api, big.proposal)).pay).toMatchObject({ outcome: "paid" });
     useSanctionsList(null);
-    const bad = world([B], assets(text.replace("Salim Yasin", "Salim Yasln"))), held = await bad.open(B);
-    expect(listState(7)).toMatchObject({ status: "missing" });
+    // The file is changed after a payment was filed and before it is signed: held at the guard, and nothing new is filed.
+    let body = text;
+    const bad = world([B], { ASSETS: { fetch: async () => new Response(body) } } as never), held = await bad.open(B);
     await enrol(held);
     const p = await fileBig(held);
     if (!p.ok) throw new Error(p.reason);
+    unseed(bad.cloud);
+    body = text.replace("Salim Yasin", "Salim Yasln");
+    useSanctionsList(null);
+    const reopened = await bad.open(B);
+    expect(listState(7)).toMatchObject({ status: "missing" });
     const before = bad.transfers(B);
-    expect((await approveAndPay(held, p.proposal)).pay).toMatchObject({ outcome: "refused", layers: { executor: { said: expect.stringMatching(/sanctions_hold:/) } } });
+    expect(await fileOther(reopened)).toMatchObject({ ok: false, reason: expect.stringMatching(/^sanctions_hold:/) });
+    expect((await approveAndPay(reopened, p.proposal)).pay).toMatchObject({ outcome: "refused", layers: { executor: { said: expect.stringMatching(/sanctions_hold:/) } } });
     expect(bad.transfers(B)).toBe(before);
   });
 });

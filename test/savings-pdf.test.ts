@@ -82,6 +82,13 @@ describe("what Purser saved you, as a statement", () => {
     expect(enough).toContain(w.result); expect(enough).not.toContain(few);
   });
 
+  it.each(LANGS)("made of the newest invoices and calls only, it says so; made of all of them, it does not (%s)", async (lang) => {
+    const w = SAVINGS_PDF_WORDS[lang], of = 7 + 3 + 2, said = [w.note_part.replace("{n}", String(of)), w.note_ai_part];
+    const whole = made(7, 3, 2, 0), part = made(7, 3, 2, 0, { partial: true, ai: { reads: 14, tokens: 182340, partial: true } });
+    for (const t of said) { expect((await read(await make(part, lang))).text).toContain(t); expect((await read(await make(whole, lang))).text).not.toContain(t); }
+    expect(savingsHash({ company: COMPANY, asOf: AS_OF, s: part })).not.toBe(savingsHash({ company: COMPANY, asOf: AS_OF, s: { ...part, partial: false } }));
+  }, 60_000);
+
   it("everything held for a person: no time saved; one that was paid after all keeps its payment", async () => {
     const s = made(0, 0, 5, 0); s.rows[1]!.ref = "P-0042";
     const { text } = await read(await make(s));

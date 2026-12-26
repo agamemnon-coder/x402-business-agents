@@ -151,7 +151,7 @@ function cashWithTable(D,W){const g=cashChart(D,W);const last=D.cash[D.cash.leng
   return el('div','',[el('div','cv',[g]),chartTable([t('cs.ch.week'),t('cs.dash.in'),t('cs.dash.out'),t('cs.ch.cash_end')],weekFlows(D).map((w)=>[dday(w.week),amt(D,w.i),amt(D,w.o),amt(D,toCents(ends.get(w.week).net))]))])}
 ${/* When the open invoices fall due, in their main currency (other currencies said, not mixed in). */""}
 function dueChart(items){
-  const opn=items.filter(i=>!['paid','rejected'].includes(i.status));const per={};for(const i of opn)per[i.currency]=(per[i.currency]||0)+inC(i);
+  const opn=items.filter(i=>!['paid','paid_elsewhere','rejected'].includes(i.status));const per={};for(const i of opn)per[i.currency]=(per[i.currency]||0)+inC(i);
   const main=Object.entries(per).sort((a,b)=>b[1]-a[1])[0];if(!main)return el('p','lede',t('cs.due.none'));
   const days=(d)=>Math.round((Date.parse(d)-Date.parse(today))/86400000);
   const b=[0,0,0,0];for(const i of opn){if(i.currency!==main[0])continue;const n=i.due_date?days(i.due_date):99999;b[n<=0?0:n<=7?1:n<=30?2:3]+=inC(i)}

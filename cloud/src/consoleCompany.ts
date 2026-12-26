@@ -15,6 +15,7 @@
 // folded (./complianceView.ts).
 
 import { COMPLIANCE_JS } from "./complianceView.js";
+import { someWords } from "./parts/someWords.js";
 
 /** This module's words, English and Dutch. */
 export const CO_WORDS = {
@@ -35,9 +36,9 @@ export const CO_WORDS = {
     money_h: "Where money moved", money_sub: "Out, by rail, in {cur}", limits_h: "Limits and approvals", limits_rule: "Every supplier payment waits for the CFO's Face ID. Agents spend only on their own cards, within these limits.",
     per_purchase: "a purchase", per_month: "a month", no_limits: "No agent card on record.",
     open_h: "Open payables", open_none: "Nothing open to pay.", recent_h: "Recent payments", recent_none: "No payments yet.", payer_unknown: "Incoming payment", payee_unknown: "Outgoing payment",
-    conn_h: "Connected services", conn_none: "Nothing connected yet.", conn_manage: "Manage connections", see_all: "See all",
+    conn_h: "Connected services", conn_manage: "Manage connections", see_all: "See all",
     // Connected tabs
-    g_connected: "Connected", claude: "Claude",
+    claude: "Claude",
     cl_h: "Claude and your AI", cl_lede: "Purser's MCP server: your AI reads the books, and never approves or pays.",
     cl_status: "Status", cl_on: "Connected", cl_demo: "Demo token, read only", cl_tokens: "{n} live connector tokens", cl_tokens_1: "1 live connector token",
     cl_last: "Last read", cl_never: "Not used yet", cl_addr: "Address", cl_can: "Your AI can", cl_cannot: "It can never",
@@ -49,13 +50,13 @@ export const CO_WORDS = {
     awx_lede_co: "What Airwallex does here: money, FX, payouts, the agents' cards and webhooks. Read live from the sandbox behind Purser's recorded runs, not your company's own account.",
     awx_tags: "Test money · read only · every id in full", awx_more: "More from Airwallex", awx_more_sub: "Its ledger, payees, receiving accounts and the API calls Purser made.", awx_down_h: "The Airwallex sandbox did not answer",
     // Settings
-    you_h: "You", signed_in_with: "Signed in with", passkey: "Passkey", ends: "Session", policy_h: "Approval policy",
-    policy_sub: "How Purser holds every payment.", policy_rules: "Every supplier payment: the CFO's Face ID over its exact terms", policy_agents: "Agents: their own card, within its limits",
+    signed_in_with: "Signed in with", passkey: "Passkey", ends: "Session", policy_h: "Approval policy",
+    policy_sub: "How Purser holds every payment.", policy_rules: "Supplier payments above your limit: the CFO's Face ID over the exact terms", policy_agents: "Agents: their own card, within its limits",
     policy_agents_n: "{n} agent cards with limits", policy_see: "See the agents' limits",
     alerts_h: "Notifications", alerts_sub: "Who hears when a payment waits for the CFO.", alerts_set: "{n} alert targets", alerts_none: "No alert target yet",
     alerts_go: "Set up alerts", access_h: "API and MCP access", access_sub: "How software reads this company.",
     mcp_addr: "MCP address", rest_addr: "REST API", your_scopes: "This session may", keys_owner: "An owner makes keys, under API keys above.",
-    fbx_open: "Pilot desk", fbx_h: "Pilot desk", fbx_t_report: "Report", fbx_t_ask: "Ask Purser", fbx_t_mine: "My reports", fbx_ask_ph: "Ask about your invoices…", fbx_ask_send: "Ask", fbx_ask_wait: "Reading your records…", fbx_ask_off: "Ask Purser is not available right now. Use Report instead; the Purser team answers.", fbx_ask_fine: "AI · reads only your records · never pays", fbx_ask_s1: "What needs me today?", fbx_ask_s2: "Why was one held?", fbx_ask_s3: "What waits for approval?", fbx_mine_none: "Nothing sent yet.", fbx_loading: "Loading…", fbx_k_bug: "Bug", fbx_k_idea: "Idea", fbx_k_question: "Question", fbx_ph: "What happened? Want an answer? Add your e-mail or phone number.", fbx_page: "Page: {page}", fbx_send: "Send", fbx_close: "Close", fbx_thanks: "Thank you, received. The Purser team reads every note.", fbx_fail: "Not sent: ", pf_fb_h: "Feedback from testers", pf_fb_sub: "Newest first. Each note says its kind and the page it came from.", pf_fb_none: "No feedback yet.", 
+    fbx_open: "Pilot desk", fbx_h: "Pilot desk", fbx_t_report: "Report", fbx_t_ask: "Ask Purser", fbx_t_mine: "My reports", fbx_ask_ph: "Ask about your invoices…", fbx_ask_send: "Ask", fbx_ask_wait: "Reading your records…", fbx_ask_off: "Ask Purser is not available right now. Use Report instead; the Purser team answers.", fbx_ask_fine: "AI · reads only your records · never pays", fbx_ask_s1: "What needs me today?", fbx_ask_s2: "Why was one stopped?", fbx_ask_s3: "What waits for approval?", fbx_mine_none: "Nothing sent yet.", fbx_loading: "Loading…", fbx_k_bug: "Bug", fbx_k_idea: "Idea", fbx_k_question: "Question", fbx_ph: "What happened? Want an answer? Add your e-mail or phone number.", fbx_send: "Send", fbx_close: "Close", fbx_thanks: "Thank you, received. The Purser team reads every note.", fbx_fail: "Not sent: ", pf_fb_h: "Feedback from testers", pf_fb_sub: "Newest first. Each note says its kind and the page it came from.", pf_fb_none: "No feedback yet.", 
     fb_h: "Feedback", fb_sub: "Tell us what works and what does not. The Purser team reads it; at most 2,000 characters.", fb_send: "Send", fb_thanks: "Thank you: received.", fb_fail: "Not sent: ",
     danger_sub: "Your session in this browser ends at once.", danger_guest: "Leave the demo company. Nothing you saw is kept.",
   },
@@ -73,8 +74,8 @@ export const CO_WORDS = {
     money_h: "Waar het geld ging", money_sub: "Uit, per rail, in {cur}", limits_h: "Limieten en goedkeuring", limits_rule: "Elke leveranciersbetaling wacht op de Face ID van de CFO. Agents betalen alleen met hun eigen kaart, binnen deze limieten.",
     per_purchase: "per aankoop", per_month: "per maand", no_limits: "Geen agentkaart vastgelegd.",
     open_h: "Openstaand te betalen", open_none: "Niets open om te betalen.", recent_h: "Recente betalingen", recent_none: "Nog geen betalingen.", payer_unknown: "Inkomende betaling", payee_unknown: "Uitgaande betaling",
-    conn_h: "Gekoppelde diensten", conn_none: "Nog niets gekoppeld.", conn_manage: "Koppelingen beheren", see_all: "Alles zien",
-    g_connected: "Gekoppeld", claude: "Claude",
+    conn_h: "Gekoppelde diensten", conn_manage: "Koppelingen beheren", see_all: "Alles zien",
+    claude: "Claude",
     cl_h: "Claude en je AI", cl_lede: "De MCP-server van Purser: je AI leest de boeken, en keurt nooit goed of betaalt.",
     cl_status: "Status", cl_on: "Gekoppeld", cl_demo: "Demotoken, alleen lezen", cl_tokens: "{n} geldige koppeltokens", cl_tokens_1: "1 geldig koppeltoken",
     cl_last: "Laatst gelezen", cl_never: "Nog niet gebruikt", cl_addr: "Adres", cl_can: "Je AI kan", cl_cannot: "Hij kan nooit",
@@ -84,13 +85,13 @@ export const CO_WORDS = {
     awx_reading: "De sandbox wordt gelezen…", awx_lede_demo: "Wat Airwallex hier doet: geld, valuta, uitbetalingen, de kaarten van de agents en webhooks. Live gelezen uit de sandbox achter de vastgelegde runs van Purser, niet de gesimuleerde maand van de demo.",
     awx_lede_co: "Wat Airwallex hier doet: geld, valuta, uitbetalingen, de kaarten van de agents en webhooks. Live gelezen uit de sandbox achter de vastgelegde runs van Purser, niet de eigen rekening van je bedrijf.",
     awx_tags: "Testgeld · alleen lezen · elk id volledig", awx_more: "Meer van Airwallex", awx_more_sub: "Het grootboek, begunstigden, ontvangstrekeningen en de API-aanroepen van Purser.", awx_down_h: "De Airwallex-sandbox antwoordde niet",
-    you_h: "Jij", signed_in_with: "Aangemeld met", passkey: "Passkey", ends: "Sessie", policy_h: "Goedkeuringsbeleid",
-    policy_sub: "Hoe Purser elke betaling vasthoudt.", policy_rules: "Elke leveranciersbetaling: de Face ID van de CFO over de exacte voorwaarden", policy_agents: "Agents: hun eigen kaart, binnen de limieten",
+    signed_in_with: "Aangemeld met", passkey: "Passkey", ends: "Sessie", policy_h: "Goedkeuringsbeleid",
+    policy_sub: "Hoe Purser elke betaling vasthoudt.", policy_rules: "Leveranciersbetalingen boven je limiet: de Face ID van de CFO over de exacte voorwaarden", policy_agents: "Agents: hun eigen kaart, binnen de limieten",
     policy_agents_n: "{n} agentkaarten met limieten", policy_see: "Bekijk de limieten van de agents",
     alerts_h: "Meldingen", alerts_sub: "Wie het hoort als een betaling op de CFO wacht.", alerts_set: "{n} meldingsadressen", alerts_none: "Nog geen meldingsadres",
     alerts_go: "Meldingen instellen", access_h: "API- en MCP-toegang", access_sub: "Hoe software dit bedrijf leest.",
     mcp_addr: "MCP-adres", rest_addr: "REST-API", your_scopes: "Deze sessie mag", keys_owner: "Een eigenaar maakt sleutels, onder API-sleutels hierboven.",
-    fbx_open: "Pilotdesk", fbx_h: "Pilotdesk", fbx_t_report: "Melden", fbx_t_ask: "Vraag Purser", fbx_t_mine: "Mijn meldingen", fbx_ask_ph: "Vraag over je facturen…", fbx_ask_send: "Vraag", fbx_ask_wait: "Ik lees je gegevens…", fbx_ask_off: "Vraag Purser is nu niet beschikbaar. Gebruik Melden; het Purser-team antwoordt.", fbx_ask_fine: "AI · leest alleen jouw gegevens · betaalt nooit", fbx_ask_s1: "Wat vraagt mij vandaag?", fbx_ask_s2: "Waarom vastgehouden?", fbx_ask_s3: "Wat wacht op goedkeuring?", fbx_mine_none: "Nog niets verstuurd.", fbx_loading: "Laden…", fbx_k_bug: "Fout", fbx_k_idea: "Idee", fbx_k_question: "Vraag", fbx_ph: "Wat gebeurde er? Wil je antwoord? Zet je e-mailadres of telefoonnummer erbij.", fbx_page: "Pagina: {page}", fbx_send: "Versturen", fbx_close: "Sluiten", fbx_thanks: "Dank je, ontvangen. Het Purser-team leest elke melding.", fbx_fail: "Niet verstuurd: ", pf_fb_h: "Feedback van testers", pf_fb_sub: "Nieuwste eerst. Elke melding zegt wat voor soort het is en van welke pagina.", pf_fb_none: "Nog geen feedback.", 
+    fbx_open: "Pilotdesk", fbx_h: "Pilotdesk", fbx_t_report: "Melden", fbx_t_ask: "Vraag Purser", fbx_t_mine: "Mijn meldingen", fbx_ask_ph: "Vraag over je facturen…", fbx_ask_send: "Vraag", fbx_ask_wait: "Ik lees je gegevens…", fbx_ask_off: "Vraag Purser is nu niet beschikbaar. Gebruik Melden; het Purser-team antwoordt.", fbx_ask_fine: "AI · leest alleen jouw gegevens · betaalt nooit", fbx_ask_s1: "Wat vraagt mij vandaag?", fbx_ask_s2: "Waarom tegengehouden?", fbx_ask_s3: "Wat wacht op goedkeuring?", fbx_mine_none: "Nog niets verstuurd.", fbx_loading: "Laden…", fbx_k_bug: "Fout", fbx_k_idea: "Idee", fbx_k_question: "Vraag", fbx_ph: "Wat gebeurde er? Wil je antwoord? Zet je e-mailadres of telefoonnummer erbij.", fbx_send: "Versturen", fbx_close: "Sluiten", fbx_thanks: "Dank je, ontvangen. Het Purser-team leest elke melding.", fbx_fail: "Niet verstuurd: ", pf_fb_h: "Feedback van testers", pf_fb_sub: "Nieuwste eerst. Elke melding zegt wat voor soort het is en van welke pagina.", pf_fb_none: "Nog geen feedback.", 
     fb_h: "Feedback", fb_sub: "Vertel ons wat werkt en wat niet. Het Purser-team leest het; maximaal 2.000 tekens.", fb_send: "Versturen", fb_thanks: "Dank je: ontvangen.", fb_fail: "Niet verstuurd: ",
     danger_sub: "Je sessie in deze browser stopt meteen.", danger_guest: "Het demobedrijf verlaten. Er wordt niets bewaard.",
   },
@@ -98,24 +99,31 @@ export const CO_WORDS = {
 
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
+/** The words of the company menu, which every page has: in the first script, the others with the screen. */
+const MENU: readonly string[] = ["this_company", "other_companies", "sign_in_to", "open_demo", "demo_sub", "sign_in_co", "sign_in_sub", "add_company", "add_sub", "signs_out",
+  // And of the person and the time left, at the foot of the menu; those of the feedback window (fbx_) too.
+  "left_lt1", "left_min", "left_h", "guest", "session", "open_page", "switch"];
+
 export const COMPANY_JS = COMPLIANCE_JS + String.raw`
 ${/* --- The company, the session and the connected tabs (21 Nov) --------------------------------------------------------- */""}
-const CO_W=` + json(CO_WORDS) + String.raw`;
+const CO_W=` + json(someWords(CO_WORDS, (k) => !k.startsWith("fbx_") && !MENU.includes(k) || k === "guest")) + String.raw`;
+const COM_W=` + json(someWords(CO_WORDS, (k) => k.startsWith("fbx_") || MENU.includes(k))) + String.raw`;
+function cwm(k,v){let s=COM_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s}
 function cw(k,v){const W=CO_W[L.lang==='nl'?'nl':'en'];let s=W[k]??CO_W.en[k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s}
 ${/* The company's own name, without the bracketed part the demo carries ("Northwind Outdoor (demo company)"). */""}
 const coName=(n)=>String(n||'').replace(/\s+\([^)]*\)$/,'');
 ${/* What a company is called wherever the switcher names it: its name, and its address only when it has none. */""}
 const coCalled=(x)=>coName(x&&x.name).trim()||String(x&&x.slug||'');
 ${/* How long the session has left, in words that read well: "Ends in 8 min", "Ends in 1 h 5 min", "Ends in under a minute". */""}
-function leftWords(ms){const m=Math.floor(Math.max(0,ms)/60000);if(m<1)return cw('left_lt1');if(m<60)return cw('left_min',{n:m});return cw('left_h',{h:Math.floor(m/60),m:m%60})}
+function leftWords(ms){const m=Math.floor(Math.max(0,ms)/60000);if(m<1)return cwm('left_lt1');if(m<60)return cwm('left_min',{n:m});return cwm('left_h',{h:Math.floor(m/60),m:m%60})}
 ${/* The session block at the foot of the sidebar: initials, the person, the countdown; sign out beside it. */""}
 function sessionBlock(){
   const w=$('#who');if(!w||!S)return;const u=ME&&ME.user;const guest=!!(S.guest||(ME&&ME.demo));
-  const name=guest?cw('guest'):u&&u.display_name?coName(u.display_name):'';
+  const name=guest?cwm('guest'):u&&u.display_name?coName(u.display_name):'';
   const ms=S.exp-Date.now();const role=u&&u.role?tk('cs.role.'+u.role,u.role):'';
   const left=el('span','we'+(ms<5*60000?' soon':''),leftWords(ms));left.setAttribute('role','timer');
   const sub=el('span','ws',[role&&!guest?role+' · ':'',left]);
-  w.replaceChildren(el('span','sav',initials(name||'?')),el('span','wtx',[el('b','wn',name||cw('session')),sub]));
+  w.replaceChildren(el('span','sav',initials(name||'?')),el('span','wtx',[el('b','wn',name||cwm('session')),sub]));
   const ab=$('#acctbtn');if(ab&&name&&ab.textContent!==initials(name))ab.replaceChildren(el('span','sav',initials(name)));
   w.title=[name,ME&&ME.tenant?ME.tenant.name:'',leftWords(ms)].filter(Boolean).join(' · ')}
 ${/* Companies this browser has signed in to (their address and name only: no token, no key), newest first, six at most. */""}
@@ -133,18 +141,18 @@ function companyBlock(){
   ${/* The name and, under it, what the money is (21 Dec 2026, the owner's design): a sandbox or the demo says so here. */""}
   if(c){const aw=ME.airwallex,line=ME.demo?sw('line_demo'):ME.sandbox&&ME.sandbox.on?sw('line_test'):ENG_ON?sw('line_eng'):aw?'Airwallex: '+tk('cs.awx.status.'+aw.status,aw.status):t('cs.awx.none');
     co.append(el('span','cn',c),el('span','aw',line));
-    co.title=cw('open_page')+': '+c+(ENG_ON?' · '+t('cs.eng.chip')+' · '+t('cs.eng.chip_title'):'')}
-  if(more){more.hidden=!c;more.setAttribute('aria-label',cw('switch'));more.title=cw('switch')}
+    co.title=cwm('open_page')+': '+c+(ENG_ON?' · '+t('cs.eng.chip')+' · '+t('cs.eng.chip_title'):'')}
+  if(more){more.hidden=!c;more.setAttribute('aria-label',cwm('switch'));more.title=cwm('switch')}
   if(menu&&!menu.hidden)drawCoMenu()}
 function drawCoMenu(){
   const menu=$('#co-menu');if(!menu||!ME)return;const c=coCalled(ME.tenant);
   const item=(icon,b,sub,fn,cls)=>{const x=el('button','co-it'+(cls?' '+cls:''),[el('span','co-ic',typeof icon==='string'?ic(icon):icon),el('span','co-tx',[el('b','',b),sub?el('span','',sub):null])]);x.type='button';x.setAttribute('role','menuitem');x.onclick=()=>{closeCoMenu();fn()};return x};
-  const kids=[el('p','co-lab',cw('this_company')),item(el('span','av',c.charAt(0).toUpperCase()),c,ME.demo?t('cs.demo.chip'):null,()=>go('#/company'),'cur')];
+  const kids=[el('p','co-lab',cwm('this_company')),item(el('span','av',c.charAt(0).toUpperCase()),c,ME.demo?t('cs.demo.chip'):null,()=>go('#/company'),'cur')];
   const others=seenCompanies().filter((x)=>x.slug!==ME.tenant.slug);
-  if(others.length){kids.push(el('p','co-lab',cw('other_companies')));for(const o of others)kids.push(item(el('span','av ghost',coCalled(o).charAt(0).toUpperCase()),coCalled(o),cw('sign_in_to'),()=>switchTo('#/sign-in',o.slug)))}
-  if(!ME.demo)kids.push(item('flask',cw('open_demo'),cw('demo_sub'),()=>switchTo('#/guest')));
-  else kids.push(item('scan-face',cw('sign_in_co'),cw('sign_in_sub'),()=>switchTo('#/sign-in')));
-  kids.push(el('hr',''),item('arrow-right',cw('add_company'),cw('add_sub'),()=>switchTo('#/start')),el('p','co-fine',cw('signs_out',{name:c})));
+  if(others.length){kids.push(el('p','co-lab',cwm('other_companies')));for(const o of others)kids.push(item(el('span','av ghost',coCalled(o).charAt(0).toUpperCase()),coCalled(o),cwm('sign_in_to'),()=>switchTo('#/sign-in',o.slug)))}
+  if(!ME.demo)kids.push(item('flask',cwm('open_demo'),cwm('demo_sub'),()=>switchTo('#/guest')));
+  else kids.push(item('scan-face',cwm('sign_in_co'),cwm('sign_in_sub'),()=>switchTo('#/sign-in')));
+  kids.push(el('hr',''),item('arrow-right',cwm('add_company'),cwm('add_sub'),()=>switchTo('#/start')),el('p','co-fine',cwm('signs_out',{name:c})));
   menu.replaceChildren(...kids)}
 function openCoMenu(){const m=$('#co-menu'),b=$('#co-more');if(!m||!ME)return;drawCoMenu();m.hidden=false;b.setAttribute('aria-expanded','true');const f=m.querySelector('[role=menuitem]');if(f)f.focus()}
 function closeCoMenu(back){const m=$('#co-menu'),b=$('#co-more');if(!m||m.hidden)return;m.hidden=true;b.setAttribute('aria-expanded','false');if(back)b.focus()}
@@ -172,7 +180,7 @@ async function companyView(){const onPage=running();
   const [x,D,AG,inv,tx]=await Promise.all([soft('/v1/insights'),soft('/v1/dashboard'),soft('/v1/agents'),soft('/v1/invoices?limit=200'),soft('/v1/transactions?limit=6')]);
   await connState().catch((e)=>{if(e instanceof Expired)throw e});
   const name=m.tenant.name||'';const items=(inv&&inv.items)||[];const agents=(AG&&AG.agents)||[];
-  const open=items.filter((i)=>!['paid','rejected','blocked'].includes(i.status)).sort((a,b)=>String(a.due_date||'9').localeCompare(String(b.due_date||'9')));
+  const open=items.filter((i)=>!['paid','paid_elsewhere','rejected','blocked'].includes(i.status)).sort((a,b)=>String(a.due_date||'9').localeCompare(String(b.due_date||'9')));
   const wait=items.filter((i)=>i.status==='waiting_cfo');
   const openC=byCur(x&&x.open_net_cents);
   const fig=(label,icon,value,sub,href,tone)=>{const a=el('a','kpi rise'+(tone?' '+tone:''),[el('span','kl',label),el('b','num',value),sub?el('span','ks',sub):null]);a.href=href;return a};
@@ -279,57 +287,57 @@ const FB_KINDS=['bug','idea','question'],FB_ICONS={bug:'triangle-alert',idea:'sp
 function feedbackFab(){let b=$('#fbfab');const on=!!(S&&ME&&!ME.demo&&ME.sandbox&&ME.sandbox.pilot);
   if(!on){if(b)b.hidden=true;const p=$('#fbpanel');if(p)p.remove();return}
   if(b){b.hidden=false;return}
-  b=el('button','',[cw('fbx_open')]);b.id='fbfab';b.type='button';b.setAttribute('aria-haspopup','dialog');b.onclick=openFb;const m=$('#helpmenu');if(m)m.prepend(b)}
+  b=el('button','',[cwm('fbx_open')]);b.id='fbfab';b.type='button';b.setAttribute('aria-haspopup','dialog');b.onclick=openFb;const m=$('#helpmenu');if(m)m.prepend(b)}
 function fbPage(){const h=String(location.hash||'#/').toLowerCase().split('?')[0].replace(/[^#a-z0-9/_-]/g,'').slice(0,62);return /^#\/[a-z0-9/_-]{0,60}$/.test(h)?h:'#/'}
 function openFb(){const old=$('#fbpanel');if(old){const f=old.querySelector('textarea');if(f)f.focus();return}
   const page=fbPage();
   ${/* Three tabs: report something, ask Purser's agent about this company's own records, and the notes sent so far. */""}
   const tabs=el('div','fb-tabs');tabs.setAttribute('role','tablist');const body=el('div','fb-body');
-  const panel=el('div','fbpanel',[el('div','fb-top',[el('h3','',[ic('mail'),cw('fbx_h')]),(()=>{const x=el('button','fb-x',[ic('x')]);x.type='button';x.setAttribute('aria-label',cw('fbx_close'));x.onclick=()=>closeFb();return x})()]),tabs,body]);
-  panel.id='fbpanel';panel.setAttribute('role','dialog');panel.setAttribute('aria-label',cw('fbx_h'));
+  const panel=el('div','fbpanel',[el('div','fb-top',[el('h3','',[ic('mail'),cwm('fbx_h')]),(()=>{const x=el('button','fb-x',[ic('x')]);x.type='button';x.setAttribute('aria-label',cwm('fbx_close'));x.onclick=()=>closeFb();return x})()]),tabs,body]);
+  panel.id='fbpanel';panel.setAttribute('role','dialog');panel.setAttribute('aria-label',cwm('fbx_h'));
   panel.addEventListener('keydown',(e)=>{if(e.key==='Escape')closeFb()});
   const views={report:fbReport(page),ask:fbAsk(),mine:fbMine()};
   const show=(k)=>{for(const b of tabs.children){const on=b.dataset.k===k;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1}body.replaceChildren(views[k].node);if(views[k].open)views[k].open()};
-  for(const k of ['report','ask','mine']){const b=el('button','',cw('fbx_t_'+k));b.type='button';b.dataset.k=k;b.setAttribute('role','tab');b.onclick=()=>show(k);tabs.append(b)}
+  for(const k of ['report','ask','mine']){const b=el('button','',cwm('fbx_t_'+k));b.type='button';b.dataset.k=k;b.setAttribute('role','tab');b.onclick=()=>show(k);tabs.append(b)}
   document.body.append(panel);show('report')}
 function closeFb(){const p=$('#fbpanel');if(p)p.remove();const b=$('#helpbtn');if(b)b.focus()}
 function fbReport(page){
-  let kind='bug';const seg=el('div','fb-kinds');seg.setAttribute('role','group');seg.setAttribute('aria-label',cw('fbx_t_report'));
-  for(const k of FB_KINDS){const x=el('button','',[ic(FB_ICONS[k]),cw('fbx_k_'+k)]);x.type='button';x.dataset.kind=k;x.setAttribute('aria-pressed',String(k===kind));x.onclick=()=>{kind=k;for(const y of seg.children)y.setAttribute('aria-pressed',String(y===x))};seg.append(x)}
-  const ta=el('textarea','');ta.id='fbx-text';ta.maxLength=2000;ta.rows=4;ta.placeholder=cw('fbx_ph');ta.setAttribute('aria-label',cw('fbx_t_report'));
-  const out=el('div','');out.setAttribute('role','status');const send=btn(cw('fbx_send'),'primary','check');send.id='fbx-send';
+  let kind='bug';const seg=el('div','fb-kinds');seg.setAttribute('role','group');seg.setAttribute('aria-label',cwm('fbx_t_report'));
+  for(const k of FB_KINDS){const x=el('button','',[ic(FB_ICONS[k]),cwm('fbx_k_'+k)]);x.type='button';x.dataset.kind=k;x.setAttribute('aria-pressed',String(k===kind));x.onclick=()=>{kind=k;for(const y of seg.children)y.setAttribute('aria-pressed',String(y===x))};seg.append(x)}
+  const ta=el('textarea','');ta.id='fbx-text';ta.maxLength=2000;ta.rows=4;ta.placeholder=cwm('fbx_ph');ta.setAttribute('aria-label',cwm('fbx_t_report'));
+  const out=el('div','');out.setAttribute('role','status');const send=btn(cwm('fbx_send'),'primary','check');send.id='fbx-send';
   send.onclick=async()=>{const text=ta.value.trim();if(!text){ta.focus();return}send.disabled=true;out.replaceChildren();
-    try{await api('/v1/feedback',{method:'POST',body:{text,kind,page}});ta.value='';out.replaceChildren(note(cw('fbx_thanks'),'ok'))}
-    catch(e){if(e instanceof Expired)throw e;out.replaceChildren(note(cw('fbx_fail')+(e&&e.message?e.message:''),'bad'))}finally{send.disabled=false}};
+    try{await api('/v1/feedback',{method:'POST',body:{text,kind,page}});ta.value='';out.replaceChildren(note(cwm('fbx_thanks'),'ok'))}
+    catch(e){if(e instanceof Expired)throw e;out.replaceChildren(note(cwm('fbx_fail')+(e&&e.message?e.message:''),'bad'))}finally{send.disabled=false}};
   return {node:el('div','fb-pane',[seg,ta,el('div','fb-foot',[el('span','fb-page',[ic('link-2'),page]),send]),out]),open:()=>ta.focus()}}
 ${/* Ask Purser about this company (POST /v1/ask/company): an agent with read-only tools over this company's records only, */""}
 ${/* streamed as lines of JSON; the answer is shown as text, never as HTML. It pays nothing, approves nothing. */""}
 function fbAsk(){
   const log=el('div','fb-log');log.setAttribute('aria-live','polite');const hist=[];
-  const q=el('textarea','');q.id='fbx-ask';q.rows=1;q.maxLength=1000;q.placeholder=cw('fbx_ask_ph');q.setAttribute('aria-label',cw('fbx_t_ask'));
-  const go=btn('','primary','arrow-right');go.setAttribute('aria-label',cw('fbx_ask_send'));go.classList.add('fb-go');go.id='fbx-ask-send';
+  const q=el('textarea','');q.id='fbx-ask';q.rows=1;q.maxLength=1000;q.placeholder=cwm('fbx_ask_ph');q.setAttribute('aria-label',cwm('fbx_t_ask'));
+  const go=btn('','primary','arrow-right');go.setAttribute('aria-label',cwm('fbx_ask_send'));go.classList.add('fb-go');go.id='fbx-ask-send';
   const bubble=(who,text)=>{const b=el('div','fb-msg '+who,text);log.append(b);log.scrollTop=log.scrollHeight;return b};
-  const tips=el('div','fb-tips',['fbx_ask_s1','fbx_ask_s2','fbx_ask_s3'].map((k)=>{const b=el('button','',cw(k));b.type='button';b.onclick=()=>{q.value=cw(k);go.click()};return b}));
+  const tips=el('div','fb-tips',['fbx_ask_s1','fbx_ask_s2','fbx_ask_s3'].map((k)=>{const b=el('button','',cwm(k));b.type='button';b.onclick=()=>{q.value=cwm(k);go.click()};return b}));
   q.addEventListener('keydown',(e)=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();go.click()}});
-  go.onclick=async()=>{const question=q.value.trim();if(!question)return;q.value='';go.disabled=true;tips.hidden=true;bubble('me',question);const a=bubble('ai',cw('fbx_ask_wait'));let said='';
+  go.onclick=async()=>{const question=q.value.trim();if(!question)return;q.value='';go.disabled=true;tips.hidden=true;bubble('me',question);const a=bubble('ai',cwm('fbx_ask_wait'));let said='';
     try{const h={'content-type':'application/json'};if(S&&S.token)h.authorization='Bearer '+S.token;
       const r=await fetch('/v1/ask/company',{method:'POST',headers:h,body:JSON.stringify({question,history:hist.slice(-12)})});
-      if(!r.ok){const j=await r.json().catch(()=>({}));a.textContent=j.message||j.error||cw('fbx_ask_off');a.classList.add('bad');return}
+      if(!r.ok){const j=await r.json().catch(()=>({}));a.textContent=j.message||j.error||cwm('fbx_ask_off');a.classList.add('bad');return}
       const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
       for(;;){const {value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let n;
         while((n=buf.indexOf('\n'))>=0){const line=buf.slice(0,n);buf=buf.slice(n+1);if(!line.trim())continue;let o;try{o=JSON.parse(line)}catch(e){continue}
           if(o.type==='delta'){said+=String(o.text||'');a.textContent=said}else if(o.type==='reset'){said=String(o.text||'');a.textContent=said}
-          else if(o.type==='done'&&!said){a.textContent=o.reason||cw('fbx_ask_off')}}
+          else if(o.type==='done'&&!said){a.textContent=o.reason||cwm('fbx_ask_off')}}
         log.scrollTop=log.scrollHeight}
       hist.push({role:'user',text:question.slice(0,1000)},{role:'assistant',text:said.slice(0,4000)})}
-    catch(e){a.textContent=cw('fbx_ask_off');a.classList.add('bad')}finally{go.disabled=false;q.focus()}};
-  return {node:el('div','fb-pane',[log,tips,el('div','fb-askrow',[q,go]),el('p','fb-ai',[ic('bot'),cw('fbx_ask_fine')])]),open:()=>q.focus()}}
+    catch(e){a.textContent=cwm('fbx_ask_off');a.classList.add('bad')}finally{go.disabled=false;q.focus()}};
+  return {node:el('div','fb-pane',[log,tips,el('div','fb-askrow',[q,go]),el('p','fb-ai',[ic('bot'),cwm('fbx_ask_fine')])]),open:()=>q.focus()}}
 ${/* The notes this company sent (GET /v1/feedback): newest first, its own only. */""}
 function fbMine(){const list=el('div','fb-mine');
-  return {node:el('div','fb-pane',[list]),open:async()=>{list.replaceChildren(el('p','sub',cw('fbx_loading')));
+  return {node:el('div','fb-pane',[list]),open:async()=>{list.replaceChildren(el('p','sub',cwm('fbx_loading')));
     try{const j=await api('/v1/feedback');const items=j.items||[];
       list.replaceChildren(items.length?el('ul','fb-ml',items.map((f)=>{const m=/^\[(bug|idea|question)(?: · ([^\]]*))?\] ([\s\S]*)$/.exec(String(f.text||''));const k=m?m[1]:null;
-      return el('li','fb-mi',[el('div','fb-mh',[k?el('span','fb-kind k-'+k,[ic(FB_ICONS[k]),cw('fbx_k_'+k)]):null,el('span','sub',String(f.at||'').slice(0,16).replace('T',' '))]),el('p','pffb-t',m?m[3]:String(f.text||''))])})):el('p','sub fb-empty',cw('fbx_mine_none')))}
+      return el('li','fb-mi',[el('div','fb-mh',[k?el('span','fb-kind k-'+k,[ic(FB_ICONS[k]),cwm('fbx_k_'+k)]):null,el('span','sub',String(f.at||'').slice(0,16).replace('T',' '))]),el('p','pffb-t',m?m[3]:String(f.text||''))])})):el('p','sub fb-empty',cwm('fbx_mine_none')))}
     catch(e){if(e instanceof Expired)throw e;list.replaceChildren(note(e&&e.message?e.message:'','bad'))}}}}
 ${/* The testers' notes for the operator (GET /v1/admin/feedback), on the Companies page: newest first, the company, when, */""}
 ${/* and the note as text (never as HTML: a tester's words are data). */""}
@@ -342,7 +350,7 @@ function dangerCard(m){
 `;
 
 export const COMPANY_CSS = `
-${/* The pilot desk (18 Dec 2026): in the Help menu of every pilot page, a calm panel with three tabs. */ ""}
+${/* The pilot desk (18 Dec 2026): in the Help menu of every pilot page, a calm panel with three tabs. */""}
 .fbpanel { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(74px, calc(env(safe-area-inset-bottom) + 74px)); z-index: 2147483002; width: min(400px, calc(100vw - 32px)); max-height: min(640px, calc(100vh - 110px)); display: flex; flex-direction: column; border-radius: 16px; border: 1px solid rgba(186, 198, 220, .16); background: #080e1c; color: #e8edf6; box-shadow: 0 24px 60px rgba(0,0,0,.45); overflow: hidden; animation: fbIn .18s ease-out; }
 @keyframes fbIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .fbpanel { animation: none; } }

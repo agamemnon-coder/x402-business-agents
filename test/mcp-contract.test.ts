@@ -10,6 +10,7 @@ import { Ajv } from "ajv";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DEMO_CONNECTOR_TOKEN, type Caller } from "../cloud/src/auth.js";
 import { annotationsOf, ERROR_CODES, NEVER_SENTENCE, PROMPTS, toolsFor } from "../cloud/src/claude/mcp.js";
+import { TenantDb } from "../cloud/src/tenant.js";
 import { connectionMarkdown } from "../cloud/src/claude/resources.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
@@ -155,6 +156,30 @@ describe("the server lists what the code declares", () => {
     expect(await read(reader)).toMatch(/It cannot propose anything/);
     expect(await read(proposer)).toMatch(/may propose an invoice's payment/);
     expect(await read(DEMO_CONNECTOR_TOKEN)).toMatch(/demo company: made-up data/);
+  });
+});
+
+describe("a company whose CFO signed a limit to pay alone", () => {
+  it("cfo_policy and purser://connection name it, and say that what an AI asks for still needs the CFO", async () => {
+    const B = await c.tenant("limited"), db = new TenantDb(c.env.sql, B.id);
+    const tok = (await c.req("POST", "/v1/claude/connectors", { key: B.session, body: { name: "reads" } })).json.token as string;
+    const said = async () => ({ policy: (await call(tok, "cfo_policy")).result.content[0].text as string, connection: (await rpc(tok, "resources/read", { uri: "purser://connection" })).result.contents[0].text as string });
+    const before = await said();
+    expect(before.policy).toMatch(/every supplier payment needs the CFO's Face ID/);
+    expect(before.connection).toMatch(/Every payment needs the CFO's passkey \(Face ID\)/);
+    let seq = 900;
+    const row = (event: string, subject: string, payload: Record<string, unknown>) => db.insert("audit_rows", { seq: ++seq, ts: "2026-11-01T10:00:00Z", actor: "human", event, subject, payload_json: JSON.stringify(payload), prev_hash: "0", row_hash: `h${seq}` });
+    await db.apply([row("proposal.created", "P-LIM", { kind: "policy_change", terms_sha256: "ab" }), row("proposal.approved", "P-LIM", { method: "passkey", terms_sha256: "ab" }), row("proposal.executing", "P-LIM", {}),
+      row("policy.changed", "ap.alone_eur", { key: "ap.alone_eur", proposal_id: "P-LIM", to: "500.00" }), row("proposal.executed", "P-LIM", {})]);
+    const after = await said();
+    expect(after.policy).toMatch(/a supplier payment above EUR 500\.00 needs the CFO's Face ID, and so does every one an AI files/);
+    expect(after.policy).not.toMatch(/every supplier (payment|invoice)/i);
+    expect(after.connection).toMatch(/Up to EUR 500\.00 Purser's code may pay a supplier invoice alone/);
+    expect(after.connection).not.toMatch(/Every payment needs/);
+    // Never alone for a payment an AI asked for (src/engine/host.ts propose, neverAlone), and never approved from here.
+    expect(after.connection).toMatch(/for every payment an AI or an API key files, the CFO signs its exact terms/);
+    expect(NEVER_SENTENCE).toMatch(/every payment an AI asks for needs the CFO's passkey/);
+    expect((await rpc(tok, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } })).result.instructions).toMatch(/every payment you ask for needs the CFO's Face ID/);
   });
 });
 

@@ -140,9 +140,26 @@ describe("the Peppol BIS 3.0 reader", () => {
     expect(receivePeppol(changed("<cbc:ID>DE89370400440532013000</cbc:ID>", "<cbc:ID>DE89370400440532013001</cbc:ID>")).findings[0]!.detail).toMatch(/^Purser's payment rule PURSER-IBAN broken/);
   });
 
+  it("a quantity or a price with more decimals than code reads is a broken rule, never a line passed over", () => {
+    const line = '<cbc:LineExtensionAmount currencyID="EUR">150.00';
+    const q = /<cbc:InvoicedQuantity[^>]*>[^<]+</.exec(INVOICE)![0];
+    for (const bad of ["1.0000001", "3.0100000"]) expect(rules(changed(q, q.replace(/>[^<]+</, `>${bad}<`))), bad).toContain("PEPPOL-EN16931-R120");
+    // More decimals are no fault by themselves: the line is worked out exactly.
+    expect(rules(changed(q, q.replace(/>([^<]+)</, ">$1.0000000000<")))).toEqual([]);
+    const long = "1".repeat(31);
+    expect(rules(changed(q, q.replace(/>[^<]+</, `>0.${long}<`)))).toContain("PEPPOL-EN16931-R120");
+    const p = /<cbc:PriceAmount[^>]*>[^<]+</.exec(INVOICE)![0];
+    expect(rules(changed(p, p.replace(/>[^<]+</, ">45.0000001<")))).toContain("PEPPOL-EN16931-R120");
+    expect(INVOICE).toContain(line);
+  });
+
   it("holds for a person a payee who is not the seller, a second account, and a direct debit", () => {
     const payee = changed("  <cac:PaymentMeans>", "  <cac:PayeeParty>\n    <cac:PartyName>\n      <cbc:Name>Nordfactor Bank AG</cbc:Name>\n    </cac:PartyName>\n  </cac:PayeeParty>\n  <cac:PaymentMeans>");
     expect(receivePeppol(payee).findings.map((f) => f.code)).toEqual(["peppol_payee_not_seller"]);
+    // A payee whose name has no letter or digit is no name at all: never "the same" as a seller's missing trading name.
+    const untraded = payee.replace(/<cac:PartyName>\s*<cbc:Name>Bergtex<\/cbc:Name>\s*<\/cac:PartyName>/, "");
+    expect(untraded).not.toBe(payee);
+    for (const none of ["", "—", "***"]) expect(receivePeppol(untraded.replace("Nordfactor Bank AG", none)).findings.map((f) => f.code), none).toContain("peppol_payee_not_seller");
     const pm = /<cac:PaymentMeans>[\s\S]*?<\/cac:PaymentMeans>/.exec(INVOICE)![0];
     const two = changed(pm, `${pm}\n  ${pm.replace("DE89370400440532013000", "DE02120300000000202051")}`);
     expect(receivePeppol(two).findings.map((f) => f.code)).toEqual(["peppol_several_accounts"]);

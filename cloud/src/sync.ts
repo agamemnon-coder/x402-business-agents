@@ -4,6 +4,8 @@
 // replaces the current one and the earlier one is kept; so are the rows of the transactions register. A document is stored under the SHA-256 of its own bytes.
 // All rows of a push are written in one transaction.
 
+import { withAccount } from "./accountMarks.js";
+import { markedWith } from "../../src/lib/accountForm.js";
 import { kindOfDocument, scanUntrusted } from "../../src/lib/fileScan.js";
 import { foreignRow, tagText } from "../../src/lib/ledgerTag.js";
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
@@ -136,12 +138,13 @@ export async function syncState(db: TenantDb): Promise<{ audit: { seq: number; h
 }
 
 /** Versioned objects: same body, nothing; a new body, the old one to history and the new one in place. */
-async function versioned(db: TenantDb, table: Extract<Table, "vendors" | "invoices" | "payments" | "transactions">, kind: string, rows: { id: string; body: Record<string, unknown> }[], cols: (r: never) => Record<string, string | number | null>, now: string, out: Stmt[], t: { added: number; changed: number; unchanged: number }): Promise<void> {
+async function versioned(db: TenantDb, table: Extract<Table, "vendors" | "invoices" | "payments" | "transactions">, kind: string, rows: { id: string; body: Record<string, unknown> }[], cols: (r: never) => Record<string, string | number | null>, now: string, out: Stmt[], t: { added: number; changed: number; unchanged: number }, mark: ((v: string) => string) | null = null): Promise<void> {
   for (const r of rows) {
-    const bodyJson = jcs(r.body as Json);
+    const plain = jcs(r.body as Json), bodyJson = mark ? jcs(withAccount(r.body, mark) as Json) : plain;
     const sha = await sha256Hex(bodyJson);
     const cur = await db.one<{ version: number; body_json: string; body_sha256: string; updated_at?: string; at?: string }>(table, { id: r.id });
-    if (cur && cur.body_sha256 === sha) { t.unchanged += 1; continue; }
+    // Stored before the company's accounts were marked, and the same but for that: the daily job moves it, no new version.
+    if (cur && (cur.body_sha256 === sha || (mark && cur.body_sha256 === (await sha256Hex(plain))))) { t.unchanged += 1; continue; }
     const extra = cols(r as never);
     // An older version arriving after a newer one (a retried or slow push) never replaces it (red team round 4: a replay
     // set a paid invoice back to ready).
@@ -160,10 +163,14 @@ async function versioned(db: TenantDb, table: Extract<Table, "vendors" | "invoic
   }
 }
 
-/** An invoice's body without the plain hash of the account: a runner from before the tokens (src/ap/accountToken.ts) still sends it. */
+/**
+ * An invoice's body without the plain hash of the account, which a runner from before the tokens (src/ap/accountToken.ts)
+ * still sends: for a company whose accounts are not marked here (./accountMarks.ts), as nothing else can stand in its place.
+ * A mark stays: a converted engine made it.
+ */
 function withoutAccountHash(body: Record<string, unknown>): Record<string, unknown> {
   const r = body.reading;
-  if (!r || typeof r !== "object" || Array.isArray(r) || !("account_sha256" in r)) return body;
+  if (!r || typeof r !== "object" || Array.isArray(r) || !("account_sha256" in r) || markedWith(String((r as Record<string, unknown>).account_sha256)) !== null) return body;
   const reading: Record<string, unknown> = { ...r };
   delete reading.account_sha256;
   return { ...body, reading };
@@ -262,9 +269,10 @@ export async function applySync(db: TenantDb, blobs: Blobs, batch: SyncBatch, no
     if (!docs.has(inv.doc_sha256) && !(await db.one("documents", { sha256: inv.doc_sha256 }))) throw new SyncRefused(422, `invoice ${inv.id} names document ${inv.doc_sha256}, which the cloud does not hold; push the document with it`);
   }
   await versioned(db, "vendors", "vendor", batch.vendors, (r: SyncBatch["vendors"][number]) => ({ name: r.name, status: r.status, updated_at: r.updated_at }), iso, out, res.vendors!);
-  await versioned(db, "invoices", "invoice", batch.invoices.map((i) => ({ ...i, body: withoutAccountHash(i.body) })), (r: SyncBatch["invoices"][number]) => ({
+  const mark = batch.invoices.length ? await db.markerForSync() : null;
+  await versioned(db, "invoices", "invoice", mark ? batch.invoices : batch.invoices.map((i) => ({ ...i, body: withoutAccountHash(i.body) })), (r: SyncBatch["invoices"][number]) => ({
     vendor: r.vendor, invoice_no: r.invoice_no, due_date: r.due_date, currency: r.currency, total: r.total, status: r.status, doc_sha256: r.doc_sha256, received_at: r.received_at, updated_at: r.updated_at,
-  }), iso, out, res.invoices!);
+  }), iso, out, res.invoices!, mark);
   await versioned(db, "payments", "payment", batch.payments, (r: SyncBatch["payments"][number]) => ({ invoice_id: r.invoice_id, status: r.status, updated_at: r.updated_at }), iso, out, res.payments!);
   await versioned(db, "transactions", "transaction", batch.transactions, (r: SyncBatch["transactions"][number]) => ({
     sort_key: `${r.at}|${r.id}`, at: r.at, rail: r.rail, direction: r.direction, currency: r.currency, moved: r.moved ? 1 : 0, reconciliation: r.reconciliation,

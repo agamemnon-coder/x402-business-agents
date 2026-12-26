@@ -107,7 +107,7 @@ ${ADMIN_SIGN_JS}
     if (!r.ok) throw new Error(j.error ? String(j.error) : "HTTP " + r.status);
     return j;
   }
-  /** The headers of a platform action: asked of the passkey once, good while its step-up lasts. */
+${/* The headers of a platform action: asked of the passkey once, good while its step-up lasts. */""}
   async function signedIn() {
     if (IN && IN.until > Date.now()) return IN.headers;
     const ch = await post("/v1/admin/signin/challenge", {});

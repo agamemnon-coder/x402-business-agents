@@ -137,6 +137,26 @@ describe("live cards in Purser Cloud (cloud/src/agentCards.ts)", () => {
     expect((await ask("issue")).status).toBe(409);
   });
 
+  it("the cards page opened while a card is being issued: the signed action still ends done, with its own card and hash", async () => {
+    await switchOn();
+    const desk = c.env.awxCards!;
+    let opened = 0;
+    c.env.awxCards = { ask: async (q) => {
+      const got = await desk.ask(q);
+      // The card is there at Airwallex, and not yet in the company's records: the page takes it over by its name.
+      if (q.op === "create") { opened++; await c.env.sql.run("DELETE FROM card_reads"); await c.req("GET", "/v1/cards", { key: t.session }); }
+      return got;
+    } };
+    const { action, signed } = await act("issue");
+    expect(opened).toBe(1);
+    expect(signed.status, JSON.stringify(signed.json)).toBe(200);
+    expect(signed.json).toMatchObject({ status: "done", kind: "issue" });
+    const rows = await c.env.sql.all("SELECT action_sha256, status FROM agent_cards WHERE tenant_id = ? AND agent = 'sourcing'", [t.id]);
+    expect(rows).toEqual([{ action_sha256: action.sha256, status: "ACTIVE" }]);
+    expect(await c.env.sql.all("SELECT status FROM card_actions WHERE tenant_id = ?", [t.id])).toEqual([{ status: "done" }]);
+    expect(s.calls.filter((x) => x === "POST /issuing/cards/create")).toHaveLength(1);
+  });
+
   // 26 Nov review: with no engine in the cloud (a runner's company), the card desk never asked the runner's emergency
   // stop, so cards were issued, unfrozen, raised and tested while it was on. Now it reads the newest synced
   // policy.changed row for the stop, refuses while it is on, and refuses when that row cannot be read.
@@ -258,6 +278,8 @@ describe("live cards in Purser Cloud (cloud/src/agentCards.ts)", () => {
     // The Agents tab draws the masked dots and the last four only, never a field for a full number.
     expect(WALLET_JS).toContain("x.last4?'•••• '+x.last4:'••••'");
     expect(UI_JS + WALLET_JS).not.toMatch(/card_number|cvv/i);
+    // An amount on these pages is written as the reader's language writes it (cents): a Dutch page said "€ 30.01" beside "€ 19,99".
+    expect(UI_JS).toContain("cur('EUR')+gap('EUR')+cents(c);"); expect(UI_JS).not.toMatch(/eurc=[^;]*toFixed/);
   });
 
   it("holds the caps: one card an agent, three a company, and the daily writes", async () => {

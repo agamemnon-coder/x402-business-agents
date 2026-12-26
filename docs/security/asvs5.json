@@ -27,7 +27,7 @@
    "level": 2,
    "verdict": "Pass",
    "topic": "Input decoded once, before checking",
-   "evidence": "zod reads every body after one JSON parse; e-invoice XML and mail parts are decoded once (`src/ap/xmlStrict.ts`, `src/ap/eml.ts`)"
+   "evidence": "zod reads every body after one JSON parse; e-invoice XML and mail parts are decoded once (`src/ap/xmlStrict.ts`, `src/lib/eml.ts`)"
   },
   {
    "id": "V1.1.2",

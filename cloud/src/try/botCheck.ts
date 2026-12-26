@@ -125,7 +125,7 @@ function powBlock(h, b, o) {
   h[4] = h[4] + e | 0; h[5] = h[5] + f | 0; h[6] = h[6] + g | 0; h[7] = h[7] + hh | 0;
 }
 function powAscii(s) { var u = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i) & 0x7f; return u; }
-// SHA-256 of prefix + tail, with the prefix's whole blocks already hashed into mid (an Int32Array of 8).
+${/* SHA-256 of prefix + tail, with the prefix's whole blocks already hashed into mid (an Int32Array of 8). */""}
 function powFinish(mid, rest, tail, total) {
   var n = rest.length + tail.length, len = n + 9 <= 64 ? 64 : 128, buf = new Uint8Array(len), h = new Int32Array(mid), i, bits = total * 8;
   buf.set(rest, 0); buf.set(tail, rest.length); buf[n] = 0x80;

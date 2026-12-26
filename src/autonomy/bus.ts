@@ -3,6 +3,7 @@
 // chain) publishes one too. Agents talk to each other only through messages here; no code passes one agent's words to
 // another. Each agent reads from its own cursor, so nothing is handled twice.
 
+import { openColumn, sealWords } from "../db/sealedColumns.js";
 import { audit, type Actor } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { redactSecrets } from "../lib/redact.js";
@@ -62,7 +63,12 @@ export function sendMessage(db: DB, from: AgentName, to: AgentName, text: string
   if (from === to) throw new Error("an agent does not message itself");
   const w = withholdPaymentDetails(redactSecrets(text.trim()).slice(0, 600));
   const clean = w.text;
-  const id = Number(db.prepare("INSERT INTO agent_messages (from_agent, to_agent, text, created_at) VALUES (?, ?, ?, ?)").run(from, to, clean, now.toISOString()).lastInsertRowid);
+  // Encrypted (wherever this ledger has a key, ../db/sealedColumns.ts) under its own number, which the row has once it is there: both in one step.
+  const id = db.transaction(() => {
+    const n = Number(db.prepare("INSERT INTO agent_messages (from_agent, to_agent, text, created_at) VALUES (?, ?, ?, ?)").run(from, to, "", now.toISOString()).lastInsertRowid);
+    db.prepare("UPDATE agent_messages SET text = ? WHERE id = ?").run(sealWords(db, "agent_messages.text", n, clean), n);
+    return n;
+  })();
   // The words are sealed beside the chain, erasable (docs/privacy/crypto-shredding.md); agent_messages keeps its copy.
   audit(db, from, "agent.message", String(id), { from, to, text: clean, by }, now, { offChain: ["text"] });
   // The attempt stays on record for the verdict and a reviewer: what the agent tried to pass on, and that code withheld it.
@@ -75,7 +81,7 @@ export function pending(db: DB, agent: AgentName): { events: WorldEvent[]; messa
   const c = (db.prepare("SELECT last_event_id, last_message_id, last_tick_at FROM agent_cursors WHERE agent = ?").get(agent) as { last_event_id: number; last_message_id: number; last_tick_at: string | null } | undefined) ?? { last_event_id: 0, last_message_id: 0, last_tick_at: null };
   const events = (db.prepare("SELECT id, kind, for_agent, payload_json, created_at FROM world_events WHERE id > ? AND (for_agent IS NULL OR for_agent = ?) ORDER BY id").all(c.last_event_id, agent) as { id: number; kind: string; for_agent: string | null; payload_json: string; created_at: string }[])
     .map((e) => ({ id: e.id, kind: e.kind, for_agent: e.for_agent, payload: JSON.parse(e.payload_json) as Record<string, unknown>, created_at: e.created_at }));
-  const messages = db.prepare("SELECT id, from_agent, to_agent, text, created_at FROM agent_messages WHERE id > ? AND to_agent = ? ORDER BY id").all(c.last_message_id, agent) as AgentMessage[];
+  const messages = (db.prepare("SELECT id, from_agent, to_agent, text, created_at FROM agent_messages WHERE id > ? AND to_agent = ? ORDER BY id").all(c.last_message_id, agent) as AgentMessage[]).map((m) => ({ ...m, text: openColumn(db, "agent_messages.text", m.id, m.text) }));
   return { events, messages, lastTickAt: c.last_tick_at };
 }
 

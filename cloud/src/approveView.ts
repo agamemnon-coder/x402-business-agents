@@ -5,13 +5,16 @@
 // exact terms as canonical JSON (GET /v1/engine/proposals/{id}/terms), canonicalises and hashes them itself, derives
 // the WebAuthn challenge itself, SHA-256("purser/approve/v1" || terms_sha256), and refuses to offer the passkey unless
 // the hash and the challenge are the proposal's. What it shows is the signed terms and nothing else:
-//   1. the amount and currency, large (in the person's language: "EUR 1,234.56" or "EUR 1.234,56", with the exact
-//      signed decimal beside it and a spoken form for a screen reader), then the payee and the whole signed account in
+//   1. the amount and currency, large (in the person's language: "EUR 1,234.56" or "EUR 1.234,56", with a
+//      spoken form for a screen reader), then the payee and the whole signed account in
 //      groups of four ("DE89 3704 0044 0532 0130 00", its last four in bold), read from the signed fields themselves: each element carries the path of the field it shows (avModel
 //      shown; the test holds every one equal to that field of the terms whose SHA-256 is signed);
-//   2. every signed field, in canonical order, each with its exact field name (avRows: the leaves of the terms; the
-//      test holds them equal to the terms whose SHA-256 is signed);
-//   3. the hash, then the one button.
+//   2. under them, in plain words, everything else that changes what leaves the account or who gets it, and the dates:
+//      the invoice, the fees, an exchange and its rate, the way it goes, until when it can be signed (avOpen). A field
+//      this page does not know, or one whose value is not what it always is, stands there too under its own name;
+//   3. one closed line, "All N signed fields": every signed field, in canonical order, each with its exact field name
+//      (avRows: the leaves of the terms; the test holds them equal to the terms whose SHA-256 is signed), and the hash;
+//   4. the one button.
 // Text that could mislead is shown as what it is: a direction control, an invisible character or an unusual space as
 // ⟨U+XXXX⟩, a payee whose word mixes alphabets or is written in look-alike letters with a warning. A payee name with
 // hidden or direction-changing characters, or an amount not in its plain decimal form ("1,234.56", "1.234,56", digits
@@ -50,7 +53,7 @@ export function approveViewId(pathname: string): string | null {
  * The page's own reading of the terms: plain script with no DOM, carried by the page as it is and run by
  * test/cloud-approve-view.test.ts against the real cloud and engine (as ./approvalAnswer.ts is).
  */
-export const APPROVE_TERMS_JS = String.raw`
+export const APPROVE_CHECK_JS = String.raw`
 ${/* --- The exact terms, read and checked by this page itself (cloud/src/approveView.ts) ------------------------------ */""}
 const AV_TAG='purser/approve/v1';
 ${/* RFC 8785 for the terms (no numbers: money is a decimal string), as the engine hashes them (src/lib/terms.ts). */""}
@@ -80,6 +83,9 @@ async function avCheck(v,p){
   const challenge=await avChallenge(hash);
   if(challenge!==p.challenge)return {ok:false,why:'challenge'};
   return {ok:true,terms,hash,challenge}}
+`;
+/** The same, with what the page shows of the terms. */
+export const APPROVE_TERMS_JS = APPROVE_CHECK_JS + String.raw`
 ${/* Characters that hide or reorder text, spaces that are not a plain space, and controls: shown as ⟨U+XXXX⟩. */""}
 ${/* (The two lists are src/lib/unseen.ts's, the ones the entrance and the screen on documents use.) */""}
 const AV_BIDI=/[${DIRECTION_CLASS}]/u;
@@ -137,7 +143,7 @@ function avAccount(path,raw){const text=String(raw);
   let i=grouped.length,k=0;while(k<4&&i>0){i--;if(grouped[i]!==' ')k++}
   return {path,text:grouped,tail:i,last4_only:false}}
 ${/* Every signed field, in canonical order: [path, value] for each leaf (an empty object or list is a leaf of its own). */""}
-${/** Why this person cannot approve: after the last CFO was removed nobody can until a moment (./cfoGone.ts), else only the CFO does. The words' key and what fills it. */ ""}
+${/** Why this person cannot approve: after the last CFO was removed nobody can until a moment (./cfoGone.ts), else only the CFO does. The words' key and what fills it. */""}
 function avNotYou(me){const at=me.approves_from||(me.cfo_wait||{}).until;return at?['cs.eng.owner_waits',{at:String(at).slice(0,16).replace('T',' ')}]:['av.cfo_only']}
 function avRows(t){const out=[];
   const walk=(v,path)=>{if(v!==null&&typeof v==='object'){const ks=Array.isArray(v)?v.map((_,i)=>i):Object.keys(v).sort();
@@ -196,6 +202,63 @@ function avModel(t,lang){
   if(batch)for(const l of batch.lines)shown.push({path:l.amount_path,role:'amount',text:l.amount},{path:l.payee_path,role:'payee',text:l.payee},{path:l.account_path,role:'account',text:l.account});
   return {kind:s('kind')||'',amounts,payee,account,shown,lines,batch,bound,changes:Array.isArray(t.changes)?t.changes.length:0,test_money:t.test_money===true,
     rows,blocked:[...new Set(blocked)],warnings:[...new Set(warnings)],odd}}
+`;
+
+/**
+ * What stays open on the page under the amount and the payee, and what only stands in the whole list: with the reading
+ * above, plain script with no DOM (test/cloud-approve-view.test.ts). This page's own: the console does not carry it.
+ */
+export const APPROVE_OPEN_JS = String.raw`
+${/* --- What stays open under the amount and the payee ------------------------------------------------------------------ */""}
+const AV_PAYS=['invoice_payment','supplier_payment','bank_file_payment'];
+${/* The fields that change nothing about what leaves or who gets it, each with the only value it is expected to have. A */""}
+${/* field that is not here, or has another value, stays open under its own name. t: the terms the field is in, top: the whole. */""}
+const AV_HEX=/^[0-9a-f]{64}$/,AV_ID=/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/,AV_TIME=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+const avDigits=(s)=>String(s).replace(/\D/g,'');
+const avNo=(t)=>{const no=typeof t.invoice_no==='string'?t.invoice_no:'',end=' \u00B7 '+t.vendor;return t.vendor&&no.endsWith(end)?no.slice(0,-end.length):no};
+const AV_ALWAYS=[[/^schema$/,(v)=>/^kit11\.approval-terms\/v[1-9]$/.test(v)],[/^tenant$/,(v)=>/^[0-9a-f]{32}$/.test(v)],[/^policy_version$/,(v)=>AV_HEX.test(v)],
+  [/^proposal_id$/,(v)=>AV_ID.test(v)]];
+const AV_USUAL=[...AV_ALWAYS,[/^kind$/,(v)=>AV_PAYS.includes(v)||v==='payment_batch'],
+  [/^expires_at$/,(v,t,top)=>t!==top&&v===top.expires_at],[/^attempt$/,(v)=>v==='1'],
+  [/^conversion\.valid_to$/,(v,t)=>AV_TIME.test(v)&&AV_TIME.test(t.expires_at)&&Date.parse(v)>=Date.parse(t.expires_at)],
+  [/^(beneficiary_id|creditor\.beneficiary_id|transfer_request_id|conversion\.(request_id|quote_id)|platform_fee\.request_id)$/,(v)=>AV_ID.test(v)],[/^platform_fee\.bps$/,(v)=>/^\d{1,4}$/.test(v)],
+  [/^(balances_before|balances_after|floors|after)\.\w+$/,(v)=>avAmountOk(v)],
+  [/^evidence\[0\]\.type$/,(v)=>v==='invoice'],[/^evidence\[0\]\.ref$/,(v,t)=>v===t.invoice_no],[/^evidence\[0\]\.sha256$/,(v)=>AV_HEX.test(v)],[/^creditor\.iban_sha256$/,(v)=>AV_HEX.test(v)],
+  [/^vendor$/,(v,t)=>v===(t.beneficiary_name||(t.creditor||{}).name)],[/^reference$/,(v,t)=>v===avNo(t)],[/^document_currency$/,(v,t)=>v===t.currency],
+  [/^document_total_line$/,(v,t)=>avAmountOk(t.amount)&&(v.match(/\d[\d., ]*/g)||[]).some((n)=>avDigits(n)===avDigits(t.amount))],
+  [/^reason$/,(v)=>v==='goods_purchased'||v==='professional_business_services'],[/^source$/,(v)=>v==='payables_inbox'],[/^rail$/,(v)=>v==='bank_file'],[/^format$/,(v)=>/^pain\.001\.001\.\d{2}$/.test(v)],
+  [/^payee_check\.result$/,(v)=>v==='match'],[/^payee_check\.checked_at$/,(v)=>AV_TIME.test(v)],[/^payee_check\.provider_ref$/,(v)=>AV_ID.test(v)],[/^payee_check\.name_returned$/,(v,t)=>v===(t.creditor||{}).name]];
+${/* Two are no text: test money is true, and no exchange, no fee and no clearing are null. */""}
+const avQuiet=(list,k,v,t,top)=>typeof v==='string'?!avFlags(v).length&&list.some(([r,ok])=>r.test(k)&&ok(v,t,top)===true):v===true?k==='test_money':v===null&&list===AV_USUAL&&/^(conversion|platform_fee|clearing)$/.test(k);
+${/* One payment's own rows in words: {k: the words' key for its name, text or say: [key, what fills it] or day, paths}. */""}
+${/* A value that is not in its plain form makes no row: it is listed raw. */""}
+function avWorded(t,lang){const out=[],s=(k)=>{const v=k.split('.').reduce((o,x)=>o&&typeof o==='object'?o[x]:undefined,t);return typeof v==='string'&&v.trim()&&!avFlags(v).length?v:null},put=(k,paths,x)=>out.push({k,paths,...x});
+  if(s('invoice_no'))put('av.invoice',['invoice_no'],{text:avNo(t)});
+  const payee=s('beneficiary_name')||s('creditor.name');if(s('vendor')&&s('vendor')!==payee)put('av.vendor',['vendor'],{text:t.vendor});
+  if(s('reference')&&t.reference!==avNo(t))put('av.reference',['reference'],{text:t.reference});
+  if(s('debtor.name')&&s('debtor.iban')&&s('debtor.bic'))put('av.o.from',['debtor.name','debtor.iban','debtor.bic'],{text:t.debtor.name+', '+avAccount('account',t.debtor.iban).text+', '+t.debtor.bic});
+  const c=t.conversion,sell=c&&avAmount(c.sell_currency,c.sell_amount,lang),buy=c&&avAmount(c.buy_currency,c.buy_amount,lang);
+  if(sell&&buy&&/^\d{1,6}(\.\d{1,8})?$/.test(c.client_rate))put('av.o.exchange',['sell_currency','sell_amount','buy_currency','buy_amount','client_rate'].map((x)=>'conversion.'+x),{say:['av.o.exchanged',{sell,buy,rate:lang==='nl'?c.client_rate.replace('.',','):c.client_rate}]});
+  for(const k of ['fee_max','fee_reserve']){const most=avAmount(t.currency,t[k],lang);if(most)put('av.o.costs',[k],{text:most})}
+  const fee=t.platform_fee&&avAmount(t.platform_fee.currency,t.platform_fee.amount,lang);if(fee&&s('platform_fee.to_account'))put('av.o.fee',['platform_fee.amount','platform_fee.currency','platform_fee.to_account'],{say:['av.o.fee_to',{amount:fee,account:t.platform_fee.to_account}]});
+  const bic=s('bic')?'bic':s('creditor.bic')?'creditor.bic':null,way=[s('method')?'method':null,s('clearing')?'clearing':null].filter(Boolean);
+  if(way.length||bic)put('av.o.way',[...way,...(bic?[bic]:[])],{say:[bic?way.length?'av.o.way_bic':'av.o.bic':'av.o.way_only',{way:way.map((k)=>s(k)).join(', '),bic:bic?s(bic):''}]});
+  if(/^\d{4}-\d{2}-\d{2}$/.test(t.requested_execution_date))put('av.o.pay_on',['requested_execution_date'],{day:t.requested_execution_date});
+  return out}
+${/* What stays open: {rows, lines}. rows: in words first, then every field left over under its own name (raw: its path). */""}
+${/* A batch: what is the same for all its payments once (each), what differs with its payment (lines, by number). */""}
+function avOpen(t,m,lang){const ls=Array.isArray(t.lines)?t.lines:[],termsOf=(i)=>{const x=ls[i]&&ls[i].terms;return x&&typeof x==='object'?x:{}};const seen=new Set(m.shown.map((x)=>x.path)),rows=[],lines=[],see=(at,r)=>{const paths=r.paths.map((p)=>at+p);for(const p of paths)seen.add(p);return {...r,paths}};
+  if(AV_PAYS.includes(m.kind))for(const r of avWorded(t,lang))rows.push(see('',r));
+  if(m.batch){const all=ls.map((l,i)=>avWorded(termsOf(i),lang).filter((r)=>r.k!=='av.invoice')),id=(r)=>JSON.stringify([r.k,r.text,r.say,r.day]),same=(r)=>all.length>1&&all.every((ls)=>ls.some((x)=>id(x)===id(r)));
+    all.forEach((ls,i)=>{const at='lines['+i+'].terms.';for(const k of ['invoice_no','currency','platform_fee.amount','platform_fee.currency'])if(k!=='platform_fee.amount'&&k!=='platform_fee.currency'||m.batch.lines[i].fee)seen.add(at+k);
+      lines.push([]);for(const r of ls){const x=see(at,r);if(!same(r))lines[i].push(x);else if(!i)rows.push({...x,each:true})}})}
+  if(typeof t.expires_at==='string'&&AV_TIME.test(t.expires_at)){seen.add('expires_at');rows.push({k:'av.o.until',paths:['expires_at'],time:t.expires_at})}
+  const list=AV_PAYS.includes(m.kind)||m.batch?AV_USUAL:AV_ALWAYS;
+  for(const r of m.rows){if(seen.has(r.path))continue;const at=/^lines\[(\d+)\]\.(?:(terms)\.)?(.+)$/.exec(r.path);
+    if(m.batch&&at&&!at[2]){if(at[3]==='proposal_id'&&typeof r.raw==='string'&&AV_ID.test(r.raw)||at[3]==='kind'&&AV_PAYS.includes(r.raw)||at[3]==='terms_sha256'&&AV_HEX.test(r.raw))continue}
+    else if(m.batch&&at?avQuiet(list,at[3],r.raw,termsOf(at[1]),t):avQuiet(list,r.path,r.raw,t,t)||m.batch&&r.path==='count'&&r.raw===String(ls.length))continue;
+    rows.push({raw:r.path,paths:[r.path],text:avVisible(r.value)})}
+  return {rows,lines}}
 `;
 
 /** The page's flow: plain script over the DOM, the terms read above, and the console's own passkey ceremonies. */
@@ -264,18 +327,21 @@ ${/* The top of the screen: the amount (big, in the person's language, the signe
 function headline(m){
   const parts=[];
   const at=(e,path,role)=>{e.dataset.path=path;e.dataset.role=role;return e};
-  for(const a of m.amounts){const big=at(el('p','amount',a.display||avVisible(String(a.currency)+' '+String(a.value))),a.path,'amount');if(m.amounts.indexOf(a)===0)big.id='av-amount';
+  for(const a of m.amounts){const cur=avVisible(String(a.currency)),big=at(el('p','amount',[at(el('span','',cur),a.currency_path,'currency'),(a.display||cur+' '+avVisible(String(a.value))).slice(cur.length)]),a.path,'amount');if(m.amounts.indexOf(a)===0)big.id='av-amount';
     ${/* Said in words beside it (a paragraph takes no aria-label: readers drop it), the figure itself for the eye. */""}
     const words=a.display&&sayAmount(a.currency,a.value,LANG);if(words)big.setAttribute('aria-hidden','true');
-    parts.push(el('div','amt',[el('p','k',m.amounts.length>1||m.lines?t('av.total'):t('av.amount')),big,words?el('p','vh',words):null,
-      el('p','exact',[t('av.signed_as')+' ',el('code','',avVisible(String(a.value))),' ',at(el('code','',avVisible(String(a.currency))),a.currency_path,'currency')])]))}
+    parts.push(el('div','amt',[el('p','k',m.amounts.length>1||m.lines?t('av.total'):t('av.amount')),big,words?el('p','vh',words):null]))}
   if(m.lines)parts.push(el('p','who',t('av.payments',{n:m.lines})));
   if(m.changes&&!m.amounts.length)parts.push(el('p','who',t('av.policy',{n:m.changes})));
   if(m.payee){const who=at(el('p','who',m.payee.visible),m.payee.path,'payee');who.id='av-payee';who.dir='auto';
     const acct=m.account?at(el('code','',[m.account.text.slice(0,m.account.tail),m.account.tail<m.account.text.length?el('b','',m.account.text.slice(m.account.tail)):null]),m.account.path,'account'):null;
     const said=acct?sayAccount(m.account.text,LANG):null;if(said)acct.setAttribute('aria-hidden','true');
     parts.push(el('div','pay',[el('p','k',t('av.payee')),who,acct?el('p','acct',[el('span','',t('av.account')+' '),acct,said?el('span','vh',said.say):null]):null]))}
+  if(m.open.rows.length){const dl=el('dl','open',m.open.rows.map(openRow));dl.id='av-open';parts.push(dl)}
   return el('section','head',[m.test_money?el('p','badge',t('av.test_money')):null,...parts])}
+${/* One open row: its name in words (or, for a field left over, the name it is signed under) and its value. */""}
+const openText=(r)=>(r.time?stamp(r.time):r.day?sayDay(r.day,LANG):r.say?t(...r.say):r.text)+(r.each?' '+t('av.o.each'):'');
+const openRow=(r)=>{const dd=el('dd','',openText(r));dd.dir='auto';const row=el('div',r.raw?'left':'',[el('dt','',r.raw?[LABELS[r.raw]?t(LABELS[r.raw])+' ':null,el('code','path',r.raw)]:t(r.k)),dd]);row.dataset.paths=r.paths.join(' ');return row};
 const LABELS={amount:'av.amount',currency:'av.currency',beneficiary_name:'av.payee',account:'av.account',iban_last4:'av.account',invoice_no:'av.invoice',vendor:'av.vendor',expires_at:'av.expires',kind:'av.kind',reference:'av.reference',tenant:'av.tenant',policy_version:'av.policy_version',attempt:'av.attempt'};
 ${/* Every signed field: its name as signed, what it is called here, and its value with anything hidden made visible. */""}
 function termsList(m){const dl=el('dl','terms');dl.id='av-terms';
@@ -296,14 +362,14 @@ async function start(){
   catch(e){return e instanceof Expired?goSignIn(true):drawWhy(e.message,'bad')}
   const check=await avCheck(v,p);
   if(!check.ok)return drawWhy(t('av.mismatch',{why:t('av.why.'+check.why)}),'bad');
-  const m=avModel(check.terms,LANG);
+  const m=avModel(check.terms,LANG);m.open=avOpen(check.terms,m,LANG);
   if(m.batch&&!(await avLinesHashed(check.terms)))m.blocked.push('batch_line');
   ${/* EU AI Act Art. 50, the pilot agreement: the details came from a model's reading; said before the terms, never in them. */""}
   const ai=p.read_by_ai?note(t('av.ai'),'info'):null;if(ai){ai.id='av-ai';ai.setAttribute('data-ai-generated','true')}
   ${/* Each line of a batch with what the engine warns about for it: its own terms' reading, never the engine's figures. */""}
   const sent=(factsIn(p,LANG).batch_card||{}).lines||[];
-  if(m.batch)for(const l of m.batch.lines)l.warnings=(sent.find((x)=>x.id===l.id)||{}).warnings||[];
-  const every=m.batch?el('section','head',[el('h2','',t('av.payments_h')),batchLines(m.batch,LANG,p)]):null;if(every)every.id='av-batch';
+  if(m.batch)m.batch.lines.forEach((l,i)=>{l.warnings=(sent.find((x)=>x.id===l.id)||{}).warnings||[];l.more=m.open.lines[i].map((r)=>t(r.k)+': '+openText(r))});
+  const every=m.batch?el('section','head',[el('h2','',t('av.payments_h')),batchLines(m.batch,LANG,p,(me.scopes||[]).includes('approve'))]):null;if(every)every.id='av-batch';
   ${/* A kind whose amount or payee is not in the fields read above (a policy change, a new supplier): what the engine reads in it, in words. */""}
   const facts=factsIn(p,LANG).facts||[];
   const inWords=!m.batch&&(!m.amounts.length||!m.payee)&&facts.length?el('section','head',[el('h2','',t('av.facts_h')),...facts.map(([k,x])=>el('div','fact',[el('p','k',avVisible(k)),el('p','',avVisible(x))]))]):null;if(inWords)inWords.id='av-facts';
@@ -315,7 +381,7 @@ async function start(){
   for(const w of warningsOf(p,LANG))kids.push(note(w,'warn'));
   const ids=((eng&&eng.my_passkeys)||[]).map((k)=>k.credential_id);if(p.second_key)kids.push(note(keyWords(p,ids),'warn'));
   kids.push(every||inWords);
-  kids.push(el('section','exact-terms',[el('h2','',t('av.terms_h')),el('p','sub',t('av.terms_sub')),termsList(m),
+  kids.push(el('details','exact-terms',[el('summary','',t('av.all_fields',{n:m.rows.length})),el('p','sub',t('av.terms_sub')),termsList(m),
     el('p','hash',[el('span','k',t('av.hash')),el('code','',check.hash)]),el('p','fine ok',t('av.checked'))]));
   const act=el('section','act');
   ${/* Approved, and in its waiting time or held for the alert channel (until: when it ends, if the answer said it; else the */""}
@@ -333,12 +399,16 @@ async function start(){
   ${/* Not waiting any more: where it stands, so a reload after a signature is told the same as the page that signed. */""}
   if(p.status!=='PENDING_APPROVAL'){const x=afterState(p,null,p.kind),lines=el('div','',afterLines(x,'',p.kind).map(([w,tone])=>note(w,tone)));act.append(lines,el('p','fine',t('av.not_waiting',{status:p.status})));
     if(x.key==='approved')await showWaits(null,p.batch,(n)=>lines.replaceChildren(n))}
+  ${/* One payment of a batch that waits: signed or cancelled as one, on the batch's own screen (the engine takes no signature on it here). */""}
+  else if(p.in_batch){const to=el('a','back',t('av.open_batch',{id:p.in_batch}));to.href='/approve/'+encodeURIComponent(p.in_batch);act.append(note(t('av.in_batch',{id:p.in_batch}),'info'),to)}
   ${/* An amount and a payee are in view before anything that pays is signed, whatever its kind (./batchCard.ts). */""}
   else if(m.blocked.length||unseen){if(m.blocked.length)act.append(note(t('av.blocked',{why:m.blocked.map((b)=>t('av.b.'+b)).join('; ')}),'bad'));if(unseen)act.append(note(unseen,'bad'))}
   ${/* Held as a possible copy of another supplier's invoice: the engine takes no signature on it (409 copy_held). */""}
   else if(p.copy_held)act.append(note(t('av.copy_held'),'bad'));
   ${/* A bill its supplier collects itself (409 supplier_collects). */""}
   else if(p.supplier_collects)act.append(note(t('av.supplier_collects'),'bad'));
+  ${/* The account in it is not the one on file now (409 account_differs). */""}
+  else if(p.account_differs)act.append(note(t('av.account_differs'),'bad'));
   ${/* An earlier payment of the same invoice is out (./billState.ts): signing this one could pay it twice. */""}
   else if(earlierOn(p)==='out')act.append(earlierNote(p,'out',LANG));
   else if(!(me.scopes||[]).includes('approve')&&me.raises_to&&(me.raises_to.scopes||[]).includes('approve'))act.append(note(t('av.account_only'),'info'));
@@ -388,7 +458,7 @@ async function start(){
           await tell(q,null,x.why==='lost'?t('cs.eng.lost_head'):['APPROVED','EXECUTING','EXECUTED','FAILED'].includes(q.status)?t('cs.eng.already_head'):'','');return}
         const r=x.answer;
         if(r.status==='second_key'){say(note(r.message,'warn'));setTimeout(start,800);return}
-        if(r.status!=='approved'){say(note(r.code==='pq_key_missing'?t('cs.pq.lost_here'):r.message,r.status==='cosigned'?'info':'bad'));if(r.status==='cosigned')b.remove();return}
+        if(r.status!=='approved'){say(note(r.code==='pq_key_missing'?t('cs.pq.lost_here'):r.code==='account_differs'?t('av.account_differs'):/cannot tell at which bank/.test(r.message)?t('av.bank_unknown'):r.message,r.status==='cosigned'?'info':'bad'));if(r.status==='cosigned')b.remove();return}
         ${/* At once: the payment ran, or did not. The proposal is read again, and what cannot be read is not guessed. */""}
         if(!r.cooldown_until){const q=await readAgain().catch(()=>null),when={when:stamp(new Date().toISOString())};
           await tell(q,r.settled||null,'',MOVES_NOTHING.includes(p.kind)?afw('signed',when):t('cs.eng.you_signed',when));return}
@@ -426,25 +496,26 @@ const APPROVE_VIEW_CSS = `
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
 .bar{display:flex;align-items:center;gap:8px;max-width:560px;margin:0 auto;padding:20px 16px 4px;font-size:18px;font-weight:600}
-.bar .sub{font-weight:400;color:var(--sub);font-size:14px}
+.bar .sub{font-weight:400;color:var(--sub);font-size:15px;line-height:1.35;margin:0}
 .vh{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 main{max-width:560px;margin:0 auto;padding:16px 16px 40px}
 .head{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;margin:0 0 12px}
-.k{margin:0;color:var(--sub);font-size:14px}
+.k{margin:0;color:var(--sub);font-size:15px}
 .amount{margin:2px 0 0;font:700 28px/1.2 "Mona Sans",Inter,system-ui,sans-serif;font-stretch:112%;letter-spacing:-.03em;overflow-wrap:anywhere}
-.exact{margin:4px 0 14px;color:var(--sub);font-size:14px}
+.amt{margin:0 0 14px}
+.open{margin:16px 0 0}.open>div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 16px;padding:9px 0;border-top:1px solid var(--line);font-size:16px}.open dt{color:var(--sub)}.open dd{margin:0;overflow-wrap:anywhere;min-width:0}.open .left dt{color:var(--ink)}.open .left dd{color:var(--warn);font-weight:600}
 .who{margin:2px 0 0;font-size:18px;line-height:1.25;font-weight:600;overflow-wrap:anywhere}
 .acct{margin:4px 0 0;color:var(--sub)}
 .fact{padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.fact p{margin:0}
-.badge{display:inline-block;margin:0 0 10px;color:var(--sub);font-size:14px}
+.badge{display:inline-block;margin:0 0 10px;color:var(--sub);font-size:15px}
 code{font-family:var(--mono);font-size:.92em;overflow-wrap:anywhere}
-.note{margin:8px 0;padding:12px 16px;border-radius:12px;background:var(--raise);font-size:14px}
+.note{margin:8px 0;padding:12px 16px;border-radius:12px;background:var(--raise);font-size:15px}
 .note.warn{background:var(--warn-bg);color:var(--warn);border-color:transparent}
 .note.bad{background:var(--bad-bg);color:var(--bad);border-color:transparent}
 .note.ok{background:var(--ok-bg);color:var(--ok);border-color:transparent}
-.exact-terms{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px 22px;margin:12px 0}
+.exact-terms{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:4px 22px;margin:12px 0}.exact-terms[open]{padding-bottom:18px}.exact-terms summary{min-height:48px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;font-weight:600;list-style:none}.exact-terms summary::-webkit-details-marker{display:none}.exact-terms summary::after{content:"";width:8px;height:8px;margin:-4px 4px 0 0;border:solid var(--sub);border-width:0 2px 2px 0;transform:rotate(45deg)}.exact-terms[open] summary::after{margin-top:4px;transform:rotate(225deg)}
 h2{font-size:18px;margin:0 0 2px}
-.sub,.muted,.fine{color:var(--sub);font-size:14px;margin:4px 0}
+.sub,.muted,.fine,.ev-other{color:var(--sub);font-size:15px;margin:6px 0}
 .fine.ok{color:var(--ok)}
 .terms{margin:12px 0 0}
 .terms .row{display:block;padding:8px 0;border-top:1px solid var(--line)}
@@ -456,7 +527,7 @@ h2{font-size:18px;margin:0 0 2px}
 .hash{margin:12px 0 0;padding-top:8px;border-top:1px solid var(--line)}
 .hash .k{display:block}
 .ev-row .ev-btn{min-height:44px;padding:8px 16px;border:1px solid var(--sub);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;cursor:pointer}:root[data-easy=on]{--sub:var(--ink);--line:var(--ink)}
-.act{margin:16px 0 0}details.why{margin:10px 0 0;color:var(--sub);font-size:14px}details.why summary{cursor:pointer;font-weight:500;min-height:44px;display:flex;align-items:center}details.why ul{margin:6px 0 0;padding-left:18px}details.why li{margin:4px 0;line-height:1.45}
+.act{margin:16px 0 0}details.why{margin:10px 0 0;font-size:15px}details.why summary{cursor:pointer;font-weight:500;min-height:44px;display:flex;align-items:center}details.why ul{margin:6px 0 0;padding-left:18px}details.why li{margin:4px 0;line-height:1.45}
 button.primary,a.primary{display:block;box-sizing:border-box;text-align:center;text-decoration:none;width:100%;min-height:52px;padding:12px 24px;border:0;border-radius:26px;background:var(--brand);color:var(--brand-ink);font:inherit;font-weight:600;font-size:16px;cursor:pointer}
 button.primary:disabled{opacity:.6;cursor:progress}
 button:focus-visible,a:focus-visible{outline:3px solid var(--brand);outline-offset:3px}
@@ -475,7 +546,7 @@ const WORDS = (lang: "en" | "nl") =>
 export function approveViewPage(n: string, cfg: { origin: string; rpId: string }): string {
   const words = JSON.stringify({ en: WORDS("en"), nl: WORDS("nl") }).replace(/</g, "\\u003c");
   const meta = JSON.stringify({ origin: cfg.origin, rpId: cfg.rpId, worker: PQ_WORKER_PATH }).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-  const script = APPROVE_VIEW_JS.replace("__SPC__", () => SPC_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__TERMS__", () => APPROVE_TERMS_JS + KEY_STEP_JS + APPROVAL_ANSWER_JS + AFTER_SIGN_JS + HELD_KEY_JS + "\n" + TIMING_JS).replace("__EVERYONE__", () => SAY_JS + EASY_JS + KEEPER_JS + READ_JS);
+  const script = APPROVE_VIEW_JS.replace("__SPC__", () => SPC_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__TERMS__", () => APPROVE_TERMS_JS + APPROVE_OPEN_JS + KEY_STEP_JS + APPROVAL_ANSWER_JS + AFTER_SIGN_JS + HELD_KEY_JS + "\n" + TIMING_JS).replace("__EVERYONE__", () => SAY_JS + EASY_JS + KEEPER_JS + READ_JS);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark"><meta name="referrer" content="no-referrer">

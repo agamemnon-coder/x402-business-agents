@@ -2,6 +2,9 @@
 // tenant and adds "tenant_id = ?" to every read, write and delete; table and column names come from a fixed allowlist,
 // and every value is a bound parameter. A route cannot name another tenant, and cannot write SQL.
 
+import { accountMarker, markerForSync, type Marker } from "./accountMarks.js";
+import { openContents, openEach, sealContent, type Opened } from "./sealedContent.js";
+import type { ContentColumn, ContentTable } from "./sealedContentColumns.js";
 import type { Sql, SqlValue } from "./store.js";
 
 const COLUMNS = {
@@ -18,7 +21,7 @@ const COLUMNS = {
   ledger_entries: ["entry_id", "posting_date", "doc_date", "description", "entry_json", "prev_hash", "entry_hash"],
   ledger_lines: ["entry_id", "line_no", "posting_date", "account", "currency", "debit_cents", "credit_cents", "vat_code", "vat_cents", "party", "doc_ref", "due_date"],
   audit_rows: ["seq", "ts", "actor", "event", "subject", "payload_json", "prev_hash", "row_hash"],
-  inbound_mail: ["id", "blob_key", "sha256", "size", "received_at", "status", "note"],
+  inbound_mail: ["id", "blob_key", "sha256", "size", "received_at", "status", "note", "filed", "left_json", "settled_at", "settled_by", "settled_as"],
   erasures: ["id", "subject", "done_at", "done_by", "detail"],
   push_log: ["id", "by_key", "at"],
   runner_health: ["id", "at", "status", "alerts_json"],
@@ -222,6 +225,9 @@ export function readOnlySql(sql: Sql): Sql {
 /** SQLite's and D1's text for a failed constraint (PRIMARY KEY, UNIQUE, NOT NULL, CHECK). */
 const CONSTRAINT = /constraint failed/i;
 
+/** The rows one select gives at most. More is refused, never cut: a reader that needs them all pages through (upTo). */
+export const SELECT_MAX = 1000;
+
 export class TenantDb {
   constructor(private readonly sql: Sql, readonly tenantId: string) {
     if (!/^t_[A-Za-z0-9_-]{6,64}$/.test(tenantId)) throw new Error("bad tenant id");
@@ -236,11 +242,39 @@ export class TenantDb {
     return new TenantDb(readOnlySql(this.sql), this.tenantId);
   }
 
+  /** How this company's account fingerprints are written (./accountMarks.ts); null: plain. */
+  accountMarker(write = false): Promise<Marker | null> { return accountMarker(this.sql, this.tenantId, write); }
+  markerForSync(): Promise<((v: string) => string) | null> { return markerForSync(this.sql, this.tenantId); }
+
+  /** A paper or text of this company sealed for its row, and many of one column opened, null where one does not (./sealedContent.ts). */
+  sealPaper<T extends ContentTable>(table: T, column: ContentColumn<T>, rowId: string, plain: string): Promise<string> { return sealContent(this.sql, table, column, this.tenantId, rowId, plain); }
+  openPapersEach<T extends ContentTable>(table: T, column: ContentColumn<T>, rows: { id: string; v: string }[]): Promise<Opened[]> { return openEach(this.sql, table, column, this.tenantId, rows); }
+  openPapers<T extends ContentTable>(table: T, column: ContentColumn<T>, rows: { id: string; v: string }[]): Promise<(string | null)[]> { return openContents(this.sql, table, column, this.tenantId, rows); }
+
   async select<T>(table: Table, where: Where = {}, opts: { order?: string[]; desc?: boolean; limit?: number } = {}): Promise<T[]> {
     const w = whereSql(table, this.tenantId, where);
     const order = (opts.order ?? []).map((c) => `${col(table, c)}${opts.desc ? " DESC" : ""}`);
-    const limit = opts.limit !== undefined ? ` LIMIT ${Math.max(0, Math.min(1000, Math.floor(opts.limit)))}` : "";
+    // 24 Dec 2026: this cut a larger limit to 1,000 without a word, and its callers took the part for the whole.
+    if (opts.limit !== undefined && !(opts.limit < SELECT_MAX + 1)) throw new Error(`one read gives at most ${SELECT_MAX} rows of ${table}, not ${opts.limit}: page through with upTo`);
+    const limit = opts.limit !== undefined ? ` LIMIT ${Math.max(0, Math.floor(opts.limit))}` : "";
     return this.sql.all<T>(`SELECT * FROM ${table} WHERE ${w.sql}${order.length ? ` ORDER BY ${order.join(", ")}` : ""}${limit}`, w.params);
+  }
+
+  /**
+   * The rows in order, page by page until the end or `max`; `cut` says that there were more. The last column of `order`
+   * must tell the rows apart (an id, a seq): each page starts after the last row of the one before it.
+   */
+  async upTo<T>(table: Table, where: Where, opts: { order: [string, ...string[]]; desc?: boolean; max: number }): Promise<{ rows: T[]; cut: boolean }> {
+    const w = whereSql(table, this.tenantId, where), cols = opts.order.map((c) => col(table, c));
+    const by = cols.map((c) => `${c}${opts.desc ? " DESC" : ""}`).join(", "), after = `(${cols.join(", ")}) ${opts.desc ? "<" : ">"} (${cols.map(() => "?").join(", ")})`;
+    const rows: T[] = [];
+    for (;;) {
+      const last = rows[rows.length - 1] as Record<string, SqlValue> | undefined, n = Math.min(SELECT_MAX, opts.max + 1 - rows.length);
+      const page = await this.sql.all<T>(`SELECT * FROM ${table} WHERE ${w.sql}${last ? ` AND ${after}` : ""} ORDER BY ${by} LIMIT ${n}`, [...w.params, ...(last ? cols.map((c) => last[c]!) : [])]);
+      rows.push(...page);
+      if (rows.length > opts.max) return { rows: rows.slice(0, opts.max), cut: true };
+      if (page.length < n) return { rows, cut: false };
+    }
   }
 
   async one<T>(table: Table, where: Where): Promise<T | null> {

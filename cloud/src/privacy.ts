@@ -20,6 +20,7 @@ import { logEvent } from "./log.js";
 import { noticeEvent } from "./ownerNotice.js";
 import { ensureRecoveryTable } from "./recovery.js";
 import { openIncidentRows } from "./incidents.js";
+import { exportOpened, nothingUnopened } from "./sealedContent.js";
 import { openFieldOrNull, SEALED_FIELDS } from "./sealedFields.js";
 import { DROPPED_COUNTERS } from "./securityLog.js";
 import { ensureSessionsTable } from "./sessions.js";
@@ -60,17 +61,21 @@ export const SECRET_COLUMNS: Record<string, string> = { api_keys: "secret_sha256
  * Everything the cloud holds for the company, as rows. The documents themselves are not inlined (a large company's would
  * not fit one response in a Worker's memory): `documents_to_fetch` lists each one's path, /v1/documents/{sha256}.
  * `incidentWords` false: for a caller who may not read the record of data breaches (./incidents.ts readsRecord), a key.
+ * `does_not_open` counts the papers that do not open and names their columns
+ * (null in their rows). While only a key is away it throws that key's error (409), unless the caller asks for what opens
+ * now (`incomplete`): a company whose own key is gone for good still gets the rest.
  */
-export async function exportTenant(sql: Sql, tenantId: string, o: { incidentWords?: boolean } = {}): Promise<Record<string, unknown>> {
+export async function exportTenant(sql: Sql, tenantId: string, o: { incidentWords?: boolean; incomplete?: boolean } = {}): Promise<Record<string, unknown>> {
   const db = new TenantDb(sql, tenantId);
   const tenant = await sql.first("SELECT id, slug, name, created_at, closed_at, purge_after FROM tenants WHERE id = ?", [tenantId]);
-  const out: Record<string, unknown> = { format: "purser-cloud-export/v2", tenant };
+  const not = nothingUnopened();
+  const out: Record<string, unknown> = { format: "purser-cloud-export/v2", tenant, does_not_open: not };
   for (const t of TENANT_TABLES) {
     const rows = await db.select<Record<string, unknown>>(t);
     const secret = SECRET_COLUMNS[t];
     // P15-011: no credential of a known form or card number in the free-text columns no hash covers (../../src/lib/dlp.ts
     // EXPORT_DLP_COLUMNS); every chained or book column leaves byte for byte, so the export restores (./restore.ts).
-    out[t] = rows.map((r) => { const copy = { ...r }; if (secret) delete copy[secret]; return dlpExportRow(t, copy); });
+    out[t] = (await exportOpened(sql, tenantId, t, rows, not, o.incomplete)).map((r) => { const copy = { ...r }; if (secret) delete copy[secret]; return dlpExportRow(t, copy); });
   }
   // Made on first use (./deviceLost.ts): the company's revoked device keys, when it ever reported a laptop lost.
   try { out.device_revocations = await sql.all("SELECT key_id, kind, device, revoked_at, report_sha256, by_user FROM device_revocations WHERE tenant_id = ? ORDER BY revoked_at, key_id", [tenantId]); } catch (e) {
@@ -78,7 +83,7 @@ export async function exportTenant(sql: Sql, tenantId: string, o: { incidentWord
     out.device_revocations = [];
   }
   // The company's records outside TenantDb (21 Dec 2026, privacy round): Guard, autopilot, cards, revoked keys, its KYB.
-  for (const t of EXPORT_EXTRA_TABLES) out[t] = (await exportExtraRows(sql, tenantId, t, o.incidentWords)).map((r) => dlpExportRow(t, { ...r }));
+  for (const t of EXPORT_EXTRA_TABLES) out[t] = (await exportOpened(sql, tenantId, t, await exportExtraRows(sql, tenantId, t, o.incidentWords), not, o.incomplete)).map((r) => dlpExportRow(t, { ...r }));
   const docs = await db.select<{ sha256: string; filename: string; mime: string; size: number }>("documents", {}, { order: ["sha256"] });
   out.documents_to_fetch = docs.map((d) => ({ sha256: d.sha256, filename: d.filename, mime: d.mime, size: d.size, path: `/v1/documents/${d.sha256}` }));
   return out;
@@ -680,7 +685,10 @@ export async function purgeExpired(sql: Sql, blobs: Blobs, now: Date, engine?: (
   // The body of a change a key proposed (it may hold a person's name and address): a change waits a day, its body goes
   // CHANGE_BODY_DAYS after it was proposed; who proposed what route, and who decided, stays. Not under a legal hold.
   await sql.run("UPDATE pending_changes SET body = '' WHERE body <> '' AND proposed_at < ? AND tenant_id NOT IN (SELECT tenant_id FROM legal_holds)", [new Date(now.getTime() - CHANGE_BODY_DAYS * 86_400_000).toISOString()]);
+  // A test company's counters for its whole life, and the agreement it may still file, stand under the second it was made
+  // (./try/): they stay until the company is wiped, or its limits would start again each night (24 Dec 2026).
+  const old = new Date(now.getTime() - 86_400_000).toISOString();
   // The security log's counts of what it left out stay until its own job has told them (./securityLog.ts).
-  await sql.run("DELETE FROM rate_hits WHERE window_start < ? AND NOT (bucket >= ? AND bucket < ?)", [Math.floor(now.getTime() / 1000) - 86_400, ...DROPPED_COUNTERS]);
+  await sql.run("DELETE FROM rate_hits WHERE window_start < ? AND NOT (bucket >= ? AND bucket < ?) AND window_start NOT IN (SELECT CAST(strftime('%s', created_at) AS INTEGER) FROM try_companies WHERE wiped_at IS NULL AND created_at < ?)", [Math.floor(now.getTime() / 1000) - 86_400, ...DROPPED_COUNTERS, old]);
   return purged;
 }

@@ -63,10 +63,12 @@ export function spansOf(rows: Row[]): { agents: AgentModels[]; changes: ModelCha
   return { agents, changes };
 }
 
-/** The company's agents and their models, from its own audit rows. */
-export async function agentModels(sql: Sql, tenantId: string): Promise<{ agents: AgentModels[]; changes: ModelChange[] }> {
-  const rows = await new TenantDb(sql, tenantId).select<Row>("audit_rows", { event: { in: [...MODEL_EVENTS] } }, { order: ["seq"], limit: 50_000 });
-  return spansOf(rows);
+/** The runs one answer reads at most, the newest ones: what runs now is never what falls off. */
+export const MODEL_ROWS_MAX = 20_000;
+/** The company's agents and their models, from its own audit rows; capped: older runs than these were left out. */
+export async function agentModels(sql: Sql, tenantId: string): Promise<{ agents: AgentModels[]; changes: ModelChange[]; capped: boolean }> {
+  const { rows, cut } = await new TenantDb(sql, tenantId).upTo<Row>("audit_rows", { event: { in: [...MODEL_EVENTS] } }, { order: ["seq"], desc: true, max: MODEL_ROWS_MAX });
+  return { ...spansOf(rows.reverse()), capped: cut };
 }
 
 /**
@@ -88,10 +90,14 @@ export async function noticeModelChanges(env: OwnerNoticeEnv, now: Date): Promis
 
 async function noticeFor(env: OwnerNoticeEnv, tenantId: string, since: string, now: Date): Promise<number> {
   let told = 0;
-  const rows = await new TenantDb(env.sql, tenantId).select<Row>("audit_rows", { event: { in: [...MODEL_EVENTS] }, ts: { op: ">=", v: since } }, { order: ["seq"], limit: 20_000 });
-  for (const r of rows) {
-    const m = modelOf(r);
-    if (!m) continue;
+  const { rows, cut } = await new TenantDb(env.sql, tenantId).upTo<Row>("audit_rows", { event: { in: [...MODEL_EVENTS] }, ts: { op: ">=", v: since } }, { order: ["seq"], desc: true, max: MODEL_ROWS_MAX });
+  if (cut) logEvent("warn", "model_rows_cut", { tenant: tenantId, read: rows.length }, now);
+  // The first run of each agent, task and model, oldest first: one question to the database each, however many runs.
+  const first = new Set<string>();
+  for (const r of rows.reverse()) {
+    const m = modelOf(r), k = m ? `${m.agent}\u0000${m.task}\u0000${m.model}` : "";
+    if (!m || first.has(k)) continue;
+    first.add(k);
     const seen = await env.sql.all<{ model: string }>("SELECT model FROM agent_models_seen WHERE tenant_id = ? AND agent = ? AND task = ?", [tenantId, m.agent, m.task]);
     if (seen.some((x) => x.model === m.model)) continue;
     // Kept first, so a second run of the job (or two at once) tells nobody twice.

@@ -72,7 +72,7 @@ flowchart LR
   end
   S -->|"passkey sign-in<br/>and approvals"| PC
   R -->|"push: books,<br/>audit chain"| PC
-  PC -->|"alerts: amount,<br/>payee, link"| AL["Resend, Twilio (US),<br/>Slack, Teams, push"]
+  PC -->|"alerts: amount,<br/>payee, link"| AL["Cloudflare or Resend,<br/>Twilio (US), Slack,<br/>Teams, push"]
   PC -->|"invoice text,<br/>questions"| AN["Anthropic (US)"]
   R -->|"addresses, amounts,<br/>hashes"| CH["Alta public testnet<br/>(every node)"]
 ```
@@ -81,7 +81,7 @@ flowchart LR
 |---|---|
 | **Multi-tenant books** | One D1 database for every company (the demo and the trial have their own, [where-data-is-processed.md](../privacy/where-data-is-processed.md)); each row carries the company's `tenant_id` and every query is scoped by it ([cloud/src/tenant.ts](../../cloud/src/tenant.ts)); each company's engine in its own Durable Object; documents and e-mails in the same database under the company's prefix, while there is no R2 bucket ([cloud/src/blobsSql.ts](../../cloud/src/blobsSql.ts)) |
 | **Passkeys** | Sign-in and payment approvals: the public key, its counter, signatures over the SHA-256 of the exact terms, a label (often the person's name) |
-| **Alert channels** | When a payment waits: e-mail (Resend), WhatsApp (Twilio), Slack, Teams, web push. The message names the amount, the payee and a link; nothing in it approves. Targets sealed at rest |
+| **Alert channels** | When a payment waits: e-mail (Cloudflare's Email Sending, or Resend where its key is set), WhatsApp (Twilio), Slack, Teams, web push. The message names the amount, the payee and a link; nothing in it approves. Targets sealed at rest |
 | **US transfers** | Anthropic (invoice reading, the agents, reviews, Ask Purser), Resend and Twilio (alerts): what their own terms name is recorded (22 December 2026), not confirmed for Purser's accounts ([transfers.md](transfers.md)) |
 | **The public chain** | Agent payments on Alta's public testnet: addresses, amounts and hashes, copied to every node, never erasable |
 | **People** | The companies' staff; suppliers and customers who are sole traders, and their contacts; people named as alert targets; for Purser's own activities, visitors and people who write to Purser |

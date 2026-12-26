@@ -59,7 +59,7 @@ function namesOf(names: readonly string[], lang: Lang): string {
 
 /** The company's own name, as it is: "Fietsen.nl B.V." is a name. Anything but letters, figures and a name's own signs is cleaned as an invoice's words are; a web address is one only before a legal form. */
 const NAME_WITH_DOMAIN = /^(?:[\p{L}\p{N}&'’-]+ )?[\p{L}\p{N}-]+\.[a-z]{2,24}(?: [\p{L}\p{N}&'’-]+){0,2} (?:B\.?V|N\.?V|V\.?O\.?F|GmbH|AG|S\.?A|S\.?R\.?L|Ltd|LLC|Inc|PLC)\.?$/iu;
-const companyOf = (name: string): string => ((noLinks(name) === name || NAME_WITH_DOMAIN.test(name.trim())) && /^(?!www\.)[\p{L}\p{M}\p{N} .,&'’()+-]{1,80}$/iu.test(name) ? dlpText("alert", name.trim()) : plain(name));
+export const companyOf = (name: string): string => ((noLinks(name) === name || NAME_WITH_DOMAIN.test(name.trim())) && /^(?!www\.)[\p{L}\p{M}\p{N} .,&'’()+-]{1,80}$/iu.test(name) ? dlpText("alert", name.trim()) : plain(name));
 
 function letterOf(m: KeepMailInput, lang: Lang): Letter {
   const en = lang === "en", none = en ? "Nothing in this mail can approve or pay." : "Niets in deze mail kan iets goedkeuren of betalen.";

@@ -22,6 +22,7 @@ import { createHash } from "node:crypto";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { sameInvoiceNo } from "../lib/invoiceKey.js";
+import { sameName } from "./fraudCore.js";
 import { paidInvoices, type PaidInvoices } from "./paidInvoices.js";
 import { DIRECT_DEBIT_SAYS, type Collects } from "./directDebit.js";
 
@@ -109,9 +110,24 @@ export const heldBills = (db: DB): Held[] => collectedBills(db).filter((h) => !h
 export const debitHeld = (db: DB, invoiceId: string): boolean => heldBills(db).some((h) => h.id === invoiceId);
 
 type Bill = { id: string; invoice_no: string | null; vendor: string | null };
-const sameBill = (a: Bill, b: Bill): boolean => a.id !== b.id && !!a.invoice_no && !!b.invoice_no && !!a.vendor && a.vendor.trim().toLowerCase() === b.vendor?.trim().toLowerCase() && sameInvoiceNo(a.invoice_no, b.invoice_no);
+// The supplier's name as people write it ("B.V.", "BV", none), as the checks read two copies (src/ap/checkerCore.ts
+// sameSupplierAs) and as the guard reads a payment's terms (./paidInvoices.ts names): one function, sameName.
+const sameBill = (a: Bill, b: Bill): boolean => a.id !== b.id && !!a.invoice_no && !!b.invoice_no && !!a.vendor && !!b.vendor && sameName(a.vendor, b.vendor) && sameInvoiceNo(a.invoice_no, b.invoice_no);
 /** The other copy of this inbox invoice's bill whose notice holds its payment, or null. */
 export const heldThrough = (inv: Bill, held: readonly Held[]): Held | null => held.find((h) => sameBill(h, inv)) ?? null;
+
+const heldWords = (h: Held): string => (h.unreadable
+  ? `invoice ${h.id}: ${UNREADABLE}. Nothing is paid, signed or not, until a person looks and releases it with a reason`
+  : `${DIRECT_DEBIT_SAYS} Invoice ${h.id} says so. Nothing is paid, signed or not, until a person releases it with a reason`);
+
+/**
+ * Why this inbox invoice is not filed for payment, by whatever route: another copy of its bill carries the notice. The
+ * guard would refuse the payment all the same; this way nobody is asked to sign it. The owner's release is on that copy.
+ */
+export function copyRefusal(db: DB, inv: Bill): string | null {
+  const h = heldThrough(inv, heldBills(db));
+  return h && heldWords(h);
+}
 
 /** Whether a proposal pays this bill: linked to it, or named in its terms by number and supplier. */
 const pays = (paid: PaidInvoices, h: Held): boolean => (h.linked !== null && paid.ids.has(h.linked)) || paid.names(h.invoice_no, h.vendor);
@@ -171,8 +187,7 @@ export function directDebitRefusal(db: DB, proposalId: string): string | null {
   let h: Held | undefined;
   // Fail closed: records that are there but cannot be read refuse, they never let a payment through.
   try { h = heldOf(db, proposalId)[0]; } catch (e) { return `whether the supplier collects this bill itself cannot be read (${(e as Error).message.slice(0, 120)}); nothing is paid until a person looks`; }
-  if (h?.unreadable) return `invoice ${h.id}: ${UNREADABLE}. Nothing is paid, signed or not, until a person looks and releases it with a reason`;
-  return h ? `${DIRECT_DEBIT_SAYS} Invoice ${h.id} says so. Nothing is paid, signed or not, until a person releases it with a reason` : null;
+  return h ? heldWords(h) : null;
 }
 
 /** What the CFO's approval screen shows for this proposal (empty when nothing). `held`: the held bills, where they were read for a whole list. */

@@ -32,11 +32,11 @@ function tab(session: string, o: { down?: number; ahead?: number } = {}) {
   return { posts, seen, delays: () => delays.filter((_, n) => String(timers[n]).includes("ranOut")), waits: () => timers.filter((f) => String(f).includes("ranOut")), look: (p: Proposal = batch, live = true) => page.ranOut([null, p], () => live, () => { seen.drawn++; }) };
 }
 
-it("past its time: refused until the page has asked once, then the other invoice is filed again, with no other sync in between", async () => {
+it("just before its time refused; past it, the page has asked once and the other invoice is filed again, with no other sync in between", async () => {
   expect(Date.parse(batch.expires_at!) - Date.now()).toBeLessThan(14.8 * 60_000);
-  minutes(14.8); const no = await again();
+  minutes(14.4); const no = await again();
   expect([no.status, JSON.stringify(no.json)]).toEqual([409, expect.stringContaining("is waiting cfo, not ready to pay")]);
-  const t = tab(A.session); await t.look();
+  minutes(0.4); const t = tab(A.session); await t.look();
   expect(t.posts).toEqual(["/v1/engine/sync"]); expect(t.seen.drawn).toBe(1);
   expect((await again()).status).toBe(201);
 });

@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:935ffbf5-6e16-5560-9b1b-f83408e3240b",
+  "serialNumber": "urn:uuid:e2270050-0bad-5ea6-9206-a71821fd8e11",
   "version": 1,
   "metadata": {
     "component": {
@@ -100,6 +100,9 @@
           },
           {
             "location": "src/ap/checkerAgent.ts"
+          },
+          {
+            "location": "src/ap/checks.ts"
           },
           {
             "location": "src/ap/fileQuarantine.ts"
@@ -636,6 +639,9 @@
             "location": "src/relay/state.ts"
           },
           {
+            "location": "src/rob/judge.ts"
+          },
+          {
             "location": "src/seller/humanProof.ts"
           },
           {
@@ -747,6 +753,9 @@
             "location": "src/workplace/googleSignIn.ts"
           },
           {
+            "location": "cloud/src/accountKey.ts"
+          },
+          {
             "location": "cloud/src/adminKeys.ts"
           },
           {
@@ -784,6 +793,9 @@
           },
           {
             "location": "cloud/src/console.ts"
+          },
+          {
+            "location": "cloud/src/consoleBatchOut.ts"
           },
           {
             "location": "cloud/src/consoleFaq.ts"
@@ -1486,6 +1498,9 @@
             "location": "src/tokenize/record.ts"
           },
           {
+            "location": "cloud/src/accountMarks.ts"
+          },
+          {
             "location": "cloud/src/awxPlatform.ts"
           },
           {
@@ -1493,6 +1508,9 @@
           },
           {
             "location": "cloud/src/crypto.ts"
+          },
+          {
+            "location": "cloud/src/engine/fileKey.ts"
           },
           {
             "location": "cloud/src/evidenceSink.ts"
@@ -1615,6 +1633,9 @@
           },
           {
             "location": "src/policy/payeeCooling.ts"
+          },
+          {
+            "location": "cloud/src/accountKey.ts"
           },
           {
             "location": "cloud/src/cardSignature.ts"
@@ -4328,6 +4349,9 @@
           },
           {
             "location": "src/policy/taskTokens.ts"
+          },
+          {
+            "location": "src/policy/vop.ts"
           },
           {
             "location": "src/proof/awxCoverageLive.ts"

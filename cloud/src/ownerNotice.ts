@@ -22,6 +22,7 @@ import type { AlertProviders } from "./alerts.js";
 import { flattened, noLinks } from "./alertWords.js";
 import { HOW_TO_STOP } from "./cfoGone.js";
 import { maskTarget } from "./alerts.js";
+import { companyOf } from "./keepsMail.js";
 import { randomToken } from "./crypto.js";
 import { logEvent } from "./log.js";
 import { notify, type Outbound } from "./monitor.js";
@@ -139,6 +140,7 @@ export const NOTICE_WORDS: Record<string, string> = {
   "key.ended_with_passkey": "API keys stopped, because a passkey of the person who made them was removed",
   "payments.stopped": "All payments were stopped",
   "payments.started": "Payments were started again with an approval passkey",
+  "batch.line_removed": "A payment was taken out of a batch before it was signed",
   "payment.cancelled": "An approved payment was cancelled before it was paid",
   "confirmation.undelivered": "The confirmation of an approval reached no one: the payment is held",
   "confirmation.partly_undelivered": "The confirmation of an approval did not reach every alert target",
@@ -199,7 +201,7 @@ export interface NoticeResult { event_id: string | null; owners: string[]; /** T
 const NO_MAIL = { no_provider: "no e-mail was sent: this cloud has no mail provider", no_address: "no e-mail was sent: no owner has an address" } as const;
 
 /** Facts whose words someone else chose: a supplier's name from a bill, the name a key was given, a typed reason. */
-const FREE_WORDS = new Set(["name", "vendor", "reason", "why", "detail", "note", "stopped", "go_on", "key", "model"]);
+const FREE_WORDS = new Set(["name", "vendor", "reason", "why", "detail", "note", "stopped", "go_on", "key", "model", "label"]);
 /**
  * A fact as it goes into the e-mail (24 Dec 2026): on one line, so nobody's words can pass for a sentence of Purser's own
  * below it, and in words someone else chose no link either, as the e-mail itself says.
@@ -211,9 +213,17 @@ const factLine = (k: string, v: string): string => {
 
 /** Notices that wait for a second person: told to everyone who can stop or confirm, the CFO too, not to the owners alone. */
 const DECIDERS_TOLD = /^(security\.loosening_|policy\.waits$|notary\.device_reenrol_requested$|approval_key\.pq_recovery_|cfo\.leaves)/;
+/** What starts by itself unless somebody stops it, and a data breach: a flood of other notices never uses up their e-mails (./mailOut.ts MAILS_PER_DAY). */
+const COUNTED_APART = /^(security\.loosening_|policy\.waits$|notary\.device_reenrol_requested$|approval_key\.(added$|pq_recovery_)|cfo\.leaves|guard\.lift_wait$|recovery\.|incident\.breach_)/;
+const apart = (kind: string): { waits?: true } => (COUNTED_APART.test(kind) ? { waits: true } : {});
 interface Told { id: string; email: string | null }
 /** Words somebody typed (a person's name, a key's) in a notice that says it carries no link: on one line, and none in them. */
 const shown = (s: string): string => noLinks(flattened(s, /(?!)/g));
+
+/** The company's name in a mail to an address an owner typed: its owners choose the name, so it carries no link and no line of theirs. */
+export async function companyInMail(sql: Sql, tenantId: string): Promise<string> {
+  return companyOf((await sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [tenantId]))?.name ?? "") || "a company";
+}
 
 /** Who hears a notice: every owner not erased; `deciders`: every owner and CFO not erased or deactivated. */
 async function whoIsTold(sql: Sql, tenantId: string, deciders: boolean): Promise<Told[]> {
@@ -257,7 +267,7 @@ export const PERSON_TOLD = /^(passkey\.|approval_key\.|security_key\.|recovery\.
  * owners who have it already, and `again` when only the e-mail is left to do (no second event, no second webhook).
  * `deciders`: the CFOs are told too (always so for DECIDERS_TOLD).
  */
-export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: { kind: string; actor: string; detail: Record<string, string | null>; hook: string; event?: boolean; deciders?: boolean; person?: string | null; /** People who hold an approval key: told by e-mail too, when they are no owner. */ approvers?: string[]; /** What the e-mail says instead of the security notice's own words. */ say?: string; /** The whole e-mail, in place of the notice's (./keepsMail.ts): the monthly one. */ letter?: { subject: string; text: string; html: string }; mail?: { key: string; have?: readonly string[]; again?: boolean } }, now: Date): Promise<NoticeResult> {
+export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: { kind: string; actor: string; detail: Record<string, string | null>; hook: string; event?: boolean; deciders?: boolean; person?: string | null; /** People who hold an approval key: told by e-mail too, when they are no owner. */ approvers?: string[]; /** What the e-mail says instead of the security notice's own words. */ say?: string; /** The whole e-mail, in place of the notice's (./keepsMail.ts): the monthly one. */ letter?: { subject: string; text: string; html: string }; mail?: { /** None: the event's own id. */ key?: string; have?: readonly string[]; again?: boolean; /** Where an answer goes, when `say` asks for one. */ replyTo?: string } }, now: Date): Promise<NoticeResult> {
   const out: NoticeResult = { event_id: null, owners: [], emails: [] };
   try {
     const t = new TenantDb(env.sql, tenantId);
@@ -288,7 +298,7 @@ export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: {
         if (!o.email || n.mail?.have?.includes(o.id)) continue;
         const key = `${n.mail?.key ?? out.event_id ?? `${n.kind}:${iso}`}:${o.id}`;
         let ok = false;
-        try { ok = (await email.send({ to: o.email, ...(n.letter ?? { subject: `[Purser] ${words}`, text: textFor(o.id) }), idempotencyKey: key })).ok; } catch { ok = false; }
+        try { ok = (await email.send({ to: o.email, ...(n.letter ?? { subject: `[Purser] ${words}`, text: textFor(o.id) }), idempotencyKey: key, tenant: tenantId, ...apart(n.kind), ...(n.mail?.replyTo ? { replyTo: n.mail.replyTo } : {}) })).ok; } catch { ok = false; }
         out.emails.push({ owner: o.id, to: maskTarget("email", o.email), status: ok ? "sent" : "failed" });
         logEvent(ok ? "info" : "warn", "security_notice_email", { kind: n.kind, owner: o.id, to: maskTarget("email", o.email), status: ok ? "sent" : "failed" }, now);
       }
@@ -300,7 +310,7 @@ export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: {
         if (!p.email) continue;
         let ok = false;
         try {
-          ok = (await email.send({ to: p.email, subject: `[Purser] ${words}`, idempotencyKey: `${out.event_id ?? `${n.kind}:${iso}`}:approver:${p.id}`,
+          ok = (await email.send({ to: p.email, tenant: tenantId, ...apart(n.kind), subject: `[Purser] ${words}`, idempotencyKey: `${out.event_id ?? `${n.kind}:${iso}`}:approver:${p.id}`,
             text: `${words} for ${shown(whose)} in your company on Purser Cloud, at ${iso.slice(0, 16).replace("T", " ")} UTC.${n.detail.cooling_until ? ` It approves nothing before ${n.detail.cooling_until.slice(0, 16).replace("T", " ")} UTC.` : ""}\n\nYou get this because you hold an approval key yourself. If you did not expect another one, tell an owner of your company, and have the key stopped in Settings before then: an owner can, and so can you once your own key approves.${p.role === "cfo" && n.kind === "approval_key.added" && n.detail.confirmed_by_role !== "cfo" ? ` You are the CFO, so you need not wait for either. ${HOW_TO_STOP}` : ""}\nThis notice approves nothing and carries no link.` })).ok;
         } catch { ok = false; }
         if (ok) (out.approvers_mailed ??= []).push(p.id);
@@ -336,7 +346,7 @@ async function tellThePerson(t: TenantDb, env: OwnerNoticeEnv, n: { kind: string
     : n.kind === "approval_key.model_stopped" ? `${words}. It is your key "${shown(n.detail.key ?? "")}" (${shown(n.detail.model ?? "")}).\n\n${STOPPED_NEXT}\nThis notice approves nothing and carries no link.`
     : `${words} on your own Purser Cloud sign-in, at ${iso.slice(0, 16).replace("T", " ")} UTC, by ${n.actor}.\n\nIf you did not expect it, tell an owner of your company at once: they can remove the passkey in Settings.\nThis notice approves nothing and carries no link.`;
   let ok: boolean;
-  try { ok = (await email.send({ to: p.email, subject: `[Purser] ${words}`, text, idempotencyKey: `${out.event_id ?? `${n.kind}:${iso}`}:person:${n.person}` })).ok; } catch { ok = false; }
+  try { ok = (await email.send({ to: p.email, subject: `[Purser] ${words}`, text, idempotencyKey: `${out.event_id ?? `${n.kind}:${iso}`}:person:${n.person}`, tenant: t.tenantId, ...apart(n.kind) })).ok; } catch { ok = false; }
   logEvent(ok ? "info" : "warn", "security_notice_email", { kind: n.kind, person: n.person, to: maskTarget("email", p.email), status: ok ? "sent" : "failed" }, new Date(iso));
   return ok ? "sent" : "failed";
 }

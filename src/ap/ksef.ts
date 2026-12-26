@@ -17,7 +17,8 @@
 // 4. An invoice that says it was paid (Zaplacono, DataZaplaty) or paid in part (ZnacznikZaplatyCzesciowej,
 //    ZaplataCzesciowa) waits for a person (24 Dec 2026: the marks were not read, so a paid bill came in ready to pay).
 //    What is left to pay is never worked out here: P_15 stays the amount read, and nobody can clear the part-paid hold
-//    into paying all of it.
+//    into paying all of it. So does one that is not paid by transfer, or that names a factor's account (FormaPlatnosci,
+//    PlatnoscInna, RachunekBankowyFaktora). Every payment block of it is read, not only the first.
 //
 // Not covered: the FA(2) XSD and the Ministry's full validation, KSeF numbers and the UPO (receipt), FA(3), and fetching
 // invoices from KSeF itself (that needs the company's KSeF token or certificate and the KSeF API: planned, not built).
@@ -133,8 +134,34 @@ const GROUP: Record<string, { category: string; percent: string }> = {
   P_13_7: { category: "E", percent: "0" }, P_13_8: { category: "O", percent: "0" }, P_13_9: { category: "O", percent: "0" }, P_13_10: { category: "AE", percent: "0" }, P_13_11: { category: "AE", percent: "0" },
 };
 
-/** FormaPlatnosci that no transfer answers; 5 (credit) and 6 (transfer) do. */
-const OTHER_FORMS: Readonly<Record<string, string>> = { "1": "cash", "2": "card", "3": "voucher", "4": "cheque", "7": "mobile payment" };
+/** FormaPlatnosci that is not a transfer (6), in words. Credit (5) says when it is paid and not how, so a person asks. */
+const OTHER_FORMS: Readonly<Record<string, string>> = { "1": "cash", "2": "card", "3": "voucher", "4": "cheque", "5": "credit", "7": "mobile payment" };
+
+/**
+ * Other sums the invoice sets off against its total (Rozliczenie: SumaObciazen, SumaOdliczen, DoZaplaty, DoRozliczenia), as
+ * a line for its text; "" when it says nothing, or a settlement that leaves P_15 as it is. 24 Dec 2026: none of it was
+ * read, and P_15 was paid in full. Code works out no other amount from it: a person asks what is still owed. What was
+ * paid before it (Platnosc) is paidFindings.
+ */
+function settlementOf(fa: XmlElement, currency: string, p15: bigint | null): string {
+  // Every element of a name, not the first alone: nothing here checks the XSD, which allows one Rozliczenie.
+  const every = (els: readonly XmlElement[], local: string) => els.flatMap((el) => kids(el, KSEF_FA2_NS, local));
+  const P = (els: readonly XmlElement[], local: string) => every(els, local).map((el) => t(el).replace(/\s+/g, " ").slice(0, 80)).filter(Boolean);
+  const says = (x: string) => micro(x) !== 0n;
+  const shown = (x: string) => `${currency} ${fmt(x) || x}`;
+  const rs = every([fa], "Rozliczenie");
+  // The printed sum, and the amounts it is made of where it is not their sum: neither is dropped for the other.
+  const side = (name: string, total: string, each: string) => {
+    const xs = every(rs, each).filter((x) => P([x], "Kwota").some(says)), amounts = xs.flatMap((x) => P([x], "Kwota")), sums = P(rs, total);
+    if (!amounts.length && !sums.some(says)) return [];
+    const reasons = P(xs, "Powod").join(", ").slice(0, 200), why = reasons ? ` (${reasons})` : "";
+    const apart = sums.length > 0 && amounts.length > 0 && (amounts.some((x) => micro(x) === null) || sum(amounts.map(micro)) !== sum(sums.map(micro)));
+    return [`${name} ${(sums.length ? sums : amounts).map(shown).join(", ")}${apart ? `, of which ${amounts.map(shown).join(", ")}` : ""}${why}`];
+  };
+  const toPay = P(rs, "DoZaplaty"), over = P(rs, "DoRozliczenia").filter(says);
+  const settles = [...side("charges", "SumaObciazen", "Obciazenia"), ...side("deductions", "SumaOdliczen", "Odliczenia"), ...(over.length ? [`overpaid or to be settled ${over.map(shown).join(", ")}`] : [])];
+  return settles.length || toPay.some((x) => micro(x) !== p15) ? `Settlement: ${[...settles, ...toPay.map((x) => `to pay ${shown(x)}`)].join(", ")}` : "";
+}
 
 /** Parses and checks a KSeF FA(2) invoice; throws KsefRefused when it cannot be read as one. */
 export function receiveKsef(bytes: Uint8Array | string): PeppolResult {
@@ -161,7 +188,7 @@ export function receiveKsef(bytes: Uint8Array | string): PeppolResult {
   const platnosc = child(fa, KSEF_FA2_NS, "Platnosc");
   const due = kids(platnosc, KSEF_FA2_NS, "TerminPlatnosci").map((x) => t(child(x, KSEF_FA2_NS, "Termin"))).find(Boolean) ?? "";
   const form = t(child(platnosc, KSEF_FA2_NS, "FormaPlatnosci"));
-  const payments: PeppolPayment[] = kids(platnosc, KSEF_FA2_NS, "RachunekBankowy").map((rb) => ({
+  const payments: PeppolPayment[] = kids(fa, KSEF_FA2_NS, "Platnosc").flatMap((x) => kids(x, KSEF_FA2_NS, "RachunekBankowy")).map((rb) => ({
     code: `ksef:${form || "?"}`, paymentId: "", account: accountOf(t(child(rb, KSEF_FA2_NS, "NrRB"))), accountName: t(child(rb, KSEF_FA2_NS, "NazwaBanku")),
     bic: t(child(rb, KSEF_FA2_NS, "SWIFT")).replace(/\s+/g, "").toUpperCase(), dueDate: due,
   }));
@@ -243,15 +270,19 @@ export function receiveKsef(bytes: Uint8Array | string): PeppolResult {
   const findings: Finding[] = v.map((x) => ({ code: "ksef_rule", level: "review", detail: `${x.rule.startsWith("PURSER-") ? "Purser's payment rule" : "KSeF FA(2) rule"} ${x.rule} broken: ${x.message}. A person checks the invoice with the supplier before anything is paid` }));
   if (third) findings.push({ code: "ksef_third_party", level: "review", detail: `the invoice names a third party (Podmiot3${thirdName ? `: "${thirdName.slice(0, 80)}"` : ""}), such as a factor or a payer: a person confirms with the supplier on a number on file` });
   // A correction (KOR) is never paid, so what was paid before it holds nothing.
-  if (invoice.kind === "invoice") findings.push(...paidFindings(kids(fa, KSEF_FA2_NS, "Platnosc"), currency));
-  const factor = kids(platnosc, KSEF_FA2_NS, "RachunekBankowyFaktora").map((x) => accountOf(t(child(x, KSEF_FA2_NS, "NrRB"))));
+  const blocks = kids(fa, KSEF_FA2_NS, "Platnosc"), all = (local: string) => blocks.flatMap((b) => kids(b, KSEF_FA2_NS, local));
+  if (invoice.kind === "invoice") findings.push(...paidFindings(blocks, currency));
+  const factor = all("RachunekBankowyFaktora").map((x) => accountOf(t(child(x, KSEF_FA2_NS, "NrRB"))));
   if (factor.length) findings.push({ code: "ksef_third_party", level: "review", detail: `the invoice names a factor's account (RachunekBankowyFaktora${factor[0] ? ` ${factor[0].slice(0, 40)}` : ""}) beside the seller's: a person confirms with the supplier, on a number on file, who is to be paid` });
-  const other = OTHER_FORMS[form] ?? (t(child(platnosc, KSEF_FA2_NS, "PlatnoscInna")) === "1" ? "another means" : "");
-  if (other) findings.push({ code: "ksef_not_a_transfer", level: "review", detail: `the invoice is paid by ${other}, not by transfer (FormaPlatnosci ${form || "other"}): it may be paid already. A person checks the ledger and the bank, and asks the supplier` });
-  const accounts = new Set(payments.filter((p) => p.account).map((p) => p.account));
+  // Any form but 6 (a transfer), also one the schema does not have, and PlatnoscInna whatever its value: neither is known to say no.
+  const otherForm = all("FormaPlatnosci").map((x) => t(x)).find((x) => x && x !== "6"), other = otherForm !== undefined ? OTHER_FORMS[otherForm] ?? "another means" : all("PlatnoscInna").length ? "another means" : "";
+  if (other) findings.push({ code: "ksef_not_a_transfer", level: "review", detail: `the invoice is paid by ${other}, not by transfer (FormaPlatnosci ${otherForm?.slice(0, 10) ?? "other"}): it may be paid already. A person checks the ledger and the bank, and asks the supplier` });
+  const accounts = new Set(all("RachunekBankowy").map((rb) => accountOf(t(child(rb, KSEF_FA2_NS, "NrRB")))).filter(Boolean));
+  const settled = invoice.kind === "invoice" ? settlementOf(fa, currency, p15) : "";
+  if (settled) findings.push({ code: "ksef_settlement", level: "review", detail: `the e-invoice itself says: ${settled[0]!.toLowerCase() + settled.slice(1)}, beside its total ${currency} ${fmt(F("P_15")) || F("P_15").slice(0, 30)}. Purser does not work out what is left and does not pay the whole: a person asks the supplier for an invoice for what is owed` });
   if (accounts.size > 1) findings.push({ code: "ksef_several_accounts", level: "review", detail: `the invoice names ${accounts.size} accounts to pay: a person chooses the one on file` });
-  const drawn = renderText(invoice), past = pastBounds(drawn), read = inLines(drawn);
-  return { invoice, violations: v, reading: readingOf(invoice), text: read.text, ...(past ? { past } : {}), brief: renderText({ ...invoice, lines: [] }), findings: [...findings, ...read.findings] };
+  const drawn = renderText(invoice, settled), past = pastBounds(drawn), read = inLines(drawn);
+  return { invoice, violations: v, reading: readingOf(invoice), text: read.text, ...(past ? { past } : {}), brief: renderText({ ...invoice, lines: [] }, settled), findings: [...findings, ...read.findings] };
 }
 
 /** The fields Purser's checks take, from their FA(2) places. */
@@ -269,7 +300,7 @@ function readingOf(x: PeppolInvoice): ApReading {
 }
 
 /** The invoice as a supplier's document would print it, in English labels: the words every text check reads. */
-function renderText(x: PeppolInvoice): string {
+function renderText(x: PeppolInvoice, settled: string): string {
   const pay = x.payments.find((p) => p.account) ?? x.payments[0];
   const acct = pay?.account ?? "";
   const shown = (s: string) => `${x.currency} ${fmt(s) || s}`;
@@ -286,6 +317,7 @@ function renderText(x: PeppolInvoice): string {
     `Subtotal ${shown(x.totals.taxExclusive)}`,
     `VAT ${shown(x.totals.tax)}`,
     `Total due ${shown(x.totals.payable)}`,
+    ...(settled ? [settled] : []),
     "",
     ...x.notes,
     ...(x.payee ? [`Third party: ${x.payee.name}`] : []),

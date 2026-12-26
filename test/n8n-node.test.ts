@@ -7,7 +7,7 @@ import { yamlOperations } from "../cloud/src/apiSpec.js";
 
 // The node's package is CommonJS (n8n loads it so); it is loaded here at run time, outside the root typecheck, and typed by hand.
 interface Op { resource: string; value: string; operationId: string; method: string; url: string }
-interface Prop { name: string; type?: string; typeOptions?: Record<string, unknown>; default?: unknown; options?: unknown[] }
+interface Prop { name: string; type?: string; typeOptions?: Record<string, unknown>; default?: unknown; options?: unknown[]; required?: boolean; displayOptions?: { show?: Record<string, string[]>; hide?: Record<string, string[]> } }
 const DESCRIPTION = "../integrations/n8n/nodes/Purser/description.ts";
 const { PURSER_OPERATIONS, purserCredential, purserDescription } = (await import(DESCRIPTION)) as {
   PURSER_OPERATIONS: Op[];
@@ -36,6 +36,18 @@ describe("the n8n node", () => {
     }
     const options = purserDescription.properties.filter((p) => p.name === "operation").flatMap((p) => p.options as { routing: { request: { method: string; url: string } } }[]);
     expect(options.map((o) => `${o.routing.request.method} ${o.routing.request.url}`)).toEqual(PURSER_OPERATIONS.map((o) => `${o.method} ${o.url}`));
+  });
+
+  // n8n shows a field when every "show" rule holds, and hides it as soon as any one "hide" rule holds.
+  const visible = (p: Prop, now: Record<string, string>) =>
+    Object.entries(p.displayOptions?.show ?? {}).every(([k, v]) => v.includes(now[k]!)) && !Object.entries(p.displayOptions?.hide ?? {}).some(([k, v]) => v.includes(now[k]!));
+
+  it("shows, for each operation, exactly the required fields its address needs, each once", () => {
+    for (const o of PURSER_OPERATIONS) {
+      const asked = purserDescription.properties.filter((p) => p.required && visible(p, { resource: o.resource, operation: o.value })).map((p) => p.name);
+      const needed = [...o.url.matchAll(/\$parameter\.(\w+)/g)].map((m) => m[1]);
+      expect(asked, `${o.resource}.${o.value}`).toEqual(needed);
+    }
   });
 
   it("sends the API key as a bearer header from n8n's credential store, shown as a password, with no default", () => {

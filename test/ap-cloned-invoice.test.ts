@@ -390,12 +390,12 @@ describe("third review: who may end a hold, what a hold covers, and a clone that
     expect(db.prepare("SELECT COUNT(*) AS n FROM approvals WHERE decision = 'APPROVED'").get()).toEqual({ n: 0 });
   });
 
-  it("F6: a bank file payment of a held invoice is refused too (matched on its number and supplier)", async () => {
+  it.each(["Bergtex Textil GmbH", "BERGTEX Textil G.m.b.H."])("F6: a bank file payment of a held invoice is refused too (matched on its number and supplier, as the file names it: %s)", async (payee) => {
     const genuine = await add(EN, "bergtex.pdf");
     const proposal = await file(genuine);
     await add(CLONE, "weber.pdf");
     const id = nextProposalId(db);
-    createProposal(db, { terms: { schema: TERMS_SCHEMA, kind: "bank_file_payment", proposal_id: id, expires_at: new Date(now.getTime() + 3_600_000).toISOString().replace(/\.\d{3}Z$/, "Z"), invoice_no: "BTX-2026-21", vendor: "Bergtex Textil GmbH", amount: "1850.00", currency: "EUR", creditor: { name: "Bergtex Textil GmbH", iban_last4: "3000", iban_sha256: "0".repeat(64), bic: "COBADEFFXXX", beneficiary_id: "x" } } as unknown as Terms, createdBy: "treasury" }, now);
+    createProposal(db, { terms: { schema: TERMS_SCHEMA, kind: "bank_file_payment", proposal_id: id, expires_at: new Date(now.getTime() + 3_600_000).toISOString().replace(/\.\d{3}Z$/, "Z"), invoice_no: "BTX-2026-21", vendor: payee, amount: "1850.00", currency: "EUR", creditor: { name: payee, iban_last4: "3000", iban_sha256: "0".repeat(64), bic: "COBADEFFXXX", beneficiary_id: "x" } } as unknown as Terms, createdBy: "treasury" }, now);
     expect(cloneHoldRefusal(db, id)).toMatch(/held as a possible invoice clone/);
     expect(cloneHoldRefusal(db, proposal)).toMatch(/held as a possible invoice clone/);
   });

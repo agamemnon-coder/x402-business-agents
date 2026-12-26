@@ -108,5 +108,12 @@ describe("callTerms: a held call's arguments as Purser terms", () => {
     const map = { terms: { create_transfer: { amount: "qty", currency: "ccy3", payee: "dest" } } };
     expect(refused({ qty: "7.10", ccy3: "CHF", dest: { acct: "acct_x" } }, map)).toMatchObject({ ok: true });
     expect(refused({ qty: "7.10", ccy3: "CHF", dest: "acct_x", override: "y" }, map)).toEqual({ ok: false, reason: expect.stringMatching(/override.*not recognised/) });
+    // With a map only the mapped paths are read, so an amount, currency or payee under a common name beside them would
+    // not be in the terms the rules use: refused by name, at any depth. A mapped object's own parts are covered.
+    for (const [extra, name] of [[{ amount: "99999" }, "amount"], [{ amount_minor: 9999900 }, "amount_minor"], [{ currency: "USD" }, "currency"], [{ iban: "NL00EVIL" }, "iban"], [{ recipient: { name: "Other" } }, "recipient"]] as const) {
+      expect(refused({ qty: "7.10", ccy3: "CHF", dest: "acct_x", ...extra }, map), name).toEqual({ ok: false, reason: expect.stringContaining(`the argument ${name} `) });
+    }
+    expect(refused({ order: { qty: "7.10", ccy3: "CHF", dest: "acct_x", total: "99999" } }, { terms: { create_transfer: { amount: "order.qty", currency: "order.ccy3", payee: "order.dest" } } })).toMatchObject({ ok: false, reason: expect.stringContaining("order.total") });
+    expect(refused({ qty: "7.10", ccy3: "CHF", dest: { iban: "NL00X", recipient: "ACME" }, memo: "inv 1" }, map)).toMatchObject({ ok: true });
   });
 });

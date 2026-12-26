@@ -1,5 +1,8 @@
 // The notary's console, run by the owner on the VPS (never over the network):
 //   node dist/cli.js keys                       the public keys to pin in Purser (the key pair must exist: start once)
+//   node dist/cli.js keys --create              makes the pair first, in an empty data folder (a Linux node seals it, the
+//                                               recovery notary splits it, before anything starts); refused when either
+//                                               key file is there
 //   node dist/cli.js dialout-key                   the SHA-256 of those keys, which a linked notary pins for this hub
 //                                               (HUB_KEY_SHA256 in N2's notary-link.conf; notary/src/dialout.ts)
 //   node dist/cli.js enrol <bundle.json> [--replace] [--yes]
@@ -30,7 +33,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { readEnrolment } from "./enrolment.js";
-import { defaultDataDir, ED25519_FILE, loadOrCreateKeys, publicKeys } from "./keys.js";
+import { defaultDataDir, ED25519_FILE, loadOrCreateKeys, ML_DSA_FILE, publicKeys } from "./keys.js";
 import { keySha256 } from "./dialout.js";
 import { enrolOnConsole } from "./notarize.js";
 import { PartnerStore, partnerEnrolOnConsole, readPartnerEnrolment } from "./partner.js";
@@ -46,13 +49,20 @@ const [cmd, arg, ...flags] = process.argv.slice(2);
 const out = (s: string) => process.stdout.write(`${s}\n`);
 
 function keys() {
-  if (!existsSync(join(keysDir, ED25519_FILE))) throw new Error(`no key pair in ${keysDir}: start the notary once, it makes one`);
+  if (!existsSync(join(keysDir, ED25519_FILE))) throw new Error(`no key pair in ${keysDir}: start the notary once, it makes one (or run: keys --create)`);
+  return loadOrCreateKeys(keysDir).keys;
+}
+
+/** A new key pair in a folder that holds none of it: never a second pair, never the missing half of one. */
+function newKeys() {
+  const there = [ED25519_FILE, ML_DSA_FILE].filter((f) => existsSync(join(keysDir, f)));
+  if (there.length) throw new Error(`${there.join(" and ")} already in ${keysDir}: nothing was made`);
   return loadOrCreateKeys(keysDir).keys;
 }
 
 async function main(): Promise<void> {
-  if (cmd === "keys") {
-    out(JSON.stringify(publicKeys(keys()), null, 2));
+  if (cmd === "keys" && (arg === undefined || arg === "--create")) {
+    out(JSON.stringify(publicKeys(arg ? newKeys() : keys()), null, 2));
     return;
   }
   if (cmd === "dialout-key") {
@@ -158,7 +168,7 @@ async function main(): Promise<void> {
     out(`Installed share ${r.x} of ${r.company}'s bank key (manifest ${r.manifest_sha256}). Restart the notary with NOTARY_BANK_KEY=1 so it reads it.`);
     return;
   }
-  out("usage: cli.js keys | dialout-key | enrol <bundle.json> [--replace] [--yes] | show <company> | partner-enrol <bundle.json> [--replace] [--yes] | partner-show <tenant> | bank-key-pub | bank-key-install <share.json> [--replace] [--yes]");
+  out("usage: cli.js keys [--create] | dialout-key | enrol <bundle.json> [--replace] [--yes] | show <company> | partner-enrol <bundle.json> [--replace] [--yes] | partner-show <tenant> | bank-key-pub | bank-key-install <share.json> [--replace] [--yes]");
   process.exitCode = 2;
 }
 

@@ -5,6 +5,7 @@
 import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { skeleton } from "../policy/fraudCore.js";
+import { isBill } from "../lib/isBill.js";
 import { bookable } from "./books.js";
 import { asAmounts, creditUnverified, net } from "./credits.js";
 import { ledgerInvoiceNo } from "./ledgerKey.js";
@@ -64,7 +65,8 @@ export function insights(db: DB, asOf = new Date()): Insights {
   const every = apInvoices(db);
   const all = every.filter((i) => i.doc_kind !== "credit_note");
   const today = asOf.toISOString().slice(0, 10);
-  const open = all.filter((i) => OPEN.has(i.status));
+  // Nor is a receipt or a reminder that waits for a look: it is counted under waiting, never as owed (24 Dec 2026).
+  const open = all.filter((i) => OPEN.has(i.status) && isBill(i));
   const netting = net(open, every);
   const due = (to: string) => open.filter((i) => i.due_date && i.due_date >= today && i.due_date <= to);
 

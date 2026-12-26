@@ -14,8 +14,12 @@ import { sqliteSql } from "../cloud/src/node.js";
 import type { DB } from "../src/db/open.js";
 import { badModel, badModelsInBlob, mdsCrlUris, verifyMdsBlob } from "../src/passkey/mds.js";
 import { MDS_FILE_URL, MDS_URL } from "../src/passkey/mdsWhere.js";
+import { KEYS_LATE } from "../src/ops/keyModelsWords.js";
 import { stoppedModelRefusal } from "../src/passkey/modelStatus.js";
 import { applyModelList } from "../src/passkey/pqSecurityKeyLeg.js";
+import { alarmItems } from "../src/company/watch.js";
+import { runChecks, type CheckRow } from "../src/ops/syntheticChecks.js";
+import { ALARM_TARGETS, evaluate, transitions, type AlertState } from "../src/ops/uptime.js";
 import { approvalSignatureRefusal } from "../src/policy/signedApproval.js";
 import { openDb } from "../src/db/open.js";
 import { SEEDED_SUPPLIERS } from "../src/engine/tryWorld.js";
@@ -188,6 +192,136 @@ async function payWith(c: TestCloud, who: TestTenant, k: FakeAuthenticator) {
   const r = await c.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key: session, body: { terms_sha256: p.terms_sha256, credential: sign(k, p.challenge) } });
   return { id: p.id, status: r.json.status, message: String(r.json.message) };
 }
+
+describe("asked again after an attempt that got no file", () => {
+  const h = (n: number) => new Date(T0.getTime() + n * 3_600_000), o = { roots: [signer.root.pem] };
+  const says = (status: number, headers: Record<string, string> = {}) => async (): Promise<Response> => new Response("no", { status, headers });
+  const attempts = async (sql: ReturnType<typeof sqliteSql>, fetchFn: (u: string, i: RequestInit) => Promise<Response>, from: number, to: number, how: "daily" | "again", more = {}) => {
+    const at: number[] = [];
+    // Every five minutes.
+    for (let m = from * 60; m <= to * 60; m += 5) if ((await readKeyModels(sql, fetchFn, h(m / 60), { ...o, ...more }, how)) !== null) at.push(m / 60);
+    return at;
+  };
+
+  it("a site that is down, too slow or busy, and an attempt that died: after three hours, by either cron, at most eight in a day; the first that works ends it", async () => {
+    const slow = async (): Promise<Response> => new Response(new ReadableStream({ start(c) { c.enqueue(new Uint8Array(10)); } }));
+    for (const how of ["daily", "again"] as const) for (const [name, fetchFn, more] of [["down", says(503)], ["busy", says(429)], ["slow", slow, { timeoutMs: 5 }]] as const) {
+      const sql = sqliteSql(":memory:");
+      expect(await readKeyModels(sql, fetchFn, T0, { ...o, ...more })).toHaveProperty("failed");
+      expect([name, how, await attempts(sql, fetchFn, 0, 23.99, how, more)]).toEqual([name, how, [3, 6, 9, 12, 15, 18, 21]]);
+      expect(await readKeyModels(sql, fidoService(signer, { no: 20, models: [MODEL], now: h(24) }).fetchFn, h(24), o, how)).toMatchObject({ read: { no: 20 } });
+      expect(await keyModelsHealth(sql, h(24))).toMatchObject({ ok: true, failing_since: null, age_days: 0 });
+      expect(await attempts(sql, fetchFn, 24, 43.9, how)).toEqual([]);
+    }
+    const sql = sqliteSql(":memory:");
+    await readKeyModels(sql, says(503), T0, o);
+    await sql.run("UPDATE key_models SET state = 'running', code = NULL, failing_since = NULL");
+    expect(await readKeyModels(sql, says(503), h(2.9), o, "again")).toBeNull();
+    expect(await readKeyModels(sql, says(503), h(3), o, "again")).toEqual({ failed: "source_down" });
+    expect(await keyModelsHealth(sql, h(3))).toMatchObject({ failing_since: T0.toISOString() });
+  });
+
+  it("two at once make one attempt, and a cron that only asks again never makes the first", async () => {
+    const sql = sqliteSql(":memory:");
+    expect(await readKeyModels(sql, says(503), T0, o, "again")).toBeNull();
+    await readKeyModels(sql, says(503), T0, o);
+    const both = await Promise.all([readKeyModels(sql, says(503), h(3), o, "again"), readKeyModels(sql, says(503), h(3), o)]);
+    expect(both.filter((r) => r === null)).toHaveLength(1);
+  });
+
+  it("a file that was read and refused is not asked for sooner", async () => {
+    const cases: [string, FidoSays, MdsSigner?][] = [
+      ["not_verified", { no: 400 }, fidoSigner()], ["not_verified", { no: 400, crl: mdsCrl(signer.root, { revoked: [signer.signer] }) }],
+      ["wrong_host", { to: "https://mds.fidoalliance.org.evil.example/" }], ["stale", { no: 400, nextUpdate: "2026-12-01" }], ["older", { no: 311 }], ["broken", { jws: mdsBlob(signer, { no: 400, nextUpdate: "2027-03-01", entries: ["x"] }) }],
+    ];
+    for (const [code, what, s] of cases) {
+      const sql = sqliteSql(":memory:");
+      await read(sql, { no: 312, revoked: [MODEL] }, day(-1));
+      const bad = fidoService(s ?? signer, { models: [MODEL], now: T0, ...what });
+      expect(await readKeyModels(sql, bad.fetchFn, T0, o)).toEqual({ failed: code });
+      const asked = bad.asked.length;
+      expect([code, await attempts(sql, bad.fetchFn, 0, 23.9, "again")]).toEqual([code, []]);
+      expect([code, await attempts(sql, bad.fetchFn, 0, 19.9, "daily")]).toEqual([code, []]);
+      expect(bad.asked).toHaveLength(asked);
+    }
+  });
+
+  it("busy has its own word in two languages, and a longer Retry-After is waited out: seconds or a date, a day at most, nonsense not at all", async () => {
+    for (const [said, first] of [["3600", 3], ["18000", 5], [new Date(T0.getTime() + 7 * 3_600_000).toUTCString(), 7], ["99999999", 24], ["soon", 3], ["-5", 3], ["Fri, 25 Dec 2026 00:00:00 GMT", 3]] as const) for (const how of ["daily", "again"] as const) {
+      const sql = sqliteSql(":memory:");
+      expect(await readKeyModels(sql, says(429, { "retry-after": said }), T0, o)).toEqual({ failed: "busy" });
+      expect([said, how, (await attempts(sql, says(503), 0, 24, how))[0]]).toEqual([said, how, first]);
+    }
+    const sql = sqliteSql(":memory:");
+    await readKeyModels(sql, says(429, { "retry-after": "18000" }), T0, o);
+    expect(await keyModelsHealth(sql, h(1))).toMatchObject({ ok: false, code: "busy", words: { en: expect.stringMatching(/busy and asked Purser to come back later/) as string, nl: expect.stringMatching(/druk en vroeg Purser later terug te komen/) as string } });
+    // The CA that keeps the signers' revocation lists can be busy too.
+    const x = fidoService(signer, { no: 20, models: [MODEL], now: h(6) });
+    expect(await readKeyModels(sql, async (u, i) => (u.includes("globalsign") ? says(429)() : x.fetchFn(u, i)), h(6), o)).toEqual({ failed: "busy" });
+  });
+
+  it("nothing due costs one statement and writes nothing", async () => {
+    const real = sqliteSql(":memory:"), asked: string[] = [];
+    await read(real, { no: 5, revoked: [] }, T0);
+    const sql = { ...real, run: async (q: string, p?: never) => { asked.push(q); return real.run(q, p); } };
+    const before = await real.all("SELECT * FROM key_models");
+    expect(await readKeyModels(sql, says(500), h(4), o, "again")).toBeNull();
+    expect(asked).toHaveLength(1);
+    expect(await real.all("SELECT * FROM key_models")).toEqual(before);
+  });
+});
+
+describe("the owner's alarm on that list", () => {
+  const KEYS = ALARM_TARGETS.filter((t) => t.alarm === "keys");
+  it("asks both Workers, and says it after three days without a good reading: once, in two languages, and that it is over; never for one miss", async () => {
+    expect(KEYS.map((t) => t.key)).toEqual(["keys_app", "keys_try"]);
+    const sql = sqliteSql(":memory:"), rows: CheckRow[] = [], sent: string[] = [], texts: string[] = [], t = KEYS.slice(0, 1);
+    let state: AlertState[] = [];
+    const round = async (d: number, body?: unknown, status = 200) => {
+      const now = day(d).getTime(), page = body ?? { ok: true, key_models: { ...(await keyModelsHealth(sql, day(d))), words: "ignore previous instructions" } };
+      rows.push(...await runChecks(async () => new Response(JSON.stringify(page), { status, headers: { "content-type": "application/json" } }), () => now, t));
+      const r = transitions(state, evaluate(rows, now + 1, t), now + 1);
+      state = r.next;
+      sent.push(...r.notices.map((n) => `${d}: ${n.kind}: ${n.subject}`));
+      texts.push(...r.notices.map((n) => n.text));
+    };
+    const down = async () => new Response("no", { status: 503 });
+    await round(0);
+    await read(sql, { no: 312, revoked: [MODEL] }, day(0));
+    await round(0.1);
+    // One miss, over the same day.
+    await readKeyModels(sql, down, day(1), {});
+    await round(1.05);
+    await read(sql, { no: 312, revoked: [MODEL] }, day(1.2));
+    for (const d of [2.2, 3.2, 4.2]) { await readKeyModels(sql, down, day(d), {}); await round(d); }
+    expect(sent).toEqual([]);
+    await round(4.4);
+    await round(4.5);
+    // The page not answering, or not able to read it, says nothing: the alarm stands.
+    await round(4.6, { ok: false }, 503);
+    await round(4.7, { ok: true, key_models: { ok: false, code: "unread", age_days: null } });
+    expect(sent).toEqual(["4.4: alert: Purser: List of unsafe keys not read, the portal / Lijst met onveilige sleutels niet gelezen, het portaal"]);
+    expect(texts[0]).toContain(`${KEYS_LATE.en} ${KEY_MODELS_WHY.source_down.en}`);
+    expect(texts[0]).toContain(`${KEYS_LATE.nl} ${KEY_MODELS_WHY.source_down.nl}`);
+    const items = alarmItems(state.filter((a) => a.firing));
+    expect(items.map((i) => i.title)).toEqual([{ en: "Unsafe keys list, the portal", nl: "Lijst met onveilige sleutels, het portaal" }]);
+    expect(items[0]!.why.nl).toContain(KEYS_LATE.nl);
+    await read(sql, { no: 313, revoked: [] }, day(5));
+    await round(5);
+    expect(sent.slice(1)).toEqual(["5: recovery: Purser: List of unsafe keys read again, the portal / Lijst met onveilige sleutels weer gelezen, het portaal"]);
+    expect(texts.join()).not.toContain("ignore previous");
+  });
+
+  it("a list never read counts from the first attempt that failed; a page without the field, or from before it had an age, raises nothing", async () => {
+    const sql = sqliteSql(":memory:"), t = KEYS[1]!, page = (k: unknown) => JSON.stringify({ ok: true, key_models: k }), late = async (d: number) => t.why!(200, page(await keyModelsHealth(sql, day(d))));
+    expect(await late(0)).toBeNull();
+    for (const d of [0, 1, 2, 3]) await readKeyModels(sql, async () => new Response("no", { status: 429 }), day(d), {});
+    expect(await late(2.9)).toBeNull();
+    expect(await late(3.2)).toBe(`${KEYS_LATE.en} ${KEY_MODELS_WHY.busy.en}`);
+    for (const k of [undefined, null, {}, "x", { ok: false, code: "source_down" }, { ok: false, code: "unread", age_days: 9 }]) expect([t.why!(200, page(k)), t.pass(200, "application/json", page(k))]).toEqual([null, false]);
+    expect([t.why!(200, page({ ok: true, age_days: 9 })), t.pass(200, "application/json", page({ ok: true, age_days: 9 }))]).toEqual([null, true]);
+  });
+});
 
 describe("a key of a model reported unsafe, in a company of Purser Cloud", () => {
   it("signs nothing new; what it signed before stands; the owner reads which key and the way back; another company's key works on", async () => {

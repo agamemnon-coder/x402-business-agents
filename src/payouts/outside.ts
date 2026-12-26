@@ -38,6 +38,8 @@ export interface OutsidePayouts {
   findAtAirwallex(requestId: string): Promise<Pick<Transfer, "id" | "status" | "currency" | "amountCents"> | undefined>;
   /** Which of these request ids this company's money was ever spoken for at Airwallex. Throws when unreadable. */
   sentToAirwallex(requestIds: readonly string[]): Promise<string[]>;
+  /** Of those, the ones sent as a line of an Airwallex batch: such a line has no transfer until the batch is approved there. */
+  sentInBatch?(requestIds: readonly string[]): Promise<string[]>;
   /** The files made under these request ids. Throws when unreadable. */
   filed(requestIds: readonly string[]): Promise<FiledPayout[]>;
   /** Writes a file down before it is made: true when this call wrote it. Throws when another payment holds the id. */
@@ -112,6 +114,30 @@ export async function laterPaymentRefusal(outside: OutsidePayouts | null, reques
   try {
     return (await outside.filed(ids)).length || (await outside.sentToAirwallex([requestId, ...ids])).length ? `another payment of this bill was made after this file, and ${RESTORED}. The file is not handed out; a person checks with the bank first` : null;
   } catch { return "Purser could not check whether this bill was paid in another way since, so the file is not handed out yet: try again in a few minutes"; }
+}
+
+const SENT_USUAL = `this bill was already sent to Airwallex, and ${RESTORED}. Nothing is planned or paid; a person compares the records with Airwallex first`;
+export const SENT_UNREAD = "This bill may already be paid: it was sent to Airwallex, and Airwallex could not be asked how it ended. Nothing is planned or paid until it answers; try again in a few minutes";
+
+/**
+ * Why a bill is not planned on the usual route, or null (24 Dec): this ledger knows no payout under the request id the plan
+ * would use, but the host's record says one went to Airwallex. Airwallex is asked now. It has one, or a batch holds it: no
+ * plan. No answer: no plan. It has none: planned, under the same request id.
+ */
+export async function sentRefusal(outside: OutsidePayouts | null, requestId: string): Promise<OutsideRefusal | null> {
+  if (!outside) return null;
+  const ids = idsOf(requestId);
+  let went: string[], batched: ReadonlySet<string>;
+  try {
+    went = await outside.sentToAirwallex(ids);
+    batched = new Set(went.length ? await outside.sentInBatch?.(went) : []);
+  } catch { return unchecked(FILED_UNREAD); }
+  for (const id of went) {
+    let held: boolean;
+    try { held = !!(await outside.findAtAirwallex(id)); } catch { return unchecked(SENT_UNREAD); }
+    if (held || batched.has(id)) return sent(SENT_USUAL);
+  }
+  return null;
 }
 
 /** Why a file for the own bank may not be planned or made under `requestId`, or null: a file made before, then Airwallex. */

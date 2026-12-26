@@ -5,7 +5,7 @@
 // #agents (linked from /for-agents) puts agent to agent first. Inside either run a small link goes back to the start.
 
 export const ENTRY_JS = String.raw`
-// 0 Start: the choice.
+${/* 0 Start: the choice. */""}
 screen('start',{heading:C.start.heading,band:false,draw(box){
   const T=C.start,CH=C.choose;box.classList.add('start');
   const order=AGENTS_FIRST?['agents','cfo']:['cfo','agents'];
@@ -14,7 +14,7 @@ screen('start',{heading:C.start.heading,band:false,draw(box){
     b.addEventListener('click',()=>launch(key,b,said));return el('div','row',[el('div','t',[el('b','',D.title),el('span','',D.line)]),b])});
   box.append(el('p','lede',T.text),el('div','card rows',rows),said,...(T.fine?[el('p','fine',T.fine)]:[]));
 }});
-// The run starts: the company first (or the one already running), then its first screen.
+${/* The run starts: the company first (or the one already running), then its first screen. */""}
 let launching=false;
 async function launch(key,b,said){
   if(launching)return;launching=true;said.replaceChildren();
@@ -26,7 +26,7 @@ async function launch(key,b,said){
   said.append(note(typeof r.json.message==='string'&&r.json.message?r.json.message:C.start.failed));
   if(r.status===429||r.status===503){const a=el('a','',C.start.runs);a.href=RUNS;a.rel='noopener';said.append(el('p','',a))}
 }
-// Inside a run: the small way back to the start, and which run this is.
+${/* Inside a run: the small way back to the start, and which run this is. */""}
 function crumb(key){
   const b=el('button','link cb-back',[icon('arrow-right',14),C.choose.back]);b.type='button';b.addEventListener('click',()=>show('start'));
   const n=el('nav','crumb',[b,el('span','cb-now',[C.choose.current+' ',el('b','',C.choose[key].title)])]);n.setAttribute('aria-label',C.choose.label);

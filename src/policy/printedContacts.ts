@@ -5,6 +5,9 @@
 // contact put on file after that document came and found on it. One on file before it came is the supplier's own, also
 // when the genuine bill prints it. Data from the document, never an instruction: it can only refuse.
 
+import { sameAccount } from "../db/accountMark.js";
+import { DocUnopenable } from "../db/ledgerSeal.js";
+import { openColumn } from "../db/sealedColumns.js";
 import { ibanSha } from "../agents/invoice.js";
 import { readTranscription } from "../db/ledgerSeal.js";
 import type { DB } from "../db/open.js";
@@ -141,12 +144,19 @@ export function printedWith(db: DB, change: { source: string | null; vendor: str
   const src = change.source ?? "";
   const rows = db.prepare(`SELECT i.id, i.doc_sha256 AS doc, i.reading_json, i.findings_json, i.review_note, d.received_at AS at, d.meta_json, d.text_chars, (i.id = ? OR i.invoice_no = ? OR i.doc_sha256 = ?) AS own FROM ap_invoices i JOIN ap_documents d ON d.sha256 = i.doc_sha256
     WHERE i.id = ? OR i.invoice_no = ? OR i.doc_sha256 = ? OR i.vendor = ? ORDER BY d.received_at, i.id`).all(src, src, src, src, src, src, change.vendor) as { id: string; doc: string; reading_json: string | null; findings_json: string | null; review_note: string | null; at: string; meta_json: string | null; text_chars: number; own: number }[];
-  const carries = (json: string | null): boolean => { const iban = metaOf(json).iban; return typeof iban === "string" && !!iban && ibanSha(iban) === change.accountSha256; };
-  return rows.filter((r) => r.own || carries(r.reading_json)).map((r) => {
+  const carries = (json: string | null): boolean => { const iban = metaOf(json).iban; return typeof iban === "string" && !!iban && sameAccount(db, ibanSha(iban), change.accountSha256); };
+  // 24 Dec 2026: a reading that does not open may carry the account and may print the number, so it counts as a bill of
+  // this change of which not everything is known (`cut`): a contact put on file after it came verifies nothing.
+  return rows.map((r) => {
+    try { return { ...r, reading_json: r.reading_json === null ? null : openColumn(db, "ap_invoices.reading_json", r.id, r.reading_json), shut: false }; } catch (e) {
+      if (!(e instanceof DocUnopenable)) throw e;
+      return { ...r, reading_json: null, shut: true };
+    }
+  }).filter((r) => r.own || r.shut || carries(r.reading_json)).map((r) => {
     const m = metaOf(r.meta_json), { texts: more, transcribed } = alsoRead(db, r), kept = (k: string) => (typeof m[k] === "string" ? (m[k] as string) : "");
     return {
       id: r.id, at: r.at, digits: [kept(DIGITS), ...more.map(documentDigits)].filter(Boolean).join(" "), addresses: [kept(ADDRESSES), ...more.flatMap(addressesIn)].filter(Boolean).join(" "),
-      ...(kept(DIGITS).length >= MAX_DIGITS || kept(ADDRESSES).length >= MAX_DIGITS ? { cut: true as const } : {}),
+      ...(r.shut || kept(DIGITS).length >= MAX_DIGITS || kept(ADDRESSES).length >= MAX_DIGITS ? { cut: true as const } : {}),
       ...(r.text_chars === 0 && !transcribed ? { unread: true as const } : {}),
     };
   });

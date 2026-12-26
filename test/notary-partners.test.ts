@@ -2,6 +2,7 @@
 // registered only through a CFO-signed policy change on the chain from the genesis pin, counted by DISTINCT OPERATOR
 // above the partner threshold, on top of the CFO and an owner notary. Refusals first: each one is a payment that does
 // not move (no transfer at the in-memory Airwallex). The notaries run in-process through a fake transport: no network.
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { execute } from "../src/executors/index.js";
 import { askNotaries, useNotaryTransport } from "../src/notary/client.js";
@@ -13,8 +14,10 @@ import { verifyInclusion } from "../src/keylog/merkle.js";
 import { termsHash, type Terms } from "../src/lib/terms.js";
 import type { DB } from "../src/db/open.js";
 import { both } from "../notary/src/cosign.js";
-import { readEnrolment } from "../notary/src/enrolment.js";
-import { partnerCosign, partnerMessage, type PartnerCosignature as NotaryPartnerCosignature } from "../notary/src/partner.js";
+import { canonical } from "../notary/src/canonical.js";
+import { passkeysApprove, readEnrolment } from "../notary/src/enrolment.js";
+import { partnerCosign, partnerMessage, readPartnerEnrolment, type PartnerCosignature as NotaryPartnerCosignature } from "../notary/src/partner.js";
+import { approveChallenge } from "../notary/src/webauthn.js";
 import { approveWith, COMPANY, enrolPasskey, inProcessNotary, pinOf, URLS } from "./support/notaryWorld.js";
 import { changePolicy, inProcessPartner, partnerWorld, routedAll, type PartnerWorld } from "./support/partnerWorld.js";
 
@@ -122,6 +125,48 @@ describe("a partner enters only through a policy change the CFO signed", () => {
     expect(w.rail.transfers).toEqual([]);
     expect(w.notaries.N1.logs.some((l) => l.code === undefined && l.outcome === "cosigned")).toBe(true); // N1 co-signed, under version 2
   }, 90_000);
+});
+
+describe("two people at a partner notary are two passkeys of two people", () => {
+  const ORIGIN = "https://partner.invalid", RP_ID = "partner.invalid";
+  const sha = (x: Uint8Array | string) => createHash("sha256").update(x).digest();
+  const b64 = (x: Uint8Array | string) => Buffer.from(x).toString("base64url");
+  /** One person's passkey (a real P-256 key), as an enrolment pins it, and its signature over a hash. */
+  function passkey(person: string, id: string) {
+    const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    const pin = { credential_id: b64(id), alg: "ES256" as const, spki: publicKey.export({ type: "spki", format: "der" }).toString("base64url"), rp_id: RP_ID, origin: ORIGIN, person };
+    const signs = (hash: string) => {
+      const client = Buffer.from(JSON.stringify({ type: "webauthn.get", challenge: approveChallenge(hash), origin: ORIGIN, crossOrigin: false }));
+      const auth = Buffer.concat([sha(RP_ID), Buffer.from([5, 0, 0, 0, 1])]);
+      return { id: pin.credential_id, rawId: pin.credential_id, type: "public-key" as const, response: { clientDataJSON: b64(client), authenticatorData: b64(auth), signature: b64(sign("sha256", Buffer.concat([auth, sha(client)]), privateKey)) } };
+    };
+    return { pin, signs };
+  }
+  const enrolment = (passkeys: object[]) => canonical({
+    schema: "kit11.approval-terms/v3", kind: "partner_notary_enrolment", proposal_id: "P-1", expires_at: "2026-12-31T00:00:00.000Z", tenant: "a".repeat(32), version: "1",
+    partner: { name: "P1", key_id: "0123456789abcdef" }, passkeys, min_people: "2", bands: ["EUR>200.00"], max_window_hours: "24",
+  } as never);
+  const anna = passkey("person-1", "credential-one"), bob = passkey("person-2", "credential-two");
+
+  it("reads an enrolment of two keys of two people", () => {
+    expect(readPartnerEnrolment(enrolment([anna.pin, bob.pin])).enrolment.passkeys).toHaveLength(2);
+  });
+
+  it("refuses one key pinned for two people under two ids, and one credential id written in two ways", () => {
+    expect(() => readPartnerEnrolment(enrolment([anna.pin, { ...anna.pin, person: "person-2", credential_id: bob.pin.credential_id }]))).toThrow("the same passkey public key twice");
+    // 13 bytes leave spare bits in the last character: another character there decodes to the same id.
+    const id = b64("credential-13"), last = id.at(-1)!, other = String.fromCharCode(last.charCodeAt(0) + 1);
+    expect(Buffer.from(id.slice(0, -1) + other, "base64url").equals(Buffer.from(id, "base64url"))).toBe(true);
+    expect(() => readPartnerEnrolment(enrolment([{ ...anna.pin, credential_id: id }, { ...bob.pin, credential_id: id.slice(0, -1) + other }]))).toThrow("names a passkey twice");
+  });
+
+  it("one person's two passkeys are one person, however the name is written", () => {
+    const again = passkey(" PERSON-1  (phone)", "credential-three"), hash = "b".repeat(64);
+    expect(() => readPartnerEnrolment(enrolment([anna.pin, again.pin]))).toThrow("keys of fewer");
+    const pins = [anna.pin, again.pin, bob.pin];
+    expect(passkeysApprove(pins, "2", hash, [anna.signs(hash), again.signs(hash)])).toEqual({ ok: false, reason: "needs 2 different people's passkeys, and 1 signed" });
+    expect(passkeysApprove(pins, "2", hash, [anna.signs(hash), bob.signs(hash)])).toEqual({ ok: true, people: ["person-1", "person-2"] });
+  });
 });
 
 describe("the quorum with partners: the CFO, an owner notary and a partner", () => {

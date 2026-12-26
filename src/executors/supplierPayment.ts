@@ -20,11 +20,12 @@ import { fromCents, toCents } from "../lib/money.js";
 import { otherPayoutForBill } from "../agents/euroBill.js";
 import { beginExecution, finishExecution } from "../policy/approvals.js";
 import { hashFirst } from "../policy/hashFirst.js";
+import { heldUnopened } from "../db/accountMark.js";
 import { canaryHoldWords } from "../policy/canary.js";
 import { guardHoldRefusal } from "../policy/guardHold.js";
 import { answered, billOf, conversionUnanswered, unansweredRefusal } from "../policy/conversions.js";
 import { invoiceRefusal } from "../policy/letGo.js";
-import { convertOnce } from "./convertOnce.js";
+import { convertOnce, sentBeforeExchange } from "./convertOnce.js";
 import { sanctionsCreateHold } from "../compliance/sanctions/gate.js";
 import { SUBMIT_SEAL, submitSealRefusal, windowOver } from "../policy/submitSeal.js";
 import { payeeAtBankRefusal } from "../policy/payeeAtBank.js";
@@ -121,7 +122,8 @@ async function runSupplierPayment(db: DB, rail: PayoutRail, sim: SandboxSim | nu
     // P07-023: before the first send of the payout's request id, and before any money step starts (the conversion too),
     // the bill's next attempts' ids are looked up at Airwallex; one there means this ledger is behind (a backup that
     // forgot an attempt Airwallex never recorded) and nothing is converted, written or sent; no step is started.
-    await refuseIfLedgerBehind(db, rail, terms.transfer_request_id, sha, terms);
+    const putBack = sentBeforeExchange(db, terms);
+    await refuseIfLedgerBehind(db, rail, terms.transfer_request_id, sha, terms, putBack ? { again: true } : {});
     if (terms.conversion) {
       const c = terms.conversion;
       const conv = await step(db, proposalId, 1, "conversion", c.request_id, async (retry) => {
@@ -129,7 +131,7 @@ async function runSupplierPayment(db: DB, rail: PayoutRail, sim: SandboxSim | nu
         if (done) return { conversionId: done.conversion_id, buyAmountCents: toCents(done.buy_amount), sellAmountCents: toCents(done.sell_amount), status: done.status, adopted: false };
         db.prepare("UPDATE fx_quotes SET used_by_conversion = ? WHERE quote_id = ? AND (used_by_conversion IS NULL OR used_by_conversion = ?)").run(c.request_id, c.quote_id, c.request_id);
         return convertOnce(db, {
-          proposalId, requestId: c.request_id, validTo: c.valid_to, retry, now,
+          proposalId, requestId: c.request_id, validTo: c.valid_to, retry: retry || putBack, now,
           find: () => rail.findConversionByRequestId(c.request_id),
           before: async (again) => {
             // Nothing under its request_id: the conversion is made now, so its floor is checked again on fresh balances.
@@ -232,7 +234,7 @@ function refuseIfHeld(db: DB, t: SupplierPaymentTerms, sha: string, before: "con
   // nothing new on an approval that does not stand.
   const sealed = submitSealRefusal(db, t, sha);
   // Sentinel Guard (src/policy/guardHold.ts): a hold or a frozen payee set since the execution began.
-  const held = sealed ?? holdReason(db, t, at) ?? guardHoldRefusal(db, t.proposal_id, t) ?? invoiceRefusal(db, t.proposal_id) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, at) ?? signerStopped(db, t.proposal_id) ?? (before === "transfer" ? windowOver(db, t, at) : null) ?? atBank;
+  const held = sealed ?? heldUnopened(() => holdReason(db, t, at) ?? guardHoldRefusal(db, t.proposal_id, t) ?? invoiceRefusal(db, t.proposal_id) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, at) ?? signerStopped(db, t.proposal_id)) ?? (before === "transfer" ? windowOver(db, t, at) : null) ?? atBank;
   if (!held) return;
   db.transaction(() => {
     if (closeRow) {

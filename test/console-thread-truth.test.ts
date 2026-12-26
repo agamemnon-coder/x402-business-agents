@@ -59,6 +59,15 @@ describe("a payment shown as something it is not", () => {
       expect(got.p.sha === OLD, "the older payment's terms").toBe(false);
     }
   });
+  it("a bill paid outside Purser, and an own bill that passed, are signed and paid by nobody here", () => {
+    for (const l of ["en", "nl"] as const) for (const i of [inv("paid_elsewhere"), inv("blocked", { findings: [{ code: "sandbox_real_iban", level: "block" }], own: { say: "pay" } })]) {
+      const got = L[l](i, [], {});
+      expect(got.p.steps.join(" ")).toBe(i.status === "blocked" ? "done done next next next next" : "done next next next next next");
+      for (const k of ["signed", "paid", "booked", "proof"]) expect(got.says[k], k).toBe(l === "en" ? "Not here. Purser does not pay this invoice." : "Niet hier. Purser betaalt deze factuur niet.");
+    }
+    // One that is to be looked at first is held like any other.
+    expect(en(inv("blocked", { findings: [{ code: "sandbox_real_iban", level: "block" }], own: { say: "check", because: "other_account" } }), [], {}).p.steps.join(" ")).toBe("done held next next next next");
+  });
   it("given back to be filed again, it says nothing of the older payment, and does not say that nobody was ever asked", () => {
     const got = en(inv("ready", { proposal_id: null }), [row("CANCELLED")], {});
     expect(got.p.steps.join(" ")).toBe("done done next next next next");
@@ -95,7 +104,7 @@ describe("a payment shown as something it is not", () => {
   it("a request that a hold stands on was asked for, and cannot be signed now", () => {
     const got = en(inv("waiting_cfo", { proposal_id: "P-1" }), [], { pr: pr("PENDING_APPROVAL", false), held: true });
     expect(got.p.steps.join(" ")).toBe("done held next next next next");
-    expect(got.says.signed).toBe("Nobody can sign this while it is held.");
+    expect(got.says.signed).toBe("Nobody can sign this while it is stopped.");
   });
   it("says that a person said no only when the engine says so: replaced terms and a later rejection are neither", () => {
     const no = (status: string | null, r: object[] = [], signed = false) => en(inv("rejected", { proposal_id: "P-1", ...(signed ? { paid_at: DAY(4) } : {}) }), r, status ? { pr: pr(status, signed) } : {});
@@ -254,7 +263,7 @@ describe("at the bank and you sign each need a record of their own", () => {
   it("returned, and the same invoice comes in again: the first keeps its own row, whichever invoice the register files it under", async () => {
     const w = await signedOne(true); try {
       await w.sync(); await w.awx.transitionTransfer(w.transfer, "FAILED"); checkEvent(w.db, "payout.transfer.failed", { id: w.transfer, status: "FAILED" }, new Date()); await w.sync();
-      const second = await reminder(w); expect(transactionRegister(w.db).rows.find((r) => r.invoice && r.approval.proposal_id === w.p)!.invoice!.ap_id, "the register's number is the newer copy's").toBe(second);
+      const second = await reminder(w); expect(transactionRegister(w.db).rows.find((r) => r.invoice && r.approval.proposal_id === w.p)!.invoice!.ap_id, "the payment stays with the invoice it was signed for").toBe(w.id);
       expect(w.look(w.id).page.p.steps.slice(2, 4)).toEqual(["done", "back"]);
       const copy = w.look(second).page; expect(copy.p.steps[3]).toBe("next"); expect(Object.values(copy.says).join(" ")).not.toMatch(SIGNED);
     } finally { w.done(); }

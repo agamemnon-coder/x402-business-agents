@@ -28,14 +28,18 @@ export interface Outbound { (url: string, init: RequestInit): Promise<Response> 
 
 /** The guard runs every five minutes (./guard.ts GUARD_CRON): with no finished pass for this long it does not run. */
 export const GUARD_SILENT_MS = 20 * 60_000;
+/** Where only the hourly job runs it (GUARD_EVERY=hourly, cloud/wrangler.try.jsonc): the hour, and what one run may take. */
+export const GUARD_SILENT_HOURLY_MS = 80 * 60_000;
+/** The longest silence that is still fine, by the deployment's own rhythm. Nothing said: the five-minute one. */
+export const guardSilentMs = (guard?: { hourly?: boolean }): number => (guard?.hourly === true ? GUARD_SILENT_HOURLY_MS : GUARD_SILENT_MS);
 
 /**
  * Public: whether the database and the document store answer, the version, how much mail waits in all, and whether the
- * guard still runs (`guard_ok`: in the last twenty minutes a pass finished without an error for more than half of its
+ * guard still runs (`guard_ok`: in the last twenty minutes, or eighty where its passes are hourly, a pass finished without an error for more than half of its
  * companies; `guard_failed`: for how many companies the last pass failed, a count and no name, null when none ran). A silent guard does not make the site down
  * (`ok` and the status stay about D1 and R2): payments go on under every other check, and a watcher reads this field.
  */
-export async function cloudHealth(sql: Sql, blobs: Blobs, version: string, now: Date = new Date()): Promise<{ status: number; body: Record<string, unknown> }> {
+export async function cloudHealth(sql: Sql, blobs: Blobs, version: string, now: Date = new Date(), silentMs = GUARD_SILENT_MS): Promise<{ status: number; body: Record<string, unknown> }> {
   let d1 = "ok", r2 = "ok", queued: number | null = null;
   try {
     await sql.first("SELECT 1 AS ok");
@@ -46,7 +50,7 @@ export async function cloudHealth(sql: Sql, blobs: Blobs, version: string, now: 
   // The row the guard writes at the end of a pass (./guard.ts HEARTBEAT_ROW, FAILED_ROW); no such table, or none yet: it has not run.
   try {
     const at = Date.parse((await sql.first<{ v: string }>("SELECT findings_hash AS v FROM guard_runs WHERE tenant_id = 't_guard_pass' AND at = 'last'"))?.v ?? "");
-    guard = Math.abs(now.getTime() - at) <= GUARD_SILENT_MS;
+    guard = Math.abs(now.getTime() - at) <= silentMs;
     const n = await sql.first<{ v: string }>("SELECT findings_hash AS v FROM guard_runs WHERE tenant_id = 't_guard_failed' AND at = 'last'");
     failed = n && /^\d+$/.test(n.v) ? Number(n.v) : null;
   } catch { /* it has not run */ }

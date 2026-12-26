@@ -8,6 +8,7 @@ import { runInNewContext } from "node:vm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { APPROVAL_ANSWER_JS } from "../cloud/src/approvalAnswer.js";
 import { HOLD_WORDS, HOLDS_JS } from "../cloud/src/consoleHolds.js";
+import { OUTSIDE_JS } from "../cloud/src/consolePaidElsewhere.js";
 import { WAYS_JS, WAYS_WORDS } from "../cloud/src/consoleWays.js";
 import { MANUFACTURER } from "../src/config/payees.js";
 import { boundProof, cloudAssertion, RP } from "./support/cloud.js";
@@ -52,7 +53,7 @@ async function pageOf(id: string, o: { twist?: (x: Json) => Json; owner?: boolea
   };
   const get = async (q: { publicKey: { challenge: Uint8Array } }) => { asked++; const p = w.A.ownerPasskey; return { rawId: Buffer.from(p.credential_id, "base64url"), made: cloudAssertion(p, Buffer.from(q.publicKey.challenge).toString("base64url")) }; };
   const el = (tag: string, cls: string, kids?: unknown) => new N(tag, cls, kids);
-  const { correctionCard, waysCard } = runInNewContext(`${APPROVAL_ANSWER_JS};${HOLDS_JS};${WAYS_JS};({correctionCard,waysCard})`, {
+  const { correctionCard, waysCard } = runInNewContext(`${APPROVAL_ANSWER_JS};${HOLDS_JS};${WAYS_JS};${OUTSIDE_JS};({correctionCard,waysCard})`, {
     NL: false, TextEncoder, Uint8Array, AbortController, crypto: webcrypto, CFG: { rpId: RP }, S: null, location: { hash: `#/invoices/${id}` }, document: {}, setTimeout, t: (k: string) => k, hasPasskeys: () => true, Expired: class extends Error {}, api, me: async () => (await w.c.req("GET", "/v1/me", { key: w.A.session })).json,
     el, btn: (text: string) => new N("button", "btn", text), fld: (label: string, i: N) => new N("label", "fld", [label, i]), note: (text: string, tone = "") => new N("p", `note ${tone}`, text), ic: (n: string) => new N("i", n), ma: (c: string, v: string) => `${c} ${v}`, statusWords: (s: string) => s, cap: (s: string) => s, finding: (f: { detail: string }) => f.detail,
     fxSigned: () => null, stopOn: () => false,

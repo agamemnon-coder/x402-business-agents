@@ -8,6 +8,9 @@
 // Only then does the executor add the account at Airwallex and to the ledger's suppliers, and the invoices waiting for
 // that supplier are checked again.
 
+import { DocUnopenable } from "../db/ledgerSeal.js";
+import { accountMark, storeAccount } from "../db/accountMark.js";
+import { openColumn, sealColumn } from "../db/sealedColumns.js";
 import { audit, type Actor } from "../audit/log.js";
 import type { PayoutRail } from "../airwallex/port.js";
 import type { DB } from "../db/open.js";
@@ -16,6 +19,7 @@ import { termsEnvelopeV3 } from "../policy/termsV3.js";
 import { ibanSha } from "../agents/invoice.js";
 import { beginExecution, createProposal, expireDue, finishExecution, nextProposalId, signedExpiry, type ProposalRow } from "../policy/approvals.js";
 import { assessAgainst, type Beneficiary } from "../policy/fraudCore.js";
+import { EARLIER_UNREAD, type Finding } from "./checkerCore.js";
 import { recheck, type InboxDeps } from "./inbox.js";
 import { secureTimes } from "../time/secureClock.js";
 import { checkpoint } from "../policy/saga.js";
@@ -67,17 +71,20 @@ export interface PayeeAddTerms extends Terms {
   verification: { by: string; how: string; at: string };
 }
 
+/** A request as stored, its account opened. */
+export const openedAdd = <T extends { add_id: string; iban: string; details_json: string | null }>(db: DB, r: T): T =>
+  ({ ...r, iban: openColumn(db, "payee_adds.iban", r.add_id, r.iban), details_json: r.details_json === null ? null : openColumn(db, "payee_adds.details_json", r.add_id, r.details_json) });
 const row = (db: DB, id: string) => {
   const r = db.prepare("SELECT * FROM payee_adds WHERE add_id = ?").get(id) as PayeeAddRow | undefined;
   if (!r) throw new Error(`no supplier request ${id}`);
-  return r;
+  return openedAdd(db, r);
 };
 /**
  * The supplier on file already paid to this account (its hash), or null (red team round 3: the same supplier added again
  * under a new name, and its invoices paid once under each name).
  */
 export function accountOnFile(db: DB, accountSha256: string): string | null {
-  const r = db.prepare("SELECT name FROM beneficiaries WHERE status = 'ACTIVE' AND iban_sha256 = ?").get(accountSha256) as { name: string } | undefined;
+  const r = db.prepare("SELECT name FROM beneficiaries WHERE status = 'ACTIVE' AND iban_sha256 = ?").get(accountMark(db, accountSha256)) as { name: string } | undefined;
   return r?.name ?? null;
 }
 
@@ -94,7 +101,7 @@ export type RailChange = { beneficiary_id: string; method: "SWIFT" };
  */
 export function railChangeOf(db: DB, vendor: string, accountSha256: string, method: Method): RailChange | null {
   if (method !== "LOCAL") return null;
-  const b = db.prepare("SELECT beneficiary_id, method FROM beneficiaries WHERE status = 'ACTIVE' AND name = ? AND iban_sha256 = ?").all(vendor.trim(), accountSha256) as { beneficiary_id: string; method: string }[];
+  const b = db.prepare("SELECT beneficiary_id, method FROM beneficiaries WHERE status = 'ACTIVE' AND name = ? AND iban_sha256 = ?").all(vendor.trim(), accountMark(db, accountSha256)) as { beneficiary_id: string; method: string }[];
   return b.length === 1 && b[0]!.method === "SWIFT" ? { beneficiary_id: b[0]!.beneficiary_id, method: "SWIFT" } : null;
 }
 
@@ -145,7 +152,7 @@ export function requestPayeeAdd(db: DB, a: { vendor: string; iban?: string; bic?
   const railChange = railChangeOf(db, vendor, ibanSha(key), payee.method);
   if (!railChange) {
     if (all.some((b) => b.name.trim() === vendor)) throw new Error(`${vendor} is already a supplier on file; new bank details for it are a bank-detail change (npm run payee)`);
-    const finding = assessAgainst(all, { vendor, iban: key, bic: "" }, "", ibanSha(key));
+    const finding = assessAgainst(all, { vendor, iban: key, bic: "" }, "", accountMark(db, ibanSha(key)));
     const odd = finding.signals.filter((s) => s.blocks && s.code !== "unknown_vendor");
     if (odd.length) throw new Error(`${odd.map((s) => s.detail).join("; ")}: a name that looks like a supplier on file is not added as a new one`);
     const sameAccount = accountOnFile(db, ibanSha(key));
@@ -163,7 +170,7 @@ export function requestPayeeAdd(db: DB, a: { vendor: string; iban?: string; bic?
   const id = `N-${String(n + 1).padStart(4, "0")}`;
   db.transaction(() => {
     db.prepare("INSERT INTO payee_adds (add_id, vendor, iban, bic, source, requested_by, status, created_at, details_json) VALUES (?, ?, ?, ?, ?, ?, 'REQUESTED', ?, ?)")
-      .run(id, vendor, iban, bic, a.source, by, now.toISOString(), JSON.stringify(payee));
+      .run(id, vendor, sealColumn(db, "payee_adds.iban", id, iban), bic, a.source, by, now.toISOString(), sealColumn(db, "payee_adds.details_json", id, JSON.stringify(payee)));
     audit(db, by, "payee.add_requested", id, { vendor, account: maskAccount(bank), country: bank.country, currency: bank.currency, method: payee.method, source: a.source }, now);
   }).immediate();
   return row(db, id);
@@ -182,6 +189,12 @@ export function requestPayeeAddForInvoice(db: DB, apId: string, by: Actor, now =
       routingType: (r.routing_type as BankDetails["routingType"]) || "", routingValue: r.routing_value,
     },
   }, by, now);
+}
+
+/** What a new supplier's request says of an earlier invoice that does not open (src/ap/checkerCore.ts EARLIER_UNREAD), for the page the CFO signs it on; null: nothing. */
+export function unreadAccountTold(db: DB, proposalId: string): Finding | null {
+  const r = db.prepare("SELECT i.findings_json FROM payee_adds a JOIN ap_invoices i ON i.id = a.source WHERE a.proposal_id = ?").get(proposalId) as { findings_json: string } | undefined;
+  return r ? (JSON.parse(r.findings_json) as Finding[]).find((f) => f.code === EARLIER_UNREAD) ?? null : null;
 }
 
 /** Only a person records that the supplier confirmed the account and its address, and how (a contact we already had). */
@@ -210,9 +223,13 @@ export function recordPayeeAddVerification(db: DB, id: string, v: { by: string; 
   // Round 7: the number the person called is not one the invoice that brought the supplier printed (src/policy/changeVerification.ts).
   // Nor one that an invoice behind an earlier request for this supplier printed, or that was added after that request.
   // The account as one identity, also where it has no IBAN; an old request holds only an IBAN, whose route is not asked here.
+  // An earlier request whose account does not open now may be for this one, so its invoice is asked too.
   const keyOf = (q: PayeeAddRow) => (q.details_json ? accountKey(JSON.parse(q.details_json) as PayeeBank) : q.iban.trim() ? accountKey({ iban: q.iban } as PayeeBank) : "").replace(/\s+/g, "").toUpperCase(), mine = keyOf(r);
   const asked = (db.prepare("SELECT * FROM payee_adds WHERE add_id <> ? AND created_at <= ? AND status = 'CLOSED'").all(r.add_id, r.created_at) as PayeeAddRow[])
-    .filter((q) => q.vendor === r.vendor || (mine !== "" && keyOf(q) === mine));
+    .filter((q) => {
+      if (q.vendor === r.vendor) return true;
+      try { return mine !== "" && keyOf(openedAdd(db, q)) === mine; } catch (e) { if (e instanceof DocUnopenable) return true; throw e; }
+    });
   const own = [{ source: r.source, created_at: r.created_at }, ...asked].map((q) => verificationRefusal(db, v.how, { source: q.source, vendor: r.vendor, requestedAt: q.created_at })).find((w) => w) ?? null;
   if (own) {
     audit(db, "system", "payee.add_verification_refused", id, { vendor: r.vendor, why: own.slice(0, 300) }, now);
@@ -398,7 +415,7 @@ export async function executePayeeAdd(db: DB, rail: PayoutRail, proposalId: stri
   // 19 Nov (adversarial eval v3): a US account's ABA routing number beside its hash, so an invoice to the same number at
   // another routing number is not taken for this account (src/ap/checks.ts, checkerCore comparedWith).
   const aba = abaOf(bank);
-  const details = { country: bank.country, method: bank.method, clearing: bank.clearing, account: maskAccount(bank), account_key_sha256: ibanSha(key), ...(aba ? { aba } : {}) };
+  const details = { country: bank.country, method: bank.method, clearing: bank.clearing, account: maskAccount(bank), account_key_sha256: accountMark(db, ibanSha(key)), ...(aba ? { aba } : {}) };
   const replaces = railChangeIn(t);
   db.transaction(() => {
     // A rail change: the SWIFT beneficiary is kept for the history, REPLACED; payments signed for it are refused from now.
@@ -407,7 +424,7 @@ export async function executePayeeAdd(db: DB, rail: PayoutRail, proposalId: stri
       audit(db, "awx-executor", "payee.rail_changed", t.add_id, { vendor: t.vendor, from: replaces.method, from_beneficiary_id: replaces.beneficiary_id, to: bank.method, beneficiary_id: ben.id, proposal_id: proposalId }, now);
     }
     db.prepare("INSERT OR REPLACE INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method, status, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?)")
-      .run(ben.id, t.vendor, key.replace(/[^A-Z0-9]/gi, "").slice(-4), ibanSha(key), bank.swiftCode ?? "", bank.currency, bank.method, JSON.stringify(details));
+      .run(ben.id, t.vendor, key.replace(/[^A-Z0-9]/gi, "").slice(-4), storeAccount(db, ibanSha(key)), bank.swiftCode ?? "", bank.currency, bank.method, JSON.stringify(details));
     db.prepare("UPDATE payee_adds SET status = 'APPLIED' WHERE add_id = ?").run(t.add_id);
     audit(db, "awx-executor", "payee.added", t.add_id, { vendor: t.vendor, account: details.account, currency: bank.currency, method: bank.method, beneficiary_id: ben.id, proposal_id: proposalId }, now);
     // 4 Dec: a new payee account cools off before a payment above the small amount (src/policy/payeeCooling.ts).

@@ -7,6 +7,7 @@
 // has no code is left out of the file as a whole and stands on the list "needs a code", with the reason. A code can only
 // name things: no amount, no payee and no approval is read or written here.
 import { z } from "zod";
+import { isBill } from "../../src/lib/isBill.js";
 import { AP_CHART, CHART, COST_CENTRE_NAMES, LEDGER_CHART } from "../../src/config/gl.js";
 import { VAT_CODES } from "../../src/ledger/vat.js";
 import { AuthError, type Caller } from "./auth.js";
@@ -132,7 +133,7 @@ export async function importCodes(db: TenantDb, caller: Caller, b: z.infer<typeo
 
 // ---- The bills as booked ----------------------------------------------------------------------------------------------
 
-export interface Bill { id: string; vendor: string; invoice_no: string; issue_date?: string; due_date: string; currency: string; subtotal?: string; tax?: string; total: string; gl_account?: string; doc_kind?: string; status: string }
+export interface Bill { id: string; vendor: string; invoice_no: string; issue_date?: string; due_date: string; currency: string; subtotal?: string; tax?: string; total: string; gl_account?: string; doc_kind?: string; status: string; findings?: { code: string; level: string; cleared?: string }[] }
 
 /** One booked line of a bill, with the company's code where it has one and Purser's where the company keeps no list. */
 export interface BillLine {
@@ -182,21 +183,26 @@ async function bills(db: TenantDb, from: string | null, to: string | null): Prom
   const rows = await db.select<{ id: string; body_json: string; status: string }>("invoices", {}, { order: ["id"] });
   return rows.map((r) => ({ ...(JSON.parse(r.body_json) as Bill), id: r.id, status: r.status }))
     .filter((b) => (b.doc_kind ?? "invoice") === "invoice")
-    .filter((b) => (!from || (b.issue_date ?? "") >= from) && (!to || (b.issue_date ?? "") <= to));
+    // One that prints no date goes by its last day to pay; one with neither is in every period, never in none.
+    .filter((b) => { const on = b.issue_date || b.due_date || ""; return !on || ((!from || on >= from) && (!to || on <= to)); });
 }
+
+/** The words of a bill's line; a bill that shows no subtotal says that its amount comes from its total. */
+export const billLine = (b: BookedBill): string => `${b.vendor} invoice ${b.invoice_no} (Purser ${b.id})${b.subtotal !== "" ? "" : `; no subtotal on the invoice, so this is its total${amountCents(b.tax ?? "0.00") ? " less VAT" : ""}`}`;
 
 /**
  * The bills in the books, line by line, and those that need a code first. A bill not in the books yet (held for a check)
- * is in neither: there is nothing booked to hand over.
+ * is in neither: there is nothing booked to hand over. It is named (`held`), unless it is rejected or blocked, or is no bill
+ * by what was found on it (src/lib/isBill.ts: a receipt, a reminder).
  */
-export async function bookedBills(db: TenantDb, from: string | null, to: string | null, given?: { tables?: CodeTables; ledger?: LedgerEntryIn[] }): Promise<{ bills: BookedBill[]; needs: NeedsCode[] }> {
+export async function bookedBills(db: TenantDb, from: string | null, to: string | null, given?: { tables?: CodeTables; ledger?: LedgerEntryIn[] }): Promise<{ bills: BookedBill[]; needs: NeedsCode[]; held: string[] }> {
   const t = given?.tables ?? await codeTables(db);
   const standing = standingAccruals(given?.ledger ?? await ledgerOf(db));
   const nameOf = new Map(t.account.codes.map((c) => [c.code, c.name] as const));
-  const out: { bills: BookedBill[]; needs: NeedsCode[] } = { bills: [], needs: [] };
+  const out: { bills: BookedBill[]; needs: NeedsCode[]; held: string[] } = { bills: [], needs: [], held: [] };
   for (const b of await bills(db, from, to)) {
     const e = standing.get(b.id);
-    if (!e) continue;
+    if (!e) { if (isBill(b) && b.status !== "rejected" && b.status !== "blocked") out.held.push(b.id); continue; }
     const needs = new Set<NeedsCode["needs"][number]>(), codes = new Set<string>();
     const lines: BillLine[] = [];
     for (const l of e.lines.filter((x) => !NOT_COST.has(x.account))) {

@@ -13,11 +13,11 @@ export const MOVES_NOTHING: readonly string[] = Object.entries(TERMS_BINDINGS).f
 export const WAITS_KINDS: readonly string[] = ["invoice_payment", "supplier_payment", "bank_file_payment", "mcp_firewall_call", "payment_batch"];
 
 export const BATCH_CARD_JS = String.raw`
-const BC_W={en:{total:'Total',n:'In this batch',one:'1 payment',more:'{n} payments',invoice:'Invoice',fee:'Purser\'s fee',lines:'Every payment in this batch',
+const BC_W={en:{total:'Total',n:'In this batch',one:'1 payment',more:'{n} payments',invoice:'Invoice',fee:'Purser\'s fee',lines:'Every payment in this batch',take:'Take this out of the batch',
     unseen:'This page cannot show the amount and who is paid, so there is no button to sign. Nothing is paid.',unread:'This page cannot show every payment in this batch, so there is no button to sign. Nothing is paid.',
     out:'An earlier payment for this invoice is already on its way. Do not pay it again.',unknown:'An earlier payment for this invoice has no answer yet. Look at the bank before you sign.',pay_unknown:'An earlier payment for this invoice has no answer yet. Look at the bank before you pay.',
     b_out:'An earlier payment for an invoice in this batch is already on its way. Do not sign this batch.',b_unknown:'An earlier payment for an invoice in this batch has no answer yet. Look at the bank before you sign.'},
-  nl:{total:'Totaal',n:'In deze batch',one:'1 betaling',more:'{n} betalingen',invoice:'Factuur',fee:'Vergoeding van Purser',lines:'Alle betalingen in deze batch',
+  nl:{total:'Totaal',n:'In deze batch',one:'1 betaling',more:'{n} betalingen',invoice:'Factuur',fee:'Vergoeding van Purser',lines:'Alle betalingen in deze batch',take:'Haal deze uit de batch',
     unseen:'Deze pagina kan niet laten zien hoeveel er wordt betaald en aan wie. Daarom is er geen knop om te tekenen. Er wordt niets betaald.',unread:'Deze pagina kan niet elke betaling in deze batch laten zien. Daarom is er geen knop om te tekenen. Er wordt niets betaald.',
     out:'Een eerdere betaling voor deze factuur is al onderweg. Betaal hem niet nog eens.',unknown:'Een eerdere betaling voor deze factuur heeft nog geen antwoord. Kijk bij de bank voor je tekent.',pay_unknown:'Een eerdere betaling voor deze factuur heeft nog geen antwoord. Kijk bij de bank voor je betaalt.',
     b_out:'Een eerdere betaling voor een factuur in deze batch is al onderweg. Teken deze batch niet.',b_unknown:'Een eerdere betaling voor een factuur in deze batch heeft nog geen antwoord. Kijk bij de bank voor je tekent.'}};
@@ -41,13 +41,15 @@ ${/** The same as the engine's routes answer it with a proposal: of the whole of
 const earlierOn=(p,id)=>{const xs=(p&&p.earlier||[]).filter((x)=>!id||x.proposal_id===id).map((x)=>x.state);return xs.includes('out')?'out':xs.length?'unknown':''};
 ${/** That, in words beside the button: out takes the button away, not known stands above it. */ ""}
 const earlierNote=(p,at,lang)=>at?note(bcw(lang)[(p&&p.batch_card?'b_':'')+at],at==='out'?'bad':'warn'):null;
-${/** Every line of a batch, all of them: who, how much, which invoice and account, and what Purser warns about for that one. */ ""}
-function batchLines(c,lang,p){const w=bcw(lang),ol=el('ol','bt-lines',c.lines.map((l)=>el('li','bt-line',[el('div','bt-h',[el('b','bt-who',l.payee||'?'),el('b','bt-amt',l.amount||'?')]),
-    el('p','bt-m',[l.invoice_no?w.invoice+' '+l.invoice_no+' · ':'',el('span','bt-acct',l.account||'?')]),l.fee?el('p','bt-m','+ '+w.fee+' '+l.fee):null,...l.warnings.map((x)=>note(x,'warn')),earlierNote(null,earlierOn(p,l.id||'?'),lang)])));
+${/** The way to take one payment out of a batch that waits (./consoleBatchOut.ts), a screen of the portal that loads when it is opened. */ ""}
+const takeOut=(batch,line,lang,who)=>{const a=el('a','btn bt-take',bcw(lang).take);a.href='/#/batch/'+encodeURIComponent(batch)+'/'+encodeURIComponent(line);a.setAttribute('aria-label',bcw(lang).take+(who?': '+who:''));return a};
+${/** Every line of a batch, all of them: who, how much, which invoice and account, and what Purser warns about for that one. more: what else is signed for it, in words (the approval page). take: this person may take one out. */ ""}
+function batchLines(c,lang,p,take){const w=bcw(lang),ol=el('ol','bt-lines',c.lines.map((l)=>el('li','bt-line',[el('div','bt-h',[el('b','bt-who',l.payee||'?'),el('b','bt-amt',l.amount||'?')]),
+    el('p','bt-m',[l.invoice_no?w.invoice+' '+l.invoice_no+' · ':'',el('span','bt-acct',l.account||'?')]),l.fee?el('p','bt-m','+ '+w.fee+' '+l.fee):null,...(l.more||[]).map((x)=>el('p','bt-m',x)),...l.warnings.map((x)=>note(x,'warn')),earlierNote(null,earlierOn(p,l.id||'?'),lang),take&&(p.removals||[]).some((x)=>x.line===l.id)?takeOut(p.id,l.id,lang,l.payee):null])));
   ol.setAttribute('aria-label',w.lines);return ol}
 ${/** The batch's card: the totals, the number of payments, then every line. Null for anything that is not a batch. */ ""}
-function batchView(p,lang){const c=factsIn(p,lang).batch_card,w=bcw(lang);if(!c)return null;
-  return el('div','bt',[el('div','bt-top',[el('div','',[el('p','bt-k',w.total),...c.totals.map((x)=>el('p','bt-total',x))]),el('div','bt-n',[el('p','bt-k',w.n),el('p','bt-count',c.count===1?w.one:w.more.replace('{n}',c.count))])]),batchLines(c,lang,p)])}
+function batchView(p,lang,take){const c=factsIn(p,lang).batch_card,w=bcw(lang);if(!c)return null;
+  return el('div','bt',[el('div','bt-top',[el('div','',[el('p','bt-k',w.total),...c.totals.map((x)=>el('p','bt-total',x))]),el('div','bt-n',[el('p','bt-k',w.n),el('p','bt-count',c.count===1?w.one:w.more.replace('{n}',c.count))])]),batchLines(c,lang,p,take)])}
 `.replace("__MOVES_NOTHING__", () => JSON.stringify(MOVES_NOTHING)).replace("__WAITS_KINDS__", () => JSON.stringify(WAITS_KINDS));
 
 /** Its look, on the console's and the approval page's own colours. */
@@ -61,6 +63,7 @@ export const BATCH_CARD_CSS = `
 .bt-line { padding: 10px 0; border-bottom: 1px solid var(--border, var(--line)); }
 .bt-h { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 16px; font-size: 15px; line-height: 1.4; }
 .bt-who { font-weight: 600; min-width: 0; overflow-wrap: anywhere; } .bt-amt { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.bt-line p.bt-m { margin: 2px 0 0; color: var(--muted, var(--sub)); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; } .bt-acct { white-space: nowrap; }
-.bt-line > [class^="note"] { margin: 6px 0 0; }
+.bt-line p.bt-m { margin: 2px 0 0; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; } .bt-acct { white-space: nowrap; }
+.bt-take { display: inline-flex; align-items: center; min-height: 44px; margin: 8px 0 0; color: var(--brand, var(--accent)); }
+.bt-line > [class^="note"] { margin: 6px 0 0; } .bt-line > .acts { margin: 10px 0 2px; } .bt-lines + .acts { margin-top: 20px; }
 `;

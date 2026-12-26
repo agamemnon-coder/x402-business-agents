@@ -8,12 +8,14 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { seedTreasury } from "../src/agents/euroBill.js";
 import { debitAsked, ingestDocument, ingestEmail, recheck, releaseDirectDebit, releaseFlaggedWords, type InboxDeps } from "../src/ap/inbox.js";
+import { payApInvoices } from "../src/ap/batchPay.js";
 import { payApInvoice, rejectApInvoice, syncPayments } from "../src/ap/pay.js";
 import type { Asker } from "../src/ap/read.js";
 import { apInvoice, type Finding } from "../src/ap/store.js";
-import { mailText, parseEml } from "../src/ap/eml.js";
+import { mailText, parseEml } from "../src/lib/eml.js";
 import { attachedDebit, directDebitClaim } from "../src/policy/directDebit.js";
-import { latestNotice } from "../src/policy/debitHold.js";
+import { createBatch } from "../src/policy/batch.js";
+import { directDebitRefusal, directDebitWarnings, latestNotice } from "../src/policy/debitHold.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { AirwallexAmbiguous } from "../src/airwallex/client.js";
 import { replaceFailedPayout } from "../src/executors/replaceFailed.js";
@@ -605,23 +607,21 @@ describe("the notice stands on another copy of the bill (the review of 22 Dec, m
     expect(debitAsked(db, apInvoice(db, first)!)).toBeNull();
     const next = await add(await pdfOf(`${EN}\nA new copy.`), "next.pdf");
     db.prepare("UPDATE ap_invoices SET status = 'ready', findings_json = '[]' WHERE id = ?").run(next);
-    const p = await file(next);
-    approve(p);
-    expect(() => beginExecution(db, p, () => {}, now)).toThrow(SAYS);
+    await expect(payApInvoice(db, awx, next, now)).rejects.toThrow(SAYS);
     expect(debitAsked(db, apInvoice(db, first)!)).not.toBeNull();
     await owner(first);
-    expect(status(p)).toBe("NEEDS_REAPPROVAL");
+    expect(status(await file(next))).toBe("PENDING_APPROVAL");
   });
 
   it("a mail that says it after the copy was marked as not to be paid can be released too, and only as the notice shown", async () => {
     const { two, p } = await twice(), pdf = await pdfOf(other);
     await clerkRejects(two);
     await owner(two);
-    await mail(pdf, NOTICE);
     expect(status(p)).toBe("NEEDS_REAPPROVAL");
     await syncPayments(db, { now: () => now });
     const again = await file("AP-0001");
     approve(again);
+    await mail(pdf, NOTICE);
     expect(() => beginExecution(db, again, () => {}, now)).toThrow(SAYS);
     expect(debitAsked(db, apInvoice(db, two)!)!.notice).toMatch(/^N-[1-9]/);
     expect(() => releaseDirectDebit(db, deps, two, { by: "the owner", note: "called them: they do not collect this one", actor: "human", notice: 0 })).toThrow(/another mail/);
@@ -636,5 +636,94 @@ describe("the notice stands on another copy of the bill (the review of 22 Dec, m
     await clerkRejects(id);
     await owner(id);
     expect(status(p)).toBe("NEEDS_REAPPROVAL");
+  });
+});
+
+describe("the notice stands on a copy whose supplier's name is written another way", () => {
+  const OTHER_BILL = EN.replaceAll("BTX-2026-21", "BTX-2026-40").replace("1,554.62", "500.00").replace("295.38", "95.00").replace("1,850.00", "595.00");
+  const owner = (id: string) => releaseDirectDebit(db, deps, id, { by: "the owner", note: "called them: they do not collect this one", actor: "human", notice: latestNotice(db, id) });
+  const as = (text: string, name: string) => text.replaceAll("Bergtex Textil GmbH", name);
+  const known = (name: string) => db.prepare("UPDATE beneficiaries SET name = ? WHERE name = 'Bergtex Textil GmbH'").run(name);
+  /** The same number again from `name`, with the supplier's notice: never the bill that is paid. */
+  const copyFrom = async (name: string) => {
+    const id = await add(await pdfOf(as(`${DEBIT}\nA copy for your records.`, name)), "again.pdf");
+    expect(["blocked", "needs_review"]).toContain(apInvoice(db, id)!.status);
+    return id;
+  };
+  const NAMES: [paid: string, copy: string][] = [
+    ["BergTex Textil GmbH", "Bergtex Textil GMBH"], ["Bergtex Textil GmbH", "Bergtex Textil G.m.b.H."], ["Bergtex Textil GmbH", "Bergtex Textil"],
+    ["Van Dijk Techniek BV", "Van Dijk Techniek B.V."], ["Van Dijk Techniek B.V.", "Van Dijk Techniek BV"],
+  ];
+
+  it.each(NAMES)("%s is paid, the copy says %s: not filed, alone, in a batch or for the own bank, until the owner's release on that copy", async (paid, copy) => {
+    known(paid);
+    const one = await add(await pdfOf(as(EN, paid))), fine = await add(await pdfOf(as(OTHER_BILL, paid)), "fine.pdf");
+    expect([one, fine].map((id) => apInvoice(db, id)!.status)).toEqual(["ready", "ready"]);
+    const two = await copyFrom(copy);
+    await expect(payApInvoice(db, awx, one, now)).rejects.toThrow(`${SAYS} Invoice ${two} says so`);
+    await expect(payApInvoice(db, awx, one, now, undefined, { from: "own_bank" })).rejects.toThrow(SAYS);
+    const batch = await payApInvoices(db, awx, [one, fine], now);
+    expect(batch.notPlanned).toEqual([{ id: one, reason: expect.stringContaining(SAYS) as string }]);
+    expect(batch.planned.map((p) => p.id)).toEqual([fine]);
+    expect(apInvoice(db, one)!.status).toBe("ready");
+    expect(db.prepare("SELECT COUNT(*) AS n FROM proposals WHERE kind <> 'payment_batch'").get()).toEqual({ n: 1 });
+    // The way out is the copy's: an owner is asked there.
+    expect(debitAsked(db, apInvoice(db, two)!)).not.toBeNull();
+    await owner(two);
+    expect(status(await file(one))).toBe("PENDING_APPROVAL");
+  });
+
+  it.each(NAMES)("%s is filed, then the copy from %s comes: no signature, no send; after the release it is signed again", async (paid, copy) => {
+    known(paid);
+    const one = await add(await pdfOf(as(EN, paid))), p = await file(one);
+    const two = await copyFrom(copy);
+    // What the signing pages and the engine ask before a signature is taken (src/engine/host.ts approve).
+    expect(directDebitRefusal(db, p)).toContain(`Invoice ${two} says so`);
+    expect(directDebitWarnings(db, p)).toEqual([`${SAYS} (${two})`]);
+    approve(p);
+    expect(() => beginExecution(db, p, () => {}, now)).toThrow(SAYS);
+    await expect(executeInvoicePayment(db, awx, awx, p, () => now)).rejects.toThrow(SAYS);
+    expect(awx.transfers).toHaveLength(0);
+    await owner(two);
+    expect(status(p)).toBe("NEEDS_REAPPROVAL");
+  });
+
+  it.each(NAMES)("%s is a line of a batch, the copy is from %s: the batch is held", async (paid, copy) => {
+    known(paid);
+    const one = await add(await pdfOf(as(EN, paid))), fine = await add(await pdfOf(as(OTHER_BILL, paid)), "fine.pdf");
+    const b = createBatch(db, [await file(one), await file(fine)], "treasury", now).proposal_id;
+    expect(directDebitRefusal(db, b)).toBeNull();
+    await copyFrom(copy);
+    expect(directDebitRefusal(db, b)).toContain(SAYS);
+    approve(b);
+    expect(() => beginExecution(db, b, () => {}, now)).toThrow(SAYS);
+  });
+
+  const order = (vendor: string, invoiceNo = "BTX-2026-21") => {
+    const id = nextProposalId(db);
+    createProposal(db, { terms: { schema: TERMS_SCHEMA, kind: "bank_file_payment", proposal_id: id, expires_at: new Date(now.getTime() + 3_600_000).toISOString().replace(/\.\d{3}Z$/, "Z"), invoice_no: invoiceNo, vendor, amount: "1850.00", currency: "EUR", creditor: { name: vendor, iban_last4: "3000", iban_sha256: "0".repeat(64), bic: "COBADEFFXXX", beneficiary_id: "x" } } as unknown as Terms, createdBy: "treasury" }, now);
+    approve(id);
+    return id;
+  };
+  it.each(NAMES)("a file for the own bank pays %s, the copy is from %s: held", async (paid, copy) => {
+    const id = await add(await pdfOf(as(DEBIT, copy))), p = order(paid);
+    expect(directDebitRefusal(db, p)).toContain(`Invoice ${id} says so`);
+    expect(() => beginExecution(db, p, () => {}, now)).toThrow(SAYS);
+  });
+
+  it.each(["Bergtex Textiles GmbH", "Bergtex Logistik GmbH", "Bergtext Textil GmbH", "Textil GmbH", "GmbH"])("%s is another supplier: its own bill with that number is not held", async (name) => {
+    await add(await pdfOf(DEBIT));
+    const p = order(name);
+    expect(directDebitRefusal(db, p)).toBeNull();
+    expect(directDebitWarnings(db, p)).toEqual([]);
+    expect(() => beginExecution(db, p, () => {}, now)).not.toThrow(SAYS);
+  });
+
+  it("nor is the same supplier's other bill, and one copy's release never ends another copy's notice", async () => {
+    await add(await pdfOf(as(DEBIT, "Bergtex Textil")));
+    expect(directDebitRefusal(db, order("Bergtex Textil GmbH", "BTX-2026-22"))).toBeNull();
+    const p = order("Bergtex Textil GmbH"), first = "AP-0001", second = await copyFrom("Bergtex Textil G.m.b.H.");
+    await owner(first);
+    expect(directDebitRefusal(db, p)).toContain(`Invoice ${second} says so`);
   });
 });

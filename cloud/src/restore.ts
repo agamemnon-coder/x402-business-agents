@@ -8,6 +8,9 @@
 // does not, the operator says who is still with the company (`stillHere`, asked of the company itself); without that the
 // import is refused. Everybody else stands deactivated until an owner decides.
 
+import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
+import { markedWith } from "../../src/lib/accountForm.js";
+import { withAccount } from "./accountMarks.js";
 import { ACCESS_KINDS, ACCESS_READS, endAgainSql, type AccessRow } from "./accessKept.js";
 import { auditRowHash, continues, GENESIS, ledgerEntryHash, type AuditRowIn, type LedgerEntryIn } from "./chains.js";
 import { foreignRow } from "../../src/lib/ledgerTag.js";
@@ -15,6 +18,7 @@ import { sha256Hex } from "./crypto.js";
 import type { Blobs, Sql, SqlValue } from "./store.js";
 import { docBlobKey } from "./sync.js";
 import { TENANT_TABLES, TenantDb, type Table } from "./tenant.js";
+import { FULL_GIVEN } from "./valueRoutes.js";
 
 export class RestoreRefused extends Error {}
 
@@ -115,6 +119,13 @@ export async function importTenant(sql: Sql, blobs: Blobs, data: Record<string, 
       // Raw mail is not in an export; its row is kept (what came in and what was done with it) and points at the new
       // company's place, where nothing is stored: mail still queued at the time of the backup must be sent again.
       if (table === "inbound_mail" && typeof row.blob_key === "string") row.blob_key = row.blob_key.replace(/^t\/[^/]+\//, `t/${target.tenantId}/`);
+      // A mark was made under the backed-up company's own key: here it says nothing, so only the last four are known, and
+      // that a full IBAN was given: four digits alone never make it the same account.
+      if (table === "supplier_list" && typeof row.iban_sha256 === "string" && markedWith(row.iban_sha256) !== null) row.iban_sha256 = FULL_GIVEN;
+      if ((table === "invoices" || table === "object_history") && typeof row.body_json === "string" && row.body_json.includes('"k1.')) {
+        const body = jcs(withAccount(JSON.parse(row.body_json) as Record<string, unknown>, (v) => (markedWith(v) === null ? v : "")) as Json);
+        if (body !== row.body_json) { row.body_json = body; row.body_sha256 = await sha256Hex(body); }
+      }
       (table === "credentials" ? keys : stmts).push(db.insert(table, row));
     }
   }

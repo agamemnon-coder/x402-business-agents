@@ -6,7 +6,7 @@
 //   vat --quarter 2026Q4         overview for the Dutch VAT return (not a filing)
 //   ageing receivables|payables [--date YYYY-MM-DD]
 //   cash | stock
-//   close --month 2026-11 | close --year 2026
+//   close --month 2026-11 | close --year 2026 [--with-earlier]   for good, and only once it is over; earlier open months only with the flag
 //   export --csv | export --json
 //   verify                       recompute the ledger's hash chain
 //   serve [--port 4500]          the read-only page on 127.0.0.1
@@ -14,8 +14,8 @@
 
 import { openDb } from "../db/open.js";
 import { fromCents } from "../lib/money.js";
-import { closeMonth, closeYear } from "../ledger/close.js";
-import { verifyLedger } from "../ledger/core.js";
+import { closeAsked } from "../ledger/close.js";
+import { LedgerRefused, verifyLedger } from "../ledger/core.js";
 import { exportCsv, exportJson } from "../ledger/export.js";
 import { syncLedger } from "../ledger/feed.js";
 import { ledgerApp } from "../ledger/serve.js";
@@ -79,9 +79,15 @@ switch (cmd) {
   case "close": {
     const month = flag("month");
     const year = flag("year");
-    if (month) console.log(closeMonth(db, month, "cli").locked ? `${month} is closed` : `${month} was already closed`);
-    else if (year) { const r = closeYear(db, Number(year), "cli"); console.log(`${year} closed${r.entry_id ? ` (closing entry ${r.entry_id})` : ""}; months locked: ${r.locked_months.join(", ")}`); }
-    else { console.error("close --month YYYY-MM | close --year YYYY"); process.exitCode = 2; }
+    if (month || year) {
+      let r;
+      try { r = closeAsked(db, month ? { month } : { year: Number(year) }, rest.includes("--with-earlier"), "cli"); } catch (e) {
+        if (!(e instanceof LedgerRefused)) throw e;
+        console.error(`not closed: ${e.message}`); process.exitCode = 1; break;
+      }
+      console.log("locked" in r ? (r.locked ? `${month} is closed` : `${month} was already closed`) : `${year} closed${r.entry_id ? ` (closing entry ${r.entry_id})` : ""}; months locked: ${r.locked_months.join(", ")}`);
+    }
+    else { console.error("close --month YYYY-MM | close --year YYYY [--with-earlier]"); process.exitCode = 2; }
     // A closed period gets its month report, VAT overview or year report in the vault (unless KIT11_VAULT=off).
     if (month || year) console.log(await fileIntoLocalVault(db));
     break;

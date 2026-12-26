@@ -179,6 +179,8 @@ function ssCheck(){const f=el('input','');f.type='file';f.accept='.json,applicat
     try{let x=null;try{x=JSON.parse(await file.text())}catch(e){}const r=x?await ssCopy(x):{no:true};
       row.said(r.ok?note(ssw(r.list?'chk_ok':'chk_links',r),r.list?'ok':'info'):note(r.no?ssw('chk_no'):ssw('chk_bad',{why:ssw('chk_'+r.why,{n:r.n,part:r.part})}),'bad'))}finally{b.disabled=false}};
   return row}
+${/* What is encrypted (./consoleEncrypted.ts): a screen of its own, so the security settings do not carry its words. */""}
+async function encryptedView(){return encryptedPage()}
 async function securitySettingsView(){const onPage=running();
   title(ssw('title'));const m=await me();
   if(!CFG.engine||m.kind!=='session'||m.demo){if(!onPage())return;view().replaceChildren(head(ssw('title')),note(ssw('no_session'),'bad'));return}

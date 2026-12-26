@@ -3,7 +3,7 @@
 // also where the bill itself never heard of the refusal. A refusal is a rejection, or a signed payment a
 // person cancelled, closed after its execution was blocked (closeBlocked) or rejected on the hub (src/hub/consult.ts),
 // which leaves a failed one as it was and only writes the answer down: that counts whatever becomes of it later. Taking its line out of a batch before signing
-// (src/policy/batch.ts) counts the same, and a no to a batch is one to each of its lines: the person decides that one, code never pays it alone afterwards.
+// (src/policy/batch.ts) counts the same, so does a signed payment that ended before an older copy of the ledger was put back (./sendBack.ts sendBackEnded: that copy does not know who ended it), so does cancelling a batch before it is signed, and a no to a batch is one to each of its lines: the person decides that one, code never pays it alone afterwards.
 
 import { partyOf } from "../agents/euroBill.js";
 import type { DB } from "../db/open.js";
@@ -21,9 +21,9 @@ export function refusedBefore(db: DB, t: Bill): { proposal_id: string; status: s
   return (db.prepare(`WITH refused(id) AS (
       SELECT proposal_id FROM proposals WHERE status = 'REJECTED'
       UNION SELECT a.subject FROM audit_log a JOIN proposals p ON p.proposal_id = a.subject
-        WHERE a.event IN ('proposal.superseded', 'proposal.cancelled', 'proposal.needs_reapproval', 'hub.consulted') AND ((p.status = 'SUPERSEDED' AND a.event = 'proposal.superseded' AND json_extract(a.payload_json, '$.reason') LIKE 'taken out of batch %')
+        WHERE a.event IN ('proposal.superseded', 'proposal.cancelled', 'proposal.needs_reapproval', 'hub.consulted') AND ((p.status = 'SUPERSEDED' AND a.event = 'proposal.superseded' AND (json_extract(a.payload_json, '$.reason') LIKE 'taken out of batch %' OR json_extract(a.payload_json, '$.refused_by_person') = 1))
         OR (p.status = 'NEEDS_REAPPROVAL' AND a.event = 'proposal.cancelled' AND NOT (json_extract(a.payload_json, '$.by') = 'purser' AND json_extract(a.payload_json, '$.how') LIKE 'erp master:%'))
-        OR (p.status = 'NEEDS_REAPPROVAL' AND a.event = 'proposal.needs_reapproval' AND (json_extract(a.payload_json, '$.refused_by_person') = 1
+        OR (p.status = 'NEEDS_REAPPROVAL' AND a.event = 'proposal.needs_reapproval' AND (json_extract(a.payload_json, '$.refused_by_person') = 1 OR json_extract(a.payload_json, '$.ended_before_restore') = 1
           OR json_extract(a.payload_json, '$.stopped') LIKE 'closed by %' OR json_extract(a.payload_json, '$.by') = 'hub'))
         OR (a.event = 'hub.consulted' AND json_extract(a.payload_json, '$.outcome') = 'reject')))
     SELECT proposal_id, status, json_extract(terms_json, '$.invoice_no') AS no, json_extract(terms_json, '$.vendor') AS vendor, json_extract(terms_json, '$.negotiation.original_invoice_no') AS original

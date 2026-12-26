@@ -28,7 +28,7 @@ import { secureRandomHex } from "../../src/crypto/random.js";
 import type { AwsCredentials, Fetch } from "../../src/crypto/signer/awsKms.js";
 import { dekCache, EnvelopeError, isEnvelope, kekRefId, openEnvelope, sealEnvelope, type TenantKek } from "./envelope.js";
 import { logEvent } from "./log.js";
-import { SealError, type SealPurpose } from "./sealed.js";
+import { SealError, SealFormatOff, type SealPurpose } from "./sealed.js";
 import type { Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
 
@@ -162,13 +162,14 @@ export async function sealForTenant(tenantId: string, purpose: SealPurpose, plai
  * Opens a stored value of the company: a v3 value with its own key; any other (platform-sealed, or plain) with
  * `platform`, unless the company's values are all under its own key already (enforced): then CustomerKeyDowngrade.
  * A file's key (purpose 'documents') has a mark of its own (file_seal_state.customer_key_at): the daily job moves the
- * files' keys in batches (./sealedFiles.ts), so they may still be under Purser's key when the secrets no longer are.
+ * files' keys in batches (./sealedFiles.ts), so they may still be under Purser's key when the secrets no longer are. So
+ * have its papers (`enforced`, ./sealedFields.ts openContentField).
  */
-export async function openForTenant(tenantId: string, purpose: SealPurpose, stored: string, aad: string, platform: () => Promise<string>): Promise<string> {
+export async function openForTenant(tenantId: string, purpose: SealPurpose, stored: string, aad: string, platform: () => Promise<string>, enforced?: () => Promise<boolean>): Promise<string> {
   const row = await rowOf(tenantId);
   if (!isEnvelope(stored)) {
-    const enforced = row && (purpose === "documents" ? await fileKeysEnforced(tenantId) : row.enforced_at !== null);
-    if (enforced) throw new CustomerKeyDowngrade("this company's secrets are sealed under its own key; a value under Purser's key (or plain) is refused");
+    const refused = row && (enforced ? await enforced() : purpose === "documents" ? await fileKeysEnforced(tenantId) : row.enforced_at !== null);
+    if (refused) throw new CustomerKeyDowngrade("this company's secrets are sealed under its own key; a value under Purser's key (or plain) is refused");
     return platform();
   }
   if (!row) throw new SealError("a value sealed under a company's own key, for a company that has none configured");
@@ -182,7 +183,7 @@ export async function openForTenant(tenantId: string, purpose: SealPurpose, stor
       await noteKeyState(tenantId, row, e);
       throw new CustomerKeyUnavailable(e.message);
     }
-    throw new SealError(e.message);
+    throw e.code === "format_disabled" ? new SealFormatOff(e.message) : new SealError(e.message);
   }
 }
 
@@ -280,9 +281,11 @@ export type MigrateTenant = (tenantId: string, now: Date) => Promise<{ moved: nu
  * Sets the company's key (owner only; the route checks the session and the fresh passkey). Refuses a key Purser cannot
  * use (a round trip under the company's context first), a key of another provider or name once one is set (rotate
  * inside the KMS instead: the name stays), and any way back to Purser's key (byok_downgrade_refused). Then seals the
- * company's existing secrets under the key (`migrate`) and, once none is left under Purser's key, enforces it.
+ * company's existing secrets under the key (`migrate`) and, once none is left under Purser's key, enforces it. A move that
+ * is cut off (the database, the KMS) does not take the setting back, and is not lost: the answer says `migrating`, with
+ * moved and left null because they are not known, and the daily job goes on.
  */
-export async function setCustomerKey(sql: Sql, tenantId: string, b: z.infer<typeof SetCustomerKey>, by: string, now: Date, migrate: MigrateTenant): Promise<CustomerKeyView & { moved: number; left: number }> {
+export async function setCustomerKey(sql: Sql, tenantId: string, b: z.infer<typeof SetCustomerKey>, by: string, now: Date, migrate: MigrateTenant): Promise<CustomerKeyView & { moved: number | null; left: number | null }> {
   if (!store || store.sql !== sql) useTenantKeys(sql, store?.access ?? {});
   const db = new TenantDb(sql, tenantId);
   const row = await rowOf(tenantId);
@@ -306,7 +309,11 @@ export async function setCustomerKey(sql: Sql, tenantId: string, b: z.infer<type
   if (!row) await db.apply([db.insert("tenant_keys", { id: "main", mode: b.mode, provider: b.provider, key_ref: b.key, kref, enabled_at: iso, enabled_by: by, enforced_at: null, checked_at: iso, unavailable_since: null, last_error: null })]);
   else await db.change(db.update("tenant_keys", { id: "main" }, { mode: b.mode, checked_at: iso, unavailable_since: null, last_error: null }));
   cache.drop(tenantId);
-  const m = await migrate(tenantId, now);
+  let m: Awaited<ReturnType<MigrateTenant>>;
+  try { m = await migrate(tenantId, now); } catch (e) {
+    logEvent("warn", "customer_key_move_waits", { tenant: tenantId, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });
+    return { ...(await customerKeyOf(tenantId)), moved: null, left: null };
+  }
   if (m.left === 0 && m.unopenable === 0) await enforceCustomerKey(sql, tenantId, now);
   return { ...(await customerKeyOf(tenantId)), moved: m.moved, left: m.left + m.unopenable };
 }

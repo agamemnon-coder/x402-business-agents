@@ -152,6 +152,19 @@ describe("8 and 9. the two routes", () => {
   });
 });
 
+describe("10. a bill a person closed as paid another way is not stopped, not waiting and not owed", () => {
+  it("in the month's papers and in the monthly report", async () => {
+    const m = await month([bill("1", "held", { code: "read_from_scan" }), bill("2", "real", { code: "sandbox_real_iban" }), bill("3", "alone")], async (t, sql) => {
+      await set("AP-T-1", "paid_elsewhere", {})(t, sql); await set("AP-T-2", "paid_elsewhere", {})(t, sql);
+    });
+    expect(m.f.rows.map((r) => [r.id, r.how, r.held_now, r.held, r.code])).toEqual([["AP-T-1", "elsewhere", false, true, null], ["AP-T-2", "elsewhere", false, false, null], ["AP-T-3", "alone", false, false, null]]);
+    expect(m.en).toContain("Paid another way, by you 2 €1,000.00"); expect(m.nl).toContain("Door jou op een andere manier betaald 2");
+    expect(m.en).not.toMatch(/Stopped and not paid|still waits? for you/); expect(m.nl).not.toContain("Gestopt en niet betaald");
+    const d = await buildDigest(c.env.sql, m.t.id, "2026-11");
+    expect([d.held, d.still, d.checked]).toEqual([[], 0, 0]);
+  });
+});
+
 describe("the small ones", () => {
   it("days are Amsterdam's, in summer and winter, and the paper says so", async () => {
     expect([localDay("2026-11-30T23:30:00.000Z"), localDay("2026-07-01T22:30:00.000Z"), localDay("2026-11-30"), localDay("2026-11-30T22:59:00.000Z")]).toEqual(["2026-12-01", "2026-07-02", "2026-11-30", "2026-11-30"]);

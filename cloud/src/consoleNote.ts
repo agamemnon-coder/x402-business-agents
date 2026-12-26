@@ -8,7 +8,7 @@
 // cloud/src/approveView.ts, as the approval screen does), and compares it with the one on the note and every field the
 // note shows with the terms.
 
-import { APPROVE_TERMS_JS } from "./approveView.js";
+import { APPROVE_CHECK_JS } from "./approveView.js";
 
 export const NOTE_WORDS = {
   en: {
@@ -32,7 +32,7 @@ ${/* --- The note of a signed payment (cloud/src/consoleNote.ts) ---------------
 const SN_W=` + json(NOTE_WORDS) + String.raw`;
 const sn=(k,v)=>{let s=SN_W[NL?'nl':'en'][k]??SN_W.en[k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
 ${/* The exact terms, read and hashed by this page itself; the approval screen's own code, in a scope of its own. */""}
-const snTerms=(()=>{` + APPROVE_TERMS_JS + String.raw`;return {check:avCheck}})();
+const snTerms=(()=>{` + APPROVE_CHECK_JS + String.raw`;return {check:avCheck}})();
 const snWords=(n)=>{const ks=n.signatures.filter((s)=>s!=='passkey').map((s)=>sn('s_'+s));
   return {amount:ma(n.currency,n.amount),to:sn('to',{payee:n.payee}),detail:[n.invoice_no?sn('inv',{no:snInv(n)}):'',n.due?sn('due',{day:day(n.due)}):'',n.account_ending?sn('acct',{last4:n.account_ending}):''].filter(Boolean).join(', '),
     signed:[sn('s1'),...ks].reduce((a,k,i,all)=>i===0?k:a+(i===all.length-1?sn('and'):', ')+k,''),at:stamp(n.signed_at),sandbox:sn('sandbox'),serial:n.terms_sha256.slice(0,12).toUpperCase().replace(/(.{4})(?=.)/g,'$1 ')}};

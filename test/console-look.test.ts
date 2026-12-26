@@ -67,7 +67,7 @@ describe("red", () => {
     expect(style.split(CONSOLE_LOOK.trim().slice(0, 200))[0]).not.toMatch(/--refused|#c42d08|#ff7a52/i);
   });
   it("every status an invoice can have: blocked and rejected are red, no other", () => {
-    expect(Object.keys(statuses)).toHaveLength(8);
+    expect(Object.keys(statuses)).toHaveLength(9);
     for (const [s, icon] of Object.entries(statuses)) {
       expect(icon, s).toBeTruthy();
       expect(REFUSED.some((r) => r.includes(`.st.${s}`) || r.includes(`.s-${s} `)), s).toBe(s === "blocked" || s === "rejected");
@@ -97,6 +97,13 @@ describe("one scale, no decoration", () => {
   it("a partner's logo, a card's art and a QR code keep their own colours", () => {
     expect(flatten(".qr { background: #ffffff; color: #111111; }")).toContain("#ffffff");
     expect(flatten(".box { background: #ffffff; }")).toContain("var(--surface)");
+  });
+  it("the page stays visible behind every window that opens over it: its dimming is never a solid ground", () => {
+    expect(flatten("dialog.x::backdrop { background: rgba(10,14,25,.45); }")).toContain("rgba(10,14,25,.45)");
+    // The film of the first minute (dialog#opening) is the whole screen itself.
+    const dims = [...style.matchAll(/([^{}]*)::backdrop\s*\{([^}]*)\}/g)].filter((m) => !/#opening/.test(m[1]!)).map((m) => m[2]!).filter((b) => /background/.test(b));
+    expect(dims.length).toBeGreaterThan(1);
+    for (const b of dims) expect(b).toMatch(/rgba\([^)]*,\s*0?\.\d+\)/);
   });
   it("is on the page: no small capitals, no gradient and no shadow outside the drawings, and the look comes last", () => {
     expect(style).not.toMatch(/text-transform:\s*uppercase/);

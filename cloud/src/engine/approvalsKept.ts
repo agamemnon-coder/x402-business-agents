@@ -3,7 +3,9 @@
 // cancel window, or whose approval stopped counting, after that point: the older copy still holds it as approved. As a
 // revoked approval key is (../keylog/revocations.ts), each is written to D1 (approvals_ended, by tenant id) after the
 // action that ended it, and read when the engine opens: such a payment, approved or still waiting in the older copy,
-// goes back (src/policy/sendBack.ts) before the engine acts, and needs a new proposal and a new signature.
+// goes back (src/policy/sendBack.ts) before the engine acts, and needs a new proposal and a new signature. So does one that
+// waits for the second of two signatures (another person's, or the same person's security key), when it was cancelled or its
+// batch shortened later. Code pays none of these bills alone afterwards (src/policy/refusedBefore.ts).
 //
 // By the SHA-256 of its terms, never by its number: a restored engine numbers new proposals from where it was, and
 // a new payment under an old number is another payment. Reading fails the open. Writing does not undo the end: one D1
@@ -11,7 +13,7 @@
 // written while the company key is not accepted (./companyKeyKept.ts): that ledger may be another company's.
 import type { DB } from "../../../src/db/open.js";
 import { alarmRules } from "../../../src/lib/securityEvents.js";
-import { sendBack } from "../../../src/policy/sendBack.js";
+import { sendBackEnded, signedAndEnded } from "../../../src/policy/sendBack.js";
 import { logEvent } from "../log.js";
 import { recordSecurityEvent } from "../securityLog.js";
 import type { Sql } from "../store.js";
@@ -21,12 +23,8 @@ export const ENDED_TABLE = "CREATE TABLE IF NOT EXISTS approvals_ended (tenant_i
 
 export interface EndedKnown { set: Set<string>; otherLedger: OtherLedger | null }
 
-/** Every proposal this ledger holds that a person approved and that ended without being carried out, by its terms hash. */
-const endedHere = (db: DB): string[] => (db.prepare(`SELECT DISTINCT p.terms_sha256 AS h FROM proposals p JOIN approvals a ON a.proposal_id = p.proposal_id AND a.decision = 'APPROVED'
-  WHERE p.status IN ('REJECTED', 'EXPIRED', 'SUPERSEDED', 'NEEDS_REAPPROVAL') ORDER BY h`).all() as { h: string }[]).map((r) => r.h);
-
 async function mirror(db: DB, sql: Sql, tenantId: string, known: EndedKnown, now: Date): Promise<void> {
-  const fresh = endedHere(db).filter((h) => !known.set.has(h));
+  const fresh = signedAndEnded(db).filter((h) => !known.set.has(h));
   if (!fresh.length || await known.otherLedger?.()) return;
   await sql.exec(ENDED_TABLE);
   for (const h of fresh) {
@@ -47,8 +45,7 @@ export async function reapplyKeptEnds(a: { db: DB; sql: Sql; tenantId: string; o
   await a.sql.exec(ENDED_TABLE);
   const kept = (await a.sql.all<{ terms_sha256: string }>("SELECT terms_sha256 FROM approvals_ended WHERE tenant_id = ?", [a.tenantId])).map((r) => r.terms_sha256);
   const known: EndedKnown = { set: new Set(kept), otherLedger: a.otherLedger };
-  const waiting = (a.db.prepare("SELECT proposal_id, terms_sha256 FROM proposals WHERE status IN ('PENDING_APPROVAL', 'APPROVED', 'FAILED')").all() as { proposal_id: string; terms_sha256: string }[]).filter((p) => known.set.has(p.terms_sha256));
-  const sentBack = waiting.length ? sendBack(a.db, waiting.map((p) => p.proposal_id), { error: "taken back before the engine was restored from an earlier copy: it needs a new proposal and a new signature" }, now) : [];
+  const sentBack = sendBackEnded(a.db, known.set, "taken back before the engine was restored from an earlier copy: it needs a new proposal and a new signature", now);
   if (sentBack.length) {
     logEvent("warn", "approvals_ended_again", { tenant: a.tenantId, proposals: sentBack.length });
     try { await recordSecurityEvent(a.sql, { kind: "integrity.alarm", tenant: a.tenantId, actor: "purser", detail: { what: "approvals_ended_again", detail: `after a restore, ${sentBack.length} signed payment(s) taken back earlier went back again` } }, now, alarmRules(undefined)); } catch { /* they are back */ }

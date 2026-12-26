@@ -28,12 +28,12 @@ const TOKEN = /^[0-9a-f]{32}$/;
 
 /**
  * Public pages that never carry the beacon. /verify checks a visitor's own proof bundle in the browser and /pilot-scope
- * drafts a company's pilot terms in it; both promise to send nothing (connect-src 'none'), and keep that promise. Home
+ * drafts a company's pilot terms in it; /rob (24 Dec 2026) checks what a visitor types on a bill; all promise to send nothing (connect-src 'none'), and keep that promise. Home
  * ("/", "/home"), the trial (/pilot) and the full demo (/try/full) are pages where a person signs with a passkey: they
  * load no script from another host, since one that Cloudflare can change in place could change what is signed
  * (21 Dec 2026). Their views are counted by the site itself, the page's name and the day only (worker/src/pilotDesk.ts).
  */
-export const NOT_COUNTED: ReadonlySet<string> = new Set(["/verify", "/pilot-scope", "/", "/home", "/pilot", "/try/full"]);
+export const NOT_COUNTED: ReadonlySet<string> = new Set(["/verify", "/rob", "/pilot-scope", "/", "/home", "/pilot", "/try/full"]);
 
 /** A page whose script asks for a passkey, whatever its address: the beacon is refused there too (withWebAnalytics). */
 export const signsWithPasskey = (html: string): boolean => /navigator\.credentials\b/.test(html);

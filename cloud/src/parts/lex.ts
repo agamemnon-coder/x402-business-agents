@@ -15,6 +15,8 @@ export interface Block {
   names: string[];
   /** Every word in it (a name it uses is one of these; a word in a string counts too: too much is safe, too little is not). */
   words: Set<string>;
+  /** It uses no name at all outside a string: data, not code. */
+  data: boolean;
   /** The top-level statement does something when it runs (it is not only a declaration). */
   acts: boolean;
 }
@@ -54,7 +56,7 @@ const refuse = (src: string, at: number, what: string): never => { throw new Err
 
 export function blocksOf(src: string): Block[] {
   const out: Block[] = [];
-  let parts: string[] = [], words = new Set<string>(), names: string[] = [], acts = false;
+  let parts: string[] = [], words = new Set<string>(), names: string[] = [], acts = false, data = true;
   let depth = 0, from = 0, prev = "", ended = true, fresh = true, member = false;
   // Within a const/let/var statement, a name follows the word or a comma at depth 0 (or stands in its pattern).
   // For each open bracket: whether it is the condition of an if, while or for ("/" after it starts a regular expression).
@@ -63,8 +65,8 @@ export function blocksOf(src: string): Block[] {
   let declaring: "" | "name" | "value" = "", pattern = 0;
   const flush = () => {
     const text = parts.join("").replace(/\n[ \t]*(?=\n)/g, "").trim();
-    if (text) out.push({ i: out.length, text, names, words, acts });
-    parts = []; words = new Set(); names = []; acts = false;
+    if (text) out.push({ i: out.length, text, names, words, acts, data });
+    parts = []; words = new Set(); names = []; acts = false; data = true;
   };
   const n = src.length;
   let i = 0;
@@ -94,6 +96,7 @@ export function blocksOf(src: string): Block[] {
       // ".name" is a property, "...name" a spread.
       if (!member) words.add(w);
       if (declaring === "name" && !/^(?:const|let|var)$/.test(w)) { if (src[i + w.length] !== ":") names.push(w); if (!pattern) declaring = "value"; }
+      else if (w !== "const") data = false;
       i += w.length; prev = !member && BEFORE_REGEX.has(w) ? "(" : "x"; before = member ? "" : w; member = false; continue;
     }
     if (c === "/" && prev === "}") refuse(src, i, "a '/' after a '}', which may divide or start a regular expression,");

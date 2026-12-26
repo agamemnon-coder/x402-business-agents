@@ -2,6 +2,8 @@
 // Seeding calibrates floors so the demo shows a shortfall whatever the sandbox starts with; planning
 // converts only the shortfall, fee included, on a locked quote, and never below either floor.
 
+import { accountMark, storeAccount } from "../db/accountMark.js";
+import { sealColumn } from "../db/sealedColumns.js";
 import { platformFeeCents, platformPlan } from "../airwallex/binding.js";
 import { batchReservedCents } from "../payouts/planContext.js";
 import { randomUUID } from "node:crypto";
@@ -14,7 +16,7 @@ import { fromCents, toCents } from "../lib/money.js";
 import { sha256Hex, type Terms } from "../lib/terms.js";
 import { termsEnvelopeV3 } from "../policy/termsV3.js";
 import { createProposal, ProposalRefused, type ProposalRow } from "../policy/approvals.js";
-import { filedRefusal, outsideOf } from "../payouts/outside.js";
+import { filedRefusal, outsideOf, sentRefusal } from "../payouts/outside.js";
 import { closedUnsent, planRequestId, recordFoundAfterClose, type PayoutBill } from "../payouts/requestId.js";
 import { CONFLICT_EVENTS, rowConflict } from "../payouts/rowConflict.js";
 import { checkQuoteAgainstFloor, feeReserveCents, feeReserveOverCap, SWIFT_FEE_RESERVE_CAP_CENTS, proposalExpiry, type TreasuryState } from "../policy/treasury.js";
@@ -60,7 +62,7 @@ export function payeeAllowlist(db: DB): AllowlistedPayee[] {
   const out: AllowlistedPayee[] = rows.filter((r) => r.status === "ACTIVE").map((r) => ({ name: r.name.trim(), ibanSha256: r.iban_sha256, bic: r.bic }));
   // Once the ledger holds any account under a payee's name (active or replaced), the ledger alone speaks for it.
   for (const p of ALLOWLISTED_PAYEES) {
-    if (!rows.some((r) => r.name.trim() === p.name)) out.push({ name: p.name, ibanSha256: ibanSha(p.iban), bic: p.bic });
+    if (!rows.some((r) => r.name.trim() === p.name)) out.push({ name: p.name, ibanSha256: accountMark(db, ibanSha(p.iban)), bic: p.bic });
   }
   return out;
 }
@@ -71,8 +73,8 @@ export async function snapshot(db: DB, rail: AirwallexRail, label: string) {
   return b;
 }
 
-/** Idempotent: seed USD once, calibrate floors and obligations, allowlist the manufacturer. */
-export async function seedTreasury(db: DB, rail: AirwallexRail, sim: SandboxSim): Promise<TreasuryState> {
+/** Idempotent: seed USD once, calibrate floors and obligations, allowlist the manufacturer. freeEurCents: the free EUR the first calibration leaves (a sandbox company's, src/config/practice.ts); absent: the world's own, or the default. */
+export async function seedTreasury(db: DB, rail: AirwallexRail, sim: SandboxSim, freeEurCents?: number): Promise<TreasuryState> {
   const since = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
   if ((await rail.findDepositsByReference(SEED_REFERENCE, since)).length === 0) {
     const d = await sim.simulateDeposit({ globalAccountId: await rail.usdGlobalAccountId(), amountCents: SEED_USD_CENTS, reference: SEED_REFERENCE, payerName: "Seed funding" });
@@ -85,7 +87,7 @@ export async function seedTreasury(db: DB, rail: AirwallexRail, sim: SandboxSim)
   if (getSetting(db, "eur_floor", "") === "") setSetting(db, "treasury", "eur_floor", fromCents(EUR_FLOOR_CENTS));
   if (getSetting(db, "eur_obligations", "") === "") {
     // A world may ask for less free EUR (world.free_eur_target, the main run): the licence then needs FX for its shortfall.
-    setSetting(db, "treasury", "eur_obligations", fromCents(Math.max(0, eur - EUR_FLOOR_CENTS - (freeEurTargetCents(db) ?? TARGET_FREE_EUR_CENTS))));
+    setSetting(db, "treasury", "eur_obligations", fromCents(Math.max(0, eur - EUR_FLOOR_CENTS - (freeEurCents ?? freeEurTargetCents(db) ?? TARGET_FREE_EUR_CENTS))));
   }
 
   // The allowlisted payees: the manufacturer and Kit 11's licensor, each created once at Airwallex.
@@ -93,7 +95,7 @@ export async function seedTreasury(db: DB, rail: AirwallexRail, sim: SandboxSim)
     let ben = await rail.findBeneficiaryByIban(payee.iban);
     ben ??= await rail.createBeneficiary(payee);
     db.prepare("INSERT OR IGNORE INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method) VALUES (?, ?, ?, ?, ?, 'EUR', 'SWIFT')")
-      .run(ben.id, payee.name, payee.iban.slice(-4), ibanSha(payee.iban), payee.bic);
+      .run(ben.id, payee.name, payee.iban.slice(-4), storeAccount(db, ibanSha(payee.iban)), payee.bic);
   }
   return treasuryState(db, b);
 }
@@ -211,6 +213,7 @@ export function invoiceAlreadyHandled(db: DB, invoiceNo: string, now = new Date(
   // 27 Nov (red team, runner finding 2): a negotiation's agreed invoice ("<original>-<sha8>") and the bill as issued are
   // one bill: a payout or proposal whose signed terms name this number as negotiation.original_invoice_no counts too.
   const self = { ...partyOf(db, invoiceNo), ...Object.fromEntries(Object.entries(who).filter(([, v]) => v)) } as LedgerParty;
+  if (self.accountSha256) self.accountSha256 = accountMark(db, self.accountSha256);
   const mine = { no: invoiceNo, party: self, original: negotiatedOriginal(db, invoiceNo) };
   const same = (no: string, vendor?: string | null, original?: string | null) =>
     sameBill(mine, { no, party: { ...partyOf(db, no), ...(vendor ? { vendor } : {}) }, original: original === undefined ? negotiatedOriginal(db, no) : original });
@@ -377,15 +380,15 @@ export async function proposeInvoicePayment(
     audit(db, "treasury", "invoice.escalated", inv.invoice_no, { reason: rid.reason }, now);
     return { kind: "escalated", reason: rid.reason };
   }
-  // A file made for the company's own bank under this id that a restored ledger forgot (src/payouts/outside.ts), then a
+  // A file made for the company's own bank, or a transfer sent to Airwallex, that a restored ledger forgot (src/payouts/outside.ts), then a
   // payout this ledger closed that Airwallex may hold after all.
-  const still = (await filedRefusal(outsideOf(rail), rid.requestId))?.words ?? await closedPayoutRefusal(db, rail, { invoice_no: inv.invoice_no, vendor: inv.vendor, negotiation: negotiated ?? null }, now);
+  const still = (await filedRefusal(outsideOf(rail), rid.requestId))?.words ?? (await sentRefusal(outsideOf(rail), rid.requestId))?.words ?? await closedPayoutRefusal(db, rail, { invoice_no: inv.invoice_no, vendor: inv.vendor, negotiation: negotiated ?? null }, now);
   if (still) {
     audit(db, "treasury", "invoice.escalated", inv.invoice_no, { reason: still }, now);
     return { kind: "escalated", reason: still };
   }
   db.prepare("INSERT OR IGNORE INTO invoices (invoice_no, vendor, amount, currency, due_date, iban_sha256, bic, beneficiary_id, doc_sha256, extracted_json, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'RECEIVED')")
-    .run(inv.invoice_no, inv.vendor, inv.amount, inv.currency, inv.due_date, ibanSha(inv.iban), inv.bic, check.beneficiaryId, sha256Hex(invoiceText), JSON.stringify(inv));
+    .run(inv.invoice_no, inv.vendor, inv.amount, inv.currency, inv.due_date, storeAccount(db, ibanSha(inv.iban)), inv.bic, check.beneficiaryId, sha256Hex(invoiceText), sealColumn(db, "invoices.extracted_json", inv.invoice_no, JSON.stringify(inv)));
 
   // Purser as a platform (red team 6): the account it pays from is the company's own in the binding Purser Cloud signed,
   // named in the signed terms like a supplier payment's; the executor checks it again before anything moves.
@@ -523,7 +526,7 @@ export async function proposeInvoicePayment(
     proposal = origin ? withOrigin(origin, file) : file();
   } catch (e) {
     if (!(e instanceof ProposalRefused)) throw e;
-    const reason = `${e.reason}; a second copy is not paid again (another plan was filed while this one was being prepared)`;
+    const reason = e.byGuard ? `${e.reason}; a second copy is not paid again (another plan was filed while this one was being prepared)` : e.reason;
     audit(db, "treasury", "invoice.escalated", inv.invoice_no, { reason, ...(quote ? { quote_id: quote.quoteId } : {}) }, now);
     return { kind: "escalated", reason };
   }

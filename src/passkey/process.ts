@@ -92,6 +92,8 @@ export interface AssertionOutcome {
   message: string;
   /** For "already": the verdict the phone should see, the first outcome of this very signature if it was handled. */
   ack?: "approved" | "cosigned" | "rejected" | "executed" | "failed" | "too_late" | "already";
+  /** For "removed": the batch of the other lines, filed anew; null when none is left. */
+  nextBatch?: string | null;
   /** For a refused approval: why, as its code (./failures.ts). */
   failure?: FailureCode;
 }
@@ -317,12 +319,13 @@ async function processLineRemoval(db: DB, item: InboxItem, p: ProposalRow, line:
   if (!v.ok) return refuse("bad_signature", v.reason);
   const by = `${pk.label} (passkey ${pk.credential_id.slice(0, 8)})`;
   try {
+    // One step: the counter, the old batch closed, the new one filed and the row in the log, or none of it (24 Dec).
     return db.transaction((): AssertionOutcome => {
       const stopped = takeCounter(db, "passkeys", pk.credential_id, v.newCounter);
       if (stopped) return refuse(stopped.code, stopped.reason);
       const next = removeBatchLine(db, p.proposal_id, line, by, now);
       audit(db, "human", "batch.line_removed", p.proposal_id, { line, by, signed_sha256: signed, assertion_sha256: sha, credential: pk.credential_id.slice(0, 8), next_batch: next?.proposal_id ?? null }, now);
-      return { status: "removed", proposalId: p.proposal_id, message: next ? `${line} taken out; batch ${next.proposal_id} with the other ${next.terms_json ? (JSON.parse(next.terms_json) as { count: string }).count : "0"} payments waits for your Face ID` : `${line} taken out; nothing is left in the batch` };
+      return { status: "removed", nextBatch: next?.proposal_id ?? null, proposalId: p.proposal_id, message: next ? `${line} taken out; batch ${next.proposal_id} with the other ${next.terms_json ? (JSON.parse(next.terms_json) as { count: string }).count : "0"} payments waits for your Face ID` : `${line} taken out; nothing is left in the batch` };
     }).immediate();
   } catch (e) {
     audit(db, "system", "passkey.refused", p.proposal_id, { reason: (e as Error).message.slice(0, 240), ticket: item.ticket, credential: pk.credential_id.slice(0, 8) }, now);

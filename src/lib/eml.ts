@@ -1,11 +1,11 @@
 // Payables: an e-mail as raw RFC 822 bytes (a saved .eml, or later a mailbox poller) into its sender, subject and PDF
 // attachments. Small on purpose: multipart (nested), base64 and quoted-printable, header folding. Nothing in a mail
 // is trusted: its attachments are filed and read like any other document.
-import { closedFormat, type ClosedFormat } from "../lib/closedFormats.js";
-import { fewMarks } from "../lib/marks.js";
+import { closedFormat, type ClosedFormat } from "./closedFormats.js";
+import { fewMarks } from "./marks.js";
 
 export interface EmlAttachment { filename: string; mime: string; bytes: Buffer }
-export interface ParsedEml { from: string; to: string; subject: string; date: string; message_id: string; /** What the mail itself says, its plain and HTML parts as text: data, never instructions. */ text: string; attachments: EmlAttachment[]; /** XML files attached (an e-invoice beside its PDF): looked at for one payment code (src/policy/directDebit.ts attachedDebit), not filed from here. */ xml: { bytes: Buffer }[]; /** Attached files of a kind that is never opened (../lib/closedFormats.ts): an Office file, an archive, a program. At most MAX_CLOSED. */ closed: (EmlAttachment & { format: ClosedFormat })[]; /** It held more parts than are read (MAX_MIME_PARTS): what stood after them is not here. */ cut?: true }
+export interface ParsedEml { from: string; to: string; subject: string; date: string; message_id: string; /** What the mail itself says, its plain and HTML parts as text: data, never instructions. */ text: string; attachments: EmlAttachment[]; /** XML files attached (an e-invoice beside its PDF): looked at for one payment code (src/policy/directDebit.ts attachedDebit), not filed from here. */ xml: { bytes: Buffer }[]; /** Attached files of a kind that is never opened (./closedFormats.ts): an Office file, an archive, a program. At most MAX_CLOSED. */ closed: (EmlAttachment & { format: ClosedFormat })[]; /** It held more parts than are read (MAX_MIME_PARTS): what stood after them is not here. */ cut?: true; /** Names of the files attached that are no PDF and no photo: not filed. */ other: string[]; /** Web links in it, http and https only: shown to a person as text, never opened. */ links: string[] }
 
 interface Part { headers: Map<string, string>; body: Buffer }
 
@@ -105,10 +105,15 @@ export function mailText(parts: readonly { mime: string; text: string }[], budge
 }
 
 /** A text part's words in the character set it names; UTF-8 when it names none the runtime knows. */
-function words(part: Part, type: string, budget: { html: number; parts?: number }): string {
+function words(part: Part, type: string, budget: { html: number; parts?: number }, links: Set<string>): string {
   const bytes = decode(part.body, part.headers.get("content-transfer-encoding") ?? "7bit");
   let text: string;
   try { text = new TextDecoder(param(type, "charset") || "utf-8").decode(bytes); } catch { text = new TextDecoder("utf-8").decode(bytes); }
+  const html = /^text\/html/i.test(type);
+  for (const m of text.slice(0, html ? budget.html : MAX_MAIL_TEXT).matchAll(html ? HREF : LINK)) {
+    if (links.size >= MAX_LINKS) break;
+    links.add((m[1] ?? m[0]).replace(/&amp;/gi, "&").replace(/[.,;:!?)\]]+$/, ""));
+  }
   return mailText([{ mime: type, text }], budget);
 }
 /**
@@ -132,10 +137,20 @@ export function splitAt(text: string, divider: string): string[] {
   return [...out, text.slice(from)];
 }
 
+const MAX_LINKS = 50;
+const HREF = /href\s*=\s*["']?(https?:\/\/[^\s"'<>]{1,500})/gi;
+const LINK = /https?:\/\/[^\s"'<>]{1,500}/gi;
+
+/** A header as a person reads it: its encoded words decoded (RFC 2047), without control and direction characters. */
+export function headerWords(s: string, max = 200): string {
+  return s.slice(0, 4_000).replace(/(\?=)\s+(=\?)/g, "$1$2").replace(/=\?([\w-]{1,40})\?([bq])\?([^?\s]{0,1000})\?=/gi, (whole, charset: string, enc: string, body: string) => {
+    try { return new TextDecoder(charset).decode(decode(Buffer.from(enc.toLowerCase() === "b" ? body : body.replace(/_/g, " "), "latin1"), enc.toLowerCase() === "b" ? "base64" : "quoted-printable")); } catch { return whole; }
+  }).replace(/[\p{Cc}\p{Cf}]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, max);
+}
 
 /** The most of an e-mail's Office files, archives and programs that are named. */
 const MAX_CLOSED = 20;
-function walk(part: Part, out: EmlAttachment[], said: string[], xml: ParsedEml["xml"], closed: ParsedEml["closed"], budget: { html: number; parts?: number }, depth = 0): void {
+function walk(part: Part, out: EmlAttachment[], said: string[], xml: ParsedEml["xml"], closed: ParsedEml["closed"], budget: { html: number; parts?: number }, seen: { other: string[]; links: Set<string> }, depth = 0): void {
   if (depth > 8) return;
   // A mail of a few MB can hold a million empty parts: the first ones are read, and the mail says it was cut.
   if (budget.parts !== undefined && budget.parts-- <= 0) return;
@@ -150,29 +165,31 @@ function walk(part: Part, out: EmlAttachment[], said: string[], xml: ParsedEml["
     const pieces = splitAt(text, `--${boundary}`);
     for (const piece of pieces.slice(1)) {
       if (!piece.trim()) continue;
-      walk(splitPart(Buffer.from(piece, "latin1")), out, said, xml, closed, budget, depth + 1);
+      walk(splitPart(Buffer.from(piece, "latin1")), out, said, xml, closed, budget, seen, depth + 1);
     }
     return;
   }
   const filename = param(part.headers.get("content-disposition"), "filename") || param(type, "name");
   const disposition = (part.headers.get("content-disposition") ?? "").trim().toLowerCase();
+  const other = (): void => { if (filename && seen.other.length < 20) seen.other.push(filename); };
   // 25 Dec 2026: an invoice in a Word file or a zip was passed by without a word. By its content, whatever it is called or
   // said to be: one named invoice.pdf too.
   if (filename || mime === "application/pdf" || disposition.startsWith("attachment")) {
     const bytes = decode(part.body, part.headers.get("content-transfer-encoding") ?? "7bit"), format = closedFormat(bytes);
-    if (format) { if (closed.length < MAX_CLOSED) closed.push({ filename: filename || "attachment", mime, bytes, format }); return; }
+    if (format) { other(); if (closed.length < MAX_CLOSED) closed.push({ filename: filename || "attachment", mime, bytes, format }); return; }
   }
   if (mime === "application/pdf" || /\.pdf$/i.test(filename) || (mime === "application/octet-stream" && /\.pdf$/i.test(filename))) {
     out.push({ filename: filename || "attachment.pdf", mime: "application/pdf", bytes: decode(part.body, part.headers.get("content-transfer-encoding") ?? "7bit") });
     return;
   }
   if (/^(?:application|text)\/(?:[\w.-]+\+)?xml$/.test(mime) || /\.xml$/i.test(filename)) {
+    other();
     if (xml.length < 10) xml.push({ bytes: decode(part.body, part.headers.get("content-transfer-encoding") ?? "7bit") });
     return;
   }
   // The mail's own words. A text file attached to it is no part of what it says.
   if ((mime === "text/plain" || mime === "text/html") && !filename && !(part.headers.get("content-disposition") ?? "").trim().toLowerCase().startsWith("attachment")) {
-    if (said.length < MAX_TEXT_PARTS && budget.html > 0 && said.reduce((n, x) => n + x.length, 0) < MAX_MAIL_TEXT) said.push(words(part, type, budget).slice(0, MAX_MAIL_TEXT));
+    if (said.length < MAX_TEXT_PARTS && budget.html > 0 && said.reduce((n, x) => n + x.length, 0) < MAX_MAIL_TEXT) said.push(words(part, type, budget, seen.links).slice(0, MAX_MAIL_TEXT));
     return;
   }
   // A photo of an invoice attached as a file. Not an inline picture (a logo in the signature: shown in the body, or it
@@ -181,7 +198,7 @@ function walk(part: Part, out: EmlAttachment[], said: string[], xml: ParsedEml["
   if (image && disposition.startsWith("attachment") && !part.headers.get("content-id")) {
     const bytes = decode(part.body, part.headers.get("content-transfer-encoding") ?? "7bit");
     if (bytes.length >= EML_MIN_IMAGE_BYTES) out.push({ filename: filename || "attachment.jpg", mime: /\.png$/i.test(filename) || mime === "image/png" ? "image/png" : "image/jpeg", bytes });
-  }
+  } else if (!image && disposition.startsWith("attachment")) other();
 }
 
 /** A picture smaller than this in an e-mail is a logo or an icon, not a photo of an invoice. */
@@ -193,9 +210,10 @@ export function parseEml(raw: Buffer): ParsedEml {
   const attachments: EmlAttachment[] = [];
   const said: string[] = [];
   const xml: ParsedEml["xml"] = [];
+  const seen = { other: [] as string[], links: new Set<string>() };
   const budget = { html: MAX_MAIL_HTML, parts: MAX_MIME_PARTS };
   const closed: ParsedEml["closed"] = [];
-  walk(top, attachments, said, xml, closed, budget);
+  walk(top, attachments, said, xml, closed, budget, seen);
   const h = (k: string) => fewMarks(top.headers.get(k) ?? "");
-  return { from: h("from"), to: h("to"), subject: h("subject"), date: h("date"), message_id: h("message-id"), text: said.join("\n\n"), attachments, xml, closed, ...(budget.parts < 0 ? { cut: true as const } : {}) };
+  return { from: h("from"), to: h("to"), subject: h("subject"), date: h("date"), message_id: h("message-id"), text: said.join("\n\n"), attachments, xml, closed, other: seen.other, links: [...seen.links], ...(budget.parts < 0 ? { cut: true as const } : {}) };
 }

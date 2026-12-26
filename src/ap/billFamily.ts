@@ -9,6 +9,9 @@
 //
 // It only ever finds more reasons to refuse, or to put a person before a payment; nothing is paid or matched from it.
 
+import { DocUnopenable } from "../db/ledgerSeal.js";
+import { openColumn } from "../db/sealedColumns.js";
+import { remainsOf } from "./correct.js";
 import { conflictForBill } from "../agents/euroBill.js";
 import { ibanSha } from "../agents/invoice.js";
 import { plainIban } from "../config/testIbans.js";
@@ -51,17 +54,23 @@ export function copiesOf(db: DB, ids: readonly string[], next: CopyLinks = copyL
 /** Each number and supplier these invoices have now, or had before a correction, as the payment ledger writes them. */
 function namesOf(db: DB, ids: readonly string[]): { invoice_no: string; vendor: string }[] {
   const out = new Map<string, { invoice_no: string; vendor: string }>();
-  const add = (json: string, vendor?: string) => {
-    const r = JSON.parse(json) as { invoice_no?: unknown; vendor?: unknown };
+  const add = (r: { invoice_no?: unknown; vendor?: unknown }, vendor?: string) => {
     if (typeof r.invoice_no !== "string" || typeof r.vendor !== "string" || !r.invoice_no.trim()) return;
     const no = ledgerInvoiceNo(r.invoice_no, r.vendor);
     out.set(no, { invoice_no: no, vendor: vendor ?? r.vendor });
   };
   const corrected = has(db, "ap_corrections");
   for (const id of ids) {
-    const now = db.prepare("SELECT reading_json AS j, vendor FROM ap_invoices WHERE id = ?").get(id) as { j: string; vendor: string } | undefined;
-    if (corrected) for (const c of db.prepare("SELECT before_json AS j FROM ap_corrections WHERE invoice_id = ? ORDER BY n").all(id) as { j: string }[]) add(c.j);
-    if (now) add(now.j, now.vendor);
+    const now = db.prepare("SELECT reading_json AS j, vendor, invoice_no FROM ap_invoices WHERE id = ?").get(id) as { j: string; vendor: string; invoice_no: string } | undefined;
+    try {
+      const before = corrected ? (db.prepare("SELECT n, before_json AS j FROM ap_corrections WHERE invoice_id = ? ORDER BY n").all(id) as { n: number; j: string }[]).map((c) => JSON.parse(openColumn(db, "ap_corrections.before_json", [id, c.n], c.j)) as object) : [];
+      for (const c of before) add(c);
+      if (now) add(JSON.parse(openColumn(db, "ap_invoices.reading_json", id, now.j)) as object, now.vendor);
+    } catch (e) {
+      if (!(e instanceof DocUnopenable)) throw e;
+      // What was read of it does not open now: its own row has the number and the supplier, and the audit log what it was first read as.
+      if (now) { const first = corrected ? remainsOf(db, id).first : {}; add({ invoice_no: first.invoice_no ?? now.invoice_no, vendor: first.vendor ?? now.vendor }); add(now); }
+    }
   }
   return [...out.values()];
 }
@@ -86,12 +95,12 @@ export const familyFileThrown = (db: DB, id: string, links?: CopyLinks): boolean
  * statement names it since, so that money left (the first audit row that says so; a pending line and then the booked one are one payment). The bill may be the same one, read under a number that links the two to
  * nothing; or next month's. Code cannot tell, so it never refuses: a person signs, and is told.
  */
-export function thrownFileLike(db: DB, inv: { currency: string; total: string; iban: string | null }): { proposal_id: string; named: number | null } | null {
-  if (!inv.iban?.trim() || !anyThrown(db)) return null;
+export function thrownFileLike(db: DB, inv: { currency: string; total: string; /** Undefined: not known now, so every such file of the amount may be its own. */ iban: string | null | undefined }): { proposal_id: string; named: number | null } | null {
+  if ((inv.iban !== undefined && !inv.iban?.trim()) || !anyThrown(db)) return null;
   const like = db.prepare(`SELECT p.proposal_id, (SELECT MIN(a.seq) FROM audit_log a WHERE a.event = 'bank_statement.after_thrown_away' AND json_extract(a.payload_json, '$.request_id') = t.request_id) AS named
     FROM transfers t JOIN bank_files b ON b.request_id = t.request_id JOIN proposals p ON p.proposal_id = b.proposal_id
-    WHERE t.status = 'CANCELLED' AND t.failure_type IN ('file_thrown_away', 'bank_file_given_back') AND t.currency = ? AND t.amount = ? AND json_extract(p.terms_json, '$.creditor.iban_sha256') = ? ORDER BY named DESC, t.rowid DESC LIMIT 1`)
-    .get(inv.currency, fromCents(toCents(inv.total)), ibanSha(plainIban(inv.iban))) as { proposal_id: string; named: number | null } | undefined;
+    WHERE t.status = 'CANCELLED' AND t.failure_type IN ('file_thrown_away', 'bank_file_given_back') AND t.currency = ? AND t.amount = ? AND (? IS NULL OR json_extract(p.terms_json, '$.creditor.iban_sha256') = ?) ORDER BY named DESC, t.rowid DESC LIMIT 1`)
+    .get(inv.currency, fromCents(toCents(inv.total)), ...((sha) => [sha, sha])(inv.iban ? ibanSha(plainIban(inv.iban)) : null)) as { proposal_id: string; named: number | null } | undefined;
   return like ?? null;
 }
 
@@ -100,7 +109,7 @@ const THROWN_WORDS = {
   nl: { same: "Er is eerder een bestand voor je eigen bank gemaakt met ditzelfde bedrag naar dezelfde rekening ({p}), en weggegooid omdat het nooit was geüpload", not_named: "Heeft je bank dat bestand toch gekregen, dan betaalt dit misschien dezelfde rekening nog een keer", named: "Op het afschrift van je bank staat sindsdien dat het WEL is betaald. Teken alleen als dit een andere rekening is" },
 };
 /** The same, as said where a payment is signed. */
-export function thrownFileWarnings(db: DB, inv: { currency: string; total: string; iban: string | null }, lang: "en" | "nl"): string[] {
+export function thrownFileWarnings(db: DB, inv: { currency: string; total: string; iban: string | null | undefined }, lang: "en" | "nl"): string[] {
   const like = thrownFileLike(db, inv), w = THROWN_WORDS[lang];
   return like ? [`${w.same.replace("{p}", like.proposal_id)}. ${like.named !== null ? w.named : w.not_named}.`] : [];
 }

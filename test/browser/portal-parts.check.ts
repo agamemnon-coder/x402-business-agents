@@ -129,7 +129,8 @@ for (const f of p.late.values()) { away.add(f.en.path); away.add(f.nl.path); }
   await out.context().close();
   // No screen that signs is late and none is whole without its files (test/portal-parts.test.ts): what signs, stops and
   // makes a passkey is in the shell itself, on a page that needs no file.
-  const page = await open(w.owner, "more"); await stands(page);
+  const needsNone = "whats-new"; ok(own(needsNone).length === 0, `${needsNone} needs no late file`);
+  const page = await open(w.owner, needsNone); await stands(page);
   const there = await page.evaluate("[typeof payCard,typeof approvalPasskey,typeof stopCard,typeof stepUp,typeof enrolPasskey]") as string[];
   ok(there.every((x) => x === "function"), "with every late file away: signing, the stop and the passkey steps are there", there.join());
   await page.context().close();

@@ -12,6 +12,9 @@
 //     Purser Cloud a tamper alarm in the company's security log (cloud/src/engine/canaryAlarm.ts).
 // Only stricter: the tripwire refuses and holds, it never approves or lets anything through.
 
+import { sameAccount } from "../db/accountMark.js";
+import { DocUnopenable } from "../db/ledgerSeal.js";
+import { markedWith } from "../lib/accountForm.js";
 import { sha256Hex } from "../lib/terms.js";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
@@ -59,14 +62,18 @@ export function canaryOfTerms(db: DB, terms: unknown): CanaryHit | null {
   if (own) return own;
   const id = terms && typeof terms === "object" ? (terms as { beneficiary_id?: unknown }).beneficiary_id : undefined;
   if (typeof id !== "string") return null;
-  try {
-    const b = db.prepare("SELECT iban_sha256, details_json FROM beneficiaries WHERE beneficiary_id = ?").get(id) as { iban_sha256: string; details_json: string | null } | undefined;
-    if (!b) return null;
-    let key: unknown = null;
-    try { key = b.details_json ? (JSON.parse(b.details_json) as { account_key_sha256?: unknown }).account_key_sha256 : null; } catch { key = null; }
-    return hashed(b.iban_sha256) ?? (typeof key === "string" ? hashed(key) : null);
-  } catch { /* no beneficiaries table: nothing on file to compare */ }
-  return null;
+  let b: { iban_sha256: string; details_json: string | null } | undefined;
+  try { b = db.prepare("SELECT iban_sha256, details_json FROM beneficiaries WHERE beneficiary_id = ?").get(id) as typeof b; } catch { /* no beneficiaries table: nothing on file to compare */ }
+  if (!b) return null;
+  let key: unknown;
+  try { key = b.details_json ? (JSON.parse(b.details_json) as { account_key_sha256?: unknown }).account_key_sha256 : null; } catch { key = null; }
+  return onFileCanary(db, b.iban_sha256) ?? (typeof key === "string" ? onFileCanary(db, key) : null);
+}
+
+/** The canary a stored fingerprint is of. A mark (src/db/accountMark.ts) is compared with each canary's own; without the key this throws, and the payment is held. */
+function onFileCanary(db: DB, stored: string): CanaryHit | null {
+  if (markedWith(stored) === null) return hashed(stored);
+  return HASHES.find((h) => [...h.hashes].some((x) => sameAccount(db, stored, x)))?.hit ?? null;
 }
 
 /**
@@ -115,7 +122,7 @@ export function canaryTrippedFor(db: DB, documentSha256: string | null): boolean
 
 /**
  * Why a payment's terms may not be approved or paid for a canary, or null: the terms carry one (or name a payee whose
- * account is one), or a canary was found in the document they pay, also when that was recorded after they were filed.
+ * account is one, or an account that cannot be compared now), or a canary was found in the document they pay, also when that was recorded after they were filed.
  * `hit` is set when the terms themselves carry it (the caller records that trip); a trip on the document is on record.
  */
 export function canaryHold(db: DB, terms: unknown): { hit: CanaryHit | null; doc: string | null; words: string | null } | null {
@@ -136,7 +143,13 @@ export function canaryHold(db: DB, terms: unknown): { hit: CanaryHit | null; doc
 function holdOfOne(db: DB, terms: unknown): { hit: CanaryHit | null; doc: string | null; words: string | null } | null {
   if (!terms || typeof terms !== "object") return null;
   const doc = documentOf(db, terms);
-  const hit = canaryOfTerms(db, terms);
+  let hit: CanaryHit | null;
+  // 24 Dec 2026: an account that cannot be compared (the company's key is away) is a hold like any other, in words: a
+  // fresh run is refused and recorded, and a restart's resume still looks its payout up (CANARY_CHECKED_AT_CREATE).
+  try { hit = canaryOfTerms(db, terms); } catch (e) {
+    if (!(e instanceof DocUnopenable)) throw e;
+    return { hit: null, doc, words: `accounts_held: this payee's account could not be compared with the canary accounts (${e.message}); nothing is paid until it can be` };
+  }
   if (hit) return { hit, doc, words: null };
   return doc && canaryTrippedFor(db, doc) ? { hit: null, doc, words: `canary_tripped: a canary account was found in this payment's document (${doc.slice(0, 16)}…); nothing from it is approved or paid, a person looks first` } : null;
 }

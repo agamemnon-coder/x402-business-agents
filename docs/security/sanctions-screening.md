@@ -57,7 +57,7 @@ the Visa TAP rail):
 
 | Point | Exact hit | Potential hit | Stale or missing list |
 |---|---|---|---|
-| Filing (`createProposal`) | Not filed | Filed, the reason first in its explanation | Filed |
+| Filing (`createProposal`) | Not filed | Filed, the reason first in its explanation | Not filed where the last check would hold it (above the limit to pay alone, or every payment), in the same words: nobody is asked to sign it |
 | Within the limit to pay alone (`approveWithinLimit`) | Not approved | To a person | With `sanctions.stale_hold` "all": to a person |
 | Before execution (`beginExecution`) | Refused, recorded | Runs only on a person's approval, never on code's | Held above the limit to pay alone (default), or every payment |
 | An agent's own card or Alta payment (`reserveSpend`) | Refused | Held for a person | With "all": held |
@@ -76,7 +76,7 @@ approved by code, or a stale or missing list above the limit
 
 Tests: [test/sanctions-screening.test.ts](../../test/sanctions-screening.test.ts) (a fixture list, never the network):
 an exact hit refused at filing and before execution, a potential hit held and never paid alone, no hit passes, a stale
-or missing list warns and holds above the limit, malformed files refused at ingestion, the committed dataset matching
+or missing list warns, refuses the filing and holds above the limit, malformed files refused at ingestion, the committed dataset matching
 its record.
 
 ## In Purser Cloud
@@ -123,7 +123,7 @@ ships beside the Worker as a static file and is kept in the cloud's D1
 
 Tests: [test/cloud-sanctions.test.ts](../../test/cloud-sanctions.test.ts) (the engine in its Durable Object in plain
 Node, a fixture list in a D1 stand-in): no list held above the limit and warned; an exact hit refused at filing and
-before execution; a close match held, never paid alone, paid on the passkey; no hit paid alone; a stale list held; a
+before execution; a close match held, never paid alone, paid on the passkey; no hit paid alone; a stale list held, and nothing new filed to sign; a
 changed part refused; the upload's refusals (a byte changed, another list, a company's key, an admin key without every
 scope, the wrong type, too large); one company's screening touching no other company's rows. The real Worker in local
 workerd takes the committed list and refuses a changed one (`test/cloud-engine-workerd.test.ts`, `npm run test:d1`).
@@ -154,6 +154,9 @@ every company. Code: [cloud/src/sanctionsRenewal.ts](../../cloud/src/sanctionsRe
   names is left to a person.
 - **Its date** is the moment just before the fetch, as with `npm run sanctions:update`. The same file again counts as
   renewed: the EU still publishes it as its current list. A refused or failed fetch never moves the date.
+- **No file, asked again (26 December 2026).** When the EU's site was down, too slow or busy, or the attempt did not
+  finish, it is made again after three hours, at most eight in a day; a busy site that names a longer wait is given it, up
+  to a day ([cloud/src/askAgain.ts](../../cloud/src/askAgain.ts)). A file that was read and refused waits for the next day.
 - **The hold is as it was.** Without a renewal the list is stale after 7 days and payments above the limit wait.
 - **A new name** counts from the engine's next look at the list, at most 5 minutes after the renewal, also for a payment
   that was signed before.

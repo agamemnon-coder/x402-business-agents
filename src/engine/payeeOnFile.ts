@@ -3,6 +3,9 @@
 // the supplier's row its last four and SHA-256. The number is read from where the ledger holds it whole (a new
 // supplier's or a changed account's own approved request, or an invoice as read) and given only when it hashes to the
 // account on file and ends as the terms say. Reads only.
+import { accountMark, sameAccount } from "../db/accountMark.js";
+import { DocUnopenable } from "../db/ledgerSeal.js";
+import { openColumn, type SealedColumn } from "../db/sealedColumns.js";
 import type { DB } from "../db/open.js";
 import { ibanSha } from "../lib/ibanSha.js";
 import { accountKey, type BankDetails } from "../payouts/routes.js";
@@ -23,26 +26,31 @@ const parsed = (json: string | null): Record<string, unknown> => { try { return 
  * only the request that made the record on file says how it is written, as the audit log names it.
  */
 function wholeNumber(db: DB, b: Row): string | null {
-  const itself = (number: string) => (number && ibanSha(number) === b.iban_sha256 ? number : null);
+  const itself = (number: string) => (number && sameAccount(db, ibanSha(number), b.iban_sha256) ? number : null);
   const made = db.prepare("SELECT event, subject FROM audit_log WHERE event IN ('payee.added', 'payee.changed') AND json_extract(payload_json, '$.beneficiary_id') = ? ORDER BY seq DESC LIMIT 1").get(b.beneficiary_id) as { event: string; subject: string | null } | undefined;
-  const add = made?.event === "payee.added" ? db.prepare("SELECT details_json FROM payee_adds WHERE add_id = ? AND vendor = ? AND status = 'APPLIED'").get(made.subject, b.name) as { details_json: string | null } | undefined : undefined;
+  const add = made?.event === "payee.added" ? db.prepare("SELECT add_id, details_json FROM payee_adds WHERE add_id = ? AND vendor = ? AND status = 'APPLIED'").get(made.subject, b.name) as { add_id: string; details_json: string | null } | undefined : undefined;
   if (add?.details_json) {
-    const d = parsed(add.details_json) as Partial<BankDetails> as BankDetails;
+    const d = parsed(openColumn(db, "payee_adds.details_json", add.add_id, add.details_json)) as Partial<BankDetails> as BankDetails;
     let key = ""; try { key = accountKey(d); } catch { /* unreadable details prove nothing */ }
-    if (key && ibanSha(key) === b.iban_sha256) return bare(d.iban) || bare(d.accountNumber) || null;
+    if (key && sameAccount(db, ibanSha(key), b.iban_sha256)) return bare(d.iban) || bare(d.accountNumber) || null;
   }
-  for (const a of db.prepare("SELECT iban FROM payee_adds WHERE vendor = ? AND status = 'APPLIED' UNION ALL SELECT new_iban FROM payee_changes WHERE vendor = ? AND status = 'APPLIED'").all(b.name, b.name) as { iban: string }[]) {
-    const hit = itself(bare(a.iban));
+  for (const a of db.prepare("SELECT 'payee_adds.iban' AS of, add_id AS id, iban FROM payee_adds WHERE vendor = ? AND status = 'APPLIED' UNION ALL SELECT 'payee_changes.new_iban', change_id, new_iban FROM payee_changes WHERE vendor = ? AND status = 'APPLIED'").all(b.name, b.name) as { of: SealedColumn; id: string; iban: string }[]) {
+    const hit = itself(bare(openColumn(db, a.of, a.id, a.iban)));
     if (hit) return hit;
   }
-  for (const i of db.prepare("SELECT extracted_json FROM invoices WHERE iban_sha256 = ? ORDER BY rowid DESC LIMIT 5").all(b.iban_sha256) as { extracted_json: string | null }[]) {
-    const hit = itself(bare(parsed(i.extracted_json).iban));
+  for (const i of db.prepare("SELECT invoice_no, extracted_json FROM invoices WHERE iban_sha256 = ? ORDER BY rowid DESC LIMIT 5").all(accountMark(db, b.iban_sha256)) as { invoice_no: string; extracted_json: string | null }[]) {
+    const hit = itself(bare(parsed(i.extracted_json === null ? null : openColumn(db, "invoices.extracted_json", i.invoice_no, i.extracted_json)).iban));
     if (hit) return hit;
   }
   return null;
 }
 
+/** Where the ledger keeps accounts encrypted and one does not open now, no whole number is shown. */
 function one(db: DB, t: Record<string, unknown>): PayeeOnFile | null {
+  try { return asked(db, t); } catch (e) { if (e instanceof DocUnopenable) return { state: "none" }; throw e; }
+}
+
+function asked(db: DB, t: Record<string, unknown>): PayeeOnFile | null {
   const payee = t.kind === "bank_file_payment" ? rec(t.creditor) : t;
   const id = str(payee.beneficiary_id), name = (str(payee.beneficiary_name) || str(payee.name)).trim();
   // An account without an IBAN is signed as "account …6789, ABA 021000021 (US)" (src/payouts/routes.ts maskAccount).
@@ -55,7 +63,7 @@ function one(db: DB, t: Record<string, unknown>): PayeeOnFile | null {
   if (!signed) return { state: "differs" };
   // What else the terms sign of the account: its bank beside the last four, or (a bank file) its hash.
   const now = str(parsed(signed.details_json).account), hash = str(payee.iban_sha256);
-  if ((signedAs && now ? now !== signedAs : signed.iban_last4 !== ends) || (hash && hash !== signed.iban_sha256)) return { state: "differs" };
+  if ((signedAs && now ? now !== signedAs : signed.iban_last4 !== ends) || (hash && !sameAccount(db, hash, signed.iban_sha256))) return { state: "differs" };
   const account = wholeNumber(db, signed);
   return account && (ends.length < 4 ? account === ends : account.endsWith(ends)) ? { state: "match", account } : { state: "none" };
 }

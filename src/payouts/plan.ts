@@ -5,6 +5,8 @@
 // src/executors/supplierPayment.ts carries them out. The Kit 11 invoice_payment path (src/agents/euroBill.ts) is not
 // changed by this file.
 
+import { storeAccount } from "../db/accountMark.js";
+import { sealColumn } from "../db/sealedColumns.js";
 import { ap2Hook } from "../ap2/hook.js";
 import { batchReservedCents } from "./planContext.js";
 import { randomUUID } from "node:crypto";
@@ -29,7 +31,7 @@ import { withOrigin, type Origin } from "../provenance/origin.js";
 import type { PlanGate } from "./planGate.js";
 import { cooldownMinutes, planningFor } from "../policy/cooldownRule.js";
 import { planEntity, refusalCode } from "../policy/entities.js";
-import { filedRefusal, outsideOf } from "./outside.js";
+import { filedRefusal, outsideOf, sentRefusal } from "./outside.js";
 import { closedButHeld, planRequestId } from "./requestId.js";
 import { sepaFeeReserveCents } from "./sepa.js";
 
@@ -226,6 +228,9 @@ export async function proposeSupplierPayment(
   // A file made for the company's own bank under this id that a restored ledger forgot (./outside.ts).
   const filed = await filedRefusal(outsideOf(rail), rid.requestId);
   if (filed) return escalate(filed.words);
+  // And a transfer under it that went to Airwallex, which that ledger forgot too.
+  const went = await sentRefusal(outsideOf(rail), rid.requestId);
+  if (went) return escalate(went.words);
   // A payout of this bill that the ledger closed with no transfer, and that the bank may hold after all.
   let held: string | null;
   try { held = await closedButHeld(db, rail, { invoice_no: inv.invoice_no, vendor: inv.vendor, negotiation: negotiated ?? null }, now); } catch (e) {
@@ -237,7 +242,7 @@ export async function proposeSupplierPayment(
   const feeTo = pp.feeTo;
   const platformFee = feeBps > 0 ? platformFeeCents(amount, feeBps) : 0;
   db.prepare("INSERT OR IGNORE INTO invoices (invoice_no, vendor, amount, currency, due_date, iban_sha256, bic, beneficiary_id, doc_sha256, extracted_json, status) VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, 'RECEIVED')")
-    .run(inv.invoice_no, inv.vendor, inv.amount, inv.currency, inv.due_date, ben.details.account_key_sha256, ben.beneficiary_id, sha256Hex(documentText), JSON.stringify(inv));
+    .run(inv.invoice_no, inv.vendor, inv.amount, inv.currency, inv.due_date, storeAccount(db, ben.details.account_key_sha256), ben.beneficiary_id, sha256Hex(documentText), sealColumn(db, "invoices.extracted_json", inv.invoice_no, JSON.stringify(inv)));
 
   let balances: Record<string, Balance>;
   try {
@@ -334,7 +339,7 @@ export async function proposeSupplierPayment(
     proposal = origin ? withOrigin(origin, file) : file();
   } catch (e) {
     if (!(e instanceof ProposalRefused)) throw e;
-    return escalate(`${e.reason}; a second copy is not paid again (another plan was filed while this one was being prepared)`);
+    return escalate(e.byGuard ? `${e.reason}; a second copy is not paid again (another plan was filed while this one was being prepared)` : e.reason);
   }
   // AP2 (docs/security/agent-attestation.md): the payment's mandate chain, when the runner holds the proposing agent's
   // key and the company's issuer key (src/ap2/ledger.ts). Never stops the filing: a missing chain is refused at

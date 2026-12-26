@@ -34,8 +34,8 @@ ${/* Nothing pushed yet: what the page will show, and the one command that sends
 function mlNone(kind,say){const s=still(kind,t(say),t('cs.ml.none_s'),[]);s.classList.add('ml-none');s.append(el('details','ctable',[el('summary','',t('cs.ml.none_how')),el('p','',t('cs.ml.none')),el('code','cmd','npm run cloud -- push')]));return s}
 const mlSum=(rows,f)=>{const m={};for(const r of rows)m[r.currency]=(m[r.currency]||0)+f(r);return m};
 
-${/* The forecast for one currency: the balance now and at the end of each week as columns (sky; amber below the CFO's */""}
-${/* floor), the floor as a dashed line. Each column answers the pointer and the keyboard with its in, out and closing. */""}
+${/* The forecast for one currency: the balance now and at the end of each week as columns; what is short of the CFO's */""}
+${/* floor is one filled area), the floor as a dashed line. Each column answers the pointer and the keyboard with its in, out and closing. */""}
 function fcChart(T,c,W){
   const F=T.forecast,s=F.currencies.find((x)=>x.currency===c);if(!s)return chartEmpty(t('cs.ch.none'));
   const pts=[{w:0,from:T.as_of,to:T.as_of,v:s.opening_cents,i:0,o:0,low:s.opening_cents<s.floor_cents}].concat(F.weeks.map((w)=>{const r=w.rows.find((x)=>x.currency===c);return r?{w:w.week,from:w.from,to:w.to,v:r.closing_cents,i:r.in_cents,o:r.out_cents,low:r.below_floor}:null}).filter(Boolean));
@@ -48,13 +48,13 @@ function fcChart(T,c,W){
   if(floor!==null){const y=Y(floor);g.append(sv('line',{x1:l,x2:W-r,y1:y,y2:y,class:'floor'}),sv('text',{x:l-10,y:y+5,class:'ax','text-anchor':'end'},[document.createTextNode(kfmt(floor))]),sv('text',{x:W-r,y:y+18,class:'fl','text-anchor':'end'},[document.createTextNode(t('cs.cash.floor_l'))]))}
   const every=Math.max(1,Math.ceil(pts.length/Math.max(1,Math.floor((W-l-r)/52))));
   pts.forEach((p,k)=>{const col=sv('g',{class:'col'},[sv('rect',{x:X(k),y:tp,width:step,height:H-tp-b,class:'hit'})]);
-    if(p.low&&floor!==null)col.append(sv('rect',{x:X(k),y:Y(floor),width:step,height:Math.max(1,Y(p.v)-Y(floor)),class:'b low'}));
+    if(p.low)col.append(sv('rect',{x:X(k),y:Y(s.floor_cents),width:step,height:Math.max(1,Y(p.v)-Y(s.floor_cents)),class:'b low'}));
     col.append(sv('circle',{cx:X(k)+step/2,cy:Y(p.v),r:5,class:'dot'}));
     if(k%every===0)col.append(sv('text',{x:X(k)+step/2,y:H-6,class:'ax','text-anchor':'middle'},[document.createTextNode(k?t('cs.cash.w_short',{n:p.w}):t('cs.cash.now_short'))]));
     g.append(col)});
   g.append(sv('path',{class:'fcl',d:pts.map((p,k)=>(k?'V'+Y(p.v).toFixed(1):'M'+X(k)+' '+Y(p.v).toFixed(1))+'H'+X(k+1).toFixed(1)).join('')}));
   ${/* Said on the line itself: the balance now and at the end, where they differ. */""}
-  const end=pts[pts.length-1],put=(k,v,anchor)=>g.append(sv('text',{x:anchor==='end'?W-r:X(k),y:Y(v)+(pts[k].low?20:-10),class:'val','text-anchor':anchor},[document.createTextNode(mc(c,v))]));
+  const end=pts[pts.length-1],put=(k,v,anchor)=>g.append(sv('text',{x:anchor==='end'?W-r:X(k),y:Y(v)+(pts[k].low&&Y(v)+20<H-b?20:-10),class:'val','text-anchor':anchor},[document.createTextNode(mc(c,v))]));
   put(0,pts[0].v,'start');if(end.v!==pts[0].v)put(pts.length-1,end.v,'end');
   const pick=(cx)=>Math.max(0,Math.min(pts.length-1,Math.floor((svgX(g,W,cx)-l)/step)));
   chartPoint({root:g,n:pts.length,start:0,at:(cx)=>pick(cx),anchor:(i)=>svgAt(g,W,H,l+step*i+step/2,Y(Math.max(0,pts[i].v))),mark:(i)=>colMark(g,i),
@@ -68,7 +68,7 @@ function fxProp(p,thr){const wait=FX_WAIT.includes(p.status),tone=wait?'appr':p.
   return el('div','ml-prop'+(wait?' wait':''),[
     el('div','mp-top',[el('span','pill '+tone,tk('cs.fx.st.'+p.status,p.status)),el('code','idc',p.proposal_id)]),
     el('p','mp-what',t('cs.fx.buy',{buy:mc(p.buy_currency,p.buy_cents),sell:mc(p.sell_currency,p.sell_max_cents)})),
-    dl([[t('cs.fx.indicative'),mc(p.sell_currency,p.indicative_sell_cents)+' · '+t('cs.fx.rate',{rate:p.rate})],[t('cs.fx.for'),p.week?t('cs.fx.for_w',{cur:p.buy_currency,n:p.week}):''],[wait?t('cs.fx.expires'):t('cs.fx.filed'),wait?stamp(p.expires_at):stamp(p.created_at)]]),
+    dl([[t('cs.fx.indicative'),mc(p.sell_currency,p.indicative_sell_cents)+' · '+t('cs.fx.rate',{rate:NL?String(p.rate).replace('.',','):p.rate})],[t('cs.fx.for'),p.week?t('cs.fx.for_w',{cur:p.buy_currency,n:p.week}):''],[wait?t('cs.fx.expires'):t('cs.fx.filed'),wait?stamp(p.expires_at):stamp(p.created_at)]]),
     wait?el('p','mp-pass',[ic('scan-face'),el('span','',thr!==null?t('cs.fx.passkey',{amt:mc('EUR',thr)}):t('cs.fx.passkey_any'))]):null])}
 function fxCard(T){
   const fx=T.fx,thr=fx.threshold_eur_cents,open=fx.proposals.filter((p)=>FX_OPEN.includes(p.status)),past=fx.proposals.filter((p)=>!FX_OPEN.includes(p.status)).slice(0,3);
@@ -161,7 +161,7 @@ export const MONEY_CSS = `
 .ml-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .ml-fcbox { min-width: 0; }
 .ml-chart svg { display: block; width: 100%; height: auto; }
-svg.chart.mlfc .fcl { fill: none; stroke: var(--text); stroke-width: 2.5; stroke-linejoin: round; pointer-events: none; } svg.chart.mlfc .b.low { fill: var(--accent); fill-opacity: .26; }
+svg.chart.mlfc .fcl { fill: none; stroke: var(--text); stroke-width: 2.5; stroke-linejoin: round; pointer-events: none; }
 svg.chart.mlfc .dot { fill: var(--surface); stroke: var(--text); stroke-width: 2.5; opacity: 0; } svg.chart.mlfc .col.hot .dot { opacity: 1; } svg.chart.mlfc .col.dim { opacity: 1; }
 svg.chart.mlfc line.floor { stroke: var(--text); stroke-width: 1.25; stroke-dasharray: 2 4; } svg.chart.mlfc text.fl { fill: var(--muted); font-size: 14px; } svg.chart.mlfc text.ax { font-size: 14px; } svg.chart.mlfc text.val { fill: var(--text); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .chtip .sw.fc { background: var(--text); } .chtip .sw.low { background: var(--accent); }

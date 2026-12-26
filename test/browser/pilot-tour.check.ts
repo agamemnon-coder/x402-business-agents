@@ -41,7 +41,7 @@ c.clock.now = new Date();
 const PORT = 9600 + Math.floor(Math.random() * 90), ORIGIN = `http://localhost:${PORT}`;
 c.env.engine = nodeEngines({ sql: c.env.sql, blobs: c.env.blobs, rpId: "localhost", origin: ORIGIN });
 const sandbox = fakeSandbox();
-sandbox.seed({ nick_name: "support agent: helpdesk software (3efefc)", card_status: "ACTIVE", per: 60, month: 150, created_at: "2026-11-03T06:06:29.394+0000", last4: "6203" });
+const helpdesk = sandbox.seed({ nick_name: "support agent: helpdesk software (3efefc)", card_status: "ACTIVE", per: 60, month: 150, created_at: "2026-11-03T06:06:29.394+0000", last4: "6203" });
 const refused = sandbox.seed({ nick_name: "sourcing agent: software (55bc12)", card_status: "ACTIVE", per: 30, month: 100, created_at: "2026-11-03T06:06:29.394+0000", last4: "1902" });
 const frozen = sandbox.seed({ nick_name: "treasury agent: software (77aa01)", card_status: "INACTIVE", per: 25, month: 50, created_at: "2026-11-03T06:06:29.394+0000", last4: "4417" });
 const desk = new AwxCardsDesk({ AIRWALLEX_CLIENT_ID: "stand-in", AIRWALLEX_API_KEY: "stand-in", AWX_CARDS_WRITE: "on" }, { fetchImpl: sandbox.fetchImpl });
@@ -66,7 +66,11 @@ c.env.origin = ORIGIN; c.env.rpId = "localhost";
   await sandbox.fetchImpl("https://api.sandbox.airwallex.com/api/v1/simulation/issuing/create", { method: "POST", body: JSON.stringify({ card_id: refused, transaction_amount: 30.01, merchant_info: "Taplist" }) });
   await c.req("GET", "/v1/cards", { key: pilot.session });
   const iso = new Date().toISOString();
-  await c.env.sql.run("INSERT INTO agent_cards (tenant_id, agent, card_id, last4, status, per_tx_cents, monthly_cents, created_at, updated_at, action_sha256) VALUES (?, 'treasury', ?, '4417', 'INACTIVE', 2500, 5000, ?, ?, 'tour') ON CONFLICT(tenant_id, agent) DO UPDATE SET card_id = excluded.card_id, status = 'INACTIVE', last4 = '4417'", [pilot.id, frozen, iso, iso]);
+  // Each card is one this company's own signed action issued (cloud/src/cardOwnership.ts): any other card at the shared sandbox is not shown.
+  for (const [agent, id, last4, status, per, month] of [["sourcing", refused, "1902", "ACTIVE", 3000, 10000], ["support", helpdesk, "6203", "ACTIVE", 6000, 15000], ["treasury", frozen, "4417", "INACTIVE", 2500, 5000]] as const) {
+    await c.env.sql.run("INSERT INTO card_actions (tenant_id, id, sha256, kind, agent, action_json, challenge, by_user, created_at, expires_at, status) VALUES (?, ?, ?, 'issue', ?, '{}', '', 'owner', ?, ?, 'done')", [pilot.id, `tour-${agent}`, `tour-${agent}`, agent, iso, iso]);
+    await c.env.sql.run("INSERT INTO agent_cards (tenant_id, agent, card_id, last4, status, per_tx_cents, monthly_cents, created_at, updated_at, action_sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(tenant_id, agent) DO UPDATE SET card_id = excluded.card_id, status = excluded.status, last4 = excluded.last4, action_sha256 = excluded.action_sha256", [pilot.id, agent, id, last4, status, per, month, iso, iso, `tour-${agent}`]);
+  }
   await c.env.sql.run("INSERT INTO try_switches (key, value, updated_at) VALUES ('awx_cards', 'on', ?) ON CONFLICT(key) DO UPDATE SET value = 'on'", [new Date().toISOString()]);
 }
 /** "wrong": the cloud answers every read of a page with an error, after the session is open. */
@@ -126,12 +130,14 @@ async function walk(browser: Browser, company: string, width: number, scheme: "l
       // Settings' overview: a company without an approval key reads that nobody can approve, above the rows.
       if (route === "settings" && (company === "pilot" || company === "empty") && !/Nobody can approve payments/.test(await page.locator(".set-warn").first().innerText({ timeout: 5_000 }).catch(() => ""))) fail(`${at}: the warning is not above the settings`);
       if (CARD[route]) {
-        const row = page.locator(`tr#roster-${CARD[route]}`).first();
+        const row = page.locator(`#roster-${CARD[route]}`).first();
         if (!(await row.count())) continue;
-        await row.locator("button").first().click(); await page.waitForSelector("dialog[open]"); await page.waitForTimeout(400);
+        await row.locator("button.wmore").evaluate((b) => (b as HTMLButtonElement).click()); await page.waitForSelector("dialog[open]"); await page.waitForTimeout(400);
         const card = page.locator("dialog[open] .pcard-b");
-        if ((await card.count()) !== (route === "card-none" ? 0 : 1)) fail(`${at}: ${await card.count()} cards in the panel`);
-        if (route === "card-none" && !(await page.locator("dialog[open] .nocard").isVisible())) fail(`${at}: no empty place where a card would be`);
+        // A company of one minute old has no card of its own: it sees the empty place, and never a card of another company.
+        const none = route === "card-none" || company === "empty";
+        if ((await card.count()) !== (none ? 0 : 1)) fail(`${at}: ${await card.count()} cards in the panel`);
+        if (none && !(await page.locator("dialog[open] .nocard").isVisible())) fail(`${at}: no empty place where a card would be`);
         if (route === "card-frozen" && !(await page.locator("dialog[open] .acard.frozen .ac-frost").count())) fail(`${at}: a frozen card without frost`);
         if (route === "card-declined" && !/30\.01/.test(await page.locator("dialog[open] .dk-no").innerText())) fail(`${at}: the refused purchase is not said under the card`);
         if (route === "card-back") {

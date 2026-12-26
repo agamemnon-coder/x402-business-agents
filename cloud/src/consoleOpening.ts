@@ -1,5 +1,5 @@
 // The first minute of a pilot (24 Dec 2026, the owner about the page before it: "this design looks horrible"). The key goes in
-// and the firm is in: its own black card turns into the light, ten practice invoices come in as paper, one that asks for the
+// and the firm is in: its own white card turns into the light, ten practice invoices come in as paper, one that asks for the
 // wrong account is read from close by, and every sheet goes to its place: stopped, to sign, or Purser's to pay. Then one
 // button: sign one. Nothing to type, "Skip" always in sight, once per company in a browser and again from Help.
 //
@@ -39,36 +39,35 @@ const first = ({ in: say, skip, label, again }: { in: string; skip: string; labe
 const FIRST = { en: first(OPENING_WORDS.en), nl: first(OPENING_WORDS.nl) };
 
 export const OPENING_JS = String.raw`
-${/* --- The first minute (./consoleOpening.ts) -------------------------------------------------------------------------------- */""}
-${/* The first picture's words come with the page, the film's with the film. */""}
+${/* --- The first minute (./consoleOpening.ts) --------------------------------------------------------------------------------
+   The first picture's words come with the page, the film's with the film. */""}
 const PO_S=` + json(FIRST) + String.raw`,poS=(k)=>PO_S[NL?'nl':'en'][k];
 const PO_W=` + json(OPENING_WORDS) + String.raw`;
 const pwT=(k,v)=>{let s=PO_W[NL?'nl':'en'][k];for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
 const poN=(n)=>{const w=PO_W[NL?'nl':'en'].n[n];return w?w.toLowerCase():String(n)},poN1=(n)=>PO_W[NL?'nl':'en'].n[n]||String(n);
-${/** The two account endings a check compared: what the invoice asks for, and what is on file. Null when that is not why it was stopped. */ ""}
+${/** The two account endings a check compared: what the invoice asks for, and what is on file. Null when that is not why it was stopped. */""}
 const poBank=(i)=>{const s=(i.findings||[]).flatMap((f)=>f.signals||[]).find((x)=>x.code==='bank_details_changed'),e=(v)=>(/([A-Z0-9]{4})(?:\s|$)/.exec(String(v||'').replace(/^.*\.\.\./,''))||[])[1],a=s&&e(s.asked),b=s&&e(s.on_file);return a&&b&&a!==b?{a,b}:null};
 const poWhy=(i)=>{const b=poBank(i);return b?pwT('bank',b):heldWhy(i)+'.'};
-${/** The same reason once, with the invoices it is said of, in the order they came. */ ""}
+${/** The same reason once, with the invoices it is said of, in the order they came. */""}
 const poGroups=(xs,why)=>{const m=new Map();for(const x of xs){const k=why(x);m.has(k)?m.get(k).push(x):m.set(k,[x])}return [...m]};
-${/** The firm's pass: the card of ./agentCardArt.ts without a number, a chip or a network, with the firm's own name. */ ""}
+${/** The firm's pass: the white card of ./agentCardArt.ts without a number or a network, with the firm's own name where an agent's stands. */""}
 async function pwCard(name,w,h,stop){
-  const defs=document.querySelector('#pc-defs defs'),svg='<svg xmlns="http://www.w3.org/2000/svg" width="1498" height="945" viewBox="0 0 428 270">'+new XMLSerializer().serializeToString(defs)+'<use href="#pc-ground"/><g mask="url(#pc-fade)"><use href="#pc-rel-lines" opacity=".2"/><g mask="url(#pc-band)"><use href="#pc-rel-lines" opacity=".75"/></g></g><g transform="translate(0 -9)"><use href="#pc-medal"/><use href="#pc-quill"/></g><use href="#pc-frame"/><use href="#pc-word"/></svg>';
+  const defs=document.querySelector('#pc-defs defs'),svg='<svg xmlns="http://www.w3.org/2000/svg" width="1498" height="945" viewBox="0 0 428 270">'+new XMLSerializer().serializeToString(defs)+'<use href="#pc-ground"/><use href="#pc-rel-lines" stroke="url(#pc-i-aurora)"/><use href="#pc-frame"/><use href="#pc-word"/></svg>';
   const im=new Image(),u=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));try{await new Promise((ok,no)=>{im.onload=ok;im.onerror=no;im.src=u})}finally{URL.revokeObjectURL(u)}
-  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.fillStyle='#07121d';x.fillRect(0,0,w,h);x.scale(w/428,h/270);
+  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.fillStyle='#fff';x.fillRect(0,0,w,h);x.scale(w/428,h/270);
   ${/* In strips, one to a frame and each finished in its own frame: the lines of the drawing are the one heavy thing here, and a press on Skip gets in between. */""}
   const N=+(12);for(let i=0;i<N;i++){x.save();x.beginPath();x.rect(0,Math.floor(h*i/N)*270/h,428,(Math.floor(h*(i+1)/N)-Math.floor(h*i/N))*270/h);x.clip();x.drawImage(im,0,0,428,270);x.restore();x.getImageData(0,Math.floor(h*i/N),1,1);await pwGap();if(stop&&stop())return null}
-  const metal=(w)=>{const g=x.createLinearGradient(214-w/2,0,214+w/2,w*.12);[[0,'#7f95a3'],[.2,'#d3e0e6'],[.38,'#ffffff'],[.54,'#9fc4c6'],[.74,'#e6eff3'],[1,'#b4c5cf']].forEach(([a,b])=>g.addColorStop(a,b));return g};
-  const F='"Mona Sans",system-ui,sans-serif',set=(z,wt,st,ls)=>{x.font=wt+' '+z+'px '+F;try{x.fontStretch=st;x.letterSpacing=ls+'px'}catch(e){}};let z=21;x.textAlign='center';do{set(z,620,'expanded',z*.035);z-=.5}while(x.measureText(name).width>360&&z>9);
-  x.fillStyle='rgba(0,0,0,.9)';x.fillText(name,214,229.2);x.fillStyle=metal(x.measureText(name).width);x.fillText(name,214,230);set(9.5,600,'normal',.2);x.fillStyle='#f0b037';x.fillText(pwT('p_test'),214,248);return c}
+  const F='"Mona Sans",system-ui,sans-serif',set=(z,wt)=>{x.font=wt+' '+z+'px '+F};let z=22;do{set(z,680);z-=.5}while(x.measureText(name).width>286&&z>9);
+  x.fillStyle='#0b1c2c';x.fillText(name,32,50);set(17,560);x.fillStyle='#46596a';x.fillText(pwT('p_test'),32,236);return c}
 
 let PO=null,PO_OFF=false;
-${/** Plays the first minute. Answers {run}: the ten still coming in when it was skipped, or null. One at a time. */ ""}
+${/** Plays the first minute. Answers {run}: the ten still coming in when it was skipped, or null. One at a time. */""}
 function pwOpening(o){return PO||(PO=pwPlay(o).finally(()=>{PO=null}))}
-${/** From Help: the practice invoices that are there, once more. Where there are none, or no film, the first steps. */ ""}
+${/** From Help: the practice invoices that are there, once more. Where there are none, or no film, the first steps. */""}
 function playAgain(){if(!ME)return;if(PO_OFF)return go('#/welcome');pwOpening({name:wlFirm(ME.tenant.name)}).then((r)=>{if(r.bad||PO_OFF)go('#/welcome')})}
-/** The film itself (openingView): where the portal is served in parts, a file of its own, and then this brings it (docs/portal-parts.md). */
+${/** The film itself (openingView): where the portal is served in parts, a file of its own, and then this brings it (docs/portal-parts.md). */ ""}
 const pwFilm=(name)=>typeof partsOf==='function'?partsOf(name).then(()=>PART_VIEW[name]):Promise.resolve(openingView);
-${/** The first picture, which is there at once: the night, one sentence and Skip. The film goes on in the same window when it is in; without it the page under it is the page. */ ""}
+${/** The first picture, which is there at once: the night, one sentence and Skip. The film goes on in the same window when it is in; without it the page under it is the page. */""}
 async function pwPlay(o){
   const calm=WL_CALM(),say=el('p','po-say what on',poS('in')),skip=el('button','po-skip',poS('skip')),d=el('dialog','po',[say,skip]);if(!calm||matchMedia('(prefers-color-scheme: dark)').matches)d.classList.add('night');
   say.setAttribute('role','status');d.id='opening';d.setAttribute('aria-label',poS('label'));skip.type='button';
@@ -83,7 +82,7 @@ async function pwPlay(o){
   try{const play=await Promise.race([film,closed,new Promise((ok,no)=>setTimeout(()=>no(new Error('late')),12000))]);if(play&&!fm.shut)await play(fm,o)}catch(e){PO_OFF=true;close()}
   await closed;return {run:fm.run,bad:fm.bad}}
 
-/** The film. Its name ends in View and route() names it: so it comes in a file of its own, never with the sign-in. */
+${/** The film. Its name ends in View and route() names it: so it comes in a file of its own, never with the sign-in. */ ""}
 async function openingView(fm,o){
   const {d,say,skip,calm,close,closed}=fm,NIGHT=matchMedia('(prefers-color-scheme: dark)').matches,cv=el('canvas','po-cv'),still=el('div','po-still'),asks=el('div','po-asks'),head=el('h1','vh'),end=el('div','po-end');
   cv.setAttribute('aria-hidden','true');still.setAttribute('aria-hidden','true');head.tabIndex=-1;end.hidden=true;d.prepend(still);say.after(asks,end);
@@ -100,7 +99,7 @@ async function openingView(fm,o){
 
   const name=o.name,fonts=Promise.all(['700 40px "Mona Sans"','500 20px "Mona Sans"'].map((f)=>document.fonts.load(f))).catch(()=>{}),day=(v)=>v?new Intl.DateTimeFormat(NL?'nl-NL':'en-GB',{day:'numeric',month:'long',year:'numeric'}).format(new Date(v+'T12:00:00')):'';
   const W=Object.fromEntries(['inv','to','no','date','due','total','pay','acc','test'].map((k)=>[k,pwT('p_'+k)]));
-  ${/** One invoice on paper. The words in it are the supplier's: painted, never read as anything else. */ ""}
+  ${/** One invoice on paper. The words in it are the supplier's: painted, never read as anything else. */""}
   const sheet=(i,big)=>{const f=(i.findings||[]),q=f.map((x)=>/"([^"]{12,})"/.exec(x.message||'')).find(Boolean),k=heldKey(i),lane=wlLane(i,by),point=lane!=='stop'?null:poBank(i)?'account':k==='w_dup'?'number':q&&(k==='w_pressure'||k==='w_text')?'quote':'amount';
     return Object.assign({point},pwPaper({id:i.id,vendor:String(i.vendor||i.id).slice(0,60),no:String(i.invoice_no||'').slice(0,30),date:day(i.issue_date),due:day(i.due_date),amount:maI(i),ending:i.account_ending||'',to:name.slice(0,44),point,quote:q?q[1].slice(0,150):''},W,big))};
 
@@ -116,8 +115,8 @@ async function openingView(fm,o){
       sec('sign',[h(paid('sign')?'signed':'sign','sign'),first?el('p','',pwT(!first.account_ending?'to0':L.sign.filter((i)=>i.status!=='paid').length>1?'to1':'to',{who:String(first.vendor||first.id),acc:first.account_ending})):null,first?link(first,'po-go',[ic('scan-face'),pwT('go',{amt:maI(first)})]):back]),L.sign.length?null:secs.sign=el('section','po-sign',back)].filter(Boolean));end.hidden=false};
   const finish=()=>{skip.textContent=pwT('look');say.textContent='';say.classList.remove('on');for(const x of end.children)x.classList.add('on');for(const x of end.querySelectorAll('li'))x.classList.add('on');if([d,skip].includes(document.activeElement))head.focus({preventScroll:true})};
 
-  ${/* The desk, in its own measure. Wide: the card above, the sheet to sign out from under it, the two piles beside it. Tall: the */""}
-  ${/* same picture in the upper half, the words under it. s: CSS pixels to one measure; (cx, cy): where its middle is on the screen. */""}
+  ${/* The desk, in its own measure. Wide: the card above, the sheet to sign out from under it, the two piles beside it. Tall: the
+     same picture in the upper half, the words under it. s: CSS pixels to one measure; (cx, cy): where its middle is on the screen. */""}
   const K=.5751,PW=.84,PH=PW*1.4145,mix=(a,b,x)=>a+(b-a)*x,cl=(x)=>Math.max(0,Math.min(1,x)),seg=(t,a,b)=>cl((t-a)/(b-a)),rnd=(i,n)=>((pwHash(i.id+n)%1000)/1000-.5);
   const frame=()=>{const w=innerWidth,h=innerHeight,wide=w>=1000&&h>=600&&w/h>=1.28;const side=!wide&&h<520&&w>h*1.3;d.classList.toggle('wide',wide);d.classList.toggle('side',side);if(side)return {wide,side,w,h,s:h/3.3,cx:w*.27,cy:h*.5,half:1.5};if(wide)return {wide,w,h,s:h/4,cx:w/2,cy:h/2,half:Math.min(w/h*2-.32,3.15)};const s=Math.min(w/3.3,h*.46/2.75);return {wide,w,h,s,cx:w/2,cy:h*.075+s*1.42,half:1.5}};
   let F=frame();
@@ -150,8 +149,8 @@ async function openingView(fm,o){
   const card=pwThing({x:0,y:.12,z:.5,rx:.34,ry:-1.45,sweep:-1.1,w:F.wide?1.9:1.7});card.go(0,2.4,{ry:0,rx:0,sweep:.25},{e:'out5'});const cardHome=()=>{const C=cardEnd();card.keys.length=1;card.p.w=F.wide?1.9:1.7;card.go(LAY,1.5,{x:C.x,y:C.y,z:.42,w:C.w,sweep:.75})};cardHome();
   onSize=()=>{F=frame();st.size(F.w,F.h,ratio);cardHome();if(T.sort)sorted();put();wake()};addEventListener('resize',onSize);st.size(F.w,F.h,ratio);
   const heap=(i,n)=>({x:rnd(i,'x')*(F.wide?1.5:1.1),y:(F.wide?-.2:F.side?-.5:-1.25)+rnd(i,'y')*.35,z:.01+n*.006,rx:0,ry:0,rz:rnd(i,'r')*.5,k:.12+.08*rnd(i,'k'),ka:1.2+rnd(i,'k'),s:F.wide||F.side?1.05:1.3});
-  ${/* One sheet is printed at a time, from the moment the card stands still, and goes to the graphics card two frames later: no */""}
-  ${/* frame does the work of two. */""}
+  ${/* One sheet is printed at a time, from the moment the card stands still, and goes to the graphics card two frames later: no
+     frame does the work of two. */""}
   let nextLand=LAY+.6,rest=0;
   const arrive=(t)=>{if(t<1.2||(rest=(rest+1)%2))return;const l=things[things.length-1];if(l&&!l.tx){l.tx=st.tex(l.p.c);return}if(things.length<got.length){const i=got[things.length],n=things.length,p=sheet(i),a=Math.max(t+.05,nextLand),h=heap(i,n);nextLand=a+.24;const th=pwThing({x:(n%2?1:-1)*(F.wide?F.half+1.6:3),y:h.y-.5,z:2.2,rx:.85,ry:rnd(i,'x')*1.3,rz:h.rz*3,k:1,ka:rnd(i,'k')*3,s:h.s});th.go(a,1.05,h,{e:'out',bend:.45});things.push({i,n,th,a,p,tx:null,hv:0})}};
   ${/* All are in: the one with the changed account first, from close by; then each to its place. */""}
@@ -205,7 +204,7 @@ async function openingView(fm,o){
 `;
 
 export const OPENING_CSS = `
-${/* --- The first minute of a pilot (./consoleOpening.ts): the whole screen, night first, then the day --------------------------- */ ""}
+${/* --- The first minute of a pilot (./consoleOpening.ts): the whole screen, night first, then the day --------------------------- */""}
 dialog#opening { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; overflow: hidden; border: 0 !important; border-radius: 0 !important; background: #dfe8ea !important; color: #0b1c2c !important; font-family: var(--face); animation: po-in .4s both; } dialog#opening.night { background: #050c14 !important; color: #eef4f6 !important; } dialog#opening::backdrop { background: #050c14; } dialog#opening.out { opacity: 0; transition: opacity .12s; }
 @keyframes po-in { from { opacity: 0; } to { opacity: 1; } }
 .po-cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; animation: po-in .5s both; }
@@ -216,13 +215,13 @@ dialog#opening { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-wi
 .po-asks { position: absolute; left: 24px; right: 24px; bottom: 6vh; pointer-events: none; } :root .po .po-asks :is(p, b, h2) { display: block; margin: 0; color: inherit; font-stretch: 112%; letter-spacing: -.03em; } :root .po .po-asks p { font-size: clamp(22px, 2.5vw, 36px); line-height: 1.15; font-weight: 640; } :root .po .po-asks b { font-size: clamp(76px, 10.5vw, 160px); line-height: 1; font-weight: 740; letter-spacing: -.045em; font-variant-numeric: normal !important; font-feature-settings: normal !important; margin-bottom: 14px; } :root .po .po-asks h2 { font-size: clamp(36px, 4.4vw, 64px); line-height: 1.04; font-weight: 720; margin-bottom: 20px; } :root .po :is(.po-red, .po-stop h2) { color: #c42f08 !important; } :root .po.night :is(.po-red, .po-stop h2) { color: #ff7a52 !important; }
 .po.wide .po-asks { left: max(56px, 5vw); right: auto; width: 40vw; top: 50%; bottom: auto; transform: translateY(-50%); }
 .po.side :is(.po-say, .po-asks) { left: 54% !important; right: 20px; text-align: left !important; bottom: auto !important; top: 50%; translate: 0 -50%; } .po.side .po-asks { top: 0; bottom: 0 !important; right: 0; translate: none; padding: 0 20px 0 28px; display: grid; align-content: center; background: transparent; transition: background-color .3s; } .po.side.near .po-asks { background: #e6edee; } .po.side.near.night .po-asks { background: #0b1826; } .po.side .po-skip { z-index: 1; } :root .po.side .po-say { font-size: 34px; } :root .po.side .po-asks b { font-size: 68px; margin-bottom: 6px; } .po.side .po-end { left: 54%; top: 60px; gap: 8px; } .po.side .po-end li:nth-child(n+2) { display: none; } :root .po.side .po-end h2 { font-size: 21px; } :root .po.side .po-end :is(p, li a, summary) { font-size: 16px; } .po.side .po-end ul { margin: 0; } :root .po.side .po-go { min-height: 50px; margin-top: 8px; }
-${/* The end: three headings where the paper lies, and one button. */ ""}
+${/* The end: three headings where the paper lies, and one button. */""}
 .po-end { position: absolute; left: 20px; right: 20px; bottom: 0; display: flex; flex-direction: column; gap: 18px; padding-bottom: max(18px, env(safe-area-inset-bottom)); } .po-end[hidden] { display: none; }
 :root .po .po-end h2 { margin: 0; font-size: 25px; line-height: 1.12; font-weight: 710; font-stretch: 110%; letter-spacing: -.03em; color: inherit; } :root .po .po-end p { margin: 5px 0 0; font-size: 17px; line-height: 1.4; color: inherit; text-wrap: balance; } .po-end ul { list-style: none; margin: 5px 0 0; padding: 0; } .po-end li { transform: none; } :root .po .po-end li a { display: block; padding: 3px 0; font-size: 17px; line-height: 1.35; color: inherit; text-decoration: none; } :root .po .po-end li a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .po-end details { position: relative; } :root .po .po-end summary { display: block; width: fit-content; min-height: 0; padding: 3px 0; font-size: 17px; line-height: 1.35; font-weight: 400 !important; letter-spacing: normal; color: inherit; list-style: none; cursor: pointer; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; } .po-end summary::-webkit-details-marker, .po-end summary::marker, .po-end summary::before { content: none; display: none; } .po-end summary b { margin-left: 4px; font-weight: 720; } .po-end details[open] { z-index: 2; } .po-end details > div { position: absolute; left: -14px; top: calc(100% + 4px); min-width: 280px; padding: 8px 14px; border-radius: 10px; background: #fff; box-shadow: 0 1px 2px rgba(5, 25, 35, .22), 0 14px 26px -10px rgba(5, 25, 35, .34); } .po.night .po-end details > div { background: #132536; } :root .po .po-end details a { display: flex; justify-content: space-between; gap: 20px; padding: 9px 0; }
 .po .po-sign { margin-top: auto; } :root .po .po-go { border: 0; box-sizing: border-box; cursor: pointer; display: flex; width: 100%; min-height: 60px; margin-top: 14px; padding: 0 28px; justify-content: center; align-items: center; gap: 12px; border-radius: 12px; background: #0b1c2c; color: #eef3f4; font: 660 20px/1 var(--face); text-decoration: none; box-shadow: 0 1px 2px rgba(5, 25, 35, .3), 0 14px 30px -12px rgba(5, 25, 35, .55); transition: transform .16s; } :root .po .po-go:hover { transform: translateY(-1px); } :root .po .po-go:active { transform: scale(.985); } :root .po.night .po-go { background: #eef3f4; color: #07121d; } .po .po-go svg { width: 22px; height: 22px; }
 .po.wide .po-end { left: 0; right: 0; top: 0; padding: 0; pointer-events: none; } .po.wide .po-end > section { position: absolute; margin: 0; pointer-events: auto; } :root .po.wide .po-end h2 { font-size: clamp(25px, 2.3vw, 40px); } :root .po.wide .po-end :is(p, li a, summary) { font-size: clamp(17px, 1.15vw, 22px); } .po.wide .po-sign { text-align: center; } :root .po.wide .po-go { width: auto; display: inline-flex; min-width: 260px; }
 @media (max-width: 999px) and (max-height: 779px) { .po-end li:nth-child(n+2) { display: none; } .po-end { gap: 12px; } :root .po .po-end h2 { font-size: 22px; } }
-.po-still > * { position: absolute; } .po-paper { box-shadow: 0 1px 2px rgba(5, 25, 35, .22), 0 14px 26px -10px rgba(5, 25, 35, .34); } .po-card { box-shadow: 0 0 0 1px rgba(214, 236, 244, .16), 0 2px 4px rgba(0, 0, 0, .3), 0 30px 50px -18px rgba(0, 0, 0, .55); }
+.po-still > * { position: absolute; } .po-paper { box-shadow: 0 1px 2px rgba(5, 25, 35, .22), 0 14px 26px -10px rgba(5, 25, 35, .34); } .po-card { box-shadow: 0 1px 2px rgba(5, 25, 35, .22), 0 14px 26px -10px rgba(5, 25, 35, .34); }
 @media (prefers-reduced-motion: reduce) { dialog#opening, .po-say.on { animation: none; } .po-asks > *, .po-end > section, .po-end li, .po .po-go { transition: none; transform: none; } }
 `;

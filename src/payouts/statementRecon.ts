@@ -30,6 +30,7 @@
 // (bank_file.debtor_iban) is refused whole, so another company's statement can match nothing here. In Purser Cloud
 // every company has its own ledger, chosen by the caller's tenant (cloud/src/engine/routes.ts).
 
+import { accountMark, storeAccount } from "../db/accountMark.js";
 import { createHash } from "node:crypto";
 import { audit, type Actor } from "../audit/log.js";
 import type { DB } from "../db/open.js";
@@ -214,7 +215,7 @@ export function importBankStatement(db: DB, input: Uint8Array | string, by: Impo
       const put = db.prepare(`INSERT INTO bank_statement_entries (${LINE_COLUMNS}, content_sha256, statement_sha256, recorded_at, iban_sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
       for (const { line: l, content, account, thrown } of lines) {
         put.run(l.entry_key, l.stmt_id, l.entry_ref, l.end_to_end_id, l.request_id, l.proposal_id, l.outcome, l.entry_status, l.credit_debit, l.reversal,
-          l.amount_cents, l.currency, l.expected_amount_cents, l.booking_date, l.return_reason, l.iban_last4, l.remittance, l.detail, content, statementSha, now.toISOString(), account);
+          l.amount_cents, l.currency, l.expected_amount_cents, l.booking_date, l.return_reason, l.iban_last4, l.remittance, l.detail, content, statementSha, now.toISOString(), account === null ? null : storeAccount(db, account));
         audit(db, actor, `bank_statement.${l.outcome}`, l.request_id ?? (l.end_to_end_id ? `e2e:${l.end_to_end_id}` : `camt053:${statementSha.slice(0, 16)}`), {
           statement_sha256: statementSha, stmt_id: l.stmt_id, entry_ref: l.entry_ref, end_to_end_id: l.end_to_end_id, proposal_id: l.proposal_id,
           amount: eur(l.amount_cents, l.currency), expected: l.expected_amount_cents === null ? null : fromCents(l.expected_amount_cents), status: l.entry_status,
@@ -294,7 +295,8 @@ function matchLines(db: DB, doc: Camt053, statementSha: string): { lines: Matche
         const name = fits ? inText : e2e;
         const returnReason = isReturn ? (tx?.returnInfo?.reason ?? null) : null;
         // What the line says, as a hash: the same entry restated with other content is a conflict, never skipped.
-        const content = shaBytes(JSON.stringify([e2e, amount, currency, cd, n.reversal, n.status, n.bookingDate, account, returnReason]));
+        // It covers the account, so a converted ledger keeps its mark (src/db/accountMark.ts), not the hash.
+        const plainContent = shaBytes(JSON.stringify([e2e, amount, currency, cd, n.reversal, n.status, n.bookingDate, account, returnReason])), content = accountMark(db, plainContent, "statement-line");
         const line: ReconLine = {
           entry_key: key, stmt_id: s.id, entry_ref: n.ref, end_to_end_id: e2e, request_id: null, proposal_id: null, outcome: "unknown_end_to_end_id",
           entry_status: n.status, credit_debit: cd, reversal: n.reversal ? 1 : 0, amount_cents: amount, currency, expected_amount_cents: null, booking_date: n.bookingDate,
@@ -312,7 +314,8 @@ function matchLines(db: DB, doc: Camt053, statementSha: string): { lines: Matche
           if (earlier.content_sha256 === content) { seenBefore++; return; }
           // The bank restates an entry it reported before, with other content: the first record stands; this is flagged.
           const conflictKey = shaBytes(`conflict\u0000${key}\u0000${content}`);
-          if (storedContent.get(conflictKey)) { seenBefore++; return; }
+          // One recorded before the ledger was converted is filed under the plain hash.
+          if (storedContent.get(conflictKey) || storedContent.get(shaBytes(`conflict\u0000${key}\u0000${plainContent}`))) { seenBefore++; return; }
           line.entry_key = conflictKey;
           line.outcome = "conflicting_restatement";
           line.detail = `the bank's entry ${n.ref ?? "(no reference)"} was recorded before (${earlier.outcome}); this statement restates it with other content (${eur(amount, currency)} ${cd} ${n.status}). The first record stands; a person checks with the bank`;

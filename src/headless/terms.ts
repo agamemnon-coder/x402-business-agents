@@ -84,12 +84,20 @@ const LIMIT_WORDS: { re: RegExp; key: (typeof LIMIT_KEYS)[number] }[] = [
   { re: /\b(?:first payment)\b/, key: "approval.anomaly_first_eur" },
 ];
 
-/** An amount written in a rule, as EUR with two decimals: "€500", "500 euro", "1,250.00", "1.250,00"; null otherwise. */
+/** Digits in groups of three, or digits without groups; then two decimals or none. Never a part of a longer number. */
+const RULE_AMOUNT = "(?<![\\d.,])((?:\\d{1,3}(?:[.,\\s]\\d{3})+|\\d+)(?:[.,]\\d{2})?)(?![.,'\u2019]?\\d|\\s\\d{3}|\\s*(?:k|m|mln|mio|bn|mrd|million|billion|thousand|miljoen|miljard|duizend)\\b)";
+const RULE_EUR = new RegExp(`(?:€|\\beur(?:os?)?)\\s*${RULE_AMOUNT}(?!\\p{L})|${RULE_AMOUNT}\\s*(?:€|eur(?:os?)?\\b)`, "giu");
+/** A number beside the euro's mark or name, however it is written: one RULE_EUR does not read makes the whole rule unclear. */
+const NEAR_EUR = /(?:€|\beur(?:os?)?)\s*\d|\d\p{L}?\s*(?:€|eur(?:os?)?\b)/giu;
+/** An amount written in a rule, as EUR with two decimals: "€500", "€1500", "500 euro", "1,250.00", "1.250,00"; null otherwise. */
 export function eurAmountOf(text: string): string | null {
-  const m = /(?:€|eur(?:o|os)?\s*)\s*(\d{1,3}(?:[.,\s]\d{3})*(?:[.,]\d{2})?|\d+(?:[.,]\d{2})?)|(\d{1,3}(?:[.,\s]\d{3})*(?:[.,]\d{2})?|\d+(?:[.,]\d{2})?)\s*(?:€|eur(?:o|os)?\b)/i.exec(text);
+  const read = [...text.matchAll(RULE_EUR)], m = read[0];
+  if (read.length !== [...text.matchAll(NEAR_EUR)].length) return null;
   const raw = m?.[1] ?? m?.[2];
   if (!raw) return null;
   const dec = /[.,](\d{2})$/.exec(raw);
+  // "12.345.67": the same mark for the thousands and the cents is no amount anyone can be sure of.
+  if (dec && raw.slice(0, -3).includes(raw.at(-3)!)) return null;
   const whole = (dec ? raw.slice(0, -3) : raw).replace(/[.,\s]/g, "");
   if (!/^\d{1,9}$/.test(whole)) return null;
   return `${Number(whole)}.${dec ? dec[1] : "00"}`;

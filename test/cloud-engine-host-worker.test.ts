@@ -8,8 +8,9 @@
 import Database from "better-sqlite3";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import type { D1Like } from "../cloud/src/store.js";
+import { d1Sql, type D1Like } from "../cloud/src/store.js";
 import { sqliteDoStorage } from "./support/doStorage.js";
+import { cleanSanctionsList, seedFixtureSanctionsList } from "./support/sanctionsCloud.js";
 
 // pdfkit's browser build, which the Worker bundles, takes its standard fonts from registerStdFonts; Node's build reads
 // them from disk and has no such function.
@@ -35,10 +36,12 @@ function d1(db: Database.Database): D1Like {
   } as unknown as D1Like;
 }
 
-function world(tenant: { id: string; name: string; language: "nl" | "en" }) {
+/** With a sanctions list of today, as every deployment holds one; without it nothing is filed (src/compliance/sanctions/gate.ts). */
+async function world(tenant: { id: string; name: string; language: "nl" | "en" }) {
   const cloud = new Database(":memory:");
   for (const f of readdirSync("cloud/migrations").sort()) cloud.exec(readFileSync(`cloud/migrations/${f}`, "utf8"));
   cloud.prepare("INSERT INTO tenants (id, slug, name, language, created_at) VALUES (?, ?, ?, ?, '2026-11-01')").run(tenant.id, tenant.id.replace(/_/g, "-"), tenant.name, tenant.language);
+  await seedFixtureSanctionsList(d1Sql(d1(cloud)), cleanSanctionsList());
   const object = new Database(":memory:");
   let wiped = 0;
   const storage = { ...sqliteDoStorage(object), deleteAll: async () => { wiped++; } };
@@ -51,14 +54,14 @@ const ENV = { RP_ID: "cloud.test", ORIGIN: "https://cloud.test" };
 
 describe("a company's engine in its Durable Object", () => {
   it("opens only for a company the cloud has, and touches nothing of the object's storage otherwise", async () => {
-    const w = world({ id: "t_acme01", name: "Acme BV", language: "en" });
+    const w = await world({ id: "t_acme01", name: "Acme BV", language: "en" });
     await expect(openHost(w.ctx, { ...ENV, DB: d1(w.cloud) }, "t_other1")).rejects.toThrow("no such company");
     expect(w.state("seeded")).toBeNull();
     expect(w.state("bank")).toBeNull();
   });
 
   it("seeds the stand-in bank once in the object's life; opened again on the same storage it keeps that bank", async () => {
-    const w = world({ id: "t_acme01", name: "Acme BV", language: "en" });
+    const w = await world({ id: "t_acme01", name: "Acme BV", language: "en" });
     const env = { ...ENV, DB: d1(w.cloud) };
     const { api } = await openHost(w.ctx, env, "t_acme01");
     expect(fonts.registered).toBe(5); // Helvetica, its bold and oblique, Courier and its bold: once per isolate
@@ -85,7 +88,7 @@ describe("a company's engine in its Durable Object", () => {
   });
 
   it("files a payment's documents in the cloud's own archive under the company, with no R2 bucket: in D1", async () => {
-    const w = world({ id: "t_acme01", name: "Acme BV", language: "en" });
+    const w = await world({ id: "t_acme01", name: "Acme BV", language: "en" });
     const { api } = await openHost(w.ctx, { ...ENV, DB: d1(w.cloud) }, "t_acme01");
     const [clean] = (await api.samples()) as { key: string }[];
     await api.uploadSample(clean!.key);
@@ -101,7 +104,7 @@ describe("a company's engine in its Durable Object", () => {
   });
 
   it("without the Airwallex binding: every action on the simulated bank, labelled, and no payout to simulate", async () => {
-    const w = world({ id: "t_acme01", name: "Acme BV", language: "en" });
+    const w = await world({ id: "t_acme01", name: "Acme BV", language: "en" });
     const { api } = await openHost(w.ctx, { ...ENV, DB: d1(w.cloud) }, "t_acme01");
     const [clean] = (await api.samples()) as { key: string }[];
     await api.uploadSample(clean!.key);
@@ -115,7 +118,7 @@ describe("a company's engine in its Durable Object", () => {
   });
 
   it("wipes the object's storage on request", async () => {
-    const w = world({ id: "t_acme01", name: "Acme BV", language: "en" });
+    const w = await world({ id: "t_acme01", name: "Acme BV", language: "en" });
     const { api } = await openHost(w.ctx, { ...ENV, DB: d1(w.cloud) }, "t_acme01");
     await api.wipe();
     expect(w.wiped()).toBe(1);
@@ -125,10 +128,10 @@ describe("a company's engine in its Durable Object", () => {
 // X-PLAN-062 (10 Dec 2026): the call-back is on by default for a real company and off for the public demo, decided by
 // src/policy/companyDefaults.ts companyDefaultsFor for the fresh seed and the re-seed alike.
 describe("the call-back's default in a company's Durable Object", () => {
-  const callback = (w: ReturnType<typeof world>) => (w.object.prepare("SELECT value FROM settings WHERE key = 'payee.callback_verify'").get() as { value: string } | undefined)?.value ?? null;
+  const callback = (w: Awaited<ReturnType<typeof world>>) => (w.object.prepare("SELECT value FROM settings WHERE key = 'payee.callback_verify'").get() as { value: string } | undefined)?.value ?? null;
 
   it("a real company: on at its first seed; a company seeded before the default gets it at the next start; the CFO's off stays", async () => {
-    const w = world({ id: "t_acme01", name: "Acme BV", language: "en" });
+    const w = await world({ id: "t_acme01", name: "Acme BV", language: "en" });
     const env = { ...ENV, DB: d1(w.cloud) };
     await openHost(w.ctx, env, "t_acme01");
     expect(callback(w)).toBe("on");
@@ -143,10 +146,10 @@ describe("the call-back's default in a company's Durable Object", () => {
   });
 
   it("a /try visitor's test company: off, labelled as the demo's own value; an id only shaped like one is a real company", async () => {
-    const t = world({ id: "t_try_0123456789abcdef", name: "Try Co", language: "en" });
+    const t = await world({ id: "t_try_0123456789abcdef", name: "Try Co", language: "en" });
     await openHost(t.ctx, { ...ENV, DB: d1(t.cloud) }, "t_try_0123456789abcdef");
     expect(callback(t)).toBe("off");
-    const odd = world({ id: "t_try_lookalike", name: "Odd BV", language: "en" });
+    const odd = await world({ id: "t_try_lookalike", name: "Odd BV", language: "en" });
     await openHost(odd.ctx, { ...ENV, DB: d1(odd.cloud) }, "t_try_lookalike");
     expect(callback(odd)).toBe("on");
   });
@@ -154,7 +157,7 @@ describe("the call-back's default in a company's Durable Object", () => {
 
 describe("a /try company's engine with the Airwallex binding", () => {
   it("asks the binding for the quote and keeps its note beside the terms: here the recorded rate, and why", async () => {
-    const w = world({ id: "t_try_abc123", name: "Try Co", language: "nl" });
+    const w = await world({ id: "t_try_abc123", name: "Try Co", language: "nl" });
     const asked: unknown[] = [];
     const AWX_FX = {
       quote: async (a: unknown) => { asked.push(["quote", a]); return { ok: false as const, reason: "day_cap" as const }; },
@@ -185,10 +188,10 @@ describe("a /try company's engine with the Airwallex binding", () => {
 });
 
 describe("the relying party a passkey is made for", () => {
-  const enrolmentRp = (w: ReturnType<typeof world>) => w.storage.sql.exec("SELECT rp_id, origin FROM passkey_enrolments WHERE status = 'OPEN'").toArray()[0];
+  const enrolmentRp = (w: Awaited<ReturnType<typeof world>>) => w.storage.sql.exec("SELECT rp_id, origin FROM passkey_enrolments WHERE status = 'OPEN'").toArray()[0];
 
   it("is the object's own, or one of the cloud's known hosts at its own https origin; never one the page names freely", async () => {
-    const w = world({ id: "t_acme01", name: "Acme BV", language: "en" });
+    const w = await world({ id: "t_acme01", name: "Acme BV", language: "en" });
     const { api } = await openHost(w.ctx, { ...ENV, DB: d1(w.cloud) }, "t_acme01");
 
     await api.passkeyStart(undefined);
@@ -204,7 +207,7 @@ describe("the relying party a passkey is made for", () => {
   });
 
   it("a security key needs the person's passkey first, whichever relying party is asked for", async () => {
-    const w = world({ id: "t_acme01", name: "Acme BV", language: "en" });
+    const w = await world({ id: "t_acme01", name: "Acme BV", language: "en" });
     const { api } = await openHost(w.ctx, { ...ENV, DB: d1(w.cloud) }, "t_acme01");
     for (const rp of [undefined, { rpId: "evil.example", origin: "https://evil.example" }]) {
       expect(await api.securityKeyStart({ label: "Max", person: "u_max", rp })).toEqual({ ok: false, reason: "add your passkey (Face ID) first: a security key is your second key" });

@@ -18,7 +18,7 @@ describe("the company and the session", () => {
     for (const [k, v] of Object.entries(CO_WORDS.en)) expect({ k, placeholders: v.match(/\{[a-z]+\}/g) ?? [] }).toEqual({ k, placeholders: CO_WORDS.nl[k as keyof typeof CO_WORDS.nl].match(/\{[a-z]+\}/g) ?? [] });
   });
   it("say the session's time in words that read well, and update it with the page's clock", () => {
-    expect(fn("leftWords")).toContain("if(m<1)return cw('left_lt1');if(m<60)return cw('left_min',{n:m});return cw('left_h',{h:Math.floor(m/60),m:m%60})");
+    expect(fn("leftWords")).toContain("if(m<1)return cwm('left_lt1');if(m<60)return cwm('left_min',{n:m});return cwm('left_h',{h:Math.floor(m/60),m:m%60})");
     expect(CO_WORDS.en.left_min).toBe("Ends in {n} min");
     // The page's 30-second tick redraws the frame, the session block with it.
     expect(html).toContain("else shell()},30000);");

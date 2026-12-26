@@ -121,13 +121,13 @@ export async function homeFigures(db: TenantDb, now: Date) {
   const out = rows.map((r) => ({ id: r.id, at: r.at, b: obj(r.body_json) }));
   const n = new Map<string, number>(); for (const t of out) n.set(str(t.b.currency), (n.get(str(t.b.currency)) ?? 0) + 1);
   const currency = [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "EUR";
-  const weeks = Array.from({ length: HOME_WEEKS }, (_x, i) => ({ week: new Date(Date.parse(from) + i * 7 * DAY).toISOString().slice(0, 10), alone: 0, alone_cents: 0, signed: 0, signed_cents: 0 }));
+  const weeks = Array.from({ length: HOME_WEEKS }, (_x, i) => ({ week: new Date(Date.parse(from) + i * 7 * DAY).toISOString().slice(0, 10), alone: 0, alone_cents: 0, alone_invoices: 0, signed: 0, signed_cents: 0 }));
   // Whether a person had to approve is the register's own word for each row (approval.required): never guessed from an amount.
   const signed = (b: Record<string, unknown>) => sub(b.approval).required === true;
   for (const t of out) {
     if (str(t.b.currency) !== currency) continue;
     const w = weeks.find((x) => x.week === monday(Date.parse(t.at))); if (!w) continue;
-    if (signed(t.b)) { w.signed++; w.signed_cents += cents(t.b.amount); } else { w.alone++; w.alone_cents += cents(t.b.amount); }
+    if (signed(t.b)) { w.signed++; w.signed_cents += cents(t.b.amount); } else { w.alone++; w.alone_cents += cents(t.b.amount); if (t.b.invoice) w.alone_invoices++; } // an agent's purchase on its card is no invoice
   }
 
   // The invoices that came in during those weeks and that the checks held for a person, whatever happened next.
@@ -169,14 +169,23 @@ export async function homeFigures(db: TenantDb, now: Date) {
 const HITS = 6;
 interface Hit { kind: "invoice" | "supplier" | "payment"; id: string; title: string; detail: string; amount: string | null; currency: string | null; status: string; href: string }
 
+/** An amount as a person types it or a page prints it, Dutch or English, with or without its currency; null for anything else. */
+function amountIn(words: string): Record<string, string> | null {
+  const m = /^(€|[a-z]{3})?\s*(\d[\d.,\s]*?)\s*(€|[a-z]{3})?$/i.exec(words);
+  if (!m || (m[1] && m[3])) return null;
+  const code = m[1] ?? m[3], n = m[2]!, grouped = /^(\d{1,3}(?:([.,\s])\d{3})(?:\2\d{3})*)(?:(?!\2)[.,](\d{1,2}))?$/.exec(n), plain = /^(\d+)(?:[.,](\d{1,2}))?$/.exec(n);
+  const whole = grouped ? grouped[1]!.replace(/\D/g, "") : plain?.[1], cents = grouped ? grouped[3] : plain?.[2];
+  return whole === undefined ? null : { total: `${whole.replace(/^0+(?=\d)/, "")}.${(cents ?? "").padEnd(2, "0")}`, ...(code ? { currency: code === "€" ? "EUR" : code.toUpperCase() } : {}) };
+}
+
 /** What the search finds in this company's own rows for a few words, or null when they are too short or too long. */
 export async function searchRows(db: TenantDb, words: string): Promise<Hit[] | null> {
   const q = words.trim(); if (q.length < 2 || q.length > 80) return null;
-  const has = { has: q };
+  const has = { has: q }, sum = amountIn(q);
   type Inv = { id: string; vendor: string; invoice_no: string; total: string; currency: string; status: string; body_json: string };
   const lists = await Promise.all([
     ...(["vendor", "invoice_no", "id"] as const).map((k) => db.select<Inv>("invoices", { [k]: has }, { order: ["received_at"], desc: true, limit: HITS })),
-    /^\d+([.,]\d{1,2})?$/.test(q) ? db.select<Inv>("invoices", { total: Number(q.replace(",", ".")).toFixed(2) }, { order: ["received_at"], desc: true, limit: HITS }) : Promise.resolve([] as Inv[]),
+    sum ? db.select<Inv>("invoices", sum, { order: ["received_at"], desc: true, limit: HITS }) : Promise.resolve([] as Inv[]),
   ]);
   const inv = [...new Map(lists.flat().map((i) => [i.id, i])).values()].slice(0, HITS);
   const sup = await db.select<{ id: string; name: string; status: string }>("vendors", { name: has }, { order: ["name"], limit: HITS });
@@ -197,7 +206,7 @@ interface HomeCtx { db: TenantDb | null; url: URL; now: Date }
 /** `asOf`: the day the figures stand at (the demo company's own end; now for every other). */
 export function portalHomeRoutes<C extends HomeCtx>(kit: { json(status: number, body: unknown): Response; asOf(c: C): Date }): { method: "GET"; path: string; summary: string; need: "read"; run: (c: C) => Promise<Response> }[] {
   return [
-    { method: "GET", path: "/v1/home", need: "read", summary: "The console's first screen, from the company's own rows: `weeks` (eight, each week's Monday: payments an agent made within its limits, `alone`, and those a person had to sign, `signed`, with integer cents) and `totals` in the currency most payments used (`other_currencies` names the rest); `held` (invoices of those weeks the checks held for a person: total, waiting now, paid later, and by reason: a finding's code); `terms` (the SHA-256 of the exact terms each waiting invoice's payment asks to sign); `stands` (where a payment somebody decided on stands, by invoice: signed, alone (Purser pays it within the limit, nobody signed), no_channel (signed, held until the approver lets it go), guard (held by Sentinel Guard), blocked (stopped after the decision, by the check in `stopped_by`), running (on its way) or unfinished; a line of a batch stands where its batch does; an invoice not in it still needs its signature); `paid` (the last five payments: settled says the bank confirmed it, signatures is passkey, or passkey,pq when a post-quantum signature over the same terms is in the audit log). Reads only.",
+    { method: "GET", path: "/v1/home", need: "read", summary: "The console's first screen, from the company's own rows: `weeks` (eight, each week's Monday: payments an agent made within its limits, `alone` (`alone_invoices`: those that paid an invoice, not a purchase on a card), and those a person had to sign, `signed`, with integer cents) and `totals` in the currency most payments used (`other_currencies` names the rest); `held` (invoices of those weeks the checks held for a person: total, waiting now, paid later, and by reason: a finding's code); `terms` (the SHA-256 of the exact terms each waiting invoice's payment asks to sign); `stands` (where a payment somebody decided on stands, by invoice: signed, alone (Purser pays it within the limit, nobody signed), no_channel (signed, held until the approver lets it go), guard (held by Sentinel Guard), blocked (stopped after the decision, by the check in `stopped_by`), running (on its way) or unfinished; a line of a batch stands where its batch does; an invoice not in it still needs its signature); `paid` (the last five payments: settled says the bank confirmed it, signatures is passkey, or passkey,pq when a post-quantum signature over the same terms is in the audit log). Reads only.",
       run: async (c) => kit.json(200, await homeFigures(c.db!, kit.asOf(c))) },
     { method: "GET", path: "/v1/search", need: "read", summary: "Finds the company's own invoices (supplier, number, id or exact total), suppliers on file and payments by `q` (2 to 80 characters; % and _ are letters): at most six of each, newest first, with the console page each opens. 400 bad_query otherwise. Reads only.",
       run: async (c) => { const items = await searchRows(c.db!, c.url.searchParams.get("q") ?? ""); return items ? kit.json(200, { items }) : kit.json(400, { error: "search for 2 to 80 characters", code: "bad_query" }); } },

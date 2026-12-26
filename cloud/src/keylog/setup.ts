@@ -111,6 +111,8 @@ export async function companyKeyLog(a: { db: DB; sql: Sql; tenantId: string; sec
   useKeyLog(db, { tenantId, logId: signer.logId, pinned: signer, signer, lastSeen: anchor ? { size: anchor.size, root: anchor.root } : null, onAlarm: (x) => alarms.push(x) });
   let published = anchor?.size ?? 0;
   let alerted = anchor?.alerted ?? 0;
+  // What a flush is telling now, so another action's flush neither waits for its mails nor tells the owners again.
+  let telling = alerted;
   const stored = (db.prepare("SELECT COUNT(*) AS n FROM keylog_entries WHERE tenant_id = ?").get(tenantId) as { n: number }).n;
   if (!anchor && stored === 0) {
     // First use: the keys as they stand, logged once (and told to every owner by the first flush that may, as key events).
@@ -154,11 +156,13 @@ export async function companyKeyLog(a: { db: DB; sql: Sql; tenantId: string; sec
           } catch (e) { logEvent("warn", "keylog_head_not_published", { tenant: tenantId, error: (e as Error).message.slice(0, 200) }); }
           published = head.size;
         }
-        for (const e of v.log.entries.slice(alerted)) {
+        const from = telling, mine = v.log.entries.length > from;
+        telling = Math.max(telling, v.log.entries.length);
+        for (const e of v.log.entries.slice(from)) {
           await tell("approval_key.logged", { event: e.event, seq: String(e.seq), credential: short(e.credential_id), fingerprint: e.fingerprint.slice(0, 16).toUpperCase(), algorithm: e.algorithm,
             authorised: e.authorised_by.kind === "operator" ? `operator: ${e.authorised_by.how}` : e.authorised_by.kind, not_before: e.not_before ?? null });
         }
-        alerted = Math.max(alerted, v.log.entries.length);
+        if (mine) alerted = Math.max(alerted, v.log.entries.length);
         // Every revocation the log holds, kept outside the engine (P07-023); a row once written is never removed.
         if (head) {
           // Never lowered; the same size again only from a log that verified against it (the same root), re-signed or newly told.

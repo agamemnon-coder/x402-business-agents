@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
 import { REGISTER_CSV_COLUMNS, REGISTER_JS } from "../cloud/src/consoleRegister.js";
 import { EXIT_JS } from "../cloud/src/consoleExit.js";
-import { aloneLimitOf, shadowOf, toCents } from "../cloud/src/valueRoutes.js";
+import { aloneLimitOf, shadowOf, toCents, PRACTICE_LIMIT_OFF, PRACTICE_LIMIT_ON } from "../cloud/src/valueRoutes.js";
+import { PRACTICE_LIMIT_OFF as ENGINE_OFF, PRACTICE_LIMIT_ON as ENGINE_ON } from "../src/policy/practiceAlone.js";
 import { addPerson, ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 let c: TestCloud, A: TestTenant, B: TestTenant;
@@ -80,6 +81,21 @@ describe("Shadow mode: GET /v1/shadow/decisions", () => {
     expect(b.items.map((i) => i.invoice_id)).toEqual(["AP-B1"]);
   });
 
+  it("the practice limit, once it is on, covers a small practice invoice that no check notes anything about, and no other", async () => {
+    expect([PRACTICE_LIMIT_ON, PRACTICE_LIMIT_OFF]).toEqual([ENGINE_ON, ENGINE_OFF]);
+    const add = async (id: string, total: string, practice: boolean, findings: { code: string; level: string }[] = []) => {
+      await invoice(B, id, { vendor: "Bergtex GmbH", no: id, total, status: "ready", at: "2026-11-02T09:00:00Z", findings });
+      if (practice) await c.env.sql.run("INSERT INTO sandbox_generated (tenant_id, invoice_id, scenario, fraud, at) VALUES (?, ?, 'clean', 0, '2026-11-01T00:00:00Z')", [B.id, id]);
+    };
+    await add("AP-B2", "499.00", true); await add("AP-B3", "501.00", true); await add("AP-B4", "10.00", false); await add("AP-B5", "10.00", true, [{ code: "possible_split", level: "warn" }]);
+    const would = async () => Object.fromEntries(((await c.req("GET", "/v1/shadow/decisions", { key: B.key })).json as unknown as { items: { invoice_id: string; would: string }[] }).items.map((i) => [i.invoice_id, i.would]));
+    expect(new Set(Object.values(await would()))).toEqual(new Set(["needs_cfo"]));
+    await audit(B, "2026-11-03T10:00:00Z", "human", PRACTICE_LIMIT_ON, "practice", { by: "x" });
+    expect(await would()).toMatchObject({ "AP-B2": "payable", "AP-B3": "needs_cfo", "AP-B4": "needs_cfo", "AP-B5": "needs_cfo" });
+    await audit(B, "2026-11-03T11:00:00Z", "human", PRACTICE_LIMIT_OFF, "practice", { by: "x" });
+    expect((await would())["AP-B2"]).toBe("needs_cfo");
+  });
+
   it("refuses a caller without a sign-in, and a key of another company reads none of A's", async () => {
     await seedA();
     expect((await c.req("GET", "/v1/shadow/decisions")).status).toBe(401);
@@ -122,6 +138,30 @@ describe("the approvals register: GET /v1/approvals/register", () => {
     expect(five).toMatchObject({ terms_sha256: null, who: "@SUM(1+1)", amount_cents: 7525 });
     // Not an approval decision: not in the register.
     expect(items.some((i) => i.event === "ap.status" || i.event === "proposal.created")).toBe(false);
+  });
+
+  it("a decision whose invoice names another request says whom it pays and how much, from what was filed under the same terms", async () => {
+    const row = (event: string, subject: string, payload: object) => audit(A, "2026-11-08T10:00:00Z", "human", event, subject, payload);
+    await row("proposal.created", "P-0011", { kind: "invoice_payment", terms_sha256: H("4"), payees: ["Stockline Data GmbH"], eur: "240.00" });
+    await row("proposal.approved", "P-0011", { terms_sha256: H("4"), approver: "Max (CFO)", method: "passkey" });
+    // A batch: its lines say whom, its own row how much together.
+    await row("proposal.created", "P-0012", { kind: "invoice_payment", terms_sha256: H("5"), payees: ["Bergtex GmbH"], eur: "10.00" });
+    await row("proposal.created", "P-0013", { kind: "payment_batch", terms_sha256: H("6"), payees: [] });
+    await row("batch.filed", "P-0013", { terms_sha256: H("6"), count: "2", totals: { EUR: "250.00" }, lines: [{ proposal_id: "P-0011", terms_sha256: H("4") }, { proposal_id: "P-0012", terms_sha256: H("5") }] });
+    await row("proposal.approved", "P-0013", { terms_sha256: H("6"), approver: "Max (CFO)", method: "passkey" });
+    // A change of the rules pays nobody: its kind is said. Terms that are not the ones filed: nothing is claimed of them.
+    await row("proposal.created", "P-0014", { kind: "policy_change", terms_sha256: H("7") });
+    await row("proposal.approved", "P-0014", { terms_sha256: H("7"), approver: "Max (CFO)", method: "passkey" });
+    await row("proposal.created", "P-0015", { kind: "invoice_payment", terms_sha256: H("8"), payees: ["Bergtex GmbH"], eur: "10.00" });
+    await row("proposal.approved", "P-0015", { terms_sha256: H("9"), approver: "Max (CFO)", method: "passkey" });
+    const items = ((await c.req("GET", "/v1/approvals/register", { key: A.session })).json as unknown as { items: Record<string, unknown>[] }).items, of = (id: string) => items.find((i) => i.proposal_id === id);
+    expect(of("P-0011")).toMatchObject({ vendor: "Stockline Data GmbH", currency: "EUR", amount: "240.00", amount_source: "filed", invoice_id: null });
+    expect(of("P-0013")).toMatchObject({ vendor: "Stockline Data GmbH, Bergtex GmbH", payments: 2, amount: "250.00", kind: "payment_batch" });
+    expect(of("P-0014")).toMatchObject({ vendor: null, amount: null, kind: "policy_change" });
+    expect(of("P-0015")).toMatchObject({ vendor: null, amount: null, amount_source: null, kind: null });
+    // Another company's rows under the same number are never read.
+    await audit(B, "2026-11-08T10:00:00Z", "human", "proposal.approved", "P-0011", { terms_sha256: H("4"), approver: "B", method: "passkey" });
+    expect(((await c.req("GET", "/v1/approvals/register", { key: B.key })).json as unknown as { items: Record<string, unknown>[] }).items[0]).toMatchObject({ proposal_id: "P-0011", vendor: null, amount: null });
   });
 
   it("pages by before, refuses a malformed one, and reads only the caller's company", async () => {

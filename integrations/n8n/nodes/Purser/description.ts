@@ -40,8 +40,9 @@ export const purserDescription = {
       options: [{ name: "Invoice", value: "invoice" }, { name: "Proposal", value: "proposal" }] },
     { displayName: "Operation", name: "operation", type: "options", noDataExpression: true, default: "getAll", displayOptions: { show: { resource: ["invoice"] } }, options: opsOf("invoice") },
     { displayName: "Operation", name: "operation", type: "options", noDataExpression: true, default: "create", displayOptions: { show: { resource: ["proposal"] } }, options: opsOf("proposal") },
-    { displayName: "Invoice ID", name: "invoiceId", type: "string", required: true, default: "", placeholder: "AP-0004",
-      displayOptions: { show: { resource: ["invoice", "proposal"], operation: ["get", "create"] }, hide: { resource: ["proposal"], operation: ["get"] } } },
+    // Twice, one per operation that needs it: n8n hides a field as soon as any one "hide" rule matches, so no hide here.
+    { displayName: "Invoice ID", name: "invoiceId", type: "string", required: true, default: "", placeholder: "AP-0004", displayOptions: { show: { resource: ["invoice"], operation: ["get"] } } },
+    { displayName: "Invoice ID", name: "invoiceId", type: "string", required: true, default: "", placeholder: "AP-0004", displayOptions: { show: { resource: ["proposal"], operation: ["create"] } } },
     { displayName: "Proposal ID", name: "proposalId", type: "string", required: true, default: "", placeholder: "P-0009", displayOptions: { show: { resource: ["proposal"], operation: ["get"] } } },
     { displayName: "Status", name: "status", type: "string", default: "", placeholder: "ready", description: "Only invoices with this status",
       displayOptions: { show: { resource: ["invoice"], operation: ["getAll"] } }, routing: { send: { type: "query", property: "status" } } },

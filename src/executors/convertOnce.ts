@@ -15,9 +15,17 @@ export const nothingMade = (e: unknown): boolean =>
   refusedOutright(e) || e instanceof HeldBeforeCreate || e instanceof ActOff || e instanceof ActCapReached
   || (!(e instanceof AirwallexError) && STAND_IN_REFUSALS.has(String((e as { code?: unknown } | null)?.code)));
 
+/**
+ * A payout row that stands before its exchange is on record: only in a ledger put back to an earlier copy, which was told
+ * that this payment went to the bank (src/payouts/sentBeforeRestore.ts). Its bill's later payments are then looked up
+ * before the exchange as well, and so is the exchange itself, which the bank may have made.
+ */
+export const sentBeforeExchange = (db: DB, t: { transfer_request_id: string; conversion?: { request_id: string } | null }): boolean => !!t.conversion
+  && !!db.prepare("SELECT 1 FROM transfers WHERE request_id = ?").get(t.transfer_request_id) && !db.prepare("SELECT 1 FROM fx_conversions WHERE request_id = ?").get(t.conversion.request_id);
+
 export interface Convert {
   proposalId: string; requestId: string; validTo: string;
-  /** Whether the step was started before this run (src/policy/saga.ts step). */
+  /** Whether the step was started before this run (src/policy/saga.ts step), or the ledger was put back (sentBeforeExchange). */
   retry: boolean;
   now: () => Date;
   find: () => Promise<Conversion | undefined>;

@@ -117,7 +117,7 @@ describe("reports and closing", () => {
   it("a closed month cannot be posted into; a year close moves the result to retained earnings and locks the year", () => {
     const db = fresh();
     world(db);
-    expect(closeMonth(db, "2026-11", "t", NOW).locked).toBe(true);
+    expect(closeMonth(db, "2026-11", "t", new Date("2026-12-01T09:00:00Z")).locked).toBe(true);
     const late = purchaseInvoice(db, { date: "2026-11-29", supplier: "Late", doc_ref: "L1", due_date: "2026-12-29", currency: "EUR", created_by: "t", lines: [{ account: "6100", net_cents: 100, vat_code: "P0" }] }, NOW);
     expect(late.posting_date).toBe("2026-12-01");
     const y = closeYear(db, 2026, "t", new Date("2027-01-05T09:00:00Z"));
@@ -193,7 +193,7 @@ describe("settling and closing (review of PR #108)", () => {
 
   it("closing a month closes every month before it", () => {
     const db = fresh();
-    closeMonth(db, "2027-03", "t", NOW);
+    closeMonth(db, "2027-03", "t", new Date("2027-04-01T09:00:00Z"));
     const late = purchaseInvoice(db, { date: "2027-02-10", supplier: "L", doc_ref: "L1", due_date: "2027-03-10", currency: "EUR", created_by: "t", lines: [{ account: "6100", net_cents: 100, vat_code: "P0" }] }, NOW);
     expect(late.posting_date).toBe("2027-04-01");
   });

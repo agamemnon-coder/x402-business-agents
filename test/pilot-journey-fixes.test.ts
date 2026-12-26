@@ -53,8 +53,10 @@ describe("the pilot's pages after the owner's own run", () => {
     const start = between("function startView(q){", "function enrolView(q){");
     expect(start).toContain("sa.href='#/settings?at=people'");
     expect(start.split(",second,").length - 1, "a sandbox company and an ordinary one").toBe(2);
-    expect(en["cs.lost.platform"]).toMatch(/cannot restore your access today: a recovery needs two Purser admins .* there is one\./);
-    expect(nl["cs.lost.platform"]).toMatch(/kan je toegang nu niet herstellen: daarvoor zijn twee Purser-beheerders nodig .* er is er één\./);
+    // It promises nothing, and since 26 Dec 2026 it does not say how many people of Purser there are.
+    expect(en["cs.lost.platform"]).toMatch(/Do not count on Purser to let you back in\./);
+    expect(nl["cs.lost.platform"]).toMatch(/Reken er niet op dat Purser je weer binnenlaat\./);
+    for (const k of ["cs.lost.platform", "cs.cont.w.one_approver"]) for (const m of [en, nl]) expect(m[k]).not.toMatch(/admins|beheerders|there is one|er is er één/);
     for (const m of [en, nl]) for (const k of ["cs.second.h", "cs.second.p", "cs.second.go", "cs.lost.second", "cs.cont.w.one_approver"]) expect(m[k], k).toBeTruthy();
     // The words are true while the owner's own list of people names one: a second one changes them (docs/security/owner-actions.md).
     expect(readFileSync("docs/security/owner-actions.md", "utf8")).toContain("cs.lost.platform");

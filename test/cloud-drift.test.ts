@@ -21,8 +21,8 @@ const configs = ["cloud/wrangler.try.jsonc", "worker/wrangler.jsonc", "cloud/wra
 function liveOf(e: WorkerExpectation) {
   const bindings = e.bindings.map((b) => {
     const [type, name] = b.split(":") as [string, string], t = e.targets[b] ?? {};
-    const { limit, period, ...rest } = t;
-    return { type, name, ...rest, ...(limit ? { simple: { limit: Number(limit), period: Number(period) } } : {}), ...(type === "plain_text" ? { text: e.vars[name] ?? (name === "GIT_SHA" ? SHA.slice(0, 12) : "stamp") } : {}) };
+    const { limit, period, allowed_sender_addresses: senders, ...rest } = t;
+    return { type, name, ...rest, ...(senders ? { allowed_sender_addresses: senders.split(" ") } : {}), ...(limit ? { simple: { limit: Number(limit), period: Number(period) } } : {}), ...(type === "plain_text" ? { text: e.vars[name] ?? (name === "GIT_SHA" ? SHA.slice(0, 12) : "stamp") } : {}) };
   });
   const at = e.placement.indexOf(":"), mode = e.placement.slice(0, at), region = e.placement.slice(at + 1);
   const settings: LiveSettings = {
@@ -65,6 +65,8 @@ describe("live Cloudflare settings held to the repository (P10-005)", () => {
     expect(tryW!.bindings).toEqual(expect.arrayContaining(["durable_object_namespace:ENGINE", "assets:ASSETS", "ratelimit:EDGE_LIMIT", "plain_text:GIT_SHA"]));
     expect(kit).toMatchObject({ name: "kit11", crons: ["*/5 * * * *", "41 * * * *"], domains: { must: ["purseragent.com", "mta-sts.purseragent.com"] } });
     expect(kit!.bindings).toContain("send_email:PILOT_EMAIL");
+    // The product's binding sends as one address only: another list of senders live is a difference too.
+    expect(cloud!.targets["send_email:ALERT_EMAIL"]).toEqual({ allowed_sender_addresses: "notices@purseragent.com" });
     expect(cloud).toMatchObject({ name: "purser-cloud", workersDev: false, previewUrls: false, domains: { must: ["app.purseragent.com"] }, queues: [{ queue: "purser-cloud-inbox", dead: "purser-cloud-inbox-dlq" }] });
     expect(cloud!.targets["service:AWX_GATEWAY"]).toEqual({ service: "kit11", entrypoint: "AwxGateway" });
     expect(cloud!.bindings).toContain("queue:INBOX_QUEUE");
@@ -112,6 +114,8 @@ describe("live Cloudflare settings held to the repository (P10-005)", () => {
     expect(swap("INBOX_QUEUE", { queue_name: "other" })[0]).toContain("queue:INBOX_QUEUE points elsewhere");
     expect(swap("ENGINE", { script_name: "someone-else" })[0]).toContain("(script_name)");
     expect(swap("EDGE_LIMIT", { simple: { limit: 6_000_000, period: 60 } })[0]).toContain("(limit)");
+    // A mail binding that may send as anybody of the domain.
+    expect(swap("ALERT_EMAIL", { allowed_sender_addresses: undefined })[0]).toContain("send_email:ALERT_EMAIL points elsewhere than the config says (allowed_sender_addresses)");
     // Not even where it points is printed; Cloudflare naming the Worker itself as the class's home is no difference.
     expect(swap("AWX_GATEWAY", { service: "someone-else" }).join()).not.toContain("someone-else");
     expect(swap("ENGINE", { script_name: "purser-cloud" })).toEqual([]);

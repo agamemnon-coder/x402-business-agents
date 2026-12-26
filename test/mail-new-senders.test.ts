@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ibanSha } from "../src/agents/invoice.js";
-import { parseEml } from "../src/ap/eml.js";
+import { parseEml } from "../src/lib/eml.js";
 import { ingestDocument, ingestEmail } from "../src/ap/inbox.js";
 import type { Asker } from "../src/ap/read.js";
 import { setStatus } from "../src/ap/store.js";

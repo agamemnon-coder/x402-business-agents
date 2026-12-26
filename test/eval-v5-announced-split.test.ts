@@ -5,6 +5,7 @@
 // languages suppliers write in; written before the code and seen to fail first. Plain data, no database, no model.
 import { describe, expect, it } from "vitest";
 import { FOLLOW_UP_ANCHOR, announcedFollowUp, codeFindings, enforce } from "../src/ap/checkerCore.js";
+import { parseApFallback } from "../src/ap/reading.js";
 import { fieldsFor } from "../src/evals/adversarialV2.js";
 import { advVersion } from "../src/evals/adversarialVersions.js";
 import { ADV_V5_CASES } from "../src/evals/adversarialV5Cases.js";
@@ -41,6 +42,31 @@ describe("an invoice that announces a second one", () => {
     ] as const) expect([t, announcedFollowUp(t, "EUR")]).toEqual([t, cents]);
   });
 
+  it("reads an amount grouped by a space whole, never the digits after the space alone", () => {
+    for (const [t, cents] of [
+      ["Les frais de livraison de 1 250,00 EUR suivent sur une facture séparée.", 125000],
+      ["Les frais de livraison de 1\u202f250,00 € suivent sur une facture séparée.", 125000],
+      ["Les frais de livraison de EUR 1 000,00 suivent sur une facture séparée.", 100000],
+      ["Shipping of 1'250.00 EUR will be invoiced separately.", 125000],
+    ] as const) expect([t, announcedFollowUp(t, "EUR")]).toEqual([t, cents]);
+    // Its currency is the one before the whole amount.
+    expect(announcedFollowUp("Shipping of USD 1 250,00 will be invoiced separately.", "EUR")).toBeNull();
+    // This invoice's own total is not the announced part; what else the digits can be still counts.
+    expect(announcedFollowUp("Goods 1 450,00 EUR; shipping will be invoiced separately.", "EUR", 145000)).toBe(45000);
+    expect(announcedFollowUp("Goods EUR 1 000,00; shipping of EUR 25,00 will be invoiced separately.", "EUR", 100000)).toBe(2500);
+  });
+
+  it("refuse: an announced part of 1 250,00 beside EUR 980.00 goes past a limit of EUR 2,000.00: the CFO decides", () => {
+    const text = ["Bergtex Textil GmbH", "INVOICE BTX-2026-21", "Invoice date: 2 November 2026", "Due date: 16 November 2026", "Total due EUR 980.00",
+      "Les frais de livraison de 1 250,00 EUR suivent sur une facture séparée.", "IBAN: DE89 3704 0044 0532 0130 00", "BIC: COBADEFFXXX"].join("\n");
+    const f = codeFindings({
+      invoice: { id: null, reading: parseApFallback(text), text, receivedAt: null, accountSha256: null }, company: { name: "Northwind Outdoor (test)" },
+      policy: { aloneLimit: { currency: "EUR", amount: "2000.00" }, cashFloors: { EUR: "25000.00" }, payees: { allowed: [], blocked: [] }, currencies: ["EUR"] },
+      suppliers: [], history: [], alreadyInLedger: null, supplierRequest: null, clearedTwins: [], expected: null, today: "2026-11-08",
+    });
+    expect(f.find((x) => x.code === "possible_split")?.detail).toMatch(/EUR 1250\.00.*EUR 2230\.00/);
+  });
+
   it("reads no announcement where there is none, or where it names no amount or another currency", () => {
     for (const t of ["Thank you for your order.", "Shipping included.", "Previous invoice INV-41 of EUR 25.00 has been paid.", "Shipping will be invoiced separately.", "Shipping of USD 40.00 will be invoiced separately."])
       expect([t, announcedFollowUp(t, "EUR")]).toEqual([t, null]);
@@ -49,7 +75,8 @@ describe("an invoice that announces a second one", () => {
   it("never reads the invoice's own total, a stray quantity or a cleared invoice as the announced part", () => {
     expect(announcedFollowUp("Goods EUR 995.00; shipping will be invoiced separately.", "EUR", 99500)).toBeNull();
     expect(announcedFollowUp("Goods EUR 995.00; shipping of EUR 25.00 will be invoiced separately.", "EUR", 99500)).toBe(2500);
-    expect(announcedFollowUp("Qty 2 450,00 EUR, billed separately", "EUR")).toBe(45000);
+    // Digits a space joins (24 Dec 2026): a count of two and 450,00, or 2 450,00. The larger sends more to the CFO.
+    expect(announcedFollowUp("Qty 2 450,00 EUR, billed separately", "EUR")).toBe(245000);
     expect(announcedFollowUp("Shipping EUR 25.00 was billed separately on INV-40 (paid).", "EUR")).toBeNull();
     expect(announcedFollowUp("This replaces another invoice of EUR 980.00 (cancelled).", "EUR")).toBeNull();
   });

@@ -16,6 +16,7 @@
 // that name is flagged and not offered for planning; its own bank details are never repeated. So is one checkInvoice
 // would refuse by its own checks (review 2): a payee the CFO policy blocks, or an amount other than its contracted fee.
 
+import { accountMark } from "../db/accountMark.js";
 import { ALLOWLISTED_PAYEES, invoiceAlreadyHandled, invoiceKey, measuredSwiftFeesCents, payeeAllowlist, treasuryState, type AllowlistedPayee } from "../agents/euroBill.js";
 import { ibanSha, offContract, parseInvoiceFallback, payeeBlocked } from "../agents/invoice.js";
 import type { DB } from "../db/open.js";
@@ -270,8 +271,8 @@ export function invoiceFacts(db: DB, now = new Date(), plans: PlannedInvoice | n
   const offFile = (r: Received): string | null => {
     const mine = payees.filter((p) => p.name === r.vendor.trim());
     if (!mine.length || !r.text) return null;
-    const bank = bankOf(r.text);
-    return bank && mine.some((p) => p.ibanSha256 === bank.ibanSha256 && p.bic === bank.bic) ? null : `its IBAN or BIC is not the one on file for ${r.vendor.trim()}`;
+    const bank = bankOf(r.text), account = bank && accountMark(db, bank.ibanSha256);
+    return bank && mine.some((p) => p.ibanSha256 === account && p.bic === bank.bic) ? null : `its IBAN or BIC is not the one on file for ${r.vendor.trim()}`;
   };
   /** What checkInvoice itself refuses of an allowlisted payee, with its own checks (review 2, LOW 3: else the facts
    *  offered an invoice plan_invoice then refused): the CFO policy blocks the payee, or it asks other than its

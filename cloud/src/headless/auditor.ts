@@ -16,7 +16,7 @@ import type { Caller } from "../auth.js";
 import { isDeactivated } from "../people.js";
 import type { Sql } from "../store.js";
 import { TenantDb, WriteConflict } from "../tenant.js";
-import { HeadlessRefused, type AskRow } from "./asks.js";
+import { filedAs, HeadlessRefused, openAsks, type AskRow } from "./asks.js";
 import { delegationChallenge, type DelegationProof, type DelegationRow } from "./delegation.js";
 
 export const AUDIT_LINK_MAX_DAYS = 30;
@@ -102,16 +102,17 @@ export async function auditView(sql: Sql, secret: string, token: string, now: Da
   const { tenantId, link } = await tenantOfToken(sql, secret, token, now);
   const db = new TenantDb(sql, tenantId);
   const company = await sql.first<{ name: string; slug: string }>("SELECT name, slug FROM tenants WHERE id = ?", [tenantId]);
-  const asks = await db.select<AskRow>("headless_asks", {}, { order: ["proposed_at"], desc: true, limit: 500 });
+  // An ask whose terms do not open is still in the list, its terms null: an auditor sees that it is there.
+  const asks = await openAsks(db, await db.select<AskRow>("headless_asks", {}, { order: ["proposed_at"], desc: true, limit: 500 }));
   const dels = await db.select<DelegationRow>("headless_delegations", {}, { order: ["signed_at"], desc: true, limit: 200 });
   const proofs = new Map((await db.select<DelegationProof>("headless_delegation_proofs", {}, { order: ["signed_at"], desc: true, limit: 1000 })).map((p) => [p.id, p]));
   const payments = await db.select<{ id: string; invoice_id: string; status: string; updated_at: string; body_sha256: string }>("payments", {}, { order: ["updated_at"], desc: true, limit: 500 });
   const quarantine = await db.select<{ id: string; channel: string; reason: string; at: string }>("headless_quarantine", {}, { order: ["at"], desc: true, limit: 200 });
-  const st = (r: AskRow) => (r.status === "waiting" && Date.parse(r.expires_at) <= now.getTime() ? "expired" : r.status);
+  const st = (r: Pick<AskRow, "status" | "expires_at">) => (r.status === "waiting" && Date.parse(r.expires_at) <= now.getTime() ? "expired" : r.status);
   return {
     company: company ? { name: company.name, slug: company.slug } : null, link, read_only: true, money: "test money only (Airwallex sandbox, Alta testnet)",
     how_to_verify: { asks: "SHA-256 of canonical_terms equals terms_sha256", delegations: HOW_DELEGATIONS, payments: "each payment is the engine's; its approval is the CFO's passkey over SHA-256(\"purser/approve/v1\" || terms_sha256), shown by GET /v1/engine/proposals/{id}/dossier to the company" },
-    asks: asks.map((r) => ({ id: r.id, kind: r.kind, source: r.source, status: st(r), canonical_terms: askCanonical(r.kind as AskKind, JSON.parse(r.terms_json) as Record<string, unknown>), terms_sha256: r.terms_sha256, proposed_by: r.proposed_by, proposed_at: r.proposed_at, filed_at: r.filed_at, engine_proposal_id: r.engine_proposal_id, decided_at: r.decided_at })),
+    asks: asks.map((r) => ({ id: r.id, kind: r.kind, source: r.source, status: st(r), canonical_terms: r.terms_json === null ? null : askCanonical(r.kind as AskKind, JSON.parse(r.terms_json) as Record<string, unknown>), terms_sha256: r.terms_sha256, proposed_by: r.proposed_by, proposed_at: r.proposed_at, filed_at: r.filed_at, engine_proposal_id: r.engine_proposal_id, decided_at: r.decided_at, ...filedAs(r) })),
     delegations: dels.map((d) => ({ id: d.id, terms: d.terms_json, terms_sha256: d.terms_sha256, challenge: delegationChallenge(d.terms_sha256), credential_id: d.credential_id, ...signatureOf(proofs.get(d.id)), signed_at: d.signed_at, revoked_at: d.revoked_at })),
     payments: payments.map((p) => ({ id: p.id, invoice_id: p.invoice_id, status: p.status, updated_at: p.updated_at, body_sha256: p.body_sha256 })),
     refusals: [...asks.filter((r) => st(r) === "rejected" || st(r) === "expired").map((r) => ({ kind: "ask", id: r.id, status: st(r), at: r.decided_at ?? r.expires_at })), ...quarantine.map((q) => ({ kind: "quarantined", id: q.id, channel: q.channel, reason: q.reason, at: q.at }))],

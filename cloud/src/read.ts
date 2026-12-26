@@ -1,6 +1,7 @@
 // The read API: everything the company's apps, its accountant and its ERP connectors ask for, as JSON. Reports are
 // computed by the same functions the runner uses (src/ledger/reports.ts), over the cloud's copy of the ledger.
 
+import { isBill } from "../../src/lib/isBill.js";
 import { ageingFrom, balanceSheetFrom, isClosingKey, profitAndLossFrom, quarterRange, trialFrom, vatOverviewFrom, type PostedLine } from "../../src/ledger/reports.js";
 import { totalsOf, type TxRow } from "../../src/money/registerShape.js";
 import type { Cond, TenantDb, Where } from "./tenant.js";
@@ -99,8 +100,8 @@ async function lines(db: TenantDb): Promise<PostedLine[]> {
   const all = await db.select<PostedLine & { entry_id: number }>("ledger_lines", {}, { order: ["entry_id", "line_no"] });
   // A year close's lines are marked as the runner marks them, so P&L and VAT leave them out here too.
   const entries = await db.select<{ entry_id: number; entry_json: string }>("ledger_entries", {}, { order: ["entry_id"] });
-  const closing = new Set(entries.filter((e) => isClosingKey((JSON.parse(e.entry_json) as { source_key?: string | null }).source_key)).map((e) => e.entry_id));
-  return all.map((l) => ({ ...l, closing: closing.has(l.entry_id) }));
+  const of = new Map(entries.map((e) => [e.entry_id, JSON.parse(e.entry_json) as { source_key?: string | null; reverses?: number | null }]));
+  return all.map((l) => ({ ...l, closing: isClosingKey(of.get(l.entry_id)?.source_key), reverses: of.get(l.entry_id)?.reverses ?? null }));
 }
 
 export async function report(db: TenantDb, name: string, q: URLSearchParams, now: Date = new Date()): Promise<unknown> {
@@ -136,7 +137,8 @@ export async function insights(db: TenantDb, now: Date): Promise<unknown> {
   const isCredit = (r: (typeof rows)[number]) => (JSON.parse(r.body_json) as { doc_kind?: string }).doc_kind === "credit_note";
   // Only a credit note a person accepted on the runner counts (red team round 4: an unverified one zeroed what was open).
   const accepted = (r: (typeof rows)[number]) => !!(JSON.parse(r.body_json) as { credit_accepted_at?: unknown }).credit_accepted_at;
-  const open = rows.filter((r) => !isCredit(r) && !["paid", "rejected", "blocked"].includes(r.status));
+  // Only bills are owed: a receipt or a reminder that waits for a look is under waiting (src/lib/isBill.ts).
+  const open = rows.filter((r) => isBill(JSON.parse(r.body_json) as Parameters<typeof isBill>[0]) && !["paid", "paid_elsewhere", "rejected", "blocked"].includes(r.status));
   const sum = (rs: typeof rows) => rs.reduce<Record<string, number>>((m, r) => ({ ...m, [r.currency]: (m[r.currency] ?? 0) + cents(r.total) }), {});
   const owed = new Map<string, number>();
   for (const r of open) owed.set(`${r.vendor.toLowerCase()}|${r.currency}`, (owed.get(`${r.vendor.toLowerCase()}|${r.currency}`) ?? 0) + cents(r.total));

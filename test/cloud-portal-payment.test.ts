@@ -9,6 +9,7 @@ import { APPROVAL_ANSWER_JS } from "../cloud/src/approvalAnswer.js";
 import { COMPANY_JS } from "../cloud/src/consoleCompany.js";
 import { TRACE_JS } from "../cloud/src/consoleTrace.js";
 import { PAYMENT_JS, PAYMENT_WORDS } from "../cloud/src/consolePayment.js";
+import { OUTSIDE_JS } from "../cloud/src/consolePaidElsewhere.js";
 import { OWN_BANK_JS } from "../cloud/src/consoleOwnBank.js";
 import { TODAY_JS } from "../cloud/src/consoleToday.js";
 import { HELD_JS } from "../cloud/src/consoleHeld.js";
@@ -24,7 +25,7 @@ const en = { L: { lang: "en", m: MESSAGES.en, data: {} }, Intl, Date, setTimeout
 
 describe("which keys sign, in the engine's own state", () => {
   const { payKeysOf, payState } = runInNewContext(
-    `${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,AWX_ON=false,ME=null,S=null;const today='2026-12-22';${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${PAYMENT_JS};${TRACE_JS};({payKeysOf,payState})`,
+    `${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,AWX_ON=false,ME=null,S=null;const today='2026-12-22';${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${OUTSIDE_JS};${PAYMENT_JS};${TRACE_JS};({payKeysOf,payState})`,
     en) as { payKeysOf(e: object | null, big?: object): { k: string; n?: number; m?: number; off?: boolean } | null; payState(i: object, p: object | null, twin?: boolean): string };
   const key = (kind: string, cooling_until: string | null = null) => ({ kind, cooling_until });
   const keys = (e: object | null, big?: object) => { const r = payKeysOf(e, big); return r && { ...r }; };
@@ -49,15 +50,15 @@ describe("which keys sign, in the engine's own state", () => {
   });
   it("an invoice held as a possible copy never reads as one that only waits for a signature", () => {
     const i = { id: "AP-1", status: "waiting_cfo", currency: "EUR", total: "1.00", findings: [], unsettled: [] };
-    expect(payState(i, { status: "PENDING_APPROVAL" }, true)).toMatch(/^Held until you decide/);
-    expect(payState(i, { status: "PENDING_APPROVAL" })).not.toMatch(/^Held/);
+    expect(payState(i, { status: "PENDING_APPROVAL" }, true)).toMatch(/^Stopped until you decide/);
+    expect(payState(i, { status: "PENDING_APPROVAL" })).not.toMatch(/^Stopped/);
     // Signed and not gone through (22 Dec 2026): never "waits for a signature".
     for (const [state, w] of [["not_started", /did not leave/], ["expired", /has passed/], ["unknown", /^Unknown\. Look at the bank/]] as const) expect(payState(i, { status: "FAILED", again: { state } })).toMatch(w);
   });
 });
 
 describe("what the seal says while a payment is signed (cloud/src/consolePayment.ts sealAfter, over sendApproval's result)", () => {
-  const src = `${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,ME=null,S=null;const today='2026-12-22';${APPROVAL_ANSWER_JS};${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${PAYMENT_JS}`;
+  const src = `${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,ME=null,S=null;const today='2026-12-22';${APPROVAL_ANSWER_JS};${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${OUTSIDE_JS};${PAYMENT_JS}`;
   type P = { status?: string; cosigned_by?: string[]; second_key?: { signed: { passkey: boolean; security_key: boolean }; message?: string; people?: { passkey: string | null; security_key: boolean; passkeys?: string[]; message?: string }[] } };
   const { sealAfter, sealStateOf, sendApproval, keyStep, keyWords, keyIds, signedByMe } = runInNewContext(`${src};({sealAfter,sealStateOf,sendApproval,keyStep,keyWords,keyIds,signedByMe})`, { ...en }) as {
     keyIds(p: object, eng: object | null): string[]; signedByMe(p: P, ids: string[]): boolean;
@@ -164,7 +165,7 @@ describe("what the seal says while a payment is signed (cloud/src/consolePayment
 });
 
 describe("where a payment ran, from its own record", () => {
-  const load = (AWX_ON: boolean) => runInNewContext(`${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,ME=null,S=null;const today='2026-12-22';${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${PAYMENT_JS};${TRACE_JS};({payState,bankOf})`, { ...en, AWX_ON }) as { payState(i: object, p: null, twin: boolean, bank: string | null): string; bankOf(v: object | null, id: string): string | null };
+  const load = (AWX_ON: boolean) => runInNewContext(`${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,ME=null,S=null;const today='2026-12-22';${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${OUTSIDE_JS};${PAYMENT_JS};${TRACE_JS};({payState,bankOf})`, { ...en, AWX_ON }) as { payState(i: object, p: null, twin: boolean, bank: string | null): string; bankOf(v: object | null, id: string): string | null };
   const i = { id: "AP-1", status: "paid", currency: "EUR", total: "1.00", findings: [], paid_at: "2026-12-21T10:00:00Z" };
   it("names the bank of that payment whether Airwallex is on now or not, and none when the record has none", () => {
     for (const on of [true, false]) {
@@ -180,7 +181,7 @@ describe("where a payment ran, from its own record", () => {
 
 describe("on a phone, the bar at the foot (cloud/src/consolePayment.ts signBar)", () => {
   it("keeps the account's ending in one piece, and changes no word of the line", () => {
-    const { whole } = runInNewContext(`${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,ME=null,S=null;const today='2026-12-22';${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${PAYMENT_JS};${TRACE_JS};({whole})`, { ...en, el: (_: string, cls: string, x: string) => ({ cls, x }) }) as { whole(s: string): string | (string | { cls: string; x: string })[] };
+    const { whole } = runInNewContext(`${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,ME=null,S=null;const today='2026-12-22';${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${OUTSIDE_JS};${PAYMENT_JS};${TRACE_JS};({whole})`, { ...en, el: (_: string, cls: string, x: string) => ({ cls, x }) }) as { whole(s: string): string | (string | { cls: string; x: string })[] };
     const parts = (s: string) => { const r = whole(s); return typeof r === "string" ? { all: r, kept: null } : { all: r.map((x) => (typeof x === "string" ? x : x.x)).join(""), kept: r.filter((x) => typeof x !== "string").map((x) => (x as { x: string }).x) }; };
     for (const [line, kept] of [["Bergtex Textil GmbH, IBAN …3000", "IBAN …3000"], ["Bergtex Textil GmbH, IBAN ...3000", "IBAN ...3000"], ["Bergtex Textil GmbH (…3000), new", "…3000),"], ["Bergtex Textil GmbH, account ending 3000", "ending 3000"], ["Bergtex Textil GmbH, rekening eindigt op 3000", "eindigt op 3000"]] as const)
       expect(parts(line), line).toEqual({ all: line, kept: [kept] });
@@ -190,7 +191,7 @@ describe("on a phone, the bar at the foot (cloud/src/consolePayment.ts signBar)"
   it("brings the reader to the terms, then to the card's own button, and never presses it: no prompt opens from the bar", () => {
     const did: string[] = [], nodes: N[] = [];
     const el = (_: string, __: string, x: unknown) => { const n: N = { textContent: typeof x === "string" ? x : "", setAttribute: () => undefined }; nodes.push(n); return n; };
-    const { signBar } = runInNewContext(`${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,ME=null,S=null;const today='2026-12-22';${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${PAYMENT_JS};${TRACE_JS};({signBar})`, { ...en, el }) as { signBar(p: object, b: object, mine: boolean): object };
+    const { signBar } = runInNewContext(`${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,ME=null,S=null;const today='2026-12-22';${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${OUTSIDE_JS};${PAYMENT_JS};${TRACE_JS};({signBar})`, { ...en, el }) as { signBar(p: object, b: object, mine: boolean): object };
     const card = { scrollIntoView: () => did.push("terms") };
     const button = { disabled: false, closest: () => card, scrollIntoView: () => did.push("button"), focus: () => did.push("focus"), click: () => did.push("click"), onclick: () => did.push("click") };
     signBar({ facts: [["", "EUR 484.00"], ["", "Zeeland Verpakkingen B.V."]] }, button, true);

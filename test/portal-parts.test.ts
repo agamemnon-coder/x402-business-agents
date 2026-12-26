@@ -48,6 +48,16 @@ describe("the reader of the console's script", () => {
   });
 });
 
+describe("what a table of words asks for", () => {
+  const long = "a".repeat(4_000), of = (table: string) => { const s = splitScript(`const W=${table};\nfunction timeline(){return '${long}'}\nfunction aView(){return timeline()}\nfunction start(){return W}\nfunction route(){return aView()}\nstart();`); return s.shell.some((b) => b.names[0] === "timeline"); };
+  it("a sentence that happens to hold a function's name brings nothing into the first script; a table that calls it does", () => {
+    expect(of('{"en":{"a":"the timeline of it"},"nl":{"a":"de tijdlijn"}}')).toBe(false);
+    expect(of('{"en":{"a":timeline},"nl":{"a":"de tijdlijn"}}')).toBe(true);
+    // Not a table of words: a name in a string may be asked for by that name.
+    expect(of('{"first":"timeline"}')).toBe(true);
+  });
+});
+
 describe("one language a file", () => {
   it("every table of words answers in each file as the whole one does in that language", () => {
     const src = blocksOf(one.script), run = (text: string, name: string) => { try { return JSON.stringify(new Script(`${text}\n;${name}`).runInContext(createContext({}))); } catch { return null; } };
@@ -124,8 +134,8 @@ describe("what can be late", () => {
     const late = p.split.late.flatMap((f) => f.blocks);
     // Only a view itself, or a page of its own (REC_PAGES.x = function…), may name one: a whole card of the shell's placed on its page, or a session opened a step further.
     const named = Object.fromEntries(late.map((b) => [b.names.join() || b.text.split("=")[0]!, [...b.words].filter((w) => asks.has(w)).sort()] as const).filter(([, w]) => w.length));
-    // 25 Dec 2026: Agent passports and Call-backs load late; each names its one signature, which is here.
-    expect(named).toEqual({ startView: ["enrolPasskey", "hasPasskeys", "signIn"], callbacksView: ["passkeyFor"], passportsView: ["agpSignAsk", "agpSignPassport"], securityView: ["stopCard"], settingsView: ["securityCard", "stepUp"], laptopsView: ["lpLock"],
+    // 25 Dec 2026: Agent passports and Call-backs load late; each names its one signature, which is here. So does taking a payment out of a batch (26 Dec), which pays nothing.
+    expect(named).toEqual({ startView: ["enrolPasskey", "hasPasskeys", "signIn"], callbacksView: ["passkeyFor"], batchOutView: ["passkeyFor"], passportsView: ["agpSignAsk", "agpSignPassport"], securityView: ["stopCard"], settingsView: ["securityCard", "stepUp"], laptopsView: ["lpLock"],
       "REC_PAGES.access": ["signAccess", "stepUp"], "REC_PAGES.monthly": ["stepUp"], "REC_PAGES.data": ["stepUp"] });
     // The same found in a script of its own: the wrapper goes to the shell, a view that signs stays there whole.
     const own = splitScript(`function route(){return [aView,bView]}\nroute();\nfunction approvalCredential(){return navigator.credentials.get({})}\nfunction wrap(){return approvalCredential()}\nfunction send(){return api('/x/approve')}\nfunction aView(){return [wrap(),send(),'${"a".repeat(3000)}']}\nfunction bView(){return approvalCredential()}`);

@@ -244,10 +244,11 @@ describe("an account number over two lines", () => {
 describe("text a sender wrote to do harm", () => {
   const fill = (x: string, n: number) => x.repeat(Math.ceil(n / x.length)).slice(0, n), line = (x: string) => `Leverancier B.V.\nFactuur 1\n${fill(x, 60_000)}`, lines = (x: string) => fill(`${fill(x, LINE_CAP - 5)}\n`, 200_000);
   it.each(["7,77 x ", "7,77 ", " a", "a-", "1-1-26 1,00 ", "korting 2% binnen ", "(", "1.000 ", "à 1 x "])("takes no longer over %j than over a bill", (x) => {
-    const start = performance.now();
+    const start = process.cpuUsage(); // the processor time of the work itself: a clock also counts what else the machine does
     const bill = "Papier 1 10,00 10,00\nabc\n";
     for (const t of [line(x), lines(x), bill + lines(x), bill + lines(x).replace(/\n/g, "\nabc\n"), `${bill}Papier\n${fill("1,00\n", 100_000)}`]) { read(t, { total: 12_100, subtotal: 10_000 }); supplierName(t, t, "Eigen B.V."); }
-    expect(performance.now() - start).toBeLessThan(3000);
+    const used = process.cpuUsage(start);
+    expect((used.user + used.system) / 1000).toBeLessThan(3000);
   });
   it("leaves out a line it does not read whole: half an amount is another amount", () => {
     expect(read(`Papier ${fill("x", LINE_CAP)} 1.234,56`).lines).toEqual([]);

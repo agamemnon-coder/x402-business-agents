@@ -16,7 +16,7 @@
 //   not_applicable       nothing moved and nothing is booked
 
 import { bookedSql, cardMoneyBack, cardMoneyWords } from "../policy/cardMoney.js";
-import { ledgerInvoiceNo } from "../ap/ledgerKey.js";
+import { billOfPayout } from "../ap/bill.js";
 import { apInvoices } from "../ap/store.js";
 import { bankAccountFor } from "../config/gl.js";
 import type { DB } from "../db/open.js";
@@ -67,9 +67,8 @@ export function transactionRegister(db: DB): Register {
   const approvalOf = db.prepare("SELECT p.proposal_id, a.decision, a.method, a.created_at FROM proposals p LEFT JOIN approvals a ON a.proposal_id = p.proposal_id AND a.approved_sha256 = p.terms_sha256 WHERE p.terms_sha256 = ?");
   const approvalById = db.prepare("SELECT p.proposal_id, p.terms_sha256, a.decision, a.method, a.created_at FROM proposals p LEFT JOIN approvals a ON a.proposal_id = p.proposal_id WHERE p.proposal_id = ?");
 
-  // The payables inbox's invoices, by their payment-ledger number.
-  const inbox = new Map<string, { id: string; invoice_no: string; vendor: string; doc: string }>();
-  if (has(db, "ap_invoices")) for (const i of apInvoices(db)) inbox.set(ledgerInvoiceNo(i.invoice_no, i.vendor), { id: i.id, invoice_no: i.invoice_no, vendor: i.vendor, doc: `/api/payables/invoices/${i.id}/document` });
+  // The payables inbox's invoice each payout was signed for.
+  const billOf = has(db, "ap_invoices") ? billOfPayout(db, apInvoices(db)) : () => undefined;
 
   // Airwallex transfers: supplier and Kit 11 invoice payouts, with the fee Airwallex charged.
   for (const t of db.prepare(`SELECT t.request_id, t.transfer_id, t.invoice_no, t.amount, t.currency, t.method, t.fee_actual, t.status, t.failure_reason, t.approval_sha256, t.updated_at,
@@ -77,7 +76,7 @@ export function transactionRegister(db: DB): Register {
     { request_id: string; transfer_id: string | null; invoice_no: string; amount: string; currency: string; method: string | null; fee_actual: string | null; status: string; failure_reason: string | null; approval_sha256: string; updated_at: string; vendor: string | null; iban_last4: string | null }[]) {
     const moved = t.status === "SENT" || t.status === "PAID";
     const fee = /^([A-Z]{3}) (\d+\.\d{2})$/.exec(t.fee_actual ?? "");
-    const ap = inbox.get(t.invoice_no);
+    const ap = billOf(t);
     const feeSame = fee && fee[1] === t.currency ? toCents(fee[2]!) : 0;
     drafts.push({
       id: `transfer:${t.request_id}`, at: t.updated_at, direction: "out",
@@ -87,7 +86,7 @@ export function transactionRegister(db: DB): Register {
       amount: t.amount, currency: t.currency, eur_equivalent: t.currency === "EUR" ? t.amount : null,
       fee: fee ? { amount: fee[2]!, currency: fee[1]! } : null, moved, status: t.status,
       status_words: (TRANSFER_WORDS[t.status] ?? words(t.status)) + (t.failure_reason && !moved ? `: ${t.failure_reason}` : ""),
-      invoice: { ap_id: ap?.id ?? null, supplier_no: ap?.invoice_no ?? t.invoice_no, vendor: ap?.vendor ?? t.vendor ?? "", document: ap?.doc ?? null },
+      invoice: { ap_id: ap?.id ?? null, supplier_no: ap?.invoice_no ?? t.invoice_no, vendor: ap?.vendor ?? t.vendor ?? "", document: ap ? `/api/payables/invoices/${ap.id}/document` : null },
       approval: { required: true, authority: "the CFO's approval of the exact terms", proposal_id: null, terms_sha256: t.approval_sha256, sha: t.approval_sha256 },
       proof: t.transfer_id, book: { prefix: `transfer|${t.request_id}|`, expectCents: -(toCents(t.amount) + feeSame) },
     });

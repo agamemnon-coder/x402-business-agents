@@ -62,13 +62,19 @@ describe("a second key for high-risk payments, in Purser Cloud's engine", () => 
   });
 
   it("switches the rule on only with the CFO's Face ID on the policy change", async () => {
-    // As the console sends it: every trigger as it stands on screen; only what changes is proposed.
+    // The form that changes the rule is drawn from the rule in force.
+    const rule = async () => (await c.req("GET", "/v1/engine", { key: A.session })).json.second_key_rule;
+    const OFF = { "approval.second_key_eur": "", "approval.second_key_new_payee": "off", "approval.second_key_bank_changed": "off", "approval.second_key_new_country": "off" };
+    expect(await rule()).toEqual(OFF);
+    // A caller that sends every trigger as it stands: only what changes is proposed.
     const r = await c.req("POST", "/v1/engine/policy/second-key", { key: A.session, body: { changes: [{ key: "approval.second_key_eur", to: "1000.00" }, { key: "approval.second_key_new_payee", to: "off" }, { key: "approval.second_key_bank_changed", to: "off" }, { key: "approval.second_key_new_country", to: "off" }] } });
     expect(r.status, JSON.stringify(r.json)).toBe(200);
     const change = r.json.proposal as Proposal;
     expect(change).toMatchObject({ kind: "policy_change", status: "PENDING_APPROVAL" });
     expect((await c.req("POST", "/v1/engine/policy/second-key", { key: A.session, body: { changes: [{ key: "approval.four_eyes_eur", to: "" }] } })).status).toBe(409);
+    expect(await rule(), "proposed is not in force").toEqual(OFF);
     expect((await approve(change, phone)).json).toMatchObject({ status: "approved" });
+    expect(await rule()).toEqual({ ...OFF, "approval.second_key_eur": "1000.00" });
     expect((await proposal(change.id)).status).toBe("EXECUTED");
   });
 

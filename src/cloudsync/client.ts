@@ -7,12 +7,18 @@
 // The API key comes from the environment (PURSER_CLOUD_KEY), never from code, git or a log.
 
 import { createHash } from "node:crypto";
+import { accountMark, isMarked } from "../db/accountMark.js";
 import type { DB } from "../db/open.js";
+import { billOfPayout } from "../ap/bill.js";
 import { readDoc } from "../ap/docStore.js";
 import { BANK_FILE_STATUS, ownBankWords } from "../lib/ownBankWords.js";
 import { ownBankState } from "../payouts/ownBank.js";
+import { openBatchOf } from "../policy/batchLines.js";
 import { accountTokens, withAccountToken } from "../ap/accountToken.js";
 import { publicInvoice } from "../ap/public.js";
+import { ledgerHistory } from "../ap/checks.js";
+import { isOwnBill, ownCheckStands, ownDebit } from "../ap/ownBills.js";
+import { heldBills } from "../policy/debitHold.js";
 import { apInvoices } from "../ap/store.js";
 import { ingestEmail, type InboxDeps } from "../ap/inbox.js";
 import { scanRefusal } from "../lib/fileRefusal.js";
@@ -138,18 +144,30 @@ export function batchesFor(db: DB, state: CloudState, opts: { now?: Date; maxDoc
   // 22 Dec: an invoice whose bank file was made is signed, so the read model says that and not "waits for the CFO"
   // (src/payouts/ownBank.ts); it says paid only when the invoice itself does.
   const bankFiles = has(db, "bank_files") && has(db, "bank_statement_entries") && has(db, "bank_statement_clears");
-  const token = invoices.length ? accountTokens(db) : () => "";
+  // 24 Dec 2026: a sandbox company's own bill goes with whether its last check still stands (src/ap/ownBills.ts).
+  // And with whether its supplier collects it itself, said by it or by another copy: left out where that cannot be read.
+  const anyOwn = invoices.some(isOwnBill), history = anyOwn ? ledgerHistory(db) : [];
+  const debits = ((): ReturnType<typeof heldBills> | undefined => { try { return anyOwn ? heldBills(db) : []; } catch { return undefined; } })();
+  // 24 Dec: a payment in a batch that waits names it, so a page or an alert leads to the batch: nobody can sign one payment of it.
+  const batches = has(db, "batch_lines");
+  // The account in the ledger's own form: its mark under the company's key where the ledger was converted (../db/accountMark.ts),
+  // else its token under the ledger's own key (../ap/accountToken.ts). Never its plain hash.
+  const marked = isMarked(db), token = invoices.length && !marked ? accountTokens(db) : () => "";
+  const accountSent = (i: ReturnType<typeof publicInvoice>) =>
+    marked ? { ...i, reading: { ...i.reading, account_sha256: i.reading.account_sha256 && accountMark(db, i.reading.account_sha256) } } : withAccountToken(i, token);
   const inv = invoices.map((i) => {
+    const batch = batches && i.status === "waiting_cfo" && i.proposal_id ? openBatchOf(db, i.proposal_id) : null;
     const own = bankFiles && i.status === "waiting_cfo" && i.proposal_id ? ownBankState(db, i.proposal_id) : null;
     const status = own ? BANK_FILE_STATUS : i.status;
     return {
       id: i.id, vendor: i.vendor, invoice_no: i.invoice_no, due_date: i.due_date, currency: i.currency, total: i.total, status, doc_sha256: i.doc_sha256,
-      // The reading masked (last four and the account's token): neither the full account nor its hash leaves the runner (seam review L2; ../ap/accountToken.ts).
-      received_at: i.received_at, updated_at: i.updated_at, body: { ...withAccountToken(publicInvoice(i), token), ...(own ? { status, status_words: ownBankWords(own, "en"), review_note: `${ownBankWords(own, "en")}: the CFO signed it, and it became a file for the company's own bank.`, own_bank: own } : {}) } as unknown as Record<string, unknown>,
+      // The reading masked (last four and the account's token or mark): neither the full account nor its hash leaves the runner (seam review L2).
+      received_at: i.received_at, updated_at: i.updated_at, body: { ...accountSent(publicInvoice(i)), ...(batch ? { in_batch: batch } : {}), ...(isOwnBill(i) ? { own_checked: ownCheckStands(db, i, new Date(now), history), ...((d) => (d === undefined ? {} : { own_debit: d }))(ownDebit(db, i, debits)) } : {}), ...(own ? { status, status_words: ownBankWords(own, "en"), review_note: `${ownBankWords(own, "en")}: the CFO signed it, and it became a file for the company's own bank.`, own_bank: own } : {}) } as unknown as Record<string, unknown>,
     };
   });
-  const payments = (db.prepare("SELECT request_id, transfer_id, invoice_no, amount, currency, method, fee_actual, status, updated_at FROM transfers ORDER BY updated_at").all() as Record<string, string | null>[])
-    .map((p) => ({ id: p.request_id!, invoice_id: invoices.find((i) => p.invoice_no === `${i.invoice_no} · ${i.vendor}`)?.id ?? null, status: p.status!.toLowerCase(), updated_at: p.updated_at!, body: p }));
+  const billOf = billOfPayout(db, invoices);
+  const payments = (db.prepare("SELECT request_id, transfer_id, invoice_no, amount, currency, method, fee_actual, status, updated_at, approval_sha256 FROM transfers ORDER BY updated_at").all() as Record<string, string | null>[])
+    .map(({ approval_sha256, ...p }) => ({ id: p.request_id!, invoice_id: billOf({ invoice_no: p.invoice_no!, approval_sha256: approval_sha256! })?.id ?? null, status: p.status!.toLowerCase(), updated_at: p.updated_at!, body: p }));
   const entries = has(db, "ledger_entries") ? ledgerRows(db).filter((e) => e.entry_id > state.ledger.entry_id) : [];
   // The transactions register, derived here from the rail tables; the cloud keeps each row versioned.
   const transactions = transactionRegister(db).rows.map((r) => ({ id: r.id, at: r.at, rail: r.rail, direction: r.direction, currency: r.currency, moved: r.moved, reconciliation: r.reconciliation, body: r as unknown as Record<string, unknown> }));

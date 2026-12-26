@@ -69,7 +69,7 @@ function renderPages(answers: Record<string, unknown>, who: unknown): Record<"sh
     title: () => undefined, view: () => (roots[current] ??= mk("main")), api: async (path: string) => answers[path.split("?")[0]!], me: async () => who, ME: who, NL: false,
     btn: (label: string) => mk("button", "btn", label), fld: (label: string, c: unknown) => mk("div", "", [label, c]), note: (text: string) => mk("p", "note", text),
     stateBox: (_k: string, _i: string, a: string, b: string) => mk("div", "state", [a, b]), stamp: (x: string) => x, day: (x: string) => String(x).slice(0, 10), cur: (c: string) => c, cents: (n: number) => (n / 100).toFixed(2), mc: (c: string, n: number) => `${c} ${(n / 100).toFixed(2)}`, ma: (c: string, a: string) => `${c} ${a}`,
-    riseIn: () => undefined, Expired: class {}, tile: (label: string, _i: string, value: string, extra: string) => mk("div", "tile", [label, value, extra]), dcard: (cls: string, h: string, sub: string, body: unknown) => mk("section", cls, [h, sub, body]),
+    heldWhy: () => "held", riseIn: () => undefined, Expired: class {}, tile: (label: string, _i: string, value: string, extra: string) => mk("div", "tile", [label, value, extra]), dcard: (cls: string, h: string, sub: string, body: unknown) => mk("section", cls, [h, sub, body]),
     document: { querySelector: () => null, querySelectorAll: () => [], createElementNS: (_n: string, tag: string) => mk(tag) }, window: { print: () => undefined, matchMedia: () => ({ matches: true }) }, matchMedia: () => ({ matches: true }),
     setTimeout: () => 0, clearTimeout: () => undefined, $: () => null,
     // The Settings page's Feedback box (cloud/src/consoleCompany.ts), which the pilot programme page shows too.
@@ -230,6 +230,9 @@ describe("the supplier list: brought by the company, never a full IBAN, never on
     expect(ibanValid("NL91ABNA0417164301")).toBe(false);
     expect(ibanValid("NL91")).toBe(false);
     expect(csvRows("name,iban\n\"Acme, \"\"B.V.\"\"\",NL91ABNA0417164300\n")).toEqual([["name", "iban"], ["Acme, \"B.V.\"", "NL91ABNA0417164300"]]);
+    // A quote that is never closed would swallow every row after it: refused, with nothing imported.
+    expect(() => csvRows("name,iban\n\"Acme B.V.,NL91ABNA0417164300\nBergtex GmbH,DE89370400440532013000\n")).toThrow(/never closed/);
+    expect(csvRows("name\n5\" pipe\n")).toEqual([["name"], ["5\" pipe"]]);
   });
 
   it("imports names, last fours and hashes; a listed supplier's invoice still waits for a person and the CFO", async () => {
@@ -308,6 +311,13 @@ describe("the supplier list: brought by the company, never a full IBAN, never on
     }
     expect((await c.env.sql.all("SELECT id FROM supplier_list WHERE tenant_id = ?", [S.id])).length).toBe(before);
     // A payments file's over-long invoice number is refused, not cut.
+    // Two long numbers that differ only after their sixtieth character are two payments, never one "already there".
+    const same = "8".repeat(70);
+    const both = await c.req("POST", "/v1/shadow/import", { key: S.session, headers: await up(c, S), body: { csv: `invoice_no,amount,date\n${same}1,10,2026-11-20\n${same}2,10,2026-11-20\n` } });
+    expect(both.json).toMatchObject({ added: 2, already: 0 });
+    // One kept before under the cut name is still known as the same payment.
+    await c.env.sql.run("UPDATE shadow_marks SET id = ? WHERE tenant_id = ? AND invoice_no = ?", [`c_${"8".repeat(60)}_2026-11-20_1000`, S.id, `${same}1`]);
+    expect((await c.req("POST", "/v1/shadow/import", { key: S.session, headers: await up(c, S), body: { csv: `invoice_no,amount,date\n${same}1,10,2026-11-20\n` } })).json).toMatchObject({ added: 0, already: 1 });
     const p = await c.req("POST", "/v1/shadow/import", { key: S.session, headers: await up(c, S), body: { csv: `invoice_no,amount,date\n${"9".repeat(121)},10,2026-11-20\n` } });
     expect(p.status).toBe(400);
     expect(String(p.json.error)).toMatch(/longer than 120/);
@@ -376,16 +386,16 @@ describe("the pilot's figures, defined once and the same on every page", () => {
     const rows = Object.fromEntries(Object.entries(pages.roots).map(([k, v]) => [k, rowsOf(v)])) as Record<string, string[]>;
     const C = (prog as unknown as Prog).checks;
     // The checks' table: the same rows, word for word and number for number, on all three pages.
-    const table = (r: string[]) => r.filter((x) => /^(Invoices|Held for review|Stopped as fraud or duplicate|Waiting for a new supplier|Held by other checks)\b/.test(x) && x.split("|").length === 4);
+    const table = (r: string[]) => r.filter((x) => /^(Invoices|Stopped for review|Stopped as fraud or duplicate|Waiting for a new supplier|Stopped by other checks)\b/.test(x) && x.split("|").length === 4);
     expect(table(rows.shadow!)).toHaveLength(5);
     expect(table(rows.pilot!)).toEqual(table(rows.shadow!));
     expect(table(rows.exit!)).toEqual(table(rows.shadow!));
-    expect(table(rows.shadow!)).toContain(`Held for review Purser's checks held it for a person|${C.yours.held_for_review}|${C.practice.held_for_review}|${C.all.held_for_review}`);
+    expect(table(rows.shadow!)).toContain(`Stopped for review Purser's checks stopped it for a person|${C.yours.held_for_review}|${C.practice.held_for_review}|${C.all.held_for_review}`);
     // The exit report's groups and the pilot page's step say the same counts with the same words.
     expect(rows.exit).toContain(`Invoices|${C.yours.invoices}|${C.practice.invoices}`);
-    expect(rows.exit).toContain(`Held for review|${C.yours.held_for_review}|${C.practice.held_for_review}`);
+    expect(rows.exit).toContain(`Stopped for review|${C.yours.held_for_review}|${C.practice.held_for_review}`);
     expect(rows.exit).toContain(`Stopped as fraud or duplicate|${C.yours.stopped}|${C.practice.stopped}`);
-    expect(rows.pilot!.join("\n")).toContain(`${C.all.invoices} invoices · ${C.all.held_for_review} held for review · ${C.all.stopped} stopped as fraud or duplicate`);
+    expect(rows.pilot!.join("\n")).toContain(`${C.all.invoices} invoices · ${C.all.held_for_review} stopped for review, ${C.all.stopped} of them as fraud or duplicate`);
     // Released is not invoices: where they differ, the pages say how many were not filed and why.
     const R = (prog as unknown as { practice_released: { released: number; filed: number; not_filed: number } }).practice_released;
     expect(R.released).toBe(R.filed + R.not_filed);

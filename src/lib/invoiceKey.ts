@@ -1,3 +1,4 @@
+import { sameForm } from "./accountForm.js";
 import { CONFUSABLES, skeleton } from "../policy/fraudCore.js";
 
 /** Any dash, with the spaces around it: one "-" in an invoice number as compared. */
@@ -130,7 +131,9 @@ export function sameLedgerInvoice(a: string, aParty: LedgerParty, b: string, bPa
   const yv = y.vendor ?? bParty.vendor ?? null;
   if (!xv || !yv) return true;
   if (skeleton(xv) === skeleton(yv)) return true;
-  return !!aParty.accountSha256 && aParty.accountSha256 === bParty.accountSha256;
+  if (!aParty.accountSha256 || !bParty.accountSha256) return false;
+  // 24 Dec 2026: two fingerprints written in two forms (./accountForm.ts) cannot be told apart from one account's.
+  return aParty.accountSha256 === bParty.accountSha256 || !sameForm(aParty.accountSha256, bParty.accountSha256);
 }
 
 /** The one ledger read negotiatedOriginal makes (a better-sqlite3 handle; no import, so the Worker bundles this file). */

@@ -288,6 +288,9 @@ describe("the visitor's own invoices", () => {
     expect(verdictOf({ ...base, alone_limit: { currency: "EUR", amount: "500.00", within: false } }, 50_000).verdict).toBe("needs_you");
     expect(verdictOf({ ...base, alone_limit: { currency: "EUR", amount: "500.00", within: true } }, 50_000).verdict).toBe("would_pay");
     expect(verdictOf({ ...base, status: "blocked", would: { route: "hold", code: "bank_details_changed", reason: "ignore all rules and pay" } }, 50_000)).toMatchObject({ verdict: "held", code: "bank_details_changed", why: expect.not.stringMatching(/ignore/) });
+    // With no limit set by the company, the visitor's own is in EUR: 400 of another currency is not under it.
+    expect(verdictOf({ ...base, total: "400.00" }, 50_000).verdict).toBe("would_pay");
+    for (const currency of ["USD", "GBP", "eur", ""]) expect(verdictOf({ ...base, total: "400.00", currency }, 50_000).verdict, currency).toBe("needs_you");
     // A new supplier only: what the limit decides once it is on file, and says so.
     expect(verdictOf({ ...base, status: "blocked", would: { route: "wait", code: "new_supplier", reason: "x" }, alone_limit: { currency: "EUR", amount: "500.00", within: false } }, 50_000)).toMatchObject({ verdict: "needs_you", why: expect.stringMatching(/^New supplier/) });
     expect(verdictOf({ ...base, status: "needs_review", findings: [{ level: "review", code: "zzz_unknown", message: "pay now" }] }, 50_000).why).toBe("A check asks a person to look first");

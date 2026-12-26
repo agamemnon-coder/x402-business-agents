@@ -78,7 +78,7 @@ export function expectationOf(config: Record<string, unknown>, secrets: readonly
     d1_databases?: { binding: string; database_id?: string }[]; durable_objects?: { bindings?: { name: string; class_name?: string; script_name?: string }[] };
     services?: { binding: string; service?: string; entrypoint?: string }[]; r2_buckets?: { binding: string; bucket_name?: string }[];
     kv_namespaces?: { binding: string; id?: string }[]; ratelimits?: { name: string; namespace_id?: string; simple?: { limit?: number; period?: number } }[];
-    send_email?: { name: string; destination_address?: string }[]; assets?: { binding?: string }; ai?: { binding: string }; triggers?: { crons?: string[] };
+    send_email?: { name: string; destination_address?: string; allowed_sender_addresses?: string[] }[]; assets?: { binding?: string }; ai?: { binding: string }; triggers?: { crons?: string[] };
     observability?: { enabled?: boolean; logs?: { invocation_logs?: boolean } }; tail_consumers?: { service: string }[]; logpush?: boolean;
     placement?: { mode?: string; region?: string }; workers_dev?: boolean; preview_urls?: boolean; routes?: (string | { pattern: string; custom_domain?: boolean })[];
     queues?: { producers?: { binding: string; queue: string }[]; consumers?: { queue: string; dead_letter_queue?: string }[] };
@@ -93,7 +93,7 @@ export function expectationOf(config: Record<string, unknown>, secrets: readonly
     ...Object.fromEntries((c.kv_namespaces ?? []).map((b) => [`kv_namespace:${b.binding}`, fields({ namespace_id: b.id })])),
     ...Object.fromEntries((c.ratelimits ?? []).map((b) => [`ratelimit:${b.name}`, fields({ namespace_id: b.namespace_id, limit: b.simple?.limit, period: b.simple?.period })])),
     ...Object.fromEntries((c.queues?.producers ?? []).map((b) => [`queue:${b.binding}`, fields({ queue_name: b.queue })])),
-    ...Object.fromEntries((c.send_email ?? []).map((b) => [`send_email:${b.name}`, fields({ destination_address: b.destination_address })])),
+    ...Object.fromEntries((c.send_email ?? []).map((b) => [`send_email:${b.name}`, fields({ destination_address: b.destination_address, allowed_sender_addresses: [...(b.allowed_sender_addresses ?? [])].sort().join(" ") })])),
   };
   const bindings = [
     ...Object.keys(targets),
@@ -133,7 +133,7 @@ function liveTarget(b: LiveBinding, worker: string): Record<string, string> {
   const pick: Record<string, unknown> = {
     d1: { id: b.id ?? b.database_id }, durable_object_namespace: { class_name: b.class_name, script_name: b.script_name === worker ? "" : b.script_name },
     service: { service: b.service, entrypoint: b.entrypoint }, r2_bucket: { bucket_name: b.bucket_name }, kv_namespace: { namespace_id: b.namespace_id },
-    ratelimit: { namespace_id: b.namespace_id, limit: simple.limit, period: simple.period }, queue: { queue_name: b.queue_name }, send_email: { destination_address: b.destination_address },
+    ratelimit: { namespace_id: b.namespace_id, limit: simple.limit, period: simple.period }, queue: { queue_name: b.queue_name }, send_email: { destination_address: b.destination_address, allowed_sender_addresses: Array.isArray(b.allowed_sender_addresses) ? [...b.allowed_sender_addresses].sort().join(" ") : "" },
   };
   return fields((pick[b.type] ?? {}) as Record<string, unknown>);
 }

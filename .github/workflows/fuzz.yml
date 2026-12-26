@@ -18,7 +18,7 @@ on:
       - "worker/src/webauthn.ts"
       - "src/ap/reading.ts"
       - "src/ap/pdfText.ts"
-      - "src/ap/eml.ts"
+      - "src/lib/eml.ts"
       - "src/ap/xmlStrict.ts"
       - "src/ap/structured.ts"
       - "src/ap/peppol.ts"

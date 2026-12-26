@@ -19,6 +19,8 @@
 // confirmation takes a person (actor "human"), a code that matches the one sent, and a parsed input (zod). Everything is
 // in the ledger (payee_cooling), so a restart forgets nothing.
 
+import { sameAccount, storeAccount } from "../db/accountMark.js";
+import { DocUnopenable } from "../db/ledgerSeal.js";
 import { createHash, createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { audit, type Actor } from "../audit/log.js";
@@ -115,7 +117,7 @@ export function startCooling(db: DB, a: { vendor: string; beneficiaryId: string;
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'NONE')
     ON CONFLICT(beneficiary_id) DO UPDATE SET started_at = excluded.started_at, hours = MAX(payee_cooling.hours, excluded.hours), source_proposal_id = excluded.source_proposal_id, reason = excluded.reason,
       old_beneficiary_id = excluded.old_beneficiary_id, old_account_last4 = excluded.old_account_last4, old_bic = excluded.old_bic, micro_required = MAX(payee_cooling.micro_required, excluded.micro_required)`)
-    .run(id, a.vendor, a.beneficiaryId, a.accountSha256, a.accountLast4, a.bic ?? null, a.oldBeneficiaryId ?? null, old?.iban_last4 ?? null, old?.bic ?? null, a.reason, a.sourceProposalId, now.toISOString(), hours, smallEur(db), microOn(db) ? 1 : 0);
+    .run(id, a.vendor, a.beneficiaryId, storeAccount(db, a.accountSha256), a.accountLast4, a.bic ?? null, a.oldBeneficiaryId ?? null, old?.iban_last4 ?? null, old?.bic ?? null, a.reason, a.sourceProposalId, now.toISOString(), hours, smallEur(db), microOn(db) ? 1 : 0);
   const row = db.prepare("SELECT * FROM payee_cooling WHERE beneficiary_id = ?").get(a.beneficiaryId) as CoolingRow;
   audit(db, "system", "payee.cooling_started", row.cooling_id, { vendor: a.vendor, reason: a.reason, from_last4: row.old_account_last4, to_last4: a.accountLast4, hours: row.hours, micro_required: row.micro_required === 1, source_proposal_id: a.sourceProposalId }, now);
   return row;
@@ -169,7 +171,12 @@ function sourceRefusal(db: DB, r: CoolingRow): string | null {
   } catch { return `${r.source_proposal_id}: the stored terms cannot be read`; }
   if (p.status !== "EXECUTED") return `${r.source_proposal_id} is ${p.status}, not a change that was applied`;
   if ((t.kind !== "payee_change" && t.kind !== "payee_add") || t.vendor !== r.vendor) return `${r.source_proposal_id} is not ${r.vendor}'s bank-detail change`;
-  if (t.kind === "payee_change" && (typeof t.new_iban !== "string" || ibanSha(t.new_iban) !== r.account_sha256)) return `${r.source_proposal_id} changed ${r.vendor}'s account to another account than …${r.account_last4}`;
+  let same: boolean;
+  try { same = t.kind !== "payee_change" || (typeof t.new_iban === "string" && sameAccount(db, ibanSha(t.new_iban), r.account_sha256)); } catch (e) {
+    if (!(e instanceof DocUnopenable)) throw e;
+    return `whether ${r.source_proposal_id} changed ${r.vendor}'s account to …${r.account_last4} cannot be told now: ${e.message}`;
+  }
+  if (!same) return `${r.source_proposal_id} changed ${r.vendor}'s account to another account than …${r.account_last4}`;
   return approvalSignatureRefusal(db, r.source_proposal_id);
 }
 

@@ -39,7 +39,7 @@ async function newsView(){const onPage=running();
   const out=[head(wn('h'),wn('lede'))];
   for(const r of NEWS)out.push(el('div','lab',el('h2','',stampDay(Date.parse(r.date+'T12:00:00Z')))),el('ul','card rows wn',r.items.map((i)=>{
     const words=el('span','wn-t',i[NL?'nl':'en']),href=newsHref(i,m);if(!href)return el('li','row-s',words);
-    const a=el('a','row-s',[words,el('span','wn-go',[tabName(href.slice(2).split('?')[0]),ic('chevron-right')])]);a.href=href;return el('li','',a)})));
+    const a=el('a','row-s',[words,el('span','wn-go',[/^#\/welcome/.test(href)?(NL?'Je eerste stappen':'Your first steps'):tabName(href.slice(2).split('?')[0]),ic('chevron-right')])]);a.href=href;return el('li','',a)})));
   ${/* From the top: a phone comes here from the foot of More, and the first line says it is test money. */""}
   if(!onPage())return;view().replaceChildren(...out);scrollTo(0,0)}
 `;

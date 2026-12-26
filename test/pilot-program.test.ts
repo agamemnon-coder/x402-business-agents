@@ -132,6 +132,19 @@ describe("the pilot programme in Purser Cloud", () => {
     expect((await c.req("GET", "/v1/pilot/program", { key: Q.key })).json).toMatchObject({ started: false, released: 0 });
   }, 120_000);
 
+  it("goes on after a month's invoice quota was the stop, and every company looked at goes to the back of the line", async () => {
+    await c.env.sql.run("UPDATE pilot_program SET stopped = 'invoice_quota', updated_at = '2026-01-01T00:00:00.000Z' WHERE tenant_id = ?", [P.id]);
+    const run = await runPilotDrip({ sql: c.env.sql, engine: c.env.engine! }, c.clock.now);
+    expect(run).toMatchObject({ companies: 1 });
+    expect(run.released).toBeGreaterThan(0);
+    // Nothing due: looked at, and behind the others next time, so two hundred quiet ones never keep the rest waiting.
+    const total = (await c.env.sql.first<{ released: number }>("SELECT released FROM pilot_program WHERE tenant_id = ?", [P.id]))!.released;
+    await c.env.sql.run("UPDATE pilot_program SET pace = 'realtime', clock_ms = 0, clock_at = ?, updated_at = '2026-01-01T00:00:00.000Z' WHERE tenant_id = ?", [c.clock.now.toISOString(), P.id]);
+    expect(await runPilotDrip({ sql: c.env.sql, engine: c.env.engine! }, c.clock.now)).toEqual({ companies: 1, released: 0 });
+    expect(await c.env.sql.first("SELECT released, updated_at FROM pilot_program WHERE tenant_id = ?", [P.id])).toEqual({ released: total, updated_at: c.clock.now.toISOString() });
+    await c.env.sql.run("UPDATE pilot_program SET pace = 'now' WHERE tenant_id = ?", [P.id]);
+  }, 120_000);
+
   it("shows time saved measured by Purser's clock against an assumption labelled as one, and the cases it stopped", async () => {
     const r = await c.req("GET", "/v1/pilot/program", { key: P.key });
     const T = r.json.time_saved as { invoices_handled: number; measured: { invoices: number; median_ms: number | null }; assumption: { manual_minutes_per_invoice: number; label: string }; minutes_saved: number | null };
@@ -170,6 +183,24 @@ describe("the pilot programme in Purser Cloud", () => {
     expect(q.status).toBe(201);
     expect(q.json).toMatchObject({ released: 1, stopped: null });
   });
+
+  it("a month's quota stops the drip for that month only: the new month's first run releases again", async () => {
+    const N = await c.tenant("pilot-quota", { pilot: true }), deps = { sql: c.env.sql, engine: c.env.engine! };
+    const state = () => c.env.sql.first<{ released: number; stopped: string | null }>("SELECT released, stopped FROM pilot_program WHERE tenant_id = ?", [N.id]);
+    expect((await c.req("POST", "/v1/pilot/program/start", { key: N.session, body: { pace: "realtime" } })).status).toBe(201);
+    const month = c.clock.now.toISOString().slice(0, 7), end = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 1) - 300_000), next = new Date(end.getTime() + 600_000);
+    // The month's practice invoices are used up; the company's window is long enough to reach the next month.
+    await c.env.sql.run("INSERT INTO intake_counts (tenant_id, month, channel, n, updated_at) VALUES (?, ?, 'generated', 100000, ?) ON CONFLICT (tenant_id, month, channel) DO UPDATE SET n = 100000", [N.id, month, end.toISOString()]);
+    await c.env.sql.run("UPDATE pilot_window SET ends_at = ? WHERE tenant_id = ?", [new Date(next.getTime() + 5 * DAY).toISOString(), N.id]);
+    const before = (await state())!.released;
+    await runPilotDrip(deps, end);
+    await runPilotDrip(deps, end);
+    expect(await state()).toEqual({ released: before, stopped: "invoice_quota" });
+    await runPilotDrip(deps, next);
+    const after = (await state())!;
+    expect(after.released).toBeGreaterThan(before);
+    expect(after.stopped).toBeNull();
+  }, 120_000);
 
   it("shows a sandbox company its cash from the cloud's own records (the engine's test money and the invoices not yet paid)", async () => {
     const r = await c.req("GET", "/v1/treasury", { key: P.key });

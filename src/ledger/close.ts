@@ -6,12 +6,34 @@
 // year's profit and loss (src/ledger/reports.ts).
 
 import type { DB } from "../db/open.js";
+import { businessDay } from "../lib/businessDay.js";
 import { isProfitAndLoss, RETAINED_EARNINGS } from "./accounts.js";
-import { LedgerRefused, lockMonth, postClosingEntry, type LineInput } from "./core.js";
+import { closedThrough, LedgerRefused, lockMonth, postClosingEntry, type LineInput } from "./core.js";
 import { CLOSING_KEY_PREFIX } from "./reports.js";
 import { closeCheckText, type CloseCheck } from "../accounting/closeGate.js";
 
+/** A close can never be undone, so a period that is not over in the business day's zone is refused: a mistyped year too. */
+function mustBeOver(period: string, now: Date): void {
+  const today = businessDay(now);
+  if (today.slice(0, period.length) <= period) throw new LedgerRefused(`${period} is not over yet (today is ${today}); a close can never be undone, so it is closed after its last day`);
+}
+
+/** The open months with entries before a month: closing it closes them too. */
+export function openMonthsBefore(db: DB, month: string): string[] {
+  return (db.prepare("SELECT DISTINCT substr(posting_date, 1, 7) AS m FROM ledger_entries WHERE posting_date < ? AND substr(posting_date, 1, 7) > ? ORDER BY m").all(`${month}-01`, closedThrough(db) ?? "") as { m: string }[]).map((r) => r.m);
+}
+
+/** What the command closes: one month or one year. Earlier months that are still open are closed only when `withEarlier` says so. */
+export function closeAsked(db: DB, a: { month: string } | { year: number }, withEarlier: boolean, by: string, now = new Date()): ReturnType<typeof closeMonth> | ReturnType<typeof closeYear> {
+  return db.transaction(() => {
+    const open = openMonthsBefore(db, "month" in a ? a.month : `${a.year}-01`);
+    if (open.length && !withEarlier) throw new LedgerRefused(`${open.join(", ")} ${open.length === 1 ? "is" : "are"} still open and would close too, for good; add --with-earlier if that is meant`);
+    return "month" in a ? closeMonth(db, a.month, by, now) : closeYear(db, a.year, by, now);
+  }).immediate();
+}
+
 export function closeMonth(db: DB, month: string, by: string, now = new Date()): { month: string; locked: boolean } {
+  if (/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) mustBeOver(month, now);
   return { month, locked: lockMonth(db, month, by, now, "month") };
 }
 
@@ -32,6 +54,7 @@ export function closeMonthWhenT0Agrees(db: DB, check: CloseCheck, by: string, no
 
 export function closeYear(db: DB, year: number, by: string, now = new Date()): { entry_id: number | null; locked_months: string[] } {
   if (!Number.isInteger(year) || year < 2000 || year > 9999) throw new LedgerRefused(`not a year: ${year}`);
+  mustBeOver(String(year), now);
   const key = `${CLOSING_KEY_PREFIX}${year}`;
   let entryId: number | null = null;
   // Everything read and written in one IMMEDIATE transaction (review of PR #108, finding 8): an entry another process

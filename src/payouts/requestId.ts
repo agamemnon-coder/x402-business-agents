@@ -39,6 +39,7 @@
 // still converted for once: no plan converts while an earlier conversion of the same bill has no answer or its money is
 // not in yet (src/policy/conversions.ts), and one that was made is in the balance the next plan pays from.
 
+import { sameForm } from "../lib/accountForm.js";
 import { createHash } from "node:crypto";
 import type { Transfer } from "../airwallex/port.js";
 import { audit } from "../audit/log.js";
@@ -133,7 +134,12 @@ interface ClosedRow { request_id: string; invoice_no: string; transfer_id: strin
 function closedRows(db: DB, b: PayoutBill): ClosedRow[] {
   const mine = { no: b.invoice_no, party: { ...partyOf(db, b.invoice_no), vendor: b.vendor }, original: b.negotiation?.original_invoice_no ?? negotiatedOriginal(db, b.invoice_no) };
   return (db.prepare("SELECT request_id, invoice_no, transfer_id, method, failure_type FROM transfers WHERE status = 'CANCELLED'").all() as ClosedRow[])
-    .filter((r) => sameBill({ no: r.invoice_no, party: partyOf(db, r.invoice_no), original: negotiatedOriginal(db, r.invoice_no) }, mine));
+    .filter((r) => {
+      const party = partyOf(db, r.invoice_no);
+      // The attempt names the request id: one counted too many is an id the bank has never seen. So no guess here.
+      if (party.accountSha256 && mine.party.accountSha256 && !sameForm(party.accountSha256, mine.party.accountSha256)) throw new Error(`whether ${r.invoice_no} is an earlier payout of this bill cannot be told (its account is kept in another form); nothing is planned`);
+      return sameBill({ no: r.invoice_no, party, original: negotiatedOriginal(db, r.invoice_no) }, mine);
+    });
 }
 
 /** Those with no transfer id: the bank may hold one after all, so it is asked before the bill is planned or paid again. */

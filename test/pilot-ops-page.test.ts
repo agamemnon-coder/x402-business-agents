@@ -8,6 +8,7 @@ import { OWN_BANK_JS } from "../cloud/src/consoleOwnBank.js";
 import { HELD_JS } from "../cloud/src/consoleHeld.js";
 import { KEY_STEP_JS } from "../cloud/src/keyStep.js";
 import { NL_EXACT } from "../cloud/src/consoleNl.js";
+import { OUTSIDE_JS } from "../cloud/src/consolePaidElsewhere.js";
 import { STOPPED_BY, TODAY_JS } from "../cloud/src/consoleToday.js";
 import { I18N_JS, MESSAGES } from "../src/ui/i18n.js";
 import { ANOTHER_PAYMENT, CANNOT_RUN_AS_SIGNED, NEVER_ANEW } from "../src/policy/blocked.js";
@@ -52,7 +53,7 @@ interface Said { h: string; b: string; by: string | null; why: string | null; go
 const say = (NL: boolean) => {
   const { opsAgain } = runInNewContext(`${OPS_JS};({opsAgain})`, { NL }) as { opsAgain(a: object | undefined, write: boolean, bank?: string | null, over?: boolean): Said | null };
   const lang = NL ? "nl" : "en";
-  const { payState } = runInNewContext(`${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,AWX_ON=false,ME=null,S=null;const today='2026-12-22';${OWN_BANK_JS};${TODAY_JS};${OPS_JS};${PAYMENT_JS};${HELD_JS};${TRACE_JS};({payState})`,
+  const { payState } = runInNewContext(`${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,AWX_ON=false,ME=null,S=null;const today='2026-12-22';${OWN_BANK_JS};${TODAY_JS};${OPS_JS};${PAYMENT_JS};${HELD_JS};${OUTSIDE_JS};${TRACE_JS};({payState})`,
     { L: { lang, m: MESSAGES[lang], data: {} }, Intl, Date, setTimeout, el: () => ({}), ic: () => ({}) }) as { payState(i: object, p: object | null): string };
   const top = (again: Again) => payState({ id: "AP-1", status: "waiting_cfo", currency: "EUR", total: "1.00", findings: [], unsettled: [] }, { status: "APPROVED", again });
   return { opsAgain, top, all: (a: Again, bank: string | null = "simulated") => { const v = opsAgain(a, true, bank)!; return [top(a), v.h, v.by, v.b, v.why, v.who].filter(Boolean).join(" "); } };
@@ -177,13 +178,13 @@ describe("what the payment's page says of an approved payment that did not go th
     for (const L of [EN, NL]) expect(L.all(a)).not.toMatch(PAY_AGAIN);
   });
   it("dead, another payee account or a quote that is over: cancel it and pay the invoice again", () => {
-    for (const check of ["payee_changed", "payee_no_match", "quote"]) expect(EN.opsAgain({ state: "dead", by: "code", check }, true)).toMatchObject({ go: null, b: OPS_WORDS.en.dead_b });
+    for (const check of ["payee_changed", "payee_no_match", "quote", "paused_since"]) expect(EN.opsAgain({ state: "dead", by: "code", check }, true)).toMatchObject({ go: null, b: OPS_WORDS.en.dead_b });
     // Every check the engine calls dead has its own answer above: a new one says stop until somebody decides otherwise.
-    expect([...CANNOT_RUN_AS_SIGNED].sort()).toEqual(["already_paid", "filed_at_own_bank", "ledger_tampered", "notary_tampered", "paid_before_restore", "payee_changed", "payee_no_match", "payout_underway", "quote", "terms_changed", "unsigned"]);
-    expect([...NEVER_ANEW].sort()).toEqual([...CANNOT_RUN_AS_SIGNED].filter((c) => !["payee_changed", "payee_no_match", "quote"].includes(c)).sort());
+    expect([...CANNOT_RUN_AS_SIGNED].sort()).toEqual(["already_paid", "filed_at_own_bank", "ledger_tampered", "notary_tampered", "paid_before_restore", "paused_since", "payee_changed", "payee_no_match", "payout_underway", "quote", "terms_changed", "unsigned"]);
+    expect([...NEVER_ANEW].sort()).toEqual([...CANNOT_RUN_AS_SIGNED].filter((c) => !["payee_changed", "payee_no_match", "quote", "paused_since"].includes(c)).sort());
     const { OP_OTHER, OP_ANEW } = runInNewContext(`${OPS_JS};({OP_OTHER,OP_ANEW})`, { NL: false }) as { OP_OTHER: string[]; OP_ANEW: string[] };
     expect([...OP_OTHER].sort()).toEqual([...ANOTHER_PAYMENT].sort());
-    expect([...OP_ANEW]).toEqual(["payee_changed", "payee_no_match", "quote"]);
+    expect([...OP_ANEW]).toEqual(["payee_changed", "payee_no_match", "quote", "paused_since"]);
   });
   it("expired: not paid, and the invoice can be made payable again", () => {
     expect(EN.opsAgain({ state: "expired" }, true)!.go).toBe("free");

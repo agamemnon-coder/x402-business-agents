@@ -60,7 +60,11 @@ export function parseInvoiceFallback(text: string): Invoice {
   };
   // The whole amount or nothing, in any common notation (src/lib/money.ts readAmount): "1.850,00" must never be read
   // as 1.85, because where the parser reads a line the model's reading must agree with it.
-  const total = readAmount(get(/Total due[ \t]+((?:EUR|€)?[ \t\u00a0]*[0-9][0-9.,  \u00a0\u202f]*[0-9](?:[ \t]*(?:EUR|€))?)[ \t]*$/m, "total"));
+  const written = get(/Total due[ \t]+((?:EUR|€)?[ \t\u00a0]*[0-9][0-9.,  \u00a0\u202f]*[0-9](?:[ \t]*(?:EUR|€))?)[ \t]*$/m, "total");
+  // 24 Dec 2026: "1 450.00 EUR" may be a count and 450.00 (src/ap/reading.ts readings), and nothing here proves which:
+  // only the currency before the digits, or a tail nobody writes ("1 000.00"), says it is one amount.
+  const joined = !/^(?:EUR|€)/.test(written) && /\p{Zs}[1-9]\d{0,2}(?:[\p{Zs}.,]\d{3})*[.,]\d{2}(?!\d)/u.test(written);
+  const total = joined ? null : readAmount(written);
   if (total === null) throw new Error("invoice: no total it can read whole");
   return {
     invoice_no: get(/INVOICE\s+(\S+)/, "invoice number"),

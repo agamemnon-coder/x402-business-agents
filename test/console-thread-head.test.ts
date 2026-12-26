@@ -20,7 +20,7 @@ const say = (l: "en" | "nl", i: object, rows: object[] = [], o: object = {}, h: 
 
 /** What a sentence claims, in either language. */
 const CLAIM = {
-  waits: /waits for a signature|a second person signs next|wacht op een handtekening|tweede persoon tekent hierna/i,
+  waits: /waits for face id\.|wacht op face id\.|a second person signs next|wacht op een handtekening|tweede persoon tekent hierna/i,
   sent: /waiting for the bank|wacht op de bank/i,
   paid: /^paid|^the bank paid it|^betaald|^de bank betaalde hem\./i,
   nothing: /nothing is paid|er is niets betaald/i,

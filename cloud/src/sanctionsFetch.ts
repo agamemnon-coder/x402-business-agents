@@ -24,6 +24,7 @@ import { datasetOf, datasetText, SanctionsIngestRefused, SOURCES, type Bounds } 
 import { SanctionsDataset, type SanctionsSource } from "../../src/compliance/sanctions/schema.js";
 import type { RenewalCode } from "../../src/compliance/sanctions/renewalWords.js";
 import { nameTokens, sortedKey } from "../../src/compliance/sanctions/normalise.js";
+import { retryAfter } from "./askAgain.js";
 import { sha256Hex } from "./crypto.js";
 import type { Outbound } from "./monitor.js";
 import { renewalStatements, renewalTables } from "./sanctionsHistory.js";
@@ -76,6 +77,7 @@ export async function fetchEu(fetchFn: Outbound, now: Date, o: FetchOptions = {}
     const res = await fetchFn(url, { method: "GET", redirect: "manual", signal: ac.signal, headers: { accept: "application/xml" } });
     const bad = res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400) || res.redirected || (res.url !== "" && new URL(res.url).host !== EU_HOST);
     if (bad) { void res.body?.cancel().catch(() => undefined); throw new RenewalRefused("wrong_host", "the source answered with a redirect, or from another host"); }
+    if (res.status === 429) { void res.body?.cancel().catch(() => undefined); throw new RenewalRefused("busy", "the source answered 429", retryAfter(res, now)); }
     if (res.status !== 200 || !res.body) { void res.body?.cancel().catch(() => undefined); throw new RenewalRefused("source_down", `the source answered ${res.status}`); }
     if (Number(res.headers.get("content-length") ?? 0) > maxBytes) { void res.body.cancel().catch(() => undefined); throw new RenewalRefused("size", `the source says more than ${maxBytes} bytes`); }
     return await readEuParts(bytesOf(res, ac.signal), now, maxBytes, o.bounds);

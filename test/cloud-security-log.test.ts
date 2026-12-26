@@ -6,10 +6,10 @@
 // company's owners.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ADMIN_TOKEN, ORIGIN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { purgeExpired } from "../cloud/src/privacy.js";
 import { cleanDetail, truncatedIp, alarmRules, STRANGER_NETWORK_ROWS_PER_HOUR, STRANGER_ROWS_PER_HOUR } from "../src/lib/securityEvents.js";
 import { readFileSync } from "node:fs";
 import { pruneSecurityLog, readSecurityLog, recordSecurityEvent, SECURITY_LOG_SCHEMA } from "../cloud/src/securityLog.js";
-import { purgeExpired } from "../cloud/src/privacy.js";
 import { DEMO_API_KEY } from "../cloud/src/auth.js";
 import { tenantEvents } from "../cloud/src/guard.js";
 import { runtimeSignals } from "../cloud/src/securitySignals.js";
@@ -73,6 +73,30 @@ describe("authentication decisions (V7.2.1)", () => {
     expect(success).toMatchObject({ tenant_id: t.id, actor: t.owner, ip: "198.51.100.0/24", route: "POST /v1/auth/login", status: 200 });
     expect((await rows("passkey.failure")).at(-1)).toMatchObject({ tenant_id: t.id, route: "POST /v1/auth/login", status: 401 });
     expect(JSON.stringify(await rows())).not.toContain(ok.json.session as string);
+  });
+});
+
+describe("no full address is kept (24 Dec 2026)", () => {
+  it("the sessions and the security log hold the network only, from the first moment; the counters that slow a guesser hold the address for a day", async () => {
+    const IP = "203.0.113.77";
+    const { pk, credential_id } = t.ownerPasskey;
+    const b64u = (u: Uint8Array) => Buffer.from(u).toString("base64url");
+    const ch = (await c.req("POST", "/v1/auth/challenge", { headers: from(IP), body: { tenant: "acme" } })).json as { challenge_id: string; challenge: string };
+    const a = pk.assert("0x00", { challenge: signInChallengeFor(ch.challenge), origin: ORIGIN, rpId: "cloud.test" });
+    expect((await c.req("POST", "/v1/auth/login", { headers: from(IP), body: { tenant: "acme", challenge_id: ch.challenge_id, credential_id, assertion: { authenticatorData: b64u(a.authenticatorData), clientDataJSON: b64u(a.clientDataJSON), signature: b64u(a.signature) } } })).status).toBe(200);
+    expect((await c.req("GET", "/v1/me", { key: `${t.key.slice(0, -4)}AAAA`, headers: from(IP) })).status).toBe(401);
+    /** Every table of the database that holds the address in full. */
+    const holding = async () => {
+      const out: string[] = [];
+      for (const { name } of await c.env.sql.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'")) {
+        if (JSON.stringify(await c.env.sql.all(`SELECT * FROM "${name}"`)).includes(IP)) out.push(name);
+      }
+      return out;
+    };
+    expect(JSON.stringify(await c.env.sql.all("SELECT ip FROM sessions"))).toContain("203.0.113.0/24");
+    expect(await holding()).toEqual(["rate_hits"]);
+    await purgeExpired(c.env.sql, c.env.blobs, new Date(Date.now() + 3 * 86_400_000));
+    expect(await holding()).toEqual([]);
   });
 });
 

@@ -22,7 +22,7 @@ import { vetoRefusal } from "./continuity.js";
 import { TRY_TENANT_ID, approvalsWait, AuthError, PasskeyRequired, requirePasskeySession, raisedSession, raisesTo, companyHasCfo, openInvite, ANY_COMPANY, companyOfPasskey, HoneytokenUsed, A2A_SUPPLIER_PREFIX, A2A_SUPPLIER_ROUTES, AUDITOR_KEY_MAX_DAYS, AUDITOR_KEY_PURPOSE, hasScope, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, DEVICE_ATTEST_KEY_MAX_DAYS, DEVICE_ATTEST_PREFIX, DEVICE_ATTEST_ROUTES, DEVICE_NAME, DEVICE_READ_KEY_MAX_DAYS, DEVICE_READ_PREFIX, DEVICE_READ_ROUTES, deviceOfReadKey, isDeviceReadKey, deviceOfAttestKey, POSTURE_KEY_MAX_DAYS, POSTURE_KEY_PURPOSE, POSTURE_KEY_ROUTES, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, actingCaller, enrolledSession, mayAsStarter, starterSession, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, scopesOf, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
 import { randomToken } from "./crypto.js";
 import { fingerprintOf, IDEMPOTENCY_HOURS, idempotencyKeyOf, idempotent, IdempotencyRefused, IDEMPOTENT_ROUTES } from "./idempotency.js";
-import { tellEveryOwner, untoldRefusal, type NoticeResult } from "./ownerNotice.js";
+import { companyInMail, tellEveryOwner, untoldRefusal, type NoticeResult } from "./ownerNotice.js";
 import { consolePages, setConsolePages } from "./consolePages.js";
 import { changeRole, deactivatePerson, isDeactivated, lastCfo, PersonRefused, precheckPersonChange, reactivatePerson, withAccess } from "./people.js";
 import { withUnsettled } from "./billState.js";
@@ -49,7 +49,9 @@ import { FieldKeyMissing, moveToCustomerKey } from "./sealedFields.js";
 import { keyUseOf, noteApprovalKeyUse } from "./keyUse.js";
 import { sealingKeyReport } from "./sealingChange.js";
 import { FileUnopenable, rekeyFiles } from "./sealedFiles.js";
+import { encrypted } from "./encryptedView.js";
 import { filesAtRest } from "./sealedFilesView.js";
+import { SealFormatOff } from "./sealed.js";
 import { DekUnavailable } from "./tenantDek.js";
 import { checkCustomerKey, CustomerKeyDowngrade, CustomerKeyRefused, CustomerKeyUnavailable, customerKeyOf, SetCustomerKey, setCustomerKey, tenantKeySql, useTenantKeys } from "./tenantKeys.js";
 import { download, EXPORT_LINK_HEADER, ExportRefused, exportStatus, signedLink, stageExport } from "./exports.js";
@@ -85,7 +87,7 @@ import { nextPart, ProofBody, ProofRefused, startProof } from "./proofPeriod.js"
 import { rolesFor, whoMay } from "./whoMay.js";
 import { IDLE_CHOICES, MAIL_DAYS_CHOICES, securityChoices, setSecurityChoice } from "./securityChoices.js";
 import { confirmWaiting, ConfirmWaitBody, loosensSetting, requireDecider, settingNow, stopWaiting, waitingList, waitOrNow, WaitRefused, type WaitSetting, type WaitValue } from "./looseningWait.js";
-import { cloudHealth, companyStatus, HealthReport, MonitorRefused, notify, receiveReport, removeWebhook, setWebhook, webhookOf, type Outbound } from "./monitor.js";
+import { cloudHealth, companyStatus, guardSilentMs, HealthReport, MonitorRefused, notify, receiveReport, removeWebhook, setWebhook, webhookOf, type Outbound } from "./monitor.js";
 import { runnerWord, type RunnerWord } from "./runnerStop.js";
 import type { EngineApi } from "./engine/api.js";
 import { probeWorkerTls } from "./tlsProbe.js";
@@ -133,7 +135,9 @@ import { pushBillsToXero } from "./books/xero.js";
 import { yourConnections } from "./yourConnections.js";
 import { forwardingConfirmations } from "./mail.js";
 import { ChatHookRefused, chatHooks, isChatProduct, postEvent, removeChatHook, setChatHook, SetChatHook, testChatHook, type ChatProduct } from "./chatHooks.js";
-import { billsCsv, connectionsCatalogue, CSV_FORMATS, type CsvFormat, eventsOf, journalsCsv, statusesBefore } from "./connections.js";
+import { mailsLeft, mailSummary, SETTLED_AS, settleMail } from "./mailLeft.js";
+import { withOwn } from "./ownInvoice.js";
+import { billsCsv, connectionsCatalogue, CSV_FORMATS, type CsvFormat, eventsOf, journalsCsv, leftOutHeader, statusesBefore } from "./connections.js";
 import { centrePosture } from "./securityCentre.js";
 import { DEVICE_REVOCATIONS, deviceRevocations, LostBody, LostChallengeBody, recordLostReport, startLostReport } from "./deviceLost.js";
 import { guardGate, guardView, undoGuard } from "./guard.js";
@@ -164,7 +168,7 @@ import { HEADLESS_BODIES, headlessRoutes, type HeadlessConfig } from "./headless
 import { extendPilotWindow, pilotOver, pilotWindow } from "./pilotWindow.js";
 import { recordSubprocessorAgreement, SubprocessorAgreementBody, subprocessorAgreements, withdrawSubprocessorAgreement } from "./subprocessorAgreements.js";
 import { AgreementBody, agreementOf, isGateRefusal, leakContacts, leakContactOf, ownInvoicesState, recordAgreement, requireOwnInvoicesOpen, RUNNER_GATE_CODE, switchedOnServices, withdrawAgreement } from "./pilotAgreement.js";
-import { checkKyb, KybBody, kybOf, KybRefused, recordKyb } from "./pilotKyb.js";
+import { checkKyb, KybBody, kybOf, KybRefused, kybStorable, recordKyb } from "./pilotKyb.js";
 import { keyModelsHealth } from "./keyModels.js";
 import { cloudScreen, sanctionsHealth, seedSanctionsList, SanctionsUploadRefused, SANCTIONS_UPLOAD_MAX_BYTES, uploadSanctionsList, type CloudScreen } from "./sanctionsList.js";
 import { routeMailFor, type MailRouteCfg } from "./mailRoute.js";
@@ -307,7 +311,7 @@ export interface CloudEnv {
    * Sentinel Guard (./guard.ts): the model the owner set for its triage (GUARD_MODEL; the pinned default otherwise) and
    * whether the triage may run (a key and GUARD_TRIAGE not "off"). The guard itself runs from the cron either way.
    */
-  guard?: { model?: string; triage: boolean };
+  guard?: { model?: string; triage: boolean; /** Its passes come with an hourly job (./monitor.ts guardSilentMs). */ hourly?: boolean };
   /**
    * A company connects accounts it already has by OAuth (cloud/src/connect.ts, docs/real-customers.md): its Airwallex
    * account and its Moneybird administration. Absent (the default): the /v1/connect routes answer 404.
@@ -572,6 +576,12 @@ function oidcBack(c: Ctx, provider: IdpName, q: URLSearchParams, status = 302): 
   if (code && state) { out.set("code", code); out.set("state", state); } else out.set("error", error || "invalid_request");
   return new Response(null, { status, headers: { location: `${c.env.origin}/#/oidc?${out.toString()}`, "cache-control": "no-store", "referrer-policy": "no-referrer" } });
 }
+/** Who reads and closes the mails that became no invoice: a signed-in person of a company whose own invoices are open. */
+async function mailPerson(c: Ctx): Promise<string> {
+  if (c.caller!.kind !== "session" || !c.caller!.user || c.caller!.via || isDemoTenant(c.caller!.tenantId)) throw new AuthError(403, "only a signed-in person reads the company's e-mail; a key, an agent or a model cannot");
+  await requireOwnInvoicesOpen(c.env.sql, c.caller!.tenantId, c.now);
+  return c.caller!.user;
+}
 /** A signed-in person (not a key): their own sign-in identities. */
 function personOnly(c: Ctx): void {
   if (c.caller!.kind !== "session" || !c.caller!.user || isDemoTenant(c.caller!.tenantId)) throw new AuthError(403, "only a signed-in person links their own sign-in accounts");
@@ -706,9 +716,9 @@ const waits = (c: Ctx, setting: WaitSetting, to: WaitValue) => waitOrNow(c.env, 
 
 /** A removed or replaced target, told on its own channel that it no longer hears; never fails the request. */
 async function tellRemoved(c: Ctx, channel: TargetChannel, target: string, key: string): Promise<void> {
-  const company = (await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [c.caller!.tenantId]))?.name ?? "a company";
+  const company = await companyInMail(c.env.sql, c.caller!.tenantId);
   const at = c.now.toISOString().slice(0, 16).replace("T", " ");
-  const r = await sendPlain({ out: c.env.outbound, providers: c.env.alerts }, channel, target, {
+  const r = await sendPlain({ out: c.env.outbound, providers: c.env.alerts, tenantId: c.caller!.tenantId }, channel, target, {
     subject: `[Purser] Removed from ${company}'s payment alerts`,
     text: `An owner of ${company} removed this ${channel === "email" ? "address" : channel === "whatsapp" ? "number" : "channel"} from Purser's payment alerts at ${at} UTC. It no longer hears when a payment waits for the CFO, or what was approved. If you did not expect this, tell the company's other owners now. This message approves nothing and carries no link.`,
   }, `removed:${c.caller!.tenantId}:${key}`);
@@ -730,12 +740,12 @@ async function mayStopRecovery(c: Ctx): Promise<void> {
  * no new address and carries no link. Never fails the request.
  */
 async function tellOldAddress(c: Ctx, old: string, person: string): Promise<void> {
-  const company = (await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [c.caller!.tenantId]))?.name ?? "a company";
+  const company = await companyInMail(c.env.sql, c.caller!.tenantId);
   const at = c.now.toISOString();
   const email = c.env.alerts?.email;
   let ok: boolean;
   try {
-    ok = !!email && (await email.send({ to: old, idempotencyKey: `old-address:${c.caller!.tenantId}:${person}:${at}`,
+    ok = !!email && (await email.send({ to: old, tenant: c.caller!.tenantId, idempotencyKey: `old-address:${c.caller!.tenantId}:${person}:${at}`,
       subject: `[Purser] This address no longer gets ${company}'s security notices`,
       text: `An owner of ${company} changed the e-mail address Purser Cloud has for you at ${at.slice(0, 16).replace("T", " ")} UTC. Notices about passkeys, approval keys and payments no longer come to this address. If you did not ask for this, tell the company's other owners now, and look at Settings, Security: every owner reads who changed it there. This message approves nothing and carries no link.` })).ok;
   } catch { ok = false; }
@@ -973,7 +983,7 @@ async function runnerPauseRefusal(c: Ctx, tenantId: string = c.caller!.tenantId)
 
 export const ROUTES: Route[] = [
   { method: "GET", path: "/v1/health", summary: "For an uptime monitor: whether the database and the document store answer, the version, the mail waiting in all, and whether any security alarm was raised in the last 24 hours (security.ok: false when one was, while a standing integrity finding is still found again, or when the database does not answer; how many and which rule only in the platform operator's security log), and whether every integrity key is set where the engine runs (integrity.ok; which one is unset only in GET /v1/status); 503 when something is down.", need: "public", run: async (c) => {
-    const h = await cloudHealth(c.env.sql, c.env.blobs, c.env.version ?? "dev");
+    const h = await cloudHealth(c.env.sql, c.env.blobs, c.env.version ?? "dev", new Date(), guardSilentMs(c.env.guard));
     // The security log's alarms of the last 24 hours (./securityLog.ts), as one boolean (v1.7.0): counts per rule told
     // anyone how near a threshold their own attempts were. The rows stay behind the platform admin's key.
     let security = { ok: false };
@@ -1042,6 +1052,11 @@ export const ROUTES: Route[] = [
   } },
   { method: "GET", path: "/v1/security/settings", summary: "The company's security settings: step_up, whether sensitive settings ask for the passkey again after five minutes (\"Ask again before sensitive changes\"; on by default since 5 Dec 2026, for new and existing companies; a key, person, payee, policy or limit change asks always); idle_minutes, after how many minutes a session nobody uses ends (0: as the role says, 15 or 30; it never lasts longer than that); mail_days, how many days an e-mail stays that brought no invoice (30, 14 or 7); and files, how the company's invoice files are kept: state (encrypted: all of them, under the company's own key; partly; none; unopenable; key_missing: the key is away, so they do not open and new ones are refused; off), how many wait to be encrypted (null: not counted yet) and how many did not open. Encryption at rest: Purser opens them to do its work.", need: "admin", run: async (c) =>
     json(200, { step_up: await stepUpOn(c.env.sql, c.caller!.tenantId), ...(await securityChoices(c.env.sql, c.caller!.tenantId)), files: await filesAtRest(c.env.sql, c.env.blobs, c.caller!.tenantId, { engine: !!c.env.engine, now: c.now }) }) },
+  { method: "GET", path: "/v1/security/encrypted", summary: "What is encrypted of this company's, counted from the database now (./encryptedView.ts): key { whose (purser or company), state (here, away, none) }, and per kind (files, texts in the engine's records, the text of scans, the keys of the models' words, papers, asks, secrets, check) how much is encrypted, how much still stands readable and what it waits for (daily: the daily job; switch: Purser converts the company's records; engine: its engine encrypts them as it works; never: their record cannot be rewritten; key: this cloud has no key), and how much does not open (the newest of each kind are tried). Null: not counted now. accounts: fingerprints of account numbers under a key, and as a plain SHA-256. stays_readable: what Purser does not encrypt itself. Numbers only, never a value. A signed-in owner.", need: "admin", run: async (c) => {
+    if (c.caller!.kind !== "session" || c.caller!.role !== "owner" || c.caller!.via) throw new AuthError(403, "only a signed-in owner sees what is encrypted");
+    const engine = c.env.engine, tenantId = c.caller!.tenantId;
+    return json(200, await encrypted(c.env.sql, c.env.blobs, tenantId, { now: c.now, ...(engine ? { ledger: () => engine(tenantId).sealedCount() } : {}) }));
+  } },
   { method: "POST", path: "/v1/security/settings", summary: "Change one of the company's security settings: { step_up: boolean } (\"Ask again before sensitive changes\"), { idle_minutes: 0 | 15 | 10 | 5 } (after how long a session nobody uses ends; 0 leaves it to the role, and it never lasts longer than the role allows) or { mail_days: 30 | 14 | 7 } (how long an e-mail stays that brought no invoice). Stricter starts at once, shorter sessions for everyone signed in now too; less strict (step-up off, longer sessions, e-mail gone sooner) answers 202 with waiting, a day or until a second person confirms it, where someone else decides too. A signed-in owner, after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count), whatever the setting; never a key. Recorded in the security events and told to every owner.", need: "admin", run: async (c) => {
     const b = await body(c, SecuritySettingsBody, 1_000);
     if (!("step_up" in b)) {
@@ -1097,7 +1112,7 @@ export const ROUTES: Route[] = [
   // secret Purser keeps for it. Owners set it with a fresh passkey; nobody sets it back to Purser's key.
   { method: "GET", path: "/v1/security/customer-key", summary: "The company's own key (Settings, Security, \"Your own key\"): mode (platform, byok or hyok), provider (aws-kms or gcp-kms), the key's ARN or resource name and its 8-character id, state (platform, migrating, enforced), when it was checked and since when it refuses Purser, if it does; which KMS this cloud reaches. Never key material: Purser holds none.", need: "admin", run: async (c) =>
     json(200, await customerKeyOf(c.caller!.tenantId)) },
-  { method: "POST", path: "/v1/security/customer-key", summary: "Seal the company's secrets under its own key: { mode: byok | hyok, provider: aws-kms | gcp-kms, key: the key's ARN or Cloud KMS CryptoKey name }. Purser first makes and unwraps a data key under it (bound to the company), then seals every secret it keeps for the company under it, and from then on refuses any value under its own key. A signed-in owner after a fresh passkey assertion, never a key; every owner is told. { mode: platform } once set is refused (byok_downgrade_refused): revoking the key in the KMS is how it ends.", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/security/customer-key", summary: "Seal the company's secrets under its own key: { mode: byok | hyok, provider: aws-kms | gcp-kms, key: the key's ARN or Cloud KMS CryptoKey name }. Purser first makes and unwraps a data key under it (bound to the company), then seals every secret it keeps for the company under it, and from then on refuses any value under its own key. State migrating: some are not under it yet, and the daily job goes on (moved and left are null where the move was cut off). A signed-in owner after a fresh passkey assertion, never a key; every owner is told. { mode: platform } once set is refused (byok_downgrade_refused): revoking the key in the KMS is how it ends.", need: "admin", run: async (c) => {
     if (c.caller!.kind !== "session" || c.caller!.role !== "owner" || c.caller!.via) throw new AuthError(403, "only a signed-in owner sets the company's own key, with their passkey");
     const b = await body(c, SetCustomerKey, 2_000);
     const out = await setCustomerKey(c.env.sql, c.caller!.tenantId, b, c.caller!.principal, c.now, (id, at) => moveToCustomerKey(c.env.sql, id, at));
@@ -1225,7 +1240,7 @@ export const ROUTES: Route[] = [
     ownerSession(c);
     return json(200, await disconnect(c.env.sql, c.caller!.tenantId, providerOf(c), env, c.now));
   } },
-  { method: "POST", path: "/v1/connect/xero/bills", summary: "Send the company's supplier invoices that its connected Xero organisation does not hold yet to Xero as DRAFT bills (a signed-in owner): { from?, to? } (issue days). Each invoice goes once; at most 25 a push. Purser never authorises, pays or marks a bill paid in Xero: a person approves each draft there. Answers { pushed, already, failed, remaining }.", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/connect/xero/bills", summary: "Send the company's supplier invoices that its connected Xero organisation does not hold yet to Xero as DRAFT bills (a signed-in owner): { from?, to? } (issue days). Each invoice goes once; at most 25 a push. Purser never authorises, pays or marks a bill paid in Xero: a person approves each draft there. Answers { pushed, already, failed, held, remaining }.", need: "admin", run: async (c) => {
     const env = connectOf(c);
     ownerSession(c);
     const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional();
@@ -1256,7 +1271,8 @@ export const ROUTES: Route[] = [
     const day = (k: string) => { const v = c.url.searchParams.get(k); if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new BadRequest(`${k} must be a day like 2026-11-30`); return v || null; };
     const from = day("from"), to = day("to");
     const f = kind === "bills" ? await billsCsv(db(c), format as CsvFormat, from, to) : await journalsCsv(db(c), format as "xero" | "exact", from, to);
-    return new Response(f.text, { status: 200, headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="purser-${kind}-${format}.csv"`, "x-purser-left-out": String(f.left_out), "x-purser-needs-code": f.missing.join(","), "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+    const named = leftOutHeader(f.named);
+    return new Response(f.text, { status: 200, headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="purser-${kind}-${format}.csv"`, "x-purser-left-out": String(f.left_out), "x-purser-needs-code": f.missing.join(","), ...(named ? { "x-purser-not-in-file": named } : {}), "cache-control": "no-store", "x-content-type-options": "nosniff" } });
   } },
   { method: "GET", path: "/v1/connections/mine", summary: "Your connections: every way this company is connected (API keys, MCP, the signed webhook, Slack, Teams, approval alerts, the e-mail inbox, Airwallex, Moneybird, Xero, QuickBooks Online, Exact Online, and the signed-in person's Google, Microsoft, GitHub and Apple sign-in), each connected, not_connected (the company switches it on itself in Settings) or not_available (the platform has not configured it). Never a secret.", need: "admin", run: async (c) =>
     json(200, await yourConnections(c.env.sql, { tenantId: c.caller!.tenantId, userId: c.caller!.user, now: c.now, connect: c.env.connect, oidc: c.env.oidc, mailDomain: c.env.mailDomain })) },
@@ -1343,6 +1359,7 @@ export const ROUTES: Route[] = [
     if (isTombstoneName(b.name)) return err(400, "that name is the one Purser gives a company whose data is gone: choose another");
     if (await c.env.sql.first("SELECT 1 FROM tenants WHERE slug = ?", [b.slug])) return err(409, `the address ${b.slug} is taken`);
     const id = `t_${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`;
+    if (kyb) await kybStorable(c.env.sql, id);
     const iso = c.now.toISOString();
     // Two requests for one address can both pass the check above; the unique slug lets one in, the other gets a 409.
     try {
@@ -1921,7 +1938,7 @@ export const ROUTES: Route[] = [
     const told = await recordTold(c.env.sql, { tenantId: c.caller!.tenantId, userId: c.caller!.user, version: b.version, now: c.now });
     return told ? json(200, { told }) : json(409, { error: "this text has changed since: read it again", code: "old_version", version: AI_TOLD.version });
   } },
-  { method: "GET", path: "/v1/company/pages", summary: "Which pages the console's menu shows: { non_ap, chosen, pages }. non_ap: the pages outside accounts payable (Receivables, Agents, Tokenisation); hidden by default for a pilot company, shown for every other; chosen: an owner set it. Only the menu: every route stays.", need: "read", run: async (c) =>
+  { method: "GET", path: "/v1/company/pages", summary: "Which pages the console's menu shows: { non_ap, chosen, pages }. non_ap: the pages outside accounts payable (Receivables, Agents and their cards, Tokenisation); hidden by default for a pilot company, shown for every other; chosen: an owner set it. Only the menu: every route stays.", need: "read", run: async (c) =>
     json(200, await consolePages(c.env.sql, c.caller!.tenantId)) },
   { method: "POST", path: "/v1/company/pages", summary: "Show or hide the pages outside accounts payable in the console's menu (an owner, or a key with admin): { non_ap: boolean }. Only the menu changes: their routes stay, and a link to one still opens it. A security event.", need: "admin", run: async (c) => {
     const b = await body(c, PagesBody, 200);
@@ -1962,8 +1979,8 @@ export const ROUTES: Route[] = [
     return json(200, out);
   } },
 
-  { method: "GET", path: "/v1/invoices", summary: "Supplier invoices; filter by status, due_from, due_to; paginated (limit, cursor).", need: "read", run: async (c) => { const p = await listInvoices(db(c), c.url.searchParams); return json(200, { ...p, items: await withUnsettled(db(c), p.items as { id: string }[]) }); } },
-  { method: "GET", path: "/v1/invoices/{id}", summary: "One invoice, with its earlier versions.", need: "read", run: async (c) => { const r = await oneInvoice(db(c), c.params[0]!); return r ? json(200, (await withUnsettled(db(c), [r as { id: string }]))[0]) : notFound("invoice"); } },
+  { method: "GET", path: "/v1/invoices", summary: "Supplier invoices; filter by status, due_from, due_to; paginated (limit, cursor).", need: "read", run: async (c) => { const p = await listInvoices(db(c), c.url.searchParams); return json(200, { ...p, items: await withOwn(db(c), await withUnsettled(db(c), p.items as { id: string }[])) }); } },
+  { method: "GET", path: "/v1/invoices/{id}", summary: "One invoice, with its earlier versions.", need: "read", run: async (c) => { const r = await oneInvoice(db(c), c.params[0]!); return r ? json(200, (await withOwn(db(c), await withUnsettled(db(c), [r as { id: string }])))[0]) : notFound("invoice"); } },
   { method: "GET", path: "/v1/invoices/{id}/document", summary: "The invoice's document, as received.", need: "read", run: async (c) => {
     const d = await invoiceDocument(db(c), c.params[0]!);
     const bytes = d && (await c.env.blobs.get(d.blob_key));
@@ -2113,6 +2130,22 @@ export const ROUTES: Route[] = [
   } },
   { method: "GET", path: "/v1/sync/state", summary: "Where the cloud's copy stands: the heads of the audit and ledger chains, and the documents it holds.", need: "sync", run: async (c) => (await pqSyncGate(c, null)) ?? json(200, await syncState(db(c))) },
   { method: "GET", path: "/v1/mail/forwarding-confirmations", summary: "Gmail's forwarding confirmation codes that reached the company's Purser address in the last seven days (code and Gmail address only), for the owner who is setting up forwarding from Gmail.", need: "admin", run: async (c) => json(200, { items: await forwardingConfirmations(db(c), c.now) }) },
+  // 24 Dec 2026 (./mailLeft.ts): e-mails that became no invoice, for the people who handle invoices; never for a key or an agent.
+  { method: "GET", path: "/v1/mail/no-invoice", summary: "E-mails sent to the company's address that brought no invoice, or left a file out, until a person says what they were (a signed-in owner or AP clerk; never a key): the state, a code for the reason and how many files were left. What a mail says is not here.", need: "ap", run: async (c) => {
+    await mailPerson(c);
+    return json(200, { items: await mailsLeft(c.env.sql, c.caller!.tenantId, c.now) });
+  } },
+  { method: "GET", path: "/v1/mail/{id}/summary", summary: "One of those e-mails, read from the stored (encrypted) message when asked: who sent it, its subject, its files with the reason each was left out, and its web links as text.", need: "ap", run: async (c) => {
+    await mailPerson(c);
+    const m = await mailSummary(c.env.sql, c.env.blobs, c.caller!.tenantId, c.params[0]!, c.now);
+    return m === "none" ? notFound("mail") : m === "gone" ? err(410, "the stored e-mail is not there any more: ask the sender to send it again") : json(200, m);
+  } },
+  { method: "POST", path: "/v1/mail/{id}/settle", summary: "Say what such an e-mail was: { as: uploaded or not_invoice }. It leaves the list; who said so and when is kept. The first answer stands.", need: "ap", run: async (c) => {
+    const by = await mailPerson(c);
+    const b = await body(c, z.object({ as: z.enum(SETTLED_AS) }).strict(), 1_000);
+    const out = await settleMail(c.env.sql, c.caller!.tenantId, c.params[0]!, { as: b.as, by, now: c.now });
+    return out === "none" ? notFound("mail") : out === "open" ? err(409, "this e-mail is still on its way in") : json(200, { id: c.params[0], as: out.as });
+  } },
   { method: "GET", path: "/v1/mail", summary: "Inbound e-mail waiting for the runner; paginated (limit, cursor).", need: "sync", run: async (c) => {
     const refused = await pqSyncGate(c, null);
     if (refused) return refused;
@@ -2643,18 +2676,18 @@ export const ROUTES: Route[] = [
     res.headers.set("vary", "accept");
     return res;
   } },
-  { method: "GET", path: "/v1/export", summary: "Everything the cloud holds for the company; documents listed, each fetched from /v1/documents/{sha256}. Needs admin and read; with a key, the record of data breaches comes without its words.", need: "admin", run: async (c) => {
+  { method: "GET", path: "/v1/export", summary: "Everything the cloud holds for the company; documents listed, each fetched from /v1/documents/{sha256}. does_not_open counts the papers that do not open and names their columns (null in their rows). 409 while only the key to them is away; ?incomplete=accept then answers with what opens now. Needs admin and read; with a key, the record of data breaches comes without its words.", need: "admin", run: async (c) => {
     need(c.caller!, "read");
-    const all = await exportTenant(c.env.sql, c.caller!.tenantId, { incidentWords: readsRecord(c.caller!) });
+    const all = await exportTenant(c.env.sql, c.caller!.tenantId, { incidentWords: readsRecord(c.caller!), incomplete: c.url.searchParams.get("incomplete") === "accept" });
     await tellExport(c, String((all.documents_to_fetch as unknown[]).length));
     return json(200, all);
   } },
-  { method: "POST", path: "/v1/export/staged", summary: "Build the company's export into the store in parts (one at a time, kept a day); returns a 15-minute, single-use signed link to its manifest, which needs no key: manifest_link (a bare URL and the x-purser-export-link header to send, for a program) or manifest_url (the same signature in the query, for a browser). Needs admin and read.", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/export/staged", summary: "Build the company's export into the store in parts (one at a time, kept a day); returns a 15-minute, single-use signed link to its manifest, which needs no key: manifest_link (a bare URL and the x-purser-export-link header to send, for a program) or manifest_url (the same signature in the query, for a browser). does_not_open, in the answer and the manifest, counts the papers that do not open and names their columns; while only the key to them is away the export is refused (409) and marked failed. Needs admin and read.", need: "admin", run: async (c) => {
     need(c.caller!, "read");
     const x = await stageExport(c.env.sql, c.env.blobs, c.caller!.tenantId, c.caller!.principal, c.now, { incidentWords: readsRecord(c.caller!), ...(c.env.exportPartRows ? { partRows: c.env.exportPartRows } : {}), ...(c.env.exportMaxBytes !== undefined ? { maxBytes: c.env.exportMaxBytes } : {}) });
     await tellExport(c, String(await db(c).count("documents")), x.id);
     const l = await signedLink(c.env.origin, c.env.sessionSecret, c.caller!.tenantId, x.id, "manifest", c.now);
-    return json(201, { id: x.id, status: "ready", parts: x.parts.length, bytes: x.bytes, expires_at: x.expires_at, sig_scheme: x.sig_scheme, manifest_url: l.url, manifest_link: l.link, link_expires_at: l.expires_at });
+    return json(201, { id: x.id, status: "ready", parts: x.parts.length, bytes: x.bytes, expires_at: x.expires_at, sig_scheme: x.sig_scheme, does_not_open: x.does_not_open, manifest_url: l.url, manifest_link: l.link, link_expires_at: l.expires_at });
   } },
   { method: "GET", path: "/v1/export/staged/{id}", summary: "A staged export's state, with a fresh 15-minute link to its manifest while it is ready. Needs admin and read; a key gets no link to an export a person made (403).", need: "admin", run: async (c) => {
     need(c.caller!, "read");
@@ -3140,7 +3173,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     // A file kept encrypted that does not open, or stands plain where only an encrypted one may (./sealedFiles.ts): never shown.
     if (e instanceof FileUnopenable) return json(409, { error: e.message, code: e.code });
     // This cloud's sealing key is not the one its data knows, or a data key does not open (./tenantDek.ts): nothing was stored.
-    if (e instanceof DekUnavailable) return json(409, { error: e.message, code: "sealing_key_unavailable" });
+    if (e instanceof DekUnavailable || e instanceof SealFormatOff) return json(409, { error: e.message, code: "sealing_key_unavailable" });
     // The company's own key (./tenantKeys.ts): a setting refused, or the key refusing Purser (revoked, access removed).
     if (e instanceof CustomerKeyRefused) return json(e.status, { error: e.message, code: e.code });
     if (e instanceof CustomerKeyUnavailable || e instanceof CustomerKeyDowngrade) return json(409, { error: e.message, code: e instanceof CustomerKeyUnavailable ? "customer_key_unavailable" : "customer_key_downgrade" });

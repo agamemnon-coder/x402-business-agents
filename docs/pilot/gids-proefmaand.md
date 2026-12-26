@@ -9,7 +9,7 @@ je bevalt.
 1. **Open de link** die je van ons kreeg, op de telefoon of laptop die je wilt gebruiken. Je bent meteen binnen. Bewaar
    de link: tot je een passkey hebt, kom je er alleen daarmee weer in. Hij werkt 7 dagen.
 2. Druk op **Haal tien facturen op**. Dat zijn verzonnen oefenfacturen.
-3. Druk op **Aanzetten en … betalen**. Nu maak je je passkey (Face ID). Purser betaalt de kleine oefenfacturen, tot € 500.
+3. Druk op **Aanzetten voor …**. Nu maak je je passkey (Face ID). Purser betaalt de kleine oefenfacturen, tot € 500.
 4. Kijk welke factuur is **tegengehouden** en waarom. **Teken** daarna de factuur die op je wacht.
    Zet eerst bij **Meer**, **Koppelingen** een adres voor meldingen. Zonder dat vraagt elke handtekening een tik extra.
 5. **Vul in** hoeveel facturen je krijgt en hoeveel uur ze je kosten. Dan laat je rapport zien wat Purser je scheelt.

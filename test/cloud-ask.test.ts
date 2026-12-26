@@ -262,6 +262,22 @@ describe("POST /v1/ask", () => {
     expect(g.end()).toBe("Next");
   });
 
+  it("an amount is the same amount, not the same digits: ten or a hundred times off is stopped, in English and Dutch style", () => {
+    const ctx = { sources: "Bergtex Textil GmbH: EUR 1,850.00 open; Zeeland Logistiek: EUR 484.00.", question: "", secrets: [] };
+    const of = (s: string, c = ctx) => checkSentence(s, c);
+    for (const s of ["EUR 185,000.00", "EUR 18.50", "EUR 18,500", "EUR 185", "€ 18.500", "€ 18,50", "18,50 euro", "185.000,00", "EUR 1,860.00", "EUR 18.5k", "EUR 1.85 million", "EUR 4,840", "EUR 48.40"]) expect(of(`You owe Bergtex ${s}.`), s).toEqual({ ok: false, why: "figure" });
+    for (const s of ["EUR 1,850.00", "€ 1.850,00", "1.850,00", "1850", "EUR 1850", "€1.850", "€\u00a01.850,00", "1850.00 euro", "EUR 1'850.00", "EUR 484", "EUR 1.85k"]) expect(of(`You owe ${s}.`), s).toMatchObject({ ok: true });
+    // The books hold amounts in whole cents; a record's own number, count, percentage or rate stays what it was.
+    const books = { sources: '{"owed_5a_cents":48400,"overdue_cents":{"EUR":185000},"rate":"1.0800","items":12,"cap":"€1.2 million"} AP-0042, 21%', question: "and 300?", secrets: [] };
+    for (const s of ["You owe EUR 484.00", "EUR 1,850.00 is overdue", "The rate is 1.08", "12 invoices, AP-0042, 21%", "At most €1,200,000", "EUR 300 it is"]) expect(of(`${s}.`, books), s).toMatchObject({ ok: true });
+    for (const s of ["You owe EUR 4.84", "EUR 18,500.00 is overdue", "At most €12 million", "The rate is 10.80"]) expect(of(`${s}.`, books), s).toEqual({ ok: false, why: "figure" });
+    // As it streams, and with what a tool returned on the way.
+    const g = sentenceGate({ sources: "", question: "", secrets: [] });
+    g.learn(ctx.sources);
+    expect(g.push("You owe Bergtex EUR 185,000.00. You owe Zeeland EUR 484.00. You owe Zeeland EUR 48.40. ") + g.end()).toBe("You owe Zeeland EUR 484.00. ");
+    expect(g.dropped).toBe(2);
+  });
+
   it("says it doesn't know when the docs hold nothing on the question, without asking the model", async () => {
     const a = await ask("What is the capital of France?");
     expect(a.meta.mode).toBe("docs");

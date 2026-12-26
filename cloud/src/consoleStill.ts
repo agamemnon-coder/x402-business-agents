@@ -47,7 +47,7 @@ ${/* A list on the ground: what it is, then one word, then the figure; the rest 
 .signed-in #view .rows details > summary { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto 20px; gap: 4px 16px; align-items: center; padding: 12px 0; cursor: pointer; list-style: none; min-height: 44px; } .rows summary::-webkit-details-marker { display: none; }
 .rows summary > .ic:last-child svg { width: 18px; height: 18px; color: var(--muted); transition: transform .18s; } .rows details[open] summary > .ic:last-child svg { transform: rotate(180deg); }
 .rows summary:hover b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
-.rows .rw { display: grid; gap: 2px; min-width: 0; } .rows .rw b { font-size: 17px; font-weight: 600; } .rows .rw span { font-size: 15px; color: var(--muted); overflow-wrap: anywhere; }
+.rows .rw { display: grid; gap: 2px; min-width: 0; } .rows .rw b { font-size: 17px; font-weight: 600; overflow-wrap: anywhere; hyphens: auto; } .rows .rw span { font-size: 15px; color: var(--muted); overflow-wrap: anywhere; }
 .rows .re { display: grid; gap: 2px; justify-items: end; text-align: right; font-size: 15px; } .rows .re b { font-size: 17px; font-weight: 600; font-variant-numeric: normal; white-space: nowrap; }
 .rows .ok { color: var(--ok); } .rows .bad { color: var(--bad); } .rows .quiet { color: var(--muted); }
 .rows dl { display: grid; grid-template-columns: minmax(120px, max-content) minmax(0, 1fr); gap: 8px 20px; margin: 0; padding: 4px 0 20px 60px; font-size: 15px; } .rows dt { color: var(--muted); } .rows dd { margin: 0; overflow-wrap: anywhere; } .rows dd code { font-size: 14px; background: none; border: 0; padding: 0; }

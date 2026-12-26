@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { NL_EXACT } from "../cloud/src/consoleNl.js";
+import { OUTSIDE_JS } from "../cloud/src/consolePaidElsewhere.js";
 import { OWN_BANK_JS, OWN_BANK_PAGE_WORDS } from "../cloud/src/consoleOwnBank.js";
 import { PAYMENT_JS } from "../cloud/src/consolePayment.js";
 import { TODAY_JS } from "../cloud/src/consoleToday.js";
@@ -25,7 +26,7 @@ interface Page {
 }
 const load = (nl: boolean): Page => runInNewContext(
   `${I18N_JS};const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({signed:'a passkey'});const ENG_ON=true,AWX_ON=false,ME=null,S=null;const today='2026-12-22';
-   ${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${PAYMENT_JS};${UI_JS};${TRACE_JS};({obState,obSays,payState,happenedOf,threadOf,stepSays})`,
+   ${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${OUTSIDE_JS};${PAYMENT_JS};${UI_JS};${TRACE_JS};({obState,obSays,payState,happenedOf,threadOf,stepSays})`,
   { L: { lang: nl ? "nl" : "en", m: MESSAGES[nl ? "nl" : "en"], data: {} }, Intl, Date, setTimeout, document: { addEventListener: () => undefined }, addEventListener: () => undefined, el: () => ({}), ic: () => ({}) }) as Page;
 const EN = load(false), NL = load(true);
 const inv = (o: object = {}) => ({ id: "AP-0001", vendor: "Bergtex Textil GmbH", invoice_no: "BER-1", currency: "EUR", total: "491.81", status: "waiting_cfo", proposal_id: "P-1", findings: [], unsettled: [], ...o });

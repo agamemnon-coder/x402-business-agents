@@ -69,7 +69,7 @@ export function visaCardHeroHtml(s: VisaCardScene | null, file = VIC3_RUN_FILE):
   // Purser's one card (cloud/src/agentCardArt.ts), turned over for what this credential was good for; "test card" where a
   // network's name would stand.
   const facts = [["Amount", `${c} ${s.paid.amount}`], ["Uses", "one"]] as const;
-  const front = `<span class="acard">${cardSvg({ agent: s.agent.toLowerCase(), name: `${s.agent} agent`, last4: s.last4, logo: null, initials: null, net: "Test card" }, esc)}<span class="ac-shine"></span></span>`;
+  const front = `<span class="acard">${cardSvg({ agent: s.agent.toLowerCase(), name: `${s.agent} agent`, last4: s.last4, logo: null, initials: null, net: "Test card" }, esc)}</span>`;
   const card = `<div class="vc-own">${CARD_ART_DEFS}${turnCardHtml({ id: "vc-turn", front, back: cardBackHtml(`${s.agent} agent`, facts, "Airi credential", esc), label: `Turn over the agent's card ending ${s.last4}: Airi's credential on Airi's test card`, facts }, esc)}
 <p class="vc-paid">${icon("circle-check", 18)}${esc(`Paid ${c} ${s.paid.amount}`)}</p></div>`;
   const step = (n: number, ic: string, k: string, b: string, sub = "", cls = "") => `<li class="vc-s v${n}${cls}"><span class="vc-ic">${icon(ic, 18)}</span><span class="vc-k">${esc(k)}</span><b>${esc(b)}</b>${sub ? `<small>${sub}</small>` : ""}</li>`;

@@ -22,10 +22,10 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 export const SUPPLIERS_WORDS = {
   en: {
     orders: "Purchase orders", h: "Suppliers", lede: "Who sends you invoices: how many, how much per currency, the last one, and whether the supplier is on file.",
-    search: "Search suppliers", ph: "Search suppliers", t_all: "All", on_file: "On file", on_file_l4: "On file, ••{l4}", t_held: "Held", one: "1 invoice", many: "{n} invoices", account: "Account", payments: "Payments", plus: "+{n}", none_t: "None right now.", not_all: "Not every invoice could be read here. The Invoices page has them all.",
-    supplier: "Supplier", totals: "Total", held: "{n} held", paid: "{n} paid", not_on_file: "Not on file", on_your_list: "On your list, not on file yet",
+    search: "Search suppliers", ph: "Search suppliers", t_all: "All", on_file: "On file", on_file_l4: "On file, ••{l4}", t_held: "Stopped", one: "1 invoice", many: "{n} invoices", account: "Account", payments: "Payments", plus: "+{n}", none_t: "None right now.", not_all: "Not every invoice could be read here. The Invoices page has them all.",
+    supplier: "Supplier", totals: "Total", held: "{n} stopped", paid: "{n} paid", not_on_file: "Not on file", on_your_list: "On your list, not on file yet",
     unreadable: "{n} without a readable total", none_h: "No suppliers yet", none: "Suppliers appear here as their invoices arrive, are put on file, or you bring your list.",
-    none_q: "No supplier matches “{q}”.", more: "The 200 most recent are listed; search to find others.",
+    none_q: "No supplier matches “{q}”.", more: "The 200 most recent are listed; search to find others.", partial: "Only the newest {n} invoices are counted.",
     acct_matches: "account ••{l4} as on your list (listed by {by}, {at})", acct_differs: "account differs from your list (••{l4}, listed by {by}, {at})",
     all: "All suppliers", p_gone: "This supplier is not on file.", p_acct: "On file. Account ending in {l4}.", p_when: "Asked on {when}.", p_stop: "Purser pays nothing to this account, whoever signs, until its bank says yes.", p_no: "Its bank said no to this name before, and has not said yes since.", p_missed: "A question on {when} did not reach the bank. It counts for nothing.", p_inv: "Their invoices", p_none: "No invoice from them yet.", bank_no: "its bank says the account is another name's",
     imp_h: "Bring your suppliers", imp_lede: "A CSV with the columns name, iban and country (a full IBAN, or only its last four). A full IBAN is checked and kept only as its last four and a hash; never stored.",
@@ -37,7 +37,7 @@ export const SUPPLIERS_WORDS = {
     search: "Zoek leveranciers", ph: "Zoek leveranciers", t_all: "Alle", on_file: "Bekend", on_file_l4: "Bekend, ••{l4}", t_held: "Tegengehouden", one: "1 factuur", many: "{n} facturen", account: "Rekening", payments: "Betalingen", plus: "+{n}", none_t: "Nu geen.", not_all: "Niet elke factuur kon hier gelezen worden. Op de pagina Facturen staan ze allemaal.",
     supplier: "Leverancier", totals: "Totaal", held: "{n} tegengehouden", paid: "{n} betaald", not_on_file: "Niet bekend", on_your_list: "Op je lijst, nog niet bekend",
     unreadable: "{n} zonder leesbaar totaal", none_h: "Nog geen leveranciers", none: "Leveranciers verschijnen hier zodra hun facturen binnenkomen, ze worden vastgelegd, of je je lijst aanlevert.",
-    none_q: "Geen leverancier past bij “{q}”.", more: "De 200 meest recente staan hier; zoek om andere te vinden.",
+    none_q: "Geen leverancier past bij “{q}”.", more: "De 200 meest recente staan hier; zoek om andere te vinden.", partial: "Alleen de nieuwste {n} facturen zijn meegeteld.",
     acct_matches: "rekening ••{l4} zoals op je lijst (vastgelegd door {by}, {at})", acct_differs: "rekening wijkt af van je lijst (••{l4}, vastgelegd door {by}, {at})",
     all: "Alle leveranciers", p_gone: "Deze leverancier is niet bekend.", p_acct: "Bekend. Rekening eindigt op {l4}.", p_when: "Gevraagd op {when}.", p_stop: "Purser betaalt niets aan deze rekening, wie er ook tekent, tot de bank ja zegt.", p_no: "De bank zei eerder nee op deze naam, en sindsdien geen ja.", p_missed: "Een vraag op {when} bereikte de bank niet. Die telt niet mee.", p_inv: "Hun facturen", p_none: "Nog geen factuur van hen.", bank_no: "volgens de bank staat de rekening op een andere naam",
     imp_h: "Breng je leveranciers mee", imp_lede: "Een CSV met de kolommen name, iban en country (een volledige IBAN, of alleen de laatste vier tekens). Een volledige IBAN wordt gecontroleerd en alleen als laatste vier en een hash bewaard; nooit opgeslagen.",
@@ -93,7 +93,7 @@ async function suppliersView(){
   const seals=(s)=>{const l=s.last_invoice,all=R&&R.whole?payOf(R,s.name):[],td=el('td','',el('div','fr-seals',all.length?[...all.slice(0,4).map((i)=>sealLink(i,R.of(i))),all.length>4?el('span','',suw('plus',{n:all.length-4})):null]:l?vxLink(l.invoice_id,l.invoice_no||l.invoice_id):null));td.dataset.sort=l?String(Date.parse(l.received_at)||''):'';return td};
   const draw=()=>{
     for(const x of tab){x.b.setAttribute('aria-pressed',String(x.k===kind));x.n.textContent=String(D.items.filter(x.f).length)}
-    const list=D.items.filter(KINDS.find((k)=>k[0]===kind)[2]);more.textContent=D.more?suw('more'):'';
+    const list=D.items.filter(KINDS.find((k)=>k[0]===kind)[2]);more.textContent=[D.more?suw('more'):'',D.read_rows&&D.read_rows.partial?suw('partial',{n:new Intl.NumberFormat(NL?'nl-NL':'en-GB').format(D.read_rows.cap)}):''].filter(Boolean).join(' ');
     if(!list.length){const td=el('td','vx-empty',term?suw('none_q',{q:term}):suw('none_t'));td.colSpan=4;body.replaceChildren(el('tr','',[td]));return}
     body.replaceChildren(...list.map((s)=>{const name=el('td','',el('div','fr-who',[suSquare(s.name),el('div','',[supplierName(s,payee.get(suKey(s.name))),el('span','',suCount(s))])]));name.dataset.sort=suKey(s.name);
       const tot=el('td','r num',[...s.totals.map((t)=>el('span','fr-tot',vxMoney(t.currency,t.cents))),s.unreadable_totals?el('span','sub',suw('unreadable',{n:s.unreadable_totals})):null,s.totals.length||s.unreadable_totals?null:'–']);if(s.totals.length)tot.dataset.sort=String(s.totals[0].cents);

@@ -191,7 +191,7 @@ its own page and the day it was checked.
 | Cloudflare | Always |
 | Anthropic | Unless the company turned Claude off |
 | Amazon Bedrock | Only where this deployment uses it as Claude's second route, and Claude is on |
-| Resend | When the company has an alert by e-mail |
+| Resend | When the company has an alert by e-mail and this deployment sends through Resend (else Cloudflare does, above) |
 | Twilio | When the company has an alert by WhatsApp |
 
 A row that is not complete refuses with 403 `transfer_record_missing`, and the log names the missing parts. So does a row

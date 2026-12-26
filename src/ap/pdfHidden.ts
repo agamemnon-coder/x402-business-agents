@@ -17,6 +17,10 @@
 // the walk does not know (a pattern, a mesh, a picture that did not load) is taken at both its ends, black and white: text
 // counts as seen only where it stands out against all of it.
 //
+// An outline counts as what a person reads only where its colour is known, it stands out plainly, and it is neither a broken
+// line nor thinner than a hair: those may paint nothing. A run is also asked about letter by letter: a dark dot under the
+// first says nothing of the rest, and one covered digit makes another amount.
+//
 // What it is not: a renderer. It follows fills, strokes, clip paths, transforms, the text state, opacity, form boxes and
 // layers that are switched off, and asks at points along each run of text whether its letters can be seen there. Where the
 // drawing does not say (another blend mode, shapes that lie over each other in one see-through group, a soft mask, a pattern as the text's colour or behind it, text on a gradient or a
@@ -85,13 +89,17 @@ export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(
   interface Letter { s: string; x: number; y: number; x2: number; y2: number }
   /** What a clip path leaves of a run: the words cut off or cut through, the words a person sees whole, and the points on those. */
   interface Cut { cut: string; rest: string; most: boolean; points: [number, number][] }
-  /** One run of text: the points on its letters that are asked about (`letters`: all of them, under a clip path), its em's height and width on the page, and how it is painted. */
-  interface Run { text: string; y: number; size: number; high: number; wide: number; points: [number, number][]; letters: Letter[] | null; paints: { color: RGB | null; alpha: number }[]; laid: Laid; group: number; none: boolean; heap: boolean; off: boolean; sized: boolean; sure: boolean; clips: Clips | null; at: number }
+  /** One run of text: the points on its letters that are asked about (`letters`: all of them, under a clip path; `grid`: where each one lies, on its line), its em's height and width on the page, and how it is painted. */
+  interface Run { text: string; y: number; size: number; high: number; wide: number; points: [number, number][]; letters: Letter[] | null; grid: { m: M; em: number; rise: number; mid: number[]; half: number[] }; paints: { color: RGB | null; alpha: number; least: number }[]; laid: Laid; group: number; none: boolean; heap: boolean; off: boolean; sized: boolean; sure: boolean; clips: Clips | null; at: number }
   /** What pdf.js keeps of a page beside its operations: fonts, pictures, gradients. */
   interface Kept { get(id: unknown, then?: (o: unknown) => void): unknown; has?(id: unknown): boolean }
   interface Item { str: string; hasEOL: boolean; transform: number[] }
   type Box = [number, number, number, number];
   const MAX_RUNS = 40, MAX_CHARS = 200, TINY = 2, CONTRAST = 1.12, CLEAR = 0.05, OPAQUE = 0.95;
+  // An outline is a line, not a letter: it has to stand out more, and be at least this wide on the page (in points).
+  const OUTLINE = 1.5, HAIR = 0.2;
+  // How far up a letter it is looked at, in parts of the em: from just above its foot to where a small letter ends.
+  const HEIGHTS = [0.04, 0.13, 0.22, 0.31, 0.4];
   // The most text-against-shape comparisons made for one page, and the most steps of any other kind for one document: a
   // drawing made to stall the walk (very many shapes times very many runs of text) is not judged by what is under or over
   // its text, and is said not to be checked; the checks that need no shape still run.
@@ -490,7 +498,7 @@ export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(
           const size = g.size ?? 0, unit = g.font.unit;
           let text = "", x = along, own = 0;
           const plainly: number[] = [];
-          const at0: number[] = [], at1: number[] = [], own0: string[] = [];
+          const at0: number[] = [], half0: number[] = [], at1: number[] = [], own0: string[] = [];
           for (const c of (a[0] as unknown[]) ?? []) {
             // A wide step between two letters is a space to a person, also where the file writes none.
             if (typeof c === "number") { x -= (c / 1000) * size * g.across; if (g.clips && c < -180) { own0.push(" "); at1.push(x); } continue; }
@@ -499,7 +507,7 @@ export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(
             const w = ((typeof width === "number" ? width : 0) * unit * size + g.letter + (isSpace ? g.word : 0)) * g.across;
             const u = typeof unicode === "string" ? unicode : "";
             const half = ((typeof width === "number" ? width : 0) * unit * size * g.across) / 2;
-            if (squeeze(u)) { at0.push(x + half); plainly.push(own + half); }
+            if (squeeze(u)) { at0.push(x + half); half0.push(half); plainly.push(own + half); }
             if (g.clips) { own0.push(u); at1.push(x + half); }
             text += u; own += 2 * half;
             if (!g.font.down) x += w;
@@ -523,13 +531,16 @@ export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(
             for (let k = 0; k < at0.length; k += every) for (const up of [0.08, 0.4]) points.push(at(m, at0[Math.floor(k)]!, g.rise + up * em));
             const letters0 = g.clips ? own0.map((s, k): Letter => { const [x, y] = at(m, at1[k]!, g.rise + 0.08 * em), [x2, y2] = at(m, at1[k]!, g.rise + 0.4 * em); return { s, x, y, x2, y2 }; }) : null;
             const kind = g.mode & 3, paints: Run["paints"] = [];
-            if (kind === 0 || kind === 2) paints.push({ color: rgb(g.fill), alpha: g.fill === "none" ? 0 : g.alpha * g.group });
+            if (kind === 0 || kind === 2) paints.push({ color: rgb(g.fill), alpha: g.fill === "none" ? 0 : g.alpha * g.group, least: CONTRAST });
             if (kind === 1 || kind === 2) {
+              const ink = rgb(g.stroke), w = Math.hypot(g.ctm[0], g.ctm[1]), thin = Math.abs(g.line) * Math.min(w, w > 0 ? Math.abs(g.ctm[0] * g.ctm[3] - g.ctm[1] * g.ctm[2]) / w : 0) < HAIR;
               // An outline drawn over the letters' own fill, wide enough to fill them: only the outline is seen.
-              if (kind === 2 && g.line * scale(g.ctm) > 0.1 * high && g.strokeAlpha >= OPAQUE && g.stroke !== "none") paints.length = 0;
-              paints.push({ color: rgb(g.stroke), alpha: g.stroke === "none" ? 0 : g.strokeAlpha * g.group });
+              const over = kind === 2 && g.line * scale(g.ctm) > 0.1 * high && g.strokeAlpha >= OPAQUE && g.stroke !== "none" && paints[0]!.alpha >= CLEAR;
+              if (over) paints.length = 0;
+              // A broken line, one as thin as a hair or one whose colour is not known may show nothing: nobody is said to read it.
+              if (over || (ink && !g.broken && !thin)) paints.push({ color: ink, alpha: g.stroke === "none" ? 0 : g.strokeAlpha * g.group, least: OUTLINE });
             }
-            runs.push({ text, y: at(m, 0, g.rise)[1], size: size * scale(m), high, wide, points, letters: letters0, paints: paints.filter((q) => q.alpha >= CLEAR), laid: laying(), group: g.one, none: kind === 3, heap, off: shown.includes(false), sized: g.size !== null, sure: laying() !== "other" && g.clipSure && !g.masked && !g.font.down, clips: g.clips, at: i });
+            runs.push({ text, y: at(m, 0, g.rise)[1], size: size * scale(m), high, wide, points, letters: letters0, grid: { m, em, rise: g.rise, mid: at0, half: half0 }, paints: paints.filter((q) => q.alpha >= CLEAR), laid: laying(), group: g.one, none: kind === 3, heap, off: shown.includes(false), sized: g.size !== null, sure: laying() !== "other" && g.clipSure && !g.masked && !g.font.down, clips: g.clips, at: i });
             if (g.mode >= 4) letters = true;
           }
         }
@@ -636,10 +647,10 @@ export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(
             for (let i = above.length - 1; i >= 0; i--) { const b = above[i]!, c = b.color?.[end] ?? (end ? WHITE : BLACK); t = lay(t, c, b.alpha, b.laid); k = lay(k, c, b.alpha, b.laid); }
             after.push(contrast(t, k)); darker.add(lum(t) < lum(k));
           }
-          if (after.every((v) => v < CONTRAST)) {
-            // Very faint letters in a colour that would be seen: left to a person.
-            got.add(above.length && before.some((v) => v >= CONTRAST) ? "covered" : one && q.color && contrast(lay(light, q.color, 1, r.laid), light) >= CONTRAST ? "unknown" : "no_contrast");
-          } else if (q.color && after.every((v) => v >= CONTRAST) && darker.size === 1) return tangled ? "unknown" : "yes";
+          if (after.every((v) => v < q.least)) {
+            // Very faint letters in a colour that would be seen: left to a person. A faint outline is not read.
+            got.add(above.length && before.some((v) => v >= q.least) ? "covered" : q.least === CONTRAST && one && q.color && contrast(lay(light, q.color, 1, r.laid), light) >= CONTRAST ? "unknown" : "no_contrast");
+          } else if (q.color && after.every((v) => v >= q.least) && darker.size === 1) return tangled ? "unknown" : "yes";
           else got.add("unknown");
         }
         return got.has("unknown") ? "unknown" : got.has("covered") ? "covered" : "no_contrast";
@@ -655,6 +666,30 @@ export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(
         const hit = [0, 0], all = [...solid, ...near].sort((a, b) => a.at - b.at);
         r.points.forEach(([x, y], k) => { if (steps <= MAX_STEPS && near.some((b) => holds(b.shape, x, y) && !clipped(b.clips, x, y)) && seen(r, all, x, y) !== "yes") hit[k % 2]!++; });
         return Math.min(hit[0]!, hit[1]!) * 4 >= r.points.length && hit[0]! > 0;
+      };
+      /**
+       * Whether one letter of the run is hidden, where its shapes do not lie alike under and over all of it: covered on both
+       * its sides at most of its heights (a line through it or down it is not enough), or lost at two of them (a thin line
+       * behind it does not make it readable).
+       */
+      const oneLetter = (r: Run, near: Painted[]): "covered" | "no_contrast" | null => {
+        const { m, em, rise, mid, half } = r.grid;
+        for (let k = 0; k < mid.length && near.length; k++) {
+          const x = mid[k]!, side = half[k]! / 2, rows = HEIGHTS.map((up) => [at(m, x - side, rise + up * em), at(m, x + side, rise + up * em)]);
+          const b = shapeOf(rows.flat(), null, false).box, foot = at(m, x, rise + 0.08 * em), middle = at(m, x, rise + 0.4 * em);
+          // Cut off by a clip path: its word is hidden already.
+          if (clipped(r.clips, ...foot) || clipped(r.clips, ...middle)) continue;
+          steps += 10 + near.length / 4;
+          const here = near.filter((q) => q.shape.box[0] <= b[2] && q.shape.box[2] >= b[0] && q.shape.box[1] <= b[3] && q.shape.box[3] >= b[1]);
+          // Every shape lies under or over the whole letter: one look says it all.
+          const alike = here.every((q) => !q.shape.poly && !q.shape.line && !q.clips && !q.dots && inside(q.shape.box, b[0], b[1]) && inside(q.shape.box, b[2], b[3]));
+          const got = (alike ? [[rows[0]![0]!]] : rows).map((row) => row.map(([px, py]) => seen(r, here, px, py)));
+          if (steps > MAX_STEPS) return null;
+          const all = alike ? HEIGHTS.map(() => got[0]!) : got;
+          if (all.filter((row) => row.every((g) => g === "covered")).length > HEIGHTS.length / 2) return "covered";
+          if (all.filter((row) => row.every((g) => g === "covered" || g === "no_contrast")).length >= 2 && all.some((row) => row.includes("no_contrast"))) return "no_contrast";
+        }
+        return null;
       };
       const cuts = new Map<Run, Cut>();
       /** What the clip paths leave of a run, whole words at a time: half a word, and above all half a number, is not read. */
@@ -715,8 +750,12 @@ export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(
         if (steps > MAX_STEPS) { sure = false; return null; }
         if (got.covered + got.no_contrast > 0) {
           if ((got.covered + got.no_contrast) * 2 >= some) return got.covered >= got.no_contrast ? "covered" : "no_contrast";
-          sure = false;
         }
+        // Then every letter: "91000.00" with its first digit covered reads as another amount.
+        const letter = oneLetter(r, near);
+        if (steps > MAX_STEPS) { sure = false; return null; }
+        if (letter) return letter;
+        if (got.covered + got.no_contrast > 0) sure = false;
         if (lines.length * runs.length > MAX_COMPARE * 5 || (lines.length && hatched(r, around, near)) || steps > MAX_STEPS) sure = false;
         // A picture drawn over the text: what a person sees there is the picture.
         if (got.picture) layered = true;

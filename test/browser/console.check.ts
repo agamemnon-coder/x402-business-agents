@@ -601,10 +601,13 @@ async function engineSecondKey(E: EnginePass, cdp: CDPSession, internal: string)
   await touch("face");
   await p.fill("#second-key-eur", "1000.00");
   await p.click("#second-key-save");
-  await p.waitForSelector("#second-key-save:not([disabled])", { timeout: 20_000 });
+  // The change itself first, from and to; Face ID only on the next press.
+  await p.waitForSelector("#change-sign", { timeout: 20_000 });
+  ok(/1,?000\.00/.test((await p.textContent("#security")) ?? ""), "second key: the change is on the screen before Face ID is asked for");
+  await p.click("#change-sign");
   await p.waitForSelector("#security :is(.note-ok, .note-bad):has-text('Saved'), #security .note-bad", { timeout: 20_000 }).catch(() => {});
   const saved = (await p.textContent("#security")) ?? "";
-  ok(saved.includes("Saved: approved with your Face ID."), `second key: the rule (at or above EUR 1000.00) is saved with the CFO's Face ID (${saved.slice(saved.indexOf("Save with Face ID"), saved.indexOf("Save with Face ID") + 200)})`);
+  ok(saved.includes("Saved: approved with your Face ID."), `second key: the rule (at or above EUR 1000.00) is saved with the CFO's Face ID (${saved.slice(saved.indexOf("Show the change"), saved.indexOf("Show the change") + 200)})`);
   await p.goto(`${E.origin}/#/invoices`);
   await p.waitForSelector("#eng-file", { state: "attached" });
   const big = EN.replaceAll("BTX-2026-21", "BTX-2026-24").replace("Subtotal EUR 1,554.62", "Subtotal EUR 1,100.00").replace("VAT 19% EUR 295.38", "VAT 19% EUR 209.00").replace("Total due EUR 1,850.00", "Total due EUR 1,309.00");
@@ -1266,31 +1269,34 @@ async function guestPass() {
     const logos = await p.locator(".cx-logos img").count();
     ok(logos >= 20 && await p.locator(".cx-logos img:not([alt])").count() === 0 && await p.locator('.cx-logos img:is([src^="data:"], [src^="/assets/portal/"])').count() === logos, `${tag}: Connections shows the products' own logos (${logos}), each named, none fetched from elsewhere`);
     await p.goto(`${ORIGIN}/#/agents`);
-    // 13 Dec 2026 (Max: "Agents is very busy … make it enterprise"): one registry of every agent Purser has
-    // (cloud/src/agentRoster.ts), the three at work here first; its card, authority, decisions and passport in its drawer.
-    await p.waitForSelector("table.rg-table tbody tr");
+    // 24 Dec 2026 (the owner: "so sophisticated and not simple"): the page is its cards, a sentence each, and two closed
+    // lines; the register of every agent Purser has (cloud/src/agentRoster.ts) waits behind the second.
+    await p.waitForSelector(".rg-cards li .pcard");
     const regRows = p.locator("table.rg-table tbody tr");
-    ok(await regRows.count() === 9 && await p.locator(".rg-cards .pcard").count() === 3 && /EUR/.test(plain(await regRows.first().innerText())) && await p.locator("article.dk-item, button.dk-face, .dk-tick").count() === 0,
-      `${tag}: Agents is one registry of every agent (9 rows), the three cards that exist above it, what each spent in its row; no wall of cards or ticker`);
-    await p.locator(".rg-seg button[data-g=at_work]").click();
-    ok(await regRows.count() === 3, `${tag}: the status filter shows the three at work`);
+    ok(await p.locator(".rg-cards > li").count() === 3 && await p.locator(".rg-page > details.rg-fold").count() === 2 && !(await regRows.first().isVisible()) && await p.locator("article.dk-item, button.dk-face, .dk-tick").count() === 0,
+      `${tag}: Agents is its three cards and two closed lines; no table, wall of cards or ticker in sight`);
+    ok((await p.locator(".rg-cards .rg-sp").count()) === 3 && await p.locator(".rg-cards .rg-open").count() === 0 && !(await p.isVisible("#foot")) && /above its limit/.test(await p.locator(".rg-head p").innerText()), `${tag}: under each card what it spent and no second way in, above them that no agent spends above its limit, no line at the foot`);
     if (shots) await p.screenshot({ path: join(shots, `agents-${tag.replace(/[^a-z0-9]+/gi, "-")}.png`), fullPage: true });
-    await p.locator(".rg-seg button[data-g=all]").click();
+    await p.locator(".rg-page > details.rg-fold > summary").last().click();
+    ok(await regRows.count() === 9 && (await p.locator(".rg-page [id^=roster-]").count()) === 9, `${tag}: behind the line, the register of every agent (9 rows); each agent has one way in`);
     // A phone shows the registry as a list without column headers; the headers sort from a tablet up.
     if (await p.locator("table.rg-table thead").isVisible()) {
       await p.locator("table.rg-table th button.gt-s").nth(3).click();
       ok(await p.locator("table.rg-table th[aria-sort=ascending]").count() === 1, `${tag}: a column header sorts the registry and says so`);
     }
-    await regRows.filter({ hasText: /€|EUR/ }).first().click();
-    await p.waitForSelector("dialog.dk-drawer[open] .adec");
+    await p.locator(".rg-cards li .rg-say").first().click();
+    await p.waitForSelector("dialog.dk-drawer[open] .dk-lines");
+    ok(await p.locator("dialog.dk-drawer[open] .dk-do .btn").count() === 1 && /Only Face ID can raise it/.test(await p.locator("dialog.dk-drawer[open] .dk-lines").innerText()) && !(await p.locator("dialog.dk-drawer[open] .adec").isVisible()), `${tag}: the panel: its limit, who raises it, one button; the record is closed`);
+    if (shots) await p.screenshot({ path: join(shots, `agent-panel-${tag.replace(/[^a-z0-9]+/gi, "-")}.png`) });
+    await p.locator("dialog.dk-drawer[open] details.dk-more > summary").click();
     ok(await p.locator("dialog.dk-drawer[open] .dk-hon").count() === 1 && /test money/.test(await p.locator("dialog.dk-drawer[open] .dk-hon").innerText()), `${tag}: the agent's card in its drawer is labelled under it (test money), not with a badge on it`);
     ok(await p.locator("dialog.dk-drawer[open] .acard img").count() === 0 && await p.locator("dialog.dk-drawer[open] .acard .ac-tag, dialog.dk-drawer[open] .acard .ac-chip").count() === 0 && await p.locator("dialog.dk-drawer[open] .acard .ac-net.txt").count() === 1, `${tag}: on the card only its name, its mark, the last four and the network, Visa, in text`);
     ok(await p.locator("dialog.dk-drawer[open] .dk-facts img[alt=Claude]").count() >= 1 && await p.locator('dialog.dk-drawer[open] img:not([src^="data:"], [src^="/assets/portal/"])').count() === 0, `${tag}: the card's details carry the real marks (Claude), none fetched from elsewhere`);
-    ok(await p.locator("dialog.dk-drawer[open] .adec").isVisible() && await p.locator("dialog.dk-drawer[open] section.rg-pass").count() === 1, `${tag}: a row opens the agent's record in a drawer, with its passport`);
+    ok(await p.locator("dialog.dk-drawer[open] .adec").isVisible() && await p.locator("dialog.dk-drawer[open] section.rg-pass").count() === 1, `${tag}: behind the panel's line, the agent's decisions and its passport`);
     ok(await p.evaluate(() => { const d = document.querySelector("dialog.dk-drawer[open] .dk-db"); return !!d && d.scrollWidth <= d.clientWidth + 1; }), `${tag}: the drawer: nothing wider than it`);
     if (shots) await p.screenshot({ path: join(shots, `agent-detail-${tag.replace(/[^a-z0-9]+/gi, "-")}.png`) });
     // Add to phone, in the drawer: Apple Wallet said to wait for its certificate (none here), and the QR to the card's read-only view.
-    await p.locator("dialog.dk-drawer[open] .dk-acts button").first().click();
+    await p.locator("dialog.dk-drawer[open] .btn", { hasText: "Add to phone" }).click();
     await p.waitForSelector("dialog.dk-phone[open] img.dk-qri", { timeout: 20_000 });
     ok(/waiting for the pass certificate/.test(await p.locator("dialog.dk-phone[open]").innerText()) && await p.locator("dialog.dk-phone[open] button.dk-wal").isDisabled(), `${tag}: Add to phone: Apple Wallet waits for its certificate, the QR is there`);
     const cardUrl = await p.locator("dialog.dk-phone[open] .dk-qa a").getAttribute("href");
@@ -1405,11 +1411,12 @@ async function dutchPass() {
   await settleOn(p);
   for (const h of await p.locator("main a[href^='#/invoices/']").evaluateAll((as) => [...new Set(as.map((a) => a.getAttribute("href") ?? ""))])) await open(h);
   await p.goto(`${ORIGIN}/#/agents`);
-  await p.waitForSelector("table.rg-table tbody tr .rg-open");
-  for (let i = 0; i < await p.locator("table.rg-table tbody tr .rg-open").count(); i++) {
-    await p.locator("table.rg-table tbody tr .rg-open").nth(i).click();
+  await p.waitForSelector(".rg-page [id^=roster-] .wmore");
+  await p.locator(".rg-page > details.rg-fold > summary").first().click();
+  for (let i = 0; i < await p.locator(".rg-page [id^=roster-] .wmore").count(); i++) {
+    await p.locator(".rg-page [id^=roster-] .wmore").nth(i).click();
     await p.waitForSelector("dialog.dk-drawer[open]");
-    await look(`#/agents, row ${i + 1}`);
+    await look(`#/agents, agent ${i + 1}`);
     await p.keyboard.press("Escape");
   }
   // Ask Purser's dialog: the panel the console's button opens, its words only.

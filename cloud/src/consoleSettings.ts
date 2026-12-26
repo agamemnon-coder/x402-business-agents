@@ -96,6 +96,8 @@ const SET_NOW={ownbank:'.set-val',notify:'.pill',estop:'.pill'};
 function settingsNow(s){const key=s.id.slice(4),w=[...s.querySelectorAll('.note-warn')].find((n)=>!n.closest('[hidden]:not(.set-sec)'));if(w)return {bad:true,text:w.textContent};
   if(key==='people'){const n=s.querySelectorAll('table.ppl tbody tr').length;return n?{text:inLang(n===1?['1 person','1 persoon']:[n+' people',n+' personen'])}:null}
   const n=SET_NOW[key]&&s.querySelector(SET_NOW[key]);return n&&n.textContent.trim()?{bad:n.matches('.pill.bad'),text:n.textContent.trim()}:null}
+${/* The first sentence here; the section it opens has it in full. */""}
+const settingsBrief=(x)=>(/^.{20,}?[^\s.]{2,}\.(?=\s|$)/.exec(x)||[x])[0];
 ${/* The page now on the screen: open(section) shows one alone, open(null) the overview; say() reads the states again. */""}
 let SET_PAGE={open(){},say(){}};
 ${/* A setting that is seldom needed: its name and how it stands now on one line, the rest behind it. */""}
@@ -125,7 +127,7 @@ function settingsPage(sections){
   function mode(){const typed=!!q.value.trim();wrap.dataset.mode=typed?'find':one?'one':'all';for(const s of secs)s.hidden=!typed&&s!==one}
   function open(s){one=s||null;mode();if(!s)say()}
   function say(){warns.replaceChildren();for(const [s,x] of says){const n=settingsNow(s);x.now.textContent=n&&!n.bad?n.text:'';
-    if(n&&n.bad)warns.append(link('set-warn',[ic('triangle-alert'),el('span','set-ot',[el('b','',n.text),el('span','set-os',s.dataset.title)]),ic('chevron-right')],s))}}
+    if(n&&n.bad)warns.append(link('set-warn',[ic('triangle-alert'),el('span','set-ot',[el('b','',settingsBrief(n.text)),el('span','set-os',s.dataset.title)]),ic('chevron-right')],s))}}
   q.addEventListener('input',()=>{settingsFilter(secs,q.value,none);mode()});
   q.addEventListener('keydown',(e)=>{if(e.key==='Escape'&&q.value){e.preventDefault();q.value='';settingsFilter(secs,'',none);mode()}});
   SET_PAGE={open,say};open(null);

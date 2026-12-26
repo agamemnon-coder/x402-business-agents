@@ -2,7 +2,7 @@
 // is a property of the Worker's env, of its kind: cloud/src/worker.ts Bindings (the Worker's) or
 // cloud/src/engine/hostWorker.ts HostEnv (the engine's Durable Object's, which gets the same env). A D1 database must be
 // typed D1Like, an R2 bucket R2Like, the Durable Object EngineNamespace, the assets an object with fetch, a service
-// binding an object, a var a string. Exit 1 with each mismatch. The types are read from the source's syntax (no
+// binding an object, an e-mail binding SendEmailBinding, a var a string. Exit 1 with each mismatch. The types are read from the source's syntax (no
 // program), so the check takes a second; cloud/types/workers.check.ts holds those hand-written types to Cloudflare's.
 // test/cloud-bindings.test.ts runs it.
 
@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
 
-export type BindingKind = "d1" | "r2" | "durable_object" | "assets" | "service" | "queue" | "kv" | "var";
+export type BindingKind = "d1" | "r2" | "durable_object" | "assets" | "service" | "queue" | "kv" | "send_email" | "var";
 export interface Binding { name: string; kind: BindingKind }
 
 /** JSON with comments, as wrangler reads it: // and block comments outside strings are dropped. */
@@ -35,7 +35,7 @@ function stripComments(text: string): string {
 type Config = {
   d1_databases?: { binding: string }[]; r2_buckets?: { binding: string }[]; kv_namespaces?: { binding: string }[];
   durable_objects?: { bindings: { name: string }[] }; assets?: { binding?: string }; services?: { binding: string }[];
-  queues?: { producers?: { binding: string }[] }; vars?: Record<string, unknown>;
+  queues?: { producers?: { binding: string }[] }; send_email?: { name: string }[]; vars?: Record<string, unknown>;
 };
 
 /** A configuration's bindings, by name and kind (what is commented out is not one). */
@@ -49,6 +49,7 @@ export function bindingsOfConfig(text: string): Binding[] {
     ...(c.assets?.binding ? [{ name: c.assets.binding, kind: "assets" as const }] : []),
     ...(c.services ?? []).map((b) => ({ name: b.binding, kind: "service" as const })),
     ...(c.queues?.producers ?? []).map((b) => ({ name: b.binding, kind: "queue" as const })),
+    ...(c.send_email ?? []).map((b) => ({ name: b.name, kind: "send_email" as const })),
     ...Object.keys(c.vars ?? {}).map((name) => ({ name, kind: "var" as const })),
   ];
 }
@@ -79,6 +80,7 @@ const WANT: Record<BindingKind, { test: (type: string) => boolean; says: string 
   assets: { test: (t) => /\bfetch\s*\(/.test(t), says: "the assets' fetcher (an object with fetch)" },
   service: { test: (t) => t !== "string" && !/^["']/.test(t), says: "a service binding (an object)" },
   queue: { test: (t) => /Queue\b/.test(t), says: "a queue" },
+  send_email: { test: (t) => /\bSendEmail(?:Binding)?\b/.test(t), says: "an e-mail binding (SendEmailBinding)" },
   var: { test: (t) => t === "string" || t.split("|").every((p) => /^\s*(["'])[^"']*\1\s*$/.test(p)), says: "a string" },
 };
 

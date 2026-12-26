@@ -268,6 +268,7 @@
     "release-attest": "node scripts/release-attest.ts",
     "verify-release": "node scripts/release-attest.ts verify",
     "pq:worker": "tsx scripts/pq-approval-worker.ts",
+    "rob:bundle": "tsx scripts/rob-bundle.ts",
     "pq:vectors": "tsx scripts/pq-vectors-fetch.ts",
     "pq:bench": "tsx scripts/pq-bench.ts",
     "pq:timing": "tsx scripts/pq-timing.ts",

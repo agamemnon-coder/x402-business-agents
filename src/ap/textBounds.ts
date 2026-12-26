@@ -33,13 +33,15 @@ export class TextNotInFull extends Error {
   constructor(readonly why: string) { super(`${NOT_IN_FULL} (${why})`); }
 }
 
+/** The words for a line past LINE_MAX. */
+export const LINE_PAST = `a line of more than ${LINE_MAX} characters`;
 /** Why this text is not read, in words, or null: it is within the bounds. One pass, whatever the text. */
 export function pastBounds(text: string): string | null {
   if (text.length > TEXT_MAX) return `${text.length} characters, more than ${TEXT_MAX}`;
   let line = 0, lines = 1, blank = 0;
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i);
-    if (c === 10) { line = 0; if (++lines > LINES_MAX) return `more than ${LINES_MAX} lines`; } else if (++line > LINE_MAX) return `a line of more than ${LINE_MAX} characters`;
+    if (c === 10) { line = 0; if (++lines > LINES_MAX) return `more than ${LINES_MAX} lines`; } else if (++line > LINE_MAX) return LINE_PAST;
     // White space as a pattern's \s has it: ASCII by its code, the rest by the pattern itself.
     blank = c === 32 || (c >= 9 && c <= 13) || (c > 127 && /\s/.test(text[i]!)) ? blank + 1 : 0;
     if (blank > BLANK_MAX) return `more than ${BLANK_MAX} blank characters in a row`;

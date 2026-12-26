@@ -312,7 +312,11 @@ describe("what a Dutch page says of it", () => {
   });
 
   it("any other note: its words in Dutch, and the recorded text beside them, never instead of it", () => {
-    const f = { code: "unusual_amount", level: "warn", detail: "EUR 900.00 is more than 3 times this supplier's usual EUR 100.00 (the median of 4 earlier invoices)" };
+    // An unusual amount has its whole sentence in Dutch, with every figure; in older words it is as any other.
+    const whole = { code: "unusual_amount", level: "warn", detail: "EUR 900.00 is more than 3 times this supplier's usual EUR 100.00 (the median of 4 earlier invoices)" };
+    expect([page.finding(whole), page.findingRest(whole)]).toEqual(["EUR 900,00 is meer dan 3 keer wat deze leverancier meestal rekent: EUR 100,00 (het midden van 4 eerdere facturen)", ""]);
+    expect(page.finding({ ...whole, detail: "EUR 920.00 is more than 5 times this supplier's only earlier invoice, EUR 140.00" })).toBe("EUR 920,00 is meer dan 5 keer de enige eerdere factuur van deze leverancier: EUR 140,00");
+    const f = { ...whole, detail: "EUR 900.00 is more than this supplier usually asks" };
     expect([page.finding(f), page.findingRest(f)]).toEqual([MESSAGES.nl["finding.unusual_amount"], f.detail]);
     // A split in words the page does not know (an older one): the same.
     const old = split("possible split invoice: some older words with AP-0007");

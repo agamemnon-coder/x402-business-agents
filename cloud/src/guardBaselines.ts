@@ -59,7 +59,7 @@ export async function baselinesOf(sql: Sql, tenantId: string, now: Date): Promis
     const eur = await amountsOf(sql, tenantId, signed.map((r) => r.proposal));
     for (const r of signed) { const x = eur.get(r.proposal); if (x !== undefined) acts.push({ who: r.actor, act: "approve", at: r.at, eur: x }); }
     try {
-      for (const r of await new TenantDb(sql, tenantId).select<{ seq: number; ts: string; actor: string; event: string; subject: string | null; payload_json: string }>("audit_rows", { event: { in: [...AUDIT_EVENTS] }, ts: { op: ">=", v: since } }, { order: ["seq"], desc: true, limit: BASELINE_ROWS_MAX })) {
+      for (const r of (await new TenantDb(sql, tenantId).upTo<{ seq: number; ts: string; actor: string; event: string; subject: string | null; payload_json: string }>("audit_rows", { event: { in: [...AUDIT_EVENTS] }, ts: { op: ">=", v: since } }, { order: ["seq"], desc: true, max: BASELINE_ROWS_MAX })).rows) {
         if (r.ts >= until || !actOfAudit(r.event)) continue;
         for (const e of auditRowEvents(tenantId, r)) if (e.who && e.act && !e.who.startsWith("passkey:")) acts.push({ who: e.who, act: e.act, at: e.at, eur: e.eur ?? null });
       }

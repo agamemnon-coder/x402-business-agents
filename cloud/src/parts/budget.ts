@@ -15,12 +15,16 @@ export const PORTAL_BUDGET = {
     // now, and a person whose passkey goes sees which of their keys still work.
     overviewView: 48_300, settingsView: 30_300,
     pilotView: 21_000, invoicesView: 15_000,
+    // 25 December 2026: the first script was 11,700 bytes over with a company's own bills in it. What only a few screens use
+    // now loads with them (SHELL_COSTS in ./split.ts, and tables of words cut in two: ./someWords.ts): it lost 13,500 bytes, and these
+    // screens and invoiceView carry some of that themselves.
+    exitView: 14_400, closingView: 14_300,
     // 25 December 2026: the agreements with Purser's own providers and whom to call when a company's data may have leaked.
     platformView: 21_600,
     // 24 December 2026, the real size and 3 percent, each for something the page shows that it did not before:
     // the thread of an invoice with its drawing (PurserThread, 6 KB) and why it was paid; the thread also on Suppliers and a supplier.
     // 25 December 2026: a bill's call to its supplier and the booked lines' own codes.
-    invoiceView: 57_500, suppliersView: 17_000, payeeView: 16_000,
+    invoiceView: 62_400, suppliersView: 17_000, payeeView: 16_000,
     // The security events and the list of what was done about them; since 25 December the data-breach desk's line.
     securityView: 21_900,
     // 25 December 2026: the record of data breaches with its 72-hour clock, and who gets the company's data; since the same

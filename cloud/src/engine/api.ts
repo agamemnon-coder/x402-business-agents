@@ -7,16 +7,18 @@
 // Only types are imported here: nothing of the engine reaches the Worker's bundle through this file.
 import type { BookedLine, BookingLineInput, BookingView } from "../../../src/ap/changeBooking.js";
 import type { BooksPlan, BooksRepaired, RepairRefusal } from "./booksRepair.js";
+import type { OutsideAct } from "../../../src/ap/paidElsewhere.js";
 import type { EngineEvent } from "../../../src/engine/events.js";
 import type { FinderResult } from "../../../src/finder/ledger.js";
 import type { ProposeVia } from "../../../src/engine/requestedBy.js";
 export type { ProposeVia } from "../../../src/engine/requestedBy.js";
 import type { PayeeOnFile } from "../../../src/engine/payeeOnFile.js";
-import type { InvoiceView, NegotiatedFacts, OrderRecord, OrdersView, PayeeView, PaySignedResult, ProposalView, Settled, StoppedFile, TermsView, UploadResult, VaultFile } from "../../../src/engine/host.js";
+import type { InvoiceView, NegotiatedFacts, OrderRecord, OrdersView, PaySignedResult, PayeeView, ProposalView, RemoveLineRefusal, Settled, StoppedFile, TermsView, UploadResult, VaultFile } from "../../../src/engine/host.js";
 import type { ComposeInput, ComposeRefusal, SupplierOnFile } from "../../../src/engine/tryWorld.js";
 import type { SandboxInvoice } from "../../../src/sandbox/generator.js";
 import type { BankFileView, NameCheckView, PasskeyFinished } from "../../../src/engine/host.js";
 import type { SecurityArea, SecurityChange } from "../../../src/policy/securitySettings.js";
+import type { LedgerSealed } from "../../../src/db/sealedCount.js";
 import type { MoneySli } from "../../../src/ops/moneySli.js";
 import type { BillCalls, BillCallView, CallbackQueue, CallbackTaskView, ContactView } from "../../../src/engine/callbacks.js";
 import type { PolicyWait, SecondPerson } from "../../../src/policy/loosenWait.js";
@@ -82,6 +84,8 @@ export interface EngineStatus {
   };
   /** The CFO's cancel window (src/policy/cooldown.ts): its minutes (0: off) and the approved payments waiting in it. */
   cancel_window?: { minutes: number; waiting: { proposal_id: string; not_before: string }[]; held?: { proposal_id: string; state: "awaiting" | "held"; at: string; reason: string | null }[] };
+  /** The CFO's rule for high-risk payments as it stands: each setting (src/policy/secondKey.ts SECOND_KEY_KEYS) and its value, "" or "off" when not in force. */
+  second_key_rule?: Record<string, string>;
 }
 
 export interface EngineApi {
@@ -89,7 +93,7 @@ export interface EngineApi {
   /** The treasury's test money, floors and payees on the stand-in bank; safe to repeat. */
   seed(): Promise<void>;
   /** A document through the inbox: filed, read and checked. What the inbox refuses is thrown, in its own words ("...; nothing was filed"). */
-  upload(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string }): Promise<{ kind: string; sha256: string; invoice: InvoiceView | null; filed?: number }>;
+  upload(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string }): Promise<{ kind: string; sha256: string; invoice: InvoiceView | null; filed?: number; mail?: { brought: number; left: { n: number; why: string }[] } }>;
   invoices(): Promise<InvoiceView[]>;
   /** What the company's invoices say together (src/finder/ledger.ts): reads only. `paid`, `refused`: ids the company marked so in its own process. */
   finder(paid: string[], refused?: string[]): Promise<FinderResult>;
@@ -135,7 +139,7 @@ export interface EngineApi {
    * send to the company's alert targets; in the CFO's cancel window it is not paid yet and `cooldown_until` says until when.
    */
   /** `person`: the signed-in person, by the cloud's id; a key that is not theirs is refused (code not_your_key), and nothing is stored. */
-  approve(a: { proposal_id: string; terms_sha256: string; credential: unknown; person: string; hold?: boolean; pq?: unknown }): Promise<{ status: string; message: string; settled: Settled | null; held?: true; /** The signature itself was not a right one of a right key: for the security log, never in the answer. */ signature_refused?: true; code?: "cooling_off" | "copy_held" | "supplier_collects" | "not_your_key" | "pq_key_missing"; cooling_until?: string; cooldown_until?: string; confirmation?: ConfirmationMessage }>;
+  approve(a: { proposal_id: string; terms_sha256: string; credential: unknown; person: string; hold?: boolean; pq?: unknown }): Promise<{ status: string; message: string; settled: Settled | null; held?: true; /** The signature itself was not a right one of a right key: for the security log, never in the answer. */ signature_refused?: true; code?: "cooling_off" | "copy_held" | "supplier_collects" | "account_differs" | "not_your_key" | "pq_key_missing"; cooling_until?: string; cooldown_until?: string; confirmation?: ConfirmationMessage }>;
   /** The company's Security settings area (src/policy/securitySettings.ts): existing policy keys, grouped, as they stand. */
   securitySettings(): Promise<SecurityArea>;
   /** The company's money SLIs over a window of days (X-PLAN-103; src/ops/moneySli.ts), from its own ledger. */
@@ -153,7 +157,9 @@ export interface EngineApi {
   policyWaitConfirm(a: SecondPerson & { proposal_id: string; terms_sha256: string }): Promise<{ ok: true } | { ok: false; reason: string }>;
   /** A person stops one that waits: closed for good, the old rule stays. */
   policyWaitStop(a: { proposal_id: string; by: string; by_id: string }): Promise<{ ok: true } | { ok: false; reason: string }>;
-  /** The CFO cancels an approved payment before it is paid (a batch with its lines); closed for good and audited. */
+  /** One line out of a waiting batch, with the person's own passkey over exactly that batch and line; the others wait as a new batch (null: none left). Pays nothing. */
+  removeLine(a: { batch_id: string; line: string; credential: unknown; person: string }): Promise<{ ok: true; removed: string; proposal: ProposalView | null } | { ok: false; code: RemoveLineRefusal; reason: string; cooling_until?: string }>;
+  /** The CFO cancels an approved payment before it is paid (a batch with its lines, also one not signed yet); closed for good and audited. */
   cancel(proposalId: string, by: string): Promise<{ ok: true; cancelled: string[] } | { ok: false; reason: string }>;
   /**
    * Try again: an approved payment whose execution failed while its payout may be at the bank is run once more by the
@@ -181,6 +187,10 @@ export interface EngineApi {
    * payeeKey): on by the guard, off only after an owner's undo with a fresh passkey assertion (cloud/src/guard.ts).
    */
   guardFreeze(a: { payee: string; on: boolean; by: string }): Promise<{ ok: true } | { ok: false; reason: string }>;
+  /** Sentinel Guard's pause of one agent in the engine (src/engine/host.ts guardPause): on by the guard, off only after an owner's undo with a fresh passkey assertion. */
+  guardPause(a: { agent: string; on: boolean; by: string }): Promise<{ ok: true } | { ok: false; reason: string }>;
+  /** The agents the guard paused in the engine: read only, for the guard's rows; none while its key is not accepted (./freezesKept.ts frozenForRows). */
+  guardPaused(): Promise<string[]>;
   /** The keys of the payees frozen in the engine (src/engine/host.ts guardFrozen): read only, for the guard's rows; none while its key is not accepted (./freezesKept.ts frozenForRows). */
   guardFrozen(): Promise<string[]>;
   /**
@@ -253,6 +263,8 @@ export interface EngineApi {
   revokeKey(a: { credential_id: string; by: string; mode: "veto" | "own" }): Promise<{ ok: true; credential_id: string; person: string | null; how: string; voided: string[] } | { ok: false; reason: string }>;
   /** Forgets everything this company's engine holds (its ledger, its documents, its stand-in bank). */
   wipe(): Promise<void>;
+  /** How much of the company's ledger is encrypted, counted now (src/db/sealedCount.ts): numbers only, no text. For the owner's page "What is encrypted". */
+  sealedCount(): Promise<LedgerSealed>;
 
   // The hands-on demo (purser-try, cloud/src/try/): its sample invoices, the suppliers on file, "write your own".
   /** The sample invoices in the tray's order (none unless the deployment hands them in). */
@@ -321,6 +333,8 @@ export interface EngineApi {
    */
   /** 22 Dec: "Do not pay this", a held invoice ended for good by a person who may handle invoices (src/engine/host.ts doNotPay): refused when it sets another free. */
   doNotPay(a: { person: string; invoice_id: string; reason: string }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; code: "not_found" | "not_held" | "frees_others" | "refused"; reason: string }>;
+  /** 24 Dec: a bill closed as paid another way, or opened again, by a person (src/engine/host.ts outside). Neither pays. */
+  outside(a: OutsideAct): Promise<{ ok: true; invoice: InvoiceView; already: boolean } | { ok: false; code: "not_found" | "refused"; reason: string }>;
   /** 22 Dec: "I checked it, carry on": a signed-in owner's passkey ends one invoice's hold for exactly the reasons shown (src/engine/host.ts clearInvoiceHold). */
   clearInvoiceHold(a: { person: string; invoice_id: string; note: string; hold_sha256: string }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; code: "stopped" | "changed" | "refused"; reason: string }>;
   /** 22 Dec: a bill its supplier collects is paid by the company after all: a signed-in owner's passkey, for the notices up to the one shown (src/engine/host.ts releaseDebit). */
@@ -467,4 +481,4 @@ export const EVENTS_PER_SECOND = 2;
 const everyMethod = <T extends readonly (keyof EngineApi)[]>(names: keyof EngineApi extends T[number] ? T : never): T => names;
 
 /** What a caller across a boundary may ask a company's engine for (the Worker's stub of its Durable Object passes the name on). */
-export const ENGINE_METHODS = everyMethod(["purchaseOrders", "recordOrder", "accountTokens", "proofOutline", "proofRows", "personSearch", "mailsWithDocument", "policyWaits", "policyWaitConfirm", "policyWaitStop", "status", "seed", "upload", "invoices", "finder", "invoice", "propose", "proposal", "payeeOnFile", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "securitySettings", "moneySlo", "changeSecurity", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "guardFreeze", "guardFrozen", "alarmPause", "sync", "booksPlan", "booksRepair", "events", "vaultFiles", "vaultFile", "forgetPasskey", "admitPasskey", "notaryRevoke", "notaryDevice", "notaryReenrolRequest", "notaryReenrolments", "notaryReenrolTold", "notaryReenrolProve", "notaryReenrolConfirm", "notaryReenrolCancel", "notaryAttestNonce", "notaryEvidence", "notaryWithdraw", "notaryDeviceView", "notaryAttest", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "rejectInvoice", "changeBooking", "booking", "rejectionFrees", "releaseCopyMatch", "correctInvoice", "readInvoiceAgain", "stoppedFiles", "deleteStoppedFile", "letFileIn", "askPayeeBank", "payees", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "ownBankFlags", "clearOwnBankCheck", "fileToThrow", "throwAwayFile", "ownAccount", "setOwnAccount", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "approvalLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps", "pqLegRecoveryRequest", "pqLegRecoveryConfirm", "pqLegRecoveryCancel", "callbacks", "phoneOnFile", "callbackContactAdd", "callbackContactExport", "callbackContactErase", "callbackOpen", "callbackStatement", "callbackRecord", "fileSandbox", "sandboxDocument", "readFiled", "knownMailSender", "sandboxReset", "evidence", "evidenceReveal", "paymentStop", "paymentStart", "practiceCopy", "practiceLimit", "doNotPay", "clearInvoiceHold", "callbackPhoneFound", "releaseDebit", "billCalls", "billCall", "billCallWithdrawStatement", "billCallWithdraw", "billCallStatement", "billCallRecord"] as const);
+export const ENGINE_METHODS = everyMethod(["purchaseOrders", "recordOrder", "accountTokens", "proofOutline", "proofRows", "personSearch", "mailsWithDocument", "policyWaits", "policyWaitConfirm", "policyWaitStop", "status", "seed", "upload", "invoices", "finder", "invoice", "propose", "proposal", "payeeOnFile", "passkeyStart", "passkeyFinish", "removeLine", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "securitySettings", "moneySlo", "changeSecurity", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "guardFreeze", "guardFrozen", "guardPause", "guardPaused", "alarmPause", "sync", "booksPlan", "booksRepair", "events", "vaultFiles", "vaultFile", "forgetPasskey", "admitPasskey", "notaryRevoke", "notaryDevice", "notaryReenrolRequest", "notaryReenrolments", "notaryReenrolTold", "notaryReenrolProve", "notaryReenrolConfirm", "notaryReenrolCancel", "notaryAttestNonce", "notaryEvidence", "notaryWithdraw", "notaryDeviceView", "notaryAttest", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "rejectInvoice", "changeBooking", "booking", "rejectionFrees", "releaseCopyMatch", "correctInvoice", "readInvoiceAgain", "stoppedFiles", "deleteStoppedFile", "letFileIn", "askPayeeBank", "payees", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "ownBankFlags", "clearOwnBankCheck", "fileToThrow", "throwAwayFile", "ownAccount", "setOwnAccount", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "approvalLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps", "pqLegRecoveryRequest", "pqLegRecoveryConfirm", "pqLegRecoveryCancel", "callbacks", "phoneOnFile", "callbackContactAdd", "callbackContactExport", "callbackContactErase", "callbackOpen", "callbackStatement", "callbackRecord", "fileSandbox", "sandboxDocument", "readFiled", "knownMailSender", "sandboxReset", "evidence", "evidenceReveal", "paymentStop", "paymentStart", "practiceCopy", "practiceLimit", "doNotPay", "outside", "clearInvoiceHold", "callbackPhoneFound", "releaseDebit", "billCalls", "billCall", "billCallWithdrawStatement", "billCallWithdraw", "billCallStatement", "billCallRecord", "sealedCount"] as const);

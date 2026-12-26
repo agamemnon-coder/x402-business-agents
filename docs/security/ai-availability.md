@@ -54,9 +54,24 @@ anything is filed or paid. Code decides alone only in the cases below, and the a
 visitor chose to read without AI (`company_off`); a cap reached (`claude.capped` names it); an allowance of reads used
 and a document refused for it; no answer, a refusal or an answer in the wrong shape from the Reader (the invoice is then
 held for a person). A reading that fails code's check is read once more by the stronger model; one that fails twice is not
-used, and the invoice is filed with the parser's reading, under the same checks as any other. When the Checker, the Coder
-or the Payer gives no usable answer, code's own decision for that step stands, labelled as the fallback. A structured e-invoice (XML) is read by code by design: its fields need no reading; the Checker, Coder and
+used, and the invoice is filed with the parser's reading, under the same checks as any other. When the Checker or the
+Coder gives no usable answer, code's own decision for that step stands, labelled as the fallback; for a payment made
+alone, see the next paragraph. A structured e-invoice (XML) is read by code by design: its fields need no reading; the Checker, Coder and
 Payer still decide on it. The review note on Pay in the demo is code's, for speed.
+
+**What may be paid alone without an agent's answer:** within the CFO's limit, code stands in for the Checker or the
+Payer only when the model was unavailable: an outage (no connection, a 5xx), a timeout, a rate limit that lasts, no key,
+or a spending cap over time reached, before the agent had said anything or made a call that was refused. A call refused
+because of the request itself (too much text, a bad request, or too dear for one action) is no outage: the CFO decides. An answer from an earlier run on the same invoice (the Payer may run
+before Pay is pressed, the Checker checks again when something changed) still counts when the model is gone later, or
+when Pay runs without agents; a run that has not finished when Pay is pressed does not. Code's own plan is then recorded
+as code's (`proposed_by`: `code`), and every check of a payment still runs. An agent that ran and gave no usable answer
+(words only, cut off, refused by the model, unreadable) sends the payment to the CFO, who reads "The checking agent gave
+no clear answer. You decide." or "The agent did not propose this payment. You decide."; the agent's own words are never
+in that reason. While Sentinel Guard has the Payer or the Checker paused, nothing is paid alone: in Purser Cloud a
+paused Payer files nothing, and otherwise the payment is filed and waits for the CFO, also after the pause is lifted. A
+payment code had already approved when the pause came is refused at execution, and stays refused after the pause is
+lifted: the invoice is paid again on a new proposal. A payment the CFO signed is touched by none of this.
 
 **The caps in force** (the platform's switches, `cloud/src/try/switches.ts`, or the defaults in code):
 

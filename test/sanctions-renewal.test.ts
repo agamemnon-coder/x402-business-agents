@@ -114,11 +114,12 @@ const answers = (body: string | (() => Response | Promise<Response>), asked: Ask
 const down = () => new Response("busy", { status: 503 });
 const kept = async (sql: Sql) => JSON.stringify([await sql.all("SELECT * FROM sanctions_list"), await sql.all("SELECT * FROM sanctions_list_parts ORDER BY sha256, n")]);
 /** A company's ledger with a signed payment of EUR 900 (its limit to pay alone is 500) to `payee`. */
-function signed(payee: string, now: Date) {
+/** A payment signed at `when`, run at `now`: a list too old refuses the filing too (src/compliance/sanctions/gate.ts), so a payment held at the run was filed before. */
+function signed(payee: string, now: Date, when = now) {
   const db = withTestDefaults(openDb(":memory:"));
-  setSystemDefaultAloneLimit(db, "500.00", now);
-  createProposal(db, { terms: { schema: TERMS_SCHEMA, kind: "invoice_payment", proposal_id: "P-0001", expires_at: new Date(now.getTime() + 3_600_000).toISOString(), amount: "900.00", currency: "EUR", vendor: payee } as Terms, createdBy: "treasury" }, now);
-  approveSigned(db, "P-0001", now);
+  setSystemDefaultAloneLimit(db, "500.00", when);
+  createProposal(db, { terms: { schema: TERMS_SCHEMA, kind: "invoice_payment", proposal_id: "P-0001", expires_at: new Date(when.getTime() + 3_600_000).toISOString(), amount: "900.00", currency: "EUR", vendor: payee } as Terms, createdBy: "treasury" }, when);
+  approveSigned(db, "P-0001", when);
   let ran = false;
   return { run: () => { beginExecution(db, "P-0001", () => { ran = true; }, now); }, ran: () => ran };
 }
@@ -194,7 +195,8 @@ describe("the daily renewal", () => {
     await engine.ensure();
     expect(listState(7, at(6.99))).toMatchObject({ status: "fresh", sha256: sha, updated_at: d.built_at });
     expect(listState(7, at(7.001))).toMatchObject({ status: "stale", sha256: sha });
-    const early = signed("Acme Supplies GmbH", at(6.99)), late = signed("Acme Supplies GmbH", at(7.001));
+    const early = signed("Acme Supplies GmbH", at(6.99)), late = signed("Acme Supplies GmbH", at(7.001), at(6.99));
+    expect(() => signed("Acme Supplies GmbH", at(7.001))).toThrow(/last updated 2026-12-24.*nothing was filed/);
     expect(() => early.run()).not.toThrow();
     expect(() => late.run()).toThrow(/sanctions_hold: the sanctions list was last updated 2026-12-24/);
     expect([early.ran(), late.ran()]).toEqual([true, false]);
@@ -347,6 +349,39 @@ describe("the daily renewal", () => {
     expect(await renewalHealth(sql, at(6))).toMatchObject({ ok: false, code: "not_tried" });
     expect(await renewSanctionsList(sql, f, at(6), o)).toHaveProperty("renewed");
     expect(await renewalHealth(sql, at(6))).toMatchObject({ ok: true, failing_since: null });
+  });
+});
+
+describe("asked again after an attempt that got no file", () => {
+  it("three hours after a site that was down or busy, or as long as it asks; a file that was refused waits for the next day", async () => {
+    const hours = async (fetchFn: Outbound, code: string, how: "daily" | "again") => {
+      const { sql, o } = await cloud(), at_: number[] = [];
+      expect(await renewSanctionsList(sql, fetchFn, at(1), o)).toEqual({ failed: code });
+      for (let h = 0.25; h < 19.9; h += 0.25) if (await renewSanctionsList(sql, fetchFn, at(1 + h / 24), o, how)) at_.push(h);
+      expect((await renewalHealth(sql, at(2))).words).toEqual(RENEWAL_WHY[code as RenewalCode]);
+      return at_;
+    };
+    const busy = answers(() => new Response("busy", { status: 429, headers: { "retry-after": "25200" } }));
+    for (const how of ["daily", "again"] as const) {
+      expect(await hours(answers(down), "source_down", how)).toEqual([3, 6, 9, 12, 15, 18]);
+      expect(await hours(busy, "busy", how)).toEqual([7, 14]);
+      expect(await hours(answers(euFile(NAMES, "2026-12-20T00:00:00Z")), "older", how)).toEqual([]);
+      expect(await hours(answers(euFile(NAMES.slice(0, 37), "2026-12-24T18:00:00Z")), "shrunk", how)).toEqual([]);
+    }
+    const { sql, o } = await cloud();
+    expect(await renewSanctionsList(sql, answers(euFile(NAMES)), at(1), o, "again")).toBeNull();
+    await renewSanctionsList(sql, answers(down), at(1), o);
+    expect(await renewSanctionsList(sql, answers(euFile(NAMES)), at(1.13), o, "again")).toHaveProperty("renewed");
+    expect(await renewalHealth(sql, at(1.2))).toMatchObject({ ok: true, failing_since: null });
+  });
+
+  it("two at once make one attempt, and one dated ahead by a wrong clock holds none back", async () => {
+    const { sql, o } = await cloud();
+    await renewSanctionsList(sql, answers(down), at(1), o);
+    const both = await Promise.all([renewSanctionsList(sql, answers(down), at(1.13), o, "again"), renewSanctionsList(sql, answers(down), at(1.13), o)]);
+    expect(both.filter((r) => r === null)).toHaveLength(1);
+    await sql.run("UPDATE sanctions_renewal SET tried_at = ?", [at(400).toISOString()]);
+    expect(await renewSanctionsList(sql, answers(euFile(NAMES)), at(1.2), o)).toHaveProperty("renewed");
   });
 });
 

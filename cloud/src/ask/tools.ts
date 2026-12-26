@@ -220,7 +220,7 @@ export async function runAskTool(ctx: ToolCtx, name: string, input: unknown, n: 
     // engine null: the reading tools read the TenantDb; nothing here can reach a company's engine or propose.
     const r = await tool.run({ origin: ctx.origin, caller: { tenantId, kind: "session", principal: "ask-purser", scopes: new Set(["read"]), user: null, purpose: "ask-purser" } as never, db, now: own ? ctx.now ?? new Date() : new Date(DEMO_END), company: own ? "your company" : DEMO_NAME, engine: null, demo: !own }, parsed.data);
     const title = `${own ? "Your company" : "Demo company"} · ${tool.title}`;
-    if (r.isError) return { text: clip(textOf(r).split("\n")[0] ?? "That read found nothing."), isError: true, step: { tool: name, ...sum(args, undefined), detail: "nothing found", ok: false }, sources: [] };
+    if (r.isError) return { text: clip(asSourceText(textOf(r)).split("\n")[0] ?? "That read found nothing."), isError: true, step: { tool: name, ...sum(args, undefined), detail: "nothing found", ok: false }, sources: [] };
     return { text: `${head(title)}${inSource(textOf(r))}\n</source>`, isError: false, step: { tool: name, ...sum(parsed.data, r.structuredContent), ok: true }, sources: [{ title, url: consoleUrl, kind: "data" }], ...(r.structuredContent ? { data: r.structuredContent } : {}) };
   } catch {
     return fail(`${name} could not be read right now. Answer with what you have, and say what you could not read.`);

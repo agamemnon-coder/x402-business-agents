@@ -259,7 +259,7 @@ describe("vopProviderFromNames", () => {
     expect(await p.verify({ name: VENDOR, iban: IBAN, bic: null })).toMatchObject({ result: "not_possible", reason: "EXTERNAL_SERVICE_UNAVAILABLE" });
     // The provider's reference never carries the IBAN or the name.
     const ref = ((await p.verify({ name: VENDOR, iban: IBAN, bic: null })) as { providerRef: string }).providerRef;
-    expect(ref).toMatch(/^airwallex:[0-9a-f]{24}$/);
+    expect(ref).toMatch(/^airwallex:[0-9a-f]{32}$/);
   });
 });
 

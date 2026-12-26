@@ -11,3 +11,9 @@ export const PRACTICE_NOW_MAX_CENTS = 250_000;
  */
 export const PRACTICE_ALONE_LIMIT = { currency: "EUR", amount: "500.00", cents: 50_000 } as const;
 export const PRACTICE_ALONE_MAX_PAYMENTS = 60;
+/**
+ * The free test euros a sandbox company starts with at the made-up bank, above its floor (26 Dec 2026): enough for all of
+ * those payments with their fees, and for the larger ones a person signs beside them, so that none of the small ones has to
+ * wait for a currency exchange. Test money: it exists nowhere else.
+ */
+export const PRACTICE_FREE_CENTS = 15_000_000;

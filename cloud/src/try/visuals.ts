@@ -31,7 +31,7 @@ export const VIS = {
 const EXPENSE_NAMES: Record<string, string> = Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).filter(([a]) => accountType(a) === "expense"));
 
 export const VIS_CSS = `
-/* The visual layer (cloud/src/try/visuals.ts). */
+${/* The visual layer (cloud/src/try/visuals.ts). */""}
 .vflow { display: flex; margin: 0 0 14px; padding: 0; list-style: none; counter-reset: v; }
 .vflow li { flex: 1 1 0; min-width: 0; position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 14px; line-height: 1.2; color: var(--faint); text-align: center; }
 .vflow li::before { content: ""; position: absolute; top: 11px; left: -50%; width: 100%; height: 2px; background: var(--border); z-index: 0; }
@@ -51,7 +51,7 @@ export const VIS_CSS = `
 .vis-charts h2 { margin: 0 0 2px; font-size: 16px; }
 .vis-charts > p { margin: 0 0 12px; font-size: 14px; color: var(--muted); }
 .vis-grid { display: grid; gap: 14px; }
-/* One chart per row (14 Nov, live QA: side by side, their labels shrank to about 7 px at 1440); each chart at most 440 px wide. */
+${/* One chart per row (14 Nov, live QA: side by side, their labels shrank to about 7 px at 1440); each chart at most 440 px wide. */""}
 .vis-c { margin: 0; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface);  }
 .vis-c:nth-child(2) {  } .vis-c:nth-child(3) {  }
 .vis-c h3 { margin: 0 0 6px; font-size: 14px; }

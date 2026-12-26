@@ -59,6 +59,11 @@ of the seventh year after the check, with the pilot agreement, then deleted by t
 [retention](../privacy/retention.md)). It stays when the company is purged, for that period (`KEPT_PAST_PURGE` in
 [cloud/src/privacy.ts](../../cloud/src/privacy.ts)).
 
+**Encrypted** (since 24 December): the names, the registration number, the country, the domains, the screening and the
+owner's words are AES-256-GCM under a data key of Purser itself, not of the company, whose keys are deleted with it
+([cloud/src/sealedContent.ts](../../cloud/src/sealedContent.ts)). A record that does not open is no completed check: the pilot
+is not switched on (`kyb_does_not_open`).
+
 **In the company's export** (since 21 December; `EXPORT_EXTRA_COLUMNS` in
 [cloud/src/privacy.ts](../../cloud/src/privacy.ts)): only what the company supplied, its name, registration number,
 country, domain, the signatory's name and e-mail domain. Purser's own compliance notes stay out: the screening, the

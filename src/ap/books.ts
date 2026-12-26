@@ -14,6 +14,7 @@ import { fromCents, toCents } from "../lib/money.js";
 import { VAT_CODES, vatOn } from "../ledger/vat.js";
 import { signedTermsRefusal } from "../ledger/termsLock.js";
 import { liveRequestId } from "../payouts/follow.js";
+import { HOW_WORDS, paidElsewhereOf } from "../policy/paidOutside.js";
 import type { ApInvoiceRow, StoredCoding } from "./store.js";
 import { apInvoices } from "./store.js";
 import { paymentDay } from "../vault/data.js";
@@ -61,7 +62,7 @@ const MONEY = /^\d+\.\d{2}$/;
  */
 export function bookable(inv: Pick<ApInvoiceRow, "status" | "findings" | "total">): boolean {
   if (!MONEY.test(inv.total)) return false;
-  if (inv.status === "ready" || inv.status === "waiting_cfo" || inv.status === "paid") return true;
+  if (inv.status === "ready" || inv.status === "waiting_cfo" || inv.status === "paid" || inv.status === "paid_elsewhere") return true;
   if (inv.status === "needs_vendor") return inv.findings.every((f) => f.level === "warn" || f.level === "wait");
   return inv.status === "needs_review" && inv.findings.every((f) => f.level === "warn" || f.code === "currency_not_paid" || f.code === "country_not_paid");
 }
@@ -267,6 +268,19 @@ export function seededSettlementEntries(db: DB, inv: ApInvoiceRow): ApEntry[] {
 }
 
 /**
+ * A bill a person closed as paid another way (src/ap/paidElsewhere.ts): what was owed is settled against 1590, the account
+ * for money whose bank line is still to be matched, on the day the person gave or else the day it was closed. Never a bank
+ * account: Purser saw no payment. Any other invoice: nothing.
+ */
+export function elsewhereEntries(db: DB, inv: ApInvoiceRow): ApEntry[] {
+  const r = inv.status === "paid_elsewhere" && MONEY.test(inv.total) ? paidElsewhereOf(db, inv.id) : null;
+  if (!r) return [];
+  const date = r.paid_on ?? r.closed_at.slice(0, 10);
+  const memo = `${inv.vendor} invoice ${inv.invoice_no}: paid ${HOW_WORDS[r.how]}, not by Purser, as a person said${r.paid_on ? "" : " (day not known)"}`;
+  return [line(inv, "payment", date, AP_ACCOUNTS.payable, toCents(inv.total), 0, memo), line(inv, "payment", date, AP_ACCOUNTS.transit, 0, toCents(inv.total), memo)];
+}
+
+/**
  * Why this invoice must not be booked, or null: it was approved under a signed proposal and its stored terms no longer
  * hash to the hash the CFO signed, or name another amount or currency than the invoice (the books' lock, master list 77).
  */
@@ -280,11 +294,14 @@ export function apJournal(db: DB): ApEntry[] {
   // An invoice whose signed terms changed after the CFO's approval is not booked here either (src/ledger/termsLock.ts).
   return apInvoices(db).flatMap((inv) => {
     if (!bookable(inv) || bookingRefusal(db, inv)) return [];
+    // Its reading does not open now, so its supplier's VAT number is not known: listed as an invoice without one, and it says so.
+    const owed = inv.unopened ? accrualEntries({ ...inv }).map((e) => ({ ...e, memo: `${e.memo}: the supplier's VAT number could not be read now` })) : accrualEntries(inv);
     const paid = inv.status === "paid" ? paymentEntries(db, inv) : [];
     // A payout that came back after PAID: the payment as it was made, then taken back; the supplier is owed again.
     const back = inv.status === "paid" ? null : returnedPayout(db, inv);
-    if (back) return [...accrualEntries(inv), ...paymentEntries(db, inv, back), ...returnEntries(inv, back)];
-    return [...accrualEntries(inv), ...(paid.length ? paid : seededSettlementEntries(db, inv))];
+    if (back) return [...owed, ...paymentEntries(db, inv, back), ...returnEntries(inv, back)];
+    if (inv.status === "paid_elsewhere") return [...owed, ...elsewhereEntries(db, inv)];
+    return [...owed, ...(paid.length ? paid : seededSettlementEntries(db, inv))];
   });
 }
 

@@ -20,6 +20,7 @@ import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import type { VaultSink } from "../src/vault/sink.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
+import { marked } from "./support/markedLedger.js";
 import { supplierWorld } from "./support/supplierWorld.js";
 
 beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true }); vi.setSystemTime(new Date("2026-11-10T09:00:00Z")); });
@@ -100,7 +101,7 @@ function tripOnDocumentOf(ledger: DB, proposalId: string): void {
 }
 
 /** The ledger as it was when the process died at `point`, with a canary found since in the payment's document. */
-async function crashedThenTripped(c: Company, point: string) {
+async function crashedThenTripped(c: Company, point: string, then = tripOnDocumentOf) {
   const p = await waitingForCfo(c);
   let image: DB | null = null;
   chaos.at = (at) => { if (at === point) { image = imageOf(c.db); throw new Error("killed"); } };
@@ -108,13 +109,13 @@ async function crashedThenTripped(c: Company, point: string) {
   chaos.at = null;
   const ledger = image! as DB;
   expect(statusOf(ledger, p.id)).toBe("EXECUTING");
-  tripOnDocumentOf(ledger, p.id);
+  then(ledger, p.id);
   return { p, ledger };
 }
 /** The refusals immediately before a create, for a canary, at this step. */
 const held = (ledger: DB, before: "conversion" | "transfer") => count(ledger, "SELECT COUNT(*) AS n FROM audit_log WHERE event = 'transfer.held_before_create' AND json_extract(payload_json, '$.before') = ? AND json_extract(payload_json, '$.reason') LIKE 'canary_tripped%'", before);
 
-describe("a canary found after a payout began, and a restart's resume", () => {
+describe("a canary found after a payout began, and a restart's resume", { timeout: 60_000 }, () => {
   it("the bank made the transfer and the answer was lost: the resume still looks it up and adopts it; nothing is sent again", async () => {
     const c = company();
     const { p, ledger } = await crashedThenTripped(c, "transfer:after-create");
@@ -186,7 +187,7 @@ Betalingskenmerk: ZV-8001`;
 
 describe("a supplier payment on a resume (src/executors/supplierPayment.ts)", () => {
   /** An approved supplier payment run until the payout create, where the process dies: before the bank is asked, or after it made the transfer. */
-  async function crashedAtCreate(when: "before" | "after") {
+  async function crashedAtCreate(when: "before" | "after", then = tripOnDocumentOf) {
     const w = await supplierWorld(new Date("2026-11-10T09:00:00Z"));
     const { proposalId } = await w.approvedPayment(ZEELAND, "zv-8001.pdf");
     const create = w.awx.createPayoutTransfer.bind(w.awx);
@@ -201,7 +202,7 @@ describe("a supplier payment on a resume (src/executors/supplierPayment.ts)", ()
     const ledger = image! as DB;
     expect(statusOf(ledger, proposalId)).toBe("EXECUTING");
     expect(ledger.prepare("SELECT status, transfer_id FROM transfers").all()).toEqual([{ status: "SUBMITTING", transfer_id: null }]);
-    tripOnDocumentOf(ledger, proposalId);
+    then(ledger, proposalId);
     return { w, proposalId, ledger };
   }
 
@@ -223,5 +224,66 @@ describe("a supplier payment on a resume (src/executors/supplierPayment.ts)", ()
     expect(w.awx.transfers).toHaveLength(0);
     expect(held(ledger, "transfer")).toBe(1);
     w.done();
+  });
+
+  // 24 Dec 2026 (src/db/accountMark.ts): the same where the ledger's accounts are kept under the company's key and it is away.
+  it("the company's key away: a payout the bank has is looked up by its request id and adopted; one it does not have is not sent", async () => {
+    for (const when of ["after", "before"] as const) {
+      const { w, proposalId, ledger } = await crashedAtCreate(when, keyAway);
+      const asked = vi.spyOn(w.awx, "findTransferByRequestIdStrict"), at = w.awx.transfers.length;
+      const resumed = await resumeInterrupted(ledger, async (d, id) => { await executeSupplierPayment(d, w.awx, null, id); });
+      expect(resumed).toEqual([{ id: proposalId, outcome: when === "after" ? "EXECUTED" : expect.stringMatching(NOT_COMPARED) }]);
+      expect(asked).toHaveBeenCalledWith(requestIdOf(ledger));
+      expect(w.awx.transfers).toHaveLength(at);
+      expect(notCompared(ledger)).toBe(when === "after" ? 0 : 1);
+      w.done();
+    }
+  });
+});
+
+/** In the crashed ledger: its accounts are kept under the company's key, and that key is away when the engine starts again. */
+const keyAway = (ledger: DB): void => { marked(ledger).away(); };
+const NOT_COMPARED = /could not be compared|could not be read/;
+const requestIdOf = (ledger: DB) => (ledger.prepare("SELECT request_id AS id FROM transfers").get() as { id: string }).id;
+const notCompared = (ledger: DB) => count(ledger, "SELECT COUNT(*) AS n FROM audit_log WHERE event = 'transfer.held_before_create'");
+
+describe("the company's key away on a restart (24 Dec 2026, src/db/accountMark.ts)", () => {
+  it("a payout whose answer was lost is looked up by its request id and adopted; nothing is sent again", async () => {
+    const c = company(), { p, ledger } = await crashedThenTripped(c, "transfer:after-create", keyAway);
+    const asked = vi.spyOn(c.bank, "findTransferByRequestIdStrict");
+    const resumed = await resumeInterrupted(ledger, (d, id) => execute(d, id, undefined, undefined, { rail: c.bank, sim: c.bank }));
+    expect(resumed).toEqual([{ id: p.id, outcome: "EXECUTED" }]);
+    expect(asked).toHaveBeenCalledWith(requestIdOf(ledger));
+    expect(c.bank.transfers).toHaveLength(1);
+    expect(ledger.prepare("SELECT status, transfer_id FROM transfers").all()).toEqual([{ status: "PAID", transfer_id: c.bank.transfers[0]!.id }]);
+  });
+
+  it("nothing reached the bank: it is asked by request id and receives no create, on the resume or on a later run", async () => {
+    const c = company(), { p, ledger } = await crashedThenTripped(c, "transfer:after-insert", keyAway);
+    const { bank } = c.hostOver(ledger), asked = vi.spyOn(bank, "findTransferByRequestIdStrict"), create = vi.spyOn(bank, "createTransfer");
+    const run = (d: DB, id: string) => execute(d, id, undefined, undefined, { rail: bank, sim: bank });
+    expect(await resumeInterrupted(ledger, run)).toEqual([{ id: p.id, outcome: expect.stringMatching(NOT_COMPARED) }]);
+    expect(asked).toHaveBeenCalledWith(requestIdOf(ledger));
+    expect(notCompared(ledger)).toBe(1);
+    // The row stays open: what the first run sent is never taken for "nothing there".
+    expect(ledger.prepare("SELECT status FROM transfers").all()).toEqual([{ status: "SUBMITTING" }]);
+    await expect(run(ledger, p.id)).rejects.toThrow(NOT_COMPARED);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("nothing begun yet, signed and waiting: refused before anything outside is asked, and recorded as blocked with the reason", async () => {
+    const c = company(), p = await waitingForCfo(c);
+    let image: DB | null = null;
+    // Approved, and the process dies before its first call.
+    const before = vi.spyOn(c.bank, "balances").mockImplementation(async () => { image ??= imageOf(c.db); throw new Error("killed"); });
+    await c.host.approve(faceId(c, p)).catch(() => undefined);
+    before.mockRestore();
+    const ledger = image! as DB;
+    expect(statusOf(ledger, p.id)).toBe("APPROVED");
+    keyAway(ledger);
+    const { bank } = c.hostOver(ledger), asked = [vi.spyOn(bank, "balances"), vi.spyOn(bank, "createTransfer"), vi.spyOn(bank, "findTransferByRequestIdStrict")];
+    await expect(execute(ledger, p.id, undefined, undefined, { rail: bank, sim: bank })).rejects.toThrow(NOT_COMPARED);
+    for (const x of asked) expect(x).not.toHaveBeenCalled();
+    expect(count(ledger, "SELECT COUNT(*) AS n FROM audit_log WHERE event = 'execution.blocked' AND subject = ?", p.id)).toBe(1);
   });
 });

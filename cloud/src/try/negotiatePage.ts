@@ -222,7 +222,7 @@ const hasPasskeys=()=>!!(window.PublicKeyCredential&&navigator.credentials);
 const cancelled=(e)=>e&&typeof e.name==='string'&&/^(NotAllowedError|AbortError|InvalidStateError|SecurityError|NotSupportedError)$/.test(e.name);
 async function withTimeout(fn){const ac=new AbortController();const t=setTimeout(()=>ac.abort(),30000);try{return await fn(ac.signal)}finally{clearTimeout(t)}}
 const words=(j,fb)=>j&&typeof j.message==='string'&&j.message?j.message:j&&typeof j.error==='string'&&j.error?j.error:fb;
-// What the proposal pays, as the engine reads it in the terms that are signed (../keyStep.ts, ../batchCard.ts).
+${/* What the proposal pays, as the engine reads it in the terms that are signed (../keyStep.ts, ../batchCard.ts). */""}
 __FACTS__
 const F={inv:null,p:null,eng:null,cred:null};
 
@@ -241,7 +241,7 @@ async function sign(go){
       const pr=await api('POST','/v1/engine/invoices/'+encodeURIComponent(F.inv.id)+'/pay');
       const p=pr.json&&pr.json.proposal;
       if(pr.status!==200||!p||!p.id){out.append(el('p','note',words(pr.json,C.failed)));go.disabled=false;return}
-      // The amount and who is paid stand here before anything is signed; without both, there is no button.
+${/* The amount and who is paid stand here before anything is signed; without both, there is no button. */""}
       const unseen=noSign(p,'en');if(unseen){out.append(el('p','note',unseen));go.hidden=true;return}
       const dl=el('dl','inv');dl.id='pays';for(const [k,v] of factsIn(p,'en').facts.slice(0,2))dl.append(el('dt','',k),el('dd','',v));$('steps').before(dl);shown=false;
       F.p=p;step([C.steps.propose,el('br'),el('span','mono',fill(C.signsSha,{sha:String(p.terms_sha256||'').slice(0,16)}))],'done');
@@ -259,11 +259,11 @@ async function sign(go){
       F.eng=Object.assign({},F.eng,{passkey:{credential_id:fin.json.credential_id}});
       go.textContent=C.sign;go.disabled=false;say(C.sign);return;
     }
-    // Just shown: the person reads it, then signs with a click of their own.
+${/* Just shown: the person reads it, then signs with a click of their own. */""}
     if(!shown){go.textContent=C.sign;go.disabled=false;say(C.sign);return}
     say(C.waiting);
     const c=await withTimeout((signal)=>navigator.credentials.get({signal,publicKey:{challenge:fromB64u(F.p.challenge),rpId:CFG.rpId,allowCredentials:[{type:'public-key',id:fromB64u(F.eng.passkey.credential_id)}],userVerification:'required',timeout:30000,extensions:pqExt()}}));
-    // Both signatures from the one confirmation, where a post-quantum key is bound (./pqHybridUi.ts).
+${/* Both signatures from the one confirmation, where a post-quantum key is bound (./pqHybridUi.ts). */""}
     const signed=await approvalBody(c,F.p),cred=signed.credential,withPq=(b)=>signed.pq?Object.assign(b,{pq:signed.pq}):b;
     const ap=await api('POST','/v1/engine/proposals/'+encodeURIComponent(F.p.id)+'/approve',signed);
     if(ap.status!==200||ap.json.status!=='approved'){out.append(el('p','note',words(ap.json,C.failed)));go.disabled=false;return}

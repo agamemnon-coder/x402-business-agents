@@ -97,6 +97,17 @@ describe("pushing a ledger", () => {
     expect((await get("/v1/reports/balance?to=2026-12-31")).by_currency).toEqual(balanceSheet(db, "2026-12-31"));
   });
 
+  it("gives a corrected item its new due date in the cloud's ageing, as the runner does", async () => {
+    const { purchaseInvoice } = await import("../src/ledger/documents.js"), { reverseEntry } = await import("../src/ledger/core.js"), { ageing } = await import("../src/ledger/reports.js");
+    const bill = (due_date: string) => purchaseInvoice(db, { date: "2026-10-17", supplier: "Ageing Co", doc_ref: "AGE-1", due_date, currency: "EUR", created_by: "test", source_key: `age|${due_date}`, lines: [{ account: "6900", net_cents: 1_000, vat_code: "P0" }] }, NOW);
+    reverseEntry(db, bill("2026-11-16").entry_id, "the due date was misread", "test", NOW);
+    bill("2027-01-29");
+    await pushToCloud(db, target(), NOW);
+    const cloud = (await c.req("GET", "/v1/reports/payables?as_of=2026-12-31", { key: tenant.key })).json;
+    expect(cloud).toEqual(ageing(db, "payables", "2026-12-31"));
+    expect((cloud.items as { doc_ref: string; due_date: string }[]).find((i) => i.doc_ref === "AGE-1")!.due_date).toBe("2027-01-29");
+  });
+
   it("serves the invoices, their documents and the payables picture", async () => {
     await pushToCloud(db, target(), NOW);
     const list = (await c.req("GET", "/v1/invoices?limit=1", { key: tenant.key })).json as { items: { id: string; vendor: string }[]; next_cursor: string | null };

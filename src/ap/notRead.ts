@@ -50,7 +50,7 @@ export function keepCheckAgain(db: DB, inv: ApInvoiceRow, tries: number, now: Da
 /** The invoice's findings as a person reads them: an unread one says whether Purser reads it again by itself, only while that is so. */
 export function findingsTold(inv: ApInvoiceRow): Finding[] {
   const waits = notReadYet(inv);
-  return inv.findings.map(findingTold).map(({ not_read, check_again: _waits, ...f }) => {
+  return inv.findings.map(findingTold).map(({ not_read, check_again: _waits, compared: _compared, ...f }) => {
     if (!not_read || !waits || waits.again_at === undefined) return f;
     const at = waits.again_at;
     return { ...f, not_read, detail: `${f.detail}. ${at ? `Purser reads this again by itself at ${at.slice(0, 10)} ${at.slice(11, 16)} UTC` : "Purser will not read this again by itself: a person reads it"}` };

@@ -12,6 +12,8 @@ import { openDb, type DB } from "../src/db/open.js";
 import { ENDED_FILE, EndedKept } from "../src/ops/endedKept.js";
 import { tokenTables } from "../src/policy/agentTokenStore.js";
 import { keyMatches, principal, revokePrincipal, rotatePrincipalKey } from "../src/policy/principals.js";
+import { refusedBefore } from "../src/policy/refusedBefore.js";
+import { ensureSecondKeyTables } from "../src/policy/secondKey.js";
 
 const now = new Date("2026-12-25T10:00:00Z");
 let dir: string, file: string;
@@ -60,6 +62,27 @@ describe("an older copy of the runner's ledger", () => {
     expect(keyMatches(backup, "sourcing", rotatePrincipalKey(backup, "sourcing", "max", now).key, now)).toBe(true);
     // Started again: nothing more to end.
     expect(new EndedKept(backup, file).open(now)).toEqual([]);
+  });
+
+  it("the first of two signatures, of two people or of one person's two keys, does not wait for the second again; and code never pays that bill alone", () => {
+    const terms = JSON.stringify({ kind: "supplier_payment", invoice_no: "INV-1", vendor: "Bergtex GmbH" });
+    for (const table of ["cosignatures", "second_factors"] as const) {
+      const db = ledger(table), at = join(dir, `${table}.jsonl`), kept = new EndedKept(db, at);
+      ensureSecondKeyTables(db);
+      db.prepare("DELETE FROM approvals").run();
+      db.prepare("UPDATE proposals SET status = 'PENDING_APPROVAL', terms_json = ?").run(terms);
+      const [col, v] = table === "cosignatures" ? ["approver", "Carla"] : ["factor", "passkey"];
+      db.prepare(`INSERT INTO ${table} (proposal_id, credential_id, person, ${col}, terms_sha256, assertion_sha256, created_at) VALUES ('P-0001', 'pk-1', 'Carla', ?, ?, 's', 'x')`).run(v, sha);
+      kept.open(now);
+      const backup = copyOf(db);
+      db.prepare("UPDATE proposals SET status = 'SUPERSEDED'").run();
+      audit(db, "human", "test.no", null, {}, now);
+      kept.keep(now);
+      expect(refusedBefore(backup, JSON.parse(terms) as object)).toBeNull();
+      expect(new EndedKept(backup, at).open(now), table).toEqual([{ kind: "approval", ref: sha }]);
+      expect(one(backup, "SELECT status AS v FROM proposals")).toBe("NEEDS_REAPPROVAL");
+      expect(refusedBefore(backup, JSON.parse(terms) as object)?.proposal_id).toBe("P-0001");
+    }
   });
 
   it("a payment under the same number with other terms is another payment", () => {

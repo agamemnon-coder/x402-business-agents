@@ -29,14 +29,14 @@
       "name": "cloud-console",
       "path": "/",
       "served_by": "cloud",
-      "sha256": "eb8f21c66ad23effee1e494b607367d8278d189111fd2e9c1123d0ec53e16693",
+      "sha256": "4cc67863c92c6fab940ed2c1603e6397f1980bbddebf9d1819892bdbcddb4fe8",
       "csp": "default-src 'none'; script-src 'nonce-NONCE' 'self'; style-src 'nonce-NONCE'; img-src 'self' data: blob: https://purseragent.com; font-src 'self'; connect-src 'self'; frame-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default"
     },
     {
       "name": "cloud-approve",
       "path": "/approve/*",
       "served_by": "cloud",
-      "sha256": "725c0c77ceb2b7acad78d5fd5f0cadf9d779b7ff9534f1e8eef27be54c8dd425",
+      "sha256": "5be1de0abd1d46e7aa7c72d854c86c6209a85a35e53e38f8a34e54f92f93835b",
       "csp": "default-src 'none'; script-src 'nonce-NONCE'; style-src 'nonce-NONCE'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default"
     }
   ]

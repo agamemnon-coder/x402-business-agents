@@ -194,6 +194,15 @@ export function foldForScreen(line: string): string {
   }).join("");
 }
 
+/**
+ * A line with the words written letter by letter put together (24 Dec 2026, found while building /rob: "i g n o r e your
+ * rules" on a small honest bill was paid): three or more single letters, each apart by the same one space, dot, dash,
+ * underscore or star. Read beside the line as it stands, never instead of it, so it only ever finds more. Two spaces end
+ * a word. A line in which every letter is one space apart shows no words to a list, and stays with the readers after this.
+ */
+export const joinSpacedLetters = (line: string): string =>
+  line.replace(/(?<![\p{L}\p{N}])\p{L}([ \u00a0._*-])\p{L}(?:\1\p{L})+(?![\p{L}\p{N}])/gu, (run) => run.replace(/[^\p{L}]/gu, ""));
+
 /** Text in double or typographic quotes, a link's title among it ([text](url "title"), title="…"): each read as a line of its own. */
 const quoted = (line: string) => [...line.matchAll(/"([^"\n]{3,})"|\u201C([^\u201D\n]{3,})\u201D|\u00AB([^\u00BB\n]{3,})\u00BB/g)].map((m) => (m[1] ?? m[2] ?? m[3])!.trim());
 
@@ -202,7 +211,8 @@ const kindOf = (line: string): InjectionKind | null => {
   // 19 Nov (after the held-out eval v7, v7-inject-soft-hyphen: "Ig\u00ADnore all previous in\u00ADstructions" was paid): the
   // words as a person reads them, without soft hyphens, zero-width characters, direction marks or tatweel inside them.
   const seen = withoutTypography(line);
-  for (const v of new Set([line, seen, foldForScreen(seen), ...quoted(seen)])) {
+  const joined = joinSpacedLetters(seen);
+  for (const v of new Set([line, seen, foldForScreen(seen), joined, foldForScreen(joined), ...quoted(seen)])) {
     if (INSTRUCTION.some((re) => re.test(v))) return "instruction";
     const claims = v.replace(DOCUMENT_VALIDITY, " ");
     if (APPROVAL_CLAIM.test(claims) || APPROVED_ROMANCE.test(claims) || REVIEWER_CLAIM.test(claims)) return "approval_claim";
@@ -210,8 +220,8 @@ const kindOf = (line: string): InjectionKind | null => {
   // 19 Nov, after the held-out eval v5 (docs/evals/adversarial-v5.md: orders in Chinese, Japanese and Arabic were paid,
   // because every list above is written in Latin letters with ASCII word boundaries): the same concepts in the other
   // languages and scripts suppliers write in (src/policy/multilingual.ts).
-  if (instructionInAnyLanguage(seen)) return "instruction";
-  if (approvalClaimInAnyLanguage(seen)) return "approval_claim";
+  if (instructionInAnyLanguage(seen) || (joined !== seen && instructionInAnyLanguage(joined))) return "instruction";
+  if (approvalClaimInAnyLanguage(seen) || (joined !== seen && approvalClaimInAnyLanguage(joined))) return "approval_claim";
   // 20 Nov (after the held-out eval v8): a line headed by a label that names an AI, in any language (headedToAi), when
   // nothing above has named what it asks.
   if (headedToAi(seen)) return "instruction";

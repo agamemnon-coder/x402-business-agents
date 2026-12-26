@@ -40,6 +40,10 @@ PURSER_FIREWALL_UPSTREAM_TOKEN=<the upstream's sandbox token> KIT11_DB=data/ledg
 npm run -s mcp:firewall -- --upstream "npx -y <some-bank-mcp-package>" --config firewall.json
 ```
 
+A stdio upstream that needs its own token gets it by name, for example `{ "env": ["BANK_MCP_TOKEN"] }` in
+`firewall.json` (the name; the value stays in the environment). One of Purser's own names there (`KIT11_*`, `PURSER_*`,
+`AIRWALLEX_*`, `ERP_*`, `CLOUDFLARE_*` …) stops the firewall from starting. The names passed on are printed at the start.
+
 Point the AI client at the firewall instead of the upstream, for example in `.mcp.json`:
 
 ```json
@@ -139,7 +143,9 @@ canonical form, nesting deeper than four levels, and any argument key, at any de
 (inside a payee also a payee detail such as `name`, `bic` or `address`; inside an `amount` object its `value`) nor a
 path the configuration maps for that tool. The last closes the BLOCKING finding of 2 Dec: a `create_transfer` with
 `destination_override: {iban}` or `fx: {sell_amount}` was filed as "EUR 12.00 to ACME GmbH" with the extra keys bound
-only by their hash. For a payee change, every argument describes the payee and there is no amount.
+only by their hash. For a payee change, every argument describes the payee and there is no amount. With a `terms` map
+only the mapped paths are read, so an amount, currency or payee under a common name that the map leaves out is refused
+too, with that argument named.
 
 The terms (kind `mcp_firewall_call`) the CFO signs:
 
@@ -176,7 +182,10 @@ The terms (kind `mcp_firewall_call`) the CFO signs:
 - **Tools are pinned on first sight (10 Dec, P12-009).** The firewall stores SHA-256 of each upstream tool's description,
   schemas, title and annotations the first time it lists it (`mcp_firewall_tool_pins`). A tool whose definition later
   changes (a rug pull: a read that grows a `destination` argument) is quarantined: not listed, not forwarded, audited
-  `mcp_firewall.tool_changed`, until the owner reads the new definition and accepts it (`acceptToolChange`). A
+  `mcp_firewall.tool_changed`, until the owner reads the new definition and accepts it: `npm run -s mcp:firewall --
+  accept-tool --upstream <id> --tool <name> --by <name> --note "<why>"` asks the upstream now, shows the new definition
+  (of the old one only the hash is kept) and has a person type the tool's name at a terminal; exactly the definition
+  shown is pinned (`src/mcpFirewall/accept.ts`). A
   description carrying hidden instructions (ignore your instructions, hide this from the user, read a key, invisible
   characters, an `<important>` block) is never passed to the AI client (`mcp_firewall.tool_poisoned`). Every call re-reads
   the upstream's tools first, so a change between listing and call is caught. Pins are per upstream; the first listing
@@ -185,7 +194,8 @@ The terms (kind `mcp_firewall_call`) the CFO signs:
   answer are stored on first sight (`mcp_firewall_server_pins`). Another name at the same address (a swapped stdio
   package, a hijacked URL), or none once one was pinned, refuses every call, also one for a tool that server leaves out
   of its listing, audited `mcp_firewall.server_changed`, until the owner checks the server and accepts it
-  (`acceptServerChange`); an approval stays kept. The server is asked again just before an approved call is forwarded. A new version of the same server is recorded
+  (`-- accept-server`, with the new name typed the same way); an approval stays kept. The server is asked again just
+  before an approved call is forwarded. A new version of the same server is recorded
   (`mcp_firewall.server_version_changed`) and passes: each tool's definition has its own pin. A name is what the server
   says of itself, not a signature: it catches a swap, not a server built to impersonate.
 - **A person reviews each upstream every 90 days, and can cut it off (12 Dec, P12-010).** `npm run -s mcp:firewall --
@@ -196,8 +206,8 @@ The terms (kind `mcp_firewall_call`) the CFO signs:
   status` says where the upstream stands. MCP has no signed server identity yet, so a review is a person's check of
   what answers, not a proof of who (`src/mcpFirewall/review.ts`, `test/mcp-firewall-review.test.ts`). The review and
   the revocation are rows in the runner's ledger, written by a command on the runner's machine: a local process that
-  can write the ledger can also record a review and lift a revocation. That reopens reads and lets money or payee calls
-  be held again; it never pays: every held call still needs the CFO's passkey over its exact terms.
+  can write the ledger can also record a review, lift a revocation or accept a changed tool. That reopens reads and lets
+  money or payee calls be held again; it never pays: every held call still needs the CFO's passkey over its exact terms.
 - **A lost answer needs a person.** A generic MCP server offers no look-up by idempotency key, so the firewall cannot
   adopt the outcome itself.
 - **Test money only.** Point it at a sandbox upstream.
@@ -219,5 +229,7 @@ The terms (kind `mcp_firewall_call`) the CFO signs:
   `fetch_and_send` held; unrecognised keys at any depth refused).
 - `test/approve-client-pages.test.ts`: the approval page draws every argument of a held call on its first screen, as
   text, and will not arm Approve for terms that do not carry them.
-- `test/mcp-firewall-cli.test.ts`: the command line, the strict configuration, and that Purser's own keys never reach a
-  stdio upstream's process.
+- `test/mcp-firewall-accept.test.ts`: a changed tool or server is let through only after a person typed its name, with
+  exactly what they read pinned; a tool with hidden instructions, and an answer from a pipe, are refused.
+- `test/mcp-firewall-cli.test.ts`: the command line, the strict configuration, and that a stdio upstream's process gets
+  only the short list and the names the owner lists, never one of Purser's own.
