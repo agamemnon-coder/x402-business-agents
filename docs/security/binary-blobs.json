@@ -81,7 +81,7 @@
   },
   {
    "path": "verified/guard-wasm/purser_guard_core.wasm",
-   "sha256": "80fd94459a823b4574a7c5a2afa60ce49850a5c96c50c303ce353cb7d1dbb1cd",
+   "sha256": "23492666612b5414ad9e3765e810d650b809c33be7a47a206a17ca195d1ba69a",
    "what": "The verified guard core, built from verified/",
    "documented_in": "docs/security/verified-core.md"
   },

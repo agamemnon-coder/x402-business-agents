@@ -596,6 +596,30 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/webhook/secret":
+    post:
+      operationId: changeWebhookSecret
+      tags:
+        - Company
+      summary: "A new signing secret for the same webhook, returned once: { end_old_now?: boolean }. For seven days every event carries both signatures in x-purser-signature (t=…,v1=<present>,v1=<new>): accept an event when one of them holds, put the new secret in, and nothing is missed; afterwards only the new one signs. end_old_now: true (the old one leaked): the old one signs nothing from now on. A session needs a fresh passkey assertion; every owner is told."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "always for a session: a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/evidence-sink":
     get:
       operationId: getEvidenceSink
@@ -1583,6 +1607,27 @@ paths:
       tags:
         - Company
       summary: "Every connection Purser has to other systems, what each does, its label (live, sandbox, testnet, format export, built and not tested live) and its guide; the payment rails, which move money only under the CFO's limits or Face ID, listed apart."
+      security: []
+      x-purser-needs: public
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/browser-reports":
+    post:
+      operationId: reportBrowserRefusal
+      tags:
+        - Company
+      summary: "Where a page's content security policy reports to: a browser posts what it refused (application/reports+json or application/csp-report). Counted per day and rule; nothing else of a report is kept. Limited per address and per day (429)."
       security: []
       x-purser-needs: public
       responses:
@@ -3451,6 +3496,97 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/runner/key":
+    post:
+      operationId: renewRunnerKey
+      tags:
+        - Company
+      summary: "The runner renews the key it calls with: { next_secret_sha256 }, the SHA-256 of the 43 characters it made itself. Only a key with the sync scope (and at most read beside it) whose runner key is pinned, and signed by that key. Nothing changes until the first request with the next secret; that one takes the place of the present secret and the key lives 90 days more."
+      security:
+        - bearer:
+            - sync
+      x-purser-needs: sync
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/runner/ended":
+    post:
+      operationId: sendRunnerEnded
+      tags:
+        - Company
+      summary: "The runner's list of what was ended on it (a removed passkey, a revoked agent, a replaced agent key, a payment that was taken back): { ledger, lines: [{ n, kind, ref, at, prev, hash }] }, ids, hashes and times only. Only ever added to: a line that is here already comes back unchanged, one that differs or leaves a gap is refused (409). Answers { n, hash }, the last line kept."
+      security:
+        - bearer:
+            - sync
+      x-purser-needs: sync
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    get:
+      operationId: getRunnerEnded
+      tags:
+        - Company
+      summary: "That list as kept, for a runner that starts on a new machine: ?ledger= and ?after= (the number of the last line it has), at most 1,000 lines an answer: { items, n, hash }."
+      security:
+        - bearer:
+            - sync
+      x-purser-needs: sync
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/runner/taken-back":
+    get:
+      operationId: getRunnerTakenBack
+      tags:
+        - Company
+      summary: "What an owner took back in Purser Cloud, for the list the runner signs and sends to the approval notaries: { enrolled (how many laptops are pinned here), revocations: [{ key_id, kind (device or notary), device, revoked_at, report_sha256 }], withdrawn (SHA-256 of a release, a firmware value or a boot application) }. Reads only; this company's own."
+      security:
+        - bearer:
+            - sync
+      x-purser-needs: sync
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/mail/forwarding-confirmations":
     get:
       operationId: listForwardingConfirmations
@@ -4272,7 +4408,7 @@ paths:
       operationId: createApiKey
       tags:
         - Access
-      summary: "A new API key; returned once."
+      summary: "A new API key; returned once. With dpop_jkt it is bound to a program's own key pair (RFC 9449): each request then sends Authorization: DPoP and a proof signed with the private half, and the key alone opens nothing."
       requestBody:
         required: true
         content:
@@ -4298,6 +4434,9 @@ paths:
                   type: integer
                   minimum: 1
                   maximum: 365
+                dpop_jkt:
+                  type: string
+                  pattern: "^[A-Za-z0-9_-]{43}$"
               required:
                 - name
                 - scopes
@@ -5155,7 +5294,7 @@ paths:
       operationId: exportCompany
       tags:
         - Company
-      summary: "Everything the cloud holds for the company; documents listed, each fetched from /v1/documents/{sha256}. does_not_open counts the papers that do not open and names their columns (null in their rows). 409 while only the key to them is away; ?incomplete=accept then answers with what opens now. Needs admin and read; with a key, the record of data breaches comes without its words."
+      summary: "Everything the cloud holds for the company; documents listed, each fetched from /v1/documents/{sha256}. does_not_open counts the papers that do not open and names their columns (null in their rows), and data_loss_check the columns that still hold a card number or a credential as recorded, with in how many rows and never the value. 409 while only the key to them is away; ?incomplete=accept then answers with what opens now. Needs admin and read; with a key, the record of data breaches comes without its words."
       security:
         - bearer:
             - admin
@@ -5359,7 +5498,7 @@ paths:
       operationId: uploadDocument
       tags:
         - Engine (payments)
-      summary: "Upload a supplier invoice to the engine: { filename (1 to 200 characters), mime?, base64 }, at most 15 MB once decoded. It is filed, read and checked; answers { kind, sha256, invoice }. Without the admin scope (the AP clerk) the lists are brought up to date here too, as POST /v1/engine/sync does; error says what of that failed. The same file again answers kind duplicate_document. 422 when the malware scan refuses the file (a PDF with another file inside it, as Factur-X and ZUGFeRD are; a locked one; a script): error says why and what to do, and nothing is filed. An owner, an admin key or the AP clerk (the ap scope). 403 agreement_missing while the company's signed pilot agreement is not recorded, as on every way in for a company's own invoices: nothing is stored or read."
+      summary: "Upload a supplier invoice to the engine: { filename (1 to 200 characters), mime?, base64 }, at most 15 MB once decoded. It is filed, read and checked; answers { kind, sha256, invoice }, and hidden: { parts, kept, en, nl } when the file also says where, when, with what or by whom it was made (a photo's is not kept; a PDF stays as sent). Without the admin scope (the AP clerk) the lists are brought up to date here too, as POST /v1/engine/sync does; error says what of that failed. The same file again answers kind duplicate_document. 422 when the malware scan refuses the file (a PDF with another file inside it, as Factur-X and ZUGFeRD are; a locked one; a script): error says why and what to do, and nothing is filed. An owner, an admin key or the AP clerk (the ap scope). 403 agreement_missing while the company's signed pilot agreement is not recorded, as on every way in for a company's own invoices: nothing is stored or read."
       requestBody:
         required: true
         content:
@@ -5434,6 +5573,89 @@ paths:
         - bearer:
             - read
       x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/reconciliation":
+    get:
+      operationId: listBankDifferences
+      tags:
+        - Engine (payments)
+      summary: "The differences between the books and the bank that nobody closed yet: { items: [{ id, area, ref, ledger, outside, first_seen, severity, due_at, late, owner, mine, alone_from, alone_ready, difference_sha256 }] }, the first day due first. alone_from: only on one you took where nobody else can sign: from when you may close it alone, and alone_ready once that is now. Reads only."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/reconciliation/{id}/take":
+    post:
+      operationId: takeBankDifference
+      tags:
+        - Engine (payments)
+      summary: "Take one: you find out what happened. A signed-in owner, CFO or AP clerk only, never a key; with two people who can sign, one person cannot do both (409). It changes no money and no booking."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - session:
+            - read
+      x-purser-needs: read
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/reconciliation/{id}/sign-off":
+    post:
+      operationId: closeBankDifference
+      tags:
+        - Engine (payments)
+      summary: "Close one another person took: { note } says what it was and what was done. Where nobody else can sign (no other owner, CFO or AP clerk with a passkey, now or in the last day), who took it closes it alone after 24 hours, with their passkey over exactly this difference and note (challenge_id, credential_id, assertion from POST /v1/engine/hold-actions/challenge with action close_difference and its difference_sha256 in other), and the record says one person closed it. A signed-in owner, CFO or AP clerk only, never a key; with two people who can sign, one person cannot do both (409). It changes no money and no booking."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - session:
+            - read
+      x-purser-needs: read
+      x-purser-session-only: true
       responses:
         "200":
           description: OK
@@ -6124,7 +6346,7 @@ paths:
       operationId: startHoldActionConfirmation
       tags:
         - Engine (payments)
-      summary: "Start the passkey confirmation of one action that ends a hold, sets the company's own account, clears a bank statement line, carries on with a held invoice or lets a bill be paid that its supplier collects (a signed-in owner; never a key): { action (reject, release_copy, ask_bank, own_account, clear_check, clear_hold, release_debit, set_aside or throw_file), target (the invoice, AP-…, the payee's id, own-account, or the payment, P-…), other (release_copy: the other invoice; clear_check: what the bank said, paid or not_paid; release_debit: the notice shown, N-…; set_aside: the correction shown, cor_…:AP-… or cor_…:none), text (the reason, the note, the IBAN, or the account's name, IBAN and BIC on a line each) }. Answers 200 { challenge_id, statement_sha256, nonce, says (en, nl: what the act does, to show before the prompt), frees (a rejection: the invoices it sets free), corrects (a rejection of a supplier's own correction: the old invoice that can then be paid again; what is signed is every id of frees, then corrects:<that id>), lines (clear_check: each statement line it is about: key, flag, amount, currency, on; what is signed is the answer and every key), reasons and content_sha256 (clear_hold: what holds the invoice, and the hash of the invoice as it is) }; 409 with the reason when the act would be refused (an account of your own that is no test account, a hold nobody can wave through), before any passkey is asked. The challenge is valid five minutes, used once: the page has the person's passkey sign SHA-256(\"purser/hold-action/v1\" || 0x01 || statement_sha256 || nonce) and sends it with the action. Nothing else changes."
+      summary: "Start the passkey confirmation of one action that ends a hold, sets the company's own account, clears a bank statement line, carries on with a held invoice or lets a bill be paid that its supplier collects (a signed-in owner; never a key): { action (reject, release_copy, ask_bank, own_account, clear_check, clear_hold, release_debit, set_aside, throw_file or close_difference), target (the invoice, AP-…, the payee's id, own-account, or the payment, P-…), other (release_copy: the other invoice; clear_check: what the bank said, paid or not_paid; release_debit: the notice shown, N-…; set_aside: the correction shown, cor_…:AP-… or cor_…:none; close_difference: its difference_sha256), text (the reason, the note, the IBAN, or the account's name, IBAN and BIC on a line each) }. Answers 200 { challenge_id, statement_sha256, nonce, says (en, nl: what the act does, to show before the prompt), frees (a rejection: the invoices it sets free), corrects (a rejection of a supplier's own correction: the old invoice that can then be paid again; what is signed is every id of frees, then corrects:<that id>), lines (clear_check: each statement line it is about: key, flag, amount, currency, on; what is signed is the answer and every key), reasons and content_sha256 (clear_hold: what holds the invoice, and the hash of the invoice as it is) }; 409 with the reason when the act would be refused (an account of your own that is no test account, a hold nobody can wave through), before any passkey is asked. The challenge is valid five minutes, used once: the page has the person's passkey sign SHA-256(\"purser/hold-action/v1\" || 0x01 || statement_sha256 || nonce) and sends it with the action. Nothing else changes."
       requestBody:
         required: true
         content:
@@ -6144,6 +6366,7 @@ paths:
                     - release_debit
                     - set_aside
                     - throw_file
+                    - close_difference
                 target:
                   type: string
                   pattern: "^[A-Za-z0-9_.:-]{1,80}$"
@@ -7385,7 +7608,7 @@ paths:
       operationId: getProposal
       tags:
         - Engine (payments)
-      summary: "One payment proposal: its status, the hash of its exact terms, the challenge a passkey signs and the facts a person reads; { proposal }. While it waits for a signature, `earlier` names what an older payment request of the same invoice (or of a batch line's) is, when there is one: out (at the bank, or in a file that was taken) or unknown, also when the company's own copy knows a payment by this very request."
+      summary: "One payment proposal: its status, the hash of its exact terms, the challenge a passkey signs and the facts a person reads; { proposal }. While it waits for a signature, `earlier` names what an older payment request of the same invoice (or of a batch line's) is, when there is one: out (at the bank, or in a file that was taken) or unknown, also when the company's own copy knows a payment by this very request. `one_browser: true` when two people signed it in the same browser."
       parameters:
         - name: id
           in: path
@@ -9601,7 +9824,7 @@ paths:
       operationId: checkAskAnswer
       tags:
         - Company
-      summary: "Whether these words are an answer Ask Purser gave this company: { text } (exactly the words shown, at most 20,000 characters). Answers { on_record, answer_sha256 } and, when they are, { record, at, model, prompt_sha256, signed: { checkpoint, at } or null with unsigned_why } from the company's own security events, whose daily checkpoints are signed with Ed25519 and ML-DSA-65. The words are not kept, and who asked is not said. It says the answer was given, never that it is right."
+      summary: "Whether these words are an answer Ask Purser gave this company: { text } (exactly the words shown, at most 20,000 characters), and with { signed }, the signature the answer came with, whether this company's own key made it (signature_holds). Answers { on_record, answer_sha256 } and, when they are, { record, at, model, prompt_sha256, signed: { checkpoint, at } or null with unsigned_why } from the company's own security events, whose daily checkpoints are signed with Ed25519 and ML-DSA-65. The words are not kept, and who asked is not said. It says the answer was given, never that it is right."
       security:
         - bearer:
             - read
@@ -13216,7 +13439,7 @@ paths:
       operationId: getPostQuantumKeys
       tags:
         - Company
-      summary: "The company's public keys to pin when verifying what Purser Cloud signs for it: export_manifest and security_checkpoint (each Ed25519 + ML-DSA-65: scheme, key_id, ed25519, ml_dsa_65, base64url) and webhook (ML-DSA-65: kid, public_key; the x-purser-signature-pq header is ML-DSA-65 over `${t}.${body}` under the context purser.cloud-webhook/v1); null where this cloud has no signing secret; previous: the same set under the old secret during its rotation (PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS), else null. Public keys only."
+      summary: "The company's public keys to pin when verifying what Purser Cloud signs for it: export_manifest and security_checkpoint (each Ed25519 + ML-DSA-65: scheme, key_id, ed25519, ml_dsa_65, base64url) and webhook (ML-DSA-65: kid, public_key; the x-purser-signature-pq header is ML-DSA-65 over `${t}.${body}` under the context purser.cloud-webhook/v1); null where this cloud has no signing secret; previous: the same set under the keys before (during a rotation, and once the ML-DSA half has a secret of its own), else null; hand_over: since that second secret, the key before's signed statement that names the new one, for export_manifest and security_checkpoint, else null. Public keys only."
       security:
         - bearer:
             - read

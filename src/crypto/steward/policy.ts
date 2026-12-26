@@ -192,7 +192,9 @@ export const KEY_WARN_DAYS = 30;
 /** Hosts whose TLS key exchange is watched. Own hosts: scripts/pq-tls-check.ts HOSTS (a test holds them equal). */
 export const TLS_RULES = {
   group: "X25519MLKEM768",
-  ownHosts: ["kit11.max-31b.workers.dev", "purser-try.max-31b.workers.dev"],
+  ownHosts: ["kit11.max-31b.workers.dev", "purser-try.max-31b.workers.dev", "purseragent.com", "app.purseragent.com"],
+  /** The addresses added to the check later are watched from that day on: an earlier day's record stays what that day gave. */
+  ownHostsSince: { "purseragent.com": "2026-12-26", "app.purseragent.com": "2026-12-26" } as Readonly<Record<string, string>>,
   /** The partners' API hosts the runner and the Workers talk to (public names, taken from the code). */
   partnerHosts: [
     { host: "api.sandbox.airwallex.com", partner: "Airwallex (sandbox)" },
@@ -207,6 +209,9 @@ export const TLS_RULES = {
   /** A measurement older than this is stale: the nightly check should have renewed it. */
   maxAgeDays: 14,
 } as const;
+
+/** Our own addresses watched on a day. */
+export const ownHostsOn = (now: Date): string[] => TLS_RULES.ownHosts.filter((h) => (TLS_RULES.ownHostsSince[h] ?? "") <= now.toISOString().slice(0, 10));
 
 /**
  * Certificate authorities' keys in our own hosts' chains (v2, 4 Dec 2026). Chrome stops trusting CA keys that are ECDSA

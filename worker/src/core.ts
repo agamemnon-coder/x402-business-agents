@@ -38,7 +38,8 @@ import { appResponse, type AppFiles } from "./pwa.js";
 import { readSubscription, type PushSend } from "./webPush.js";
 import { pushPayloadRefusal } from "../../src/lib/pushPayload.js";
 import { alarmRules, cleanDetail, STRANGER_KINDS, STRANGER_NETWORK_ROWS_PER_HOUR, STRANGER_RESERVED_PER_HOUR, STRANGER_SHARED_PER_DAY, STRANGER_SHARED_PER_HOUR, truncatedIp, windowStart, type AlarmRule, type SecurityKind } from "../../src/lib/securityEvents.js";
-import { BY_TOKEN, checkRelaySignature, checkRunnerKeyProof, checkRunnerSignature, RELAY_NONCE_TTL_MS, RELAY_SIG_HEADER, RUNNER_KEY, RUNNER_SIG_HEADER, runnerKeyId } from "./relaySig.js";
+import { secretsInForce } from "../../src/lib/secretOverlap.js";
+import { BY_TOKEN, checkRelaySignature, checkRunnerKeyProof, readStamp, checkRunnerSignature, RELAY_NONCE_TTL_MS, RELAY_SIG_HEADER, RUNNER_KEY, RUNNER_SIG_HEADER, runnerKeyId } from "./relaySig.js";
 import { prefersMarkdown } from "../../src/lib/acceptMarkdown.js";
 import { resourcePolicyOf } from "../../src/lib/resourcePolicy.js";
 import { withTrustedTypes } from "../../src/ui/trustedTypes.js";
@@ -244,12 +245,18 @@ const loggedPath = (path: string): string => /^\/api\/tickets\//.test(path) ? "/
 const SIGNED_SYNC_SINCE = "signed_sync_since";
 /**
  * The runner's own public key (X-PLAN-003; ./relaySig.ts): pinned at the first sync, signed under the token, that offers
- * one; from then on a sync needs the token's MAC and this key's signature, and only this key introduces the next. Bound to
+ * one; from then on a sync needs this key's signature and nothing of the token, and only this key introduces the next. Bound to
  * the relay tokens it was used under, as SIGNED_SYNC_SINCE is: a RELAY_TOKEN never seen before lifts the pin, the owner's
  * way back for a runner whose key file is gone. A value that does not read refuses every sync: fail closed.
  */
 const RUNNER_KEY_PIN = "runner_key";
 interface RunnerPin { key: string; since: string; token_sha256s: string[] }
+
+/** Whether a signature is the one made with one of these secrets: every one is tried, in constant time each. */
+async function signedByOne(secrets: readonly string[], given: string, make: (secret: string) => Promise<string>): Promise<boolean> {
+  const held = await Promise.all(secrets.map(async (s) => sameSecret(given, await make(s))));
+  return held.includes(true);
+}
 
 /** The runner's alarm codes that are tamper alarms (src/passkey/failures.ts passkey_terms_tampered, a broken chain). */
 const TAMPER_CODE = /tamper|chain_broken|chain_invalid/;
@@ -761,7 +768,7 @@ export class Relay {
    * push: Web Push to the CFO's phone (./webPush.ts), when the Worker has its VAPID secrets: the public key, and a sender
    * that holds the private key (the relay never does). Absent, the push routes answer 404 and nothing is sent.
    */
-  constructor(private readonly sql: Sql, private readonly opts: { relayToken: string; /** P04-022: the next token while it is being rotated in: a sync under either is taken. */ relayTokenNext?: string; webhookSecret?: string; /** Airwallex's own shared secret for card questions (./cardAsk.ts); absent, each is answered 503 and Airwallex declines. */ cardAskSecret?: string; cardAskWaitMs?: number; now?: () => Date; mfa?: boolean; liveRun?: boolean; runnerExpected?: boolean; liveAgents?: () => Promise<LiveAgentsSpend | null>; securityAlarms?: string; push?: { publicKey: string; send: PushSend }; build?: { sha: string | null; built_at: string | null } }) {
+  constructor(private readonly sql: Sql, private readonly opts: { relayToken: string; /** P04-022: the next token while it is being rotated in: a sync under either is taken. */ relayTokenNext?: string; webhookSecret?: string; /** P04-022: the next one while a new subscription takes over: an event signed with either is taken. */ webhookSecretNext?: string; cardAskSecretNext?: string; /** Airwallex's own shared secret for card questions (./cardAsk.ts); absent, each is answered 503 and Airwallex declines. */ cardAskSecret?: string; cardAskWaitMs?: number; now?: () => Date; mfa?: boolean; liveRun?: boolean; runnerExpected?: boolean; liveAgents?: () => Promise<LiveAgentsSpend | null>; securityAlarms?: string; push?: { publicKey: string; send: PushSend }; build?: { sha: string | null; built_at: string | null } }) {
     this.now = opts.now ?? (() => new Date());
     this.asks = new CardAsks(opts.cardAskWaitMs);
     this.alarmRules = alarmRules(opts.securityAlarms);
@@ -1151,21 +1158,28 @@ export class Relay {
   }
 
   /**
-   * Why a request is not the runner's own, or when it signed it: its signature over this path and body, used once (./relaySig.ts),
-   * and, once a key of the runner's own is pinned, that key's signature over the same. Its syncs and its card answers alike.
+   * Why a request is not the runner's own, or when it signed it, over this path and body, used once (./relaySig.ts): by the
+   * runner's own key where one is pinned, else under the relay token. Its syncs and its card answers alike.
    */
   private async runnerSigned(req: Request, pin: RunnerPin | null, path: string, text: string, now: number): Promise<{ why: string } | { why: null; ts: number }> {
     const sig = req.headers.get(RELAY_SIG_HEADER);
     this.sql.exec("DELETE FROM relay_nonces WHERE at < ?", now - RELAY_NONCE_TTL_MS);
     const seen = (n: string) => this.sql.exec("SELECT 1 FROM relay_nonces WHERE nonce = ?", n).toArray().length > 0;
+    // With a key of the runner's own pinned, that key alone says who asks: the token was needed once, to introduce it.
+    if (pin) {
+      const stamp = readStamp(sig, now, seen);
+      if (!stamp.ok) return { why: stamp.why };
+      const r = await checkRunnerSignature(pin.key, req.headers.get(RUNNER_SIG_HEADER), sig!, "POST", path, text);
+      if (!r.ok) return { why: r.why };
+      // Another request with the same nonce may have been taken while the signature was checked.
+      if (seen(stamp.nonce)) return { why: "this request was already received (replay)" };
+      this.sql.exec("INSERT INTO relay_nonces (nonce, at) VALUES (?, ?)", stamp.nonce, now);
+      return { why: null, ts: stamp.ts };
+    }
     // P04-022: during a rotation the next token signs too; outside one, only the current token does.
     let c = await checkRelaySignature(this.opts.relayToken, sig, "POST", path, text, now, seen);
     if (!c.ok && this.opts.relayTokenNext && /does not match/.test(c.why)) c = await checkRelaySignature(this.opts.relayTokenNext, sig, "POST", path, text, now, seen);
     if (!c.ok) return { why: c.why };
-    if (pin) {
-      const r = await checkRunnerSignature(pin.key, req.headers.get(RUNNER_SIG_HEADER), sig!, "POST", path, text);
-      if (!r.ok) return { why: r.why };
-    }
     this.sql.exec("INSERT INTO relay_nonces (nonce, at) VALUES (?, ?)", c.nonce, now);
     return { why: null, ts: c.ts };
   }
@@ -1176,13 +1190,13 @@ export class Relay {
    * and the nonce begins with the time. The runner checks both again, and that a nonce is used once.
    */
   private async cardAsk(req: Request): Promise<Response> {
-    const secret = this.opts.cardAskSecret;
-    if (!secret) return error(503, "card questions are not set up on this relay");
+    const secrets = secretsInForce(this.opts.cardAskSecret, this.opts.cardAskSecretNext);
+    if (!this.opts.cardAskSecret) return error(503, "card questions are not set up on this relay");
     const text = await cappedText(req, CARD_ASK_MAX_BYTES);
     if (text === null) return error(413, "question too large");
     const nonce = req.headers.get("x-nonce") ?? "", signature = req.headers.get("x-signature") ?? "", ts = /^(\d{13})\.[\x21-\x7e]{8,200}$/.exec(nonce)?.[1];
-    const want = btoa((await hmacHex(secret, nonce)).replace(/../g, (h) => String.fromCharCode(parseInt(h, 16))));
-    if (!ts || !(Math.abs(this.now().getTime() - Number(ts)) <= HOOK_TOLERANCE_MS) || signature.length !== 44 || !(await sameSecret(signature, want))) {
+    const want = async (s: string) => btoa((await hmacHex(s, nonce)).replace(/../g, (h) => String.fromCharCode(parseInt(h, 16))));
+    if (!ts || !(Math.abs(this.now().getTime() - Number(ts)) <= HOOK_TOLERANCE_MS) || signature.length !== 44 || !(await signedByOne(secrets, signature, want))) {
       this.countFailure(req);
       return error(401, "bad or missing signature");
     }
@@ -1321,15 +1335,15 @@ export class Relay {
    * The event is kept for the runner, which checks the signature again; the answer to Airwallex does not wait for it.
    */
   private async hook(req: Request): Promise<Response> {
-    const secret = this.opts.webhookSecret;
-    if (!secret) return error(503, "webhooks are not set up on this relay");
+    const secrets = secretsInForce(this.opts.webhookSecret, this.opts.webhookSecretNext);
+    if (!this.opts.webhookSecret) return error(503, "webhooks are not set up on this relay");
     const text = await cappedText(req, MAX_HOOK_BYTES);
     if (text === null) return error(413, "event too large");
     const ts = req.headers.get("x-timestamp") ?? "";
     const signature = (req.headers.get("x-signature") ?? "").toLowerCase();
     const age = Math.abs(this.now().getTime() - Number(ts));
     // The body is checked exactly as received, before anything parses it (HF10: also when it is not JSON).
-    if (!/^\d{10,16}$/.test(ts) || !(age <= HOOK_TOLERANCE_MS) || !/^[0-9a-f]{64}$/.test(signature) || !(await sameSecret(signature, await hmacHex(secret, ts + text)))) {
+    if (!/^\d{10,16}$/.test(ts) || !(age <= HOOK_TOLERANCE_MS) || !/^[0-9a-f]{64}$/.test(signature) || !(await signedByOne(secrets, signature, (s) => hmacHex(s, ts + text)))) {
       this.countFailure(req);
       return error(401, "bad or missing webhook signature");
     }

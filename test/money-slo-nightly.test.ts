@@ -61,4 +61,29 @@ describe("the nightly measurement", () => {
     expect((await runAutopilot(c.env.sql, engine, { now: NIGHT })).done).toEqual([t.id]);
     expect(await alarms(t.id)).toEqual([]);
   }, 60_000);
+
+  it("the platform's health says whether every company was measured these two nights and met, as a yes or a no, never whose or how many", async () => {
+    const health = async (h: number) => { c.clock.now = at(h); return (await c.req("GET", "/v1/health")).json.money as unknown; };
+    expect(await health(0)).toEqual({ ok: null, measured: null });
+    const a = await c.tenant("northwind"), b = await c.tenant("bravo");
+    await c.env.sql.run("INSERT OR IGNORE INTO engine_companies (tenant_id, first_at) VALUES (?, ?), (?, ?)", [a.id, at(-1).toISOString(), b.id, at(-1).toISOString()]);
+    let missed: string | null = null, away: string | null = null;
+    const engine = (id: string): EngineApi => new Proxy(c.env.engine!(id), { get: (e, m) => (m === "moneySlo" ? async () => { if (id === away) throw new Error("away"); return slo(id === missed ? { twice: ["INV-7"] } : {}); } : e[m as keyof EngineApi]) });
+    await runAutopilot(c.env.sql, engine, { now: at(24) });
+    // The clock of the check, not of the run's own machine: both nights fall within the window.
+    await c.env.sql.run("UPDATE autopilot_runs SET finished_at = ?", [at(24).toISOString()]);
+    // A company of the last two days has had no night yet and counts from its third.
+    expect(await health(25)).toEqual({ ok: null, measured: null });
+    expect(await health(60)).toEqual({ ok: true, measured: true });
+    // No night since: said, though nothing was found wrong.
+    expect(await health(73)).toEqual({ ok: false, measured: false });
+    missed = b.id;
+    await runAutopilot(c.env.sql, engine, { now: at(72) });
+    await c.env.sql.run("UPDATE autopilot_runs SET finished_at = ? WHERE day = ?", [at(72).toISOString(), at(72).toISOString().slice(0, 10)]);
+    expect(await health(73)).toEqual({ ok: false, measured: true });
+    missed = null; away = a.id;
+    await runAutopilot(c.env.sql, engine, { now: at(125) });
+    await c.env.sql.run("UPDATE autopilot_runs SET finished_at = ? WHERE day = ?", [at(125).toISOString(), at(125).toISOString().slice(0, 10)]);
+    expect(await health(126)).toEqual({ ok: false, measured: false });
+  }, 60_000);
 });

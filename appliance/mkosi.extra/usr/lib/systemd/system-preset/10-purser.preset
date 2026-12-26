@@ -42,6 +42,7 @@ disable purser-update-auto.timer
 # Purser OS v2: the guard every minute; the fetch and browser proxies listen (only their users may connect); purser-fetchd
 # runs only once an integration is on (settingsd enables its timer).
 enable purser-guard.timer
+enable purser-outgoing-log.timer
 enable purser-egress-fetch.socket
 enable purser-web-proxy.socket
 disable purser-fetchd.timer

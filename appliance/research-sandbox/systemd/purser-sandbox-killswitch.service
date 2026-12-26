@@ -6,6 +6,9 @@ Description=Purser research sandbox: kill switch (key combination)
 After=systemd-udev-settle.service
 
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=128M
+TasksMax=32
 Type=simple
 ExecStart=/usr/bin/node /usr/lib/purser/sandbox/tools/purser-sandbox-killswitch.mjs
 Restart=always

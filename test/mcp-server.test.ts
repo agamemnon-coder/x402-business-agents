@@ -129,6 +129,7 @@ describe("what an outside agent reads back (the agent API's results)", () => {
     expect(sentence).toMatch(/^principal_revoked: /);
     expect(r.structuredContent).toEqual({ refused: true, refused_by: "purser", code: "principal_revoked", message: sentence.slice(sentence.indexOf(":") + 1).trim() });
     expect(r.content[1]).toEqual({ type: "text", text: JSON.stringify(r.structuredContent) });
+    expect(db.prepare("SELECT subject, payload_json FROM audit_log WHERE event = 'agent.refused_try'").all()).toEqual([{ subject: id, payload_json: expect.stringContaining('"code":"revoked"') as string }]);
     await client.close();
   });
 

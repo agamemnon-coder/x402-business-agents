@@ -146,8 +146,9 @@ It works, and it is weaker than a dedicated machine. Use it as a transition; **t
   writes anything.
   **Raise `appliance/security-version` in every release that fixes a security hole** (1 to 64); without that the old
   image stays good. What it does not stop: root on the running system can remove the TPM's index, and an image with a
-  hole in the kernel or initrd itself, before the gate runs. For those: rotate the `pcr` key and re-bind the disk
-  (KEYS.md, part 7), or revoke the old UKIs' hashes in dbx. Checked against a software TPM
+  hole in the kernel or initrd itself, before the gate runs. For those: revoke the old UKIs' hashes in dbx (KEYS.md, part 7), or install afresh with
+  a new `pcr` key. `purser-disk-key` can move a disk to a new `pcr` key without that, but notary N2's key and the approver's
+  passkey do not move with it yet, so an update with another key is refused where they are. Checked against a software TPM
   (`test/purser-os-svn.test.ts`), not yet on the laptop's own.
 - **Firmware TPM or discrete TPM.** `purser-firstboot` shows which one the machine has. A firmware TPM lives in Intel's
   CSME (its bugs are its bugs); a discrete TPM's bus can be sniffed with physical access (systemd uses encrypted TPM

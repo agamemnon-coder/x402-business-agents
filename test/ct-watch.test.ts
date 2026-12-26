@@ -17,7 +17,7 @@ describe("Certificate Transparency watch", () => {
   });
   it("reports an unreachable log as an error, never as all clear", async () => {
     const out = await ctWatch(async () => ({ ok: false, status: 503, json: async () => null }), NOW, { sleep: async () => {} });
-    expect(out.errors).toEqual([`purseragent.com: crt.sh 503 (${RETRY_WAITS_MS.length + 1} tries)`]);
+    expect(out.errors).toEqual([`purseragent.com: crt.sh 503 (${RETRY_WAITS_MS.length + 1} tries); Cert Spotter 503`]);
     expect(out.findings).toEqual([]);
   });
   it("asks crt.sh for every subdomain", async () => {
@@ -44,5 +44,27 @@ describe("Certificate Transparency watch", () => {
     const out = await ctWatch(async () => ({ ok: true, status: 200, json: async () => [cert(9, "C=XX, O=Rogue CA, CN=Evil", at)] }), NOW);
     expect(WINDOW_DAYS).toBeGreaterThanOrEqual(7);
     expect(out.findings.map((f) => f.id)).toEqual([9]);
+  });
+  it("reads the second log when crt.sh gives none: page by page, an old certificate of a stranger too, and never clear on half an answer", async () => {
+    const spot = (id: string, issuer: string) => ({ id, dns_names: ["pay.purseragent.com"], issuer: { name: issuer }, not_before: "2026-11-01T00:00:00Z" });
+    const run = async (pages: unknown[]) => {
+      const urls: string[] = [];
+      const out = await ctWatch(async (u) => {
+        if (u.startsWith("https://crt.sh/")) return { ok: false, status: 502, json: async () => null };
+        urls.push(u);
+        return { ok: true, status: 200, json: async () => pages[urls.length - 1] };
+      }, NOW, { sleep: async () => {} });
+      return { ...out, urls };
+    };
+    const good = await run([[spot("5", "C=US, O=Let's Encrypt, CN=YE1")], [spot("7", "C=XX, O=Rogue CA, CN=Evil")], []]);
+    expect(good.errors).toEqual([]);
+    expect(good.findings).toMatchObject([{ id: 7, names: "pay.purseragent.com" }]);
+    expect(good.names).toEqual(["pay.purseragent.com"]);
+    expect(good.urls[2]).toMatch(/&after=7$/);
+    for (const bad of [[[]], [{ message: "slow down" }], [[{ id: 5 }]], [[spot("5", "C=US, O=Let's Encrypt")], null]]) {
+      const out = await run(bad);
+      expect(out.errors, JSON.stringify(bad)).toHaveLength(1);
+      expect(out.checked).toEqual([]);
+    }
   });
 });

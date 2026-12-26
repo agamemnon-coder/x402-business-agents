@@ -79,6 +79,7 @@ import { takeCounter } from "../passkey/counter.js";
 import { FORGED_FAILURES } from "../passkey/failures.js";
 import { processAssertion, processRegistration, type InboxItem } from "../passkey/process.js";
 import { finishSecurityKey, securityKeyById, startSecurityKey } from "../passkey/securityKey.js";
+import { vouchText } from "../airwallex/gatewayProof.js";
 import { logEnrolment, logRevocation } from "../keylog/hooks.js";
 import { revokeLegRow, revokeLegsOfPasskey } from "../passkey/pqLegRevoke.js";
 import { cancelLegRecovery, confirmLegRecovery, endLegRecoveriesAgain, openLegRecovery, requestLegRecovery, usableLegRecovery, type AloneWord, type OpenRecovery } from "../passkey/pqLegRecovery.js";
@@ -158,6 +159,7 @@ import { resumeInterrupted } from "../policy/saga.js";
 import { allStandAt, standsAt, whereItStands } from "../payouts/atBank.js";
 import { keepSigned, sentUnread } from "../payouts/sentBeforeRestore.js";
 import { closeDone, settleLeft, unsettled } from "../executors/settleLeft.js";
+import { aloneFrom, assignException, differenceSha256, dueAt, ExceptionRefused, openExceptions, overdueExceptions, resolveAlone, resolveException, severityOf, type Severity } from "../finance/exceptions.js";
 import { openPayouts, reconcileOpenPayouts, type OpenReconciliation, type PayoutFilter } from "../payouts/reconcileOpen.js";
 import type { AdoptRail } from "../payouts/webhookAdopt.js";
 import { cloudCancelHow, type ConfirmationMessage } from "../policy/confirmText.js";
@@ -217,6 +219,8 @@ export interface EngineDeps {
   decidesLong?: (person: string) => Promise<boolean>;
   /** The bank a payment to this payee is planned at now (cloud/src/engine/awxWire.ts); absent: nobody knows, so no practice payment goes out at once. */
   planBank?: (beneficiaryId: string) => "simulated" | "airwallex";
+  /** The bank the company is on now. */
+  bankNow?: () => "simulated" | "airwallex";
   /** The hands-on demo's sample invoices (cloud/src/engine/samples.gen.ts); absent: none. */
   samples?: readonly Sample[];
   /** At most this many documents in the company's ledger, whatever route brings them (8 for a try company); absent: no limit. */
@@ -480,6 +484,13 @@ export type OrderRecord = { person: string } & (
   | { do: "receive"; po_no: string; amount: string }
   | { do: "close"; po_no: string }
   | { do: "import"; csv: string });
+/** A difference between the books and the bank that nobody closed yet, for the people who deal with it. */
+export interface ReconExceptionView {
+  id: string; area: string; ref: string; ledger: string; outside: string; first_seen: string; times_seen: number;
+  severity: Severity; due_at: string; late: boolean; owner: string | null; owner_user: string | null;
+  /** When who took it could close it alone, whether that is now, and the hash their passkey signs then (src/finance/exceptions.ts). Only where nobody else can sign: the caller decides. */
+  alone_from: string | null; alone_ready: boolean; difference_sha256: string;
+}
 /** How many purchase orders one company's engine keeps. */
 const PO_MAX = 20_000;
 
@@ -649,6 +660,8 @@ export const BARRED = "this person's access ended or their role does not approve
 // a key then waits a cooling-off before it approves anything, so every owner hears of it and can stop it first.
 /** How each approval key was authorised and until when it may not approve; the host's own table, as PASSKEY_PEOPLE. */
 const PASSKEY_TRUST = "CREATE TABLE IF NOT EXISTS engine_passkey_trust (credential_id TEXT PRIMARY KEY, how TEXT NOT NULL, by TEXT, enrolled_at TEXT NOT NULL, cooling_until TEXT)";
+/** The signature by which one approval key let another in, kept for the bank gateway, which checks it itself (cloud/src/engine/proofForGateway.ts). */
+export const PASSKEY_VOUCHES = "CREATE TABLE IF NOT EXISTS engine_passkey_vouches (credential_id TEXT PRIMARY KEY, by TEXT NOT NULL, assertion_json TEXT NOT NULL)";
 /** The default cooling-off of a key added by replacement, by endorsement or co-signature, or after a recovery. */
 export const APPROVAL_KEY_COOLING_OFF_MS = 72 * 3_600_000;
 /**
@@ -664,7 +677,7 @@ export type KeyHow = "first" | "endorsed" | "cosigned" | "recovery" | "restart";
 export const MAX_APPROVAL_KEYS_PER_PERSON = 3;
 /** What an active key signs to vouch for a new one: the new key's id and the SHA-256 of its public key (SPKI), and nothing else. */
 export function endorsementHash(credentialId: string, spkiSha256: string): string {
-  return sha256Hex(`purser.approval-key.endorse/v1\n${credentialId}\n${spkiSha256}`);
+  return sha256Hex(vouchText(credentialId, spkiSha256));
 }
 /** The WebAuthn challenge of that endorsement (base64url of the hash's 32 bytes, as a proposal's challenge is). */
 export const endorsementChallenge = (credentialId: string, spkiSha256: string): string => challengeFor(endorsementHash(credentialId, spkiSha256));
@@ -1139,7 +1152,10 @@ export class EngineHost {
       // A test company's default limit to pay alone, labelled as one in the record (never over a limit the CFO signed).
       if (alone && alone.currency === "EUR") setSystemDefaultAloneLimit(db, alone.amount, this.now(), alone.trial ? TRIAL_DEFAULT_LABEL : undefined);
       if (this.deps.companyDefaults) applyCompanyDefaults(db, this.deps.companyDefaults, this.now());
-      try { await seedTreasury(db, rails.rail, rails.sim, this.deps.sandbox?.freeEurCents); } finally { this.deps.afterMoney?.(); }
+      // At the made-up bank a sandbox company's two euro suppliers are paid as a firm pays them, by SEPA; at the Airwallex
+      // sandbox they are the account's own payees, made for SWIFT, and stay so.
+      const sepa = this.deps.sandbox !== undefined && this.deps.bankNow?.() === "simulated";
+      try { await seedTreasury(db, rails.rail, rails.sim, this.deps.sandbox?.freeEurCents, sepa ? "LOCAL" : "SWIFT"); } finally { this.deps.afterMoney?.(); }
       if (this.deps.seedPaid) await this.seedPaidOriginal();
     });
   }
@@ -2399,6 +2415,12 @@ export class EngineHost {
             // is free text and two people may share one.
             db.prepare("INSERT INTO engine_passkey_trust (credential_id, how, by, enrolled_at, cooling_until) VALUES (?, ?, ?, ?, ?) ON CONFLICT(credential_id) DO UPDATE SET how = excluded.how, by = excluded.by, enrolled_at = excluded.enrolled_at, cooling_until = excluded.cooling_until")
               .run(id, how, by, now.toISOString(), cooling);
+            if (how === "endorsed") {
+              const r = (a.endorsement as AuthenticationResponseJSON).response;
+              db.exec(PASSKEY_VOUCHES);
+              db.prepare("INSERT INTO engine_passkey_vouches (credential_id, by, assertion_json) VALUES (?, ?, ?) ON CONFLICT(credential_id) DO UPDATE SET by = excluded.by, assertion_json = excluded.assertion_json")
+                .run(id, credentialIdOf(a.endorsement), JSON.stringify({ authenticatorData: r.authenticatorData, clientDataJSON: r.clientDataJSON, signature: r.signature }));
+            }
             if (a.person !== undefined) db.prepare("INSERT INTO engine_passkey_people (credential_id, person) VALUES (?, ?)").run(id, a.person);
             return going.length ? this.voidSignedBy(going, "the key was replaced by a new one", now) : [];
           })();
@@ -2652,6 +2674,14 @@ export class EngineHost {
     return this.act(async () => {
       const { deviceAttestationView } = await import("../notary/deviceFeed.js");
       return deviceAttestationView(this.deps.db, this.now());
+    });
+  }
+
+  /** What an owner took back, for the notaries' list (src/notary/trustList.ts), and how many laptops this ledger knows. Reads only. */
+  notaryTakenBack(): Promise<{ enrolled: number; revocations: { key_id: string; kind: "notary" | "device"; device: string; revoked_at: string; report_sha256: string }[]; withdrawn: string[] }> {
+    return this.act(async () => {
+      const { laptopsEnrolled, takenBack } = await import("../notary/takenBack.js"), t = takenBack(this.deps.db, "");
+      return { enrolled: laptopsEnrolled(this.deps.db), revocations: t.revocations.map((r) => ({ key_id: r.key_id, kind: r.kind, device: r.device, revoked_at: r.revoked_at, report_sha256: r.report_sha256 })), withdrawn: t.withdrawn };
     });
   }
 
@@ -3308,6 +3338,36 @@ export class EngineHost {
       const moved = out.asked.length > 0 || out.following > 0 || out.closed.length > 0 || out.found_after_close.length > 0 || out.adopted.some((a) => a.outcome === "adopted");
       return { ...out, settled: moved ? await this.settle(null) : null };
     });
+  }
+
+  /** The differences nobody closed yet, with the day each must be dealt with (P25-027, src/finance/exceptions.ts). Reads only. */
+  reconExceptions(): ReconExceptionView[] {
+    const now = this.now().toISOString();
+    return openExceptions(this.deps.db).map((x) => ({ id: x.id, area: x.area, ref: x.ref, ledger: x.ledger, outside: x.outside, first_seen: x.first_seen, times_seen: x.times_seen,
+      severity: severityOf(x), due_at: dueAt(x), late: dueAt(x) <= now, owner: x.owner, owner_user: x.owner_user ?? null, alone_from: aloneFrom(x), alone_ready: (aloneFrom(x) ?? "9") <= now, difference_sha256: differenceSha256(x) }));
+  }
+
+  /**
+   * A signed-in person takes one, or another signs it off with a note. It writes who said what, and moves no money.
+   * `alone`: the caller checked that nobody else can sign here and that this person's passkey signed this difference's hash.
+   */
+  reconException(a: { do: "take" | "sign_off"; id: string; user: string; person: string; note?: string; alone?: { sha256: string } }): Promise<{ ok: true } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      try {
+        if (a.do === "take") assignException(this.deps.db, a.id, { owner: a.person, by: a.person, user: a.user }, this.now());
+        else if (a.alone) resolveAlone(this.deps.db, a.id, { by: a.person, user: a.user, note: a.note ?? "", sha256: a.alone.sha256 }, this.now());
+        else resolveException(this.deps.db, a.id, { by: a.person, note: a.note ?? "", user: a.user }, this.now());
+        return { ok: true as const };
+      } catch (e) {
+        if (e instanceof ExceptionRefused) return { ok: false as const, reason: e.message };
+        throw e;
+      }
+    });
+  }
+
+  /** Those whose day passed and of which nobody was told: the nightly run raises the alarm and then says which it told. */
+  exceptionsOverdue(told: string[] = []): { id: string; severity: Severity }[] {
+    return overdueExceptions(this.deps.db, this.now(), told).map((x) => ({ id: x.id, severity: severityOf(x) }));
   }
 
   /** How many payouts the reconciliation would read now (read only): the Durable Object arms its hourly alarm only for some. */

@@ -115,7 +115,7 @@ describe("one policy, asked four ways (formal/vectors/policy.json)", () => {
       const db = new DatabaseSync(":memory:");
       const l = new ProofLedger({ exec: (q, ...a) => { const s = db.prepare(q); return { toArray: () => s.all(...(a as string[])) as Record<string, unknown>[], ...(/^SELECT/.test(q) ? {} : { done: s.run(...(a as string[])) }) }; } });
       const day = NOW.toISOString().slice(0, 10);
-      if (v.used) expect(l.seen({ company: "t_north", request_id: "earlier", approval: "e".repeat(64), day, alone_cents: v.used, what: "transfer", key: null })).toBeNull();
+      if (v.used) expect(l.seen({ company: "t_north", request_id: "earlier", approval: "e".repeat(64), day, alone_cents: v.used, what: "transfer", at: NOW.getTime(), moves: [], key: null })).toBeNull();
       const t = { schema: TERMS_SCHEMA, proposal_id: "P-0001", kind: "supplier_payment", expires_at: "2026-11-10T12:00:00Z", amount: fromCents(v.cents), currency: v.currency, method: "LOCAL", beneficiary_id: "ben_bergtex", reference: "BTX-1", reason: "goods_purchased", transfer_request_id: "11111111-1111-5111-8111-111111111111", conversion: null } as unknown as Terms;
       const call = { path: "/transfers/create", body: { request_id: t.transfer_request_id, beneficiary_id: "ben_bergtex", transfer_amount: t.amount, transfer_currency: v.currency, source_currency: v.currency, transfer_method: "LOCAL", reference: "BTX-1", reason: "goods_purchased", metadata: { approval_sha256: termsHash(t) } } };
       const judge = (proof: PaymentProof) => proofRefusal(call, proof, { memory: { seen: async (a) => l.seen(a) }, now: NOW, hosts: [TEST_RP], batchAtBank: async () => ({ items: [] }) });

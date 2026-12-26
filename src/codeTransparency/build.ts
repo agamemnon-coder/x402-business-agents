@@ -46,15 +46,19 @@ export function listFiles(dir: string): string[] {
   return out.sort();
 }
 
-/** The files wrangler writes beside a bundle that are not deterministic and not uploaded; removed, and named. */
+/**
+ * The only files two builds may differ in, and why. Neither is uploaded (--no-bundle sends the script and its modules), so
+ * both are taken away before anything is compared, signed or deployed. Everything else must be the same byte for byte.
+ */
+export const MAY_DIFFER: readonly { file: RegExp; why: string }[] = [
+  { file: /^README\.md$/, why: "wrangler writes the time of the build in it" },
+  { file: /\.map$/, why: "a source map names the absolute folder it was built in" },
+];
+
+/** Takes away what MAY_DIFFER names from a bundle, and says which files that were. */
 export function normaliseBundle(workerDir: string): string[] {
-  const removed: string[] = [];
-  for (const f of listFiles(workerDir)) {
-    if (f === "README.md" || f.endsWith(".map")) {
-      rmSync(join(workerDir, f));
-      removed.push(f);
-    }
-  }
+  const removed = listFiles(workerDir).filter((f) => MAY_DIFFER.some((d) => d.file.test(f)));
+  for (const f of removed) rmSync(join(workerDir, f));
   return removed;
 }
 

@@ -29,7 +29,7 @@ export const FACTS = {
     order: ["achieve_silver", "bus_factor", "contributors_unassociated", "copyright_per_file", "license_per_file", "repo_distributed", "small_tasks", "require_2FA", "secure_2FA", "code_review_standards", "two_person_review", "build_reproducible", "test_invocation", "test_continuous_integration", "test_statement_coverage90", "test_branch_coverage80", "crypto_used_network", "crypto_tls12", "hardened_site", "security_review", "hardening", "dynamic_analysis", "dynamic_analysis_enable_assertions"],
     unmetIds: ["bus_factor", "contributors_unassociated", "two_person_review"],
   },
-  release: { jobs: ["gate", "release", "slsa-provenance", "publish"], verifyJobs: ["slsa", "reproduce"], cron: "41 2 * * *", nightly: "02:41 UTC", generator: "generator_generic_slsa3.yml" },
+  release: { jobs: ["gate", "release", "slsa-provenance", "publish"], verifyJobs: ["slsa", "reproduce", "workers"], cron: "41 2 * * *", nightly: "02:41 UTC", generator: "generator_generic_slsa3.yml" },
 } as const;
 
 /** The trust zones, each named as its subgraph in docs/security.md's Mermaid diagram (`mermaid`). */

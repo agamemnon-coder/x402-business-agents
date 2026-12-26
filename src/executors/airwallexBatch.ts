@@ -20,6 +20,7 @@
 //     web app (Purser never approves there and never simulates past it); otherwise Airwallex schedules it.
 //  followAirwallexBatch reads it back later (GET only) and records each booked transfer id on its payout row.
 
+import { allRailsTermsRefusal } from "../policy/allRails.js";
 import { submitSealRefusal, windowOver, type SealedTerms } from "../policy/submitSeal.js";
 import { payeeAtBankRefusal } from "../policy/payeeAtBank.js";
 import { signerStopped } from "../policy/signedApproval.js";
@@ -195,7 +196,7 @@ function lineRefusalNow(db: DB, l: Line, at: Date): string | null {
   // after the line began (a resume at DRAFTING, or one that lands between the lines' guards and the submit).
   // The submit seal per line (src/policy/submitSeal.ts): its terms, its approval and its signed payee, at the begin and
   // again right before the submit.
-  const held = submitSealRefusal(db, l.terms as unknown as SealedTerms, l.terms_sha256, { statuses: ["APPROVED", "FAILED", "EXECUTING"] }) ?? holdReason(db, l.terms, at) ?? guardHoldRefusal(db, l.proposal_id, l.terms) ?? invoiceRefusal(db, l.proposal_id) ?? payeeReason(db, l.terms) ?? canaryHoldWords(db, l.terms)
+  const held = submitSealRefusal(db, l.terms as unknown as SealedTerms, l.terms_sha256, { statuses: ["APPROVED", "FAILED", "EXECUTING"] }) ?? holdReason(db, l.terms, at) ?? allRailsTermsRefusal(db, l.terms, at) ?? guardHoldRefusal(db, l.proposal_id, l.terms) ?? invoiceRefusal(db, l.proposal_id) ?? payeeReason(db, l.terms) ?? canaryHoldWords(db, l.terms)
     ?? sanctionsCreateHold(db, l.proposal_id, l.terms, at); // the list may name the payee since the batch began
   if (held) return `${l.proposal_id}: ${held}`;
   if (windowOver(db, l.terms, at)) return `${l.proposal_id} ran out at ${l.terms.expires_at}; approval void`;
@@ -346,6 +347,8 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
         db.prepare("INSERT INTO transfers (request_id, invoice_no, amount, currency, method, fee_estimate, status, approval_sha256, updated_at, origin_json) VALUES (?, ?, ?, 'EUR', 'SWIFT', ?, 'SUBMITTING', ?, ?, ?)")
           .run(l.terms.transfer_request_id, l.terms.invoice_no, l.terms.amount, l.terms.fee_max, l.terms_sha256, now().toISOString(), originJson());
       }
+      // Every line stands as a row now: with all of them, never over the limit of every way of paying together (src/policy/allRails.ts).
+      for (const l of submitted ? [] : checked) { const together = allRailsTermsRefusal(db, l.terms, now()); if (together) throw new Error(`${batchId}: ${together}; nothing is sent`); }
     }, now());
     // Each line moves to EXECUTING through its own guard (its hash against its own approval), as a single payment does.
     try {

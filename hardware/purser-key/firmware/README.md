@@ -18,6 +18,7 @@ on a board. Test money only.
 # On a shared machine, wait for 4 GB free (free -g) before building, and build with two jobs.
 cargo test -j2 --workspace                                        # core, app and emulator tests, screen snapshots
 cargo clippy -j2 --workspace --all-targets
+bash kani.sh                                                      # the bounded proofs of the core and their planted faults; writes kani-record.json
 cargo check -j2 -p purser-key-core --features ml-dsa,ml-dsa-87 --target thumbv8m.main-none-eabihf   # Cortex-M33
 cargo check -j2 -p purser-key-core --features ml-dsa,ml-dsa-87 --target thumbv7em-none-eabihf       # Cortex-M4F
 cargo check -j2 -p purser-key-app --target thumbv8m.main-none-eabihf                       # the app, without the backend

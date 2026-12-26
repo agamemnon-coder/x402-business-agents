@@ -22,6 +22,7 @@ Restart=on-failure
 RestartSec=10
 Nice=5
 MemoryMax=24G
+TasksMax=256
 IPAddressDeny=any
 IPAddressAllow=localhost
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX

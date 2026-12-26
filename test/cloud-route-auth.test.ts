@@ -16,6 +16,7 @@ const NEEDS = new Set(["public", "platform", "read", "sync", "admin", "propose",
 
 /** The public routes and why each needs no key or session: it is the sign-in itself, checks its own signature, or holds nothing of a company. */
 const PUBLIC: Record<string, string> = {
+  "POST /v1/browser-reports": "a browser's: what a page's content security policy refused, counted per day and rule; limited per address and per day, nothing else of it kept",
   "GET /v1/health": "an uptime monitor's: no company's data",
   // 18 Dec 2026: the admin's sign-in with the passkey alone. A challenge carries nothing; the sign-in gives a session only
   // to a registered admin passkey's valid assertion whose admin key is still live (test/cloud-admin-passkeys.test.ts).
@@ -158,8 +159,9 @@ describe("sensitive settings are step-up routes", () => {
     // 22 Dec: stopping payments is an owner's (admin) or the approver's (approve), so no one scope names both: the route
     // itself refuses everyone else (test/cloud-person-stop.test.ts "nobody else").
     // 24 Dec: so is a data breach written down, an owner's or the CFO's (test/cloud-incidents.test.ts "the refusals"),
+    // a difference with the bank, an owner's, the CFO's or the clerk's (test/cloud-recon-exceptions.test.ts),
     // a waiting change (test/loosening-waits.test.ts), and what a person says they read (test/ai-told.test.ts).
-    for (const k of SESSION_WRITE_ROUTES) { expect(table.get(k)?.need, k).toBe(k === "POST /v1/engine/payment-stop" || k === "POST /v1/engine/person-search" || k === "POST /v1/me/ai-told" || k.startsWith("POST /v1/waiting/") || k.startsWith("POST /v1/incidents") ? "read" : /^POST \/v1\/books\/|\/booking$/.test(k) ? "books" : "ap"); expect(STEP_UP_ROUTES.has(k) || ALWAYS_STEP_UP_ROUTES.has(k) || SESSION_ONLY_ROUTES.has(k), k).toBe(false); }
+    for (const k of SESSION_WRITE_ROUTES) { expect(table.get(k)?.need, k).toBe(k === "POST /v1/engine/payment-stop" || k === "POST /v1/engine/person-search" || k === "POST /v1/me/ai-told" || k.startsWith("POST /v1/waiting/") || k.startsWith("POST /v1/engine/reconciliation/") || k.startsWith("POST /v1/incidents") ? "read" : /^POST \/v1\/books\/|\/booking$/.test(k) ? "books" : "ap"); expect(STEP_UP_ROUTES.has(k) || ALWAYS_STEP_UP_ROUTES.has(k) || SESSION_ONLY_ROUTES.has(k), k).toBe(false); }
     // Round 7: the routes that end a hold take a bound one-time passkey confirmation in the route instead of a step-up
     // (cloud/src/holdActions.ts; test/cloud-clone-routes.test.ts): session-only, an owner's, never on a step-up list.
     for (const k of SESSION_ONLY_ROUTES) expect(STEP_UP_ROUTES.has(k) || ALWAYS_STEP_UP_ROUTES.has(k) || BOUND_ACTION_ROUTES.has(k), k).toBe(true);

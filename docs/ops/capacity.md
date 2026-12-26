@@ -47,6 +47,9 @@ another company asking for every payment by its number and trying to sign it:
    several steps read all of it again (the copy of its ledger, its archive, where each payment stands). In the long run one paid invoice with its 12 requests took 336 ms of processor in the first
    round (10 invoices a company) and 2,011 ms in the last (160 invoices a company). A pilot stops at 100 own invoices, beside
    its practice ones, so it stays about inside what was measured. A company with thousands was not measured, and should be before it is promised.
+   Since 26 December the checks that a bill is not paid already read each earlier payment once, not once for each other one:
+   what they read grows with the bills and no faster, counted at 50 and at 2,000 bills in
+   [test/payment-work-bounded.test.ts](../../test/payment-work-bounded.test.ts). The steps named above still read all of it.
 2. **The one database.** A paid invoice left about 27 KB in the hosted copy, documents not counted (the crowd's record: 29 KB). All companies share
    one database, which works through queries one at a time.
 3. **Many companies at once** costs less: each has an engine of its own when hosted.

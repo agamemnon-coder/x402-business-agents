@@ -212,7 +212,7 @@ export function loopAsk(run: (spec: AgentSpec) => Promise<AgentRun>): TriageAsk 
 export interface RunnerPassResult { report: PassReport; canary: CanaryResult | null; drift: { missed: boolean; why: string } }
 
 /** One pass on the runner: the canary when due, the drift check, then the guard over the audit log's window. */
-export async function runnerGuardPass(db: DB, o: { now?: Date; run?: ((spec: AgentSpec) => Promise<AgentRun>) | null; modelSetting?: string; alert?: (title: string, why: string) => Promise<void>; notify?: OwnerNotify; recordsPath?: string } = {}): Promise<RunnerPassResult> {
+export async function runnerGuardPass(db: DB, o: { now?: Date; run?: ((spec: AgentSpec) => Promise<AgentRun>) | null; modelSetting?: string; alert?: (title: string, why: string) => Promise<void>; notify?: OwnerNotify; recordsPath?: string; /** The CFO's limit to pay alone now, in euros (src/policy/aloneLimit.ts): the caller reads it, the guard imports no policy that pays. */ aloneEur?: number | null } = {}): Promise<RunnerPassResult> {
   const now = o.now ?? new Date();
   guardTables(db);
   const port = runnerPort(db, { now: () => now, ...(o.alert ? { alert: o.alert } : {}), ...(o.notify ? { notify: o.notify } : {}) });
@@ -231,7 +231,7 @@ export async function runnerGuardPass(db: DB, o: { now?: Date; run?: ((spec: Age
   if (drift.missed) audit(db, "purser-guard", "sentinel.drift_alarm", "guard-canary", { severity: "high", why: drift.why }, now);
   const m = guardModel(o.modelSetting ?? process.env.GUARD_MODEL, now);
   const records = readGuardRecords(RUNNER_TENANT, new Date(now.getTime() - RUNNER_WINDOW_HOURS * 3_600_000), o.recordsPath);
-  const report = await guardPass(port, runnerEvents(db, now).concat(records, drift.missed ? [toGuardEvent({ id: `drift:${now.getTime()}`, tenant: RUNNER_TENANT, at: now.toISOString(), source: "record", kind: "sentinel.drift_alarm", severity: "high" })!] : []), now, { ask: o.run ? loopAsk(o.run) : null, model: m.model, baselines: () => runnerBaselines(db, now), startedAt: () => (db.prepare("SELECT ts FROM audit_log ORDER BY seq LIMIT 1").get() as { ts: string } | undefined)?.ts ?? null, workHours: () => parseWorkHours((db.prepare("SELECT value FROM settings WHERE key = ?").get(WORK_HOURS_SETTING) as { value: string } | undefined)?.value) });
+  const report = await guardPass(port, runnerEvents(db, now).concat(records, drift.missed ? [toGuardEvent({ id: `drift:${now.getTime()}`, tenant: RUNNER_TENANT, at: now.toISOString(), source: "record", kind: "sentinel.drift_alarm", severity: "high" })!] : []), now, { ask: o.run ? loopAsk(o.run) : null, model: m.model, baselines: () => runnerBaselines(db, now), aloneEur: () => o.aloneEur ?? null, startedAt: () => (db.prepare("SELECT ts FROM audit_log ORDER BY seq LIMIT 1").get() as { ts: string } | undefined)?.ts ?? null, workHours: () => parseWorkHours((db.prepare("SELECT value FROM settings WHERE key = ?").get(WORK_HOURS_SETTING) as { value: string } | undefined)?.value) });
   if (m.note) report.note = [report.note, m.note].filter(Boolean).join("; ");
   return { report, canary, drift };
 }

@@ -41,6 +41,7 @@ pub fn verify<S: CounterStore>(store: &mut S, stored: &[u8; 32], entered: &[u8; 
     if left == 0 || left > MAX_RETRIES {
         return Err(PinError::Blocked);
     }
+    #[cfg(not(all(kani, feature = "mut_try_unspent")))]
     store.store(left - 1).map_err(|_| PinError::Store)?;
     if bool::from(stored.ct_eq(entered)) {
         store.store(MAX_RETRIES).map_err(|_| PinError::Store)?;
@@ -109,3 +110,7 @@ mod tests {
         assert_eq!(verify(&mut Ram(3, true), &PIN, &PIN), Err(PinError::Store));
     }
 }
+
+#[cfg(kani)]
+#[path = "proofs/pin.rs"]
+mod proofs;

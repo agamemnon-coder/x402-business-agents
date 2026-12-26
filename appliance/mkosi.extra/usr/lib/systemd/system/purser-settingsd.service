@@ -12,6 +12,9 @@ After=purser-settingsd.socket
 # P06-040: resource limits, so one runaway service cannot starve the node.
 MemoryMax=256M
 TasksMax=256
+# Kept for it when memory or processor time runs short (system.slice.d/50-purser-reserve.conf).
+MemoryMin=64M
+CPUWeight=500
 LimitNOFILE=4096
 CPUQuota=200%
 ExecStart=/usr/libexec/purser/purser-settingsd

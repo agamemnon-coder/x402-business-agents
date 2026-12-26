@@ -12,12 +12,14 @@
 // Worker's bundle through this file.
 import { z } from "zod";
 import { verifyAssertion } from "../../../worker/src/webauthn.js";
+import { onOneBrowser } from "../sameBrowser.js";
+import { hiddenNotice } from "../../../src/lib/hiddenData.js";
 import { approvalsWait, AuthError, companyHasCfo, deviceOfAttestKey, hasScope, ownAccountGate, type Caller } from "../auth.js";
 import { openLeaves } from "../cfoGone.js";
 import { continuityOf, vetoRefusal } from "../continuity.js";
 import { ownerMayConfirm, vouchingCfos, vouchRefusal, type VouchKey } from "../keyVouch.js";
 import { cancelRecoveriesOf } from "../recovery.js";
-import { noSecond, type NoSecond } from "../deciders.js";
+import { noSecond, otherDeciders, type NoSecond } from "../deciders.js";
 import { freshPasskey, stepUpPasskey, StepUpRequired } from "../stepUp.js";
 import { boundText, clearCheckOther, throwFileOther, HoldChallengeBody, HoldProof, startHoldAction, takeHoldAction, ownAccountText, type HoldStatement } from "../holdActions.js";
 import { BadRequest } from "../read.js";
@@ -37,7 +39,7 @@ import { BANK_ANSWERS } from "../../../src/lib/ownBankWords.js";
 import { correctionBy, correctionHold, correctionViews, CORRECTION_UNREADABLE, endCorrection, notApproved, notProposed, setAsideNow, setAsideOnlyWords, setAsideWords, type SetAside } from "../a2aCorrections.js";
 import type { OrderRecord, ProposalView } from "../../../src/engine/host.js";
 import type { GateProposal } from "../guard.js";
-import { askBankWords, clearCheckWords, clearHoldWords, giveBackWords, ownAccountWords, rejectionWords, releaseDebitWords, releaseWords, throwFileWords } from "../../../src/lib/holdWords.js";
+import { askBankWords, clearCheckWords, clearHoldWords, closeDifferenceWords, giveBackWords, ownAccountWords, rejectionWords, releaseDebitWords, releaseWords, throwFileWords } from "../../../src/lib/holdWords.js";
 import { ownAccountProblem } from "../../../src/lib/sepaAccount.js";
 import { SlowDown, type EngineApi, type InvoiceView } from "./api.js";
 import { withOwn, withoutAccountHash } from "../ownInvoice.js";
@@ -88,7 +90,9 @@ export interface EngineKit<C extends EngineCtx> {
   legalHold(c: C): Promise<{ reason: string } | null>;
   /** The same, answering whether the owners' security event was written: a route that must not go on untold fails closed without it. */
   /** An approval key signed and the engine took it (cloud/src/keyUse.ts): counted, and every owner told when it is unusual. Never throws. */
-  approvalKeyUsed?(c: C, u: { keyId: string; person: string; proposal: string }): Promise<void>;
+  approvalKeyUsed?(c: C, u: { keyId: string; person: string; proposal: string; kind: "approval" | "policy" }): Promise<void>;
+  /** A person's passkey signed another act that was taken (cloud/src/keyUse.ts). Never throws. */
+  passkeyUsed?(c: C, kind: "callback" | "action", u: { keyId: string; person: string; ref: string }): Promise<void>;
   toldOwners?(c: C, kind: string, detail: Record<string, string | null>): Promise<boolean>;
   /**
    * Sentinel Guard's restrictions (cloud/src/guard.ts guardGate): a hold, a frozen payee, a paused paying agent or a
@@ -257,6 +261,9 @@ const BankAgain = z.object({ iban: z.string().trim().min(15).max(42), ...HoldPro
 
 /** No body, or an empty one. */
 const Nothing = z.object({}).strict();
+const SignOff = z.object({ note: z.string().trim().min(3).max(500), challenge_id: HoldProof.challenge_id.optional(), credential_id: HoldProof.credential_id.optional(), assertion: HoldProof.assertion.optional() }).strict();
+/** Who may take and close a difference with the bank. */
+const CLOSERS = ["owner", "cfo", "clerk"] as const;
 const LetIn = z.object({ note: z.string().trim().min(10).max(300) }).strict();
 /** The company's own account for bank files (src/payouts/ownBank.ts): the engine takes a published test IBAN only. */
 const OwnAccount = z.object({ name: z.string().trim().min(1).max(140).regex(/^[^\p{Cc}]*$/u, "one line"), iban: z.string().trim().min(15).max(42), bic: z.string().trim().min(8).max(11), ...HoldProof }).strict();
@@ -571,6 +578,18 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       bump: (counter) => c.db!.takeCounter(proof.credential_id, counter),
     });
     if (!out.ok) throw new AuthError(out.status === 429 ? 403 : out.status, out.reason);
+    await kit.passkeyUsed?.(c, "action", { keyId: proof.credential_id, person, ref: statement.target });
+  };
+  /** Whether nobody but this person can close a difference here, now and in the last day (../deciders.ts). */
+  const onlySigner = async (c: C, person: string): Promise<boolean> => !!c.env.sql && (await otherDeciders(c.env.sql, c.caller!.tenantId, person, c.now, CLOSERS)).length === 0;
+  /** The difference this person may close alone now, by its hash; else why not. The engine checks all but the people again. */
+  const closableAlone = async (c: C, e: EngineApi, person: string, id: string): Promise<{ ok: true; sha256: string; ref: string } | { ok: false; reason: string }> => {
+    if (!(await onlySigner(c, person))) return { ok: false, reason: "somebody else can sign here, or could until today: another person closes what you took" };
+    const x = (await e.reconExceptions()).find((d) => d.id === id);
+    if (!x) return { ok: false, reason: "no such open difference" };
+    if (x.owner_user !== person || !x.alone_from) return { ok: false, reason: "you take it first, and close it 24 hours later" };
+    if (!x.alone_ready) return { ok: false, reason: `you are the only one who can sign here: you can close it 24 hours after you took it or it changed, from ${x.alone_from}` };
+    return { ok: true, sha256: x.difference_sha256, ref: x.ref };
   };
   const on = (run: (c: C, engine: EngineApi) => Promise<Response>) => async (c: C): Promise<Response> => {
     const engine = c.env.engine?.(c.caller!.tenantId);
@@ -602,7 +621,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       const frozen = (await kit.frozen?.(c)) ?? false, pilot = c.env.sql ? await pilotWindow(c.env.sql, c.caller!.tenantId, c.now, { open: false }) : null;
       return json(200, { ...st, alert_channels, ...(frozen ? { frozen } : {}), ...(pilot ? { pilot_ends_at: pilot.ends_at } : {}), my_passkey: mine, my_passkeys: mineAll, my_security_keys: (st.security_keys ?? []).filter((k) => k.person === c.caller!.user), continuity, cooling_off: { hours: ms / 3_600_000, ...(ms === 0 ? { note: TRY_COOLING_NOTE } : {}) } });
     }) },
-    { method: "POST", path: "/v1/engine/documents", summary: "Upload a supplier invoice to the engine: { filename (1 to 200 characters), mime?, base64 }, at most 15 MB once decoded. It is filed, read and checked; answers { kind, sha256, invoice }. Without the admin scope (the AP clerk) the lists are brought up to date here too, as POST /v1/engine/sync does; error says what of that failed. The same file again answers kind duplicate_document. 422 when the malware scan refuses the file (a PDF with another file inside it, as Factur-X and ZUGFeRD are; a locked one; a script): error says why and what to do, and nothing is filed. An owner, an admin key or the AP clerk (the ap scope). 403 agreement_missing while the company's signed pilot agreement is not recorded, as on every way in for a company's own invoices: nothing is stored or read.", need: "ap", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/documents", summary: "Upload a supplier invoice to the engine: { filename (1 to 200 characters), mime?, base64 }, at most 15 MB once decoded. It is filed, read and checked; answers { kind, sha256, invoice }, and hidden: { parts, kept, en, nl } when the file also says where, when, with what or by whom it was made (a photo's is not kept; a PDF stays as sent). Without the admin scope (the AP clerk) the lists are brought up to date here too, as POST /v1/engine/sync does; error says what of that failed. The same file again answers kind duplicate_document. 422 when the malware scan refuses the file (a PDF with another file inside it, as Factur-X and ZUGFeRD are; a locked one; a script): error says why and what to do, and nothing is filed. An owner, an admin key or the AP clerk (the ap scope). 403 agreement_missing while the company's signed pilot agreement is not recorded, as on every way in for a company's own invoices: nothing is stored or read.", need: "ap", run: on(async (c, e) => {
       const b = await kit.body(c, Upload, UPLOAD_BODY_MAX_BYTES);
       const bytes = documentBytes(b.base64);
       // A pilot's monthly invoice quota (../pilot.ts): counted before it is filed, given back for a duplicate or a refusal.
@@ -617,7 +636,9 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
         if (r.kind === "duplicate_document") { if (release) await release(); if (intake) await intake(); }
         // Filed. Who may not ask for a sync (the clerk) gets it here, as after a correction; its failure never unsays the filing.
         const s = r.kind === "duplicate_document" || c.caller!.scopes.has("admin") ? null : await e.sync().catch((x: unknown) => ({ error: x instanceof Error ? x.message : String(x) }));
-        return json(200, s?.error ? { ...r, error: s.error } : r);
+        // What the file says besides what it shows (src/lib/hiddenData.ts): the kinds, to who sent it in, never the data.
+        const hidden = r.kind === "duplicate_document" ? null : hiddenNotice(bytes);
+        return json(200, { ...r, ...(s?.error ? { error: s.error } : {}), ...(hidden ? { hidden } : {}) });
       } catch (x) {
         if (release) await release().catch(() => undefined);
         if (intake) await intake().catch(() => undefined);
@@ -629,6 +650,24 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       return json(200, await e.moneySlo(whole(c, "days", 1, 366, 30)));
     }) },
     { method: "GET", path: "/v1/engine/exceptions", summary: "The exceptions queue: every invoice the engine holds (blocked, needs review, needs a new supplier), due date first, with its reason codes (the checks' finding codes), whether one concerns the bank details, the work people did on it (notes, call-backs asked for and recorded, who and when) and the last call-back recorded on a number on file; { items }. Reads only.", need: "read", run: on(async (c, e) => json(200, { items: await exceptions(c.db!, await e.invoices()) })) },
+    { method: "GET", path: "/v1/engine/reconciliation", summary: "The differences between the books and the bank that nobody closed yet: { items: [{ id, area, ref, ledger, outside, first_seen, severity, due_at, late, owner, mine, alone_from, alone_ready, difference_sha256 }] }, the first day due first. alone_from: only on one you took where nobody else can sign: from when you may close it alone, and alone_ready once that is now. Reads only.", need: "read", run: on(async (c, e) => {
+      const items = await e.reconExceptions(), me = c.caller!.user, alone = !!me && items.some((x) => x.owner_user === me) && await onlySigner(c, me);
+      return json(200, { items: items.map(({ owner_user, ...x }) => ({ ...x, mine: !!owner_user && owner_user === me, ...(alone && owner_user === me ? {} : { alone_from: null, alone_ready: false }) })).sort((a, b) => (a.due_at < b.due_at ? -1 : 1)) });
+    }) },
+    ...([["take", Nothing, "Take one: you find out what happened"], ["sign-off", SignOff, "Close one another person took: { note } says what it was and what was done. Where nobody else can sign (no other owner, CFO or AP clerk with a passkey, now or in the last day), who took it closes it alone after 24 hours, with their passkey over exactly this difference and note (challenge_id, credential_id, assertion from POST /v1/engine/hold-actions/challenge with action close_difference and its difference_sha256 in other), and the record says one person closed it"]] as const).map(([what, schema, summary]) => ({ method: "POST" as const, path: `/v1/engine/reconciliation/{id}/${what}`, summary: `${summary}. A signed-in owner, CFO or AP clerk only, never a key; with two people who can sign, one person cannot do both (409). It changes no money and no booking.`, need: "read" as const, run: on(async (c: C, e: EngineApi) => {
+      const who = c.caller!, user = workPerson(who);
+      if (who.via || !(CLOSERS as readonly string[]).includes(who.role ?? "")) throw new AuthError(403, "an owner, the CFO or the AP clerk deals with a difference, signed in with their own passkey");
+      const b = await kit.body(c, schema as z.ZodType<{ note?: string } & { challenge_id?: string; credential_id?: string; assertion?: z.infer<typeof HoldProof.assertion> }>, 16_000), id = c.params[0]!;
+      let alone: { sha256: string } | null = null;
+      if (what === "sign-off" && b.challenge_id && b.credential_id && b.assertion) {
+        const x = await closableAlone(c, e, user, id);
+        if (!x.ok) return err(409, x.reason);
+        await proveHoldAction(c, user, { action: "close_difference", target: id, other: x.sha256, text: b.note! }, { challenge_id: b.challenge_id, credential_id: b.credential_id, assertion: b.assertion });
+        alone = { sha256: x.sha256 };
+      }
+      const out = await e.reconException({ do: what === "take" ? "take" : "sign_off", id, user, person: await displayName(c, user), ...(b.note ? { note: b.note } : {}), ...(alone ? { alone } : {}) });
+      return out.ok ? json(200, { ok: true }) : err(409, out.reason);
+    }) })),
     { method: "POST", path: "/v1/engine/invoices/{id}/notes", summary: "Add a note to a held invoice (a session only; the ap scope: an owner or the AP clerk): { text } of 1 to 500 characters. Answers { work }. A note changes nothing else: the invoice stays held.", need: "ap", run: on(async (c, e) => {
       const inv = await held(c, e);
       if (inv instanceof Response) return inv;
@@ -735,7 +774,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
     // their passkey over that one action's bound, one-time confirmation (../holdActions.ts; no five-minute step-up),
     // never a key, an agent or a model; the caller's own company's engine; refused while the platform freeze stands (the
     // router). Every owner is told.
-    { method: "POST", path: "/v1/engine/hold-actions/challenge", summary: "Start the passkey confirmation of one action that ends a hold, sets the company's own account, clears a bank statement line, carries on with a held invoice or lets a bill be paid that its supplier collects (a signed-in owner; never a key): { action (reject, release_copy, ask_bank, own_account, clear_check, clear_hold, release_debit, set_aside or throw_file), target (the invoice, AP-…, the payee's id, own-account, or the payment, P-…), other (release_copy: the other invoice; clear_check: what the bank said, paid or not_paid; release_debit: the notice shown, N-…; set_aside: the correction shown, cor_…:AP-… or cor_…:none), text (the reason, the note, the IBAN, or the account's name, IBAN and BIC on a line each) }. Answers 200 { challenge_id, statement_sha256, nonce, says (en, nl: what the act does, to show before the prompt), frees (a rejection: the invoices it sets free), corrects (a rejection of a supplier's own correction: the old invoice that can then be paid again; what is signed is every id of frees, then corrects:<that id>), lines (clear_check: each statement line it is about: key, flag, amount, currency, on; what is signed is the answer and every key), reasons and content_sha256 (clear_hold: what holds the invoice, and the hash of the invoice as it is) }; 409 with the reason when the act would be refused (an account of your own that is no test account, a hold nobody can wave through), before any passkey is asked. The challenge is valid five minutes, used once: the page has the person's passkey sign SHA-256(\"purser/hold-action/v1\" || 0x01 || statement_sha256 || nonce) and sends it with the action. Nothing else changes.", need: "admin", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/hold-actions/challenge", summary: "Start the passkey confirmation of one action that ends a hold, sets the company's own account, clears a bank statement line, carries on with a held invoice or lets a bill be paid that its supplier collects (a signed-in owner; never a key): { action (reject, release_copy, ask_bank, own_account, clear_check, clear_hold, release_debit, set_aside, throw_file or close_difference), target (the invoice, AP-…, the payee's id, own-account, or the payment, P-…), other (release_copy: the other invoice; clear_check: what the bank said, paid or not_paid; release_debit: the notice shown, N-…; set_aside: the correction shown, cor_…:AP-… or cor_…:none; close_difference: its difference_sha256), text (the reason, the note, the IBAN, or the account's name, IBAN and BIC on a line each) }. Answers 200 { challenge_id, statement_sha256, nonce, says (en, nl: what the act does, to show before the prompt), frees (a rejection: the invoices it sets free), corrects (a rejection of a supplier's own correction: the old invoice that can then be paid again; what is signed is every id of frees, then corrects:<that id>), lines (clear_check: each statement line it is about: key, flag, amount, currency, on; what is signed is the answer and every key), reasons and content_sha256 (clear_hold: what holds the invoice, and the hash of the invoice as it is) }; 409 with the reason when the act would be refused (an account of your own that is no test account, a hold nobody can wave through), before any passkey is asked. The challenge is valid five minutes, used once: the page has the person's passkey sign SHA-256(\"purser/hold-action/v1\" || 0x01 || statement_sha256 || nonce) and sends it with the action. Nothing else changes.", need: "admin", run: on(async (c, e) => {
       const person = holdOwner(c, "confirms an action that ends a hold");
       if (!c.env.sql) return err(404, "this cloud cannot issue a passkey confirmation");
       const b = await kit.body(c, HoldChallengeBody, 2_000);
@@ -752,6 +791,10 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       const thrown = b.action === "throw_file" ? await e.fileToThrow(b.target) : null;
       if (thrown && !thrown.ok) return err(409, thrown.reason);
       if (thrown?.ok && b.other !== thrown.xml_sha256) return err(400, "say in other the file's xml_sha256, as own_bank.throw_sha256 shows it");
+      // A difference with the bank its only signer closes alone: as the engine holds it now, and as the page showed it.
+      const differs = b.action === "close_difference" ? await closableAlone(c, e, person, b.target) : null;
+      if (differs && !differs.ok) return err(409, differs.reason);
+      if (differs?.ok && b.other !== differs.sha256) return err(409, "this difference changed since you looked: look at it again");
       const own = b.action === "own_account" ? b.text.split("\n") : null;
       if (own && (b.target !== OWN_ACCOUNT_TARGET || own.length !== 3 || own.some((x) => !x.trim()))) return err(400, "the account is its name, its IBAN and its BIC, a line each");
       // An account that would be refused is refused here, before anyone is asked for their passkey; setting it asks again.
@@ -773,6 +816,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       // What the act does, in the engine's own words, made from what is bound here: the page shows it before the prompt.
       const says = old ? setAsideWords(b.target, old, frees!) : aside ? setAsideOnlyWords(b.target, aside.now) : frees ? rejectionWords(b.target, frees) : b.action === "release_copy" ? releaseWords(b.target, b.other!) : b.action === "release_debit" ? releaseDebitWords(b.target, ownBill)
         : own ? ownAccountWords(own[0]!.trim(), boundText("ask_bank", own[1]!).slice(-4), boundText("ask_bank", own[2]!))
+        : differs?.ok ? closeDifferenceWords(differs.ref)
         : thrown?.ok ? throwFileWords(b.target, thrown.downloads)
         : flagged?.gives_back ? giveBackWords(b.target, flagged.maybe)
         : lines ? clearCheckWords(b.target, answer!, lines, flagged!.reopens)
@@ -938,6 +982,8 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
         if (out.code === "refused") await kit.tellOwners?.(c, "callback.refused", { person: user, task: id, outcome: b.outcome, reason: out.reason.slice(0, 200) });
         return out.code === "refused" ? json(403, { error: out.reason, code: "refused" }) : err(out.code === "not_found" ? 404 : 409, out.reason);
       }
+      const key = (b.credential as { id?: unknown }).id;
+      if (typeof key === "string") await kit.passkeyUsed?.(c, "callback", { keyId: key.slice(0, 200), person: user, ref: id });
       await kit.tellOwners?.(c, "callback.recorded", { person: user, task: id, outcome: b.outcome, vendor: out.task.vendor.slice(0, 120), account: out.task.account_last4 });
       return json(200, { task: out.task, lifted: out.lifted, approves: false });
     }) },
@@ -1004,9 +1050,11 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       const out = await e.propose(c.params[0]!, via, choice?.from);
       return out.ok ? json(200, { proposal: out.proposal, ...(out.alone ? { alone: out.alone, settled: out.settled ?? null, ...(out.airwallex_payout ? { airwallex_payout: out.airwallex_payout } : {}) } : {}), ...(out.alone_declined ? { alone_declined: out.alone_declined } : {}) }) : err(409, out.reason);
     }) },
-    { method: "GET", path: "/v1/engine/proposals/{id}", summary: "One payment proposal: its status, the hash of its exact terms, the challenge a passkey signs and the facts a person reads; { proposal }. While it waits for a signature, `earlier` names what an older payment request of the same invoice (or of a batch line's) is, when there is one: out (at the bank, or in a file that was taken) or unknown, also when the company's own copy knows a payment by this very request.", need: "read", run: on(async (c, e) => {
+    { method: "GET", path: "/v1/engine/proposals/{id}", summary: "One payment proposal: its status, the hash of its exact terms, the challenge a passkey signs and the facts a person reads; { proposal }. While it waits for a signature, `earlier` names what an older payment request of the same invoice (or of a batch line's) is, when there is one: out (at the bank, or in a file that was taken) or unknown, also when the company's own copy knows a payment by this very request. `one_browser: true` when two people signed it in the same browser.", need: "read", run: on(async (c, e) => {
       const proposal = await e.proposal(c.params[0]!);
-      return proposal ? json(200, { proposal: await earlierSaid(c, e, proposal) }) : err(404, "no proposal");
+      if (!proposal) return err(404, "no proposal");
+      const same = c.env.sql ? await onOneBrowser(c.env.sql, c.caller!.tenantId, proposal.id) : false;
+      return json(200, { proposal: { ...(await earlierSaid(c, e, proposal)), ...(same ? { one_browser: true } : {}) } });
     }) },
     { method: "GET", path: "/v1/engine/proposals/{id}/bank-file", summary: "The SEPA credit transfer file (ISO 20022 pain.001.001.09) an approved bank file payment was executed as: { bank_file: { proposal_id, request_id, terms_sha256, msg_id, format, xml, xml_sha256, filed_at, warning? } }; 404 when none was filed. A signed-in person who may approve, never a key: the file holds both full account numbers. The file is made once, by execution after the CFO's passkey over the exact terms, and every read returns the same bytes and writes one audit row: who took it, for which payment. 409, with the reason, once the passkey that signed it was stopped, the signed account is no longer the one on file or the file is no longer what was signed, while the emergency stop is on, when the payee was blocked since, once any line of the bank's statement is on record for the payment (pending and answered ones too), and while Purser cannot note that the file was made. Only after an owner recorded that the bank did not pay is it handed out again, with a warning. Purser sends it to no bank; test money only.", need: "approve", run: on(async (c, e) => {
       const who = c.caller!;
@@ -1424,7 +1472,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       // With the CFO's cancel window set (cooldown_until), a confirmation that reached no one holds the payment (item 2).
       if (out.confirmation && kit.confirmed) await kit.confirmed(c, out.confirmation, out.cooldown_until ?? null).catch(() => undefined);
       // The signature verified: this key was used, counted once the confirmation above is out. Not in a visitor's test company, whose passkey lives an hour.
-      if (!c.caller!.tenantId.startsWith("t_try_") && out.status !== "refused" && typeof b.credential.id === "string") await kit.approvalKeyUsed?.(c, { keyId: b.credential.id.slice(0, 200), person: user, proposal: c.params[0]! });
+      if (!c.caller!.tenantId.startsWith("t_try_") && out.status !== "refused" && out.status !== "already" && typeof b.credential.id === "string") await kit.approvalKeyUsed?.(c, { keyId: b.credential.id.slice(0, 200), person: user, proposal: c.params[0]!, kind: p.kind === "policy_change" ? "policy" : "approval" });
       if (stopBefore !== null) {
         const after = await e.status();
         const now = after.emergency_stop ?? null;

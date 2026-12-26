@@ -26,9 +26,7 @@ import { usePdfReader } from "../../../src/ap/pdfText.js";
 import { readPdfInline } from "../../../src/ap/pdfTextInline.js";
 import { convertAccounts } from "../../../src/db/accountConvert.js";
 import { doDb, type DoStorage } from "../../../src/db/doSql.js";
-import LEDGER from "../../../src/db/ledger.sql";
 import { prepareDb } from "../../../src/db/migrate.js";
-import SCHEMA from "../../../src/db/schema.sql";
 import { EngineHost, parserOnly } from "../../../src/engine/host.js";
 import { hasMlDsaKey } from "../../../src/passkey/ledger.js";
 import { loadPasskeyMlDsa } from "../../../src/passkey/mlDsa.js";
@@ -42,6 +40,7 @@ import { useLedgerSeal } from "../../../src/db/ledgerSeal.js";
 import { ledgerSealed } from "../../../src/db/sealedCount.js";
 import { cloudBlobs, type FileStoreEnv } from "../sealedFiles.js";
 import { useSealingKeys, type SealingEnv } from "../sealingEnv.js";
+import { openedEnv } from "../wrappedEnv.js";
 import { logEvent } from "../log.js";
 import { d1Sql, type D1Like } from "../store.js";
 import { engineFiles, withEngineFiles } from "./fileKey.js";
@@ -49,7 +48,7 @@ import { TenantDb } from "../tenant.js";
 import type { EngineApi } from "./api.js";
 import type { EngineHandle } from "./object.js";
 import { tryClaudeAccess } from "./tryClaude.js";
-import { anchoring, anchorSignerFrom, checkpointResets, companyCheckpoints, type AnchorSignerEnv, type CheckpointSecrets } from "./checkpoints.js";
+import { anchoring, anchorSignerFrom, checkpointResets, checkpointSecretsOf, companyCheckpoints, type AnchorSignerEnv, type CheckpointSecrets } from "./checkpoints.js";
 import { companyKeyLog, keyLogging } from "../keylog/setup.js";
 import { bothLogs, companyApprovalLog } from "../approvallog/setup.js";
 import { reapplyKeptRevocations, revocationMirroring } from "../keylog/revocations.js";
@@ -76,7 +75,9 @@ import { cloudGuard } from "./awxGuard.js";
 import { companyStop, wireAirwallex } from "./awxWire.js";
 import { acceptedOnly, companyKeyKept } from "./companyKeyKept.js";
 import { filedRegister } from "./filedPayouts.js";
-import { proofForGateway } from "./proofForGateway.js";
+import { recordAlarm } from "../gatewayRecord.js";
+import { LEDGER_BOOKS, LEDGER_SCHEMA } from "../../../src/db/ledgerSchema.js";
+import { proofForGateway, tellKeys, gatewayWithRecord } from "./proofForGateway.js";
 import { closedWords } from "./closedCompany.js";
 import { pilotOver } from "../pilotWindow.js";
 import { askedBefore, otherDeciders } from "../deciders.js";
@@ -104,6 +105,8 @@ export interface HostEnv extends CheckpointSecrets, AnchorSignerEnv, FileStoreEn
    * company's engine gets its own entry only (src/notary/policyChain.ts notaryGenesisFor). Unset: no company has one.
    */
   PURSER_NOTARY_GENESIS_BY_TENANT?: string;
+  /** Where each company's engine puts its own sealed copy at night, and to whose key (./nightlyCopy.ts): one secret, JSON. Unset: none is made. */
+  PURSER_NIGHTLY_COPY?: string;
   /** "on" in tests that run the real Worker only: a company starts with the test's values (src/policy/companyDefaults.ts TEST_RUN_DEFAULTS). Never set by a deployment. */
   ENGINE_TEST_DEFAULTS?: string;
   /** "on": the engine may read with Claude, under the caps (./claudeAccess.ts). Unset: the parser reads, as before. */
@@ -169,12 +172,13 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   const { storage } = ctx;
   const sql = d1Sql(env.DB);
   // The keys files are encrypted with at rest: this object is an isolate of its own, so the Worker's own setting is not here.
-  await useSealingKeys(env, sql).ready();
+  // Wrapped by an outside KMS, they are opened first (../wrappedEnv.ts); one that does not open: this engine does not start.
+  await useSealingKeys(await openedEnv(env), sql).ready();
   // A closed company, or a test company past its time or swept, opens no engine (./openable.ts; money-path re-review M3).
   const company = await openableCompany(sql, tenantId, new Date());
 
   const db = doDb(storage, "company");
-  prepareDb(db, SCHEMA, LEDGER);
+  prepareDb(db, LEDGER_SCHEMA, LEDGER_BOOKS);
   // P14-002: every audit row from here on names this company, hashed into the chain.
   useLedgerTenant(db, tenantId);
   // 21 Dec 2026: the official sanctions list the engine's gates screen against (src/compliance/sanctions/gate.ts), from
@@ -199,10 +203,10 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // owner chose it (PURSER_SIGNER); since 10 Dec their ML-DSA-65 half by a key in Google Cloud KMS when
   // PURSER_GCP_KMS_ML_DSA_KEY and PURSER_GCP_KMS_CREDENTIALS are set. A KMS that cannot be used, or stops signing, makes
   // the ledger fail closed, as a missing secret does; no local key signs in its place.
-  const checkpoints = await companyCheckpoints({ db, sql, tenantId, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: env.PURSER_CLOUD_CHECKPOINT_KEY, PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS: env.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS }, otherLedger, notice, anchorSigner: await anchorSignerFrom(env) });
+  const checkpoints = await companyCheckpoints({ db, sql, tenantId, secrets: checkpointSecretsOf(env), otherLedger, notice, anchorSigner: await anchorSignerFrom(env) });
   // 4 Dec, key transparency (../keylog/setup.ts): the company's approver-key log, its key derived from the same secret
   // (its own salt); off without it. The execution guard then counts a passkey only as the log holds it.
-  const logSecrets = { secret: env.PURSER_CLOUD_CHECKPOINT_KEY, previousSecret: env.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS };
+  const logSecrets = { secret: env.PURSER_CLOUD_CHECKPOINT_KEY, previousSecret: env.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS, pqSecret: env.PURSER_CLOUD_CHECKPOINT_PQ_KEY, pqPreviousSecret: env.PURSER_CLOUD_CHECKPOINT_PQ_KEY_PREVIOUS };
   // 25 Dec, the approval log (../approvallog/setup.ts): each decision on a payment, logged after the action that made it.
   const keyLog = bothLogs(await companyKeyLog({ db, sql, tenantId, ...logSecrets, otherLedger, notice }), await companyApprovalLog({ db, sql, tenantId, ...logSecrets, otherLedger, notice }));
   // The object's own table, do_state (./object.ts made it and keeps the company's id in it): the bank and the seed's mark live there too.
@@ -284,7 +288,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   const accepted = acceptedOnly(otherLedger);
   const register = filedRegister(sql, tenantId, { db, accepted });
   if (!await otherLedger()) await register.refill().catch((e: unknown) => logEvent("error", "filed_payouts_refill_failed", { tenant: tenantId, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }));
-  const awx = wireAirwallex({ bank: rail, store: actStore, guard, port: env.AWX_GATEWAY ?? null, proof: proofForGateway(db, tenantId), stop: companyStop(db, async () => await closedWords(sql, tenantId) ?? await over() ?? await otherLedger()), filed: { ...register, over, otherLedger } });
+  const awx = wireAirwallex({ bank: rail, store: actStore, guard, port: gatewayWithRecord(env.AWX_GATEWAY, db, tenantId, recordAlarm({ sql: sql, ...notice }, tenantId)), proof: proofForGateway(db, tenantId), stop: companyStop(db, async () => await closedWords(sql, tenantId) ?? await over() ?? await otherLedger()), filed: { ...register, over, otherLedger } });
   // Above what the gateway lets through without a signature the CFO signs, whatever the limit to pay alone.
   useGatewayAloneCap(db, () => awx.routed.current === "airwallex");
   // The policy the company starts with, decided in one place (src/policy/companyDefaults.ts companyDefaultsFor): the
@@ -294,6 +298,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   const onDisk = async (): Promise<void> => { await ctx.storage.sync?.(); };
   const host = new EngineHost({
     ...(sandbox ? { sandbox } : {}), keep: onDisk,
+    bankNow: () => awx.routed.current,
     // Which bank a payment is planned at, and whose its payee is: only the simulated one of both counts as practice.
     planBank: (payee: string) => (awx.routed.current === "simulated" && awx.routed.bankOfId("ben", payee) === "simulated" ? "simulated" : "airwallex"),
     others: (person: string | null) => otherDeciders(sql, tenantId, person, new Date()),
@@ -339,6 +344,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     applyCompanyDefaults(db, defaults, new Date());
   }
   const acts = airwallexActions({ host, db, rail: awx.routed, guard, store: actStore, caps: () => guard.caps() });
+  // A key enrolled while the gateway did not answer is told now (./proofForGateway.ts); the start does not wait for it.
+  if (env.AWX_GATEWAY && !await otherLedger()) void tellKeys(db, tenantId, env.AWX_GATEWAY, false);
   /** After an action that followed payments: the bank as it stands now is the one kept. */
   const kept = async <T>(action: Promise<T>): Promise<T> => { try { return await action; } finally { keepBank(); } };
   const api: EngineApi = {
@@ -361,7 +368,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     proposal: async (id) => host.proposal(id),
     // The Worker hands the request's relying party (../hostOrigin.ts); one it may not use is not taken: the object's own is.
     passkeyStart: async (rp, add, by) => host.passkeyStart(rp && rpAllowed(rp, own) ? { rpId: rp.rpId, origin: rp.origin } : undefined, add ? { person: add.person } : undefined, by ? { person: by.person } : undefined),
-    passkeyFinish: async (a) => host.passkeyFinish(a),
+    passkeyFinish: async (a) => { const out = await host.passkeyFinish(a); if (out.ok && env.AWX_GATEWAY) await tellKeys(db, tenantId, env.AWX_GATEWAY, false); return out; },
     securityKeyStart: async (a) => host.securityKeyStart({ label: a.label, person: a.person, ...(a.rp && rpAllowed(a.rp, own) ? { rp: { rpId: a.rp.rpId, origin: a.rp.origin } } : {}) }),
     securityKeyFinish: async (a) => host.securityKeyFinish(a),
     proposeSecondKey: async (changes, by, byId) => host.proposeSecondKey(changes, by, byId),
@@ -406,6 +413,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     notaryEvidence: async (device) => host.notaryEvidence(device),
     notaryWithdraw: async (a) => host.notaryWithdraw(a),
     notaryAttestNonce: async (device) => host.notaryAttestNonce(device),
+    notaryTakenBack: async () => host.notaryTakenBack(),
     notaryDeviceView: async () => host.notaryDeviceView(),
     notaryAttest: async (a) => host.notaryAttest(a),
     revokeKey: async (a) => host.revokeKey(a),
@@ -426,6 +434,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     rejectionFrees: async (id) => host.rejectionFrees(id),
     releaseCopyMatch: async (a) => host.releaseCopyMatch(a),
     // The clerk who corrects an invoice may not start a sync: the read model is fed here, so the page shows it at once.
+    reconExceptions: async () => host.reconExceptions(),
+    reconException: async (a) => host.reconException(a),
+    exceptionsOverdue: async (told) => host.exceptionsOverdue(told),
     purchaseOrders: async () => host.purchaseOrders(),
     recordOrder: async (a) => { const r = await host.recordOrder(a); if (r.ok) await kept(host.sync()); return r; },
     correctInvoice: async (a) => { const r = await host.correctInvoice(a); if (r.ok) await kept(host.sync()); return r; },

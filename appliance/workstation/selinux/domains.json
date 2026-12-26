@@ -4,6 +4,7 @@
   "policy": "purserws",
   "units": {
     "autovt@tty5.service": {"unconfined": "the second-screen login prompt: getty's own domain takes over, and a domain of ours could keep the owner out"},
+    "purser-auto-restart.service": {"unconfined": "root, reads who is signed in, the power and the camera, asks bootc what is staged and restarts the machine: each is a tool that has to run unconfined to answer"},
     "purser-boot-health.service": {"unconfined": "root, reads the kernel, the BIOS settings and every unit's state and may roll an update back: a denial here would undo a good update"},
     "purser-boot-windows.service": {"unconfined": "root for one command: writes the firmware's next-boot entry with efibootmgr, then restarts; started by the owner only"},
     "purser-brand-machine.service": {"unconfined": "root, once at first boot: names the machine; reads and writes no network and no secret"},

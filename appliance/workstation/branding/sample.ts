@@ -71,6 +71,7 @@ import { lockdownOn, lockdownTile, offState } from "../src/lockdown.js";
 import { parseRedteam, sentinelView } from "../src/sentinel.js";
 import { sampleRun, securityToolCalls } from "../src/securityTools.js";
 import { rdpFile, type Server } from "../src/vps.js";
+import { NOT_ONE, OneAddress, WAY_BACK } from "../src/vpsFirewall.js";
 import { SAMPLE_OFFICE } from "./sampleOffice.js";
 import { actionsFor } from "../src/actions.js";
 import { systemCalls } from "../src/systemSettings.js";
@@ -377,6 +378,8 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       // A sample server, marked as such: no Contabo account is reached here.
       "vps.list": async () => ok(sampleServers),
       "vps.power": async (b) => { const x = { instance: sampleServers[0]!.id, action: "restart", ...((b ?? {}) as object) } as { instance: number; action: string }; const s = sampleServers.find((v) => v.id === x.instance); if (s) s.status = x.action === "stop" || x.action === "shutdown" ? "stopped" : "running"; return ok(null, `Sample: Contabo would be asked to ${x.action} the server`); },
+      "vps.door": async () => ok({ firewall: "00000000-0000-4000-8000-000000000001", name: "Sample", before: "0".repeat(64), open_to: ["every address"], back: WAY_BACK }),
+      "vps.rdp_only": async (b) => { const a = OneAddress.safeParse((b as { address?: unknown } | null)?.address); return a.success ? ok(null, `Sample: the remote desktop would be open to ${a.data} only`) : { ok: false as const, code: "address", message: NOT_ONE }; },
       "vps.snapshots": async () => ok(sampleSnaps),
       "vps.snapshot": async (b) => { const name = String((b as { name?: unknown } | null)?.name ?? "sample snapshot").slice(0, 30); sampleSnaps.unshift({ id: `snap-${sampleSnaps.length + 1}`, name, description: "Made from Purser OS (sample)", created: new Date(now).toISOString().slice(0, 10), autoDelete: "" }); return ok(null, "Sample: snapshot asked for"); },
       "vps.rdp": async () => ok({ filename: "Purser-N1-sample.rdp", content: rdpFile(sampleServers[0]!) }),

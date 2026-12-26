@@ -136,5 +136,13 @@ describe("Purser Cloud's approval log", () => {
     expect(mine.public_keys).not.toEqual(a.public_keys);
     expect(checkPublicLog([out], { pins: { ...pinsOf(a), ed25519: out.public_keys.ed25519, mlDsa65: out.public_keys.ml_dsa_65 }, previous: { size: 1, root: a.head!.root }, mlDsa65 })).toMatchObject({ ok: true });
     expect(checkPublicLog([out], { pins: pinsOf(a), mlDsa65 })).toEqual({ ok: false, reason: "the tree head is signed by a key you did not pin" });
+    // The ML-DSA half gets a secret of its own (P03-012): the same tree, signed once more; without that secret it does not count.
+    await companyApprovalLog({ db, sql: c.env.sql, tenantId: t.id, secret: NEXT, pqSecret: "test-only-ml-dsa-secret-of-its-own-0123456789ABCDEF", otherLedger: null });
+    const apart = approvalLogAnswer(db, {});
+    expect(apart).toMatchObject({ state: "ok", log_id: a.log_id, head: { size: 2, root: mine.head!.root } });
+    expect(apart.public_keys!.ed25519).toBe(mine.public_keys!.ed25519);
+    expect(apart.public_keys!.ml_dsa_65).not.toBe(mine.public_keys!.ml_dsa_65);
+    await on(NEXT);
+    expect(verifiedApprovalLog(db)).toMatchObject({ ok: false, kind: "bad_head" });
   });
 });

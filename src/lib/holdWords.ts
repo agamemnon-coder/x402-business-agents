@@ -41,6 +41,14 @@ export function throwFileWords(proposal: string, downloads: number): HoldWords {
   };
 }
 
+/** Closing a difference with the bank alone, where nobody else can sign: what is signed is what the two say. */
+export function closeDifferenceWords(ref: string): HoldWords {
+  return {
+    en: `You close the difference about ${ref} on your own, because nobody else can sign here. The record says so. No money moves and no booking changes. Confirm with your passkey (Face ID); then it is closed.`,
+    nl: `Je sluit het verschil over ${ref} alleen af, omdat hier niemand anders kan tekenen. Dat staat dan ook in de vastlegging. Er gaat geen geld heen of weer en er verandert geen boeking. Bevestig met je passkey (Face ID); dan is het afgesloten.`,
+  };
+}
+
 /** Setting the company's own account for bank files, by its last four digits. */
 export function ownAccountWords(name: string, last4: string, bic: string): HoldWords {
   return {

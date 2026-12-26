@@ -7,8 +7,9 @@ import type { Sql } from "./store.js";
 import { useAccountMarks } from "./accountMarks.js";
 import { useDekClassicalRefused, useDekPqKey, useLostSealingKeys } from "./tenantDek.js";
 import { useTenantKeys } from "./tenantKeys.js";
+import type { WrappedEnv } from "./wrappedEnv.js";
 
-export interface SealingEnv {
+export interface SealingEnv extends WrappedEnv {
   /** The key that seals each company's data keys (32 random bytes, base64), and the one before it while it is rotated. */
   OAUTH_TOKEN_KEY?: string;
   OAUTH_TOKEN_KEY_PREVIOUS?: string;

@@ -3,6 +3,7 @@
 // screen (where an owner or CFO approves in the browser) with their nonces and what the deployment sets to placeholders.
 // `npm run approval-page-record` writes it; test/approval-page-integrity.test.ts fails when the committed file differs.
 
+import { REPORT_TO } from "../../cloud/src/baseHeaders.js";
 import { approveViewCsp, approveViewPage } from "../../cloud/src/approveView.js";
 import { consoleCsp, consolePage } from "../../cloud/src/console.js";
 import { portalPage } from "../../cloud/src/parts/page.js";
@@ -21,8 +22,8 @@ export async function approvalPageRecord(o: { client?: string; css?: string } = 
   // The console as it is served: a document that names each of its files with the SHA-384 the browser checks, so its hash
   // covers them all (cloud/src/parts/page.ts).
   const cfg = { ...EXAMPLE, mailDomain: "", engine: true, trial: false, idps: [], guest: false, tells: { email: false, push: false } };
-  const console = normaliseConsole(await portalPage(NONCE_PLACEHOLDER, JSON.stringify(cfg), (n) => consolePage(n, cfg)), consoleCsp(NONCE_PLACEHOLDER));
-  const screen = normaliseConsole(approveViewPage(NONCE_PLACEHOLDER, EXAMPLE), approveViewCsp(NONCE_PLACEHOLDER));
+  const console = normaliseConsole(await portalPage(NONCE_PLACEHOLDER, JSON.stringify(cfg), (n) => consolePage(n, cfg)), `${consoleCsp(NONCE_PLACEHOLDER)}; ${REPORT_TO}`);
+  const screen = normaliseConsole(approveViewPage(NONCE_PLACEHOLDER, EXAMPLE), `${approveViewCsp(NONCE_PLACEHOLDER)}; ${REPORT_TO}`);
   return {
     what: RECORD_WHAT,
     pages: [

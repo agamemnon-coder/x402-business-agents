@@ -5,6 +5,9 @@ Before=display-manager.service systemd-user-sessions.service
 After=local-fs.target
 ConditionPathExists=/var/lib/purser-key/record.json
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=256M
+TasksMax=64
 Type=oneshot
 ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-key-trial.mjs
 TimeoutStartSec=20

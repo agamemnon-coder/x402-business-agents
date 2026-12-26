@@ -94,7 +94,9 @@ describe("the README's offline check on Windows", () => {
   it("runs npm ci --ignore-scripts and npm run verify-approval on windows-latest, nothing else, on every push to main and pull request", () => {
     expect(win).toMatch(/^on:\n {2}push:\n {4}branches: \[main\]\n {2}pull_request:\n/m);
     expect(win).toContain("runs-on: windows-latest");
-    expect([...win.matchAll(/^ +(?:- )?run: ([^\n]+)$/gm)].map((m) => m[1])).toEqual(["npm ci --ignore-scripts", "npm run verify-approval"]);
+    expect([...win.matchAll(/^ +(?:- )?run: ([^\n]+)$/gm)].map((m) => m[1])).toEqual(["npm ci --ignore-scripts", "npm run verify-approval", "npm ci --ignore-scripts", "npm run verify-approval"]);
+    // On a Mac too (P18-023), under its own name: the required check keeps the name verify-windows.
+    expect(Object.entries((parseYaml(win) as { jobs: Record<string, Record<string, unknown>> }).jobs).map(([n, j]) => [n, j["runs-on"]])).toEqual([["verify-windows", "windows-latest"], ["verify-macos", "macos-latest"]]);
     expect(read("README.md")).toContain("npm run verify-approval");
     expect((JSON.parse(read("package.json")) as { scripts: Record<string, string> }).scripts["verify-approval"]).toMatch(/^tsx src\/cli\/verifyReceipt\.ts docs\/runs\//);
   });
@@ -247,7 +249,7 @@ describe("egress blocked where the release, the packages and the deploys are mad
       for (const [name, j] of Object.entries(parsed(f).jobs)) if (j.steps) expect({ f, name, policy: harden(j)?.with?.["egress-policy"] }).toEqual({ f, name, policy: "block" });
     }
     const pub = parsed("publish.yml").jobs;
-    expect(Object.entries(pub).map(([n, j]) => [n, harden(j)?.with?.["egress-policy"]])).toEqual([["gate", "block"], ["build", "block"], ["npm", "block"], ["pypi", "audit"]]);
+    expect(Object.entries(pub).map(([n, j]) => [n, harden(j)?.with?.["egress-policy"]])).toEqual([["gate", "block"], ["build", "block"], ["npm", "block"], ["pypi", "audit"], ["installed", "block"]]);
     expect(read(`${WF}/publish.yml`)).toContain("# Audit, not block, for this job alone (30 November): pypa/gh-action-pypi-publish runs a container image");
   });
 });
@@ -517,12 +519,12 @@ describe("every checkout and every Linux job", () => {
     }
   });
 
-  it("starts with Harden-Runner, but for the Windows job, where it does not run", () => {
+  it("starts with Harden-Runner, but for the Windows and the Mac job, where it does not run", () => {
     const without: string[] = [];
     for (const f of workflows) {
       for (const [name, j] of Object.entries(parsed(f).jobs)) if (j.steps && !j.steps[0]?.uses?.startsWith("step-security/harden-runner@")) without.push(`${f} ${name}`);
     }
-    expect(without).toEqual(["windows.yml verify-windows"]);
+    expect(without).toEqual(["windows.yml verify-windows", "windows.yml verify-macos"]);
   });
 });
 

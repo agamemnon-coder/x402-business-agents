@@ -4,7 +4,8 @@
 // whose mailbox was taken over). The supplier sends a clean copy, which goes through the scan like any file.
 //
 // 25 Dec 2026: a file that only could not be checked in full (another file inside it, a lock, a part that does not open:
-// RELEASABLE) may be let in by a signed-in person of Purser Cloud (toRelease below, src/engine/host.ts letFileIn). It is
+// RELEASABLE) may be let in by a signed-in person of Purser Cloud (toRelease below, src/engine/host.ts letFileIn), and on a
+// runner by a passkey over its SHA-256 (./letInSigned.ts). It is
 // then filed as any document and always held: the finding released_file stays on its invoice through every check, and
 // ends only with an owner's passkey over exactly that hold (./holdClearance.ts). What runs by itself, a virus, or a
 // file that is two things at once is never let in by anybody.
@@ -41,7 +42,7 @@ const TABLE = "CREATE TABLE IF NOT EXISTS ap_file_quarantine (id TEXT PRIMARY KE
 function ready(db: DB): void {
   db.exec(TABLE);
   const has = new Set((db.prepare("PRAGMA table_info(ap_file_quarantine)").all() as { name: string }[]).map((c) => c.name));
-  for (const c of ["path", "carry_json", "invoice_id"]) if (!has.has(c)) db.exec(`ALTER TABLE ap_file_quarantine ADD COLUMN ${c} TEXT`);
+  for (const c of ["path", "carry_json", "invoice_id", "let_in_json"]) if (!has.has(c)) db.exec(`ALTER TABLE ap_file_quarantine ADD COLUMN ${c} TEXT`);
 }
 
 export interface QuarantinedFile { id: string; sha256: string; filename: string; source: string; sender: string | null; finding: string; bytes: number; received_at: string; status: "HELD" | "KEPT" | "DELETED" | "RELEASED"; purge_after: string; decided_by: string | null; decided_at: string | null; note: string | null; purged_at: string | null; path: string | null; carry_json: string | null; invoice_id: string | null }

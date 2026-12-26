@@ -27,7 +27,7 @@ it("four small bills alone, two signed, and Home's figures", async () => {
     expect(alone.sort()).toEqual(["131.37", "365.92", "367.20", "408.11"]);
     expect(signed.sort()).toEqual(["633.92", "642.36"]);
     expect((await c.req("GET", "/v1/dashboard", { key })).json).toMatchObject({
-      money: { out: "2629.28", cash: "172370.72", movements: 6 }, approvals: { approved_by_cfo: 2, waiting: 0, weeks: [{ alone: 4, alone_amount: "1272.60", cfo: 2, cfo_amount: "1276.28" }] },
+      money: { out: "2548.88", cash: "172451.12", movements: 6 }, approvals: { approved_by_cfo: 2, waiting: 0, weeks: [{ alone: 4, alone_amount: "1272.60", cfo: 2, cfo_amount: "1276.28" }] },
     });
   } finally { vi.useRealTimers(); c.close(); }
 }, 120_000);

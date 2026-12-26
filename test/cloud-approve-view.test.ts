@@ -6,6 +6,7 @@
 // proposal's hash, are not canonical, are of another proposal or whose challenge is not theirs; an amount not in its
 // plain decimal form (thousands separators, a decimal comma, another script's digits, a no-break space); a payee whose
 // name hides or reorders text. Another company reads none of the terms.
+import { REPORT_TO } from "../cloud/src/baseHeaders.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { APPROVE_OPEN_JS, APPROVE_TERMS_JS, approveViewCsp, approveViewId, approveViewPage } from "../cloud/src/approveView.js";
@@ -409,7 +410,7 @@ describe("the terms route and the page", () => {
     expect(r.status).toBe(200);
     const csp = r.res.headers.get("content-security-policy")!;
     const n = /'nonce-([^']+)'/.exec(csp)![1]!;
-    expect(csp).toBe(approveViewCsp(n));
+    expect(csp).toBe(`${approveViewCsp(n)}; ${REPORT_TO}`);
     expect(csp).toMatch(/script-src 'nonce-[^']+';/);
     expect(csp).not.toMatch(/unsafe-|script-src[^;]*'self'|https?:/);
     expect(csp).toContain("frame-ancestors 'none'");

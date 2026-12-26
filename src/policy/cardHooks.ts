@@ -25,10 +25,10 @@ export interface RelayedHook {
   body: string;
 }
 
-export function hookSignatureOk(h: RelayedHook, secret: string): boolean {
-  const want = createHmac("sha256", secret).update(h.ts + h.body).digest();
+/** `secret`: Airwallex's, or during a change both (../lib/secretOverlap.ts); none is no signature that holds. */
+export function hookSignatureOk(h: RelayedHook, secret: string | readonly string[]): boolean {
   const got = /^[0-9a-f]{64}$/i.test(h.signature) ? Buffer.from(h.signature, "hex") : Buffer.alloc(0);
-  return got.length === want.length && timingSafeEqual(got, want);
+  return (typeof secret === "string" ? [secret] : secret).map((s) => createHmac("sha256", s).update(h.ts + h.body).digest()).some((want) => got.length === want.length && timingSafeEqual(got, want));
 }
 
 /** The audit event of a relayed webhook whose signature the runner refused. */
@@ -37,7 +37,7 @@ export const WEBHOOK_REFUSED = "airwallex.webhook_refused";
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** Handles one relayed event and says what happened, in a line for the runner's log. Never throws. */
-export function handleAirwallexHook(db: DB, h: RelayedHook, secret: string, now = new Date()): string {
+export function handleAirwallexHook(db: DB, h: RelayedHook, secret: string | readonly string[], now = new Date()): string {
   if (!hookSignatureOk(h, secret)) {
     // Never throws: a ledger that cannot take the row still gets the runner's log line.
     try { audit(db, "system", WEBHOOK_REFUSED, null, { source: "airwallex", reason: "bad signature" }, now); } catch { /* the line below says it */ }

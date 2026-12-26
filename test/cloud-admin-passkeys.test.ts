@@ -8,6 +8,8 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { newAdminKey } from "../cloud/src/adminKeys.js";
+import { sendAlarmPushes } from "../cloud/src/alarmPush.js";
+import { recordSecurityEvent } from "../cloud/src/securityLog.js";
 import { ADMIN_STEP_UP_HEADER, ADMIN_STEP_UP_TTL_MS } from "../cloud/src/adminPasskeys.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
 import { signInChallengeFor } from "../src/passkey/storedSignature.js";
@@ -116,6 +118,28 @@ describe("a named admin with a passkey", () => {
   });
 });
 
+describe("the shared token once a named admin has a passkey", () => {
+  const events = () => c.env.sql.all<{ kind: string; detail_json: string }>("SELECT kind, detail_json FROM security_log WHERE kind = 'admin.auth_failure'");
+  it("works only until then; after it 401 and a security event, also for a new company and also once that admin is gone", async () => {
+    const key = await admin("max-2026q4");
+    expect((await companies(ADMIN_TOKEN)).status).toBe(200);
+    // A challenge asked for is no passkey yet: nobody is locked out by a registration that failed.
+    await c.req("POST", "/v1/admin/passkey/challenge", { key, body: { purpose: "register" } });
+    expect((await companies(ADMIN_TOKEN)).status).toBe(200);
+    expect((await register(key, newPasskey())).status).toBe(201);
+    const refused = await companies(ADMIN_TOKEN);
+    expect(refused.status).toBe(401);
+    expect(String(refused.json.error)).toContain("no longer works");
+    expect((await c.req("POST", "/v1/admin/tenants", { key: ADMIN_TOKEN, body: { slug: "acme", name: "Acme", owner: { display_name: "Owner" } } })).status).toBe(401);
+    const seen = await events();
+    expect(seen).toHaveLength(2);
+    expect(seen.every((e) => (JSON.parse(e.detail_json) as { admin_key_id?: string }).admin_key_id === "legacy")).toBe(true);
+    // The named admin taken out again: the shared token stays refused.
+    c.env.adminKeys = "";
+    expect((await companies(ADMIN_TOKEN)).status).toBe(401);
+  });
+});
+
 describe("where the deployment requires admin passkeys (the production Worker)", () => {
   it("refuses the legacy token outright", async () => {
     c.env.adminPasskeys = "required";
@@ -189,6 +213,26 @@ describe("signing in with the admin's passkey alone", () => {
     const up = await stepUp(session, p);
     expect(up.status, JSON.stringify(up.json)).toBe(200);
     expect((await asSession(session, up.token ?? undefined)).status).toBe(200);
+  });
+
+  it("is how an admin says that an alarm was seen (P20-031): a refused sign-in leaves it, theirs quiets it, and so does a later step-up", async () => {
+    const key = await admin("max-2026q4c"), p = newPasskey(), T = c.clock.now;
+    await register(key, p);
+    const alarm = async (minutes: number) => {
+      const now = new Date(T.getTime() + minutes * 60_000);
+      await recordSecurityEvent(c.env.sql, { kind: "integrity.alarm", tenant: null, actor: "purser", detail: { what: `x${minutes}` } }, now);
+      await sendAlarmPushes({ sql: c.env.sql, operatorNtfy: { url: "https://ntfy.sh/x" }, outbound: async () => new Response("{}") }, now);
+    };
+    const seen = async () => (await c.env.sql.all<{ rule: string; seen_by: string | null }>("SELECT rule, seen_by FROM alarm_watch WHERE rule = 'integrity' ORDER BY since")).map((x) => x.seen_by);
+    await alarm(-120);
+    expect((await signIn(newPasskey())).status).not.toBe(200);
+    expect(await seen()).toEqual([null]);
+    const r = await signIn(p);
+    expect(await seen()).toEqual(["max-2026q4c"]);
+    await alarm(-30);
+    expect(await seen()).toEqual(["max-2026q4c", null]);
+    expect((await stepUp(r.json.session as string, p)).status).toBe(200);
+    expect(await seen()).toEqual(["max-2026q4c", "max-2026q4c"]);
   });
 
   it("refused: a passkey that is no admin's, a reused challenge, an assertion over another challenge", async () => {

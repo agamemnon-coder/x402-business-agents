@@ -11,7 +11,7 @@
 
 import { z } from "zod";
 import type { AgentRun, AgentSpec, AgentTool } from "../agents/loop.js";
-import { looksLikeKeyMaterial, stripKeyMaterial } from "../crypto/steward/agentInput.js";
+import { looksLikeKeyMaterial, stripKeyMaterial, keepTight, LOOSE_NOTE, tightSummary } from "../crypto/steward/agentInput.js";
 import { SENTINEL_MODEL, type SentinelReport } from "./report.js";
 
 export { SENTINEL_MODEL };
@@ -110,12 +110,13 @@ export async function writeBriefing(report: SentinelReport, loop: RunAgent | nul
 export function keepKnown(a: BriefingAnswer, report: SentinelReport, model: string | null): Briefing {
   const ids = new Set(report.findings.map((f) => f.id));
   const clean = (t: string) => stripKeyMaterial(t);
-  const priorities = a.priorities.filter((p) => ids.has(p.finding_id)).map((p) => ({ finding_id: p.finding_id, why: clean(p.why) }));
-  const proposals = a.proposals.filter((p) => ids.has(p.finding_id)).map((p) => ({ finding_id: p.finding_id, in_plain_words: clean(p.in_plain_words) }));
-  const dropped = a.priorities.length - priorities.length + a.proposals.length - proposals.length;
+  const first = keepTight(a.priorities.filter((p) => ids.has(p.finding_id)), (p) => [p.why]), said = keepTight(a.proposals.filter((p) => ids.has(p.finding_id)), (p) => [p.in_plain_words]), loose = first.loose + said.loose;
+  const priorities = first.kept.map((p) => ({ finding_id: p.finding_id, why: clean(p.why) }));
+  const proposals = said.kept.map((p) => ({ finding_id: p.finding_id, in_plain_words: clean(p.in_plain_words) }));
+  const dropped = a.priorities.length - priorities.length + a.proposals.length - proposals.length - loose;
   const stripped = [a.summary, ...a.priorities.map((p) => p.why), ...a.proposals.map((p) => p.in_plain_words)].some(looksLikeKeyMaterial);
-  const notes = [dropped ? `${dropped} item(s) naming no finding of the report were dropped` : "", stripped ? "key-shaped text in the answer was removed" : ""].filter(Boolean);
-  return { source: "claude", model, as_of: report.as_of, summary: clean(a.summary), priorities, proposals, note: notes.length ? notes.join("; ") : null };
+  const notes = [dropped ? `${dropped} item(s) naming no finding of the report were dropped` : "", stripped ? "key-shaped text in the answer was removed" : "", LOOSE_NOTE(loose)].filter(Boolean);
+  return { source: "claude", model, as_of: report.as_of, summary: tightSummary(clean(a.summary)), priorities, proposals, note: notes.length ? notes.join("; ") : null };
 }
 
 export function formatBriefing(b: Briefing): string {

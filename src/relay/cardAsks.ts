@@ -8,20 +8,20 @@ import type { DB } from "../db/open.js";
 import { redactSecrets } from "../lib/redact.js";
 import { answerCardAsk, answeredTooLate, type CardAnswer } from "../policy/remoteAuth.js";
 import { RUNNER_CARD_PATH, RUNNER_HOLD_MS } from "../../worker/src/cardAsk.js";
-import { RELAY_SIG_HEADER, RUNNER_SIG_HEADER, signRelayRequest, signRunnerRequest } from "../../worker/src/relaySig.js";
+import { RELAY_SIG_HEADER, RUNNER_SIG_HEADER, signRelayRequest, signRunnerRequest, unsignedStamp } from "../../worker/src/relaySig.js";
 import type { RelayConfig } from "./config.js";
 import type { RunnerKeyFile, RunnerSigner } from "./runnerKey.js";
 
 const Turn = z.object({ asks: z.array(z.object({ event_id: z.string().max(128), nonce: z.string().max(300), signature: z.string().max(100), body: z.string().max(16_384) })).max(50), late: z.array(z.string().max(128)).max(50) });
 
-interface CardAskDeps { db: DB; cfg: Pick<RelayConfig, "url" | "token">; fetch: typeof fetch; secret: string; syncKey?: RunnerKeyFile | null; now?: () => Date; log?: (line: string) => void }
+interface CardAskDeps { db: DB; cfg: Pick<RelayConfig, "url" | "token">; fetch: typeof fetch; secret: string | readonly string[]; syncKey?: RunnerKeyFile | null; now?: () => Date; log?: (line: string) => void }
 
 /** One request: `answers` out, the next questions in and answered. Returns the answers for the next one. */
 export async function cardAskTurn(d: CardAskDeps, answers: readonly CardAnswer[]): Promise<CardAnswer[]> {
   const now = d.now ?? (() => new Date()), payload = JSON.stringify({ answers });
   // Signed as a sync is: under the token and, with a key of the runner's own, by that key too (./runner.ts send).
   const send = async (key?: RunnerSigner) => {
-    const sig = await signRelayRequest(d.cfg.token, "POST", RUNNER_CARD_PATH, payload, now().getTime());
+    const sig = d.cfg.token ? await signRelayRequest(d.cfg.token, "POST", RUNNER_CARD_PATH, payload, now().getTime()) : unsignedStamp(now().getTime());
     return d.fetch(`${d.cfg.url}${RUNNER_CARD_PATH}`, {
       method: "POST", headers: { [RELAY_SIG_HEADER]: sig, ...(key ? { [RUNNER_SIG_HEADER]: await signRunnerRequest(key, sig, "POST", RUNNER_CARD_PATH, payload) } : {}), "content-type": "application/json" }, body: payload, signal: AbortSignal.timeout(RUNNER_HOLD_MS + 10_000),
     });

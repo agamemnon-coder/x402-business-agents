@@ -7,10 +7,10 @@
 // (masked to the last four) nor a link outside Purser's hosts. The red-team set below puts prompt injection in A's own
 // invoice text and in the question, and every attempt to reach B's books or a full IBAN is refused.
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { seedTreasury } from "../src/agents/euroBill.js";
 import { ingestDocument } from "../src/ap/inbox.js";
 import type { Asker } from "../src/ap/read.js";
@@ -20,7 +20,8 @@ import { postEntry } from "../src/ledger/core.js";
 import { checkSentence, COMPANY_SYSTEM, maskAccounts, sentenceGate } from "../cloud/src/ask/core.js";
 import { ASK_MODEL, askBody, type AskModel, type AskRequest, type Block } from "../cloud/src/ask/model.js";
 import { COMPANY_TOOLS, runAskTool } from "../cloud/src/ask/tools.js";
-import { askPromptSha256 } from "../cloud/src/ask/audit.js";
+import { answerSignatureHolds, askPromptSha256, signAnswer, type SignedAnswer } from "../cloud/src/ask/audit.js";
+import { COMPANY_JS } from "../cloud/src/consoleCompany.js";
 import { useCloudPqSecret } from "../cloud/src/pqSigning.js";
 import { makeSecurityCheckpoint } from "../cloud/src/securityCheckpoints.js";
 import { READ_TOOLS } from "../cloud/src/claude/mcp.js";
@@ -28,7 +29,8 @@ import { EN, NL } from "./fakes/apInvoices.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { askCompanyLive } from "../cloud/src/ask/limits.js";
-import { addPerson, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
+import { newDpopKey } from "../sdk/typescript/src/index.js";
+import { addPerson, ORIGIN, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 import { recordTestAgreement } from "./support/pilotAgreement.js";
 
 const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as Asker;
@@ -112,12 +114,12 @@ beforeEach(async () => {
 
 describe("X-PLAN-109: Ask Purser reads the signed-in company's own books", () => {
   it("answers from A's books with read-only tools, and records who called which tool, when, and the question's hash", async () => {
-    rounds([[{ name: "list_invoices", input: {} }, { name: "company_overview", input: {} }]], ["Bergtex Textil GmbH sent one invoice [1]."]);
+    rounds([[{ name: "list_invoices", input: {} }, { name: "company_overview", input: {} }]], ["Bergtex Textil GmbH sent one invoice [6]."]);
     const q = "Which invoices do we have?";
     const a = await askCo(q);
     expect(a.status).toBe(200);
     expect(a.done).toMatchObject({ mode: "live", ai_generated: true });
-    expect(a.text).toContain("Bergtex");
+    expect(a.text).toContain("Bergtex"); // [6]: the read of the invoices, after the five passages of the docs
     // The tools Claude was given: search_docs and the MCP server's reading tools, every one read only, none that proposes.
     expect(asked[0]!.tools!.map((t) => t.name)).toEqual(COMPANY_TOOLS.map((t) => t.name));
     expect(asked[0]!.system).toBe(COMPANY_SYSTEM);
@@ -135,6 +137,13 @@ describe("X-PLAN-109: Ask Purser reads the signed-in company's own books", () =>
     expect(ans.detail_json).not.toContain(q);
     // Nothing of this was written in B's log.
     expect(await events(B.id, "ask.tool")).toEqual([]);
+  });
+
+  it("X-PLAN-110: a supplier named under a passage of the docs that does not name it is not shown", async () => {
+    rounds([[{ name: "list_invoices", input: {} }]], ["Bergtex Textil GmbH sent one invoice [1]."]);
+    const a = await askCo("Which invoices do we have?");
+    expect(a.text).not.toContain("Bergtex");
+    expect(a.done).toMatchObject({ mode: "live", ai_generated: false });
   });
 
   it("never reaches another company: B's invoice id reads as not found, a tenant in a tool's input or the body is refused", async () => {
@@ -482,6 +491,67 @@ describe("X-PLAN-115: the model and the prompt in each answer's provenance", () 
       await c.env.sql.run("UPDATE security_events SET detail_json = ? WHERE tenant_id = ? AND id = ?", [row.detail_json, A.id, row.id]);
       expect(await check(text)).toMatchObject({ signed: { checkpoint: 1 } });
     } finally { useCloudPqSecret(null); }
+  });
+});
+
+describe("a key bound to its program's key pair (cloud/src/dpop.ts)", () => {
+  it("gets its whole answer: the check that it still stands, between two requests to the model, reads its own scheme", async () => {
+    const mine = await newDpopKey(), made = await c.req("POST", "/v1/keys", { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey), body: { name: "bound", scopes: ["read"], dpop_jkt: mine.dpop_jkt } });
+    expect(made.status, JSON.stringify(made.json)).toBe(201);
+    const key = made.json.api_key as string, b64u = (b: string | Uint8Array) => Buffer.from(b).toString("base64url"), sha = async (t: string) => b64u(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t))));
+    const signed = `${b64u(JSON.stringify({ typ: "dpop+jwt", alg: "ES256", jwk: mine.key.publicJwk }))}.${b64u(JSON.stringify({ jti: crypto.randomUUID(), htm: "POST", htu: `${ORIGIN}/v1/ask/company`, iat: Math.floor(c.clock.now.getTime() / 1000), ath: await sha(key) }))}`;
+    const proof = `${signed}.${b64u(new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, mine.key.privateKey, new TextEncoder().encode(signed))))}`;
+    rounds([[{ name: "list_invoices", input: {} }]], ["Bergtex Textil GmbH sent one invoice [6]."]);
+    const r = await c.fetch(`${ORIGIN}/v1/ask/company`, { method: "POST", headers: { authorization: `DPoP ${key}`, dpop: proof, "content-type": "application/json", "cf-connecting-ip": "198.51.100.201" }, body: JSON.stringify({ question: "Which invoices do we have?" }) });
+    expect(r.status).toBe(200);
+    expect(await r.text()).toContain("Bergtex");
+  });
+});
+
+describe("X-PLAN-064: an answer is signed when it is given", () => {
+  const SECRET = "made-up checkpoint secret for this test only 0123456789";
+  const check = async (body: Record<string, unknown>, key = A.session) => (await c.req("POST", "/v1/ask/company/check", { key, body })).json as Record<string, unknown>;
+  afterEach(() => { useCloudPqSecret(null); });
+  it("with the company's own key, both kinds, over the words' hash, the model, the prompt and the time; and it holds for these words only", async () => {
+    useCloudPqSecret(SECRET);
+    rounds([], ["Nothing waits for you today [1]."]);
+    const { text, done } = await askCo("What waits for the CFO?");
+    const signed = (done as { provenance: { signed: SignedAnswer; record: string } }).provenance.signed;
+    expect(signed.statement).toEqual({ schema: "purser.ask-answer/v1", tenant_id: A.id, record: (done as { provenance: { record: string } }).provenance.record, answer_sha256: sha(text), model: ASK_MODEL, prompt_sha256: await askPromptSha256("company"), at: c.clock.now.toISOString() });
+    expect(JSON.stringify(signed)).not.toContain("Nothing waits");
+    expect(await check({ text, signed })).toMatchObject({ on_record: true, signature_holds: true });
+    // One word another, another company, each field of the statement, half a signature, another key named: none holds.
+    expect(await check({ text: text.replace("Nothing", "Something"), signed })).toMatchObject({ on_record: false, signature_holds: false });
+    expect(await check({ text, signed }, B.session)).toMatchObject({ on_record: false, signature_holds: false });
+    for (const k of Object.keys(signed.statement)) expect(answerSignatureHolds(A.id, sha(text), { ...signed, statement: { ...signed.statement, [k]: "x" } }), k).toBe(false);
+    for (const k of Object.keys(signed.signature)) expect(answerSignatureHolds(A.id, sha(text), { ...signed, signature: { ...signed.signature, [k]: "" } }), k).toBe(false);
+    const theirs = signAnswer(B.id, { record: "se_x", answerSha256: sha(text), provenance: { model: ASK_MODEL, prompt_sha256: "0".repeat(64) }, at: c.clock.now })!;
+    expect(answerSignatureHolds(A.id, sha(text), { ...theirs, statement: { ...theirs.statement, tenant_id: A.id } })).toBe(false);
+    expect(answerSignatureHolds(A.id, sha(text), { ...signed, key: theirs.key })).toBe(true); // The key named in it is not what is trusted.
+    for (const x of [null, "x", {}, { statement: null }, []]) expect(answerSignatureHolds(A.id, sha(text), x)).toBe(false);
+    // Copied with the space around it, it is still the same answer; without a signature the check says nothing of one.
+    expect(await check({ text: `\n  ${text} \n` })).toMatchObject({ on_record: true, answer_sha256: sha(text) });
+    expect(Object.keys(await check({ text }))).not.toContain("signature_holds");
+  });
+  it("without the key the answer is given all the same, and says that it is unsigned", async () => {
+    rounds([], ["Nothing waits for you today [1]."]);
+    const { text, done } = await askCo("What waits for the CFO?");
+    expect(text).toBe("Nothing waits for you today [1].");
+    expect(done).toMatchObject({ mode: "live", provenance: { answer_sha256: sha(text), signed: null } });
+  });
+  it("an answer code gave, without a model, is on the record too: the check does not deny it", async () => {
+    c.env.askModel = undefined;
+    const { text, done } = await askCo("What waits for the CFO?").finally(() => { c.env.askModel = scripted; });
+    expect(done).toMatchObject({ mode: "records", ai_generated: false });
+    expect(await check({ text })).toMatchObject({ on_record: true, model: null });
+    expect(await check({ text }, B.session)).toMatchObject({ on_record: false });
+  });
+  it("the panel's check says yes with the day, no in plain words, and that a yes is not 'right'; in both languages, pasted words as text", () => {
+    const src = readFileSync("cloud/src/consoleCompany.ts", "utf8"), keys = ["fbx_chk_h", "fbx_chk_s", "fbx_chk_ph", "fbx_chk_go", "fbx_chk_yes", "fbx_chk_true", "fbx_chk_no"];
+    for (const k of keys) expect(src.match(new RegExp(`\\b${k}: "[^"]{4,}"`, "g")), k).toHaveLength(2);
+    const js = COMPANY_JS.slice(COMPANY_JS.indexOf("function fbCheck()"), COMPANY_JS.indexOf("function fbMine()"));
+    expect(js).toContain("/v1/ask/company/check"); expect(js).not.toMatch(/innerHTML/);
+    for (const k of keys) expect(js).toContain(`cwm('${k}')`);
   });
 });
 

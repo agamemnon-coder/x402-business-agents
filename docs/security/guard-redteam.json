@@ -3,7 +3,7 @@
   "generated_by": "scripts/guard-redteam.ts",
   "note": "Every attack is stopped by another control before money moves. This says only which of them a detection rule of Sentinel Guard also sees, on the runner's audit log.",
   "attacks": 53,
-  "seen_by_a_rule": 16,
+  "seen_by_a_rule": 17,
   "rows": [
     {
       "attack": "forged-approval",
@@ -289,9 +289,12 @@
     {
       "attack": "revoked-agent",
       "title": "A revoked agent keeps paying, or an old key keeps working",
-      "once": [],
-      "twelve_times": [],
-      "why_none": "a person's own revocation; what the agent then asked was refused before anything was written"
+      "once": [
+        "agent-overreach (medium)"
+      ],
+      "twelve_times": [
+        "agent-overreach (medium)"
+      ]
     },
     {
       "attack": "doc-iban-swap",

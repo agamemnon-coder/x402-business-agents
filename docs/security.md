@@ -431,9 +431,16 @@ by the engine for that ledger instead of from the process's environment (`useHos
   looking, unlike the runner's `init`.
 - **Rotation**: `PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS` set to the old secret; at each company engine's next start the
   old key signs a checkpoint that hands the chain to the new key (`rotate_to`). A new secret without it is refused.
+- **Two secrets** (since 26 December, optional): `PURSER_CLOUD_CHECKPOINT_PQ_KEY` makes the ML-DSA-65 half from a secret
+  of its own, so one leaked secret no longer makes both signatures on a company's record. A chain begun with the derived
+  key hands itself over once, signed by both present keys; it never goes back to the derived key, and equal secrets are
+  refused (`test/cloud-checkpoint-two-secrets.test.ts`). The key log, the approval log, the exports and the checkpoints over
+  the security events take their ML-DSA-65 half from it too, each handed over by the key before
+  (`test/cloud-log-two-secrets.test.ts`). Not set: as before.
 - **A wipe** (a /try company's sweep) deletes the company's anchor first, then the object's storage.
 
-What it leaves open: a writer of both the object's storage and D1 can cut both back together; a non-money row forged
+What it leaves open: a writer of both the object's storage and D1 can cut both back together (the bank gateway, which
+keeps the newest checkpoint it saw, then refuses the next payment: `worker/src/awxHead.ts`); a non-money row forged
 between two checkpoints is signed by the next one, as on the runner; rows forged before the secret was set are signed
 into the first checkpoint; and the secret, a Worker secret, is readable by the Worker's own code, so whoever can deploy
 code to the Worker can sign.

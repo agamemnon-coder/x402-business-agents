@@ -13,7 +13,7 @@ const EXEMPT: Record<string, string> = {
   "src/cli/airwallexBills.ts": DRILL, "src/cli/awxDepth.ts": DRILL, "src/cli/awxSwitchOn.ts": DRILL, "src/cli/lateFailure.ts": DRILL, "src/cli/twoLocks.ts": DRILL,
   "src/e2e/airwallexSoak.ts": DRILL, "src/e2e/governanceLive.ts": DRILL, "src/e2e/moneyLoopLive.ts": DRILL, "src/e2e/stopDrill.ts": DRILL, "src/proof/awxLostAnswer.ts": DRILL,
   "src/evals/autonomyRedteam.ts": DRILL, "src/evals/blindHoldouts.ts": DRILL, "src/evals/liveWorld.ts": DRILL, "src/evals/simWorld.ts": DRILL, "src/lab/scenarios.ts": DRILL, "src/evals/pilotSetScore.ts": DRILL,
-  "src/redteam/agenticAttacks.ts": DRILL, "src/redteam/documents.ts": DRILL, "src/redteam/moreAttacks.ts": DRILL, "src/redteam/world.ts": DRILL, "src/sim/month.ts": DRILL,
+  "src/redteam/agenticAttacks.ts": DRILL, "src/redteam/documents.ts": DRILL, "src/redteam/moreAttacks.ts": DRILL, "src/redteam/world.ts": DRILL, "src/sim/month.ts": DRILL, "src/ops/restoreRehearsal.ts": DRILL,
 };
 const MARKS = /\b(accountMark|storeAccount|sameAccount|markUnder)\b/, SEALS = /\b(openColumn|sealColumn|openedAdd)\b/;
 const word = (w: string) => new RegExp(`\\b${w}\\b`);

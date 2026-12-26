@@ -86,11 +86,35 @@ Checked with the DKIM selectors, not `--no-mail`:
 Sending from another mail program as the domain (a mailbox at Google Workspace or Zoho) needs that provider in the SPF
 record and its DKIM selector first, or DMARC refuses its mail.
 
+### Measured from outside
+
+`tls-scan.yml` asks Qualys SSL Labs once a month to scan purseragent.com and app.purseragent.com
+(`npm run tls-scan -- --domain --check`): TLS 1.2 and 1.3 only, strong suites only, usable revocation information. A person
+commits the record it keeps. `pq-tls.yml` asks the same addresses every night for the post-quantum key exchange. An address
+that could not be measured is never a pass.
+
+### Reading the reports
+
+Other mail providers report once a day who sent mail in the domain's name (DMARC, XML) and which encrypted deliveries to it
+failed (TLS, JSON). Save the attachments as they come, plain, `.gz` or `.zip`, in a folder outside this repository and run
+
+```sh
+npm run mail-reports -- <folder> --seen <a file outside the repository>
+```
+
+It counts what was ours, what in our name was refused and what was let through, names a sender that was not there last
+time, and marks with `LOOK` what needs a person: a stranger who got through, mail with our own signature that was refused,
+a failed encrypted delivery. A report is a stranger's file: sizes are capped before and after unpacking, no XML entity is
+read, and one that does not read is named. The reports and the list of senders stay with the owner
+([src/ops/mailReports.ts](../../src/ops/mailReports.ts), [test/mail-reports.test.ts](../../test/mail-reports.test.ts)).
+
 ### purseragent.com: Cloudflare settings (15 December 2026)
 
 Set through Cloudflare's API with a short-lived token of the owner's, each read back after the change. `npm run
-cloud:drift` holds the live DNSSEC, HTTPS, TLS, SSL and e-mail settings and the zone's Worker routes to this table
-(`src/ops/cloudSettings.ts`, P10-005); the other rows are looked at by hand:
+cloud:drift` holds the live DNSSEC, HTTPS, TLS, SSL and e-mail settings, the zone's Worker routes, the WAF rule, the rate
+limit, the redirect and Access to this table (`src/ops/cloudSettings.ts`, P10-005, P10-024), and a storage bucket that a
+config names to having no public address and a lock rule (P10-018). A rule removed, switched off or loosened, one nobody
+wrote down, and an answer Cloudflare refuses are each red. The other rows are looked at by hand:
 
 | Setting | Value | Why |
 |---|---|---|
@@ -134,8 +158,15 @@ The record (`--out <dir>` writes `ct-<domain>-<date>.json`), `purser.ct-watch/v1
 
 A workflow runs the watch daily for purseragent.com
 ([ct-watch.yml](../../.github/workflows/ct-watch.yml), [src/ops/ctWatch.ts](../../src/ops/ctWatch.ts)).
-crt.sh is a free public service with rate limits; a second source (another CT search, or a CA's own notifications) is
-worth adding before relying on it.
+The same run holds every name of the domain in public DNS to the list in
+[src/domainCheck/names.ts](../../src/domainCheck/names.ts): a name that points at a service that is gone (whoever claims it
+there would speak as Purser), a site answered from an address that is not Cloudflare's, a name nobody wrote down (one a
+certificate was ever logged for, or a wildcard), and another nameserver, mail server, sender or DMARC policy. A resolver
+that does not answer is an error, not a pass. A new name goes on that list in the pull request that makes it
+([test/domain-names.test.ts](../../test/domain-names.test.ts)).
+crt.sh is a free public service with rate limits. When it gives no list in six tries, the daily run asks SSLMate's Cert
+Spotter, which lists every certificate that has not expired; each of those is held to the same issuers. A list cut off
+halfway, or one that does not read, is an error and never a pass.
 
 ## security.txt
 

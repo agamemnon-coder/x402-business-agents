@@ -7,6 +7,9 @@ PartOf=graphical-session.target
 After=graphical-session.target
 
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=2G
+TasksMax=512
 # exec, not dbus: should Nautilus hold the name first, the service still starts and waits queued for it.
 Type=exec
 ExecStart=/usr/libexec/purser/purser-filemanager1

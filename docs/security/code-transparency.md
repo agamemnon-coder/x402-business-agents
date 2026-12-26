@@ -79,6 +79,14 @@ two builds file by file before anything else happens (`src/codeTransparency/buil
   maps (`*.map`), whose `sourceRoot` is the absolute output folder. Both are removed (`normaliseBundle`) and named in
   the build report.
 
+**Built again elsewhere** (P17-015). Two builds on one machine do not show a machine that adds something. The nightly
+`release-verify` workflow has a job per Worker that takes the manifest the live site serves, checks both signatures and its
+place in the log, builds the commit it names from the public source on another machine, and compares every file by SHA-384
+with what was signed. Anyone can do the same: `npm run code-transparency -- rebuild --only kit11` in a clone with its
+history (`--record <file>` for a manifest you kept). The only files that may differ are in `MAY_DIFFER`
+(`src/codeTransparency/build.ts`), each with the reason, and neither is ever uploaded. Before anything is built it refuses
+a manifest that is unsigned or not in the log, another site's, a commit that is not on `main`, and an unknown build input.
+
 **What is reproducible now** (4 December, this branch, measured by building both Workers twice in two folders with the
 pinned environment): both bundles came out identical, file for file. purser-try: 17 files (`entry.js`, 8,633,171
 bytes; two SQL text modules; 13 static assets, `_headers` among them). kit11: 1 file (`index.js`, 8,736,877 bytes).

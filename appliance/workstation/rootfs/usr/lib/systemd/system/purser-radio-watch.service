@@ -5,6 +5,9 @@
 Description=Purser guard: a radio came on
 StartLimitIntervalSec=0
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=256M
+TasksMax=64
 Type=oneshot
 ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-guard.mjs --radios
 TimeoutStartSec=20

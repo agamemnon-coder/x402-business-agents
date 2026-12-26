@@ -9,6 +9,9 @@ ConditionPathExists=/var/lib/purser/guard/events.jsonl
 After=network-online.target
 Wants=network-online.target
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=256M
+TasksMax=64
 Type=oneshot
 # P06-016: its own SELinux domain (selinux/purserws.te); the dash: without the module it starts as before.
 SELinuxContext=-system_u:system_r:purserws_send_t:s0

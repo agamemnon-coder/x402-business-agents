@@ -487,7 +487,7 @@ describe("purser-update-verify: the release signature and no rollback", () => {
     const verifyAt = text.indexOf('/usr/libexec/purser/purser-update-verify "$stage"');
     expect(verifyAt).toBeGreaterThan(text.indexOf('chmod -R a-w "$stage"'));
     expect(verifyAt).toBeLessThan(text.indexOf("systemd-sysupdate --definitions"));
-    expect(readFileSync(join(ROOT, "appliance/mkosi.extra/usr/lib/sysupdate.d/10-purser-uki.transfer"), "utf8")).toMatch(/^TriesLeft=3$/m);
+    expect(readFileSync(join(ROOT, "appliance/mkosi.extra/usr/lib/sysupdate.d/30-purser-uki.transfer"), "utf8")).toMatch(/^TriesLeft=3$/m);
   });
 });
 
@@ -496,20 +496,21 @@ describe("purser-update: one at a time, and nothing left in memory", () => {
     const d = temp("purser-os-update-"), bin = join(d, "bin"), src = join(d, "src"), run = join(d, "run");
     for (const x of [bin, src, run]) mkdirSync(x);
     const tool = (p: string, body: string) => { writeFileSync(p, `#!/bin/bash\n${body}\n`); chmodSync(p, 0o755); };
-    writeFileSync(join(src, "a.efi"), "uki"); writeFileSync(join(src, "SHA256SUMS"), `${"0".repeat(64)}  a.efi\n`); writeFileSync(join(src, "SHA256SUMS.slh-dsa.sig"), "s");
+    writeFileSync(join(src, "a.efi"), "uki"); writeFileSync(join(src, "purser-appliance_45.2.image.json"), "{}"); writeFileSync(join(src, "SHA256SUMS"), `${"0".repeat(64)}  a.efi\n${"0".repeat(64)}  purser-appliance_45.2.image.json\n`); writeFileSync(join(src, "SHA256SUMS.slh-dsa.sig"), "s");
     writeFileSync(join(d, "os-release"), "IMAGE_VERSION=45.1\n");
     tool(join(bin, "id"), "echo 0"); tool(join(bin, "mount"), "exit 0"); // What an unmount does to a filesystem in memory: its files are gone, the read-only ones too.
     tool(join(bin, "umount"), `echo "umount $*" >> ${d}/calls; chmod -R u+w ${run}/purser-update/staging 2>/dev/null; rm -rf ${run}/purser-update/staging`);
-    tool(join(bin, "systemd-sysupdate"), `echo "installed $(cat ${run}/purser-update/staging/a.efi)" >> ${d}/calls`);
+    // Room is made first (the other slot is freed), then the new version is written.
+    tool(join(bin, "systemd-sysupdate"), `case "$*" in *vacuum) echo "makes room" >> ${d}/calls; exit;; esac; echo "installed $(cat ${run}/purser-update/staging/a.efi)" >> ${d}/calls`);
     // While the first one's release is being verified, a second one starts, with other files.
-    tool(join(d, "verify"), `[ -z "$SECOND" ] || { echo second >> ${d}/calls; exit 1; }\nif [ -f ${d}/refuse ]; then exit 1; fi\nmkdir -p ${d}/evil; cp ${src}/SHA256SUMS* ${d}/evil/; echo evil > ${d}/evil/a.efi\nSECOND=1 bash ${d}/purser-update ${d}/evil 2>> ${d}/calls; echo "exit $?" >> ${d}/calls\necho 45.2`);
+    tool(join(d, "verify"), `[ -z "$SECOND" ] || { echo second >> ${d}/calls; exit 1; }\nif [ -f ${d}/refuse ]; then exit 1; fi\nmkdir -p ${d}/evil; cp ${src}/SHA256SUMS* ${src}/*.json ${d}/evil/; echo evil > ${d}/evil/a.efi\nSECOND=1 bash ${d}/purser-update ${d}/evil 2>> ${d}/calls; echo "exit $?" >> ${d}/calls\necho 45.2`);
     writeFileSync(join(d, "purser-update"), readFileSync(join(ROOT, "appliance/mkosi.extra/usr/libexec/purser/purser-update"), "utf8")
-      .replaceAll("/run/purser-update", `${run}/purser-update`).replaceAll("/usr/libexec/purser/purser-update-verify", join(d, "verify")).replaceAll("/usr/lib/os-release", join(d, "os-release")));
+      .replaceAll("/run/purser-update", `${run}/purser-update`).replaceAll("/usr/libexec/purser/purser-update-verify", join(d, "verify")).replaceAll("/usr/lib/os-release", join(d, "os-release")).replaceAll("/var/lib/purser/", `${d}/`));
     const go = () => { writeFileSync(join(d, "calls"), ""); const r = spawnSync("bash", [join(d, "purser-update"), src], { encoding: "utf8", env: { PATH: `${bin}:${process.env.PATH}` } }); return { r, calls: readFileSync(join(d, "calls"), "utf8").trim().split("\n") }; };
     const gone = `umount ${run}/purser-update`;
     const a = go();
     expect(a.r.status, a.r.stderr).toBe(0);
-    expect(a.calls).toEqual([gone, "purser-update: REFUSED: another update is being installed; nothing was changed", "exit 1", "installed uki", gone]);
+    expect(a.calls).toEqual([gone, "purser-update: REFUSED: another update is being installed; nothing was changed", "exit 1", "makes room", "installed uki", gone]);
     writeFileSync(join(d, "refuse"), "");
     const b = go();
     expect(b.r.status).toBe(1);

@@ -10,6 +10,7 @@ import { secureRandomB64u } from "../crypto/random.js";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { AGENT_DISPLAY } from "../config/brand.js";
+import { noteOwnRefusedTry } from "../guard/refusedTries.js";
 import { payableCurrency, SWIFT_CURRENCIES } from "../payouts/routes.js";
 import { revokeAgentTokens } from "./agentTokenStore.js";
 import { identityHook } from "./identityHook.js";
@@ -142,6 +143,9 @@ export function principalActive(db: DB, id: string, now = new Date()): boolean {
 export function authorize(db: DB, id: string, need: Need, now = new Date()): string | null {
   const p = principal(db, id, now);
   if (!p) return null;
+  // It tries on after it was revoked: refused as always, and written down once a day (X-PLAN-050). An outside agent's try is
+  // counted where its call comes in (src/platform/mcpServer.ts).
+  if (p.status === "REVOKED" && p.kind === "internal") noteOwnRefusedTry(db, id, now);
   if (p.status === "REVOKED") return `principal_revoked: ${who(id)}'s identity was revoked${p.reason ? ` (${p.reason})` : ""}; it can do nothing`;
   if (p.expires_at && Date.parse(p.expires_at) <= now.getTime()) return `principal_expired: ${who(id)}'s identity expired at ${p.expires_at}`;
   const c = JSON.parse(p.capabilities_json) as Capabilities;

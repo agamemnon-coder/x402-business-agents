@@ -10,6 +10,7 @@
 // yet written) is held in payout_reservations from the moment its execution begins, so a second payment executed at
 // the same time counts it.
 
+import { allRailsTermsRefusal } from "../policy/allRails.js";
 import { releasedPayout } from "./releaseGate.js";
 import { AirwallexAmbiguous, AirwallexError } from "../airwallex/client.js";
 import type { PayoutRail, SandboxSim, Transfer } from "../airwallex/port.js";
@@ -234,7 +235,7 @@ function refuseIfHeld(db: DB, t: SupplierPaymentTerms, sha: string, before: "con
   // nothing new on an approval that does not stand.
   const sealed = submitSealRefusal(db, t, sha);
   // Sentinel Guard (src/policy/guardHold.ts): a hold or a frozen payee set since the execution began.
-  const held = sealed ?? heldUnopened(() => holdReason(db, t, at) ?? guardHoldRefusal(db, t.proposal_id, t) ?? invoiceRefusal(db, t.proposal_id) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, at) ?? signerStopped(db, t.proposal_id)) ?? (before === "transfer" ? windowOver(db, t, at) : null) ?? atBank;
+  const held = sealed ?? heldUnopened(() => holdReason(db, t, at) ?? allRailsTermsRefusal(db, t, at) ?? guardHoldRefusal(db, t.proposal_id, t) ?? invoiceRefusal(db, t.proposal_id) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, at) ?? signerStopped(db, t.proposal_id)) ?? (before === "transfer" ? windowOver(db, t, at) : null) ?? atBank;
   if (!held) return;
   db.transaction(() => {
     if (closeRow) {

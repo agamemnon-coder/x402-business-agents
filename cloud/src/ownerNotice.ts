@@ -34,6 +34,8 @@ export interface OwnerNoticeEnv { sql: Sql; outbound?: Outbound | undefined; ret
 const NEXT = "If you did not expect it, sign in to Purser Cloud and look at Settings: remove the passkey, the key or the linked account there. A new or recovered approval key approves nothing before its cooling-off ends.";
 /** What an owner does when a notice surprises them, where it is not NEXT. */
 const NOTICE_NEXT: Record<string, string> = {
+  "platform.act_waits": "If this is not right, sign in to Purser Cloud and stop it: Settings, Security, or Home. Nothing changes until it starts. Another person of Purser can start it sooner.",
+  "platform.act_started": "If you did not expect it, tell Purser.", "platform.act_stopped": "Nothing changed.", "platform.act_dropped": "Nothing changed. Purser can ask for it again.",
   "auditor_link.made": "If you did not expect it, sign in to Purser Cloud and end the link (GET /v1/headless/auditor-links lists them, POST /v1/headless/auditor-links/{id}/revoke ends one): until then whoever has it reads the company's approvals record.",
   "incident.opened": "Sign in to Purser Cloud, open Records, Incidents, and read it there: the hours to tell the authority are counted there.",
   "incident.decided": "Sign in to Purser Cloud, open Records, Incidents, and read it there.",
@@ -52,11 +54,16 @@ const NOTICE_NEXT: Record<string, string> = {
 
 NOTICE_NEXT["key.ended_with_passkey"] = "Whatever used a stopped key, such as the import from your own computer or a connected assistant, does nothing until it gets a new one: sign in to Purser Cloud, open Settings, API keys, and make it there. Revoke a key that goes on if you do not know it.";
 const BOOKS_NEXT = "No payment is made or signed by this: what you sign on the approval page comes from the engine itself. Until it is put right, do not go by the invoices, payments and books on the other pages. Look in Settings, API keys, and revoke a sync key you do not know. Purser sees this alarm too and can put the books back.";
+NOTICE_NEXT["passkey.unusual_use"] = "Ask the person this passkey belongs to whether they signed. If they did not, stop all payments on the Home page of Purser Cloud and remove the passkey in Settings.";
+NOTICE_NEXT["approval.one_browser"] = "Do these two people share a computer? Then this is nothing. If not, one person may hold both names: ask them both, and look at the payment before it is paid.";
+NOTICE_NEXT["session.new_place"] = "Was it that person? Then nothing needs doing. If not, sign in to Purser Cloud, open Settings, Your sessions, and end it, or have an owner deactivate the person. Until they confirm with their passkey, that session changes no setting and makes no key.";
 NOTICE_NEXT["approval_key.unusual_use"] = "Ask the person this key belongs to whether they signed. If they did not, stop all payments on the Home page of Purser Cloud and remove the key in Settings. A payment that is approved already may still be cancelled before it is paid.";
 const STOPPED_NEXT = "What this key signed before stands; it approves nothing new and confirms no other key. Another approval key goes on working. To get a new one, sign in to Purser Cloud and open Settings, If a passkey or a person is lost: it says what to do, also when this was the only key.";
 NOTICE_NEXT["approval_key.model_stopped"] = STOPPED_NEXT;
 NOTICE_NEXT["books.feed_refused"] = BOOKS_NEXT;
 NOTICE_NEXT["books.feed_changed"] = BOOKS_NEXT;
+NOTICE_NEXT["payments.record_refused"] = "Nothing was sent to the bank, and nothing will be until Purser has looked into it. You do not need to do anything; ask Purser if you hear nothing within a working day.";
+NOTICE_NEXT["payments.record_accepted"] = "Nothing was paid, signed or approved by it. Compare your last payments with your bank statement, and tell Purser if one is missing.";
 NOTICE_NEXT["books.repaired"] = "Nothing was paid, signed or approved by it, and the rows taken out are kept. Look in Settings, API keys, and revoke a sync key you do not know.";
 
 /** What happened, in the words of the e-mail's subject (a kind not listed reads "A security setting changed"). */
@@ -98,6 +105,9 @@ export const NOTICE_WORDS: Record<string, string> = {
   "approval_key.pq_recovery_confirmed": "A lost post-quantum key is replaced",
   "approval_key.pq_recovery_cancelled": "A lost post-quantum key is not replaced",
   "approval_key.unusual_use": "An approval key was used in an unusual way",
+  "passkey.unusual_use": "A passkey signed in an unusual way",
+  "approval.one_browser": "Two people signed one payment in the same browser",
+  "session.new_place": "Somebody signed in from a browser or a country not used before",
   "approval_key.model_stopped": "An approval key stopped: the FIDO Alliance reports its kind as unsafe",
   "approval_key.vetoed": "An approval key in its cooling-off was stopped by another person",
   "approval.voided": "Approvals signed by a key that stopped went back for a new signature",
@@ -148,6 +158,7 @@ export const NOTICE_WORDS: Record<string, string> = {
   "alert.target_added": "An approval alert target was added",
   "alert.target_removed": "An approval alert target was removed",
   "alert.target_confirmed": "A new alert target was confirmed by a second owner",
+  "webhook.secret_changed": "The signing secret of the company's webhook was changed",
   "webhook.set": "The company's signed webhook was set or changed",
   "webhook.removed": "The company's signed webhook was removed",
   "chat_hook.set": "A Slack or Teams webhook was set or changed",
@@ -160,6 +171,8 @@ export const NOTICE_WORDS: Record<string, string> = {
   "security.mail_days_fewer": "E-mail without an invoice goes sooner",
   "books.feed_refused": "Your company's books in Purser Cloud stand still: what its engine writes is refused",
   "books.feed_changed": "Rows in your company's books are not what Purser's engine wrote",
+  "payments.record_refused": "The bank gateway stopped a payment: your company's records are older than the last ones it saw",
+  "payments.record_accepted": "Purser put your company's records back from a copy, and payments may go on from there",
   "books.repaired": "Purser put your company's books back to what its engine wrote",
   "audit.checkpoint_reset": "The audit checkpoints of the company's engine started afresh",
   "approval_key.logged": "An approval key event was written to the company's key log",
@@ -183,6 +196,11 @@ export const NOTICE_WORDS: Record<string, string> = {
   "pilot.agreement_recorded": "Purser recorded your signed pilot agreement",
   "pilot.agreement_withdrawn": "Purser withdrew the record of your pilot agreement: no new invoices of your own come in",
   "pilot.settings_changed": "The platform changed the company's pilot sandbox settings",
+  "platform.act_waits": "Purser asked for a change to your company: it starts in a day",
+  "platform.act_started": "A change Purser asked for in your company started",
+  "platform.act_stopped": "A change Purser asked for in your company was stopped",
+  "platform.act_dropped": "A change Purser asked for in your company was not made",
+  "company.quota_raised": "Purser lets your company add more people and keys for some days",
   "pilot.ending": "Your Purser pilot ends soon",
   "pilot.ended": "Your Purser pilot has ended",
   "pilot.closed": "Your Purser pilot is closed and its data will be deleted",
@@ -212,9 +230,9 @@ const factLine = (k: string, v: string): string => {
 };
 
 /** Notices that wait for a second person: told to everyone who can stop or confirm, the CFO too, not to the owners alone. */
-const DECIDERS_TOLD = /^(security\.loosening_|policy\.waits$|notary\.device_reenrol_requested$|approval_key\.pq_recovery_|cfo\.leaves)/;
+const DECIDERS_TOLD = /^(security\.loosening_|platform\.act_|policy\.waits$|approval\.one_browser$|notary\.device_reenrol_requested$|approval_key\.pq_recovery_|cfo\.leaves)/;
 /** What starts by itself unless somebody stops it, and a data breach: a flood of other notices never uses up their e-mails (./mailOut.ts MAILS_PER_DAY). */
-const COUNTED_APART = /^(security\.loosening_|policy\.waits$|notary\.device_reenrol_requested$|approval_key\.(added$|pq_recovery_)|cfo\.leaves|guard\.lift_wait$|recovery\.|incident\.breach_)/;
+const COUNTED_APART = /^(security\.loosening_|platform\.act_|policy\.waits$|notary\.device_reenrol_requested$|approval_key\.(added$|pq_recovery_)|cfo\.leaves|guard\.lift_wait$|recovery\.|incident\.breach_)/;
 const apart = (kind: string): { waits?: true } => (COUNTED_APART.test(kind) ? { waits: true } : {});
 interface Told { id: string; email: string | null }
 /** Words somebody typed (a person's name, a key's) in a notice that says it carries no link: on one line, and none in them. */

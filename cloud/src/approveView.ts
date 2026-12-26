@@ -30,6 +30,7 @@
 // server asks for a fresh passkey check of the session (./guard.ts), this page asks it, once, and sends the same signed
 // body again. A session that ended leads to the sign-in and back to this approval (./sessionWarn.ts), nowhere else.
 
+import { BROWSER_MARK_JS } from "./sameBrowser.js";
 import { AFTER_SIGN_JS } from "./afterSign.js";
 import { APPROVAL_ANSWER_JS } from "./approvalAnswer.js";
 import { HELD_KEY_JS } from "./consoleHeld.js";
@@ -276,6 +277,7 @@ function el(tag,cls,kids){const e=document.createElement(tag);if(cls)e.className
 const note=(text,tone)=>{const n=el('p','note '+(tone||'info'),text);if(tone==='bad')n.setAttribute('role','alert');return n};
 const btn=(text,cls)=>{const b=el('button',cls||'',text);b.type='button';return b};
 class Expired extends Error{}
+` + BROWSER_MARK_JS + String.raw`
 const b64u=(buf)=>{let s='';for(const b of new Uint8Array(buf))s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const fromB64u=(s)=>{const n=s.replace(/-/g,'+').replace(/_/g,'/');const bin=atob(n+'==='.slice((n.length+3)%4));return Uint8Array.from(bin,(c)=>c.charCodeAt(0))};
 ${/* The console's session, in this tab only (cloud/src/console.ts KEY). This page adds to it only what the console would: a */""}
@@ -284,7 +286,7 @@ const KEPT=(()=>{try{const s=JSON.parse(sessionStorage.getItem('purser.cloud.ses
 const SESSION=KEPT&&KEPT.exp>Date.now()&&!KEPT.guest?KEPT:null;
 async function api(path,o){o=o||{};const headers={authorization:'Bearer '+SESSION.token};if(o.body!==undefined)headers['content-type']='application/json';
   ${/* The fresh passkey check of this session (cloud/src/stepUp.ts), while it lasts. */""}
-  if(SESSION.up&&SESSION.up.exp>Date.now())headers['x-purser-step-up']=SESSION.up.token;
+  if(SESSION.up&&SESSION.up.exp>Date.now())headers['x-purser-step-up']=SESSION.up.token;if(path.endsWith('/approve'))headers['x-purser-browser']=brMark();
   ${/* No answer at all, or one cut off on the way: a TypeError, by which a lost approval is known (./approvalAnswer.ts answerLost). */""}
   const r=await fetch(path,{method:o.method||'GET',headers,body:o.body===undefined?undefined:JSON.stringify(o.body),cache:'no-store'}).catch(()=>{throw new TypeError(t('cs.no_answer'))});
   ${/* A passkey the check did not take is a 401 too (o.check): the session itself still stands, or its next request says so. */""}
@@ -324,7 +326,7 @@ const drawWhy=(text,tone)=>{draw([note(text,tone),back()]);if(tone!=='bad')sayOn
 keepFocus(main);
 const stamp=(iso)=>{const d=new Date(iso);return isNaN(d)?String(iso):d.toLocaleString(LANG==='nl'?'nl-NL':'en-GB',{dateStyle:'medium',timeStyle:'short'})};
 ${/* The top of the screen: the amount (big, in the person's language, the signed decimal beside it), then the payee. */""}
-function headline(m){
+function headline(m,signed){
   const parts=[];
   const at=(e,path,role)=>{e.dataset.path=path;e.dataset.role=role;return e};
   for(const a of m.amounts){const cur=avVisible(String(a.currency)),big=at(el('p','amount',[at(el('span','',cur),a.currency_path,'currency'),(a.display||cur+' '+avVisible(String(a.value))).slice(cur.length)]),a.path,'amount');if(m.amounts.indexOf(a)===0)big.id='av-amount';
@@ -338,7 +340,10 @@ function headline(m){
     const said=acct?sayAccount(m.account.text,LANG):null;if(said)acct.setAttribute('aria-hidden','true');
     parts.push(el('div','pay',[el('p','k',t('av.payee')),who,acct?el('p','acct',[el('span','',t('av.account')+' '),acct,said?el('span','vh',said.say):null]):null]))}
   if(m.open.rows.length){const dl=el('dl','open',m.open.rows.map(openRow));dl.id='av-open';parts.push(dl)}
-  return el('section','head',[m.test_money?el('p','badge',t('av.test_money')):null,...parts])}
+  const g=el('div','ring'+(signed?' on':''));g.setAttribute('aria-hidden','true');
+  return el('section','head',[el('div','top',[signed===null?null:g,el('div','',[signed===null?null:el('p','is',t(signed?'av.ring_yes':'av.ring_no')),m.test_money?el('p','badge',t('av.test_money')):null])]),...parts])}
+${/* The ring closes when the engine says approved, never at the press. */""}
+const ringOn=()=>{const g=document.querySelector('.ring');if(g){g.classList.add('on');document.querySelector('.is').textContent=t('av.ring_yes')}};
 ${/* One open row: its name in words (or, for a field left over, the name it is signed under) and its value. */""}
 const openText=(r)=>(r.time?stamp(r.time):r.day?sayDay(r.day,LANG):r.say?t(...r.say):r.text)+(r.each?' '+t('av.o.each'):'');
 const openRow=(r)=>{const dd=el('dd','',openText(r));dd.dir='auto';const row=el('div',r.raw?'left':'',[el('dt','',r.raw?[LABELS[r.raw]?t(LABELS[r.raw])+' ':null,el('code','path',r.raw)]:t(r.k)),dd]);row.dataset.paths=r.paths.join(' ');return row};
@@ -375,7 +380,8 @@ async function start(){
   const inWords=!m.batch&&(!m.amounts.length||!m.payee)&&facts.length?el('section','head',[el('h2','',t('av.facts_h')),...facts.map(([k,x])=>el('div','fact',[el('p','k',avVisible(k)),el('p','',avVisible(x))]))]):null;if(inWords)inWords.id='av-facts';
   ${/* The engine's own answer too, for a batch as for any other: what it found wrong is said, and there is no button. */""}
   const unseen=noSign(p,LANG);
-  const kids=[headline(m),ai];
+  ${/* Signed only when this person did; a payment that no longer waits says what became of it below, and gets no ring. */""}
+  const kids=[headline(m,p.status==='PENDING_APPROVAL'?signedByMe(p,((eng&&eng.my_passkeys)||[]).map((k)=>k.credential_id)):null),ai];
   for(const w of m.warnings)kids.push(note(t('av.w.'+w),'warn'));
   if(m.odd.length)kids.push(note(t('av.w.fields',{paths:m.odd.join(', ')}),'warn'));
   for(const w of warningsOf(p,LANG))kids.push(note(w,'warn'));
@@ -459,6 +465,7 @@ async function start(){
         const r=x.answer;
         if(r.status==='second_key'){say(note(r.message,'warn'));setTimeout(start,800);return}
         if(r.status!=='approved'){say(note(r.code==='pq_key_missing'?t('cs.pq.lost_here'):r.code==='account_differs'?t('av.account_differs'):/cannot tell at which bank/.test(r.message)?t('av.bank_unknown'):r.message,r.status==='cosigned'?'info':'bad'));if(r.status==='cosigned')b.remove();return}
+        ringOn();
         ${/* At once: the payment ran, or did not. The proposal is read again, and what cannot be read is not guessed. */""}
         if(!r.cooldown_until){const q=await readAgain().catch(()=>null),when={when:stamp(new Date().toISOString())};
           await tell(q,r.settled||null,'',MOVES_NOTHING.includes(p.kind)?afw('signed',when):t('cs.eng.you_signed',when));return}
@@ -490,24 +497,26 @@ start();
 const { light: L, dark: D } = PALETTE;
 const APPROVE_VIEW_CSS = `
 @font-face{font-family:"Mona Sans";src:url(/assets/mona-sans.woff2) format("woff2");font-weight:200 900;font-stretch:75% 125%;font-display:swap}
-@font-face{font-family:Inter;src:url(/assets/inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
 :root{--bg:${L.bg};--card:${L.surface};--raise:${L.sunken};--ink:${L.text};--sub:${L.muted};--line:${L.border};--brand:${L.accent};--brand-ink:${L["on-accent"]};--warn-bg:${L.sunken};--warn:${L.warn};--bad-bg:${L.sunken};--bad:${L.warn};--ok-bg:${L.sunken};--ok:${L.text};--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 @media (prefers-color-scheme:dark){:root{--bg:${D.bg};--card:${D.surface};--raise:${D.sunken};--ink:${D.text};--sub:${D.muted};--line:${D.border};--brand:${D.accent};--brand-ink:${D["on-accent"]};--warn-bg:${D.sunken};--warn:${D.warn};--bad-bg:${D.sunken};--bad:${D.warn};--ok-bg:${D.sunken};--ok:${D.text}}}
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Mona Sans",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
 .bar{display:flex;align-items:center;gap:8px;max-width:560px;margin:0 auto;padding:20px 16px 4px;font-size:18px;font-weight:600}
 .bar .sub{font-weight:400;color:var(--sub);font-size:15px;line-height:1.35;margin:0}
 .vh{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 main{max-width:560px;margin:0 auto;padding:16px 16px 40px}
 .head{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;margin:0 0 12px}
 .k{margin:0;color:var(--sub);font-size:15px}
-.amount{margin:2px 0 0;font:700 28px/1.2 "Mona Sans",Inter,system-ui,sans-serif;font-stretch:112%;letter-spacing:-.03em;overflow-wrap:anywhere}
+.amount{margin:2px 0 0;font:700 36px/1.1 "Mona Sans",system-ui,sans-serif;font-stretch:112%;letter-spacing:-.04em;overflow-wrap:anywhere}
 .amt{margin:0 0 14px}
 .open{margin:16px 0 0}.open>div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 16px;padding:9px 0;border-top:1px solid var(--line);font-size:16px}.open dt{color:var(--sub)}.open dd{margin:0;overflow-wrap:anywhere;min-width:0}.open .left dt{color:var(--ink)}.open .left dd{color:var(--warn);font-weight:600}
-.who{margin:2px 0 0;font-size:18px;line-height:1.25;font-weight:600;overflow-wrap:anywhere}
+.who{margin:2px 0 0;font-size:20px;line-height:1.25;font-weight:600;overflow-wrap:anywhere}
 .acct{margin:4px 0 0;color:var(--sub)}
 .fact{padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.fact p{margin:0}
-.badge{display:inline-block;margin:0 0 10px;color:var(--sub);font-size:15px}
+.badge{margin:2px 0 0;color:var(--sub);font-size:15px}
+.top{display:flex;align-items:center;gap:16px;margin:0 0 20px}.is{margin:0;font-weight:600}
+.ring{flex:none;width:72px;height:72px;border-radius:50%;background:var(--sub);opacity:.55;-webkit-mask:radial-gradient(circle,#0000 15px,#000 16px),repeating-radial-gradient(circle,#000 0 1px,#0000 1.7px 4px);-webkit-mask-composite:source-in;mask:radial-gradient(circle,#0000 15px,#000 16px),repeating-radial-gradient(circle,#000 0 1px,#0000 1.7px 4px);mask-composite:intersect}
+.ring.on{opacity:1;background:conic-gradient(#d6336c,#7c3aed,#2f54eb,#0d9488,#2f54eb,#7c3aed,#d6336c);animation:ring .7s ease-out}@keyframes ring{from{transform:rotate(-90deg) scale(.86);opacity:.3}}
 code{font-family:var(--mono);font-size:.92em;overflow-wrap:anywhere}
 .note{margin:8px 0;padding:12px 16px;border-radius:12px;background:var(--raise);font-size:15px}
 .note.warn{background:var(--warn-bg);color:var(--warn);border-color:transparent}
@@ -528,10 +537,10 @@ h2{font-size:18px;margin:0 0 2px}
 .hash .k{display:block}
 .ev-row .ev-btn{min-height:44px;padding:8px 16px;border:1px solid var(--sub);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;cursor:pointer}:root[data-easy=on]{--sub:var(--ink);--line:var(--ink)}
 .act{margin:16px 0 0}details.why{margin:10px 0 0;font-size:15px}details.why summary{cursor:pointer;font-weight:500;min-height:44px;display:flex;align-items:center}details.why ul{margin:6px 0 0;padding-left:18px}details.why li{margin:4px 0;line-height:1.45}
-button.primary,a.primary{display:block;box-sizing:border-box;text-align:center;text-decoration:none;width:100%;min-height:52px;padding:12px 24px;border:0;border-radius:26px;background:var(--brand);color:var(--brand-ink);font:inherit;font-weight:600;font-size:16px;cursor:pointer}
+button.primary,a.primary{display:block;box-sizing:border-box;text-align:center;text-decoration:none;width:100%;min-height:52px;padding:12px;border:0;border-radius:12px;text-wrap:balance;background:var(--ink);color:var(--bg);font:inherit;font-weight:600;font-size:16px;cursor:pointer}
 button.primary:disabled{opacity:.6;cursor:progress}
 button:focus-visible,a:focus-visible{outline:3px solid var(--brand);outline-offset:3px}
-.back{display:inline-block;margin:14px 0 0;padding:12px 0;color:var(--brand);min-height:48px}
+.back{display:inline-block;margin:14px 0 0;padding:12px 0;color:var(--ink);text-underline-offset:3px;min-height:48px}
 ${BATCH_CARD_CSS.trim().replace(/\n/g, "")}
 ${EVERYONE_CSS.trim().replace(/\n/g, "")}
 @media (min-width:720px){main{padding-top:32px}.terms .row{display:grid;grid-template-columns:minmax(160px,38%) 1fr;gap:12px}.terms dd{margin:0}}

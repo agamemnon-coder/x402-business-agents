@@ -109,17 +109,39 @@ the triage does not see these findings.
   amount: 95. An agent misled into a very large payment at night: 76; by day: none. A careful insider at an ordinary hour
   with an ordinary amount: none. A company with a very large bill in the last weeks is blind to the next large one.
 
+### An agent that drifts from its task, or keeps trying after it was stopped
+
+Plain rules over what an agent did (`src/guard/detectors.ts`, 26 December). Nothing of what it wrote is read.
+
+- **It tries on after its access was taken back.** `noteRefusedTry` (`src/guard/refusedTries.ts`) counts each refused try, of an
+  outside agent over MCP and of an agent's token, and writes the 1st, 10th, 100th and 1,000th of an hour to the audit log, so nobody can fill the log with them. One is
+  told, ten pause the agent. One of Purser's own agents that tries on after it was revoked is written down once a day
+  (`src/policy/principals.ts` `authorize`) and told. Tries with a key nobody knows are one count together, told at a hundred.
+- **One tool after another.** Four different tools refused within an hour are told, seven pause it.
+- **Amounts that climb.** Five or more payments in a day, each larger than the one before, from at most half the CFO's
+  limit to pay alone to at least eight tenths of it, and at least half of all its payments that day: told. Among many
+  ordinary bills some always climb by chance, so a climb hidden among twice as many other payments is not seen. It
+  runs on the runner and only tells. Looked at after every payment, ordinary bills look like such a climb on 0.2 of a hundred
+  days with six bills, 3.5 with ten and 13.7 with thirty (`climbs_on_busy_days` in [behaviour-eval.json](behaviour-eval.json));
+  a rule joins Purser Cloud's guard only when it is quiet on busy days too, so this one is not among its rules.
+- **Outside its task.** Two payments in a day refused as outside its task mandate or task token are told, six pause it.
+
+**How often each rule is wrong** stands per rule in [behaviour-eval.json](behaviour-eval.json) (`every_rule`), on the same
+120 made-up firms (at most six payments a day each), with the small things that go wrong in an ordinary firm as we guess them: an agent that drifts 1.59
+times for each firm in a year, an agent that keeps trying 0.74 times. Rules that nothing ordinary was made up for are named
+there as not measured. The planted drifts were found in 120 of 120 firms, the climbing amounts in 119.
+
 ### Which attacks of the red team it sees
 
 [guard-redteam.json](guard-redteam.json) (`npm run guard:redteam`) runs every attack of the
-[red team](../redteam/coverage.md) and lets the detectors read what it left in the runner's log: 16 of 53 leave something
-a rule sees, 9 of them only since 25 December. For each of the others it says why not. All 53 are stopped by another
+[red team](../redteam/coverage.md) and lets the detectors read what it left in the runner's log: 17 of 53 leave something
+a rule sees, 10 of them only since 25 December. For each of the others it says why not. All 53 are stopped by another
 control before money moves; this is only about whether the owners also hear of it. Two gaps were closed at the source: an
 invoice with a false account or hidden text is now seen when it comes in (`ap.received`; orders to the AI in its plain text
 were seen before), and an approval refused in Purser Cloud is a failed passkey check in the log, where before it was logged as one that verified.
 
-**Still without a rule:** a revoked agent, or one that goes on after the emergency stop, is refused before anything is
-written, so the guard cannot see that it keeps trying.
+**Still without a rule:** an agent that goes on after the emergency stop is refused before anything is written, so the
+guard cannot see that it keeps trying.
 
 ## What it may do, and what each action needs
 
@@ -212,8 +234,9 @@ at most three hours a day without the owner deciding, with the passkey, to stop 
   for twenty minutes (`cloud/src/monitor.ts cloudHealth`), or for eighty where the deployment's configuration says that its
   only cron is hourly (`GUARD_EVERY=hourly`, the demo's; unset is twenty, and production always is). Beside it, `guard_failed` says for how many companies the last
   pass failed: a count, never a name (the log has the company). One company the guard fails for every time shows there,
-  while `guard_ok` stays true for the others: watch both. It does not turn the answer into a 503: payments go on, and
-  whoever reads the health has to look at this field.
+  while `guard_ok` stays true for the others: watch both. It does not turn the answer into a 503: payments go on. The
+  uptime monitor reads the field and tells the platform owner once when three looks in a row say so, and once when it is over
+  (`src/ops/uptime.ts`, `GUARD_LOOKS`).
 - **Before the long jobs (26 December).** In the hourly or daily run the guard passes before the jobs that open
   every company's engine or read a whole store, and again after the nightly autopilot on the run in which it fetched a
   company's books: those rows can be a day old. Only the wipe of the demo's visitor companies and what starts by itself

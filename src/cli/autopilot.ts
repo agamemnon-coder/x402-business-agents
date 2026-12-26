@@ -17,6 +17,7 @@ import { autopilotPass, defaultOwner, drain, parkedItems, releaseLease, retryIte
 import { isolatePdfs } from "../ap/pdfReaderChoice.js";
 import { ClaudeReader } from "../claude/reader.js";
 import { openDb } from "../db/open.js";
+import { aloneLimitInForce } from "../policy/aloneLimit.js";
 import { CONNECTOR_NAMES, type ConnectorName } from "../erp/connector.js";
 import { liveConnector } from "../erp/registry.js";
 import { execute } from "../executors/index.js";
@@ -99,7 +100,7 @@ async function main(): Promise<number> {
       // PURSER_GUARD=off leaves it out; with no Claude key it runs on its detectors alone.
       if (process.env.PURSER_GUARD !== "off" && Date.now() - guardAt >= GUARD_EVERY_MS) {
         guardAt = Date.now();
-        const g = await runnerGuardPass(db, { run: process.env.KIT11_ANTHROPIC_API_KEY ? (spec) => runAgent(db, spec) : null, notify });
+        const limit = aloneLimitInForce(db), g = await runnerGuardPass(db, { aloneEur: limit ? Number(limit.amount) : null, run: process.env.KIT11_ANTHROPIC_API_KEY ? (spec) => runAgent(db, spec) : null, notify });
         const acted = g.report.tenants.reduce((n, t) => n + t.done.length, 0), proposed = g.report.tenants.reduce((n, t) => n + t.proposals.length, 0);
         if (acted || proposed || g.drift.missed) console.log(`${new Date().toISOString()}  Sentinel Guard: ${acted} action(s), ${proposed} emergency-stop proposal(s) for the CFO${g.drift.missed ? `; DRIFT: ${g.drift.why}` : ""}`);
       }

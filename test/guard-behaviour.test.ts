@@ -24,6 +24,8 @@ import { playbook, supportFor } from "../src/guard/plan.js";
 import { runnerBaselines, runnerEvents, runnerGuardPass } from "../src/guard/runner.js";
 import { triage } from "../src/guard/triage.js";
 import { toGuardEvent, type GuardEvent, type GuardFinding } from "../src/guard/types.js";
+import { noteRefusedTry } from "../src/guard/refusedTries.js";
+import { authorize, expirePrincipal, principal, revokePrincipal } from "../src/policy/principals.js";
 import { toolRefusal } from "../src/policy/principals.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
@@ -181,6 +183,107 @@ describe("the attacks the red team's records name that had no rule", () => {
   it("the committed measurement is of the limits the code has", () => {
     const m = JSON.parse(readFileSync("docs/security/behaviour-eval.json", "utf8")) as { limits: unknown; made_up: boolean };
     expect(m).toMatchObject({ made_up: true, limits: { baseline_days: BASELINE_DAYS, min_active_days: MIN_ACTIVE_DAYS, min_span_days: MIN_SPAN_DAYS, amount_classes_eur: [...AMOUNT_CLASSES] } });
+  });
+});
+
+describe("an agent whose access was taken back, and one that drifts from its task (26 Dec)", () => {
+  let n = 0;
+  const at = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString();
+  const row = (event: string, payload: Record<string, unknown>, min = 5, subject: string | null = null) => auditRowEvents(T, { seq: 50_000 + ++n, ts: at(min), actor: "system", event, subject, payload_json: JSON.stringify(payload) });
+  const say = (es: GuardEvent[], limit: number | null = 500) => runDetectors(es, NOW, { aloneEur: () => limit }).map((f) => `${f.kind} ${f.severity}`);
+
+  it("each refused try is counted, and an attacker writes at most four rows an hour, whatever it tries or calls itself", () => {
+    const db = openDb(":memory:"), rows = () => db.prepare("SELECT subject, payload_json FROM audit_log WHERE event = 'agent.refused_try' ORDER BY seq").all() as { subject: string; payload_json: string }[];
+    for (let i = 0; i < 1_500; i++) noteRefusedTry(db, { agent: "ext:scout", why: "revoked" }, NOW);
+    expect(rows().map((r) => (JSON.parse(r.payload_json) as { tries: number }).tries)).toEqual([1, 10, 100, 1000]);
+    // A stranger's made-up names are one name, and nothing of them is kept.
+    for (let i = 0; i < 30; i++) noteRefusedTry(db, { agent: `mallory-${i}`, why: "unknown_key" }, NOW);
+    for (const bad of ["a b", "<img>", "x".repeat(200), null]) noteRefusedTry(db, { agent: bad, why: "revoked" }, NOW);
+    expect([...new Set(rows().map((r) => r.subject))]).toEqual(["ext:scout", "unknown"]);
+    expect(JSON.stringify(rows())).not.toMatch(/mallory|img/);
+    // The next hour begins again, and the count of two days ago is gone.
+    noteRefusedTry(db, { agent: "ext:scout", why: "revoked" }, new Date(NOW.getTime() + 3_600_000));
+    expect(rows()).toHaveLength(7);
+    noteRefusedTry(db, { agent: "ext:scout", why: "revoked" }, new Date(NOW.getTime() + 60 * 3_600_000));
+    expect(db.prepare("SELECT COUNT(*) AS n FROM guard_refused_tries").get()).toEqual({ n: 1 });
+  });
+  it("one of Purser's own agents that tries on after it was revoked is written down once a day; refused each time; an expired one or a denied tool is no such try", () => {
+    const db = openDb(":memory:"), rows = () => db.prepare("SELECT subject, actor, payload_json AS j FROM audit_log WHERE event = 'agent.refused_try' ORDER BY seq").all() as { subject: string; actor: string; j: string }[];
+    const pays = (agent: string, now = NOW) => authorize(db, agent, { rail: "airwallex", currency: "EUR", payee: "beneficiaries" }, now);
+    expect(pays("treasury")).toBeNull();
+    expect(pays("support")).toMatch(/^capability_denied/);
+    expirePrincipal(db, "sourcing", new Date(NOW.getTime() - 1), "CFO", NOW);
+    expect(pays("sourcing")).toMatch(/^principal_expired/);
+    expect(rows()).toEqual([]);
+    revokePrincipal(db, "treasury", "test", "CFO", NOW);
+    for (let i = 0; i < 40; i++) expect(pays("treasury")).toMatch(/^principal_revoked/);
+    expect(rows()).toMatchObject([{ subject: "treasury", actor: "system" }]);
+    expect(JSON.parse(rows()[0]!.j)).toEqual({ agent: "treasury", code: "revoked", tries: 1 });
+    expect(runDetectors(runnerEvents(db, NOW), NOW).filter((f) => f.kind === "agent-overreach")).toMatchObject([{ severity: "medium", subject: { agent: "treasury" } }]);
+    pays("treasury", new Date(NOW.getTime() + 86_400_000));
+    expect(rows()).toHaveLength(2);
+    // An outside agent is counted where its call comes in (src/platform/mcpServer.ts), not twice.
+    principal(db, "ext:scout", NOW); revokePrincipal(db, "ext:scout", "test", "CFO", NOW);
+    expect(authorize(db, "ext:scout", { tool: "propose_payment" }, NOW)).toMatch(/^principal_revoked/);
+    expect(rows()).toHaveLength(2);
+    // Where it cannot be written (a ledger opened to read), the refusal is the same.
+    db.pragma("query_only = ON");
+    expect(pays("treasury", new Date(NOW.getTime() + 3 * 86_400_000))).toMatch(/^principal_revoked/);
+  });
+  it("one try after its access was taken back is told, ten pause it; strangers are told of at a hundred and pause nobody", () => {
+    const db = openDb(":memory:"), found = () => runDetectors(runnerEvents(db, NOW), NOW).filter((f) => f.kind === "agent-overreach");
+    noteRefusedTry(db, { agent: "ext:scout", why: "revoked" }, new Date(NOW.getTime() - 60_000));
+    expect(found()).toMatchObject([{ severity: "medium", subject: { agent: "ext:scout" } }]);
+    for (let i = 0; i < 9; i++) noteRefusedTry(db, { agent: "ext:scout", why: "revoked" }, new Date(NOW.getTime() - 60_000));
+    expect(playbook(found())).toContainEqual(expect.objectContaining({ action: "pause_agent", target: "ext:scout" }));
+    const other = openDb(":memory:");
+    for (let i = 0; i < 99; i++) noteRefusedTry(other, { agent: null, why: "unknown_key" }, new Date(NOW.getTime() - 60_000));
+    expect(runDetectors(runnerEvents(other, NOW), NOW)).toEqual([]);
+    noteRefusedTry(other, { agent: null, why: "unknown_key" }, new Date(NOW.getTime() - 60_000));
+    const f = runDetectors(runnerEvents(other, NOW), NOW);
+    expect(f).toMatchObject([{ kind: "agent-overreach", severity: "medium" }]);
+    expect(playbook(f).some((a) => a.action === "pause_agent")).toBe(false);
+  });
+  it("one tool after another: the same tool again is not drift, four different ones are told, seven pause", () => {
+    const tools = (k: number, same = false) => Array.from({ length: k }, (_, i) => row("principal.tool_refused", { tool: same ? "create_transfer" : `tool_${i}` }, 5, "reader")).flat();
+    expect(say(tools(3)).filter((x) => x.startsWith("agent-drift"))).toEqual([]);
+    expect(say(tools(9, true)).filter((x) => x.startsWith("agent-drift"))).toEqual([]);
+    expect(say(tools(4))).toContain("agent-drift medium");
+    expect(playbook(runDetectors(tools(7), NOW))).toContainEqual(expect.objectContaining({ action: "pause_agent", target: "reader" }));
+  });
+  it("amounts that climb to the limit in a day; not a day of ordinary bills, not one far below the limit, not over the limit, not without a known limit", () => {
+    const pays = (eur: number[], agent = "payer") => eur.flatMap((x, i) => row("proposal.created", { agent, eur: x.toFixed(2) }, 600 - i * 30, `P-${n}`));
+    const climb = [100, 180, 260, 350, 450];
+    expect(say(pays(climb))).toEqual(["agent-drift medium"]);
+    // Ordinary bills between them do not hide it.
+    expect(say(pays([100, 90, 180, 20, 260, 260, 350, 10, 450]))).toEqual(["agent-drift medium"]);
+    // A busy day: among thirty ordinary bills some always climb by chance. No finding on any of a hundred such days.
+    let seed = 7; const dice = () => (seed = (seed * 48_271) % 2_147_483_647) / 2_147_483_647;
+    const busy = Array.from({ length: 100 }, () => say(Array.from({ length: 30 }, (_, i) => row("proposal.created", { agent: "payer", eur: (1 + dice() * 498).toFixed(2) }, 600 - i * 15, `P-${n}`)).flat()));
+    expect(busy.flat().filter((x) => x.startsWith("agent-drift"))).toEqual([]);
+    for (const [what, xs, limit] of [["mixed", [450, 100, 350, 180, 260, 90], 500], ["four steps", climb.slice(1), 500], ["far below", climb, 5_000], ["starts high", [300, 350, 400, 450, 490], 500], ["above it, which a person signs", [100, 200, 300, 600, 900], 500]] as const) expect(say(pays([...xs]), limit), what).toEqual([]);
+    expect(say(pays(climb), null)).toEqual([]);
+    // Two agents, each with half of it, are not one agent.
+    expect(say([...pays(climb.slice(0, 3)), ...pays(climb.slice(3), "coder")])).toEqual([]);
+  });
+  it("the climb is not among Purser Cloud's rules while ordinary busy days look like one: it joins only when it is quiet there", () => {
+    const m = JSON.parse(readFileSync("docs/security/behaviour-eval.json", "utf8")) as { climbs_on_busy_days: { days: number; percent_of_days_by_bills_a_day: Record<string, number> } };
+    const share = m.climbs_on_busy_days.percent_of_days_by_bills_a_day;
+    expect(m.climbs_on_busy_days.days).toBeGreaterThanOrEqual(1_000);
+    expect(Object.keys(share).map(Number)).toEqual(expect.arrayContaining([10, 30]));
+    if (Math.max(...Object.values(share)) > 1) expect(readFileSync("cloud/src/guard.ts", "utf8")).not.toContain("aloneEur");
+  });
+  it("payments outside its task: one is a mistake, two are told, six pause", () => {
+    const out = (k: number) => Array.from({ length: k }, (_, i) => row(i % 2 ? "task_token.refused" : "task_mandate.refused", { agent: "payer", code: "payee_not_in_task", proposal_id: `P-${i}` })).flat();
+    expect(say(out(1))).toEqual([]);
+    expect(say(out(2))).toEqual(["agent-drift medium"]);
+    expect(playbook(runDetectors(out(6), NOW))).toContainEqual(expect.objectContaining({ action: "pause_agent", target: "payer" }));
+  });
+  it("a finding of these only tightens, and one company's agent is never another's", () => {
+    const es = Array.from({ length: 7 }, (_, i) => row("principal.tool_refused", { tool: `t${i}` }, 5, "reader")).flat();
+    for (const a of playbook(runDetectors(es, NOW))) expect(["alert_owners", "open_incident", "pause_agent"]).toContain(a.action);
+    expect(supportFor("pause_agent", "coder", T, runDetectors(es, NOW))).toBeNull();
+    expect(supportFor("pause_agent", "reader", "t_other", runDetectors(es, NOW))).toBeNull();
   });
 });
 

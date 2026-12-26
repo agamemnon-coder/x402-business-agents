@@ -25,7 +25,7 @@ import { z } from "zod";
 import type { PublicKeys } from "../crypto/pqChannelAuth.js";
 import type { RecipientPublic, RecipientSecret } from "../crypto/pqenc/envelope.js";
 import { type CopyKeys, sealedTo } from "./copyKeys.js";
-import { BackupRefused, compareFacts, engineSource, factsOf, fetchBackup, loadSql, makeBackup, openBackup, pushBackup, type BackupKind, type BackupSigner, type Destination, type Manifest } from "./offsiteBackup.js";
+import { BackupRefused, checkSql, compareFacts, docSource, engineCopyName, engineSource, factsOf, fetchBackup, loadSql, makeBackup, openBackup, PIECES_TABLE, pushBackup, type BackupKind, type BackupSigner, type Destination, type Manifest } from "./offsiteBackup.js";
 
 /** The databases a copy is taken of: each with the Worker whose engines go with it and its settings file. */
 export const PLATFORMS: Readonly<Record<string, { worker: string; config: string }>> = {
@@ -235,6 +235,46 @@ export async function checkCopy(o: CheckOptions): Promise<{ list: CopyList; name
     o.say?.(`${p.kind === "d1" ? `database ${p.source}` : `engine of ${p.source.slice(p.source.indexOf(".") + 1)}`}: opened, ${p.rows} rows, the same as when it was sealed`);
   }
   return { list, name, forgotten };
+}
+
+export interface NightlyOptions { dest: Destination; secret: RecipientSecret; signer: PublicKeys; database: string; now?: Date }
+/** An engine as its newest nightly copy holds it, in memory: checked, with its documents. Close `db` after use. */
+export interface NightlyEngine { name: string; taken_at: string; age_hours: number; rows: number; pieces: number; db: ReturnType<typeof loadSql> }
+
+/**
+ * The newest copy one company's engine made of itself (cloud/src/engine/nightlyCopy.ts), opened with the owner's key and
+ * held to what was sealed, as checkCopy does; then the documents it names, each opened and counted the same way and put
+ * beside it. In memory: nothing is written to disk. Throws at the first thing that is not as it was, a missing document included.
+ */
+export async function openNightly(o: NightlyOptions, company: string): Promise<NightlyEngine> {
+  const platform = PLATFORMS[o.database];
+  if (!platform) throw new BackupRefused(`--database is one of ${Object.keys(PLATFORMS).join(", ")}`);
+  if (!COMPANY.test(company)) throw new BackupRefused("not a company's id");
+  const source = engineSource(platform.worker, company), names = (await o.dest.list()).filter((f) => f.endsWith(".index.json")).map((f) => f.slice(0, -".index.json".length)).sort();
+  const newest = async (kind: "engine" | "engine-doc", of: string) => {
+    const name = names.filter((n) => n.startsWith(engineCopyName(of, kind))).at(-1);
+    if (!name) return null;
+    const got = openBackup(await fetchBackup(o.dest, name), o.secret, { kind, source: of, signer: o.signer }), diff = compareFacts(got.manifest, await factsOf(kind, of, got.plaintext));
+    if (diff) throw new BackupRefused(`${name} is not what was sealed: ${diff}`);
+    return { name, ...got };
+  };
+  const ledger = await newest("engine", source);
+  if (!ledger) throw new BackupRefused(`no nightly copy of ${company} at ${o.dest.describe}`);
+  const db = loadSql(new TextDecoder().decode(ledger.plaintext), ":memory:", { ownNames: true });
+  try {
+    const pieces = db.prepare("SELECT 1 FROM sqlite_master WHERE name = ?").get(PIECES_TABLE) ? (db.prepare(`SELECT name FROM ${PIECES_TABLE} ORDER BY name`).all() as { name: string }[]).map((r) => r.name) : null;
+    if (!pieces) throw new BackupRefused(`${ledger.name} does not say which documents belong to it`);
+    for (const p of pieces) {
+      const doc = await newest("engine-doc", docSource(source, p));
+      if (!doc) throw new BackupRefused(`a document of ${company} is not in the copies (${p.slice(0, 14)}...)`);
+      const [table, ...rows] = checkSql(new TextDecoder().decode(doc.plaintext));
+      if (!table || !/^CREATE TABLE (IF NOT EXISTS )?do_(doc_chunks|sealed_docs) /.test(table) || rows.length !== 1 || !/^INSERT INTO "do_(doc_chunks|sealed_docs)" VALUES\(/.test(rows[0]!)) throw new BackupRefused(`${doc.name} is not a document's piece`);
+      db.prepare(table.replace(/^CREATE TABLE (IF NOT EXISTS )?/, "CREATE TABLE IF NOT EXISTS ")).run();
+      db.prepare(rows[0]!).run();
+    }
+    db.prepare(`DROP TABLE ${PIECES_TABLE}`).run();
+    return { name: ledger.name, taken_at: ledger.manifest.created_at, age_hours: Math.round(((o.now ?? new Date()).getTime() - Date.parse(ledger.manifest.created_at)) / 360_000) / 10, rows: rowsIn(ledger.manifest), pieces: pieces.length, db };
+  } catch (e) { db.close(); throw e; }
 }
 
 /** For a person: the copy in one or two sentences. */

@@ -48,6 +48,7 @@ describe.skipIf(!hasTlc)("the small models, model-checked", () => {
     ["AdvBug_fresh_rid", "PurserAdversaries.tla", "Invariant NeverPaidTwice is violated"],
     ["AdvExp_no_trusted_display", "PurserAdversaries.tla", "Invariant SignedOnlyIntended is violated"],
     ["BudgetBug_own_agent_only", "PurserBudget.tla", "Invariant NeverOverALimit is violated"],
+    ["BudgetBug_own_rail_only", "PurserBudget.tla", "Invariant NeverOverALimit is violated"],
     ["BudgetBug_check_then_hold", "PurserBudget.tla", "Invariant NeverOverALimit is violated"],
     ["BudgetBug_release_on_lost_answer", "PurserBudget.tla", "Invariant NothingUncounted is violated"],
     ["BudgetBug_believe_empty_look_up", "PurserBudget.tla", "Invariant NothingUncounted is violated"],

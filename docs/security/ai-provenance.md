@@ -89,8 +89,8 @@ Since 25 December `POST /v1/ask/company/check` does the comparing: a signed-in p
 words, and Purser says whether they are an answer of this company's record, on which model and prompt it was given, and
 which signed checkpoint covers it ([`cloud/src/ask/check.ts`](../../cloud/src/ask/check.ts)). The checkpoints over a
 company's security events are signed every day with Ed25519 and ML-DSA-65 (`cloud/src/securityCheckpoints.ts`), so a hash
-changed later is found. The answer itself is not signed when it is given: until the next checkpoint its record stands
-unsigned, and the check says so. The public page's answers leave no record at all; only their own done event names the
+changed later is found. Until the next checkpoint the record itself stands unsigned, and the check says so; the answer
+carries a signature of its own (below). The public page's answers leave no record at all; only their own done event names the
 hash.
 
 Purser OS's answers (X-591-009, 12 December): every answer of the workstation's Ask and of Purser's agent carries a
@@ -162,3 +162,26 @@ model, template and input produced each AI output behind a payment, and that non
 - The provenance keys inside the measured engine's confidential VM.
 - A page on `/verify` for the `ai_provenance` part of a bundle (the command line checks it today).
 - Storing the case prompts themselves (sealed), so a record's `prompt_sha256` can be opened to an auditor.
+
+## An answer of Ask Purser, signed when it is given
+
+Since 26 December each live answer to a signed-in company carries a signature of its own (`cloud/src/ask/audit.ts
+signAnswer`): over the SHA-256 of the words, the record's id, the model, the prompt's SHA-256 and the time, with the
+company's export key, Ed25519 and ML-DSA-65. The words are not in it. It goes along with the answer; `POST
+/v1/ask/company/check` with `{ text, signed }` says whether this company's own key made it over exactly these words, beside
+whether the words are on the company's record and which signed checkpoint covers them. In the pilot desk, "Did Purser say
+this?" checks pasted words, also those of an answer Purser's code gave without a model (these are on the record with their
+hash, and carry no signature of their own). Without the key the answer is given all the same, and marked unsigned. A yes says that the
+answer was given, never that it is right.
+
+## A source must hold what the sentence says
+
+A sentence that cites a source is looked up in it by code, with no model (`cloud/src/ask/claims.ts`, since 26 December):
+its figures, its names, whether it says yes or no the way the source does, and at least part of its main words. If one is
+not there, the sentence goes; when nothing is left, Ask says that it does not know. The names are looked for in records
+too; the other two only in the docs' passages, and only in the source's own language.
+
+`docs/evals/ask-claims.json` holds sentences with a true source under them, good and false, and the score of each round.
+On the round written after the check was finished it caught 10 of 12 false sentences and took none of 12 good ones away.
+These are small, made-up sets: they say nothing of how often a live model writes such a sentence. A false sentence made of
+the source's own words, or a strange name that begins the sentence, can pass. The answer shows its sources for that reason.

@@ -10,6 +10,7 @@
 // A lost answer is resolved by looking the request_id up, never by a blind resend with a new id; a transfer found that
 // way, or named by duplicate_request_id, is adopted only if it is exactly this payout (amount, currency, payee).
 
+import { allRailsTermsRefusal } from "../policy/allRails.js";
 import { heldUnopened, sameAccount } from "../db/accountMark.js";
 import { DocUnopenable } from "../db/ledgerSeal.js";
 import { openColumn } from "../db/sealedColumns.js";
@@ -296,7 +297,7 @@ function refuseIfHeld(db: DB, t: InvoicePaymentTerms, sha: string, before: "conv
   // nothing new on an approval that does not stand.
   const sealed = submitSealRefusal(db, t, sha);
   // Sentinel Guard (src/policy/guardHold.ts): a hold or a frozen payee set since the execution began.
-  const held = sealed ?? heldUnopened(() => holdReason(db, t, at) ?? guardHoldRefusal(db, t.proposal_id, t) ?? invoiceRefusal(db, t.proposal_id) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, at) ?? signerStopped(db, t.proposal_id)) ?? (before === "transfer" ? windowOver(db, t, at) : null) ?? atBank;
+  const held = sealed ?? heldUnopened(() => holdReason(db, t, at) ?? allRailsTermsRefusal(db, t, at) ?? guardHoldRefusal(db, t.proposal_id, t) ?? invoiceRefusal(db, t.proposal_id) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, at) ?? signerStopped(db, t.proposal_id)) ?? (before === "transfer" ? windowOver(db, t, at) : null) ?? atBank;
   if (!held) return;
   db.transaction(() => {
     if (closeRow) {
@@ -461,7 +462,7 @@ async function submitTransfer(db: DB, rail: AirwallexRail, t: InvoicePaymentTerm
         const sealed = submitSealRefusal(db, t, sha);
         // Sentinel Guard's hold or freeze set since the first send, or an approval whose key was stopped, the same way,
         // or its invoice held or let go meanwhile (src/policy/letGo.ts): the same list as before the first send (refuseIfHeld).
-        const held = sealed ?? heldUnopened(() => holdReason(db, t, now()) ?? guardHoldRefusal(db, t.proposal_id, t) ?? invoiceRefusal(db, t.proposal_id) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, now()) ?? signerStopped(db, t.proposal_id)) ?? windowOver(db, t, now()) ?? atBank;
+        const held = sealed ?? heldUnopened(() => holdReason(db, t, now()) ?? allRailsTermsRefusal(db, t, now()) ?? guardHoldRefusal(db, t.proposal_id, t) ?? invoiceRefusal(db, t.proposal_id) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, now()) ?? signerStopped(db, t.proposal_id)) ?? windowOver(db, t, now()) ?? atBank;
         if (held) {
           audit(db, "awx-executor", "transfer.held_before_create", t.transfer_request_id, { before: "resend", reason: held, ...(sealed ? { code: SUBMIT_SEAL } : {}), proposal_id: t.proposal_id, request_id: t.transfer_request_id, amount: `EUR ${t.amount}`, approval_sha256: sha });
           throw new Error(held, { cause: err });
@@ -637,7 +638,7 @@ async function createWithFeeRetry(db: DB, rail: AirwallexRail, t: InvoicePayment
       const late = windowOver(db, t, now()) ? `the approved terms expired at ${t.expires_at} during the wait` : null;
       // The submit seal too (src/policy/submitSeal.ts): the terms, the approval and the signed payee, again before the resend.
       const sealed = submitSealRefusal(db, t, sha);
-      const held = late ?? sealed ?? heldUnopened(() => holdReason(db, t, now()) ?? guardHoldRefusal(db, t.proposal_id, t) ?? invoiceRefusal(db, t.proposal_id) ?? payeeReason(db, t) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, now()) ?? signerStopped(db, t.proposal_id)) ?? floor ?? atBank;
+      const held = late ?? sealed ?? heldUnopened(() => holdReason(db, t, now()) ?? allRailsTermsRefusal(db, t, now()) ?? guardHoldRefusal(db, t.proposal_id, t) ?? invoiceRefusal(db, t.proposal_id) ?? payeeReason(db, t) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, now()) ?? signerStopped(db, t.proposal_id)) ?? floor ?? atBank;
       if (held) {
         audit(db, "awx-executor", "transfer.retry_stopped", t.transfer_request_id, { after_attempt: attempt, reason: held, request_id: t.transfer_request_id, approval_sha256: sha, ...(sealed && held === sealed ? { code: SUBMIT_SEAL, proposal_id: t.proposal_id } : {}) });
         throw err;

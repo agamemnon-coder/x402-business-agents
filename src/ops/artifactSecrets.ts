@@ -20,6 +20,8 @@ export interface ArtifactFinding {
   kind: string;
   /** A redacted excerpt (never the matched value), or the reason. */
   excerpt: string;
+  /** The SHA-256 of each archive entry the finding lies in, innermost first; only when the stream scan is asked to. */
+  digests?: string[];
 }
 
 export const LIMITS = { maxDepth: 4, maxEntryBytes: 256 * 1024 * 1024, maxTotalBytes: 1024 * 1024 * 1024 } as const;

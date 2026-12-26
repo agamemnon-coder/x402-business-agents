@@ -8,6 +8,9 @@ After=local-fs.target systemd-tmpfiles-setup.service
 Before=systemd-udev-trigger.service usbguard.service greetd.service purser-egress.service chronyd.service sysinit.target
 
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=512M
+TasksMax=128
 Type=oneshot
 RemainAfterExit=yes
 # P06-016: this step writes the configuration of the whole machine through other programs. purser_settingsd_t

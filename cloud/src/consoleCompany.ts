@@ -56,6 +56,8 @@ export const CO_WORDS = {
     alerts_h: "Notifications", alerts_sub: "Who hears when a payment waits for the CFO.", alerts_set: "{n} alert targets", alerts_none: "No alert target yet",
     alerts_go: "Set up alerts", access_h: "API and MCP access", access_sub: "How software reads this company.",
     mcp_addr: "MCP address", rest_addr: "REST API", your_scopes: "This session may", keys_owner: "An owner makes keys, under API keys above.",
+    fbx_chk_h: "Did Purser say this?", fbx_chk_s: "Paste an answer, word for word. Purser looks whether it gave your company that answer.", fbx_chk_ph: "Paste the answer here", fbx_chk_go: "Check",
+    fbx_chk_yes: "Yes. Purser gave this answer on {at}.", fbx_chk_true: "That says it was given, not that it is right.", fbx_chk_no: "Not found: exactly these words are not in your company's record. One other word is enough.",
     fbx_open: "Pilot desk", fbx_h: "Pilot desk", fbx_t_report: "Report", fbx_t_ask: "Ask Purser", fbx_t_mine: "My reports", fbx_ask_ph: "Ask about your invoices…", fbx_ask_send: "Ask", fbx_ask_wait: "Reading your records…", fbx_ask_off: "Ask Purser is not available right now. Use Report instead; the Purser team answers.", fbx_ask_fine: "AI · reads only your records · never pays", fbx_ask_s1: "What needs me today?", fbx_ask_s2: "Why was one stopped?", fbx_ask_s3: "What waits for approval?", fbx_mine_none: "Nothing sent yet.", fbx_loading: "Loading…", fbx_k_bug: "Bug", fbx_k_idea: "Idea", fbx_k_question: "Question", fbx_ph: "What happened? Want an answer? Add your e-mail or phone number.", fbx_send: "Send", fbx_close: "Close", fbx_thanks: "Thank you, received. The Purser team reads every note.", fbx_fail: "Not sent: ", pf_fb_h: "Feedback from testers", pf_fb_sub: "Newest first. Each note says its kind and the page it came from.", pf_fb_none: "No feedback yet.", 
     fb_h: "Feedback", fb_sub: "Tell us what works and what does not. The Purser team reads it; at most 2,000 characters.", fb_send: "Send", fb_thanks: "Thank you: received.", fb_fail: "Not sent: ",
     danger_sub: "Your session in this browser ends at once.", danger_guest: "Leave the demo company. Nothing you saw is kept.",
@@ -91,6 +93,8 @@ export const CO_WORDS = {
     alerts_h: "Meldingen", alerts_sub: "Wie het hoort als een betaling op de CFO wacht.", alerts_set: "{n} meldingsadressen", alerts_none: "Nog geen meldingsadres",
     alerts_go: "Meldingen instellen", access_h: "API- en MCP-toegang", access_sub: "Hoe software dit bedrijf leest.",
     mcp_addr: "MCP-adres", rest_addr: "REST-API", your_scopes: "Deze sessie mag", keys_owner: "Een eigenaar maakt sleutels, onder API-sleutels hierboven.",
+    fbx_chk_h: "Zei Purser dit?", fbx_chk_s: "Plak een antwoord, woord voor woord. Purser kijkt of het je bedrijf dat antwoord gaf.", fbx_chk_ph: "Plak het antwoord hier", fbx_chk_go: "Controleer",
+    fbx_chk_yes: "Ja. Purser gaf dit antwoord op {at}.", fbx_chk_true: "Dat zegt dat het gegeven is, niet dat het klopt.", fbx_chk_no: "Niet gevonden: precies deze woorden staan niet in jullie gegevens. Eén ander woord is genoeg.",
     fbx_open: "Pilotdesk", fbx_h: "Pilotdesk", fbx_t_report: "Melden", fbx_t_ask: "Vraag Purser", fbx_t_mine: "Mijn meldingen", fbx_ask_ph: "Vraag over je facturen…", fbx_ask_send: "Vraag", fbx_ask_wait: "Ik lees je gegevens…", fbx_ask_off: "Vraag Purser is nu niet beschikbaar. Gebruik Melden; het Purser-team antwoordt.", fbx_ask_fine: "AI · leest alleen jouw gegevens · betaalt nooit", fbx_ask_s1: "Wat vraagt mij vandaag?", fbx_ask_s2: "Waarom tegengehouden?", fbx_ask_s3: "Wat wacht op goedkeuring?", fbx_mine_none: "Nog niets verstuurd.", fbx_loading: "Laden…", fbx_k_bug: "Fout", fbx_k_idea: "Idee", fbx_k_question: "Vraag", fbx_ph: "Wat gebeurde er? Wil je antwoord? Zet je e-mailadres of telefoonnummer erbij.", fbx_send: "Versturen", fbx_close: "Sluiten", fbx_thanks: "Dank je, ontvangen. Het Purser-team leest elke melding.", fbx_fail: "Niet verstuurd: ", pf_fb_h: "Feedback van testers", pf_fb_sub: "Nieuwste eerst. Elke melding zegt wat voor soort het is en van welke pagina.", pf_fb_none: "Nog geen feedback.", 
     fb_h: "Feedback", fb_sub: "Vertel ons wat werkt en wat niet. Het Purser-team leest het; maximaal 2.000 tekens.", fb_send: "Versturen", fb_thanks: "Dank je: ontvangen.", fb_fail: "Niet verstuurd: ",
     danger_sub: "Je sessie in deze browser stopt meteen.", danger_guest: "Het demobedrijf verlaten. Er wordt niets bewaard.",
@@ -331,7 +335,16 @@ function fbAsk(){
         log.scrollTop=log.scrollHeight}
       hist.push({role:'user',text:question.slice(0,1000)},{role:'assistant',text:said.slice(0,4000)})}
     catch(e){a.textContent=cwm('fbx_ask_off');a.classList.add('bad')}finally{go.disabled=false;q.focus()}};
-  return {node:el('div','fb-pane',[log,tips,el('div','fb-askrow',[q,go]),el('p','fb-ai',[ic('bot'),cwm('fbx_ask_fine')])]),open:()=>q.focus()}}
+  return {node:el('div','fb-pane',[log,tips,el('div','fb-askrow',[q,go]),el('p','fb-ai',[ic('bot'),cwm('fbx_ask_fine')]),fbCheck()]),open:()=>q.focus()}}
+${/* Whether quoted words are an answer Purser gave this company (POST /v1/ask/company/check). What is pasted is asked and shown as text, never kept. */""}
+function fbCheck(){
+  const w=el('textarea','');w.id='fbx-chk';w.rows=3;w.maxLength=20000;w.placeholder=cwm('fbx_chk_ph');w.setAttribute('aria-label',cwm('fbx_chk_h'));
+  const out=el('div','');out.setAttribute('role','status');const b=btn(cwm('fbx_chk_go'),'','check');b.id='fbx-chk-go';
+  b.onclick=async()=>{if(!w.value.trim()){w.focus();return}b.disabled=true;out.replaceChildren();
+    try{const r=await api('/v1/ask/company/check',{method:'POST',body:{text:w.value}});
+      out.replaceChildren(r.on_record?note(cwm('fbx_chk_yes').replace('{at}',new Date(r.at).toLocaleString(NL?'nl-NL':'en-GB',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'}))+' '+cwm('fbx_chk_true'),'ok'):note(cwm('fbx_chk_no'),'bad'))}
+    catch(e){if(e instanceof Expired)throw e;out.replaceChildren(note(e&&e.message?e.message:'','bad'))}finally{b.disabled=false}};
+  return el('details','fb-chk',[el('summary','',cwm('fbx_chk_h')),el('p','',cwm('fbx_chk_s')),w,b,out])}
 ${/* The notes this company sent (GET /v1/feedback): newest first, its own only. */""}
 function fbMine(){const list=el('div','fb-mine');
   return {node:el('div','fb-pane',[list]),open:async()=>{list.replaceChildren(el('p','sub',cwm('fbx_loading')));

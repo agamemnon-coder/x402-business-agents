@@ -108,6 +108,11 @@ describe("the company's own engine", { timeout: 60_000 }, () => {
   };
   const form = (db: Database.Database) => (db.prepare("SELECT form FROM account_form").get() as { form: string } | undefined)?.form ?? "plain";
 
+  it("does not start with a sealing key that came wrapped and no KMS key to open it with (cloud/src/wrappedEnv.ts)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await expect(world().at({ OAUTH_TOKEN_KEY: `kms1.${"A".repeat(40)}.${"B".repeat(16)}.${"C".repeat(40)}` })).rejects.toThrow(/came wrapped/);
+  });
+
   it("an invoice from upload to a signed payment, once; its IBAN and that IBAN's SHA-256 stand in no table but the stand-in bank's own", async () => {
     const w = world(), api = await w.at();
     expect(form(w.object)).toMatch(/^[0-9a-f]{8}$/);

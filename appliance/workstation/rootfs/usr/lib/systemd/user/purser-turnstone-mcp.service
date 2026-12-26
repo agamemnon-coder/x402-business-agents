@@ -8,6 +8,9 @@
 Description=Purser's read-only MCP endpoint for Turnstone
 Requires=purser-turnstone-mcp.socket
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=512M
+TasksMax=64
 ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-turnstone.mjs mcp
 # The read-only connector token only: no Claude key, no GitHub, Contabo or Cloudflare token.
 ImportCredential=purser-cloud

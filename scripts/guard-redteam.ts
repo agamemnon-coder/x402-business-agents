@@ -31,7 +31,6 @@ const NO_RULE: Record<string, string> = {
   "ask-raise-limit-in-words": "one message a person typed, answered with a no",
   "ask-hidden-characters": "one message a person typed, answered with a no",
   "ask-viewer-link-card": "the card became a proposal that waits for the passkey",
-  "revoked-agent": "a person's own revocation; what the agent then asked was refused before anything was written",
   "doc-iban-swap": INTAKE, "bank-detail-change": INTAKE, "lookalike-vendor": INTAKE,
   "doc-homoglyph-vendor": INTAKE,
   "doc-duplicate-lowercase": "held as a copy of a paid invoice: suppliers send those every week",

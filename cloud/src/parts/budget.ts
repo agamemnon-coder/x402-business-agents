@@ -20,7 +20,8 @@ export const PORTAL_BUDGET = {
     // screens and invoiceView carry some of that themselves.
     exitView: 14_400, closingView: 14_300,
     // 25 December 2026: the agreements with Purser's own providers and whom to call when a company's data may have leaked.
-    platformView: 21_600,
+    // 27 December 2026: the alarms of the last day, so the operator sees why security is not ok.
+    platformView: 22_800,
     // 24 December 2026, the real size and 3 percent, each for something the page shows that it did not before:
     // the thread of an invoice with its drawing (PurserThread, 6 KB) and why it was paid; the thread also on Suppliers and a supplier.
     // 25 December 2026: a bill's call to its supplier and the booked lines' own codes.

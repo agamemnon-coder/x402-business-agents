@@ -28,7 +28,8 @@ describe("who may use the desk", () => {
     const { c, a, admin } = await desk();
     for (const [m, p] of [["GET", "/v1/admin/breach"], ["POST", "/v1/admin/breach"], ["GET", "/v1/admin/breach/BR-2026-001"], ["POST", "/v1/admin/breach/BR-2026-001"], ["GET", "/v1/admin/breach/BR-2026-001/papers"]] as const) {
       const body = m === "POST" ? { body: base } : {};
-      expect((await c.req(m, p, { key: ADMIN_TOKEN, ...body })).json.code, p).toBe("admin_named_key");
+      // This admin has a passkey, so the old token is no key at all any more (26 Dec 2026): not even let in to be told why.
+      expect((await c.req(m, p, { key: ADMIN_TOKEN, ...body })).status, p).toBe(401);
       expect((await c.req(m, p, { key: admin.key, ...body })).json.code, p).toBe("admin_step_up_required");
       for (const key of [a.key, a.session]) expect((await c.req(m, p, { key, ...body })).status, p).toBe(401);
     }

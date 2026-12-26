@@ -15,7 +15,7 @@
 // is why the hours are the owner's.
 import { z } from "zod";
 
-export const APATHS = { state: "/var/lib/purser/update/auto.json", lock: "/run/purser-hardening/auto-update-lock.json", found: "/var/lib/purser/fetch/updates.json", uki: "/efi/EFI/Linux", conf: "/etc/purser/update.conf" } as const;
+export const APATHS = { state: "/var/lib/purser/update/auto.json", lock: "/run/purser-hardening/auto-update-lock.json", found: "/var/lib/purser/fetch/updates.json", uki: "/efi/EFI/Linux", diskKey: "/var/lib/purser/next-disk-key.pem", conf: "/etc/purser/update.conf" } as const;
 /** Every session locked this long: nobody is at the machine. */
 export const LOCKED_HOURS = 0.5;
 export const WINDOW_HOURS = 3;
@@ -44,6 +44,8 @@ export interface AutoInput {
   running: { version: string; securityVersion: number };
   found: Found | null; slots: readonly Slot[]; state: AutoState;
   installing: boolean; onMains: boolean; lockedLongEnough: boolean;
+  /** The new version's disk key has no slot on the disk yet (purser-update's note; purser-disk-key add takes it away). */
+  diskKeyMissing: boolean;
 }
 export type AutoVerdict = { do: "install"; version: string; why: string; state: AutoState } | { do: "restart"; why: string; state: AutoState } | { do: "nothing"; what: "off" | "wait" | "hold" | "none"; why: string; state: AutoState };
 
@@ -60,6 +62,7 @@ export function autoUpdate(i: AutoInput): AutoVerdict {
     const mine = i.slots.find((s) => s.version === state.version);
     if (mine?.triesLeft === 0 && !state.failed.includes(state.version)) state = { ...state, failed: [...state.failed, state.version].slice(-50) };
     if (mine && mine.triesLeft !== 0 && newer(mine.version, i.running.version)) {
+      if (i.diskKeyMissing) return nothing("wait", `${mine.version} is ready and has a new disk key: the operator runs purser-disk-key add first, or its start asks for the recovery key`, state);
       if (!i.onMains) return nothing("wait", `${mine.version} is ready: it starts the next time this computer is turned on`, state);
       if (!inWindow(i.now.getHours(), i.restartHour)) return nothing("wait", `${mine.version} is ready: it waits for your hours, or for the next start`, state);
       if (!i.lockedLongEnough) return nothing("wait", `${mine.version} is ready: somebody is using this computer`, state);

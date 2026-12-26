@@ -187,6 +187,7 @@ for pair in "AdvBug_agent_word:Invariant OnlyIntendedAboveLimit is violated" \
 done
 # The agents' budgets and the bank balance, spent by several payments at once (P19-003).
 for pair in "BudgetBug_own_agent_only:Invariant NeverOverALimit is violated" \
+            "BudgetBug_own_rail_only:Invariant NeverOverALimit is violated" \
             "BudgetBug_check_then_hold:Invariant NeverOverALimit is violated" \
             "BudgetBug_release_on_lost_answer:Invariant NothingUncounted is violated" \
             "BudgetBug_believe_empty_look_up:Invariant NothingUncounted is violated" \

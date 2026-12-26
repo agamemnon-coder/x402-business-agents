@@ -81,6 +81,17 @@ console.log(report.summary);
 // purser.getBankFile("P-0009"): the SEPA file an approved payment was executed as; the CFO's own sign-in only (403 to every key)
 ```
 
+**A key that is no use on its own (DPoP).** Give the client a key pair, and let an owner bind the API key to it: every request
+then carries a proof signed with the pair (RFC 9449), and a copy of the API key from a log or a disk opens nothing.
+
+```ts
+import { newDpopKey, Purser } from "purser-client";
+
+const { key, dpop_jkt } = await newDpopKey();        // once; keep `key`, tell an owner `dpop_jkt`
+// The owner: POST /v1/keys { "name": "my program", "scopes": ["read"], "dpop_jkt": "..." }
+const purser = new Purser({ baseUrl, apiKey, dpop: key });
+```
+
 ## Use with agent frameworks
 
 `withPurserGuard` turns an agent's payment tool call into a Purser **proposal**: the call is parsed (an invoice id,

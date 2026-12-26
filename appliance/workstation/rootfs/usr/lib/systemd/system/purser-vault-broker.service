@@ -6,6 +6,12 @@ Requires=purser-vault-broker.socket purser-vault-status.socket
 After=purser-vault-broker.socket purser-vault-status.socket
 After=purser-vault.service
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=512M
+TasksMax=128
+# Kept for it when memory or processor time runs short (system.slice.d/50-purser-reserve.conf).
+MemoryMin=128M
+CPUWeight=500
 Sockets=purser-vault-broker.socket purser-vault-status.socket
 User=purser-vault
 Group=purser-vault

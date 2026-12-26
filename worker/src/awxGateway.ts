@@ -8,8 +8,8 @@
 // plain var, off by default). Purser Cloud has its own switch and caps in front of this one (cloud/src/engine/awxAct.ts).
 import { KIT_FROZEN_WORDS, kitFrozen } from "../../src/lib/platformFreeze.js";
 import { GATEWAY_SANDBOX_BASE, gatewayCheck, type GatewayAnswer, type GatewayRequest } from "../../src/airwallex/gatewayRules.js";
-import { UNPROVEN_PREFIX } from "../../src/airwallex/gatewayProof.js";
-import { proofRefusal, type BatchAtBank, type ProofMemory } from "./awxProof.js";
+import { UNPROVEN_PREFIX, type CompanyKey } from "../../src/airwallex/gatewayProof.js";
+import { learnKeys, proofRefusal, type BatchAtBank, type ProofMemory } from "./awxProof.js";
 import { apiVersionHeader } from "../../src/airwallex/apiVersion.js";
 
 export interface GatewayEnv {
@@ -92,6 +92,22 @@ export class AwxGatewayDesk {
     if (!memory) return this.env.AWX_GATEWAY_PROOF === "on" ? "the gateway's memory of proofs is not there" : null;
     const no = await proofRefusal(r, r.proof, { memory, now: new Date(this.now()), batchAtBank: () => this.batchAtBank(r.path.split("/")[2]!), ...(this.opts.hosts ? { hosts: this.opts.hosts } : {}) });
     if (no) console.log(JSON.stringify({ event: "awx_gateway.proof_refused", why: no }));
+    return no;
+  }
+
+  /** A company's approval keys, made known by its engine: why not, or null. Sends nothing to the bank and needs no key of it. */
+  async keys(a: { company: string; keys: CompanyKey[] }): Promise<string | null> {
+    const memory = this.opts.memory;
+    return memory ? learnKeys(a, { memory, now: new Date(this.now()), ...(this.opts.hosts ? { hosts: this.opts.hosts } : {}) }) : "the gateway's memory of proofs is not there";
+  }
+
+  /** The number of the highest checkpoint seen of a company, or null (./awxHead.ts). */
+  async record(company: string): Promise<number | null> { return this.opts.memory ? this.opts.memory.record(String(company), this.now()) : null; }
+  /** A named platform admin accepts a company's new line after a restore; Purser Cloud checked who asks (cloud/src/gatewayRecord.ts). */
+  async acceptRecord(a: { company: string; kept: number; by: string; reason: string }): Promise<string | null> {
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(a.company) || !Number.isSafeInteger(a.kept) || !/^platform:.{1,100}$/.test(a.by) || !(typeof a.reason === "string" && a.reason.trim().length >= 10)) return "it needs the company, the checkpoint the gateway kept, the admin's name and a reason";
+    const no = this.opts.memory ? await this.opts.memory.acceptRecord({ ...a, at: this.now() }) : "the gateway's memory of proofs is not there";
+    console.log(JSON.stringify({ event: "awx_gateway.record_accepted", company: a.company, kept: a.kept, by: a.by, refused: no }));
     return no;
   }
 

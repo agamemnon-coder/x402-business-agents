@@ -22,12 +22,14 @@
 // a typo'd entry, or ADMIN_KEYS empty or unset adds what it lists but never removes a key: it cannot tell a removal
 // from not knowing yet. The same serial seen with other keys is logged as an error and removes nothing.
 // The old single token: while ADMIN_TOKEN_SHA256 is still set it is known here, logged as platform:legacy with a warning on
-// each use; every deployment then refuses it (./adminPasskeys.ts, 25 Dec 2026). Deleting that secret ends it.
+// each use; both deployed Workers then refuse it (./adminPasskeys.ts, 25 Dec 2026). Wherever it is set, it stops the moment a
+// named admin registers a passkey (26 Dec 2026), and removing that admin later does not bring it back. Deleting that
+// secret ends it.
 import { sameString, sha256Hex } from "./crypto.js";
 import { secureRandomBytes } from "../../src/crypto/random.js";
 import { logEvent } from "./log.js";
 import type { Sql } from "./store.js";
-import { adminSessionOf } from "./adminPasskeys.js";
+import { adminSessionOf, anyAdminPasskey } from "./adminPasskeys.js";
 
 /** tenants: make a company. recovery: ask for, or approve, an owner's recovery (two different keys: cloud/src/recovery.ts). read: the operator's read-only views. try: the hands-on deployment's controls. */
 export const ADMIN_SCOPES = ["tenants", "recovery", "read", "try"] as const;
@@ -49,12 +51,17 @@ export const ADMIN_ROUTE_SCOPES: Record<string, AdminScope | "any"> = {
   "POST /v1/admin/tenants/{id}/recovery/{request}/approve": "recovery",
   "GET /v1/admin/tenants/{id}/books": "read",
   "POST /v1/admin/tenants/{id}/books/repair": "recovery",
+  "GET /v1/admin/tenants/{id}/gateway-record": "read",
+  "POST /v1/admin/tenants/{id}/gateway-record": "recovery",
   "GET /v1/admin/companies": "read",
   "GET /v1/admin/pilot/ends": "read",
   "POST /v1/admin/tenants/{id}/pilot/next/{request}/done": "tenants",
   "GET /v1/admin/progress": "read",
   "GET /v1/admin/progress/{id}": "read",
   "GET /v1/admin/security-log": "read",
+  "GET /v1/admin/browser-reports": "read",
+  "GET /v1/admin/acts": "read",
+  "GET /v1/admin/look-backs": "read",
   "GET /v1/admin/freeze": "read",
   "POST /v1/try/ops": "read",
   "POST /v1/try/admin": "try",
@@ -256,6 +263,11 @@ export async function platformAdmin(cfg: { adminKeys?: string | undefined; admin
   if (cfg.adminTokenSha256 && sameString(hash, cfg.adminTokenSha256)) {
     const day = await gone();
     if (day) return { ok: false, status: 401, why: removedSince(day), id: null };
+    // A named admin has a passkey here (26 Dec 2026): the shared token is over, for good.
+    if (cfg.sql && await anyAdminPasskey(cfg.sql)) {
+      logEvent("error", "admin.legacy_token_refused", { route, note: "a named admin has a passkey: the shared token no longer works; delete ADMIN_TOKEN_SHA256" }, now);
+      return { ok: false, status: 401, why: "the shared admin token no longer works: a named admin has a passkey here; use that admin's key or passkey", id: "legacy" };
+    }
     logEvent("warn", "admin.legacy_token_used", { route, note: "move to ADMIN_KEYS (docs/runbook.md, Platform admin keys) and delete ADMIN_TOKEN_SHA256" }, now);
     return { ok: true, id: "legacy" };
   }

@@ -95,6 +95,8 @@ export const BROWSER_STORAGE: readonly { keys: readonly string[]; store: string;
   { keys: ["purser.cloud.session", "purser.awl.ov"], store: "sessionStorage", what: "your Purser Cloud sign-in, for this tab only (15 minutes)" },
   { keys: ["purser.cloud.return"], store: "sessionStorage", what: "the Purser Cloud page you were on when your sign-in ended, to open it again after you sign in (this tab only, same company, 30 minutes; removed when you sign out)" },
   { keys: ["purser.cloud.language", "purser.cloud.slug", "purser.cloud.sb", "purser.cloud.companies", "purser.card-design.*", "purser.ask.panel"], store: "localStorage", what: "your settings: language, last company, sidebar, card design" },
+  // 26 Dec 2026 (cloud/src/sameBrowser.ts): made once, and sent only with a signature under a payment.
+  { keys: ["purser.browser"], store: "localStorage", what: "a random mark of this browser, sent only when you sign a payment, so your company hears it when two people sign one payment on the same browser" },
   { keys: ["purser.oidc"], store: "sessionStorage", what: "a sign-in or a link with Google, Microsoft or GitHub that is under way (this tab only, ten minutes at most, removed when you come back)" },
   { keys: ["purser.cloud.wg.*", "purser.cloud.rest"], store: "localStorage", what: "how your Home page is laid out, on this device only" },
   { keys: ["purser.cloud.steps.*"], store: "localStorage", what: "the first steps you took in a test company, on this device only" },

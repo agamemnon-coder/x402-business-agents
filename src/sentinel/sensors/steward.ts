@@ -5,7 +5,7 @@
 
 import type { CbomAsset, StewardFacts } from "../../crypto/steward/facts.js";
 import type { Finding as StewardFinding, ProposalAction, StewardReport } from "../../crypto/steward/findings.js";
-import { ALGORITHM_RULES, assetId, MINIMUMS, TLS_RULES } from "../../crypto/steward/policy.js";
+import { ALGORITHM_RULES, assetId, MINIMUMS, ownHostsOn, TLS_RULES } from "../../crypto/steward/policy.js";
 import type { Finding, LayerId, SensorId, SensorResult } from "../types.js";
 import { APPROVED_BY, daysSince } from "./util.js";
 
@@ -98,7 +98,7 @@ export function stewardSensors(facts: StewardFacts, report: StewardReport, now: 
   const cov = pqCoverage(facts.cbom);
   const latest = new Map<string, string>();
   for (const t of facts.tls) if (!latest.has(t.host) || t.at > latest.get(t.host)!) latest.set(t.host, t.at);
-  const ownAges = TLS_RULES.ownHosts.map((h) => daysSince(latest.get(h), now));
+  const ownAges = ownHostsOn(now).map((h) => daysSince(latest.get(h), now));
   const keyKinds = Object.keys(facts.keySources);
   return [
     {
@@ -115,8 +115,8 @@ export function stewardSensors(facts: StewardFacts, report: StewardReport, now: 
       sensor: "pq-tls", measured: facts.tls.length > 0, sources: [...new Set(facts.tls.map((t) => t.source))].sort(),
       facts: {
         measurements: facts.tls.length, group: TLS_RULES.group,
-        own_hosts_hybrid: TLS_RULES.ownHosts.filter((h) => facts.tls.some((t) => t.host === h && t.at === latest.get(h) && t.result === "pq-hybrid")).length,
-        own_hosts: TLS_RULES.ownHosts.length,
+        own_hosts_hybrid: ownHostsOn(now).filter((h) => facts.tls.some((t) => t.host === h && t.at === latest.get(h) && t.result === "pq-hybrid")).length,
+        own_hosts: ownHostsOn(now).length,
         oldest_own_measurement_days: ownAges.some((a) => a === null) ? null : Math.max(...(ownAges as number[])),
         stale_after_days: TLS_RULES.maxAgeDays,
       },

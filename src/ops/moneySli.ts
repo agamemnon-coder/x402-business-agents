@@ -12,7 +12,7 @@
 // The objective of each is all of them: one miss is a breach, named by its id, never averaged into a percentage.
 import type { Json } from "@metalntwx/metal-pay/mandates";
 import type { DB } from "../db/open.js";
-import { negotiatedOriginal } from "../lib/invoiceKey.js";
+import { negotiatedOriginals } from "../lib/invoiceKey.js";
 import { termsHash, type Terms } from "../lib/terms.js";
 
 export const SLI_WINDOW_DAYS = 30;
@@ -56,7 +56,8 @@ export function moneySli(db: DB, now: Date, days = SLI_WINDOW_DAYS): MoneySli {
 
   const paid = has(db, "transfers") ? db.prepare("SELECT invoice_no FROM transfers WHERE status = 'PAID' AND updated_at >= ? AND updated_at <= ?").all(from, to) as { invoice_no: string }[] : [];
   const perBill = new Map<string, number>();
-  for (const t of paid) { const bill = negotiatedOriginal(db, t.invoice_no) ?? t.invoice_no; perBill.set(bill, (perBill.get(bill) ?? 0) + 1); }
+  const originalOf = negotiatedOriginals(db);
+  for (const t of paid) { const bill = originalOf(t.invoice_no) ?? t.invoice_no; perBill.set(bill, (perBill.get(bill) ?? 0) + 1); }
   const paidTwice = [...perBill].filter(([, n]) => n > 1).map(([b]) => b).sort();
 
   return {

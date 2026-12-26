@@ -156,11 +156,80 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # The figures that collect themselves (P18-031, P20-033): flaky tests over the runs of CI whose reports GitHub still holds
+  # (3 days), and the security findings from the full history, beside last night's. A rise is red and goes into the issue
+  # below. It reads and keeps an artifact; it commits nothing.
+  figures:
+    name: figures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read # the reports of CI's runs, and last night's figures
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            nodejs.org:443
+            registry.npmjs.org:443
+            pipelines.actions.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the security record's history
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: The reports of CI's last runs, and last night's figures
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/runs" "$RUNNER_TEMP/before"
+          gh api "repos/$REPO/actions/workflows/ci.yml/runs?status=completed&per_page=12" --jq '.workflow_runs | reverse | .[] | select(.head_repository.id == .repository.id) | [.id, (.created_at | gsub("[:]"; "")), .head_sha] | @tsv' > "$RUNNER_TEMP/runs.tsv"
+          # A fork's runs are left out: what a report says goes into a public issue.
+          # A run whose reports are gone already is passed over; test-trend says how many it read.
+          while IFS=$'\t' read -r id at sha; do
+            gh run download "$id" -R "$REPO" -p 'vitest-blob-*' -D "$RUNNER_TEMP/runs/$at-$sha" || true
+          done < "$RUNNER_TEMP/runs.tsv"
+          # main's own last night: a run of a fork or of a branch can leave a file of the same name.
+          last="$(gh api "repos/$REPO/actions/artifacts?name=nightly-figures&per_page=100" --jq '[.artifacts[] | select(.expired == false and .workflow_run.head_branch == "main" and .workflow_run.head_repository_id == .workflow_run.repository_id)][0].workflow_run.id // empty')"
+          if [ -n "$last" ]; then gh run download "$last" -R "$REPO" -n nightly-figures -D "$RUNNER_TEMP/before"; fi
+      - name: Flaky tests and security figures, beside last night's
+        run: |
+          set -o pipefail
+          out="$RUNNER_TEMP/nightly-figures"
+          mkdir -p "$out"
+          # Three quiet days leave no report: that is no flaky test found and no rate, never a failure.
+          if [ -z "$(ls -A "$RUNNER_TEMP/runs")" ]; then echo '{"runs":0,"flaky":[],"flakiness_rate":null}' > "$out/trend.json"
+          else npx tsx scripts/test-trend.ts --json "$out/trend.json" "$RUNNER_TEMP"/runs/* | tee "$out/trend.md" >> "$GITHUB_STEP_SUMMARY"; fi
+          npm run --silent security-metrics
+          cp docs/evidence/security-metrics.json "$out/"
+          npx tsx scripts/nightly-figures.ts --trend "$out/trend.json" --metrics "$out/security-metrics.json" --before "$RUNNER_TEMP/before/figures.json" --out "$out/figures.json" | tee "$out/figures.txt" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Keep the figures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly-figures
+          path: ${{ runner.temp }}/nightly-figures/
+          if-no-files-found: warn
+          retention-days: 90
+
   # A failed night is told (30 November: 3 of the 6 nights before failed, and no one heard): one open issue labelled
   # nightly-failure, opened or given a comment, with each failed suite, its seed, the commands that replay it and the
   # run's link (scripts/nightly-issue.ts writes it). The only job with a write permission, and only on issues.
   report:
-    needs: [evidence, browser-extended]
+    needs: [evidence, browser-extended, figures]
     if: ${{ failure() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10

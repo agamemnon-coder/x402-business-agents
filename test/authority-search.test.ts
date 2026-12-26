@@ -14,8 +14,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ROUTES } from "../cloud/src/app.js";
 import { hasScope, oidcSession, ROLES, SCOPES, scopesOf, type Scope } from "../cloud/src/auth.js";
 import { randomToken, sha256Hex } from "../cloud/src/crypto.js";
+import { termsHash, type Terms } from "../src/lib/terms.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
-import { company, MEMBERS, onePath, search, SLUG, STEPS, TAKE_AWAY, warm, type Company, type Found, type Member, type Step } from "./support/authoritySearch.js";
+import { batchChangedAfterFiling, company, MEMBERS, onePath, RECOVER, search, SLUG, STEPS, TAKE_AWAY, warm, type Company, type Found, type Member, type Step } from "./support/authoritySearch.js";
 import { signIn } from "./support/cloud.js";
 
 const DEPTH = Number(process.env.AUTHORITY_DEPTH || 1);
@@ -133,4 +134,51 @@ describe("two who work together, without the CFO", () => {
       expect(r.hours - lost[0]!.hour, said).toBeGreaterThanOrEqual(72);
     }), { numRuns: process.env.AUTHORITY_DEPTH ? 60 : 12 });
   }, 3_600_000);
+
+  it("nor by filing the bill as a batch, nor with two admins of Purser's who give an account back: three steps deep, in every order", async () => {
+    const steps: Step[] = [RECOVER, "add a CFO", "an approval key", "wait 73 hours"];
+    for (const pair of [["owner", "second owner"], ["owner", "key"]] satisfies [Member, Member][]) {
+      const { found, walked, tried } = await search(w, pair, steps, 3, tick, { ways: ["alone", "batch"] });
+      expect(paths(found), pair.join(" and ")).toEqual([]);
+      expect(walked).toBeGreaterThan(8);
+      // Both ways were tried in every state.
+      expect(tried).toBe(2 * walked);
+    }
+    // The recovery itself did something: an owner's account came back. The CFO's is not theirs to give.
+    const r = await onePath(w, ["owner", "key"], [RECOVER], tick);
+    expect(r.took.map((s) => s.step)).toEqual([RECOVER]);
+  }, 900_000);
+
+  it("the search sees a hole made on purpose, in a batch as in a bill alone: without the waiting time of a new key they pay at once", async () => {
+    const plant = (x: Company) => { x.ledger.exec("UPDATE engine_passkey_trust SET cooling_until = NULL"); };
+    const steps: Step[] = ["deactivate the CFO", "add a CFO", "an approval key"], pair: [Member, Member] = ["owner", "second owner"];
+    for (const way of ["batch", "alone"] as const) {
+      expect(paths((await search(w, pair, steps, 3, tick, { ways: [way] })).found), way).toEqual([]);
+      const { found } = await search(w, pair, steps, 3, tick, { ways: [way], plant });
+      expect(found.length, way).toBeGreaterThan(0);
+      for (const f of found) expect(f.hours, way).toBeLessThan(72);
+    }
+  }, 900_000);
+
+  it("a batch whose line was changed after it was filed pays nothing on the CFO's signature, whoever changed the ledger and however well", async () => {
+    // Untouched: the CFO signs, and the bill is paid once, for its amount.
+    const good = await batchChangedAfterFiling(w, () => undefined, tick);
+    expect([good.status, good.paid]).toEqual([200, [{ amount: "1850.00" }]]);
+    const line = (db: Company["ledger"], id: string) => (db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(id) as { terms_json: string }).terms_json;
+    const changes: [string, Parameters<typeof batchChangedAfterFiling>[1]][] = [
+      ["the line's amount", (db, { line: id }) => { db.prepare("UPDATE proposals SET terms_json = ? WHERE proposal_id = ?").run(line(db, id).replace('"1850.00"', '"1850.01"'), id); }],
+      ["the line's amount and its hash", (db, { line: id }) => { const t = line(db, id).replace('"1850.00"', '"1850.01"'), sha = termsHash(JSON.parse(t) as Terms); db.prepare("UPDATE proposals SET terms_json = ?, terms_sha256 = ? WHERE proposal_id = ?").run(t, sha, id); db.prepare("UPDATE batch_lines SET terms_sha256 = ? WHERE proposal_id = ?").run(sha, id); }],
+      ["the batch as well, all hashes made anew", (db, { batch, line: id }) => {
+        const t = line(db, id).replace('"1850.00"', '"1850.01"'), sha = termsHash(JSON.parse(t) as Terms), b = JSON.parse(line(db, batch)) as { lines: { terms: unknown; terms_sha256: string }[]; totals: Record<string, string> };
+        b.lines[0] = { ...b.lines[0]!, terms: JSON.parse(t), terms_sha256: sha }; b.totals = { EUR: "1850.01" };
+        db.prepare("UPDATE proposals SET terms_json = ?, terms_sha256 = ? WHERE proposal_id = ?").run(t, sha, id);
+        db.prepare("UPDATE batch_lines SET terms_sha256 = ? WHERE proposal_id = ?").run(sha, id);
+        db.prepare("UPDATE proposals SET terms_json = ?, terms_sha256 = ? WHERE proposal_id = ?").run(JSON.stringify(b), termsHash(b as unknown as Terms), batch);
+      }],
+    ];
+    for (const [what, change] of changes) {
+      const r = await batchChangedAfterFiling(w, change, tick);
+      expect(r.paid, `${what}: ${r.status}`).toEqual([]);
+    }
+  }, 300_000);
 });

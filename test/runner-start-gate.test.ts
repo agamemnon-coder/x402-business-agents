@@ -156,6 +156,12 @@ describe("the real runner refuses to start (npm run relay)", () => {
   }, 60_000);
 });
 
+describe("nothing of Purser loads before the gate", () => {
+  it.each(["up", "relay", "autopilot"])("npm run %s imports the start gate first", (cli) => {
+    expect(/^import .*$/m.exec(readFileSync(join(import.meta.dirname, `../src/cli/${cli}.ts`), "utf8"))![0]).toBe('import "../ops/runnerStart.js";');
+  });
+});
+
 describe("the outbound TLS trust store is never switched off (P02-023, rule 4)", () => {
   const start = (env: Record<string, string>) => runnerStartGate({ PURSER_SECRET_STORE: "env", PURSER_LEDGER_AT_REST: "unencrypted-ok", ...env }, linux(), { root: "/r", ledger: ":memory:" });
 

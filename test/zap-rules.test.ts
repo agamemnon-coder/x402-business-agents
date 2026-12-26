@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { INDEXABLE_PATHS } from "../src/lib/siteIndex.js";
 import { buildPages } from "../src/relay/assets.js";
+import { tryPageResponse } from "../cloud/src/tryPage.js";
 import { pilotFivePageResponse } from "../cloud/src/try/pilotFivePage.js";
 import { pageResponse } from "../worker/src/core.js";
 
@@ -51,6 +52,18 @@ describe("the nightly ZAP rules file", () => {
       const page = await html(bad);
       expect(page, bad).toContain('<html lang="en"');
       expect(page, bad).not.toContain("zq");
+    }
+  });
+
+  it("10031 on /try/full?lang=nl: the same, that one address", async () => {
+    expect(filtered("10031", `${KIT11}/try/full?lang=nl`)).toBe(true);
+    for (const u of ["/try/full", "/try/full?lang=en", "/try/full?lang=nl&x=1", "/try/full?lang=nl%22", "/try/fuller?lang=nl"]) expect(filtered("10031", KIT11 + u), u).toBe(false);
+    const html = (lang: string) => tryPageResponse(new Request(KIT11), new URL(`${KIT11}/try/full?lang=${encodeURIComponent(lang)}`), { origin: KIT11, rpId: "purseragent.com" } as never).text();
+    expect(await html("nl")).toContain('<html lang="nl"');
+    for (const bad of ['zq9"onload=zq9', "zq9'><script>zq9</script>", "NLzq9", "nl zq9"]) {
+      const page = await html(bad);
+      expect(page, bad).toContain('<html lang="en"');
+      expect(page, bad).not.toContain("zq9");
     }
   });
 

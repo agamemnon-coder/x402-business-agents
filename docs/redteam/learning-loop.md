@@ -82,8 +82,8 @@ back until fixed, never written where the public can read it.
 - A corpus case that is no longer stopped keeps that pull request's CI red until a fix stops it again. A case is never
   edited or removed to make it pass.
 - The pull request opens only with the repository setting "Allow GitHub Actions to create and approve pull requests"
-  on, and GitHub runs no checks on a pull request opened with the workflow's own token: close and reopen it to start
-  them.
+  on. GitHub starts no checks by itself on a pull request opened with the workflow's own token, so the workflow's last
+  job starts every check `main` requires on that branch. Merge only when each has reported on the newest commit.
 
 The five attempts of 2 November that got through (one TAP checkout past its window, four Try requests) are in the corpus
 with `first_outcome: "not_blocked"`; each was fixed in November and each is stopped now.

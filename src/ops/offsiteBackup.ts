@@ -20,59 +20,29 @@
 
 import Database from "better-sqlite3";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 import { verifyChains } from "../../cloud/src/restore.js";
 import { verifyErasables } from "../audit/erasable.js";
-import { hybridVerifies, keySha256, signerFromSeed, type PublicKeys } from "../crypto/pqChannelAuth.js";
+import { signerFromSeed, type PublicKeys } from "../crypto/pqChannelAuth.js";
 import { verifyAuditChain } from "../audit/log.js";
-import type { Purpose, RecipientPublic, RecipientSecret } from "../crypto/pqenc/envelope.js";
-import { archivePolicyFrom, openArchive, sealArchive, type ArchivePolicy } from "../crypto/pqenc/archive.js";
+import type { RecipientPublic, RecipientSecret } from "../crypto/pqenc/envelope.js";
+import { archivePolicyFrom, openArchive, type ArchivePolicy } from "../crypto/pqenc/archive.js";
 import type { SuiteOptions } from "../crypto/pqenc/suites.js";
 import { LEDGER_SEALED } from "../db/ledgerSeal.js";
 import type { DB } from "../db/open.js";
+import { BackupRefused, D1Chains, filesOf, Index, Manifest, PURPOSE, sealBackup, tenantOf, verifyIndex, type BackupKind, type BackupSigner, type Facts, type SealedBackup } from "./copyFormat.js";
 import { gitTreeOf } from "../cli/sealedFiles.js";
 
-export const BACKUP_FORMAT = "purser-offsite-backup/v1";
-/** runner-ledger and d1: npm run backup:offsite. engine (one company's engine) and copy-list (what a copy holds): npm run copy:take (./platformCopy.ts). */
-export type BackupKind = "runner-ledger" | "d1" | "engine" | "copy-list";
-const KINDS = ["runner-ledger", "d1", "engine", "copy-list"] as const;
-export class BackupRefused extends Error {}
+// What a copy is made of (the index, the manifest, the seal and the signature) is ./copyFormat.ts, shared with the engine.
+export { BACKUP_FORMAT, BackupRefused, docSource, engineCopyName, engineSource, Index, Manifest, PIECES_TABLE } from "./copyFormat.js";
+export type { BackupKind, BackupSigner, Facts, SealedBackup } from "./copyFormat.js";
 
 const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
-const hex64 = z.string().regex(/^[0-9a-f]{64}$/);
+const CONTENT: Record<BackupKind, string> = { "runner-ledger": "application/vnd.sqlite3", d1: "application/sql", engine: "application/vnd.sqlite3", "engine-doc": "application/sql", "copy-list": "application/json", repository: "application/x-git-bundle" };
 
-const RunnerChains = z.strictObject({ audit_log: z.strictObject({ rows: z.number().int().min(0), head: z.string() }), erasables: z.strictObject({ intact: z.number().int(), erased: z.number().int(), sealed: z.number().int().optional() }) });
-const D1Chains = z.record(z.string(), z.strictObject({ audit_rows: z.number().int().min(0), audit_head: z.string().nullable(), ledger_entries: z.number().int().min(0), ledger_head: z.string().nullable() }));
-export const Manifest = z.strictObject({
-  format: z.literal(BACKUP_FORMAT),
-  kind: z.enum(KINDS),
-  source: z.string().min(1).max(200),
-  created_at: z.string().datetime(),
-  plaintext_sha256: hex64,
-  plaintext_bytes: z.number().int().min(0),
-  tables: z.record(z.string(), z.number().int().min(0)),
-  chains: z.union([RunnerChains, D1Chains]),
-});
-export type Manifest = z.infer<typeof Manifest>;
-export const Index = z.strictObject({
-  format: z.literal(BACKUP_FORMAT), name: z.string().regex(/^[a-z0-9][a-z0-9.-]{0,120}$/), kind: z.enum(KINDS),
-  created_at: z.string().datetime(), data_sha256: hex64, data_bytes: z.number().int().min(0), manifest_sha256: hex64, recipient_kid: hex64,
-  /** The owner's backup-signing key over everything above (Ed25519 + ML-DSA-65, ./offsiteBackup.ts signIndex). */
-  signature: z.strictObject({ signer: hex64, ed25519: z.string().regex(/^[A-Za-z0-9_-]+$/).max(200), ml_dsa_65: z.string().regex(/^[A-Za-z0-9_-]+$/).max(8000) }),
-});
-export type Index = z.infer<typeof Index>;
-
-const PURPOSE: Record<BackupKind, Purpose> = { "runner-ledger": "ledger-backup", d1: "d1-backup", engine: "ledger-backup", "copy-list": "backup-manifest" };
-const CONTENT: Record<BackupKind, string> = { "runner-ledger": "application/vnd.sqlite3", d1: "application/sql", engine: "application/vnd.sqlite3", "copy-list": "application/json" };
-/** The envelope's tenant: the runner, the D1 database by name, one company's engine, or a copy's list. */
-export const tenantOf = (kind: BackupKind, source: string) => (kind === "runner-ledger" ? "runner" : `${kind}:${source}`);
-/** An engine's source: its Worker and the company's id (also the object's name). */
-export const engineSource = (worker: string, tenantId: string) => `${worker}.${tenantId}`;
-
-export interface Facts { tables: Record<string, number>; chains: Manifest["chains"] }
-
+const isImage = (b: Uint8Array) => Buffer.from(b.subarray(0, 16)).toString("latin1") === "SQLite format 3\0";
 /** A SQLite image in memory; a WAL-mode image is opened as rollback (bytes 18 and 19), as ledger-backup does. */
 function openImage(bytes: Uint8Array): Database.Database {
   const copy = Buffer.from(bytes);
@@ -122,8 +92,12 @@ export function engineFacts(db: Database.Database, source: string): Facts {
 /** The facts of a backup's plaintext, read in memory; nothing is written to disk. */
 export async function factsOf(kind: BackupKind, source: string, plaintext: Uint8Array): Promise<Facts> {
   if (kind === "copy-list") return { tables: {}, chains: {} };
-  const db = kind === "d1" ? loadSql(new TextDecoder().decode(plaintext)) : openImage(plaintext);
-  try { return kind === "d1" ? await d1Facts(db) : kind === "engine" ? engineFacts(db, source) : ledgerFacts(db); } finally { db.close(); }
+  // Its branches and tags are in the copy itself, and git checks them when it is opened (./repoCopy.ts).
+  if (kind === "repository") return { tables: {}, chains: {} };
+  // An engine's own nightly copy is SQL text (cloud/src/engine/nightlyCopy.ts); the platform's export of one is a SQLite file.
+  const text = kind === "d1" || kind === "engine-doc" || (kind === "engine" && !isImage(plaintext));
+  const db = text ? loadSql(new TextDecoder().decode(plaintext), ":memory:", { ownNames: kind === "engine" }) : openImage(plaintext);
+  try { return kind === "d1" ? await d1Facts(db) : kind === "engine-doc" ? { tables: counts(db), chains: {} } : kind === "engine" ? engineFacts(db, source) : ledgerFacts(db); } finally { db.close(); }
 }
 
 /** Purser Cloud's D1: integrity, every table's rows, and per company both hash chains (cloud/src/restore.ts verifyChains). */
@@ -216,21 +190,32 @@ export function unquoted(stmt: string): string {
   return out;
 }
 
-/** Each statement checked against the allowlist before any runs. Refused: anything else, wherever it is. */
-export function checkSql(sql: string): string[] {
+/** The tables a trigger names after FROM, a comma, JOIN, INTO or UPDATE, and the short names it gives them; never a schema's. */
+function namesIn(bare: string): Set<string> {
+  const out = new Set<string>();
+  for (const m of bare.matchAll(/(?:\b(?:FROM|JOIN|INTO|UPDATE)\s|,)\s*(\w+)(?!\s*\.)(?:\s+(?:AS\s+)?(\w+))?/gi)) for (const n of [m[1], m[2]]) if (n) out.add(n.toLowerCase());
+  for (const n of ["main", "temp"]) out.delete(n);
+  return out;
+}
+
+/**
+ * Each statement checked against the allowlist before any runs. Refused: anything else, wherever it is. ownNames: a trigger
+ * may name a column by its own table, or by the short name it gave that table (the ledger's own triggers do; D1's do not).
+ */
+export function checkSql(sql: string, o: { ownNames?: boolean } = {}): string[] {
   const stmts = splitSql(sql);
   for (const [n, st] of stmts.entries()) {
     const bare = unquoted(st);
     if (!ALLOWED.some((r) => r.test(st))) throw new BackupRefused(`statement ${n + 1} is not one a D1 export holds (CREATE TABLE, INDEX or TRIGGER, INSERT INTO a main table): refused`);
     if (OUTSIDE_WORDS.test(n === 0 && /^PRAGMA\s+defer_foreign_keys/i.test(st) ? "" : bare)) throw new BackupRefused(`statement ${n + 1} names ATTACH, VACUUM, a PRAGMA or a file function: refused`);
-    if (/^CREATE\s+TRIGGER/i.test(st) && new RegExp(String.raw`${IDENT}\s*\.\s*${IDENT}`).test(bare.replace(/\b(NEW|OLD)\s*\.\s*\w+/gi, ""))) throw new BackupRefused(`statement ${n + 1}: a trigger naming another schema's table: refused`);
+    if (/^CREATE\s+TRIGGER/i.test(st) && new RegExp(String.raw`${IDENT}\s*\.\s*${IDENT}`).test(bare.replace(/\b(NEW|OLD)\s*\.\s*\w+/gi, "").replace(/\b(\w+)\s*\.\s*\w+/g, (m, of: string) => (o.ownNames && namesIn(bare).has(of.toLowerCase()) ? "" : m)))) throw new BackupRefused(`statement ${n + 1}: a trigger naming another schema's table: refused`);
   }
   return stmts;
 }
 
 /** D1's SQL export loaded into a database (in memory, or a scratch file), statement by statement, each allowed first. */
-export function loadSql(sql: string, path = ":memory:"): Database.Database {
-  const stmts = checkSql(sql);
+export function loadSql(sql: string, path = ":memory:", o: { ownNames?: boolean } = {}): Database.Database {
+  const stmts = checkSql(sql, o);
   const db = new Database(path);
   // One statement per prepare (re-review, 5 Dec): SQLite's own parser refuses a chunk that holds more than one, so a
   // statement the splitter got wrong can never carry another one past the allowlist. Never db.exec.
@@ -240,21 +225,12 @@ export function loadSql(sql: string, path = ":memory:"): Database.Database {
 
 // ── The owner's backup-signing key (Ed25519 + ML-DSA-65, the hybrid signer of src/crypto/pqChannelAuth.ts) ──
 
-export const SIGN_CONTEXT = "purser/offsite-backup/v1";
-export interface BackupSigner extends PublicKeys { sign(message: Uint8Array, context: string): { ed25519: string; ml_dsa_65: string } }
-const indexMessage = (i: Omit<Index, "signature">) => new TextEncoder().encode(JSON.stringify({ format: i.format, name: i.name, kind: i.kind, created_at: i.created_at, data_sha256: i.data_sha256, data_bytes: i.data_bytes, manifest_sha256: i.manifest_sha256, recipient_kid: i.recipient_kid }));
 /** The owner's signer from its 32-byte seed. */
 export const backupSigner = (seed: Uint8Array): BackupSigner => signerFromSeed(seed);
 /** The pinned public key: JSON {"ed25519": …, "ml_dsa_65": …} (base64url), from PURSER_BACKUP_SIGNER_PUB or a file. */
 export function parseSignerPub(text: string): PublicKeys {
   try { return z.strictObject({ ed25519: z.string().regex(/^[A-Za-z0-9_-]{43}$/), ml_dsa_65: z.string().regex(/^[A-Za-z0-9_-]{2000,2800}$/) }).parse(JSON.parse(text)); } catch { throw new BackupRefused("the pinned backup-signing public key is not {ed25519, ml_dsa_65} in base64url"); }
 }
-function verifyIndex(index: Index, pinned: PublicKeys): void {
-  const { signature, ...rest } = index;
-  if (signature.signer !== keySha256(pinned)) throw new BackupRefused("signed by another key than the pinned backup-signing key: refused");
-  if (!hybridVerifies(signature, indexMessage(rest), pinned, SIGN_CONTEXT)) throw new BackupRefused("the backup's signature does not verify: refused");
-}
-
 /** A database as SQL text in the shape of `wrangler d1 export` (schema, then the rows as INSERTs), for the drill's test data. */
 export function sqlDump(db: Database.Database): string {
   const L = ["PRAGMA defer_foreign_keys=TRUE;"];
@@ -273,31 +249,16 @@ export function sqlDump(db: Database.Database): string {
   return `${L.join("\n")}\n`;
 }
 
-export interface SealedBackup { name: string; index: Index; data: Uint8Array; manifest: Uint8Array }
-
 /**
  * How a backup is sealed and opened: the archive policy (src/crypto/pqenc/archive.ts, PURSER_ARCHIVE_SECOND_FAMILY by
  * default: a second KEM family beside X-Wing, refused as a downgrade when missing) and the suites a drill allows.
  */
 export interface ArchiveOptions { archive?: ArchivePolicy; suites?: SuiteOptions }
 
-const fileLabel = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "db";
-/** How the name of each copy of one engine starts. Two companies' ids may differ in capitals only, and a file's name says nothing of a company: it carries a hash. */
-export const engineCopyName = (source: string): string => `engine-${fileLabel(`${source.slice(0, source.indexOf("."))}-${sha256(new TextEncoder().encode(source)).slice(0, 16)}`)}-`;
-
 /** Checks the database, then seals it and its facts to the recipient. Refuses a database that does not check. */
 export async function makeBackup(kind: BackupKind, source: string, plaintext: Uint8Array, recipient: RecipientPublic, signer: BackupSigner, now = new Date(), o: ArchiveOptions = {}): Promise<{ backup: SealedBackup; manifest: Manifest }> {
   const policy = o.archive ?? archivePolicyFrom();
-  const facts = await factsOf(kind, source, plaintext);
-  const created_at = now.toISOString();
-  const manifest: Manifest = { format: BACKUP_FORMAT, kind, source, created_at, plaintext_sha256: sha256(plaintext), plaintext_bytes: plaintext.length, tables: facts.tables, chains: facts.chains };
-  const tenant = tenantOf(kind, source);
-  const data = sealArchive({ plaintext, tenant, purpose: PURPOSE[kind], contentType: CONTENT[kind], now }, recipient, policy, o.suites);
-  const sealedManifest = sealArchive({ plaintext: new TextEncoder().encode(JSON.stringify(manifest)), tenant, purpose: "backup-manifest", contentType: "application/json", now }, recipient, policy, o.suites);
-  const name = `${kind === "engine" ? engineCopyName(source) : `${kind}-${fileLabel(source)}-`}${created_at.replace(/[:.]/g, "-").toLowerCase()}`;
-  const unsigned = { format: BACKUP_FORMAT, name, kind, created_at, data_sha256: sha256(data), data_bytes: data.length, manifest_sha256: sha256(sealedManifest), recipient_kid: recipient.kid } as const;
-  const index: Index = { ...unsigned, signature: { signer: keySha256(signer), ...signer.sign(indexMessage(unsigned), SIGN_CONTEXT) } };
-  return { backup: { name, index, data, manifest: sealedManifest }, manifest };
+  return sealBackup({ kind, source, plaintext, contentType: CONTENT[kind], facts: await factsOf(kind, source, plaintext) }, recipient, signer, now, policy, o.suites);
 }
 
 /** Opens a backup's three files: each hash the index's, each envelope this backup's, the plaintext the manifest's. */
@@ -336,7 +297,14 @@ export function compareFacts(manifest: Manifest, got: Facts): string | null {
 
 // ── Destinations ──
 
-export interface Destination { describe: string; put(file: string, bytes: Uint8Array): Promise<void>; get(file: string): Promise<Uint8Array | null>; list(): Promise<string[]> }
+export interface Destination {
+  describe: string;
+  put(file: string, bytes: Uint8Array): Promise<void>;
+  get(file: string): Promise<Uint8Array | null>;
+  list(): Promise<string[]>;
+  /** Tries to change a small object of its own the way a thief with this same token would; how it stood (lockOf below). */
+  attack(file: string, first: Uint8Array, other: Uint8Array): Promise<{ replaced: boolean; deleted: boolean; firstStillThere: boolean }>;
+}
 
 const FILE = /^[a-z0-9][a-z0-9.-]{0,160}$/;
 const checkFile = (f: string) => { if (!FILE.test(f)) throw new BackupRefused(`not a backup file name: ${f}`); return f; };
@@ -351,25 +319,71 @@ export function dirDestination(dir: string): Destination {
     put: async (f, b) => { mkdirSync(root, { recursive: true }); const p = join(root, checkFile(f)); if (existsSync(p)) throw new BackupRefused(`${f} exists at the destination: never overwritten`); writeFileSync(p, b, { flag: "wx", mode: 0o600 }); },
     get: async (f) => { const p = join(root, checkFile(f)); return existsSync(p) ? new Uint8Array(readFileSync(p)) : null; },
     list: async () => (existsSync(root) ? readdirSync(root).filter((f) => FILE.test(f)).sort() : []),
+    attack: async (f, first, other) => {
+      const p = join(root, checkFile(f)), tried = (g: () => void) => { try { g(); return true; } catch { return false; } };
+      mkdirSync(root, { recursive: true });
+      writeFileSync(p, first, { flag: "wx", mode: 0o400 });
+      const replaced = tried(() => { chmodSync(p, 0o600); writeFileSync(p, other); }), stands = () => existsSync(p) && sha256(readFileSync(p)) === sha256(first);
+      const kept = stands(), deleted = tried(() => { rmSync(p); });
+      return { replaced, deleted, firstStillThere: kept && stands() };
+    },
   };
 }
 
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
 /** An https base that takes PUT and GET of `<base>/<file>`; listing is by the caller's own index, so list() is empty. */
-export function httpDestination(base: string, token: string | null, fetchFn: Fetch): Destination {
+export function httpDestination(base: string, token: string | null, fetchFn: Fetch, retain: Retention | null = null): Destination {
   let u: URL;
   try { u = new URL(base); } catch { throw new BackupRefused("PURSER_BACKUP_DEST is not a URL"); }
   if (u.protocol !== "https:") throw new BackupRefused("PURSER_BACKUP_DEST is not https");
   if (u.username || u.password) throw new BackupRefused("PURSER_BACKUP_DEST carries a user name or password: use PURSER_BACKUP_DEST_TOKEN");
   const at = (f: string) => { const x = new URL(u.toString()); x.pathname = `${x.pathname.replace(/\/$/, "")}/${checkFile(f)}`; return x.toString(); };
   const auth: Record<string, string> = token ? { authorization: `Bearer ${token}` } : {};
+  /** S3's object lock: nobody, the bucket's owner included, replaces or deletes this version before that day. It asks for a checksum of the body with it. */
+  const lock = (b: Uint8Array, days = retain?.days): Record<string, string> => (retain && days ? {
+    "x-amz-object-lock-mode": "COMPLIANCE", "x-amz-object-lock-retain-until-date": new Date(retain.now().getTime() + days * 86_400_000).toISOString(),
+    "x-amz-checksum-sha256": createHash("sha256").update(b).digest("base64"),
+  } : {});
   return {
     describe: `https destination ${u.host}`,
-    put: async (f, b) => { const r = await fetchFn(at(f), { method: "PUT", headers: { ...auth, "content-type": "application/octet-stream", "if-none-match": "*" }, body: new Blob([new Uint8Array(b)]) }); if (!r.ok) throw new BackupRefused(`the destination refused ${f}: HTTP ${r.status}`); },
+    put: async (f, b) => { const r = await fetchFn(at(f), { method: "PUT", headers: { ...auth, "content-type": "application/octet-stream", "if-none-match": "*", ...lock(b) }, body: new Blob([new Uint8Array(b)]) }); if (!r.ok) throw new BackupRefused(`the destination refused ${f}: HTTP ${r.status}`); },
     get: async (f) => { const r = await fetchFn(at(f), { method: "GET", headers: auth }); if (r.status === 404) return null; if (!r.ok) throw new BackupRefused(`the destination did not give ${f}: HTTP ${r.status}`); return new Uint8Array(await r.arrayBuffer()); },
     list: async () => [],
+    attack: async (f, first, other) => {
+      const send = (method: string, query: string, b?: Uint8Array) => fetchFn(`${at(f)}${query}`, { method, headers: { ...auth, ...(b ? { "content-type": "application/octet-stream" } : {}), ...(b === first ? { "if-none-match": "*", ...lock(first, 1) } : {}) }, ...(b ? { body: new Blob([new Uint8Array(b)]) } : {}) });
+      const put = await send("PUT", "", first);
+      if (!put.ok) throw new BackupRefused(`the destination refused the small test object: HTTP ${put.status}`);
+      // A bucket with versions keeps the first one under its own number: that is the one that must survive.
+      const v = put.headers.get("x-amz-version-id"), query = v && /^[A-Za-z0-9._-]{1,200}$/.test(v) ? `?versionId=${v}` : "";
+      const stands = async () => { const r = await send("GET", query); return r.ok && sha256(new Uint8Array(await r.arrayBuffer())) === sha256(first); };
+      const replaced = (await send("PUT", "", other)).ok, kept = await stands(), deleted = (await send("DELETE", query)).ok;
+      return { replaced, deleted, firstStillThere: kept && await stands() };
+    },
   };
+}
+
+/** How long the destination is asked to keep every copy as it is (PURSER_BACKUP_LOCK_DAYS), for a bucket with S3's object lock. */
+export interface Retention { days: number; now: () => Date }
+export function retentionFrom(env: Record<string, string | undefined>, now: () => Date = () => new Date()): Retention | null {
+  const v = env.PURSER_BACKUP_LOCK_DAYS?.trim();
+  if (!v) return null;
+  if (!/^\d{1,4}$/.test(v) || Number(v) < 1 || Number(v) > 3650) throw new BackupRefused("PURSER_BACKUP_LOCK_DAYS is a whole number of days, 1 to 3650");
+  return { days: Number(v), now };
+}
+
+export interface LockState { locked: boolean; words: string }
+/**
+ * Whether the copies at this destination can be replaced or deleted by whoever holds its token (P15-024): tried, never
+ * taken from what the destination says of itself. Locked is only a destination where the first bytes are still there, byte
+ * for byte, after both. The small object stays behind where it is locked.
+ */
+export async function lockOf(dest: Destination, name: string): Promise<LockState> {
+  const enc = new TextEncoder(), file = `${name}.lock-test`;
+  let r: Awaited<ReturnType<Destination["attack"]>>;
+  try { r = await dest.attack(file, enc.encode(`first ${name}\n`), enc.encode(`other ${name}\n`)); } catch (e) { return { locked: false, words: `whether ${dest.describe} is locked could not be tried: ${(e as Error).message}` }; }
+  if (r.firstStillThere) return { locked: true, words: `${dest.describe} is locked: a test object could not be ${r.replaced ? "lost by a new version" : "replaced"} nor deleted with the same token` };
+  return { locked: false, words: `${dest.describe} is NOT locked: with the same token a test object was ${r.replaced ? "replaced" : r.deleted ? "deleted" : "changed, although the destination said no"}; whoever takes this machine can take the copies too` };
 }
 
 /** The destination the owner set: --dest dir:<path> or https://…, else PURSER_BACKUP_DEST. None: refused (fails closed). */
@@ -377,10 +391,8 @@ export function destinationFrom(flag: string | undefined, env: Record<string, st
   const v = (flag ?? env.PURSER_BACKUP_DEST ?? "").trim();
   if (!v) throw new BackupRefused("no second location: set PURSER_BACKUP_DEST (an https base URL, a secret) or pass --dest dir:<path>; a backup that stays only where the original is protects nothing");
   if (v.startsWith("dir:")) return dirDestination(v.slice(4));
-  return httpDestination(v, env.PURSER_BACKUP_DEST_TOKEN?.trim() || null, fetchFn);
+  return httpDestination(v, env.PURSER_BACKUP_DEST_TOKEN?.trim() || null, fetchFn, retentionFrom(env));
 }
-
-export const filesOf = (name: string) => ({ index: `${name}.index.json`, data: `${name}.data.pqenc`, manifest: `${name}.manifest.pqenc` });
 
 /** Pushes a backup and reads every file back: the push counts only when the destination gives back the same bytes. */
 export async function pushBackup(dest: Destination, b: SealedBackup): Promise<void> {

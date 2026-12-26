@@ -93,7 +93,8 @@ import { allRadiosOff, parseRadios, RadioTarget } from "./radios.js";
 import { LOCKDOWN_FILE, lockdownIndicator, lockdownTile, readLockdown } from "./lockdown.js";
 import { parseRedteam, sentinelView } from "./sentinel.js";
 import { connectLocal, execRun, exportWriter, HONEY_PLANT, openTerminal, purserTerminal, securityToolCalls, terminalArgs } from "./securityTools.js";
-import { contabo, Creds as ContaboCreds, InstanceId, rdpFile } from "./vps.js";
+import { contabo, Creds as ContaboCreds, InstanceId, rdpFile, rdpName } from "./vps.js";
+import { FirewallId, NOT_ONE, OneAddress } from "./vpsFirewall.js";
 import { actionsFor } from "./actions.js";
 import { noteTaskResult } from "./brain/agentNotes.js";
 import { notesForModel } from "./brain/forModel.js";
@@ -566,7 +567,9 @@ export function liveBackend(o: { warm?: boolean } = {}): DeskBackend {
       "vps.power": async (b) => { const x = z.object({ instance: InstanceId, action: z.enum(["start", "stop", "restart", "shutdown"]) }).parse(b); const g = await gated({ kind: "vps.power", ...x }); if (!g.ok) return no(g.code ?? "gate", g.reason ?? "refused"); const r = await askSocket(P.gate, { op: "execute", action: { kind: "vps.power", ...x }, grant: g.grant }) as { ok: boolean; reason?: string }; if (!r.ok) return no("refused", r.reason ?? "the gate refused"); await vps().power(x.instance, x.action); return ok(null, `Contabo asked to ${x.action} the server`); },
       "vps.snapshots": async (b) => ok(await vps().snapshots(z.object({ instance: InstanceId }).parse(b).instance)),
       "vps.snapshot": async (b) => { const x = z.object({ instance: InstanceId, name: z.string() }).parse(b); const g = await gated({ kind: "vps.snapshot", ...x }); if (!g.ok) return no(g.code ?? "gate", g.reason ?? "refused"); const r = await askSocket(P.gate, { op: "execute", action: { kind: "vps.snapshot", ...x }, grant: g.grant }) as { ok: boolean; reason?: string }; if (!r.ok) return no("refused", r.reason ?? "the gate refused"); await vps().snapshot(x.instance, x.name); return ok(null, "Snapshot asked for"); },
-      "vps.rdp": async (b) => { const id = z.object({ instance: InstanceId }).parse(b).instance; const s = (await vps().servers()).find((x) => x.id === id); return s ? ok({ filename: `${s.name.replace(/[^\w.-]+/g, "-") || "server"}.rdp`, content: rdpFile(s) }) : no("not_found", "no such server"); },
+      "vps.door": async (b) => ok(await vps().door(z.object({ instance: InstanceId }).parse(b).instance)),
+      "vps.rdp_only": async (b) => { if (!OneAddress.safeParse((b as { address?: unknown } | null)?.address).success) return no("address", NOT_ONE); const x = z.strictObject({ instance: InstanceId, firewall: FirewallId, before: z.string(), address: OneAddress }).parse(b); const g = await gated({ kind: "vps.rdp_only", ...x }); if (!g.ok) return no(g.code ?? "gate", g.reason ?? "refused"); const r = await askSocket(P.gate, { op: "execute", action: { kind: "vps.rdp_only", ...x }, grant: g.grant }) as { ok: boolean; reason?: string }; if (!r.ok) return no("refused", r.reason ?? "the gate refused"); await vps().rdpOnly(x); return ok(null, `The remote desktop is open to ${x.address} only`); },
+      "vps.rdp": async (b) => { const { instance: id, share } = z.object({ instance: InstanceId, share: z.unknown().optional() }).parse(b); const s = (await vps().servers()).find((x) => x.id === id); return s ? ok({ filename: rdpName(s, share), content: rdpFile(s, share) }) : no("not_found", "no such server"); },
       /* Passwords (./passwords/vault.ts): sealed with the post-quantum envelope; the list never carries a secret. */
       /* Pulse and Forge (./pulse.ts, ./forge.ts): this machine's numbers, and small local tools. */
       "pulse.read": async () => ok(pulse.read()),

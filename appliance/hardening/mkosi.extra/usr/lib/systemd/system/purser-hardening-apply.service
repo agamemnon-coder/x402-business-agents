@@ -10,6 +10,9 @@ Conflicts=shutdown.target
 Before=shutdown.target
 
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=512M
+TasksMax=128
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/libexec/purser/purser-hardening apply

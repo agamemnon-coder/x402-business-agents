@@ -1,6 +1,7 @@
 // Proposal -> approval -> execution (build plan 2.3). A person approves the hash of the exact terms;
 // the executor runs only if the stored terms still hash to what was approved, once.
 
+import { allRailsTermsRefusal } from "./allRails.js";
 import { ALONE_CAP_HELD, aloneCapRefusal, gatewayAloneRefusal } from "./aloneCap.js";
 import { confirmationRefusal } from "./confirmationGate.js";
 import { approvalHashOf } from "../metal/ownersExecute.js";
@@ -835,6 +836,10 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
         if (keyed) throw new Error(`${proposalId}: ${keyed}`);
         const cooling = coolingRefusal(db, terms as unknown as Record<string, unknown>, clock.waiting);
         if (cooling) throw new Error(`${proposalId}: ${cooling}`);
+        // The CFO's limit over every way of paying together (src/policy/allRails.ts, P19-003), in this same write. A re-run
+        // whose payout may be at the bank goes on to look it up; the executors ask again right before every create.
+        const together = p.status === "FAILED" && outsideRecord(db, proposalId) ? null : allRailsTermsRefusal(db, terms, now);
+        if (together) throw new Error(`${proposalId}: ${together}`);
         // docs/security/fraud-defense.md: a new or changed payee account is paid nothing until a person's call-back on a
         // contact from before the change verifies (src/policy/callbackVerify.ts; payee.callback_verify, on by default for
         // a real company and off for the public demo, src/policy/companyDefaults.ts), and never while a supplier's

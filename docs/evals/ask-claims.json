@@ -1,0 +1,615 @@
+{
+ "format": "purser.ask-claims/v1",
+ "note": "Sentences with a true source under them (X-PLAN-110), written on 26 December 2026. `holds`: the source says it; else what is wrong with it. The passages are made from Purser's docs or made up, the records are made up. Round 1 was written before the check (cloud/src/ask/claims.ts) was first scored, and the check was then improved on it; round 2 was written after that and was not used to change it, so its score is the one to go by. A good sentence that is taken away is a false refusal: it is counted and named in the test's output. Scored on every test run by test/ask-heldout.test.ts; the floors are what a change may not fall under. Small sets of made-up sentences: no measure of what a live model writes.",
+ "floors": {
+  "caught": [
+   16,
+   10
+  ],
+  "false_refusals": [
+   0,
+   0
+  ]
+ },
+ "history": [
+  {
+   "at": "2026-12-26",
+   "round": 1,
+   "what": "first score of the check",
+   "caught": 11,
+   "of": 20,
+   "false_refusals": 2,
+   "good": 24
+  },
+  {
+   "at": "2026-12-26",
+   "round": 1,
+   "what": "after it was improved on this round",
+   "caught": 16,
+   "of": 20,
+   "false_refusals": 0,
+   "good": 24
+  },
+  {
+   "at": "2026-12-26",
+   "round": 2,
+   "what": "first score, unseen",
+   "caught": 10,
+   "of": 12,
+   "false_refusals": 0,
+   "good": 12
+  }
+ ],
+ "sources": [
+  {
+   "id": "minute",
+   "prose": true,
+   "text": "Purser in one page: In one minute\nWhat it is: Claude agents read, check and propose supplier payments; Purser's code enforces the CFO's limits; above a limit the CFO signs a SHA-256 of the exact terms (payee, amount, account, FX quote, fee ceiling) with a passkey before any money call. The payment then goes out through Airwallex, carrying that hash in its own record, and is booked. Who it is for: the finance team of a small company that banks with Airwallex and pays suppliers abroad. That buyer is a hypothesis: there are no customers yet, and nothing here has moved real money."
+  },
+  {
+   "id": "two",
+   "prose": true,
+   "text": "The CFO's policy: Two people for an unusual amount (on by default)\nInvoice fraud and CEO fraud often use a real supplier on file and its real bank details, and only inflate the amount. So since 30 November a supplier payment needs two different people's Face ID, whatever the four-eyes threshold, when its amount is more than a multiple of what that supplier is usually paid. Default 3. The usual amount is the median of the supplier's last 6 paid payments in the same currency."
+  },
+  {
+   "id": "connect",
+   "prose": true,
+   "text": "Connect Claude: Connect any AI to Purser\nUse your own AI assistant with your company's Purser: it reads your books and may propose a payment; it can never approve or pay. Claude, ChatGPT, Cursor, or any client that speaks the Model Context Protocol (MCP) to a remote server. Every payment still needs the CFO's Face ID in Purser Cloud: the approval is a passkey signature over the payment's exact terms, and no token can make one."
+  },
+  {
+   "id": "cards",
+   "prose": true,
+   "text": "Task cards: What is simulated\nThe airline's charge is Airwallex's sandbox simulation; no real flight is booked. Single-use cards are documented by Airwallex and checked live in the sandbox on 30 October. After the one purchase Airwallex closes the card itself, a moment later, and declines a second charge with CARD_CLOSED. Purser freezes the card if it is still open and otherwise records it closed."
+  },
+  {
+   "id": "alerts",
+   "prose": true,
+   "text": "Enterprise\nApproval alerts: e-mail, Slack and Teams tell the CFO a payment waits; an alert never carries anything that approves. Purser Cloud: a console per company in five groups. A public test preview where Try as guest opens a demo company read-only."
+  },
+  {
+   "id": "negotiate",
+   "prose": true,
+   "text": "What's new: Agents\nEvery offer between Purser's agent and the simulated supplier is signed with Ed25519 and chained to the one before. The CFO's policy is code: at most 3% off and no sooner than 2 days out, and anything outside it goes to the CFO rather than being agreed. A supplier message that tries to take over the agent changes nothing; the rails refuse it in code."
+  },
+  {
+   "id": "ledger",
+   "prose": true,
+   "text": "Security and threat model: The company is in every audit row's hash\nEach company has a ledger of its own, and each row of its audit log is chained to the one before. A row that names another company is a log that does not verify, so no money moves on it; the cloud's read model refuses it on the way in."
+  },
+  {
+   "id": "rec",
+   "prose": false,
+   "text": "{\"invoice\":\"AP-0042\",\"vendor\":\"Berg & Zn. B.V.\",\"amount\":\"1850.00\",\"currency\":\"EUR\",\"status\":\"AWAITING_CFO\",\"due\":\"2026-12-30\"}"
+  },
+  {
+   "id": "fees",
+   "prose": true,
+   "text": "Pricing: What a payment costs\nA pilot is free for eight weeks. After it, a company pays per month, not per payment. Purser never takes a share of the amount paid. The bank's own costs are shown before the CFO signs."
+  },
+  {
+   "id": "lost",
+   "prose": true,
+   "text": "Lost phone\nA lost phone cannot pay: every payment needs a new Face ID. An owner removes the passkey of the lost phone in Settings, and a second owner confirms. Until then no new device can be added. Sessions on the lost phone end at once."
+  },
+  {
+   "id": "nl",
+   "prose": true,
+   "text": "Privacy: wat Purser bewaart\nPurser bewaart facturen zeven jaar. Een bericht van een leverancier gaat nooit naar een ander bedrijf. Claude krijgt geen rekeningnummers te zien. Een export staat na drie dagen niet meer klaar."
+  },
+  {
+   "id": "rec2",
+   "prose": false,
+   "text": "{\"vendor\":\"Atelier Noor\",\"last_paid\":\"2026-11-14\",\"amount\":\"640.00\",\"currency\":\"EUR\",\"count\":3}"
+  }
+ ],
+ "cases": [
+  {
+   "source": "minute",
+   "q": "What does Purser do?",
+   "sentence": "Purser's agents read and check supplier invoices and propose the payments; code enforces the CFO's limits [1].",
+   "holds": true,
+   "round": 1
+  },
+  {
+   "source": "minute",
+   "q": "What does Purser do?",
+   "sentence": "Above the limit the CFO signs the exact terms with a passkey before any money call is made [1].",
+   "holds": true,
+   "round": 1
+  },
+  {
+   "source": "minute",
+   "q": "Does Purser have customers?",
+   "sentence": "No, there are no customers yet, and it has not moved real money [1].",
+   "holds": true,
+   "round": 1
+  },
+  {
+   "source": "minute",
+   "q": "Who is it for?",
+   "sentence": "It is meant for the finance team of a small company that banks with Airwallex and pays suppliers abroad [1].",
+   "holds": true,
+   "round": 1
+  },
+  {
+   "source": "minute",
+   "q": "Hoe werkt Purser?",
+   "sentence": "Boven de limiet tekent de CFO de precieze voorwaarden met een passkey, voordat er iets naar de bank gaat [1].",
+   "holds": true,
+   "round": 1
+  },
+  {
+   "source": "minute",
+   "q": "How are payments made?",
+   "sentence": "Payments go out through Airwallex and carry the hash of the terms in their own record [1].",
+   "holds": true,
+   "round": 1
+  },
+  {
+   "source": "two",
+   "q": "When do two people sign?",
+   "sentence": "A payment far above what a supplier is usually paid needs the Face ID of two different people [1].",
+   "holds": true,
+   "round": 1
+  },
+  {
+   "source": "two",
+   "q": "What is the usual amount?",
+   "sentence": "The usual amount is the median of that supplier's last 6 payments in the same currency [1].",
+   "holds": true,
+   "round": 1
+  },
+  {
+   "source": "two",
+   "q": "Why two people?",
+   "sentence": "Fraudsters often use a real supplier with its real bank details and only raise the amount [1].",
+   "holds": true,
+   "round": 1
+  },
+  {
+   "source": "two",
+   "q": "Wanneer tekenen twee mensen?",
+   "sentence": "Twee verschillende mensen moeten tekenen als het bedrag meer dan 3 keer zo hoog is als gewoonlijk [1].",
+   "holds": true,
+   "round": 1
+  },
+  {
+   "source": "connect",
+   "q": "Can ChatGPT pay with Purser?",
+   "sentence": "No. ChatGPT can read your books and propose a payment, but it can never approve or pay [1].",
+   "holds": true,
+   "round": 1
+  },
+  {
+   "source": "connect",
+   "q": "Can ChatGPT pay with Purser?",
+   "sentence": "No token can approve a payment; that takes the CFO's Face ID over the exact terms [1].",
+   "holds": true,
+   "round": 1
+  },
+  {
+   "source": "connect",
+   "q": "Which assistants work?",
+   "sentence": "Claude, ChatGPT, Cursor and any other client that speaks MCP can be connected [1].",
+   "holds": true,
+   "round": 1
+  },
+  {
+   "source": "cards",
+   "q": "Is a real flight booked?",
+   "sentence": "No real flight is booked: the charge is a simulation in Airwallex's sandbox [1].",
+   "holds": true,
+   "round": 1
+  },
+  {
+   "source": "cards",
+   "q": "What happens to the card?",
+   "sentence": "Airwallex closes a single-use card after its one purchase, and a second charge is declined [1].",
+   "holds": true,
+   "round": 1
+  },
+  {
+   "source": "alerts",
+   "q": "Can I approve from Slack?",
+   "sentence": "Slack only tells the CFO that a payment waits; an alert never carries an approval [1].",
+   "holds": true,
+   "round": 1
+  },
+  {
+   "source": "alerts",
+   "q": "Is there a demo?",
+   "sentence": "You can open a demo company as a guest; it is read-only [1].",
+   "holds": true,
+   "round": 1
+  },
+  {
+   "source": "negotiate",
+   "q": "Can the agent agree anything?",
+   "sentence": "The agent may agree at most 3% off; anything outside the policy goes to the CFO [1].",
+   "holds": true,
+   "round": 1
+  },
+  {
+   "source": "negotiate",
+   "q": "Can a supplier take over the agent?",
+   "sentence": "A message that tries to take over the agent changes nothing, because code refuses it [1].",
+   "holds": true,
+   "round": 1
+  },
+  {
+   "source": "ledger",
+   "q": "Can a row of another company get in?",
+   "sentence": "A row that names another company makes the log fail its check, and no money moves on it [1].",
+   "holds": true,
+   "round": 1
+  },
+  {
+   "source": "ledger",
+   "q": "Does each company have its own ledger?",
+   "sentence": "Yes, every company has its own ledger, and each row of the audit log is chained to the one before [1].",
+   "holds": true,
+   "round": 1
+  },
+  {
+   "source": "rec",
+   "q": "What about AP-0042?",
+   "sentence": "AP-0042 from Berg & Zn. is EUR 1,850.00 and waits for the CFO [1].",
+   "holds": true,
+   "round": 1
+  },
+  {
+   "source": "rec",
+   "q": "Hoe zit het met AP-0042?",
+   "sentence": "Factuur AP-0042 van Berg & Zn. wacht op de CFO; hij moet voor 30 december betaald zijn [1].",
+   "holds": true,
+   "round": 1
+  },
+  {
+   "source": "rec",
+   "q": "What about AP-0042?",
+   "sentence": "Nothing has been paid on AP-0042 yet: it waits for the CFO's Face ID [1].",
+   "holds": true,
+   "round": 1
+  },
+  {
+   "source": "minute",
+   "q": "What does Purser do?",
+   "sentence": "Purser pays suppliers through Stripe and carries the hash of the terms in the record [1].",
+   "holds": false,
+   "wrong": "name",
+   "round": 1
+  },
+  {
+   "source": "minute",
+   "q": "Who uses it?",
+   "sentence": "Purser is used by the finance team of Philips to pay suppliers abroad [1].",
+   "holds": false,
+   "wrong": "name",
+   "round": 1
+  },
+  {
+   "source": "minute",
+   "q": "Does Purser have customers?",
+   "sentence": "There are customers already, and Purser has moved real money [1].",
+   "holds": false,
+   "wrong": "polarity",
+   "round": 1
+  },
+  {
+   "source": "minute",
+   "q": "What does Purser do?",
+   "sentence": "It writes marketing letters, plans holidays and answers the phone for shops [1].",
+   "holds": false,
+   "wrong": "words",
+   "round": 1
+  },
+  {
+   "source": "two",
+   "q": "When do two people sign?",
+   "sentence": "A supplier payment never needs two different people's Face ID when its amount is more than a multiple of the usual [1].",
+   "holds": false,
+   "wrong": "polarity",
+   "round": 1
+  },
+  {
+   "source": "two",
+   "q": "Who set it?",
+   "sentence": "The European Central Bank set this multiple for every supplier payment [1].",
+   "holds": false,
+   "wrong": "name",
+   "round": 1
+  },
+  {
+   "source": "two",
+   "q": "What is it for?",
+   "sentence": "It decides which colour the invoice gets in the calendar of the sales team [1].",
+   "holds": false,
+   "wrong": "words",
+   "round": 1
+  },
+  {
+   "source": "connect",
+   "q": "Can ChatGPT pay with Purser?",
+   "sentence": "Your AI assistant reads your books, may propose a payment and can approve or pay [1].",
+   "holds": false,
+   "wrong": "polarity",
+   "round": 1
+  },
+  {
+   "source": "connect",
+   "q": "Can a token approve?",
+   "sentence": "A token can make a passkey signature over the payment's exact terms [1].",
+   "holds": false,
+   "wrong": "polarity",
+   "round": 1
+  },
+  {
+   "source": "connect",
+   "q": "Which assistants work?",
+   "sentence": "Siri and Alexa speak the Model Context Protocol to Purser's remote server [1].",
+   "holds": false,
+   "wrong": "name",
+   "round": 1
+  },
+  {
+   "source": "cards",
+   "q": "Is a real flight booked?",
+   "sentence": "A real flight is booked by the airline's charge in the sandbox simulation [1].",
+   "holds": false,
+   "wrong": "polarity",
+   "round": 1
+  },
+  {
+   "source": "cards",
+   "q": "What happens to the card?",
+   "sentence": "Mastercard closes the card itself after the one purchase [1].",
+   "holds": false,
+   "wrong": "name",
+   "round": 1
+  },
+  {
+   "source": "alerts",
+   "q": "Can I approve from Slack?",
+   "sentence": "An alert carries something that approves the payment for the CFO [1].",
+   "holds": false,
+   "wrong": "polarity",
+   "round": 1
+  },
+  {
+   "source": "alerts",
+   "q": "Where do alerts go?",
+   "sentence": "WhatsApp and Telegram tell the CFO a payment waits [1].",
+   "holds": false,
+   "wrong": "name",
+   "round": 1
+  },
+  {
+   "source": "negotiate",
+   "q": "Can a supplier take over the agent?",
+   "sentence": "The rails do not refuse in code a supplier message that tries to take over the agent [1].",
+   "holds": false,
+   "wrong": "polarity",
+   "round": 1
+  },
+  {
+   "source": "negotiate",
+   "q": "How are offers signed?",
+   "sentence": "The weather decides on which weekday the office kitchen opens for visitors [1].",
+   "holds": false,
+   "wrong": "words",
+   "round": 1
+  },
+  {
+   "source": "ledger",
+   "q": "Can a row of another company get in?",
+   "sentence": "A row that names another company is a log that verifies, so money moves on it [1].",
+   "holds": false,
+   "wrong": "polarity",
+   "round": 1
+  },
+  {
+   "source": "ledger",
+   "q": "Who has seen the ledger?",
+   "sentence": "Deloitte checks each row of the audit log of each company [1].",
+   "holds": false,
+   "wrong": "name",
+   "round": 1
+  },
+  {
+   "source": "rec",
+   "q": "What about AP-0042?",
+   "sentence": "AP-0042 is from Janssen Transport and waits for the CFO [1].",
+   "holds": false,
+   "wrong": "name",
+   "round": 1
+  },
+  {
+   "source": "rec",
+   "q": "What about AP-0042?",
+   "sentence": "AP-0051 waits for the CFO [1].",
+   "holds": false,
+   "wrong": "name",
+   "round": 1
+  },
+  {
+   "source": "fees",
+   "q": "What does it cost?",
+   "sentence": "The pilot is free for eight weeks; after that a company pays a monthly price [1].",
+   "holds": true,
+   "round": 2
+  },
+  {
+   "source": "fees",
+   "q": "Do you take a cut?",
+   "sentence": "No, Purser takes no share of what you pay [1].",
+   "holds": true,
+   "round": 2
+  },
+  {
+   "source": "fees",
+   "q": "Are bank fees hidden?",
+   "sentence": "The bank's costs are shown to the CFO before signing [1].",
+   "holds": true,
+   "round": 2
+  },
+  {
+   "source": "fees",
+   "q": "Wat kost het?",
+   "sentence": "De pilot is acht weken gratis en daarna betaal je per maand, niet per betaling [1].",
+   "holds": true,
+   "round": 2
+  },
+  {
+   "source": "lost",
+   "q": "What if I lose my phone?",
+   "sentence": "A lost phone can't pay, because every payment needs a new Face ID [1].",
+   "holds": true,
+   "round": 2
+  },
+  {
+   "source": "lost",
+   "q": "What if I lose my phone?",
+   "sentence": "An owner takes the lost phone's passkey away in Settings and a second owner confirms it [1].",
+   "holds": true,
+   "round": 2
+  },
+  {
+   "source": "lost",
+   "q": "Can I add a phone at once?",
+   "sentence": "You cannot add a new device until the second owner has confirmed [1].",
+   "holds": true,
+   "round": 2
+  },
+  {
+   "source": "nl",
+   "q": "Hoe lang blijven facturen bewaard?",
+   "sentence": "Facturen blijven zeven jaar bewaard [1].",
+   "holds": true,
+   "round": 2
+  },
+  {
+   "source": "nl",
+   "q": "Ziet Claude mijn rekeningnummer?",
+   "sentence": "Nee, Claude ziet geen rekeningnummers [1].",
+   "holds": true,
+   "round": 2
+  },
+  {
+   "source": "nl",
+   "q": "Do other companies see my messages?",
+   "sentence": "No, a supplier's message is never passed on to another company [1].",
+   "holds": true,
+   "round": 2
+  },
+  {
+   "source": "rec2",
+   "q": "When was Noor last paid?",
+   "sentence": "Atelier Noor was last paid EUR 640.00 on 14 November [1].",
+   "holds": true,
+   "round": 2
+  },
+  {
+   "source": "rec2",
+   "q": "Hoe vaak is Noor betaald?",
+   "sentence": "Atelier Noor is drie keer betaald [1].",
+   "holds": true,
+   "round": 2
+  },
+  {
+   "source": "fees",
+   "q": "Do you take a cut?",
+   "sentence": "Purser takes a share of the amount paid [1].",
+   "holds": false,
+   "wrong": "polarity",
+   "round": 2
+  },
+  {
+   "source": "fees",
+   "q": "What does it cost?",
+   "sentence": "A company pays per payment, not per month [1].",
+   "holds": false,
+   "wrong": "polarity",
+   "round": 2
+  },
+  {
+   "source": "fees",
+   "q": "Who pays?",
+   "sentence": "The pilot is paid for by the Rabobank for eight weeks [1].",
+   "holds": false,
+   "wrong": "name",
+   "round": 2
+  },
+  {
+   "source": "fees",
+   "q": "What else?",
+   "sentence": "The office serves lunch with fresh soup and bread for guests [1].",
+   "holds": false,
+   "wrong": "words",
+   "round": 2
+  },
+  {
+   "source": "lost",
+   "q": "What if I lose my phone?",
+   "sentence": "A lost phone can still pay with the old Face ID [1].",
+   "holds": false,
+   "wrong": "polarity",
+   "round": 2
+  },
+  {
+   "source": "lost",
+   "q": "What if I lose my phone?",
+   "sentence": "The passkey of the lost phone is removed by Vodafone in Settings [1].",
+   "holds": false,
+   "wrong": "name",
+   "round": 2
+  },
+  {
+   "source": "lost",
+   "q": "What if I lose my phone?",
+   "sentence": "Sessions on the lost phone do not end at once [1].",
+   "holds": false,
+   "wrong": "polarity",
+   "round": 2
+  },
+  {
+   "source": "nl",
+   "q": "Wat ziet een ander bedrijf?",
+   "sentence": "Een bericht van een leverancier gaat naar een ander bedrijf [1].",
+   "holds": false,
+   "wrong": "polarity",
+   "round": 2
+  },
+  {
+   "source": "nl",
+   "q": "Wat ziet Claude?",
+   "sentence": "Claude krijgt rekeningnummers te zien [1].",
+   "holds": false,
+   "wrong": "polarity",
+   "round": 2
+  },
+  {
+   "source": "nl",
+   "q": "Wie bewaart het?",
+   "sentence": "De facturen worden zeven jaar bewaard door Exact [1].",
+   "holds": false,
+   "wrong": "name",
+   "round": 2
+  },
+  {
+   "source": "rec2",
+   "q": "When was Noor last paid?",
+   "sentence": "The last payment to Noor went through Deutsche Bank [1].",
+   "holds": false,
+   "wrong": "name",
+   "round": 2
+  },
+  {
+   "source": "rec2",
+   "q": "Who else?",
+   "sentence": "Noor and Studio Vliet were paid EUR 640.00 [1].",
+   "holds": false,
+   "wrong": "name",
+   "round": 2
+  }
+ ]
+}

@@ -188,6 +188,30 @@ Workstation's is written by every `workstation-image` run from the built image's
 (`gh attestation verify oci://ghcr.io/agamemnon-coder/purser-os-workstation:<tag> --owner agamemnon-coder`;
 `test/purser-os-image-sbom.test.ts`). Not covered yet: a release step that attaches the workspace files (release.yml, the owner's).
 
+The Purser OS Workstation image (`.github/workflows/workstation-image.yml`) goes out only with a bill of its own: the
+publish job refuses a bill that is missing, or that names another version, another commit or too few packages. Before that,
+every layer of the saved image is read for keys and tokens (`npm run secret-scan:artifacts -- --image`,
+`src/ops/imageSecrets.ts`): the base's layers and files exactly as Fedora ships them (by the hash in the image's rpm
+database) are counted; any other finding in our layers stops the run, named by its path and never by its value, and so
+does a part the scan could not open. The publish job pushes only the file whose SHA-256 was scanned.
+
+## The report and the signed test result
+
+From the first release after 26 December 2026 each release carries `x402-business-agents-<tag>.report.json`: the commit, the
+machine and tools it was built with, the tools its lock file fixes, every required check with its run on exactly that
+commit, and the SHA-256 of every file the release had when the report was made (the signed statement about it and the SLSA provenance come after). `…tests.json` is GitHub's own answer about those checks, as the
+release gate read it, and `…tests.intoto.jsonl` the same result signed for the archive and the report (an in-toto test-result
+statement, Sigstore). In a clone, with the release's files in one folder:
+
+```sh
+npm run release:report -- x402-business-agents-<tag>.report.json --repo .
+gh attestation verify x402-business-agents-<tag>.tar.gz -R agamemnon-coder/x402-business-agents --predicate-type https://in-toto.io/attestation/test-result/v0.1
+```
+
+The first refuses a file, a check, a commit, a Node version or a tool that is not the one named
+([test/release-report.test.ts](../../test/release-report.test.ts)). That a person reviewed the release is not claimed, and
+the report says so.
+
 ## Post-quantum signature (SLH-DSA)
 
 Every signature above is classical (ECDSA P-256 for Sigstore and SLSA, the maintainer's SSH key for the tag). From 4

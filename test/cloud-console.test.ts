@@ -1,3 +1,4 @@
+import { REPORT_TO } from "../cloud/src/baseHeaders.js";
 import { ensureSchema } from "../cloud/src/app.js";
 import { createHash } from "node:crypto";
 // Purser Cloud's console (cloud/src/console.ts): one page under a strict, per-response nonce policy, its script parses
@@ -163,7 +164,7 @@ describe("the console of a cloud with an engine", () => {
       const page = await withEngine.fetch(`${ORIGIN}/`);
       expect(config(await page.text())).toEqual({ origin: ORIGIN, rpId: RP, mailDomain: "", engine: true, t0Close: t0CloseLine(), pilot: DESIGN_PARTNER_URL, privacyNotice: PRIVACY_NOTICE.version, privacyUrl: `${SITE_ORIGIN}${PRIVACY_NOTICE.path}`, ...said });
       const csp = page.headers.get("content-security-policy")!;
-      expect(csp).toBe(consoleCsp(/'nonce-([^']+)'/.exec(csp)![1]!));
+      expect(csp).toBe(`${consoleCsp(/'nonce-([^']+)'/.exec(csp)![1]!)}; ${REPORT_TO}`);
     } finally { withEngine.close(); }
     // A caller that says nothing of an engine gets a page that has none.
     expect(config(consolePage("n", { origin: ORIGIN, rpId: RP, mailDomain: "" })).engine).toBeUndefined();

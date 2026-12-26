@@ -1,5 +1,8 @@
 [Unit]
 Description=Purser: import %i from Windows, read-only
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=2G
+TasksMax=256
 Type=oneshot
 ExecStart=/usr/libexec/purser/purser-migrate %i

@@ -1,13 +1,13 @@
 {
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
-  "network": 247,
-  "process": 151,
-  "file-write": 508,
+  "network": 253,
+  "process": 156,
+  "file-write": 535,
   "dynamic-code": 17,
   "time-literal": 58,
   "opaque-blob": 0,
-  "credential": 9
+  "credential": 11
  },
  "files": {
   "src/accounting/syncAdapters.ts": {
@@ -85,6 +85,9 @@
   },
   "src/apworld/render.ts": {
    "time-literal": 1
+  },
+  "src/audit/checkpointRotation.ts": {
+   "file-write": 4
   },
   "src/audit/provenance.ts": {
    "process": 2
@@ -245,8 +248,8 @@
    "file-write": 1
   },
   "src/cli/cards.ts": {
-   "process": 3,
-   "file-write": 2
+   "process": 4,
+   "file-write": 3
   },
   "src/cli/chainSoak.ts": {
    "process": 2,
@@ -513,6 +516,10 @@
    "process": 2,
    "file-write": 2
   },
+  "src/cli/restoreRehearsal.ts": {
+   "process": 2,
+   "file-write": 1
+  },
   "src/cli/runs-readme.ts": {
    "file-write": 1
   },
@@ -620,6 +627,9 @@
   "src/cloudsync/client.ts": {
    "network": 1
   },
+  "src/cloudsync/ended.ts": {
+   "file-write": 4
+  },
   "src/codeTransparency/build.ts": {
    "file-write": 1
   },
@@ -665,6 +675,9 @@
   },
   "src/demo/oldNames.ts": {
    "file-write": 1
+  },
+  "src/domainCheck/names.ts": {
+   "network": 1
   },
   "src/e2e/budget.ts": {
    "file-write": 1
@@ -809,6 +822,9 @@
   "src/lib/aiChain.ts": {
    "network": 1
   },
+  "src/lib/cloudKeyFile.ts": {
+   "file-write": 1
+  },
   "src/lib/cloudTokens.ts": {
    "network": 2
   },
@@ -866,9 +882,16 @@
   "src/notary/client.ts": {
    "network": 1
   },
+  "src/ops/accountActivity.ts": {
+   "network": 1,
+   "file-write": 1
+  },
   "src/ops/backupDrill.ts": {
    "file-write": 5,
    "time-literal": 1
+  },
+  "src/ops/backupFreshness.ts": {
+   "file-write": 2
   },
   "src/ops/cloudDrift.ts": {
    "network": 2
@@ -897,8 +920,12 @@
   "src/ops/logShip.ts": {
    "network": 1
   },
+  "src/ops/mailReports.ts": {
+   "network": 1,
+   "file-write": 1
+  },
   "src/ops/offsiteBackup.ts": {
-   "file-write": 3
+   "file-write": 7
   },
   "src/ops/ownerAccounts.ts": {
    "network": 1
@@ -913,11 +940,21 @@
   "src/ops/reliability.ts": {
    "file-write": 1
   },
+  "src/ops/repoCopy.ts": {
+   "process": 2,
+   "file-write": 6
+  },
+  "src/ops/restoreRehearsal.ts": {
+   "file-write": 2
+  },
   "src/ops/runnerLock.ts": {
    "process": 2
   },
   "src/ops/scheduledBackup.ts": {
    "file-write": 1
+  },
+  "src/ops/tenantCheck.ts": {
+   "network": 1
   },
   "src/passkey/sealKeyFile.ts": {
    "file-write": 1
@@ -1083,6 +1120,9 @@
   "src/world/runtime.ts": {
    "network": 1
   },
+  "cloud/src/adminDoor.ts": {
+   "network": 1
+  },
   "cloud/src/adminPasskeyPage.ts": {
    "network": 1
   },
@@ -1139,10 +1179,13 @@
    "file-write": 1
   },
   "cloud/src/engine/checkpoints.ts": {
-   "credential": 1
+   "credential": 2
   },
   "cloud/src/engine/hostWorker.ts": {
    "network": 3
+  },
+  "cloud/src/engine/object.ts": {
+   "network": 1
   },
   "cloud/src/node.ts": {
    "file-write": 3
@@ -1153,6 +1196,9 @@
   },
   "cloud/src/parts/loader.ts": {
    "network": 1
+  },
+  "cloud/src/pqSigning.ts": {
+   "credential": 1
   },
   "cloud/src/tlsProbe.ts": {
    "network": 1

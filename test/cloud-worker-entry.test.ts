@@ -1,6 +1,7 @@
 // The cloud Worker's entry point (cloud/src/worker.ts) over a D1 stand-in on better-sqlite3: it will not start without
 // a session secret, wires alerts and OAuth only when every setting they need is there, counts requests after the
 // answer, keeps e-mail queued when no engine runs, and its daily job never lets one failing step skip the others.
+import { setTimeout as realWait } from "node:timers/promises";
 import { createHash } from "node:crypto";
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -324,16 +325,18 @@ describe("a run that is not the five-minute one (purser-try has the hourly cron 
     expect(b.DB.db.prepare("SELECT wiped_at IS NOT NULL AS gone FROM try_companies").all()).toEqual([{ gone: 1 }]);
   });
 
-  it("during the platform freeze too: it only tightens", async () => {
+  it("during the platform freeze too: it only tightens; and the alarm that nobody looked back on that freeze only tells", async () => {
     const { b, count } = await demo();
     frozen(b);
+    b.DB.db.prepare("INSERT INTO platform_look_backs (id, what, reason, by_admin, at, due_at) VALUES ('lb_1', 'platform_freeze', 'x', 'max', '2026-01-01T00:00:00Z', '2026-01-04T00:00:00Z')").run();
     await worker.scheduled({}, b);
     expect([count("guard_pass"), count("daily_jobs_frozen"), count("retention_run")]).toEqual([1, 1, 0]);
+    expect(b.DB.db.prepare("SELECT COUNT(*) AS n FROM security_log WHERE detail_json LIKE '%look_back_overdue%'").get()).toEqual({ n: 1 });
   });
 
-  /** Runs the clock on until `done`, with everything that is not a timer going its own way. */
+  /** Runs the clock on until `done`; between two seconds a real 5 ms for what is not a timer (the hashes, on a busy machine). */
   const until = async (done: () => boolean, seconds: number) => {
-    for (let s = 0; s < seconds && !done(); s++) { await vi.advanceTimersByTimeAsync(1000); for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); }
+    for (let s = 0; s < seconds && !done(); s++) { await vi.advanceTimersByTimeAsync(1000); await realWait(5); }
     expect(done()).toBe(true);
   };
 
@@ -406,6 +409,21 @@ describe("a run that is not the five-minute one (purser-try has the hourly cron 
     seen.length = 0;
     await worker.scheduled({}, b);
     expect(JOBS.filter((j) => j !== "autopilot").map(count)).toEqual(first);
+  });
+
+  it("a company's old account fingerprints are taken to its engine once a day too, and not during the platform freeze", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-26T00:17:00Z"));
+    const { b, seen, count } = await demo(), asked = async (at: string) => { vi.setSystemTime(new Date(at)); seen.length = 0; await worker.scheduled({}, b); return count("accountTokens"); };
+    b.DB.db.prepare("INSERT INTO tenants (id, slug, name, created_at) VALUES ('t_acme01', 'acme', 'Acme', '2026-11-01T00:00:00Z')").run();
+    b.DB.db.exec(EDGE_SCHEMA);
+    b.DB.db.prepare("INSERT INTO engine_companies (tenant_id, first_at) VALUES ('t_acme01', '2026-12-01T00:00:00Z')").run();
+    b.DB.db.prepare("INSERT INTO supplier_list (tenant_id, id, name, name_key, country, iban_last4, iban_sha256, imported_at, imported_by) VALUES ('t_acme01', 's1', 'A', 'a', 'NL', '7034', ?, '2026-12-01', 'test')").run("a".repeat(64));
+    expect(await asked("2026-12-26T00:17:00Z")).toBe(1);
+    expect(await asked("2026-12-26T01:17:00Z")).toBe(0);
+    expect(await asked("2026-12-27T00:17:00Z")).toBe(1);
+    frozen(b);
+    expect(await asked("2026-12-28T00:17:00Z")).toBe(0);
   });
 
   it.each([["done", 0], ["failed after the books came in, so taken again", 1]])("what the nightly autopilot brings from a company's engine, up to a day old, the guard still reads in that run; without it one pass (%s)", async (_name, again) => {

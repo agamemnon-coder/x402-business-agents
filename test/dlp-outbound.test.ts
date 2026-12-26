@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chatNotifier, ntfyNotifier, resendEmail, sendPlain, twilioWhatsApp, type ApprovalAlert } from "../cloud/src/alerts.js";
 import { stageExport } from "../cloud/src/exports.js";
 import { dlpCount, dlpFindings, dlpJson, dlpText, OUTBOUND_SITES, type DlpFinding } from "../src/lib/dlp.js";
+import { exportTenant } from "../cloud/src/privacy.js";
 import { TenantDb } from "../cloud/src/tenant.js";
 import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
@@ -63,7 +64,15 @@ describe("the places that send", () => {
   const SENDS = /\bfetch: fetchFn\b|\bbinding\.send\(\{|(?:\bout|\boutbound!?|\.fetch|\bfetcher|\bcall<unknown>)\((?:[^;]{0,200}?)method: ?"(?:POST|PUT)"/s;
   it("are all named, each with how it is held, and none is named that is gone", () => {
     const found = files("cloud/src").map((f) => f.replaceAll("\\", "/")).filter((f) => SENDS.test(readFileSync(f, "utf8"))).sort();
-    expect(found).toEqual(Object.keys(OUTBOUND_SITES).sort());
+    // The website's Worker reaches out through these only; a method of its own called fetch answers a request and is not one.
+    const SITE_SENDS = /\bthis\.fetchImpl\(|\bfetchFn\(|\bdeps\.fetch\(|=> fetch\(|\bawait fetch\(|\bbinding\.send\(/;
+    const site = files("worker/src").map((f) => f.replaceAll("\\", "/")).filter((f) => SITE_SENDS.test(readFileSync(f, "utf8"))).sort();
+    expect(site.length).toBeGreaterThan(5);
+    expect([...found, ...site].sort()).toEqual(Object.keys(OUTBOUND_SITES).sort());
+    for (const [f, how] of Object.entries(OUTBOUND_SITES)) expect(how.length, f).toBeGreaterThan(6);
+    // And one more in either would be seen.
+    for (const [rule, code] of [[SENDS, 'await env.outbound!(url, { method: "POST" })'], [SITE_SENDS, "const r = await fetch(url)"], [SITE_SENDS, "get: (u, i) => fetch(u, i)"]] as const) expect(rule.test(code), code).toBe(true);
+    expect(SITE_SENDS.test("async fetch(req: Request): Promise<Response> {")).toBe(false);
     for (const [f, how] of Object.entries(OUTBOUND_SITES)) if (how.startsWith("message")) expect(readFileSync(f, "utf8"), f).toMatch(/dlp(?:Text|Json)\("message", /);
   });
 });
@@ -84,5 +93,10 @@ describe("an export's own check", () => {
     const said = (await db.select<{ detail_json: string }>("security_events", { kind: "export.staged" }))[0]!;
     expect(JSON.parse(said.detail_json).still_holds).toBe("security_events.actor: card (1)");
     expect(manifest + said.detail_json).not.toContain("4111");
+    // The whole export in one answer names the same column, and a record a hash covers leaves byte for byte.
+    const one = await exportTenant(c.env.sql, t.id), check = one.data_loss_check as DlpFinding[];
+    expect(check).toEqual(expect.arrayContaining([{ table: "security_events", column: "actor", kind: "card", rows: 1 }]));
+    expect(JSON.stringify(check)).not.toContain("4111");
+    expect((one.security_events as { actor: string }[]).some((e) => e.actor === `card ${CARD}`)).toBe(true);
   });
 });

@@ -1,30 +1,33 @@
 // What was ended on a company's own runner, kept outside its ledger (P07-023, 25 Dec 2026): an older copy of the ledger
 // put back in place (a backup, a snapshot of the machine) still holds a removed passkey, a revoked agent, a replaced
-// agent key and a payment that was taken back as they were. Each is written to a file beside the runner's keys, once the
+// agent key and a payment that was taken back as they were, and knows nothing of a bill a person refused later. Each is written to a file beside the runner's keys, once the
 // ledger ended it, and read when the runner starts, before anything runs: what the file says is over is ended again in
 // that ledger. The file is not in the ledger's backup, and it only grows.
 //
 // By ledger (the hash of its first audit row, the same in every copy of it), so another world's ledger beside the same keys
 // is left alone; ids, hashes and times, never a key. A file that does not read stops the start: without it nobody can
-// say who was removed. Not covered: a machine lost with its keys folder, and what a runner that never ran again after the
+// say who was removed. A machine lost with its keys folder: with Purser Cloud connected the same lines are kept there and
+// read back on the new machine (src/cloudsync/ended.ts). Not covered: what a runner that never ran again after the
 // removal had not written yet. In Purser Cloud the same is kept in D1 (cloud/src/keylog/revocations.ts,
 // cloud/src/engine/approvalsKept.ts).
 import { appendFileSync, existsSync, readFileSync, truncateSync } from "node:fs";
 import { z } from "zod";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
+import { ENDED_KINDS, type EndedKind } from "../lib/endedLine.js";
 import { revokeLegRow } from "../passkey/pqLegRevoke.js";
 import { principal } from "../policy/principals.js";
+import { refusedBills, refusedElsewhere } from "../policy/refusedBefore.js";
 import { sendBackEnded, signedAndEnded } from "../policy/sendBack.js";
 
 export const ENDED_FILE = "ended-access.jsonl";
-const KINDS = ["passkey", "security_key", "pq_leg", "agent", "agent_key", "agent_token", "approval"] as const;
-type Kind = (typeof KINDS)[number];
-const Line = z.object({ v: z.literal(1), ledger: z.string().regex(/^[0-9a-f]{64}$/), kind: z.enum(KINDS), ref: z.string().min(1).max(400), at: z.string().max(40) }).strict();
+type Kind = EndedKind;
+const Line = z.object({ v: z.literal(1), ledger: z.string().regex(/^[0-9a-f]{64}$/), kind: z.enum(ENDED_KINDS), ref: z.string().min(1).max(400), at: z.string().max(40) }).strict();
 
 const has = (db: DB, t: string) => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t) !== undefined;
 const col = (db: DB, table: string, sql: string): string[] => (has(db, table) ? (db.prepare(sql).all() as { r: string }[]).map((x) => x.r) : []);
-const ledgerOf = (db: DB): string | null => (db.prepare("SELECT row_hash FROM audit_log WHERE seq = 1").get() as { row_hash: string } | undefined)?.row_hash ?? null;
+/** Which ledger this is: the hash of its first audit row, the same in every copy of it. */
+export const endedLedger = (db: DB): string | null => (db.prepare("SELECT row_hash FROM audit_log WHERE seq = 1").get() as { row_hash: string } | undefined)?.row_hash ?? null;
 
 /** What this ledger holds as over, by kind. For an agent's key, the number of the one in use: every lower one is over. */
 function endedIn(db: DB): { kind: Kind; ref: string }[] {
@@ -37,6 +40,7 @@ function endedIn(db: DB): { kind: Kind; ref: string }[] {
     ...of("agent_key", col(db, "principals", "SELECT principal_id || ' ' || key_version AS r FROM principals WHERE key_sha256 IS NOT NULL AND key_version > 0")),
     ...of("agent_token", col(db, "agent_tokens", "SELECT token_id AS r FROM agent_tokens WHERE status = 'revoked'")),
     ...of("approval", signedAndEnded(db)),
+    ...of("bill", refusedBills(db)),
   ];
 }
 
@@ -75,7 +79,24 @@ function endAgain(db: DB, kind: Kind, ref: string, now: Date): boolean {
     audit(db, "system", "agent_token.revoked", null, { token_id: ref, why, by: "purser" }, now);
     return true;
   }
+  if (kind === "bill") return refusedElsewhere(db, [ref], now) > 0;
   return sendBackEnded(db, new Set([ref]), `${why}; a new proposal and a new signature are needed`, now).length > 0;
+}
+
+/** Every line of the file. A line cut off by a crash while it was written is taken out; anything else that does not read throws. */
+export function readEnded(path: string): z.infer<typeof Line>[] {
+  const text = existsSync(path) ? readFileSync(path, "utf8") : "";
+  const lines = text.split("\n"), last = lines.pop();
+  if (last) {
+    let whole = true;
+    try { JSON.parse(last); } catch { whole = false; }
+    if (whole) { lines.push(last); appendFileSync(path, "\n"); } else truncateSync(path, Buffer.byteLength(text) - Buffer.byteLength(last));
+  }
+  return lines.filter(Boolean).map((l, i) => {
+    const p = ((): ReturnType<typeof Line.safeParse> | null => { try { return Line.safeParse(JSON.parse(l)); } catch { return null; } })();
+    if (!p?.success) throw new Error(`${path} does not read (line ${i + 1}): it says who and what was removed from this runner. Put back a whole copy of it before the runner starts`);
+    return p.data;
+  });
 }
 
 export class EndedKept {
@@ -86,20 +107,8 @@ export class EndedKept {
 
   /** When the runner starts, before anything runs: the file applied to this ledger. Answers what was live again and is over now. */
   open(now = new Date()): { kind: Kind; ref: string }[] {
-    const ledger = ledgerOf(this.db), again: { kind: Kind; ref: string }[] = [];
-    const text = existsSync(this.path) ? readFileSync(this.path, "utf8") : "";
-    // A line cut off by a crash while it was written is no line yet; anything else that does not read stops the start.
-    const lines = text.split("\n"), last = lines.pop();
-    if (last) {
-      let whole = true;
-      try { JSON.parse(last); } catch { whole = false; }
-      if (whole) { lines.push(last); appendFileSync(this.path, "\n"); } else truncateSync(this.path, Buffer.byteLength(text) - Buffer.byteLength(last));
-    }
-    const kept = lines.filter(Boolean).map((l, i) => {
-      const p = ((): ReturnType<typeof Line.safeParse> | null => { try { return Line.safeParse(JSON.parse(l)); } catch { return null; } })();
-      if (!p?.success) throw new Error(`${this.path} does not read (line ${i + 1}): it says who and what was removed from this runner. Put back a whole copy of it before the runner starts`);
-      return p.data;
-    }).filter((l) => l.ledger === ledger);
+    const ledger = endedLedger(this.db), again: { kind: Kind; ref: string }[] = [];
+    const kept = readEnded(this.path).filter((l) => l.ledger === ledger);
     this.db.transaction(() => {
       for (const l of kept) {
         this.known.add(`${l.kind} ${l.ref}`);
@@ -112,7 +121,7 @@ export class EndedKept {
 
   /** After anything changed: what the ledger ended since is in the file. Throws when it cannot be written. */
   keep(now = new Date()): number {
-    const ledger = ledgerOf(this.db), seq = (this.db.prepare("SELECT MAX(seq) AS s FROM audit_log").get() as { s: number | null }).s ?? 0;
+    const ledger = endedLedger(this.db), seq = (this.db.prepare("SELECT MAX(seq) AS s FROM audit_log").get() as { s: number | null }).s ?? 0;
     if (ledger === null || seq === this.seq) return 0;
     const fresh = endedIn(this.db).filter((o) => !this.known.has(`${o.kind} ${o.ref}`));
     if (fresh.length) appendFileSync(this.path, fresh.map((o) => `${JSON.stringify({ v: 1, ledger, ...o, at: now.toISOString() })}\n`).join(""), { mode: 0o600, flush: true });

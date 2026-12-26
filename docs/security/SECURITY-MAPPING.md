@@ -42,7 +42,7 @@ Frameworks and versions used (ids and names checked on 19 November 2026 against 
 | C13 | SBOM (CycloneDX), locked installs, every Action pinned by SHA, Dependabot | `docs/security/sbom.cdx.json`, `.github/workflows/`, `.github/dependabot.yml` | [README.md](README.md) |
 | C14 | Signed releases: build provenance and SBOM attestations through Sigstore, `SHA256SUMS` | `.github/workflows/release.yml` | Ran for v1.2.0 (19 Nov 2026): [record](../evidence/release-v1.2.0.json) |
 | C15 | OSV-Scanner daily and on lockfile changes, with OpenVEX statements | `.github/workflows/osv-scanner.yml`, `docs/security/vex/` | [vex/README.md](vex/README.md): 0 in the product's lockfiles, 51 in CI tooling and test fixtures |
-| C16 | Harden-Runner on 84 of 85 CI jobs (not on Windows): egress blocked to a list of hosts in 45, audited in the rest | `.github/workflows/*.yml` | Runs in CI on every job that has it (`supplyChain()` in `src/redesign/securityEvidence.ts` counts them) |
+| C16 | Harden-Runner on 94 of 96 CI jobs (not on Windows or macOS): egress blocked to a list of hosts in 64, audited in the rest | `.github/workflows/*.yml` | Runs in CI on every job that has it (`supplyChain()` in `src/redesign/securityEvidence.ts` counts them) |
 | C17 | Chaos for money movement: the real executor against a faulty Airwallex stand-in, crashes and webhook storms | `src/chaos/`, `npm run chaos:money` | [chaos-money.md](../evidence/chaos-money.md): 317 scenarios, 0 invariants broken |
 | C18 | Fuzzing of the reader, canonical terms, verifiers, webhook signatures, MCP schemas | `src/fuzz/`, `npm run fuzz` | [fuzzing.md](../evidence/fuzzing.md): 315,305 runs, 17 properties held, 0 failed (3 Dec) |
 | C19 | Formal model of the payment state machine, model-checked with TLC, with planted bugs it must catch | `formal/`, `npm run formal`, CI job `formal` | [formal-model.md](../evidence/formal-model.md) |
@@ -183,8 +183,8 @@ Residual risk, said plainly:
 1. No independent audit, certification or threat-led penetration test.
 2. One maintainer: no separate security role, and most changes have no second human reviewer.
 3. No signed commits yet, and the ruleset on `main` (since 19 Nov: a pull request and, read on 11 Dec, 14 required checks) asks for no review while there is one maintainer ([owner-actions.md](owner-actions.md#3-a-ruleset-on-main-done-19-november)).
-4. Harden-Runner blocks egress (an explicit list of hosts per job) only where releases, packages and deploys are made, and in the nightly report and the Python client's CI (since 30 Nov); every other CI job, and publish.yml's pypi job until its hosts are known, audits only.
-5. Closed on 19 Nov 2026: the release workflow attested v1.2.0 ([record](../evidence/release-v1.2.0.json)) and Harden-Runner runs in CI (audit mode).
+4. Harden-Runner blocks egress (an explicit list of hosts per job) where releases, packages and deploys are made, in the scheduled watches and, since 26 December, in the small jobs of a pull request; the larger CI jobs with browsers, containers or build tools record only, until their hosts are known (`test/workflow-egress.test.ts` names them).
+5. Closed on 19 Nov 2026: the release workflow attested v1.2.0 ([record](../evidence/release-v1.2.0.json)) and Harden-Runner runs in every Linux job. Since 26 December the small jobs block all but the hosts they need; those that still only record what they reach are named, each with why, in `test/workflow-egress.test.ts`, and that list can only get shorter.
 6. Closed by 2 Dec 2026: the 4 property failures fuzzing found; its 17 properties hold, 0 failed ([fuzzing.md](../evidence/fuzzing.md)).
 7. 34 open known vulnerabilities in CI tooling and test fixtures (not in the product): [vex/README.md](vex/README.md).
 8. Incident classes and exit plans are on paper only: neither was used or practised. The hosted database was never restored (the runner's ledger was, on 22 December: [restore-drill.md](../evidence/restore-drill.md)).

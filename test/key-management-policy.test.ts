@@ -57,7 +57,7 @@ function secretsInCode(): Map<string, string> {
 }
 
 /** The names in the policy's inventory tables (a row's first cell, in backticks). */
-const listed = new Set([...POLICY.matchAll(/^\| `([A-Z][A-Z0-9_]+)`/gm)].map((m) => m[1]!));
+const listed = new Set([...POLICY.slice(POLICY.indexOf("\n## Inventory")).matchAll(/^\| `([A-Z][A-Z0-9_]+)`/gm)].map((m) => m[1]!));
 
 describe("the key-management policy (V1.6.1)", () => {
   it("follows a named standard through every stage of a key's life", () => {
@@ -72,6 +72,20 @@ describe("the key-management policy (V1.6.1)", () => {
     expect(missing).toEqual([]);
   });
 
+  // P16-012: the secrets GitHub's workflows are given, by the names the workflow files use.
+  const workflowSecrets = (texts: string[]) => new Set(texts.flatMap((t) => [...t.matchAll(/\bsecrets\.([A-Za-z_]\w*)|\bsecrets\[\s*'([^']+)'\s*\]/g)].map((m) => m[1] ?? m[2]!)).filter((n) => n !== "GITHUB_TOKEN"));
+  it("lists every secret a workflow names, and says it lives at GitHub", () => {
+    const wf = readdirSync(".github/workflows").filter((f) => /\.ya?ml$/.test(f)).map((f) => readFileSync(join(".github/workflows", f), "utf8"));
+    const names = workflowSecrets(wf);
+    expect(names.size).toBeGreaterThan(15);
+    // Its row in the inventory (five cells), not the one that says how it changes (three).
+    const row = (n: string) => new RegExp(`^\\| \`${n}\` \\| [^|]+ \\| ([^|]+) \\| [^|]+ \\| [^|]+ \\|$`, "m").exec(POLICY)?.[1] ?? "no row";
+    expect([...names].filter((n) => !/GitHub/.test(row(n))).map((n) => `${n}: ${row(n)}`)).toEqual([]);
+    // No workflow hands every secret at once to another.
+    for (const t of wf) expect(t).not.toMatch(/secrets:\s*inherit|toJSON\(\s*secrets\s*\)/i);
+    expect([...workflowSecrets(["a: ${{ secrets.NEW_KEY }} ${{ secrets['OTHER'] }} ${{ secrets.GITHUB_TOKEN }}"])]).toEqual(["NEW_KEY", "OTHER"]);
+  });
+
   it("finds a secret the code reads through a named constant", () => {
     const code = secretsInCode();
     for (const n of ["PURSER_CHECKPOINT_KEY", "PURSER_CHECKPOINT_KEY_FILE", "PURSER_ENROLMENT_SEAL_KEY"]) expect(code.has(n), n).toBe(true);
@@ -81,6 +95,21 @@ describe("the key-management policy (V1.6.1)", () => {
     const rows = [...POLICY.matchAll(/^\| `([A-Z][A-Z0-9_]+)` \| ([^|]+) \| ([^|]+) \| ([^|]+) \| ([^|]+) \|$/gm)];
     expect(rows.length).toBe(listed.size);
     for (const r of rows) for (const cell of r.slice(2)) expect(cell!.trim().length, r[1]).toBeGreaterThan(2);
+  });
+
+  it("says for every secret of the Workers how it changes without missing anything, or what stops (P04-022)", () => {
+    const part = (from: string, to: string) => POLICY.slice(POLICY.indexOf(from), POLICY.indexOf(to));
+    const ways = new Map([...part("### How each service secret changes", "### The company's files").matchAll(/^\| `([A-Z][A-Z0-9_]+)` \| ([^|]+) \| ([^|]+) \|$/gm)].map((m) => [m[1]!, { way: m[2]!.trim(), how: m[3]!.trim() }]));
+    const rows = [...part("### Purser Cloud (`purser-cloud`", "### The runner and scripts").matchAll(/^\| `([A-Z][A-Z0-9_]+)` \| ([^|]+) \|/gm)].map((m) => ({ name: m[1]!, what: m[2]! }));
+    // Not the public ids and halves, nor the names that exist only during a change: those are the way.
+    const secrets = rows.filter((r) => (SECRET_NAME.test(r.name) || /_PEM$/.test(r.name)) && !/^(Not a secret|Public|The public id|Since 22 December, only after a loss|The legacy)/.test(r.what) && !/_(NEXT|PREVIOUS|NEXT_ID)$/.test(r.name) && !/_LOST$/.test(r.name)).map((r) => r.name);
+    expect(secrets.length).toBeGreaterThan(40);
+    expect(secrets.filter((n) => !ways.has(n))).toEqual([]);
+    expect([...ways.keys()].filter((n) => !secrets.includes(n))).toEqual([]);
+    for (const [n, w] of ways) { expect(["both count", "new beside old", "at once"], n).toContain(w.way); expect(w.how.length, n).toBeGreaterThan(15); }
+    // A way that names a second name is only true when the code reads that name.
+    const read = secretsInCode();
+    for (const [n, w] of ways) for (const m of w.how.matchAll(/`([A-Z][A-Z0-9_]+_(?:NEXT|PREVIOUS))`/g)) expect({ secret: n, reads: read.has(m[1]!) ? m[1] : null }).toEqual({ secret: n, reads: m[1] });
   });
 
   it("puts no secret value in the policy", () => {

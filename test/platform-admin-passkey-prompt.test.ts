@@ -61,4 +61,15 @@ describe("the admin's first passkey on the Platform page", () => {
     expect(html).toContain("function passkeyFail(e,b,how){const out=[note(e.name==='NotAllowedError'?t('cs.passkey_not_saved'):e.message,'bad')];if(e.name==='NotAllowedError')out.push(phoneRetry(b,how));return out}");
     expect((MESSAGES.en as Record<string, string>)["cs.passkey_not_saved"]).toMatch(/private window/);
   });
+
+  // 27 Dec 2026: /v1/health said that security was not ok, and nobody could see why without writing a request by hand.
+  it("shows why security is not ok: each alarm of the last day by its company, as text, and says so when there is none", () => {
+    const at = platform.indexOf("alarms.id='pf-alarms'"), card = platform.slice(at, platform.indexOf("const make=", at));
+    for (const kind of ["alarm.raised", "integrity.alarm", "tamper.alarm"]) expect(card).toContain(`log('${kind}')`);
+    // One after the other: a missing step-up starts one ceremony, not three at once.
+    expect(card).not.toContain("Promise.all");
+    expect(card).toContain("t('cs.pf.al.none')");
+    expect(card).not.toMatch(/innerHTML|x\.ip\b|x\.actor\b/);
+    expect(platform).toContain("(wts?[wts]:[]),alarms,");
+  });
 });

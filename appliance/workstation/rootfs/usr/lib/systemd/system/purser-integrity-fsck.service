@@ -2,6 +2,9 @@
 [Unit]
 Description=Purser OS Workstation: ostree fsck of the image
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=2G
+TasksMax=256
 Type=oneshot
 ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-integrity.mjs fsck
 Nice=19

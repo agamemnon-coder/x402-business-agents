@@ -4,6 +4,9 @@
 [Unit]
 Description=Purser: set up your key (%i)
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=384M
+TasksMax=128
 Type=oneshot
 ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-key-setup.mjs %i
 TimeoutStartSec=45min

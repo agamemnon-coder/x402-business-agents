@@ -12,7 +12,7 @@ import { cfoGoneStmt, endLeaveStmt } from "./cfoGone.js";
 import { closingKeysMarker } from "./closing.js";
 import { type CopyAnswer, copiesOf, copyList, listBeforePurge, startAfterPurge } from "./copiesElsewhere.js";
 import type { EngineApi } from "./engine/api.js";
-import { dlpExportRow } from "../../src/lib/dlp.js";
+import { dlpCount, dlpExportRow, dlpFindings, type DlpFinding } from "../../src/lib/dlp.js";
 import { withoutNames } from "../../src/lib/personalData.js";
 import { BASELINE_DAYS } from "../../src/guard/behaviour.js";
 import { baselineTable } from "./guardBaselines.js";
@@ -69,13 +69,15 @@ export async function exportTenant(sql: Sql, tenantId: string, o: { incidentWord
   const db = new TenantDb(sql, tenantId);
   const tenant = await sql.first("SELECT id, slug, name, created_at, closed_at, purge_after FROM tenants WHERE id = ?", [tenantId]);
   const not = nothingUnopened();
+  // What leaves as recorded and holds a card or a credential, by column and count, never the value: as the staged export says it.
+  const found = new Map<string, DlpFinding>(), looked = (t: string, row: Record<string, unknown>): Record<string, unknown> => { dlpCount(found, t, row); return row; };
   const out: Record<string, unknown> = { format: "purser-cloud-export/v2", tenant, does_not_open: not };
   for (const t of TENANT_TABLES) {
     const rows = await db.select<Record<string, unknown>>(t);
     const secret = SECRET_COLUMNS[t];
     // P15-011: no credential of a known form or card number in the free-text columns no hash covers (../../src/lib/dlp.ts
     // EXPORT_DLP_COLUMNS); every chained or book column leaves byte for byte, so the export restores (./restore.ts).
-    out[t] = (await exportOpened(sql, tenantId, t, rows, not, o.incomplete)).map((r) => { const copy = { ...r }; if (secret) delete copy[secret]; return dlpExportRow(t, copy); });
+    out[t] = (await exportOpened(sql, tenantId, t, rows, not, o.incomplete)).map((r) => { const copy = { ...r }; if (secret) delete copy[secret]; return looked(t, dlpExportRow(t, copy)); });
   }
   // Made on first use (./deviceLost.ts): the company's revoked device keys, when it ever reported a laptop lost.
   try { out.device_revocations = await sql.all("SELECT key_id, kind, device, revoked_at, report_sha256, by_user FROM device_revocations WHERE tenant_id = ? ORDER BY revoked_at, key_id", [tenantId]); } catch (e) {
@@ -83,9 +85,10 @@ export async function exportTenant(sql: Sql, tenantId: string, o: { incidentWord
     out.device_revocations = [];
   }
   // The company's records outside TenantDb (21 Dec 2026, privacy round): Guard, autopilot, cards, revoked keys, its KYB.
-  for (const t of EXPORT_EXTRA_TABLES) out[t] = (await exportOpened(sql, tenantId, t, await exportExtraRows(sql, tenantId, t, o.incidentWords), not, o.incomplete)).map((r) => dlpExportRow(t, { ...r }));
+  for (const t of EXPORT_EXTRA_TABLES) out[t] = (await exportOpened(sql, tenantId, t, await exportExtraRows(sql, tenantId, t, o.incidentWords), not, o.incomplete)).map((r) => looked(t, dlpExportRow(t, { ...r })));
   const docs = await db.select<{ sha256: string; filename: string; mime: string; size: number }>("documents", {}, { order: ["sha256"] });
   out.documents_to_fetch = docs.map((d) => ({ sha256: d.sha256, filename: d.filename, mime: d.mime, size: d.size, path: `/v1/documents/${d.sha256}` }));
+  out.data_loss_check = dlpFindings(found);
   return out;
 }
 
@@ -201,6 +204,10 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
       db.update("users", { id: userId }, { display_name: "[erased]", email: null, erased_at: iso, session_gen: gen + 1 }),
       db.delete("credentials", { user_id: userId }),
       { sql: "DELETE FROM sessions WHERE tenant_id = ? AND user_id = ?", params: [tenantId, userId] },
+      // Where they sign in, and which payments they signed on which browser (./newPlace.ts, ./sameBrowser.ts).
+      { sql: "DELETE FROM sign_in_places WHERE tenant_id = ? AND user_id = ?", params: [tenantId, userId] },
+      { sql: "DELETE FROM session_places WHERE tenant_id = ? AND user_id = ?", params: [tenantId, userId] },
+      { sql: "DELETE FROM approval_browsers WHERE tenant_id = ? AND user_id = ?", params: [tenantId, userId] },
       // How they normally act (./guardBaselines.ts).
       { sql: "DELETE FROM guard_baselines WHERE tenant_id = ? AND who = ?", params: [tenantId, userId] },
       ...targets.ids.map((id) => db.delete("alert_targets", { id })),
@@ -269,6 +276,7 @@ export async function personalDataOf(sql: Sql, tenantId: string, userId: string,
   const passkeys = await db.select<{ credential_id: string; created_at: string }>("credentials", { user_id: userId }, { order: ["created_at"] });
   await ensureSessionsTable(sql);
   const sessions = await sql.all<{ created_at: string; expires_at: string; ended_at: string | null; user_agent: string; ip: string }>("SELECT created_at, expires_at, ended_at, user_agent, ip FROM sessions WHERE tenant_id = ? AND user_id = ? ORDER BY created_at", [tenantId, userId]);
+  const places = await sql.all<{ browser: string; country: string; first_at: string; last_at: string }>("SELECT browser, country, first_at, last_at FROM sign_in_places WHERE tenant_id = ? AND user_id = ? ORDER BY last_at DESC", [tenantId, userId]);
   let access: { deactivated_at: string | null; last_sign_in_at: string | null } | null = null;
   try { access = await sql.first("SELECT deactivated_at, last_sign_in_at FROM people_access WHERE tenant_id = ? AND user_id = ?", [tenantId, userId]); } catch (e) {
     if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) throw e;
@@ -290,6 +298,8 @@ export async function personalDataOf(sql: Sql, tenantId: string, userId: string,
     identities: identities.map((i) => ({ provider: i.provider, issuer: i.issuer, subject: i.subject, email: i.email, linked_at: i.linked_at })),
     passkeys: passkeys.map((k) => ({ credential_id: k.credential_id, created_at: k.created_at })),
     sessions,
+    // From which browser and country they signed in, 90 days (./newPlace.ts).
+    sign_in_places: places,
     alert_addresses: alerts.map((r) => ({ channel: r.channel, address: user.email, created_at: r.created_at })),
     // E-mail alerts of the company whose address could not be opened here to compare: one of them may be theirs.
     alert_addresses_not_opened: targets.unchecked,
@@ -548,7 +558,7 @@ async function leave(sql: Sql, a: { tenantId: string; by: string; now: Date; pur
  * Sentinel Guard findings, card actions, autopilot digests, approval-key revocations and key-log heads stayed. Every
  * table with a company's id is in one list here or in KEPT_PAST_PURGE (test/privacy-coverage.test.ts reads the schema).
  */
-export const EDGE_TENANT_TABLES = ["cfo_old_passkeys", "key_uses", "announced_told", "mail_ends", "agent_models_seen", "monthly_digests", "digest_settings", "filed_payouts", "engine_key_prints", "security_findings", "closing_keys", "autopilot_runs", "engine_companies", "company_modes", "intake_counts", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "guard_baselines", "agent_cards", "card_actions", "card_reads", "approval_key_revocations", "pilot_leak_contacts", "keylog_heads", "keylog_anchors", "approval_log_anchors", "approval_log_leaves", "engine_checkpoint_anchors", "engine_checkpoint_anchor_sigs", "payment_stops", "approvals_ended", "incident_entries"] as const;
+export const EDGE_TENANT_TABLES = ["company_quotas", "api_key_bindings", "sign_in_places", "session_places", "approval_browsers", "cfo_old_passkeys", "key_uses", "announced_told", "mail_ends", "agent_models_seen", "monthly_digests", "digest_settings", "filed_payouts", "engine_key_prints", "security_findings", "closing_keys", "autopilot_runs", "engine_companies", "company_modes", "intake_counts", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "guard_baselines", "agent_cards", "card_actions", "card_reads", "approval_key_revocations", "pilot_leak_contacts", "keylog_heads", "keylog_anchors", "approval_log_anchors", "approval_log_leaves", "engine_checkpoint_anchors", "engine_checkpoint_anchor_sigs", "payment_stops", "approvals_ended", "runner_ended", "key_renewals", "incident_entries"] as const;
 
 /** The access tables the purge deletes in its first write, with the company's rows (they always exist: migration 0001). */
 export const PURGE_ACCESS_TABLES = ["api_keys", "challenges", "oauth_connections", "oauth_states", "oauth_codes", "books_connections", "oidc_states", "tenant_deks"] as const;
@@ -580,7 +590,7 @@ export const KEPT_PAST_PURGE: Readonly<Record<string, string>> = {
  * approved actions, the revoked approval keys, the files made for its own bank (ids and times), the business identity check and the signed agreement (each with its signatory's name). Each may not
  * exist yet. Not restored (./restore.ts restores TENANT_TABLES): they are the company's copy, Art. 15 and 20.
  */
-export const EXPORT_EXTRA_TABLES = ["incident_entries", "autopilot_runs", "monthly_digests", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "guard_baselines", "agent_cards", "card_actions", "approval_key_revocations", "filed_payouts", "pilot_kyb", "payment_stops", "approvals_ended", "pilot_agreement", "pilot_agreement_texts", "pilot_agreement_withdrawals", "pilot_leak_contacts", "key_uses"] as const;
+export const EXPORT_EXTRA_TABLES = ["incident_entries", "autopilot_runs", "monthly_digests", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "guard_baselines", "agent_cards", "card_actions", "approval_key_revocations", "filed_payouts", "pilot_kyb", "payment_stops", "approvals_ended", "runner_ended", "pilot_agreement", "pilot_agreement_texts", "pilot_agreement_withdrawals", "pilot_leak_contacts", "key_uses"] as const;
 
 /**
  * Of an extra table, only these columns leave in the export (review, 21 Dec): of the business identity check, what the

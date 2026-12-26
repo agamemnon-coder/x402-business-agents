@@ -56,7 +56,8 @@ import type * as Agility from "../src/config/cryptoAgility.js";
 const agility = (await import(new URL("../src/config/cryptoAgility.ts", import.meta.url).href)) as typeof Agility;
 
 export const PQ_GROUP = "X25519MLKEM768";
-export const HOSTS = ["kit11.max-31b.workers.dev", "purser-try.max-31b.workers.dev"] as const;
+/** Purser's addresses: the two a customer uses, on our own domain, and the two workers.dev ones the demo and machines use. */
+export const HOSTS = ["kit11.max-31b.workers.dev", "purser-try.max-31b.workers.dev", "purseragent.com", "app.purseragent.com"] as const;
 /** The control handshake's groups: classical only. */
 export const CLASSICAL_GROUPS = "X25519:P-256";
 

@@ -24,6 +24,10 @@ function fakeCloudflare(rules: R[] = [], o: { refuse?: boolean } = {}) {
 }
 
 describe("a company's mail address on Cloudflare", () => {
+  it("a rule that does not read is passed over, never an error (found by fuzz/targets/forwarded-mail.ts)", async () => {
+    const strange = [null, 7, { matchers: [null] }, { matchers: [{ type: "literal", field: "to", value: 7 }] }, { matchers: [{ type: "literal", field: "to", value: "acme-bv@in.purseragent.com" }], actions: [null] }] as unknown as R[];
+    expect(await routeMailFor(fakeCloudflare(strange).out, CFG, "acme-bv")).toMatchObject({ routed: true, created: true });
+  });
   it("adds one literal rule to this Worker, at the zone's rules, with the token; a second time adds nothing", async () => {
     const cf = fakeCloudflare([{ matchers: [{ type: "literal", field: "to", value: "max@purseragent.com" }], actions: [{ type: "forward", value: ["x@example.com"] }] }]);
     expect(await routeMailFor(cf.out, CFG, "acme-bv")).toEqual({ address: "acme-bv@in.purseragent.com", routed: true, created: true });

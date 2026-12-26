@@ -7,6 +7,9 @@ ConditionPathExists=/var/lib/purser-gate/lockdown.json
 After=usbguard.service network-pre.target
 Before=network.target
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=256M
+TasksMax=64
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-lockdown.mjs on

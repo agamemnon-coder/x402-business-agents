@@ -21,7 +21,7 @@ import { ChainLog } from "../appliance/research-sandbox/host/chain.js";
 import { defenseFindings, extractFindings, makeScope, scopeCheck, TARGETS, copyable } from "../appliance/research-sandbox/host/defense.js";
 import { monitorVerdict, parsePolicy } from "../appliance/research-sandbox/host/policy.js";
 import { createHandler } from "../appliance/research-sandbox/host/proxy.js";
-import { bundleBytes, checkBundle, hybridSign, hybridVerify, newHybridKeys, otlpBody, publicOf, redact, syslogFrame, type PolicyBundle } from "../appliance/shell/src/admin.js";
+import { bundleBytes, checkBundle, hybridSign, hybridVerify, newHybridKeys, otlpBody, publicOf, redact, syslogBody, type PolicyBundle } from "../appliance/shell/src/admin.js";
 import { ask, buildRequest, parseReply, SYSTEM } from "../appliance/shell/src/assistant.js";
 import { hashPin, type OperatorKey, type Touch } from "../appliance/shell/src/auth.js";
 import { parseBlocklist } from "../appliance/shell/src/blocklist.js";
@@ -359,10 +359,10 @@ describe("the API key and the tokens never reach a log, a transcript or a file i
 
   it("the SIEM lines and exports cut credential-shaped strings out", () => {
     const e = { ts: Date.parse("2026-12-04T12:00:00Z"), unit: "purser-settingsd.service", priority: 4, message: `refused {"pin":"48151623"} with ${KEY} and Bearer abcdefghijklmnop0123 and ${GH}` };
-    for (const out of [syslogFrame(e, "purser-security"), otlpBody([e], "purser-security"), redact(e.message)]) {
+    for (const out of [syslogBody([e], "purser-security"), otlpBody([e], "purser-security"), redact(e.message)]) {
       for (const s of [KEY, GH, "48151623", "abcdefghijklmnop0123"]) expect(out.includes(s), s).toBe(false);
     }
-    expect(syslogFrame(e, "h")).toMatch(/^\d+ <36>1 2026-12-04T12:00:00\.000Z h purser-settingsd\.service - - - /);
+    expect(syslogBody([e], "h")).toMatch(/^\d+ <36>1 2026-12-04T12:00:00\.000Z h purser-settingsd\.service - - - /);
   });
 });
 

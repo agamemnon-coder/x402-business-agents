@@ -7,6 +7,9 @@ Description=Purser OS: per-app network sets
 After=purser-hardening-apply.service
 
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=256M
+TasksMax=64
 Type=oneshot
 ExecStart=/usr/libexec/purser/purser-hardening appnet-sync
 PrivateNetwork=no

@@ -330,8 +330,9 @@ describe("recording the agreement", () => {
     // The admin's key with that admin's own fresh step-up: still a key.
     const byKey = await put(c, T.id, A.key, A.keyUp);
     expect([byKey.status, byKey.json.code]).toEqual([403, "agreement_person"]);
+    // The shared token ended the moment this admin registered a passkey (26 Dec 2026): not even let in.
     const byToken = await put(c, T.id, ADMIN_TOKEN, null);
-    expect(byToken.status).toBe(403);
+    expect(byToken.status).toBe(401);
     const alone = await put(c, T.id, A.session, null);
     expect([alone.status, alone.json.code]).toEqual([403, "admin_step_up_required"]);
     for (const own of [T.session, T.key]) expect((await put(c, T.id, own, null)).status).toBeGreaterThanOrEqual(401);

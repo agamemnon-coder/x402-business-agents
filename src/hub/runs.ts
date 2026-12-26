@@ -7,7 +7,7 @@
 // vocabulary or a checked pattern, and assertSafeBody refuses the body if anything slipped through anyway.
 
 import type { DB } from "../db/open.js";
-import { negotiatedOriginal, sameBill, type LedgerParty } from "../lib/invoiceKey.js";
+import { negotiatedOriginal, negotiatedOriginals, sameBill, type LedgerParty } from "../lib/invoiceKey.js";
 import { fourEyes } from "../policy/fourEyes.js";
 import { counterpartyAllowed, halted, paused } from "../policy/rules.js";
 import { stopped } from "../policy/velocity.js";
@@ -176,8 +176,9 @@ export function proposalCheck(db: DB, p: ProposalLike): { check: Check; rule: st
       const self: LedgerParty = { ...party(t.invoice_no), ...(typeof t.vendor === "string" ? { vendor: t.vendor } : {}) };
       const n = t.negotiation as { original_invoice_no?: unknown } | undefined;
       const mine = { no: t.invoice_no as string, party: self, original: typeof n?.original_invoice_no === "string" ? n.original_invoice_no : negotiatedOriginal(db, t.invoice_no as string) };
+      const originalOf = negotiatedOriginals(db);
       const same = (no: string, vendor?: string | null, original?: string | null) =>
-        sameBill(mine, { no, party: { ...party(no), ...(vendor ? { vendor } : {}) }, original: original === undefined ? negotiatedOriginal(db, no) : original });
+        sameBill(mine, { no, party: { ...party(no), ...(vendor ? { vendor } : {}) }, original: original === undefined ? originalOf(no) : original });
       const otherPayout = (db.prepare("SELECT invoice_no FROM transfers WHERE request_id <> ? AND status <> 'CANCELLED'").all(String(t.transfer_request_id ?? "")) as { invoice_no: string }[])
         .some((r) => same(r.invoice_no));
       const otherProposal = (db.prepare("SELECT json_extract(terms_json, '$.invoice_no') AS invoice_no, json_extract(terms_json, '$.vendor') AS vendor, json_extract(terms_json, '$.negotiation.original_invoice_no') AS original FROM proposals WHERE kind IN ('invoice_payment', 'supplier_payment', 'bank_file_payment') AND proposal_id <> ? AND status IN ('EXECUTING', 'EXECUTED')").all(p.proposal_id) as { invoice_no: string | null; vendor: string | null; original: unknown }[])

@@ -58,7 +58,7 @@ Records that need a classical **and** a post-quantum signature to pass: audit ch
 (`src/audit/checkpoint.ts`), audit packs and compliance evidence (`src/audit/pack.ts`), payment dossiers
 (`src/dossier/signature.ts`), dispute packs (`src/evidence/disputePack.ts`), proof bundles (`src/proof/bundleSignature.ts`),
 the approval keys' log (`src/keylog/head.ts`), key rotations and their log (`src/crypto/rotation/event.ts`,
-`src/crypto/rotation/log.ts`), the notaries' messages (`src/notary/link.ts`), the bank-key release request
+`src/crypto/rotation/log.ts`), the notaries' messages (`src/notary/link.ts`) and the list of what was taken back that notary N1 asks for (`src/notary/trustList.ts`), the bank-key release request
 (`src/bankkey/release.ts`), the engine's image manifest (`src/attest/engineManifest.ts`), Purser Cloud's ledger anchors
 (`cloud/src/engine/checkpoints.ts`), exports and security checkpoints (`src/crypto/compositeSig.ts`), its agent card
 (`cloud/src/cardSignature.ts`), the runner's sync requests (`src/crypto/pqChannelRequest.ts`), transparency statements

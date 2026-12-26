@@ -34,13 +34,16 @@
 // An invoice whose PDF this isolate did not get to (no place among the PDFs being read, or its time ran out: 22 Dec 2026)
 // is read again on the alarm, at the times the engine says (src/engine/host.ts readAgain): three times at most, after the
 // payments' work, never while the platform freeze stands. None waiting: no row, no alarm.
+// At night the company's own sealed copy, where the owner set a place for it (./nightlyCopy.ts), after all of that.
 import { DurableObject } from "cloudflare:workers";
 import { ENGINE_METHODS, EVENTS_PER_SECOND, type EngineApi } from "./api.js";
 import type { HostEnv } from "./hostWorker.js";
+import type { DoStorage } from "../../../src/db/doSql.js";
 import type { ResumeReport } from "../../../src/engine/host.js";
 // Every line goes through the cloud's redaction (../log.ts).
 import { logEvent } from "../log.js";
 import { freezeState } from "../platformFreeze.js";
+import { recordFinding } from "../securityLog.js";
 import { companyState, refuseWhenClosed, type CompanyState } from "./closedCompany.js";
 import { d1Sql } from "../store.js";
 
@@ -87,6 +90,12 @@ const WIPING = "this company's engine is being wiped: nothing more is taken in";
 /** do_state: when an invoice's PDF is read again (ms since the epoch); absent while none waits for it. */
 const SETTLE_KEY = "settle_at";
 const READ_AGAIN_KEY = "read_again_at";
+/** do_state: when the company's own sealed copy is made (./nightlyCopy.ts); absent where no place for it is set. */
+const COPY_KEY = "copy_at";
+/** Three nights without a copy that should be there are an alarm of the platform. */
+const COPY_LATE_MS = 3 * 86_400_000;
+/** Tomorrow night between one and four (UTC), each company at its own minute. */
+export const nextNight = (now: number, tenantId: string): number => Math.floor(now / 86_400_000 + 1) * 86_400_000 + 3_600_000 + ([...tenantId].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % 180) * 60_000;
 /** Set before the alarm reads, so an object that dies during it, or a read that throws, is looked at again then and no sooner. */
 const READ_AGAIN_PAUSE_MS = 10 * 60_000;
 /** The engine's actions that file a document (src/engine/host.ts: those that hand one to the inbox). */
@@ -239,7 +248,47 @@ export class CompanyEngine extends DurableObject<HostEnv> {
     await this.settleIfDue(tenant);
     await this.resumeIfDue(tenant);
     await this.readAgainIfDue(tenant);
+    await this.copyIfDue(tenant);
     await this.nextAlarm();
+  }
+
+  /** The company's own sealed copy at night (./nightlyCopy.ts), last of all: whatever comes of it, no payment waits for it or fails with it. */
+  private async copyIfDue(tenant: string): Promise<void> {
+    const { sql } = this.ctx.storage, set = this.env?.PURSER_NIGHTLY_COPY;
+    const get = (k: string) => Number(sql.exec("SELECT value FROM do_state WHERE key = ?", k).toArray()[0]?.value ?? NaN), now = Date.now();
+    const keep = (k: string, v: number) => { sql.exec("INSERT INTO do_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", k, String(v)); };
+    if (!set) { sql.exec("DELETE FROM do_state WHERE key = ?", COPY_KEY); return; }
+    if (!(get(COPY_KEY) <= now) || this.wiping || (await this.company(tenant)) !== "open") return;
+    const tries = (get("copy_tries") || 0) + 1;
+    // Its next time first, so an object that dies during it asks again then and no sooner.
+    keep(COPY_KEY, now + backoff(tries)); keep("copy_tries", tries);
+    await this.nextAlarm();
+    try {
+      await this.open(tenant);
+      const run = import("./nightlyCopy.js").then((m) => m.copyEngine(this.ctx.storage as unknown as DoStorage, tenant, set, (u, i) => fetch(u, i), new Date(now)));
+      this.running.add(run);
+      let out: Awaited<typeof run>;
+      try { out = await run; } finally { this.running.delete(run); }
+      if (this.wiping) return;
+      keep("copy_ok", now); keep(COPY_KEY, out.left ? now + 60_000 : nextNight(now, tenant));
+      sql.exec("DELETE FROM do_state WHERE key = 'copy_tries'");
+      if (out.made || out.pieces) logEvent("info", "engine_copy_made", { ledger: out.made, pieces: out.pieces, left: out.left });
+    } catch (e) {
+      logEvent("error", "engine_copy_failed", { error: e, tries });
+      if (this.wiping || !this.env?.DB || now - (get("copy_ok") || get("copy_since") || now) < COPY_LATE_MS) return;
+      try {
+        await recordFinding(d1Sql(this.env.DB), { tenant: "platform", what: "engine_copy_late", key: { company: tenant }, event: { kind: "integrity.alarm", actor: "purser", detail: { what: "engine_copy_late", company: tenant } } }, new Date(now));
+      } catch (x) { logEvent("error", "engine_copy_late_not_told", { error: x }); }
+    }
+  }
+
+  /** The first night, once, for a company that has a place for its copies; a visitor's test company has none. */
+  private copyLater(tenant: string): boolean {
+    if (!this.env?.PURSER_NIGHTLY_COPY || tenant.startsWith("t_try_")) return false;
+    const { sql } = this.ctx.storage, now = Date.now();
+    sql.exec(STATE_TABLE);
+    sql.exec("INSERT INTO do_state (key, value) VALUES ('copy_since', ?) ON CONFLICT(key) DO NOTHING", String(now));
+    return sql.exec("INSERT INTO do_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING RETURNING key", COPY_KEY, String(nextNight(now, tenant))).toArray().length > 0;
   }
 
   /** The PDFs that were not got to, when one is due (see the top of this file). */
@@ -418,8 +467,9 @@ export class CompanyEngine extends DurableObject<HostEnv> {
    * payments waiting in their cancel window are kept for the alarm (their row may have been lost with the object), and
    * when the engine finds something stuck, its resume is due START_RESUME_MS later. A row already there keeps its time.
    */
-  private async started(h: EngineHandle): Promise<void> {
+  private async started(h: EngineHandle, tenant: string): Promise<void> {
     await this.readAgainLater(h);
+    if (this.copyLater(tenant)) await this.nextAlarm();
     if (!h.pending) return;
     const { sql } = this.ctx.storage;
     sql.exec(RESUME_TABLE);
@@ -455,7 +505,7 @@ export class CompanyEngine extends DurableObject<HostEnv> {
     sql.exec(RESUME_TABLE);
     const rows = o.closed ? [] : sql.exec("SELECT value FROM do_state WHERE key LIKE 'window:%'").toArray() as { value: string }[];
     const resume = o.closed ? [] : sql.exec("SELECT due FROM do_resume").toArray() as { due: number }[];
-    const timed = sql.exec("SELECT value FROM do_state WHERE key IN (?, ?, ?)", RECONCILE_KEY, o.closed ? RECONCILE_KEY : READ_AGAIN_KEY, o.closed ? RECONCILE_KEY : SETTLE_KEY).toArray() as { value: string }[];
+    const timed = sql.exec("SELECT value FROM do_state WHERE key IN (?, ?, ?, ?)", RECONCILE_KEY, ...[READ_AGAIN_KEY, SETTLE_KEY, COPY_KEY].map((k) => (o.closed ? RECONCILE_KEY : k))).toArray() as { value: string }[];
     const next = Math.min(...rows.map((r) => Date.parse(r.value)).filter((t) => Number.isFinite(t)), ...resume.map((r) => Number(r.due)).filter((t) => Number.isFinite(t)), ...timed.map((r) => Number(r.value)).filter((t) => Number.isFinite(t)));
     if (Number.isFinite(next)) await this.ctx.storage.setAlarm(next);
     // Nothing left to wait for: an alarm set earlier (the watch of an action that answered, a resume's next try) is taken
@@ -506,7 +556,7 @@ export class CompanyEngine extends DurableObject<HostEnv> {
     if (!this.host) {
       const host = import("./hostWorker.js").then((m) => m.openHost(this.ctx, this.env, tenantId)).then(async (h: EngineHandle) => {
         // Open item A: what a crash left unfinished is resumed on the alarm. Arming it never stops the engine from opening.
-        try { await this.started(h); } catch (e) { logEvent("error", "engine_resume_arm_failed", { error: e }); }
+        try { await this.started(h, tenantId); } catch (e) { logEvent("error", "engine_resume_arm_failed", { error: e }); }
         return h;
       });
       this.host = host;

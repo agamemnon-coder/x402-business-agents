@@ -32,7 +32,8 @@ import { logEvent } from "../log.js";
 import { acceptedOnly, companyKeyKept } from "./companyKeyKept.js";
 import type { HeldAtOpen, OtherLedger } from "./heldAtOpen.js";
 import { filedRegister } from "./filedPayouts.js";
-import { proofForGateway } from "./proofForGateway.js";
+import { recordAlarm } from "../gatewayRecord.js";
+import { proofForGateway, tellKeys, gatewayWithRecord } from "./proofForGateway.js";
 import { closedWords, refuseWhenClosed } from "./closedCompany.js";
 import { pilotOver } from "../pilotWindow.js";
 import { askedBefore, otherDeciders } from "../deciders.js";
@@ -152,12 +153,13 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   const accepted = acceptedOnly(otherLedger);
   const register = filedRegister(env.sql, tenantId, { db, accepted });
   if (!await otherLedger()) await register.refill().catch((e: unknown) => logEvent("error", "filed_payouts_refill_failed", { tenant: tenantId, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }));
-  const awx = wireAirwallex({ bank: rail, store, guard, port: env.awxGateway ?? null, proof: proofForGateway(db, tenantId), ...(env.awxStandIn ? { standIn: env.awxStandIn } : {}), stop: companyStop(db, async () => await closedWords(env.sql, tenantId) ?? await over() ?? await otherLedger()), filed: { ...register, over, otherLedger } });
+  const awx = wireAirwallex({ bank: rail, store, guard, port: gatewayWithRecord(env.awxGateway, db, tenantId, recordAlarm({ sql: env.sql, ...(env.notice ?? env.keyLog?.notice ?? {}) }, tenantId)), proof: proofForGateway(db, tenantId), ...(env.awxStandIn ? { standIn: env.awxStandIn } : {}), stop: companyStop(db, async () => await closedWords(env.sql, tenantId) ?? await over() ?? await otherLedger()), filed: { ...register, over, otherLedger } });
   // Above what the gateway lets through without a signature the CFO signs, whatever the limit to pay alone.
   useGatewayAloneCap(db, () => awx.routed.current === "airwallex");
   const pilotFive = await pilotFiveEngineOptions(env.sql, tenantId, TRIAL_DEFAULTS);
   const host = new EngineHost({
     ...(sandbox ? { sandbox } : {}),
+    bankNow: () => awx.routed.current,
     // Which bank a payment is planned at, and whose its payee is: only the simulated one of both counts as practice.
     planBank: (payee: string) => (awx.routed.current === "simulated" && awx.routed.bankOfId("ben", payee) === "simulated" ? "simulated" : "airwallex"),
     others: (person: string | null) => otherDeciders(env.sql, tenantId, person, env.now ? env.now() : new Date()),
@@ -246,7 +248,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       },
       proposal: async (id) => (await host()).proposal(id),
       passkeyStart: async (rp, add, by) => (await host()).passkeyStart(rp && rpAllowed(rp, env) ? { rpId: rp.rpId, origin: rp.origin } : undefined, add ? { person: add.person } : undefined, by ? { person: by.person } : undefined),
-      passkeyFinish: async (a) => (await host()).passkeyFinish(a),
+      passkeyFinish: async (a) => { const out = await (await host()).passkeyFinish(a); if (out.ok && env.awxGateway) await tellKeys((await engines.get(tenantId)!).db, tenantId, env.awxGateway, false); return out; },
       securityKeyStart: async (a) => (await host()).securityKeyStart({ label: a.label, person: a.person, ...(a.rp && rpAllowed(a.rp, env) ? { rp: { rpId: a.rp.rpId, origin: a.rp.origin } } : {}) }),
       securityKeyFinish: async (a) => (await host()).securityKeyFinish(a),
       proposeSecondKey: async (changes, by, byId) => (await host()).proposeSecondKey(changes, by, byId),
@@ -292,6 +294,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       notaryEvidence: async (device) => (await host()).notaryEvidence(device),
       notaryWithdraw: async (a) => (await host()).notaryWithdraw(a),
       notaryAttestNonce: async (device) => (await host()).notaryAttestNonce(device),
+      notaryTakenBack: async () => (await host()).notaryTakenBack(),
       notaryDeviceView: async () => (await host()).notaryDeviceView(),
       notaryAttest: async (a) => (await host()).notaryAttest(a),
       revokeKey: async (a) => (await host()).revokeKey(a),
@@ -311,6 +314,9 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       booking: async (a) => (await host()).booking(a),
       rejectionFrees: async (id) => (await host()).rejectionFrees(id),
       releaseCopyMatch: async (a) => (await host()).releaseCopyMatch(a),
+      reconExceptions: async () => (await host()).reconExceptions(),
+      reconException: async (a) => (await host()).reconException(a),
+      exceptionsOverdue: async (told) => (await host()).exceptionsOverdue(told),
       purchaseOrders: async () => (await host()).purchaseOrders(),
       recordOrder: async (a) => { const h = await host(), r = await h.recordOrder(a); if (r.ok) await h.sync(); return r; },
       correctInvoice: async (a) => { const h = await host(), r = await h.correctInvoice(a); if (r.ok) await h.sync(); return r; },

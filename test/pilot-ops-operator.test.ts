@@ -125,24 +125,29 @@ describe("a new start link for a company nobody started", () => {
   });
 
   it("an admin with a passkey needs a fresh step-up, as for making a company", async () => {
-    const t = await c.tenant("step-up-first", { bare: true });
-    const k = await newAdminKey({ id: "ops-touch", scopes: ["tenants", "read"], days: 30, now: c.clock.now });
-    c.env.adminKeys = [c.env.adminKeys, k.entry].filter(Boolean).join(",");
-    const p = { pk: softPasskey(), credential_id: b64u(crypto.getRandomValues(new Uint8Array(16))) };
-    const reg = await c.req("POST", "/v1/admin/passkey/challenge", { key: k.key, body: { purpose: "register" } });
-    expect((await c.req("POST", "/v1/admin/passkey", { key: k.key, body: { challenge_id: reg.json.challenge_id, credential_id: p.credential_id, ...xy(p.pk), assertion: signInAssertion(p, reg.json.challenge as string) } })).status).toBe(201);
-    const bare = await link(t.id, k.key);
-    expect(bare.status).toBe(403);
-    expect(bare.json.code).toBe("admin_step_up_required");
-    expect((await enrolment(t, t.starter)).status).toBe(201);
-    const ch = await c.req("POST", "/v1/admin/passkey/challenge", { key: k.key, body: { purpose: "step-up" } });
-    const su = await c.req("POST", "/v1/admin/step-up", { key: k.key, body: { challenge_id: ch.json.challenge_id, credential_id: p.credential_id, assertion: signInAssertion(p, ch.json.challenge as string) } });
-    expect((await link(t.id, k.key, { [ADMIN_STEP_UP_HEADER]: su.json.step_up as string })).status).toBe(201);
+    // A cloud of its own: once a named admin has a passkey, the shared token the other tests here use is over.
+    const had = c; c = testCloud();
+    try {
+      const t = await c.tenant("step-up-first", { bare: true });
+      const k = await newAdminKey({ id: "ops-touch", scopes: ["tenants", "read"], days: 30, now: c.clock.now });
+      c.env.adminKeys = [c.env.adminKeys, k.entry].filter(Boolean).join(",");
+      const p = { pk: softPasskey(), credential_id: b64u(crypto.getRandomValues(new Uint8Array(16))) };
+      const reg = await c.req("POST", "/v1/admin/passkey/challenge", { key: k.key, body: { purpose: "register" } });
+      expect((await c.req("POST", "/v1/admin/passkey", { key: k.key, body: { challenge_id: reg.json.challenge_id, credential_id: p.credential_id, ...xy(p.pk), assertion: signInAssertion(p, reg.json.challenge as string) } })).status).toBe(201);
+      const bare = await link(t.id, k.key);
+      expect(bare.status).toBe(403);
+      expect(bare.json.code).toBe("admin_step_up_required");
+      expect((await enrolment(t, t.starter)).status).toBe(201);
+      const ch = await c.req("POST", "/v1/admin/passkey/challenge", { key: k.key, body: { purpose: "step-up" } });
+      const su = await c.req("POST", "/v1/admin/step-up", { key: k.key, body: { challenge_id: ch.json.challenge_id, credential_id: p.credential_id, assertion: signInAssertion(p, ch.json.challenge as string) } });
+      expect((await link(t.id, k.key, { [ADMIN_STEP_UP_HEADER]: su.json.step_up as string })).status).toBe(201);
+    } finally { c.close(); c = had; }
   });
 
   it("is in the company's log and the platform's, never with the key", async () => {
     const t = await c.tenant("on-record", { bare: true });
-    const r = await link(t.id), key = r.json.api_key as string, secret = key.split("_").at(-1)!;
+    // The secret is base64url: it may hold an underscore of its own.
+    const r = await link(t.id), key = r.json.api_key as string, secret = key.slice(-20);
     const mine = (await events(t.id)).find((e) => e.kind === "starter_link.renewed")!;
     expect(JSON.parse(mine.detail_json)).toMatchObject({ owner: t.owner, older_links_ended: "1" });
     const log = await c.env.sql.all<{ route: string; detail_json: string }>("SELECT route, detail_json FROM security_log WHERE kind = 'admin.action' ORDER BY seq");

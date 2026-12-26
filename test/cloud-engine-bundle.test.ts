@@ -83,13 +83,13 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
     const eager = reach(ENTRY, false);
     const pkg = (p: string) => p.includes("node_modules/");
     const lazyEdges = Object.entries(meta.inputs).flatMap(([from, input]) => input.imports.filter((e) => e.kind === "dynamic-import" && !e.external && eager.has(from) && !pkg(from) && !pkg(e.path)).map((e) => `${from} -> ${e.path}`));
-    expect(lazyEdges.sort()).toEqual([`cloud/src/engine/object.ts -> ${HOST}`,
+    expect(lazyEdges.sort()).toEqual([`cloud/src/engine/object.ts -> ${HOST}`, "cloud/src/engine/object.ts -> cloud/src/engine/nightlyCopy.ts",
       // The daily renewal of the sanctions list (24 Dec): its XML parser is loaded only when the job runs.
       "cloud/src/sanctionsRenewal.ts -> cloud/src/sanctionsFetch.ts",
       // The daily reading of the FIDO Alliance's list of unsafe kinds of key (26 Dec): its certificate reader, only then.
       "cloud/src/keyModels.ts -> cloud/src/keyModelsFetch.ts", "cloud/src/sandboxRoutes.ts -> cloud/src/keepsFile.ts", "cloud/src/sandboxRoutes.ts -> cloud/src/savingsPdf.ts"].sort());
     const engine = [...reach(HOST, true)];
-    for (const part of ["src/engine/host.ts", "src/ap/inbox.ts", "src/executors/index.ts", "src/ledger/core.ts", "src/ledger/feed.ts", "src/vault/build.ts", "src/passkey/process.ts", "src/db/doSql.ts", "src/db/migrate.ts", "src/db/schema.sql", "src/db/ledger.sql"]) expect(engine, part).toContain(part);
+    for (const part of ["src/engine/host.ts", "src/ap/inbox.ts", "src/executors/index.ts", "src/ledger/core.ts", "src/ledger/feed.ts", "src/vault/build.ts", "src/passkey/process.ts", "src/db/doSql.ts", "src/db/migrate.ts", "src/db/ledgerSchema.ts"]) expect(engine, part).toContain(part);
     // A package by its node_modules path wherever node_modules is (a symbolic link to another checkout's included).
     for (const pkg of ["pdfkit", "unpdf"]) expect(engine.some((p) => p.startsWith(`node_modules/${pkg}/`) || p.includes(`/node_modules/${pkg}/`)), pkg).toBe(true);
     // The Node engine and what only Node can carry never come along: the alias swaps them for a file that throws when used.
@@ -151,6 +151,8 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   // over 3 MiB; the gzipped budget moves to 4 MiB, a budget to notice growth by, well inside the plan's limit.
   // Then 25 Dec 2026: the finished branches joined (the feed's alarm and way back, Sentinel's hour scan, the breach desk,
   // corrections between agents): 4,279,712 bytes gzipped, about 85 KB over; the gzipped budget moves to 4.25 MiB.
+  // Then 26 Dec: four rounds of the checklist joined: 4,480,577 bytes gzipped, 24,129 over this check's limit. zod's error
+  // messages in some fifty languages, which nothing read, left the Worker (cloud/src/zodAll.ts, an alias): 4,435,345.
   it("stays under 13.5 MB, and under 4.25 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
     expect(bytes).toBeGreaterThan(1_000_000);
     expect(bytes).toBeLessThan(13.5 * 1024 * 1024);

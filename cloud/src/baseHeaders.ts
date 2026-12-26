@@ -11,6 +11,12 @@ import { withTrustedTypes } from "../../src/ui/trustedTypes.js";
 export const PERMISSIONS_POLICY = "publickey-credentials-get=(self), publickey-credentials-create=(self), camera=(), microphone=(), geolocation=(), payment=(), usb=()";
 export const INERT_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
+/** Where a browser reports what a page's policy refused (./browserReports.ts). */
+export const BROWSER_REPORTS_PATH = "/v1/browser-reports";
+/** The response header that names that address, and the words a page's policy carries (report-uri for browsers without report-to). */
+export const REPORTING_ENDPOINTS = `purser="${BROWSER_REPORTS_PATH}"`;
+export const REPORT_TO = `report-uri ${BROWSER_REPORTS_PATH}; report-to purser`;
+
 const BASELINE: Record<string, string> = {
   "strict-transport-security": "max-age=31536000; includeSubDomains",
   "x-content-type-options": "nosniff",
@@ -45,7 +51,11 @@ export function withBaseline(res: Response, host = ""): Response {
   // Every page requires Trusted Types (P11-007): one that names no policy of its own (no script, or no DOM sink) may make none.
   // One without any CSP is left as it is (test/security-sweep-3-2026-11-15.test.ts): each page of the cloud sends its own.
   const csp = headers.get("content-security-policy");
-  if (csp && isHtml(headers)) headers.set("content-security-policy", withTrustedTypes(csp));
+  // And says where a browser reports what it refused (ASVS 5.0 V3.4.7): counted by rule, nothing else kept (./browserReports.ts).
+  if (csp && isHtml(headers)) {
+    headers.set("content-security-policy", `${withTrustedTypes(csp).replace(/;\s*$/, "")}; ${REPORT_TO}`);
+    headers.set("reporting-endpoints", REPORTING_ENDPOINTS);
+  }
   if (host.endsWith(".workers.dev") && !headers.has("x-robots-tag") && isHtml(headers)) headers.set("x-robots-tag", "noindex");
   // An API answer is data, never a page (ASVS V14.4.2): a browser that opens one saves it. A file keeps its own name.
   if (!headers.has("content-disposition") && /^application\/(?:[\w.+-]+\+)?json\b/i.test(headers.get("content-type") ?? "")) headers.set("content-disposition", 'attachment; filename="api.json"');

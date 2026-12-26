@@ -19,7 +19,7 @@ import { testCloud } from "./support/cloud.js";
 import { stripJsonComments } from "./support/wranglerConfig.js";
 import { PATH_MAX, REQUEST_LINE_FIELDS, requestLine, withRequestLine, type RequestLine } from "../worker/src/requestLine.js";
 
-const CONFIGS = ["cloud/wrangler.jsonc", "cloud/wrangler.try.jsonc", "worker/wrangler.jsonc"];
+const CONFIGS = ["cloud/wrangler.jsonc", "cloud/wrangler.try.jsonc", "worker/wrangler.jsonc", "worker/wrangler.gateway.jsonc"];
 /** Every deployed Worker: no invocation logs (full URLs, headers, the visitor's location). */
 const NO_URL_LOGS = new Set(CONFIGS);
 

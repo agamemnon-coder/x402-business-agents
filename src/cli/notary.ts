@@ -28,6 +28,9 @@
 //   link-keys                        Purser's public link keys from PURSER_NOTARY_LINK_SEED (each notary's
 //                                    NOTARY_LINK_PURSER_KEYS) and the notaries PURSER_NOTARY_LINK_PINS pins
 //                                    (src/notary/linkSetup.ts); no secret is printed
+//   trust-list <company> [--watch]   sends each of those notaries the signed list of what an owner took back: lost laptops
+//                                    and withdrawn releases (src/notary/trustList.ts); --watch: again every five minutes,
+//                                    and within five seconds of a change
 
 import { readFileSync } from "node:fs";
 import { openDb } from "../db/open.js";
@@ -104,6 +107,31 @@ if (cmd === "enrol" && rest[0]) {
   const link = notaryLinkFromEnv();
   if (!link) fail("no notary link is configured: set PURSER_NOTARY_LINK_SEED (a 0600 file of 64 hex characters) and PURSER_NOTARY_LINK_PINS");
   console.log(JSON.stringify({ NOTARY_LINK_PURSER_KEYS: link!.purser, pinned: link!.bases }, null, 2));
+} else if (cmd === "trust-list" && rest[0]) {
+  // To every notary whose link key is pinned; --watch sends again every five minutes, and at once when something changed.
+  const { linkIdentityFromFile, notaryLinkFromEnv, LINK_SEED_ENV } = await import("../notary/linkSetup.js");
+  const { cloudTakenBack, listRefusal, nextTrustList, sendTrustList, takenBack, TRUST_LIST_EVERY_MS } = await import("../notary/trustList.js");
+  const { cloudTargetFromEnv } = await import("../lib/cloudTokens.js");
+  const { fetchTransport } = await import("../notary/client.js");
+  // Connected to Purser Cloud, the laptops are enrolled there: what was taken back there is in every list, or none is sent.
+  const cloud = cloudTargetFromEnv(), no = cloud ? null : listRefusal(db);
+  if (no) fail(no);
+  const link = notaryLinkFromEnv() ?? fail("no notary link is configured: the list is signed with its keys (PURSER_NOTARY_LINK_SEED, PURSER_NOTARY_LINK_PINS)");
+  const me = linkIdentityFromFile(process.env[LINK_SEED_ENV]!), send = link.wrap(fetchTransport());
+  let said = "", at = 0;
+  const found = async () => { const there = cloud ? await cloudTakenBack(cloud, rest[0]!) : null; return { there, says: JSON.stringify([takenBack(db, rest[0]!), there]) }; };
+  const once = async (f: Awaited<ReturnType<typeof found>>) => {
+    said = f.says; at = Date.now();
+    const l = nextTrustList(db, rest[0]!, me, new Date(), f.there), out = await sendTrustList(send, link.bases, l.text);
+    for (const r of out) console.log(`list ${l.number} to ${r.base}: ${r.ok ? "taken" : `NOT taken (${r.reason})`}`);
+    return out.every((r) => r.ok);
+  };
+  if (!rest.includes("--watch")) process.exit((await once(await found())) ? 0 : 1);
+  // This ledger alone is looked at every five seconds; with Purser Cloud, both every half minute.
+  for (;;) {
+    try { const f = await found(); if (Date.now() - at >= TRUST_LIST_EVERY_MS || f.says !== said) await once(f); } catch (e) { console.error(`no list sent: ${(e as Error).message.slice(0, 200)}`); }
+    await new Promise((r) => setTimeout(r, cloud ? 30_000 : 5_000));
+  }
 } else {
-  fail("usage: npm run notary -- enrol <settings.json> | bundle <proposal id> | adopt <bundle.json> <receipt.json>... [--url N1=https://host] | url <name> <https://host|off> | show | partner-enrol <partner.json> | partner-bundle <proposal id> | keylog [key id] | link-keys");
+  fail("usage: npm run notary -- enrol <settings.json> | bundle <proposal id> | adopt <bundle.json> <receipt.json>... [--url N1=https://host] | url <name> <https://host|off> | show | partner-enrol <partner.json> | partner-bundle <proposal id> | keylog [key id] | link-keys | trust-list <company> [--watch]");
 }

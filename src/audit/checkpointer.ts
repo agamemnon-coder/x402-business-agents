@@ -200,7 +200,9 @@ export function checkpointSigner(db?: DB): CheckpointSigner | null {
   const pem = env(CHECKPOINT_ENV.key);
   if (!file && !pem) return null;
   const pqFile = env(CHECKPOINT_ENV.pqKeyFile), pqText = env(CHECKPOINT_ENV.pqKey);
-  const spec = [file, pem, pqFile, pqText].map((x) => x ?? "").join("\0");
+  // The files by what they are now, not by name alone: a key that changed under a running process is read again (./checkpointRotation.ts).
+  const stamp = (f: string | undefined) => { const s = f ? statSync(f, { throwIfNoEntry: false }) : undefined; return s ? `${s.ino}:${s.mtimeMs}:${s.size}:${s.mode}` : ""; };
+  const spec = [file, stamp(file), pem, pqFile, stamp(pqFile), pqText].map((x) => x ?? "").join("\0");
   if (signerCache?.spec === spec) return signerCache.signer;
   const text = file ? keyFileText(CHECKPOINT_ENV.keyFile, file) : pem!.replace(/\\n/g, "\n");
   let key: KeyObject;

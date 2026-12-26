@@ -15,6 +15,7 @@ import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, re
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { deflateSync, inflateSync } from "node:zlib";
 import { z } from "zod";
+import { closedVm, sharesFor } from "./windowShare.js";
 
 export const DISPVM = {
   /** Where untrusted files wait for conversion (the inbox; anything else is refused). */
@@ -251,7 +252,8 @@ export type Converted = { ok: true; id: string; pdf: Buffer; pngs: Buffer[]; tex
  * boot the VM and wait (it powers itself off; the unit's RuntimeMaxSec kills it otherwise), parse the output device,
  * build the safe PDF and the page images, and delete the jail whatever happened.
  */
-export function convert(path: string, env: RunEnv, o: { root?: string; jail?: string; inboxes?: readonly string[] } = {}): Converted {
+export function convert(path: string, env: RunEnv, o: { root?: string; jail?: string; inboxes?: readonly string[]; /** What the caller wants shared: nothing can be (./windowShare.ts); asking for it stops the start. */ share?: unknown } = {}): Converted {
+  sharesFor("document", o.share);
   const id = randomBytes(8).toString("hex");
   const admit = admitInput(path, { root: o.root, inboxes: o.inboxes });
   if (!admit.ok) { env.log({ event: "dispvm.refused", code: admit.code }); return { ok: false, id, code: admit.code, reason: admit.reason }; }
@@ -261,7 +263,7 @@ export function convert(path: string, env: RunEnv, o: { root?: string; jail?: st
     writeFileSync(join(jailRoot, "input.img"), inputImage(admit.kind, readFileSync(admit.real)), { mode: 0o440 });
     writeFileSync(join(jailRoot, "output.img"), Buffer.alloc(0), { mode: 0o660 });
     env.run(["truncate", "-s", String(LIMITS.outputDevice), join(jailRoot, "output.img")]);
-    writeFileSync(join(jailRoot, "vm-config.json"), `${JSON.stringify(vmSpec())}\n`, { mode: 0o440 });
+    writeFileSync(join(jailRoot, "vm-config.json"), `${JSON.stringify(closedVm(vmSpec()))}\n`, { mode: 0o440 });
     const booted = env.bootAndWait(id, jailRoot);
     if (!booted.ok) return { ok: false, id, code: "vm_failed", reason: booted.reason ?? "the DispVM did not finish" };
     const out = parseOutput(readFileSync(join(jailRoot, "output.img")));

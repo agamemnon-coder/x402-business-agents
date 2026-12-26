@@ -158,6 +158,9 @@ secret, a size budget) and runs the README's example from the tarball in an empt
   main with every required check passed (job `gate`, `scripts/release-gate.ts` as in release.yml). Then two jobs publish the build job's files as they are: `npm` (environment `npm`) runs `npm publish
   --provenance` for each tarball, and `pypi` (environment `pypi`) runs `pypa/gh-action-pypi-publish`. A version already
   on a registry is skipped, never replaced.
+- Then `installed` (26 December) takes each package from its registry as anyone would: the exact version, byte for byte the
+  file the build job made, with provenance (`npm audit signatures`, PyPI's attestation), installed in an empty folder and
+  loaded; a version that does not show up within ten minutes is red (`scripts/registry-check.ts`).
 - No registry token exists: both registries trust this repository's GitHub OIDC token (trusted publishing), and npm
   signs provenance with it. Every action is pinned by commit SHA and each job starts with Harden-Runner: `build` and
   `npm` block every host they do not list; `pypi` still audits, because `pypa/gh-action-pypi-publish` pulls a container
@@ -339,6 +342,11 @@ properties and the API red team with a new seed each night (each suite keeps its
 check. When any of it fails, its `report` job opens an issue labelled `nightly-failure` (or adds a comment to the one
 still open) naming each failed suite, its seed, the commands that replay it and the run's link
 (`scripts/nightly-issue.ts`); it is the only job there with a write permission, `issues: write`.
+
+Since 26 December its job `figures` collects two things by itself: how many tests are flaky, over the runs of CI whose
+reports GitHub still holds (3 days; `scripts/test-trend.ts`), and how the security findings stand (`npm run
+security-metrics`, from the full history). Both are kept as the artifact `nightly-figures`; a test that is flaky since last
+night, or a security figure that rose, turns the job red and is named in the same issue (`scripts/nightly-figures.ts`).
 
 The browser checks, by where they run (30 November 2026; 36 in all):
 

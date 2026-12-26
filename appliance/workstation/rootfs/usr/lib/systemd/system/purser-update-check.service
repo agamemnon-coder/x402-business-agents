@@ -1,6 +1,9 @@
 [Unit]
 Description=Purser: is a newer signed Workstation image there?
 [Service]
+# P06-017: no more of the machine than this.
+MemoryMax=1G
+TasksMax=256
 Type=oneshot
 ExecStart=/usr/libexec/purser/purser-update-check
 # bootc's status for the desk's Updates page (it needs root to ask bootc itself).

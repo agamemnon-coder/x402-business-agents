@@ -32,6 +32,12 @@
 name: dependency-review
 on:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        description: "The number of the open pull request whose newest commit this run is started on"
+        required: true
+        type: string
 permissions: {}
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -49,12 +55,31 @@ jobs:
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: audit
+      # Started by a workflow that opened the pull request (GitHub starts nothing on its own for those; X-591-002) or by
+      # hand. The check lands on the commit this run was started on, so that must be the pull request's newest commit.
+      - name: Which pull request (when started by its number)
+        id: pr
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ inputs.pull_request }}
+        run: |
+          [[ "$NUMBER" =~ ^[0-9]{1,7}$ ]] || { echo "::error::pull_request is not a number"; exit 1; }
+          gh api "repos/$REPO/pulls/$NUMBER" > "$RUNNER_TEMP/pr.json"
+          jq -e --arg sha "$GITHUB_SHA" --arg repo "$REPO" '.state == "open" and .head.sha == $sha and .head.repo.full_name == $repo' "$RUNNER_TEMP/pr.json" > /dev/null ||
+            { echo "::error::pull request $NUMBER is not open with exactly this commit as its newest: nothing is checked for it here"; exit 1; }
+          end="end-$(openssl rand -hex 16)"
+          jq -r --arg end "$end" '"number=\(.number)", "base=\(.base.sha)", "author=\(.user.login)", "body<<\($end)", (.body // ""), $end' "$RUNNER_TEMP/pr.json" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Review the dependencies this pull request changes
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
+          # Only for a run started by number; a pull request's own run takes both commits from its event.
+          base-ref: ${{ steps.pr.outputs.base }}
+          head-ref: ${{ github.event_name == 'workflow_dispatch' && github.sha || '' }}
           fail-on-severity: high
           fail-on-scopes: runtime, development
           allow-licenses: >-

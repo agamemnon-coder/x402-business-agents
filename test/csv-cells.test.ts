@@ -68,6 +68,6 @@ describe("one cell guard for every CSV export", () => {
     for (const root of ["src", "cloud/src"]) for (const f of readdirSync(root, { recursive: true, encoding: "utf8" })) {
       if (f.endsWith(".ts") && /replace\(\/"\/g, ?'""'\)/.test(readFileSync(`${root}/${f}`, "utf8"))) own.push(`${root}/${f}`);
     }
-    expect(own.sort()).toEqual(["src/ledger/datev.ts", "src/lib/csv.ts", "src/ops/artifactSecrets.ts", "src/ops/offsiteBackup.ts", "src/security/storeSweep.ts"]);
+    expect(own.sort()).toEqual(["cloud/src/engine/nightlyCopy.ts", "src/ledger/datev.ts", "src/lib/csv.ts", "src/ops/artifactSecrets.ts", "src/ops/offsiteBackup.ts", "src/security/storeSweep.ts"]);
   });
 });

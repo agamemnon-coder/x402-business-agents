@@ -9,6 +9,9 @@ ConditionPathExists=/usr/lib/purser/sandbox/policy.json
 After=network-online.target
 
 [Service]
+# P06-017: no more of the machine than this; the guest it starts has its own limits.
+MemoryMax=1G
+TasksMax=256
 Type=oneshot
 ExecStart=/usr/libexec/purser/node /usr/lib/purser/sandbox/tools/purser-sandbox-defense-run.mjs %i
 TimeoutStartSec=2h30min

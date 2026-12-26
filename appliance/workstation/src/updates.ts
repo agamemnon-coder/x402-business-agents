@@ -41,6 +41,8 @@ export const SNAPSHOT = "/var/lib/purser/bootc-status.json";
 export const NOTES = "usr/share/purser/workstation/release-notes.json";
 /** What purser-update-check last found (its own JSON); the digest is null when bootc named none. */
 export const CHECK_FILE = "/var/lib/purser/update-check.json";
+/** What purser-boot-health read from the TPM (purser-svn held) at the last start: the desk may not ask the TPM itself. */
+export const TPM_FLOOR_FILE = "/var/lib/purser/tpm-security-version";
 const UpdateCheck = z.object({ at: z.string().max(40), available: z.string().max(80).nullable(), digest: z.string().regex(/^sha256:[0-9a-f]{64}$/).nullish(), /** bootc said that an update is there, also when it named no version. */ newer: z.boolean().optional() });
 /** What a page says for an update whose version bootc did not name. */
 export const NEWER = "a newer version";
@@ -380,7 +382,8 @@ export function createUpdates(d: UpdateDeps) {
     if (booted.svn === null) booted.svn = securityVersion(d.readText("/usr/lib/os-release"));
     const staged = card(st.staged, pol), rollback = card(st.rollback, pol);
     const stagedRoot = deploymentRoot(st.staged);
-    const assessment = staged ? assessStaged(booted, staged, d.tpmFloor?.() ?? null) : null;
+    const floor = d.tpmFloor?.() ?? null;
+    const assessment = staged ? assessStaged(booted, staged, floor) : null;
     const power = powerVerdict(d.power(), min), call = callVerdict(d.call());
     const both = (a: Verdict, b: Verdict): Verdict => (!a.ok ? a : !b.ok ? b : { ok: true, why: `${a.why}; ${b.why}` });
     const restart: Verdict = !staged ? { ok: false, why: "nothing is staged" }
@@ -390,6 +393,8 @@ export function createUpdates(d: UpdateDeps) {
     const rb: Verdict = !rollback ? { ok: false, why: "there is no previous image" }
       : !rollback.trust.verified ? { ok: false, why: `the previous image is refused: ${rollback.trust.why}` }
         : st.rollbackQueued ? { ok: false, why: "a rollback is already queued for the next restart" }
+        // Below what the TPM remembers, that image turns itself off before the disk opens (purser-svn gate): no way back.
+        : rollback.svn !== null && floor !== null && rollback.svn < floor ? { ok: false, why: `the previous image has security version ${rollback.svn}, below ${floor}, which this laptop's TPM remembers: it would turn off before the disk opens` }
           : { ok: true, why: rollback.rolledBackAt ? `careful: this is the version that failed its health check on ${rollback.rolledBackAt.slice(0, 10)}; with your PIN and key, on the secure screen` : "with your PIN and key, on the secure screen" };
     const held = untilRestart(st.rollbackQueued === true, staged);
     return { ok: true, message: "", data: {
@@ -496,6 +501,7 @@ export function liveUpdates(o: LiveUpdateOptions) {
     record: digestFile("updates-last-good"),
     notesSeen: digestFile("notes-seen"),
     rolledBack: o.rolledBack,
+    tpmFloor: () => tpmFloorOf(() => ({ status: 0, stdout: readText(TPM_FLOOR_FILE) ?? "" })),
     available: () => { try { const c = UpdateCheck.safeParse(JSON.parse(readText(CHECK_FILE) ?? "null")); return c.success ? { at: c.data.at, version: c.data.available, digest: c.data.digest ?? null, newer: c.data.newer } : null; } catch { return null; } },
   });
 }

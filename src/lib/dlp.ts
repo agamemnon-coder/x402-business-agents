@@ -40,7 +40,7 @@ export function dlpJson<T>(channel: DlpChannel, value: T): T {
 }
 
 /**
- * Every file of the Worker that sends something out by itself, and how what it sends is held to the rule. "message": the
+ * Every file of both Workers (Purser Cloud's and the website's) that sends something out by itself, and how what it sends is held to the rule. "message": the
  * words pass dlpText or dlpJson with that channel where they are sent. Any other value is the reason they do not, read by
  * a person in review. test/dlp-outbound.test.ts reads the code: a place that sends and is not here fails the build.
  */
@@ -61,6 +61,17 @@ export const OUTBOUND_SITES: Readonly<Record<string, string>> = {
   "cloud/src/oidc.ts": "a sign-in's code to the provider that gave it; no company data",
   "cloud/src/mailRoute.ts": "a mail address of Purser's to Cloudflare; no company data",
   "cloud/src/try/turnstile.ts": "a visitor's bot check to Cloudflare; no company data",
+  // The website's own Worker (26 Dec 2026). It holds no company's books; what it sends is this.
+  "worker/src/index.ts": "hands the website's desks the request itself: checks of its own pages and status, its own security log to the store its owner set, and Cloudflare's public keys; no company's books are in this Worker",
+  "worker/src/webBotAuth.ts": "signs requests to Purser's own addresses with the website's key; it adds a signature and no words",
+  "worker/src/pilotMail.ts": "to the platform owner that a pilot request came (its reference and a link, no name), and a fixed confirmation to who asked",
+  "worker/src/pilotSignin.ts": "a sign-in's code to the provider that gave it; no company data",
+  "worker/src/webPush.ts": "a push to a phone that asked for it, encrypted for that device: which payment waits, never an account",
+  "worker/src/awxGateway.ts": "Airwallex's sandbox only, test money: the reads its caller names",
+  "worker/src/awxRead.ts": "Airwallex's sandbox only, test money: reads",
+  "worker/src/awxCards.ts": "Airwallex's sandbox only, test money: a card action the company's owner signed",
+  "worker/src/awxPayout.ts": "Airwallex's sandbox only, test money: a payout whose signed terms were checked first; the payee's account is part of it",
+  "worker/src/fxQuote.ts": "Airwallex's sandbox only, test money: two currencies and an amount",
 };
 
 /**

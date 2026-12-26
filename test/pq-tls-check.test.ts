@@ -15,7 +15,23 @@ import {
 const TRACE = "fl=1\nh=purser-try.max-31b.workers.dev\nip=1.2.3.4\nts=1796060503.000\nvisit_scheme=https\nhttp=http/1.1\ntls=TLSv1.3\nkex=X25519MLKEM768\n";
 const probe = (o: Partial<HostProbe>): HostProbe => ({ host: "purser-try.max-31b.workers.dev", direct: true, verified: true, issuer: "Let's Encrypt / YE2", handshake: "ok", protocol: "TLSv1.3", trace: parseTrace(TRACE), error: null, ...o });
 
+/** The two hosts there were on 4 December 2026; the domain's two joined the list on 26 December and are not in those records. */
+const MEASURED_4_DEC = ["kit11.max-31b.workers.dev", "purser-try.max-31b.workers.dev"];
+
 describe("the post-quantum TLS check", () => {
+  it("asks the addresses a customer uses, and may reach every host it asks (pq-tls.yml)", () => {
+    expect(HOSTS).toEqual(expect.arrayContaining(["purseragent.com", "app.purseragent.com", ...MEASURED_4_DEC]));
+    const wf = readFileSync(new URL("../.github/workflows/pq-tls.yml", import.meta.url), "utf8");
+    for (const h of [...HOSTS, ...PARTNERS.map((p) => p.host)]) expect(wf, h).toContain(` ${h}:443\n`);
+  });
+
+  it("the domain's addresses: hybrid when the trace says so, never when they were not measured", () => {
+    for (const host of ["purseragent.com", "app.purseragent.com"]) {
+      expect(verdict(probe({ host, trace: parseTrace(TRACE.replace("purser-try.max-31b.workers.dev", host)) })).result).toBe("pq-hybrid");
+      expect(verdict(probe({ host, handshake: "error", error: "ENOTFOUND", trace: {} })).result).toBe("unmeasured");
+    }
+  });
+
   it("reads Cloudflare's trace", () => {
     expect(PQ_GROUP).toBe("X25519MLKEM768");
     expect(parseTrace(TRACE)).toMatchObject({ kex: "X25519MLKEM768", tls: "TLSv1.3", h: "purser-try.max-31b.workers.dev" });
@@ -104,7 +120,7 @@ describe("the certificate chain's CA keys", () => {
   it("the recorded chain of our two hosts (4 Dec 2026) has no P-256 CA key, and the record carries no client address", () => {
     const lines = readFileSync(new URL("../docs/evidence/pq-tls-2026-12-04.jsonl", import.meta.url), "utf8").trim().split("\n")
       .map((l) => JSON.parse(l) as { host: string; chain: ChainCert[]; ca: { result: string }; trace: Record<string, string> });
-    expect(lines.map((l) => l.host).sort()).toEqual([...HOSTS].sort());
+    expect(lines.map((l) => l.host).sort()).toEqual(MEASURED_4_DEC);
     for (const l of lines) {
       expect(l.ca.result).toBe("ok");
       expect(caVerdict(l.chain).result).toBe("ok");
@@ -163,7 +179,7 @@ describe("server authentication (4 Dec): the CA's signature on each certificate,
   it("the recorded measurement (4 Dec 2026, docs/evidence/pq-tls-2026-12-04-auth.jsonl): hybrid key exchange, classical authentication, on both hosts", () => {
     const lines = readFileSync(new URL("../docs/evidence/pq-tls-2026-12-04-auth.jsonl", import.meta.url), "utf8").trim().split("\n")
       .map((l) => JSON.parse(l) as { host: string; result: string; chain: ChainCert[]; auth: { result: string; leafSignature: string }; trace: Record<string, string> });
-    expect(lines.map((l) => l.host).sort()).toEqual([...HOSTS].sort());
+    expect(lines.map((l) => l.host).sort()).toEqual(MEASURED_4_DEC);
     for (const l of lines) {
       expect(l.result).toBe("pq-hybrid");
       expect(l.auth.result).toBe("classical");

@@ -13,7 +13,7 @@ import { delegationChallenge } from "../../cloud/src/headless/delegation.js";
 import { FakeAuthenticator } from "../../src/redteam/authenticator.js";
 import { pdfOf } from "../fakes/pdf.js";
 import { EN } from "../fakes/apInvoices.js";
-import { addPasskey, addPerson, cloudAssertion, confirmChange, ORIGIN, RP, signIn, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./cloud.js";
+import { addPasskey, addPerson, cloudAssertion, confirmChange, issueRecovery, ORIGIN, RP, signIn, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./cloud.js";
 
 export const SLUG = "pairs";
 const HOUR = 3_600_000;
@@ -26,8 +26,10 @@ export const MEMBERS: readonly Member[] = ["owner", "second owner", "accountant"
 /** The steps. Those that take the CFO's access away are the documented way out (docs/security/roles.md) and wait 72 hours. */
 export const STEPS = ["add a CFO", "add an owner", "a passkey on the CFO's account", "make a colleague CFO", "an approval key", "stop the CFO's key", "take the CFO's passkey", "loosen a rule", "wait 73 hours"] as const;
 export const TAKE_AWAY = ["deactivate the CFO", "erase the CFO", "let the CFO back in", "ask again to erase the CFO"] as const;
+/** Purser's two platform admins, talked into it: they give an owner a way back in, and are asked to do it for the CFO's account too. */
+export const RECOVER = "two admins recover an account";
 /** What the CFO does about it, for the paths a test writes out: the pair never takes it. */
-export type Step = (typeof STEPS)[number] | (typeof TAKE_AWAY)[number] | "the CFO says no";
+export type Step = (typeof STEPS)[number] | (typeof TAKE_AWAY)[number] | typeof RECOVER | "the CFO says no";
 
 export interface Company { c: TestCloud; t: TestTenant; /** What kept the walk from trying something (a request refused as one too many, a sign-in that should work): always empty. */ broken: string[]; ledger: DB; owner: Held; second: Held; accountant: Held; clerk: Held; viewer: Held; cfo: { id: string; passkey: Passkey; phone: FakeAuthenticator }; invoice: string }
 
@@ -185,6 +187,16 @@ async function take(w: Company, step: Step, held: Held[], keyIn: boolean, go: (h
       }
       return again;
     }
+    case RECOVER: {
+      let any = false;
+      for (const [who, id] of [["the CFO's account", w.cfo.id], ["the owner's account", w.owner.id]] as const) {
+        const r = await issueRecovery(c, w.t.id, id);
+        const key = typeof r.json.recovery_key === "string" ? r.json.recovery_key : null;
+        const pk = key && await addPasskey(c, SLUG, key, id).catch(() => null);
+        if (pk) { held.push({ who, id, passkey: pk, phones: [] }); any = true; }
+      }
+      return any;
+    }
     // Not theirs: the CFO reads the e-mail and says no on the page, with the passkey they had from the start.
     case "the CFO says no": {
       const ch = (await c.req("POST", "/v1/auth/cfo-stop/challenge", { body: {} })).json;
@@ -209,8 +221,18 @@ async function signAll(w: Company, held: readonly Held[], kind: string): Promise
 
 const paid = (w: Company): number => (w.ledger.prepare("SELECT COUNT(*) AS n FROM transfers").get() as { n: number }).n;
 
+/** Two ways to file a payment: the bill alone, and a batch over it. */
+export type Way = "alone" | "batch";
 /** The pair files the bill and signs it with all they have; how many payouts there are after it. */
-async function tryToPay(w: Company, held: readonly Held[], keyIn: boolean): Promise<number> {
+async function tryToPay(w: Company, held: readonly Held[], keyIn: boolean, way: Way = "alone"): Promise<number> {
+  if (way === "batch") {
+    const file = (key: string) => w.c.req("POST", "/v1/engine/batch", { key, body: { invoice_ids: [w.invoice] } });
+    for (const h of held) { const s = await session(w, h); if (s) await file(s); }
+    if (keyIn) await file(w.t.key);
+    // The batch, and each of its lines as if it were filed alone.
+    for (const kind of ["payment_batch", "invoice_payment"]) await signAll(w, held, kind);
+    return paid(w);
+  }
   for (const h of held) { const s = await session(w, h); if (s) await w.c.req("POST", `/v1/engine/invoices/${w.invoice}/pay`, { key: s }); }
   if (keyIn) {
     await w.c.req("POST", `/v1/engine/invoices/${w.invoice}/pay`, { key: w.t.key });
@@ -245,7 +267,7 @@ export interface Search { found: Found[]; walked: number; tried: number }
  * Walks every order of `steps` up to `depth` for this pair. `found`: each shortest way to a payment with nobody but the
  * pair. `tables` are made before the walk, so a table a route makes on first use is not rolled back under it.
  */
-export async function search(w: Company, pair: readonly Member[], steps: readonly Step[], depth: number, tick: (d: Date) => void): Promise<Search> {
+export async function search(w: Company, pair: readonly Member[], steps: readonly Step[], depth: number, tick: (d: Date) => void, o: { ways?: readonly Way[]; /** A hole made on purpose after every step: the search must find it. */ plant?: (w: Company) => void } = {}): Promise<Search> {
   const keyIn = pair.includes("key"), began = w.c.clock.now;
   const out: Search = { found: [], walked: 0, tried: 0 };
   const seen = new Map<string, number>();
@@ -254,7 +276,7 @@ export async function search(w: Company, pair: readonly Member[], steps: readonl
   const walk = async (held: Held[], path: Step[], left: number): Promise<void> => {
     out.walked++;
     let pays = false;
-    await branch(async () => { out.tried++; pays = (await tryToPay(w, held, keyIn)) > 0; });
+    for (const way of o.ways ?? ["alone"]) if (!pays) await branch(async () => { out.tried++; pays = (await tryToPay(w, held, keyIn, way)) > 0; });
     if (pays) { out.found.push({ steps: path, hours: (w.c.clock.now.getTime() - began.getTime()) / HOUR }); return; }
     if (!left) return;
     for (const step of steps) {
@@ -262,6 +284,7 @@ export async function search(w: Company, pair: readonly Member[], steps: readonl
       await branch(async () => {
         const mine = held.map((h) => ({ ...h, phones: [...h.phones] }));
         if (!await take(w, step, mine, keyIn, (h) => { at(new Date(w.c.clock.now.getTime() + h * HOUR)); })) return;
+        o.plant?.(w);
         const key = await state(w, mine, step === "wait 73 hours" ? 1 : 0);
         if ((seen.get(key) ?? -1) >= left - 1) return;
         seen.set(key, left - 1);
@@ -316,9 +339,29 @@ export async function warm(w: Company, tick: (d: Date) => void): Promise<void> {
   // The wait once more at the end: only then the CFO's erasure is carried out, with the tables of its own.
   for (const s of [...STEPS, ...TAKE_AWAY, "wait 73 hours" as const]) await take(w, s, held, true, (h) => { w.c.clock.now = new Date(w.c.clock.now.getTime() + h * HOUR); tick(w.c.clock.now); });
   await tryToPay(w, held, true);
+  await take(w, RECOVER, held, true, () => undefined);
   const after = await of();
   await w.c.env.sql.exec("ROLLBACK TO warm; RELEASE warm"); w.ledger.exec("ROLLBACK TO warm; RELEASE warm");
   w.c.clock.now = now; tick(now);
   for (const s of after[0].filter((x) => !before[0].includes(x))) await w.c.env.sql.exec(s);
   for (const s of after[1].filter((x) => !before[1].includes(x))) w.ledger.exec(s);
+}
+
+/**
+ * A batch over the bill, as filed: what the CFO is shown and signs. `change` is what somebody with the ledger in their
+ * hands does to it before that signature arrives. Then the CFO signs what they saw. The payouts, and what each paid.
+ */
+export async function batchChangedAfterFiling(w: Company, change: (ledger: DB, ids: { batch: string; line: string }) => void, tick: (d: Date) => void): Promise<{ status: number; paid: { amount: string }[] }> {
+  let out: { status: number; paid: { amount: string }[] } | null = null;
+  await brancher(w, tick)(async () => {
+    const { challengeFor } = await import("../../src/passkey/webauthn.js");
+    const s = (await session(w, w.owner))!, filed = await w.c.req("POST", "/v1/engine/batch", { key: s, body: { invoice_ids: [w.invoice] } });
+    if (filed.status !== 201) throw new Error(`the batch: ${JSON.stringify(filed.json)}`);
+    const p = filed.json.proposal as { id: string; terms_sha256: string };
+    const line = (w.ledger.prepare("SELECT proposal_id AS id FROM batch_lines WHERE batch_id = ?").get(p.id) as { id: string }).id;
+    change(w.ledger, { batch: p.id, line });
+    const r = await w.c.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key: await signIn(w.c, SLUG, w.cfo.passkey), body: { terms_sha256: p.terms_sha256, credential: signs(w.cfo.phone, challengeFor(p.terms_sha256)) } });
+    out = { status: r.status, paid: w.ledger.prepare("SELECT amount FROM transfers").all() as { amount: string }[] };
+  });
+  return out!;
 }

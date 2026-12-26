@@ -14,7 +14,7 @@ import { cancelWindowOf, cooldownRefusal, dueAfterWindow } from "../policy/coold
 import type { RelayConfig } from "./config.js";
 import { buildRelayState, stateHash } from "./state.js";
 import type { RelayedHook } from "../policy/cardHooks.js";
-import { RELAY_SIG_HEADER, RUNNER_SIG_HEADER, signRelayRequest, signRunnerRequest } from "../../worker/src/relaySig.js";
+import { RELAY_SIG_HEADER, RUNNER_SIG_HEADER, signRelayRequest, signRunnerRequest, unsignedStamp } from "../../worker/src/relaySig.js";
 import type { RunnerKeyFile } from "./runnerKey.js";
 
 export interface Ack {
@@ -130,7 +130,7 @@ export class RelayRunner {
   private async send(content: object, key?: { pub: string; sign: (text: string) => Uint8Array }): Promise<Response> {
     const { cfg } = this.deps;
     const payload = JSON.stringify(content), path = "/api/runner/sync";
-    const sig = await signRelayRequest(cfg.token, "POST", path, payload, this.now().getTime());
+    const sig = cfg.token ? await signRelayRequest(cfg.token, "POST", path, payload, this.now().getTime()) : unsignedStamp(this.now().getTime());
     return this.deps.fetch(`${cfg.url}${path}`, {
       method: "POST",
       headers: { [RELAY_SIG_HEADER]: sig, ...(key ? { [RUNNER_SIG_HEADER]: await signRunnerRequest(key, sig, "POST", path, payload) } : {}), "content-type": "application/json" },

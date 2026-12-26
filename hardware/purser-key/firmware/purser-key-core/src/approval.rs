@@ -154,9 +154,14 @@ pub struct BindRequest<'a> {
     pub client_data_json: &'a [u8],
 }
 
-fn check_client_data(cdj: &[u8], challenge: &[u8; 32], origins: &[&str]) -> Result<(), ApprovalError> {
+/// Whether this text is the challenge, character for character (in constant time).
+fn is_challenge(text: &[u8], challenge: &[u8; 32]) -> bool {
     let mut want = [0u8; 43];
     b64url_32(challenge, &mut want);
+    text.len() == 43 && (bool::from(text.ct_eq(want.as_slice())) || cfg!(all(kani, feature = "mut_any_challenge")))
+}
+
+fn check_client_data(cdj: &[u8], challenge: &[u8; 32], origins: &[&str]) -> Result<(), ApprovalError> {
     let (mut ty, mut ch, mut or, mut cross) = (None, None, None, None);
     let mut top = false;
     jcs::for_each_member(cdj, false, |name, m| {
@@ -181,7 +186,7 @@ fn check_client_data(cdj: &[u8], challenge: &[u8; 32], origins: &[&str]) -> Resu
         _ => return Err(ApprovalError::Type),
     }
     match ch {
-        Some(Member::Text(c)) if c.len() == 43 && bool::from(c.as_bytes().ct_eq(want.as_slice())) => {}
+        Some(Member::Text(c)) if is_challenge(c.as_bytes(), challenge) => {}
         _ => return Err(ApprovalError::Challenge),
     }
     match or {
@@ -391,7 +396,7 @@ impl<'a> Shown<'a> {
 
     /// The person's confirmation of the screen on the panel.
     pub fn confirm(self, action: UserAction) -> Result<Confirmed<'a>, ApprovalError> {
-        if !(action.verified && action.pressed) {
+        if !(action.verified && action.pressed) && !cfg!(all(kani, feature = "mut_no_button")) {
             return Err(ApprovalError::NotConfirmed);
         }
         if action.ms_after_shown < MIN_READ_MS {
@@ -400,7 +405,10 @@ impl<'a> Shown<'a> {
         Ok(Confirmed {
             view: self.checked.view,
             rp_id_hash: self.checked.rp_id_hash,
+            #[cfg(not(all(kani, feature = "mut_other_hash")))]
             client_data_hash: self.checked.client_data_hash,
+            #[cfg(all(kani, feature = "mut_other_hash"))]
+            client_data_hash: self.checked.signed_sha256,
         })
     }
 }
@@ -674,3 +682,7 @@ pub(crate) mod tests {
         assert_eq!(check_binding(&req(&[9, 9, 9]), &policy()).err(), Some(ApprovalError::Challenge));
     }
 }
+
+#[cfg(kani)]
+#[path = "proofs/approval.rs"]
+mod proofs;

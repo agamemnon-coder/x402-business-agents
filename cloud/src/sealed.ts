@@ -24,7 +24,7 @@
 
 import { cryptoRefusal } from "../../src/config/cryptoAgility.js";
 import { secureRandomBytes } from "../../src/crypto/random.js";
-import { fromB64, toB64u } from "./crypto.js";
+import { fromB64, keyOnce, toB64u } from "./crypto.js";
 import { envelopeKeyId } from "./envelope.js";
 
 const enc = new TextEncoder();
@@ -50,7 +50,7 @@ function rawKey(b64: string): Uint8Array<ArrayBuffer> {
 
 /** The AES key from its base64 form, used as it is (the v1 format); anything but 32 bytes is refused (no weaker key is accepted). */
 export async function sealKey(b64: string): Promise<CryptoKey> {
-  return crypto.subtle.importKey("raw", rawKey(b64), { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+  return keyOnce(rawKey(b64), { name: "AES-GCM" }, ["encrypt", "decrypt"]);
 }
 
 /**
@@ -66,8 +66,7 @@ export interface SealKeyring {
 }
 
 async function entryOf(b64: string): Promise<KeyEntry> {
-  const raw = rawKey(b64);
-  const hkdf = await crypto.subtle.importKey("raw", raw, "HKDF", false, ["deriveBits", "deriveKey"]);
+  const hkdf = await keyOnce(rawKey(b64), "HKDF", ["deriveBits", "deriveKey"]);
   const derive = (info: string) => crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: SALT, info: enc.encode(info) }, hkdf, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
   const idBits = new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: SALT, info: enc.encode("key-id") }, hkdf, 48));
   return { id: toB64u(idBits), v1: await sealKey(b64), sub: { oauth: await derive("purpose:oauth"), fields: await derive("purpose:fields") }, wrap: await derive("purpose:dek-wrap") };

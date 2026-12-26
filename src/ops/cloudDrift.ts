@@ -5,19 +5,23 @@
 // check exits 1.
 //
 // Read only, with CLOUDFLARE_READ_TOKEN (never the deploy's CLOUDFLARE_API_TOKEN, which can write) and
-// CLOUDFLARE_ACCOUNT_ID, sent to api.cloudflare.com only and never printed. The token's permissions, all Read: Workers Scripts, Queues, Zone Settings, DNS and Workers Routes (the last three for the
-// zone purseragent.com):
+// CLOUDFLARE_ACCOUNT_ID, sent to api.cloudflare.com only and never printed. The token's permissions,
+// all Read: Workers Scripts, Queues, Access: Apps and Policies, and Workers R2 Storage for the account; Zone Settings, DNS,
+// Workers Routes, Zone WAF and Dynamic Redirect for the zone purseragent.com:
 //   GET /accounts/{account}/workers/scripts/{name}/settings    bindings, compatibility, logs, tail consumers, placement
 //   GET /accounts/{account}/workers/scripts/{name}/schedules   the cron triggers
 //   GET /accounts/{account}/workers/scripts/{name}/subdomain   whether its workers.dev and preview addresses are on
 //   GET /accounts/{account}/workers/domains?service={name}     its custom domains
 //   GET /accounts/{account}/queues                             who reads the queues
 //   GET /zones/{zone}/settings/{id}, /dnssec, /workers/routes  the zone (src/ops/cloudSettings.ts)
+//   GET /zones/{zone}/rulesets/phases/{phase}/entrypoint       the firewall's, the limits' and the redirects' own rules
+//   GET /accounts/{account}/access/apps                        what asks who you are, and whom it lets through
+//   GET /accounts/{account}/r2/buckets/{name}/domains/..., /lock   a bucket's public addresses and its lock rules
 // No value is ever printed: a variable, a database id or an address of a person is "another than the config's". Secrets
 // are compared by name only (a secret's value is never returned): with an expected list (--secrets), every one; without
 // it, those that the key list (docs/security/key-management.md) does not name. The deploy's own stamp (GIT_SHA, BUILT_AT)
 // is expected.
-import { EXTRA_DOMAINS, type ZoneExpectation } from "./cloudSettings.js";
+import { EXTRA_DOMAINS, type EdgeExpectation, type ZoneExpectation } from "./cloudSettings.js";
 
 /** One difference: the Worker (or zone) it is about, what kind of setting, and the sentence. Never a value. */
 export interface Finding { where: string; kind: string; text: string }
@@ -223,6 +227,77 @@ export function zoneFindings(z: ZoneExpectation, live: { settings: Record<string
   return out;
 }
 
+interface EdgeRule {
+  action?: string; expression?: string; enabled?: boolean;
+  ratelimit?: { requests_per_period?: number; period?: number; characteristics?: string[] };
+  action_parameters?: { from_value?: { status_code?: number; target_url?: { value?: string; expression?: string } } };
+}
+interface AccessApp { domain?: string; self_hosted_domains?: string[]; destinations?: { uri?: string }[]; policies?: { decision?: string; include?: Record<string, unknown>[] }[] }
+export interface LiveEdge { firewall: EdgeRule[]; limits: EdgeRule[]; redirects: EdgeRule[]; access: AccessApp[] }
+
+/**
+ * The firewall, the limits, the redirects and Access in front of the Workers, held to src/ops/cloudSettings.ts (P10-024). No
+ * sentence holds a rule's own text: what a firewall looks for is for the owner's screen, not for a log.
+ */
+export function edgeFindings(zone: string, e: EdgeExpectation, live: LiveEdge): Finding[] {
+  const out: Finding[] = [];
+  const at = (kind: string, s: string) => out.push({ where: zone, kind, text: `${zone}: ${s}` });
+  const on = (l: EdgeRule[]) => l.filter((r) => r.enabled !== false);
+  const naming = (l: EdgeRule[], names: readonly string[]) => l.filter((r) => names.every((n) => str(r.expression).toLowerCase().includes(n.toLowerCase())));
+  const strange = (kind: string, l: EdgeRule[], known: ReadonlySet<EdgeRule>, what: string) => { const n = l.filter((r) => !known.has(r)).length; if (n) at(kind, `${n} ${what} live that the repository does not say`); };
+
+  const walls = on(live.firewall), knownWalls = new Set<EdgeRule>();
+  for (const b of e.blocks) {
+    const r = naming(walls, b.names).find((x) => x.action === "block");
+    if (!r) { at("firewall", `no rule that is on blocks ${b.what}`); continue; }
+    knownWalls.add(r);
+    // A list of addresses joined by "or": an "and" or a "not" outside the quoted parts takes requests out of it again.
+    if (/\b(and|not|xor)\b|&&|!|\^\^/i.test(str(r.expression).replace(/"(?:\\.|[^"\\])*"/g, '""'))) at("firewall", `the rule that blocks ${b.what} holds only under a condition the repository does not say`);
+  }
+  strange("firewall", walls, knownWalls, "firewall rule(s)");
+
+  const limits = on(live.limits), knownLimits = new Set<EdgeRule>();
+  for (const l of e.limits) {
+    const r = naming(limits, l.names)[0];
+    if (!r) { at("rate limit", `no limit that is on guards ${l.what}`); continue; }
+    knownLimits.add(r);
+    const n = Number(r.ratelimit?.requests_per_period), s = Number(r.ratelimit?.period);
+    // Looser: more requests, or the same in less time, or not counted by address, or let through at the end.
+    if (!(n > 0 && s > 0 && n <= l.requests && n / s <= l.requests / l.seconds) || r.action !== "block" || !(r.ratelimit?.characteristics ?? []).includes("ip.src")) at("rate limit", `the limit on ${l.what} is looser than the repository says`);
+  }
+  strange("rate limit", limits, knownLimits, "rate limit(s)");
+
+  const redirects = on(live.redirects), knownRedirects = new Set<EdgeRule>();
+  for (const d of e.redirects) {
+    const r = naming(redirects, d.names)[0], to = r?.action_parameters?.from_value, target = str(to?.target_url?.value ?? to?.target_url?.expression);
+    if (!r) { at("redirect", `the redirect ${d.what} is not live`); continue; }
+    knownRedirects.add(r);
+    // The address itself, then its end, a path or the end of the quoted part: never a longer name that starts the same.
+    const there = new RegExp(`${d.to.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[/"$])`).test(target);
+    if (!there || to?.status_code !== d.status) at("redirect", `the redirect ${d.what} goes elsewhere than the repository says`);
+  }
+  strange("redirect", redirects, knownRedirects, "redirect(s)");
+
+  const bare = (d: string) => d.replace(/^https?:\/\//, "").replace(/\/?\*?$/, "");
+  for (const a of e.access) {
+    const apps = live.access.filter((x) => [x.domain, ...(x.self_hosted_domains ?? []), ...(x.destinations ?? []).map((y) => y.uri)].some((d) => bare(str(d)) === a));
+    if (!apps.length) { at("access", `nothing asks who you are in front of ${a}`); continue; }
+    const policies = apps.flatMap((x) => x.policies ?? []);
+    if (policies.some((p) => p.decision === "bypass" || p.decision === "non_identity" || (p.decision === "allow" && (p.include ?? []).some((i) => "everyone" in i)))) at("access", `Access lets people through to ${a} without a name`);
+  }
+  return out;
+}
+
+/** A bucket that holds companies' files: no public address of any kind, and a rule that nothing in it can be deleted early. */
+export function bucketFindings(name: string, live: { managed: { enabled?: boolean }; custom: { domains?: { enabled?: boolean }[] }; lock: { rules?: { enabled?: boolean }[] } }): Finding[] {
+  const out: Finding[] = [];
+  const at = (s: string) => out.push({ where: name, kind: "storage", text: `${name}: ${s}` });
+  if (live.managed.enabled !== false) at("its public r2.dev address is on");
+  if ((live.custom.domains ?? []).some((d) => d.enabled !== false)) at("it is served to the public on an address of its own");
+  if (!(live.lock.rules ?? []).some((r) => r.enabled !== false)) at("no lock rule keeps its files from being deleted");
+  return out;
+}
+
 type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 const API = "https://api.cloudflare.com/client/v4";
 const ACCOUNT = /^[0-9a-f]{32}$/;
@@ -278,6 +353,15 @@ export async function cloudFindings(o: { token: string; account: string; workers
     const dnssec = await read<{ status?: unknown }>(`/zones/${z.id}/dnssec`);
     const routes = await read<{ pattern?: string }[]>(`/zones/${z.id}/workers/routes`);
     if (whole && dnssec && routes) findings.push(...zoneFindings(z, { settings, dnssec: dnssec.status, routes }));
+    const phase = (p: string) => read<{ rules?: EdgeRule[] }>(`/zones/${z.id}/rulesets/phases/${p}/entrypoint`);
+    const firewall = await phase("http_request_firewall_custom"), limits = await phase("http_ratelimit"), redirects = await phase("http_request_dynamic_redirect");
+    const access = await read<AccessApp[]>(`/accounts/${o.account}/access/apps?per_page=100`);
+    if (firewall && limits && redirects && access) findings.push(...edgeFindings(z.name, z.edge, { firewall: firewall.rules ?? [], limits: limits.rules ?? [], redirects: redirects.rules ?? [], access }));
+  }
+  for (const bucket of new Set(expected.flatMap((e) => Object.entries(e.targets).flatMap(([k, t]) => (k.startsWith("r2_bucket:") && t.bucket_name ? [t.bucket_name] : []))))) {
+    const base = `/accounts/${o.account}/r2/buckets/${encodeURIComponent(bucket)}`;
+    const managed = await read<{ enabled?: boolean }>(`${base}/domains/managed`), custom = await read<{ domains?: { enabled?: boolean }[] }>(`${base}/domains/custom`), lock = await read<{ rules?: { enabled?: boolean }[] }>(`${base}/lock`);
+    if (managed && custom && lock) findings.push(...bucketFindings(bucket, { managed, custom, lock }));
   }
   return { findings, unread };
 }

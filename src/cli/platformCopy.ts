@@ -6,6 +6,11 @@
 //       [--database purser-cloud|purser-try] [--signing-key <backup-signing.key>] [--company-keys <folder>]
 //   npm run copy:check -- --from <folder> --key <owner.key> --signer-pub <backup-signing.pub.json> [--name <list>] [--company-keys <folder>]
 //   npm run copy:forget -- --company <id> --company-keys <folder> --from <folder of the copies> [--database <name>] [--signing-key <file>]
+//   npm run copy:nightly -- --from <folder> --key <owner.key> --signer-pub <backup-signing.pub.json> --company <id>[,<id>...] [--database <name>]
+//
+// copy:nightly opens the newest copy each company's engine made of itself (cloud/src/engine/nightlyCopy.ts), from a folder
+// the bucket was brought to, and says how old it is; older than eight days is said and ends with code 1: a night on which
+// nothing changed makes none, but once a week there is one (an engine that fails to make its own is an alarm in Purser Cloud).
 //
 // Each company's engine is sealed to a key of its own (src/ops/copyKeys.ts), kept in --company-keys: the folder
 // company-keys beside the owner's key when it is not given. copy:forget destroys one company's: no copy of its engine
@@ -21,13 +26,14 @@ import { parsePublicKeyFile, parseSecretKeyFile } from "../crypto/pqenc/keys.js"
 import { PqEncError } from "../crypto/pqenc/suites.js";
 import { copyKeys, databaseCopies, forgetCompany, openEngineCopies } from "../ops/copyKeys.js";
 import { BackupRefused, dirDestination, engineSource, parseSignerPub } from "../ops/offsiteBackup.js";
-import { checkCopy, inWords, liveTool, PLATFORMS, takeCopy, type Tool } from "../ops/platformCopy.js";
+import { checkCopy, inWords, liveTool, openNightly, PLATFORMS, takeCopy, type Tool } from "../ops/platformCopy.js";
 import { signer } from "./offsiteBackup.js";
 import { parseArgs, readInput, readSecretFile, Refusal, UsageError } from "./sealedFiles.js";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const USAGE = `npm run copy:take -- --to <owner.pub> --out <folder outside any repository> --cf <folder of the cf package> [--database purser-cloud|purser-try] [--signing-key <file>] [--company-keys <folder>]
 npm run copy:check -- --from <folder> --key <owner.key> --signer-pub <file> [--name <list>] [--company-keys <folder>]
+npm run copy:nightly -- --from <folder> --key <owner.key> --signer-pub <file> --company <id>[,<id>...] [--database purser-cloud|purser-try]
 npm run copy:forget -- --company <id> --company-keys <folder> --from <folder of the copies> [--database purser-cloud|purser-try] [--signing-key <file>]
 In PowerShell, type npm.cmd instead of npm.`;
 
@@ -38,7 +44,7 @@ const text = (b: Uint8Array) => new TextDecoder().decode(b);
 export async function run(argv: string[], out: Print = (l) => console.log(l), err: Print = (l) => console.error(l), env: Env = process.env, live: { tool?: Tool; wait?: (ms: number) => Promise<void>; now?: () => Date; tempRoot?: string } = {}): Promise<number> {
   const [cmd, ...rest] = argv;
   try {
-    const { flags, positional } = parseArgs(rest, cmd === "take" ? ["--to", "--out", "--cf", "--database", "--signing-key", "--company-keys"] : cmd === "check" ? ["--from", "--key", "--signer-pub", "--name", "--company-keys"] : cmd === "forget" ? ["--company", "--company-keys", "--from", "--database", "--signing-key"] : []);
+    const { flags, positional } = parseArgs(rest, cmd === "take" ? ["--to", "--out", "--cf", "--database", "--signing-key", "--company-keys"] : cmd === "check" ? ["--from", "--key", "--signer-pub", "--name", "--company-keys"] : cmd === "forget" ? ["--company", "--company-keys", "--from", "--database", "--signing-key"] : cmd === "nightly" ? ["--from", "--key", "--signer-pub", "--company", "--database"] : []);
     if (positional.length) throw new UsageError(`unexpected ${positional[0]}`);
     const need = (...names: string[]) => names.map((n) => { const v = flags.get(n); if (!v) throw new UsageError(`${n} is missing`); return v; });
     if (cmd === "take") {
@@ -61,6 +67,21 @@ export async function run(argv: string[], out: Print = (l) => console.log(l), er
       for (const l of inWords(r, "opened with your key, read back and checked; nothing was written to disk")) out(l);
       if (r.forgotten) out(`${r.forgotten} ${r.forgotten === 1 ? "engine is" : "engines are"} of a company that was erased: unreadable on purpose, and not counted as missing.`);
       return r.list.missing.length ? 1 : 0;
+    }
+    if (cmd === "nightly") {
+      const [from, key, pub, companies] = need("--from", "--key", "--signer-pub", "--company") as [string, string, string, string];
+      const o = { dest: dirDestination(from), secret: parseSecretKeyFile(readSecretFile(key, "--key")), signer: parseSignerPub(text(readInput(pub, "--signer-pub"))), database: flags.get("--database") ?? "purser-cloud", now: live.now?.() ?? new Date() };
+      let bad = 0;
+      for (const id of companies.split(",")) {
+        try {
+          const r = await openNightly(o, id);
+          r.db.close();
+          const old = r.age_hours > 8 * 24;
+          if (old) bad++;
+          out(`${id}: ${old ? "OLD: " : ""}made ${r.age_hours} hours ago, ${r.rows} rows and ${r.pieces} pieces of documents, opened and counted the same as when it was sealed`);
+        } catch (e) { if (!(e instanceof BackupRefused || e instanceof PqEncError)) throw e; bad++; out(`${id}: refused: ${e.message}`); }
+      }
+      return bad ? 1 : 0;
     }
     if (cmd === "forget") {
       const [company, keys, from] = need("--company", "--company-keys", "--from") as [string, string, string], database = flags.get("--database") ?? "purser-cloud", platform = PLATFORMS[database];

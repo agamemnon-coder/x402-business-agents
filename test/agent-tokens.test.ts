@@ -96,6 +96,8 @@ describe("an agent's token", () => {
     expect(leaked).toMatchObject({ approved: false, failureReason: "CARD_INACTIVE" });
     // The other agents carry on.
     expect((await payWithToken(db, awx, other.token, { amountCents: 100, currency: "EUR", merchant: "Packwise", mcc: "5734" }, at)).ok).toBe(true);
+    // The guard hears that it tries on (src/guard/refusedTries.ts); a pause or an old token is no such try.
+    expect(events("agent.refused_try").slice(0, 1)).toEqual([{ agent: "support", code: "revoked", tries: 1 }]);
     // A revoked agent gets no new token.
     expect(() => issueToken(db, "support", at)).toThrow(/may not pay now/);
   });

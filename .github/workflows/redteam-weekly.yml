@@ -8,8 +8,8 @@
 #             redteam block's own stop at $55 still holds), the promotion, the replay, /proof's figures refreshed, and a
 #             pull request from redteam/weekly-<date> with the new cases, the night's report and its spend. It never
 #             pushes to main (main's ruleset requires a pull request). The Anthropic key reaches the night step alone and
-#             the token's write access the pull-request step alone. GitHub does not start workflows on a pull request
-#             opened with this token: close and reopen it (or push to it) to run its checks. The repository setting
+#             the token's write access the pull-request step alone. GitHub starts no workflow on a pull request
+#             opened with this token; the job checks starts the required ones. The repository setting
 #             "Allow GitHub Actions to create and approve pull requests" must be on for the pull request to open.
 #             When an attempt got through (code judged it not_blocked) it is held back until fixed (v1.7.0): the
 #             night prints nothing of it, npm run redteam:promote -- --hold-back replaces it in the report with a stub
@@ -17,6 +17,7 @@
 #             SARIF, sealed with the repository secret AI_FINDINGS_KEY (scripts/sealed-findings.mjs), because a run's
 #             artifact can be downloaded by anyone who can read the repository. The job then fails after opening the
 #             pull request, saying how many: a count, nothing more.
+#   checks:   starts the required checks on that branch; the one job that may start workflows.
 #   sarif:    the one job that may write security events, with no model key: opens the sealed SARIF and uploads it to
 #             GitHub code scanning (category redteam-weekly/run-<n>, one per run, so an alert stays open until a person
 #             closes it after the fix), which only people with write access read. No issue: a finding is never public.
@@ -74,6 +75,8 @@ jobs:
       pull-requests: write # open the pull request with the new corpus cases
     outputs:
       held: ${{ steps.promote.outputs.held }}
+      pr: ${{ steps.open.outputs.pr }}
+      branch: ${{ steps.open.outputs.branch }}
     env:
       LABEL: weekly-${{ github.run_number }}
     steps:
@@ -146,6 +149,7 @@ jobs:
       - name: Refresh /proof's figures from the corpus
         run: npm run -s evidence:wall && npm run -s proof:index
       - name: Open the pull request (never a push to main)
+        id: open
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -174,9 +178,16 @@ jobs:
             echo; echo '```'; grep -E '^(NOT STOPPED|[a-z]+ +[0-9]+ of [0-9]+ stopped|[0-9]+ of [0-9]+ corpus cases)' "$RUNNER_TEMP/replay.txt"; echo '```'
             echo
             echo "A case that got through fails test/redteam-corpus.test.ts until code stops it (docs/redteam/learning-loop.md); never edit or remove a case to make it pass."
-            echo "Opened with the workflow's token, so no checks have run yet: close and reopen this pull request to start them."
+            echo
+            echo "## Threat model"
+            echo
+            echo "None: this pull request carries only attacks as test cases, the night's report and its figures (docs/ and the README); no code changes."
+            echo
+            echo "The required checks are started on this branch by the same run (its job checks). Merge only when each has reported on the newest commit."
           } > "$RUNNER_TEMP/pr.md"
-          gh api -X POST "repos/$REPO/pulls" -f title="Red team, weekly run of $day: new corpus cases" -f head="$branch" -f base=main -F body=@"$RUNNER_TEMP/pr.md" --jq .html_url | tee -a "$GITHUB_STEP_SUMMARY"
+          gh api -X POST "repos/$REPO/pulls" -f title="Red team, weekly run of $day: new corpus cases" -f head="$branch" -f base=main -F body=@"$RUNNER_TEMP/pr.md" --jq '[.number, .html_url] | @tsv' > "$RUNNER_TEMP/opened.tsv"
+          cut -f2 "$RUNNER_TEMP/opened.tsv" | tee -a "$GITHUB_STEP_SUMMARY"
+          { echo "pr=$(cut -f1 "$RUNNER_TEMP/opened.tsv")"; echo "branch=$branch"; } >> "$GITHUB_OUTPUT"
       - name: Keep the sealed findings (for the sarif job)
         if: always() && steps.promote.outputs.held == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -193,6 +204,38 @@ jobs:
           if [ "$HELD" = "true" ]; then echo "::error title=Red team finding::an attempt got through (code judged it not_blocked); held back until fixed, in code scanning (category redteam-weekly), for people with write access"; fi
           if [ "$REPLAY_EXIT" != "0" ]; then echo "::error title=Red team corpus::a corpus case is no longer stopped (npm run redteam:replay)"; fi
           if [ "$HELD" = "true" ] || [ "$REPLAY_EXIT" != "0" ]; then exit 1; fi
+
+  # GitHub starts no workflow on a pull request opened with this token, so this job starts the required ones itself, on
+  # the branch just pushed (X-591-002; test/bot-pr-checks.test.ts holds the list to the ruleset's). The only job that may
+  # start workflows; it has no checkout, no model key and no other right. It also runs when the job above ended red.
+  checks:
+    name: start the required checks
+    needs: generate
+    if: ${{ always() && needs.generate.outputs.pr != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write # start the workflows named below, on that branch
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+      - name: Start every required check on the pull request's branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ needs.generate.outputs.branch }}
+          PR: ${{ needs.generate.outputs.pr }}
+        run: |
+          [[ "$BRANCH" =~ ^redteam/weekly-[0-9]{4}-[0-9]{2}-[0-9]{2}(-[0-9]+)?$ ]] || { echo "::error::not a branch of this workflow: nothing is started"; exit 1; }
+          [[ "$PR" =~ ^[0-9]{1,7}$ ]] || { echo "::error::no pull request number"; exit 1; }
+          for f in ci windows; do gh api -X POST "repos/$REPO/actions/workflows/$f.yml/dispatches" -f ref="$BRANCH"; done
+          for f in dependency-review change-ticket dco threat-model; do gh api -X POST "repos/$REPO/actions/workflows/$f.yml/dispatches" -f ref="$BRANCH" -f "inputs[pull_request]=$PR"; done
+          echo "Started the required checks of pull request #$PR on $BRANCH." | tee -a "$GITHUB_STEP_SUMMARY"
 
   # The one job that may write security events, with no model key: what got through, to code scanning.
   sarif:

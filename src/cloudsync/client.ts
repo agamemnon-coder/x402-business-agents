@@ -102,6 +102,10 @@ async function ok(res: Response, what: string): Promise<unknown> {
   return res.json();
 }
 
+export { call as cloudCall };
+/** One call that answers JSON, refused with Purser Cloud's own words (./ended.ts). */
+export const cloudJson = async (t: CloudTarget, method: "GET" | "POST", path: string, body: unknown, what: string): Promise<unknown> => ok(await call(t, method, path, body), what);
+
 /** Purser Cloud takes in no new invoice of this company's yet (cloud/src/pilotAgreement.ts): it stands until a person records something there. */
 const ownInvoicesClosed = (e: unknown): e is CloudRefused => e instanceof CloudRefused && isGateCode(e.code);
 /** No room for its files: the company's own quota (413), or every company's together (503; cloud/src/storageQuota.ts), which others may have filled. */

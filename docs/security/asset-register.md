@@ -6,7 +6,7 @@ this page joins them.
 | Class | The list | Owner |
 |---|---|---|
 | Software (dependencies) | SBOM, `package-lock.json`, `worker/package-lock.json`, Cargo locks; CBOM `docs/security/cbom.cdx.json` | maintainer |
-| Code we run (Workers) | `worker/wrangler.jsonc` (kit11, purser-try), `cloud/wrangler.jsonc` (purser-cloud), `cloud/wrangler.try.jsonc` (the pilot sandbox's D1) | maintainer |
+| Code we run (Workers) | `worker/wrangler.jsonc` (kit11, purser-try), `worker/wrangler.gateway.jsonc` (purser-gateway, the bank gateway in a Worker of its own; used once a Purser Cloud binds to it), `cloud/wrangler.jsonc` (purser-cloud), `cloud/wrangler.try.jsonc` (the pilot sandbox's D1) | maintainer |
 | Data (tables) | [data-classification](data-classification.md), [data inventory](../privacy/data-inventory.md) | maintainer |
 | Secrets and keys | [key-management](key-management.md), [key-custody](key-custody.md) | owner |
 | Vendors and sub-processors | [third-parties](../compliance/third-parties.md) | owner |
@@ -40,6 +40,9 @@ Worker's config and not here, or here and gone from the config, fails `test/asse
 | `kit11` | `TRY_ENGINE` | the Worker `purser-try` | passes through |
 | `kit11` | `PILOT_EMAIL` | Cloudflare's e-mail sending: notices to the owner | yes |
 | `kit11` | `AWX_GATEWAY_LIMIT`, `EDGE_LIMIT_PILOT`, `EDGE_LIMIT_SIGNIN`, `EDGE_LIMIT_TRY`, `EDGE_LIMIT_WEBHOOK`, `EDGE_LIMIT_X402`, `EDGE_LIMIT_MARKDOWN` | rate limits | no |
+| `purser-gateway` | `MEMORY` | Durable Object `GatewayMemory`: which request ids, approval keys, day sums and checkpoints the bank gateway has seen | yes |
+| `purser-gateway` | `OLD_PROOFS` | the entrypoint `AwxProofMemory` of `kit11`: the same from before the move, read only | passes through |
+| `purser-gateway` | `AWX_GATEWAY_LIMIT` | a rate limit | no |
 
 ## Security events (P20-001)
 
@@ -49,13 +52,15 @@ layers on the posture page; the OS and the runner keep their own logs.
 
 | Family | Raised by | Read in |
 |---|---|---|
-| `security`, `recovery`, `key`, `passkey`, `security_key`, `approval_key`, `identity`, `customer_key`, `sealed`, `person`, `cfo`, `keylog`, `approval_log`, `console` | sign-in, keys, passkeys, recovery and the customer key; an encrypted value or file that does not open, or a plain one in its place, refused (`cloud/src/sealedFiles.ts`); people deactivated, reactivated or given another role (`cloud/src/people.ts`); the CFO's place asked for, waited out or refused (`cloud/src/cfoGone.ts`, `cloud/src/cfoStop.ts`); the key log's revocation alarm (`cloud/src/keylog/revocations.ts`); the approval log's alarm, when the log does not add up or holds an approval without a right signature (`cloud/src/approvallog/setup.ts`); the company's console pages set (`cloud/src/consolePages.ts`) (`cloud/src/`) | security events, alert targets |
+| `security`, `recovery`, `session`, `key`, `passkey`, `security_key`, `approval_key`, `identity`, `customer_key`, `sealed`, `person`, `cfo`, `keylog`, `approval_log`, `console` | sign-in, keys, passkeys, recovery and the customer key; an encrypted value or file that does not open, or a plain one in its place, refused (`cloud/src/sealedFiles.ts`); people deactivated, reactivated or given another role (`cloud/src/people.ts`); the CFO's place asked for, waited out or refused (`cloud/src/cfoGone.ts`, `cloud/src/cfoStop.ts`); the key log's revocation alarm (`cloud/src/keylog/revocations.ts`); the approval log's alarm, when the log does not add up or holds an approval without a right signature (`cloud/src/approvallog/setup.ts`); the company's console pages set (`cloud/src/consolePages.ts`) (`cloud/src/`) | security events, alert targets |
 | `approval`, `emergency_stop`, `guard`, `integrity`, `tamper`, `canary`, `audit` | the approval path, the emergency stop asked for, on and lifted, the execution guard, the audit chain and canaries (`cloud/src/engine/`, `src/policy/`) | security events, Sentinel runtime layer |
 | `webhook`, `alert`, `chat_hook`, `sink`, `evidence_sink`, `email`, `mail` | the company's outbound channels and inbound mail (`cloud/src/`) | security events |
 | `books` | a company's books in the cloud that its engine's feed refuses, that were changed, or that the platform put right (`cloud/src/engine/feedAlarm.ts`, `cloud/src/engine/booksRepair.ts`) | security events |
+| `payments` | a payment the bank gateway stopped because the company's signed record is older than the one it saw, or that record accepted after a restore (`cloud/src/gatewayRecord.ts`) | security events |
 | `export`, `records`, `digest`, `privacy`, `company`, `sandbox`, `pilot`, `starter_link`, `starter_key`, `supplier`, `service` | exports, one file with a period's proof (`records`), the monthly report (`cloud/src/monthlyDigest.ts`), erasure, the company's life, the pilot sandbox, a new start link in place of the old one, supplier changes, a change announced in who processes the data (`service`, `cloud/src/announcedTold.ts`) | security events |
 | `ask`, `agent`, `upstream` | Ask Purser, an agent that now runs another model (`cloud/src/agentModels.ts`) and the MCP firewall's upstream servers | security events |
 | `transparency`, `code_transparency`, `sentinel` | the key log, code transparency and Sentinel itself | security events, the posture page |
+| `platform` | what Purser's own admin asked for on a company that loosens something: that it waits, started, was stopped or was not made (`cloud/src/platformActs.ts`) | security events |
 | `admin` | what the platform's operator did, and how far a planned change of this cloud's own sealing keys is (`cloud/src/securityAudit.ts`, `cloud/src/sealingChange.ts`) | the platform's own security log |
 | Sentinel sensors: `advisories`, `ci`, `depth`, `evals`, `fraud`, `guards`, `os`, `runtime`, `scope`, `steward`, `transparency`, `zeroTrust` | `src/sentinel/sensors/` | the posture page (`GET /v1/security/posture`) |
 | Purser OS | auditd rules, Guard, the boot check (`appliance/`) | the device's journal, its Status panel |

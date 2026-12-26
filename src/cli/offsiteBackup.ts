@@ -11,6 +11,8 @@
 //
 // The destination is --dest, else PURSER_BACKUP_DEST (with PURSER_BACKUP_DEST_TOKEN): secrets the owner sets. None set:
 // refused. The recipient's public key can also come from PURSER_BACKUP_RECIPIENT (the .pub file's text, e.g. a CI secret).
+// PURSER_BACKUP_LOCK_DAYS: every copy is sent with S3's object lock for so many days. After each backup the lock is tried on
+// a small object of its own; PURSER_BACKUP_LOCK=required: a destination where it could be replaced fails the run.
 // Exit codes: 0 done, 1 refused (nothing counted as backed up or restored), 2 usage.
 
 import Database from "better-sqlite3";
@@ -20,7 +22,8 @@ import { oneNameOnly } from "../db/fileId.js";
 import { parsePublicKeyFile, parseSecretKeyFile } from "../crypto/pqenc/keys.js";
 import { PqEncError } from "../crypto/pqenc/suites.js";
 import { DEFAULT_LEDGER } from "../db/open.js";
-import { backupSigner, BackupRefused, destinationFrom, parseSignerPub, fetchBackup, makeBackup, openBackup, pushBackup, restoreInto, type Fetch } from "../ops/offsiteBackup.js";
+import { backupSigner, BackupRefused, destinationFrom, parseSignerPub, fetchBackup, lockOf, makeBackup, openBackup, pushBackup, restoreInto, type Fetch } from "../ops/offsiteBackup.js";
+import { noteCopy } from "../ops/backupFreshness.js";
 import { randomBytes } from "node:crypto";
 import { parseArgs, readInput, readSecretFile, Refusal, refuseInsideGit, UsageError, writeNew } from "./sealedFiles.js";
 
@@ -42,7 +45,7 @@ export function signer(env: Env) {
   return backupSigner(new Uint8Array(seed));
 }
 
-function recipient(flags: Map<string, string>, env: Env) {
+export function recipient(flags: Map<string, string>, env: Env) {
   const to = flags.get("--to");
   if (to) return parsePublicKeyFile(new TextDecoder().decode(readInput(to, "--to")));
   if (env.PURSER_BACKUP_RECIPIENT?.trim()) return parsePublicKeyFile(env.PURSER_BACKUP_RECIPIENT);
@@ -78,7 +81,12 @@ export async function run(argv: string[], out: Print = (l) => console.log(l), er
       const { backup, manifest } = await makeBackup(kind, source, plaintext, to, signer(env));
       await pushBackup(dest, backup);
       const chains = kind === "runner-ledger" ? "the audit chain verified" : `${Object.keys(manifest.chains).length} companies' chains verified`;
+      // Tried, not assumed: whether whoever holds this machine and its token could replace or delete the copies.
+      const lock = await lockOf(dest, backup.name);
+      noteCopy(kind === "runner-ledger" ? kind : `d1:${source}`, { at: backup.index.created_at, name: backup.name, locked: lock.locked }, env);
       out(`${backup.name}  ${plaintext.length} bytes, ${Object.keys(manifest.tables).length} tables, ${chains}; sealed to key ${to.kid.slice(0, 16)}… (X-Wing) and read back from ${dest.describe}`);
+      (lock.locked ? out : err)(`backup:offsite: ${lock.words}`);
+      if (!lock.locked && env.PURSER_BACKUP_LOCK === "required") { err("backup:offsite: the copy was made, and PURSER_BACKUP_LOCK=required asks for one nobody can replace: this run counts as failed"); return 1; }
       return 0;
     }
     if (cmd === "signing-keygen") {

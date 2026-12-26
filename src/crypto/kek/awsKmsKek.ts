@@ -45,7 +45,8 @@ export interface AwsKmsKekOptions {
   now?: () => Date;
 }
 
-export function awsKmsKek(o: AwsKmsKekOptions): Kek {
+/** One signed call to AWS KMS for this key. */
+function awsKmsCall(o: AwsKmsKekOptions): (target: "GenerateDataKey" | "Decrypt" | "DescribeKey", payload: Record<string, unknown>) => Promise<unknown> {
   const m = AWS_KEY_ARN.exec(o.keyArn);
   if (!m) throw new KekError("bad_config", "an AWS KMS key is named by its ARN (arn:aws:kms:<region>:<account>:key/<id>), not an alias or a bare id");
   const region = m[1]!;
@@ -54,7 +55,7 @@ export function awsKmsKek(o: AwsKmsKekOptions): Kek {
   const doFetch: Fetch = o.fetch ?? ((url, init) => fetch(url, init));
   const now = o.now ?? (() => new Date());
 
-  async function call(target: "GenerateDataKey" | "Decrypt", payload: Record<string, unknown>): Promise<unknown> {
+  return async function call(target, payload) {
     const body = JSON.stringify(payload);
     const creds = await o.credentials();
     const amzDate = amzDateOf(now());
@@ -76,7 +77,28 @@ export function awsKmsKek(o: AwsKmsKekOptions): Kek {
       throw new KekError(ERRORS[type] ?? "provider_error", `AWS KMS ${target} answered ${res.status} (${type.slice(0, 60)})`);
     }
     return json;
-  }
+  };
+}
+
+const DescribeOut = z.object({ KeyMetadata: z.object({ Arn: z.string().max(2048), KeyState: z.string().max(40), KeyUsage: z.string().max(40), KeySpec: z.string().max(40).optional(), Origin: z.string().max(40), KeyManager: z.string().max(20).optional() }) });
+
+/**
+ * Why this key may not hold Purser's own settings (cloud/src/wrappedEnv.ts), by what AWS KMS says of it (DescribeKey,
+ * https://docs.aws.amazon.com/kms/latest/APIReference/API_DescribeKey.html), or null: enabled, for encryption only, and made
+ * inside KMS. Material brought in from outside (Origin EXTERNAL) or kept in another store has a copy KMS does not guard.
+ */
+export async function awsKeyProblem(o: AwsKmsKekOptions): Promise<string | null> {
+  const r = DescribeOut.safeParse(await awsKmsCall(o)("DescribeKey", { KeyId: o.keyArn }));
+  if (!r.success) throw new KekError("bad_answer", "AWS KMS DescribeKey answered something that does not describe a key");
+  const k = r.data.KeyMetadata;
+  if (k.Arn !== o.keyArn) return "AWS KMS described another key";
+  if (k.KeyUsage !== "ENCRYPT_DECRYPT" || (k.KeySpec ?? "SYMMETRIC_DEFAULT") !== "SYMMETRIC_DEFAULT") return "the key is not a symmetric key for encryption";
+  if (k.Origin !== "AWS_KMS") return "the key's material was not made inside AWS KMS, so a copy of it exists elsewhere";
+  return k.KeyState === "Enabled" ? null : "the key is not enabled";
+}
+
+export function awsKmsKek(o: AwsKmsKekOptions): Kek {
+  const call = awsKmsCall(o);
 
   return {
     provider: "aws-kms",

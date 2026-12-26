@@ -10,12 +10,16 @@
 // docs/security/asvs-l2.md's V9 rows to it. On *.workers.dev the TLS settings are Cloudflare's, not the zone owner's:
 // a custom domain with "Minimum TLS version 1.2" and the TLS 1.0/1.1 ciphers off is the fix (docs/security/domain.md).
 //
-//   npm run tls-scan                       scans kit11 and purser-try, writes the record
-//   npm run tls-scan -- --host <h> ...     other hosts (a custom domain on the day it is set)
+//   npm run tls-scan                       scans the four hosts below, writes the record
+//   npm run tls-scan -- --host <h> ...     only these
+//   npm run tls-scan -- --domain --check   purseragent.com and app.purseragent.com, and exits 1 when a requirement fails;
+//                                          every month by .github/workflows/tls-scan.yml
 import { writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-export const HOSTS = ["kit11.max-31b.workers.dev", "purser-try.max-31b.workers.dev"] as const;
+/** The addresses a customer uses first; the workers.dev ones are the demo's, with TLS settings that are Cloudflare's. */
+export const DOMAIN_HOSTS = ["purseragent.com", "app.purseragent.com"] as const;
+export const HOSTS = [...DOMAIN_HOSTS, "kit11.max-31b.workers.dev", "purser-try.max-31b.workers.dev"] as const;
 
 /** A suite ASVS V9.1.2 counts as strong: AEAD (GCM or ChaCha20-Poly1305) with forward secrecy (ECDHE/DHE, or TLS 1.3). */
 export function strongSuite(name: string): boolean {
@@ -40,7 +44,8 @@ export function fromSslLabs(d: { host: string; endpoints: { ipAddress: string; g
   const chain = (d.certs ?? []).map((c) => ({ subject: c.subject, issuer: c.issuerSubject, ocsp: c.ocspURIs ?? [], crl: c.crlURIs ?? [], revocation_status: c.revocationStatus, not_after: new Date(c.notAfter).toISOString() }));
   return {
     host: d.host,
-    endpoints: d.endpoints.map((e) => ({
+    // An address SSL Labs could not reach has no details: it is not in the record, and not measured is never a pass.
+    endpoints: d.endpoints.filter((e) => e.details?.protocols?.length && e.details.suites?.length).map((e) => ({
       ip: e.ipAddress, grade: e.grade ?? null,
       protocols: e.details.protocols.map((p) => `${p.name} ${p.version}`),
       suites: Object.fromEntries(e.details.suites.map((s) => [PROTO[s.protocol] ?? String(s.protocol), s.list.map((x) => x.name)])),
@@ -55,6 +60,8 @@ export interface Verdict { id: "V9.1.2" | "V9.1.3" | "V9.2.4"; pass: boolean; wh
 /** ASVS V9.1.2 (strong suites only), V9.1.3 (TLS 1.2 and 1.3 only) and V9.2.4 (revocation) for every address scanned. */
 export function tlsVerdicts(r: TlsScanRecord): Verdict[] {
   const eps = r.hosts.flatMap((h) => h.endpoints.map((e) => ({ host: h.host, ...e })));
+  const unmeasured = r.hosts.filter((h) => !h.endpoints.length).map((h) => h.host);
+  if (eps.length && unmeasured.length) return (["V9.1.2", "V9.1.3", "V9.2.4"] as const).map((id) => ({ id, pass: false, why: `not measured: ${unmeasured.join(", ")}` }));
   if (!eps.length) return (["V9.1.2", "V9.1.3", "V9.2.4"] as const).map((id) => ({ id, pass: false, why: "nothing was scanned" }));
   const oldProto = eps.filter((e) => e.protocols.some((p) => !/^TLS 1\.[23]$/.test(p)));
   const weak = eps.flatMap((e) => Object.values(e.suites).flat().filter((s) => !strongSuite(s)).map((s) => `${e.host} ${s}`));
@@ -88,14 +95,16 @@ async function scan(host: string): Promise<Parameters<typeof fromSslLabs>[0]> {
 }
 
 async function main(): Promise<void> {
-  const args = process.argv.slice(2);
+  const args = process.argv.slice(2), standard = args.includes("--domain") ? DOMAIN_HOSTS : HOSTS;
   const hosts = args.flatMap((a, i) => (args[i - 1] === "--host" ? [a] : []));
   const record: TlsScanRecord = { scanned_at: new Date().toISOString(), by: "Qualys SSL Labs API v3 (publish=off), npm run tls-scan", hosts: [] };
-  for (const h of hosts.length ? hosts : HOSTS) record.hosts.push(fromSslLabs(await scan(h)));
+  for (const h of hosts.length ? hosts : standard) record.hosts.push(fromSslLabs(await scan(h)));
   const out = `docs/evidence/tls-scan-${record.scanned_at.slice(0, 10)}.json`;
   writeFileSync(out, `${JSON.stringify(record, null, 2)}\n`);
-  for (const v of tlsVerdicts(record)) console.log(`${v.id} ${v.pass ? "pass" : "FAIL"}: ${v.why}`);
+  const verdicts = tlsVerdicts(record);
+  for (const v of verdicts) console.log(`${v.id} ${v.pass ? "pass" : "FAIL"}: ${v.why}`);
   console.log(`written: ${out}`);
+  if (args.includes("--check") && verdicts.some((v) => !v.pass)) process.exitCode = 1;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) main().catch((e: unknown) => { console.error(e instanceof Error ? e.message : e); process.exit(1); });

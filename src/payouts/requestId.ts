@@ -45,7 +45,7 @@ import type { Transfer } from "../airwallex/port.js";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { fromCents } from "../lib/money.js";
-import { invoiceKeyLoose, ledgerParts, negotiatedOriginal, partyOf, sameBill } from "../lib/invoiceKey.js";
+import { invoiceKeyLoose, ledgerParts, negotiatedOriginal, negotiatedOriginals, partyOf, sameBill } from "../lib/invoiceKey.js";
 import { skeleton } from "../policy/fraudCore.js";
 
 /** A UUID in version 5's shape (SHA-256, version and variant bits set): what Airwallex takes as a request_id. */
@@ -133,12 +133,13 @@ function billKey(b: PayoutBill): string {
 interface ClosedRow { request_id: string; invoice_no: string; transfer_id: string | null; method: string; failure_type: string | null }
 function closedRows(db: DB, b: PayoutBill): ClosedRow[] {
   const mine = { no: b.invoice_no, party: { ...partyOf(db, b.invoice_no), vendor: b.vendor }, original: b.negotiation?.original_invoice_no ?? negotiatedOriginal(db, b.invoice_no) };
+  const originalOf = negotiatedOriginals(db);
   return (db.prepare("SELECT request_id, invoice_no, transfer_id, method, failure_type FROM transfers WHERE status = 'CANCELLED'").all() as ClosedRow[])
     .filter((r) => {
       const party = partyOf(db, r.invoice_no);
       // The attempt names the request id: one counted too many is an id the bank has never seen. So no guess here.
       if (party.accountSha256 && mine.party.accountSha256 && !sameForm(party.accountSha256, mine.party.accountSha256)) throw new Error(`whether ${r.invoice_no} is an earlier payout of this bill cannot be told (its account is kept in another form); nothing is planned`);
-      return sameBill({ no: r.invoice_no, party, original: negotiatedOriginal(db, r.invoice_no) }, mine);
+      return sameBill({ no: r.invoice_no, party, original: originalOf(r.invoice_no) }, mine);
     });
 }
 
@@ -160,9 +161,10 @@ export type ClosedLookup = { findTransferByRequestIdStrict(id: string): Promise<
  */
 export function alsoPaidUnder(db: DB, r: { request_id: string; invoice_no: string }): { request_id: string; status: string } | undefined {
   const mine = { no: r.invoice_no, party: partyOf(db, r.invoice_no), original: negotiatedOriginal(db, r.invoice_no) };
+  const originalOf = negotiatedOriginals(db);
   return (db.prepare(`SELECT request_id, invoice_no, status FROM transfers t WHERE request_id <> ? AND (status <> 'CANCELLED'
       OR EXISTS (SELECT 1 FROM audit_log WHERE event IN ('transfer.found_after_close', 'bank_statement.after_thrown_away') AND json_extract(payload_json, '$.request_id') = t.request_id))`).all(r.request_id) as { request_id: string; invoice_no: string; status: string }[])
-    .find((x) => sameBill({ no: x.invoice_no, party: partyOf(db, x.invoice_no), original: negotiatedOriginal(db, x.invoice_no) }, mine));
+    .find((x) => sameBill({ no: x.invoice_no, party: partyOf(db, x.invoice_no), original: originalOf(x.invoice_no) }, mine));
 }
 
 /** The bank holds a transfer under a payout this ledger closed with no transfer id: recorded once, loudly, for a person. */

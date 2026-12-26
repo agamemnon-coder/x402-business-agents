@@ -2,6 +2,7 @@
 // anything is signed. The mandates stay the hard outer wall; the policy can only be stricter. Values live in the
 // settings table and change only through an approved policy_change proposal (src/executors/policyChange.ts).
 
+import { ALL_RAILS_KEY } from "./allRailsRule.js";
 import { AGENTS, CARDS, REFUND_AUTO_EACH_CENTS, REFUND_AUTO_PER_DISPUTE_CENTS, SWIFT_FEE_MAX_EUR_CENTS, TASK_CARD_EUR_FALLBACK, type Agent } from "../config/policy.js";
 import { agentName } from "../config/brand.js";
 import type { DB } from "../db/open.js";
@@ -40,7 +41,7 @@ export const NEW_PAYEE_EUR = "1000.00";
 
 export type PolicyKey = "approval.airi_alone" | "approval.airi_alone_per_day" | `airi.merchant.${string}` | "freeze" | `stop.${string}` | `pause.${string}` | "approval.four_eyes_eur" | "approval.second_key_eur" | "approval.second_key_new_payee" | "approval.second_key_bank_changed" | "approval.second_key_new_country" | `cap.${Agent}` | `card.${string}.per_tx` | `card.${string}.monthly` | `card.${string}.hours` | `card.${string}.mccs` | `card.${string}.currencies` | "eur_floor" | "usd_floor" | "approval.refund_each" | "approval.refund_per_dispute" | "approval.task_card_eur" | `counterparty:${string}`
   | "payout.funding_currency" | `floor.${string}` | `fee_reserve.${"LOCAL" | "SWIFT"}.${string}` | "platform.fee_bps" | "ap.alone_eur" | `pay_from.${string}`
-  | "approval.policy_sod_eur" | "treasury.fx_threshold_eur"
+  | typeof ALL_RAILS_KEY | "approval.policy_sod_eur" | "treasury.fx_threshold_eur"
   | "approval.anomaly_multiple" | "approval.anomaly_history" | "approval.anomaly_first_eur" | "approval.anomaly_new_payee_eur" | `task_mandate.${string}`
   | "approval.two_people_multiple" | typeof COOLDOWN_KEY | "approval.confirmation" | "approval.device_bound" | "approval.aaguids" | "approval.browser_confirmed_eur"
   | "ap.alone_hour_eur" | "ap.alone_day_eur" | "ap.alone_hour_count" | typeof PAYEE_CHECK_AGE_KEY | typeof STRUCTURING_KEY
@@ -248,6 +249,11 @@ export const SOD_RULE: Rule = {
   key: "approval.policy_sod_eur", label: "Loosening the CFO policy above this needs a second person (segregation of duties)", unit: "EUR", kind: "optional_money", min: 0, max: MAX_FLOOR, fallback: "",
 };
 
+/** The limit over every way of paying together in 24 hours (./allRails.ts): off until the CFO sets it, listed once it is. */
+export const ALL_RAILS_RULE: Rule = {
+  key: ALL_RAILS_KEY, label: "Bank payouts, cards and Alta together: at most this leaves in 24 hours", unit: "EUR", kind: "optional_money", min: 1, max: MAX_FLOOR, fallback: "",
+};
+
 /**
  * The payment controls of 4 Dec (docs/security/payment-controls.md): secure time, the second channel for large payments
  * and the payee cooling-off. Each is shown once set, like the SoD rule, so a policy that never set one keeps its hash.
@@ -315,6 +321,7 @@ function ruleIn(db: DB, key: string, all: readonly Rule[] | null): Rule | undefi
   // Which legal entity an agent may pay from (src/policy/entities.ts): only for an entity the company holds.
   if (key.startsWith("pay_from.")) return payFromRule(db, key) ?? undefined;
   if (key === SOD_RULE.key) return SOD_RULE;
+  if (key === ALL_RAILS_KEY) return ALL_RAILS_RULE;
   // Sentinel Guard's restrictions (src/policy/guardHold.ts): on (the guard's, a tightening) or off (the CFO's passkey).
   if (key.startsWith(GUARD_PREFIX)) return isGuardKey(key) ? { key: key as PolicyKey, label: `Sentinel Guard: ${key.slice(GUARD_PREFIX.length)}`, unit: "", kind: "choice", choices: ["on", "off"], fallback: "off" } : undefined;
   // The alarm pause's lift (src/policy/alarmPause.ts): to "off" only, with the owner's passkey; never listed with the rules.
@@ -359,9 +366,10 @@ export function rules(db: DB): Rule[] {
   const alone = db.prepare("SELECT 1 FROM settings WHERE key = 'ap.alone_eur'").get() ? [ALONE_RULE, ...ALONE_CAP_RULES] : [];
   // Which legal entity each agent may pay from: one rule per entity and agent, once the company holds entities.
   const sod = db.prepare("SELECT 1 FROM settings WHERE key = ?").get(SOD_RULE.key) ? [SOD_RULE] : [];
+  const allRails = db.prepare("SELECT 1 FROM settings WHERE key = ?").get(ALL_RAILS_KEY) ? [ALL_RAILS_RULE] : [];
   const fx = db.prepare("SELECT 1 FROM settings WHERE key = ?").get(FX_THRESHOLD_RULE.key) ? [FX_THRESHOLD_RULE] : [];
   const controls = PAYMENT_CONTROL_RULES.filter((r) => db.prepare("SELECT 1 FROM settings WHERE key = ?").get(r.key));
-  return [...STATIC, ...payoutRules(db), ...pauseRules(db), ...outside, ...tasks, ...payees, ...airi, ...platform, ...alone, ...payFromRules(db), ...sod, ...fx, ...controls];
+  return [...STATIC, ...payoutRules(db), ...pauseRules(db), ...outside, ...tasks, ...payees, ...airi, ...platform, ...alone, ...payFromRules(db), ...sod, ...allRails, ...fx, ...controls];
 }
 
 /**
@@ -412,6 +420,7 @@ function display(r: Rule, value: string): string {
   if (r.key === "approval.confirmation") return value === "opted_out" ? "opted out: a payment is filed for a person without a confirmation channel (the company chose this)" : "required: no confirmation channel, no payment filed for a person";
   if (r.key === "approval.aaguids") return value === "" ? "any model" : value;
   if (r.key === "approval.four_eyes_eur" && value === "") return "off (one person approves)";
+  if (r.key === ALL_RAILS_KEY && value === "") return "off (each way of paying has its own limits only)";
   if (r.key === SOD_RULE.key && value === "") return "off (one person approves a policy change)";
   if (r.key === "approval.second_key_eur" && value === "") return "off (Face ID alone)";
   if (r.key === "approval.browser_confirmed_eur" && value === "") return "off (a passkey approves in any browser)";

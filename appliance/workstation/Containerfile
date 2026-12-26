@@ -134,6 +134,10 @@ COPY mkosi.extra/usr/lib/systemd/system/purser-honey-replant.service /usr/lib/sy
 # P07-008: the security version in the TPM (the appliance's own script, one copy): purser-boot-health raises it once an
 # image proved healthy, purser-update-floor drops a staged image below it.
 COPY mkosi.extra/usr/libexec/purser/purser-svn /usr/libexec/purser/purser-svn
+# The gate in this image's initrd, before the disk is opened (rootfs/usr/lib/dracut/modules.d/91purser-svn): the
+# appliance's own unit and drop-in, one copy.
+COPY hardening/mkosi.initrd.extra/usr/lib/systemd/system/purser-svn-gate.service /usr/lib/dracut/modules.d/91purser-svn/purser-svn-gate.service
+COPY hardening/mkosi.initrd.extra/usr/lib/systemd/system/systemd-cryptsetup@.service.d/ /usr/lib/dracut/modules.d/91purser-svn/systemd-cryptsetup@.service.d/
 # P05-007: the TPM dictionary-attack lockout, set once.
 COPY mkosi.extra/usr/libexec/purser/purser-tpm-lockout /usr/libexec/purser/purser-tpm-lockout
 COPY mkosi.extra/usr/lib/systemd/system/purser-tpm-lockout.service /usr/lib/systemd/system/purser-tpm-lockout.service
@@ -188,7 +192,7 @@ RUN set -eux; \
       purser-uptime.service purser-uptime-egress.socket purser-vault-status.socket purser-integrity.timer \
       purser-vpn-killswitch.service purser-lockdown.service purser-integrity-fsck.timer purser-seal-check.service purser-honey-plant.service purser-tpm-lockout.service auditd.service usbguard.service fapolicyd.service \
       purser-efi-label.service purser-brand-machine.service purser-key-info.socket purser-key-open.socket purser-key-trial.service \
-      purser-turnstone-nft.service purser-turnstone-egress.socket purser-turnstone-mcp-relay.socket purser-boot-health.timer purser-guard-send.timer; \
+      purser-turnstone-nft.service purser-turnstone-egress.socket purser-turnstone-mcp-relay.socket purser-boot-health.timer purser-guard-send.timer purser-auto-restart.timer; \
     systemctl --global enable purser-desk.socket purser-fetch.socket purser-filemanager1.service purser-daynight.timer; \
     grep -qx "Exec=/usr/libexec/purser/purser-filemanager1" /usr/share/dbus-1/services/org.freedesktop.FileManager1.service || { echo "org.freedesktop.FileManager1 activates something other than purser-filemanager1 (Nautilus ships the same file)" >&2; exit 1; }; \
     systemctl mask bootc-fetch-apply-updates.timer || true; \
@@ -210,7 +214,10 @@ RUN set -eux; \
       plymouth-set-default-theme purser; \
       /usr/libexec/purser/purser-brand-image; \
       kver=$(ls /usr/lib/modules); \
-      dracut --no-hostonly --kver "$kver" --reproducible --add ostree --force "/usr/lib/modules/$kver/initramfs.img"; \
+      dracut --no-hostonly --kver "$kver" --reproducible --add "ostree purser-svn" --force "/usr/lib/modules/$kver/initramfs.img"; \
+      lsinitrd "/usr/lib/modules/$kver/initramfs.img" > /tmp/initrd.list; \
+      for f in usr/libexec/purser/purser-svn usr/share/purser/security-version usr/bin/tpm2_nvread usr/lib/systemd/system/purser-svn-gate.service usr/lib/systemd/system/systemd-cryptsetup@.service.d/50-purser-svn.conf usr/lib/systemd/system/cryptsetup-pre.target.wants/purser-svn-gate.service; do \
+        grep -Fq "$f" /tmp/initrd.list || { echo "the initrd has no $f: an older security version could open the disk" >&2; exit 1; }; done; \
     fi; \
     rm -rf /var/cache/* /var/log/* /tmp/* /var/lib/dnf /run/dnf /run/selinux-policy
 

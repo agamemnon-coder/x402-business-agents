@@ -15,6 +15,9 @@ import { hashPin } from "../appliance/shell/src/auth.js";
 import { keyOnly } from "../appliance/shell/src/provisional.js";
 import { commands, defaults, PATHS, render, RESTART_HOURS, Settings } from "../appliance/shell/src/settings.js";
 import { settingsd } from "../appliance/shell/src/settingsd.js";
+import { gateScreenUp, microphoneInUse, parseRestartConf, restartNow, type RestartInput } from "../appliance/workstation/src/autoRestart.js";
+import { SAMPLE_DIGESTS, sampleBootcStatus, sampleFiles } from "../appliance/workstation/branding/sampleUpdates.js";
+import { PROGRAMS } from "../appliance/workstation/scripts/bundle.js";
 import { checkRelease, KEYS, securityVersionOf } from "../appliance/shell/src/updates.js";
 import { formatPublicKey, formatSignatureFile, generateHssKey, HSS_CONTEXTS, parsePublicKey, signAtReservedIndex } from "../src/crypto/lms/signer.js";
 
@@ -28,7 +31,7 @@ const OLD = "2026.12.4.1", NEW = "2026.12.25.1";
 const at = (h: number) => { const d = new Date("2026-12-25T00:00:00Z"); d.setHours(h, 10, 0, 0); return d; };
 const found = (o: Partial<Found["release"]> & { verified?: boolean; checked_at?: string } = {}): Found =>
   ({ verified: o.verified ?? true, checked_at: o.checked_at ?? at(1).toISOString(), release: { version: o.version ?? NEW, prerelease: o.prerelease ?? false, security_version: o.security_version === undefined ? 4 : o.security_version } });
-const go = (o: Partial<AutoInput> = {}) => autoUpdate({ on: true, restartHour: 2, now: at(3), running: { version: OLD, securityVersion: 3 }, found: found(), slots: slotsOf([`purser-appliance_${OLD}.efi`]), state: EMPTY, installing: false, onMains: true, lockedLongEnough: true, ...o });
+const go = (o: Partial<AutoInput> = {}) => autoUpdate({ on: true, restartHour: 2, now: at(3), running: { version: OLD, securityVersion: 3 }, found: found(), slots: slotsOf([`purser-appliance_${OLD}.efi`]), state: EMPTY, installing: false, onMains: true, lockedLongEnough: true, diskKeyMissing: false, ...o });
 const installed = (tries = "+3"): Partial<AutoInput> => ({ slots: slotsOf([`purser-appliance_${OLD}.efi`, `purser-appliance_${NEW}${tries}.efi`]), state: { ...EMPTY, version: NEW, installs: 1 } });
 
 describe("automatic security updates: what it refuses", () => {
@@ -53,6 +56,10 @@ describe("automatic security updates: what it refuses", () => {
     const v = go(o);
     expect(v.do).toBe("nothing");
     expect(v.why).toMatch(why);
+  });
+  it("never restarts into a version whose new disk key has no slot yet: its start would ask for the recovery key (P05-006)", () => {
+    expect(go({ ...installed(), diskKeyMissing: true })).toMatchObject({ do: "nothing", what: "wait", why: expect.stringMatching(/purser-disk-key add/) as string });
+    expect(go({ ...installed(), diskKeyMissing: false }).do).toBe("restart");
   });
   it("never restarts while somebody is there, on battery or outside the owner's hours: the update waits for the next start", () => {
     expect(go({ ...installed(), lockedLongEnough: false })).toMatchObject({ do: "nothing", what: "wait", why: expect.stringMatching(/somebody is using/) as string });
@@ -193,4 +200,55 @@ describe("the keys the update checks read are in the image, in the format they a
     const other = Buffer.from(pub); other[other.length - 1] = other[other.length - 1]! ^ 1;
     expect(hss(file(HSS_CONTEXTS.applianceImage), other)).toBe(false);
   }, 120_000);
+});
+
+// The workstation: a staged security update starts by itself at a quiet hour (appliance/workstation/src/autoRestart.ts),
+// by the same rules, and the ones only a laptop somebody works on needs.
+describe("P07-015: the workstation restarts into a security update at a quiet hour", () => {
+  const files = (o: { booted?: number; staged?: number | null } = {}) => { const f = sampleFiles({ booted: 1, staged: 2, ...o }); return (p: string) => f[p] ?? null; };
+  const ready: RestartInput = { conf: { on: true, hour: 2 }, now: at(3), bootc: sampleBootcStatus(), readText: files(), rolledBack: [], staging: false, onMains: true, lockedLongEnough: true, inUse: [], gateScreen: false };
+  it("restarts when everything holds, and says into what", () => {
+    expect(restartNow(ready)).toEqual({ restart: true, why: expect.stringMatching(/^security update 45\.212 \(security version 1 to 2\)/) as string });
+  });
+  it.each<[string, Partial<RestartInput>, RegExp]>([
+    ["the owner did not turn it on", { conf: null }, /is off/],
+    ["it is not the owner's hour", { now: at(9) }, /waits for your hours/],
+    ["it is the hour after the last", { now: at(5) }, /waits for your hours/],
+    ["it runs on its battery", { onMains: false }, /next time/],
+    ["somebody works at it", { lockedLongEnough: false }, /somebody is using/],
+    ["an update is being staged", { staging: true }, /being installed/],
+    ["the camera is in use", { inUse: ["firefox"] }, /a call is on \(firefox\)/],
+    ["whether a call is on is not known", { inUse: null }, /could not be read/],
+    ["an approval waits on the secure screen", { gateScreen: true }, /waits for a person/],
+    ["which screen is in front is not known", { gateScreen: null }, /waits for a person/],
+    ["it is a feature release", { readText: files({ booted: 2 }) }, /not a security update/],
+    ["the staged image names no security version", { readText: files({ staged: null }) }, /names no security version/],
+    ["it fell back here before", { rolledBack: [{ digest: SAMPLE_DIGESTS.staged }] }, /fell back on this laptop/],
+    ["whether it fell back cannot be read", { rolledBack: null }, /could not be read/],
+    ["nothing is staged", { bootc: sampleBootcStatus({ staged: false }) }, /no update is staged/],
+    ["a rollback is queued", { bootc: (() => { const b = JSON.parse(sampleBootcStatus()) as { status: Record<string, unknown> }; b.status.rollbackQueued = true; return JSON.stringify(b); })() }, /goes back to the previous version/],
+    ["bootc's answer cannot be read", { bootc: "{}" }, /malformed/],
+  ])("does not when %s, alone", (_, o, why) => {
+    const v = restartNow({ ...ready, ...o });
+    expect(v.restart).toBe(false);
+    expect(v.why).toMatch(why);
+  });
+  it("the owner's choice is one hour and nothing else", () => {
+    expect(parseRestartConf('{"on":true,"hour":23}')).toEqual({ on: true, hour: 23 });
+    for (const t of [null, "", "{}", '{"on":false,"hour":3}', '{"on":true,"hour":24}', '{"on":true,"hour":3,"battery":true}', '{"on":true}']) expect(parseRestartConf(t), String(t)).toBeNull();
+  });
+  it("the microphone and the gate's screen as the kernel says them; what is not there is unknown", () => {
+    const d = temp(), sub = join(d, "proc/asound/card0/pcm0c/sub0"), out = join(d, "proc/asound/card0/pcm0p/sub0"), tty = join(d, "sys/class/tty/tty0");
+    expect([microphoneInUse(d), gateScreenUp(d)]).toEqual([null, null]);
+    for (const x of [sub, out, tty]) mkdirSync(x, { recursive: true });
+    writeFileSync(join(sub, "status"), "closed\n"); writeFileSync(join(out, "status"), "state: RUNNING\n"); writeFileSync(join(tty, "active"), "tty2\n");
+    expect([microphoneInUse(d), gateScreenUp(d)]).toEqual([[], false]);
+    writeFileSync(join(sub, "status"), "state: RUNNING\nowner_pid   : 7\n"); writeFileSync(join(tty, "active"), "tty5\n");
+    expect([microphoneInUse(d), gateScreenUp(d)]).toEqual([["the microphone"], true]);
+  });
+  it("is wired: bundled, a timer that is on, and a service that starts only while the owner's choice is there", () => {
+    expect(PROGRAMS).toContain("purser-auto-restart");
+    expect(read(A("workstation/Containerfile"))).toMatch(/systemctl enable [^;]*purser-auto-restart\.timer/s);
+    expect(read(A("workstation/rootfs/usr/lib/systemd/system/purser-auto-restart.service"))).toMatch(/^ConditionPathExists=\/etc\/purser\/auto-restart\.json$/m);
+  });
 });
