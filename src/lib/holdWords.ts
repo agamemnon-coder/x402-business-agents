@@ -77,18 +77,23 @@ export function giveBackWords(proposal: string, maybe = false): HoldWords {
 }
 
 /** "I checked it, carry on": ending the hold on one invoice, for the reasons shown under these words. */
-export function clearHoldWords(id: string, reasons: number): HoldWords {
+export function clearHoldWords(id: string, reasons: number, ownBill = false): HoldWords {
+  // A sandbox company's own bill (24 Dec 2026): Purser never pays it, so no signature of its payment is spoken of.
+  const en = ownBill ? "Purser never pays this one: you do, at your own bank" : "the payment still needs its own signature";
+  const nl = ownBill ? "Purser betaalt deze nooit: dat doe je bij je eigen bank" : "de betaling vraagt nog steeds haar eigen handtekening";
   return {
-    en: `You record that you checked ${id} for ${reasons === 1 ? "the reason" : `the ${reasons} reasons`} below. That ends the hold, and nothing else: the payment still needs its own signature. If anything new comes up on this invoice, it is held again. Confirm with your passkey (Face ID).`,
-    nl: `Je legt vast dat je ${id} hebt nagekeken op ${reasons === 1 ? "de reden" : `de ${reasons} redenen`} hieronder. Dat maakt alleen een einde aan het vasthouden: de betaling vraagt nog steeds haar eigen handtekening. Komt er iets nieuws bij op deze factuur, dan wordt hij weer vastgehouden. Bevestig met je passkey (Face ID).`,
+    en: `You record that you checked ${id} for ${reasons === 1 ? "the reason" : `the ${reasons} reasons`} below. That ends the hold, and nothing else: ${en}. If anything new comes up on this invoice, it is held again. Confirm with your passkey (Face ID).`,
+    nl: `Je legt vast dat je ${id} hebt nagekeken op ${reasons === 1 ? "de reden" : `de ${reasons} redenen`} hieronder. Dat maakt alleen een einde aan het vasthouden: ${nl}. Komt er iets nieuws bij op deze factuur, dan wordt hij weer vastgehouden. Bevestig met je passkey (Face ID).`,
   };
 }
 
 /** Paying a bill yourself that its supplier says it collects (22 Dec 2026). */
-export function releaseDebitWords(id: string): HoldWords {
+export function releaseDebitWords(id: string, ownBill = false): HoldWords {
+  const en = ownBill ? "Purser never pays this one: you do, at your own bank" : "A signature from before this is asked again, and the payment still needs its own signature";
+  const nl = ownBill ? "Purser betaalt deze nooit: dat doe je bij je eigen bank" : "Een handtekening van hiervoor wordt opnieuw gevraagd, en de betaling vraagt nog haar eigen handtekening";
   return {
-    en: `The supplier of ${id} says it takes this money from your account itself. You record that you pay it yourself after all. If the supplier also collects it, it is paid twice. A signature from before this is asked again, and the payment still needs its own signature. Confirm with your passkey (Face ID).`,
-    nl: `De leverancier van ${id} zegt dat hij dit bedrag zelf van je rekening afschrijft. Je legt vast dat je het toch zelf betaalt. Schrijft de leverancier het ook af, dan is het dubbel betaald. Een handtekening van hiervoor wordt opnieuw gevraagd, en de betaling vraagt nog haar eigen handtekening. Bevestig met je passkey (Face ID).`,
+    en: `The supplier of ${id} says it takes this money from your account itself. You record that you pay it yourself after all. If the supplier also collects it, it is paid twice. ${en}. Confirm with your passkey (Face ID).`,
+    nl: `De leverancier van ${id} zegt dat hij dit bedrag zelf van je rekening afschrijft. Je legt vast dat je het toch zelf betaalt. Schrijft de leverancier het ook af, dan is het dubbel betaald. ${nl}. Bevestig met je passkey (Face ID).`,
   };
 }
 

@@ -33,7 +33,10 @@ export function cutLines(text: string): { text: string; longest: number } {
   return { text: longest ? lines.join("\n") : text, longest };
 }
 
-/** An e-invoice's text in such lines, and the finding that holds it for a person when a longer one was cut. */
+/**
+ * An e-invoice's text in such lines, and the finding that holds it for a person when a longer one was cut. A text past
+ * the bounds of what the checks read is left as it is: ./docText.ts gives the checks its own fields only, and says why.
+ */
 export function inLines(text: string): { text: string; findings: Finding[] } {
   const { text: lines, longest } = cutLines(shorter(text));
   return { text: lines, findings: longest ? [{ code: LONG_LINE, level: "review", detail: `the e-invoice holds a line of ${longest} characters, too long for Purser's checks to read as one: a person reads all its notes, for a changed account or a request about the payment, before it is paid` }] : [] };

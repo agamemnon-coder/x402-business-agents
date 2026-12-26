@@ -174,8 +174,9 @@ export function recordProposed(db: DB, about: { invoiceId: string; invoiceNo: st
  */
 export function payerGate(db: DB, about: { invoiceId: string; invoiceNo: string; now: Date; claude?: Anthropic | null; planStands?: boolean; early?: EarlyPayer }): { gate: PlanGate; last(): PayerOutcome | null; alone(): boolean } {
   let last: PayerOutcome | null = null;
-  // Whether what is filed is the Payer's own proposal, enforced by code as "pay": within the agent's limit to pay alone,
-  // on the plan's own route and funding, today (never code's plan standing in for a proposal that was held or off it).
+  // Whether what is filed is what the Payer step proposed, enforced by code as "pay": within the agent's limit to pay
+  // alone, on the plan's own route and funding, today (never code's plan standing in for a proposal that was held or off
+  // it). When the agent gave no proposal, the step's is code's own: `last().source` says which, and the record with it.
   let alone = false;
   // The invoice as the pay call found it: ready, with the proposal it had (none).
   const before = apInvoice(db, about.invoiceId);

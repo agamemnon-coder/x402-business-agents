@@ -19,6 +19,7 @@ The ones that decide what is paid, from EN 16931-1 and Peppol BIS Billing 3.0 (`
 - **VAT breakdown:** BR-CO-14 (total VAT = Σ category tax), BR-CO-17 (category tax = taxable × rate, rounded to two decimals; the official schematron allows ±1, and so does this), BR-CO-18 (at least one breakdown), and each category's taxable amount from its lines, allowances and charges (BR-S-08, BR-Z-08, BR-E-08 and their siblings).
 - **Currency:** BR-05 (an invoice currency), BR-CL-04 (an ISO 4217 code), PEPPOL-EN16931-R051 (every amount in the invoice currency, except the total VAT in the accounting currency), BR-53 (that total when an accounting currency is given), and two decimals on the amounts (BR-DEC).
 - **Payment:** BR-61 (a credit transfer names an account), BR-CO-25 (a due date or terms when something is due), and Purser's own **PURSER-IBAN**: a SEPA credit transfer's account (payment means 58) must be an IBAN with a valid ISO 13616 checksum, and any account written as an IBAN must pass it. Purser also holds for a person an invoice whose payee (BG-10) is not the seller (factoring, a collection agent), one that names more than one account, and one the supplier collects by direct debit (payment means 49 or 59; a transfer as well would pay it twice: [payment-controls.md](../security/payment-controls.md#a-bill-the-supplier-collects-itself)).
+- **Already paid:** a payment on account (`cac:PrepaidPayment`) that the totals do not take off waits for a person (`peppol_prepaid`).
 - **Form:** PEPPOL-EN16931-R001 (a business process), R004 (BIS 3.0's specification identifier), BR-02, BR-03, BR-04, BR-06, BR-07, BR-12 to BR-16 (the invoice's number, dates, type, seller, buyer, totals and at least one line).
 
 ### What is not covered
@@ -36,7 +37,8 @@ Polish 26-digit account is read as its PL IBAN), and **the model is not called**
 `ksef-fa2`). Purser's own `KSEF-*` checks (the sums, the NIP checksum, the currency, an account for a transfer, a due date)
 hold it for a person when broken; a correction (`KOR`) is a credit note, never paid. An invoice marked paid
 (`Zaplacono`, `DataZaplaty`) or paid in part (`ZnacznikZaplatyCzesciowej`, `ZaplataCzesciowa`) waits for a person:
-Purser never works out the rest, and nobody can clear a part-paid one into paying the whole. Not covered: the FA(2) XSD and the
+Purser never works out the rest, and nobody can clear a part-paid one into paying the whole. The same for one that
+settles other sums (`Rozliczenie`: charges, deductions, another amount to pay; `ksef_settlement`). Not covered: the FA(2) XSD and the
 Ministry's validation, FA(3), and fetching invoices from KSeF itself (that needs the company's KSeF token or certificate
 and the KSeF API: planned, not built). Fixture: `fixtures/ksef/handcrafted-fa2-invoice.xml` (made by hand, labelled);
 tests: `test/einvoice-intake.test.ts`.

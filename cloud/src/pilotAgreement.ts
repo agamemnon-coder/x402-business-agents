@@ -229,6 +229,9 @@ export type TouchingService = "cloudflare" | "anthropic" | "aws-bedrock" | "rese
 /** Whether this deployment has Claude's second route (Amazon Bedrock) switched on: set by the Worker from its own settings. */
 let bedrockOn = false;
 export const useBedrockSetting = (on: boolean): void => { bedrockOn = on; };
+/** Whether this deployment's e-mail goes through Cloudflare, not Resend (./mailOut.ts); set by the Worker, as above. */
+let mailByCloudflare = false;
+export const useMailSetting = (cloudflare: boolean): void => { mailByCloudflare = cloudflare; };
 /** The services outside the annex that this deployment uses for an invoice. */
 export const switchedOnServices = (): TouchingService[] => (bedrockOn ? ["aws-bedrock"] : []);
 /** The same, read: who gets a company's data says it too (./whoGets.ts). */
@@ -244,7 +247,8 @@ export async function servicesTouching(sql: Sql, tenantId: string): Promise<Touc
   const out: TouchingService[] = ["cloudflare"];
   if (!(await companyClaudeOff(sql, tenantId))) out.push("anthropic", ...switchedOnServices());
   const channels = new Set((await sql.all<{ channel: string }>("SELECT DISTINCT channel FROM alert_targets WHERE tenant_id = ?", [tenantId])).map((r) => r.channel));
-  if (channels.has("email")) out.push("resend");
+  // Cloudflare's own mail (./mailOut.ts) is Cloudflare, named above.
+  if (channels.has("email") && !mailByCloudflare) out.push("resend");
   if (channels.has("whatsapp")) out.push("twilio");
   return out;
 }

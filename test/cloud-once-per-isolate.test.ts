@@ -91,6 +91,7 @@ const REVIEWED: Readonly<Record<string, string>> = {
   "cloud/src/engine/object.ts host": COMPANY,
   "cloud/src/engine/keyModelsLoad.ts running": COMPANY,
   "cloud/src/engine/sanctionsLoad.ts running": COMPANY,
+  "cloud/src/sealedContent.ts had": "one listing's own: oncePerRead is made anew for every listing that opens many values, inside that request",
   "cloud/src/savingsPdf.ts done": "a field of the one sheet drawn for one download: made and awaited inside that request, never kept",
   "src/accounting/t0Sink.ts running": COMPANY,
   "src/agents/sourcing.ts recordingQueue": NODE,

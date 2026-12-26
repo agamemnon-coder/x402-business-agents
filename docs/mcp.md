@@ -16,8 +16,9 @@
 
 The reference for any MCP client (Claude, other assistants, agent frameworks): how to connect, every tool with its
 annotations, the resources and prompts, the error codes, and the safety model. **Read and propose only.** No tool
-approves, pays, changes a limit or writes to the books, for any token. Every payment needs the CFO's passkey (Face ID)
-over its exact terms in Purser Cloud. Test money only: the hosted cloud runs test companies on the Airwallex sandbox and
+approves, pays, changes a limit or writes to the books, for any token. Every payment an AI asks for needs the CFO's
+passkey (Face ID) over its exact terms in Purser Cloud; `cfo_policy` names the limit, if the CFO signed one, up to which
+Purser itself pays a checked invoice. Test money only: the hosted cloud runs test companies on the Airwallex sandbox and
 the Alta (formerly Metal) testnet.
 
 Per-client steps (ChatGPT, Cursor, VS Code, Gemini CLI, Windsurf), OAuth and token security:

@@ -317,6 +317,23 @@ CREATE TABLE IF NOT EXISTS fx_conversions (
   approval_sha256 TEXT NOT NULL
 );
 
+-- 24 Dec 2026: the form in which this ledger keeps the fingerprint of every account (src/db/accountMark.ts): no row, the
+-- plain SHA-256 as before; else the id of the company's key all of them are marked with. And the plain hash behind each
+-- mark, encrypted, for a statement a person signed over it. Made and filled by src/db/accountConvert.ts only.
+CREATE TABLE IF NOT EXISTS account_form (
+  id TEXT PRIMARY KEY CHECK (id = 'main'),
+  form TEXT NOT NULL CHECK (length(form) = 8),
+  since TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS account_marks (
+  mark TEXT PRIMARY KEY,
+  sealed_sha TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS account_form_fixed BEFORE UPDATE ON account_form
+BEGIN SELECT RAISE(ABORT, 'the form of this ledger''s accounts is set once'); END;
+CREATE TRIGGER IF NOT EXISTS account_form_stays BEFORE DELETE ON account_form
+BEGIN SELECT RAISE(ABORT, 'the form of this ledger''s accounts is set once'); END;
+
 CREATE TABLE IF NOT EXISTS beneficiaries (
   beneficiary_id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -1087,6 +1104,30 @@ CREATE TABLE IF NOT EXISTS ap_duplicate_clearances (
   cleared_at TEXT NOT NULL,
   PRIMARY KEY (invoice_id, twin_id)
 );
+
+-- A bill a person said was already paid another way (by card, by direct debit, from the company's own bank;
+-- src/ap/paidElsewhere.ts, 24 Dec 2026): it stays in the books and in the way of a copy, and Purser never pays it. While
+-- its record is open (reopened_at NULL) the invoice reads as paid_elsewhere; its row says blocked, so a build or a query
+-- that does not know this table reads a bill nothing pays. Records are kept: opening the bill again adds who, when and why.
+CREATE TABLE IF NOT EXISTS ap_paid_elsewhere (
+  record_id INTEGER PRIMARY KEY AUTOINCREMENT,
+  invoice_id TEXT NOT NULL REFERENCES ap_invoices(id),
+  how TEXT NOT NULL CHECK (how IN ('card', 'direct_debit', 'own_bank')),
+  -- The day the person says it was paid; NULL: not known.
+  paid_on TEXT,
+  -- The bill as the payment guard compares it: another payment of the same bill never runs.
+  invoice_no TEXT NOT NULL,
+  original_no TEXT,
+  vendor TEXT NOT NULL,
+  account_sha256 TEXT,
+  was TEXT NOT NULL,
+  closed_by TEXT NOT NULL,
+  closed_at TEXT NOT NULL,
+  reopened_by TEXT,
+  reopen_note TEXT,
+  reopened_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ap_paid_elsewhere_open ON ap_paid_elsewhere (invoice_id) WHERE reopened_at IS NULL;
 
 -- "I checked it, carry on": a person's passkey ended the hold on one invoice, for exactly these reasons and the invoice as
 -- it was then (src/ap/holdClearance.ts). One stands at a time; another reason or a changed invoice ends it.

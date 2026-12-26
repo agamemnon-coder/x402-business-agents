@@ -21,7 +21,7 @@ import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
 import { APPROVE, BOOKS, PAY, TAMPER, VERIFY_YOURSELF, WORK } from "../../cloud/src/tryCopy.js";
 import type { ProofBundle } from "../../src/proof/bundle.js";
 import { verifyProofBundleNode } from "../../src/proof/bundleNode.js";
-import { VERIFY_BUNDLE_VERDICT, verifyBundlePage } from "../../src/proof/verifyPage.js";
+import { VERIFY_BUNDLE_VERDICT, VERIFY_STAMP, VERIFY_WHO, verifyBundlePage } from "../../src/proof/verifyPage.js";
 
 const args = process.argv.slice(2);
 const write = args.includes("--write");
@@ -159,6 +159,9 @@ for (const width of [1440, 390]) {
   let requests = 0;
   page.on("request", (r) => { if (!r.url().startsWith("data:") && !r.url().endsWith("/verify") && !/\/assets\//.test(r.url())) requests++; });
   await page.goto(`${VERIFY_ORIGIN}/verify`);
+  // 24 Dec 2026: the whole first screen, the sheet and its closed lines, is in view; the paste box waits behind its line.
+  ok(await page.evaluate(() => document.querySelector(".more")!.getBoundingClientRect().bottom <= innerHeight), `${tag}: the first screen fits without scrolling`);
+  await page.click("details:has(#v-paste) > summary");
   const verdict = async () => { await page.locator("#v-verdict:not([hidden])").waitFor(); return { ok: await page.getAttribute("#v-verdict", "data-ok"), failed: await page.getAttribute("#v-verdict", "data-failed"), lines: await page.locator("#v-checks li").count(), pass: await page.locator("#v-checks li.ok").count() }; };
   for (const [name, b] of Object.entries(bundles)) {
     const f = join(dir, `${name}-${width}.json`);
@@ -168,28 +171,35 @@ for (const width of [1440, 390]) {
     const v = await verdict();
     ok(v.ok === "true" && v.lines >= 10 && v.pass === v.lines - (b.purser_signature ? 1 : 0), `${tag}: the ${name} proof from /try passes every line, whose keys signed it aside (${v.pass}/${v.lines})`);
     // 19 Nov 2026 (live review: a big green "VALID 11 of 11" over a refused payment): the headline says what is valid.
-    const head = (await page.textContent("#v-verdict b")) ?? "";
-    ok(head === (name === "refused" ? VERIFY_BUNDLE_VERDICT.validRefused : VERIFY_BUNDLE_VERDICT.valid) + (b.purser_signature ? VERIFY_BUNDLE_VERDICT.signer : ""), `${tag}: the ${name} proof's headline reads "${head}"`);
-    if (name === "refused") ok((await page.locator('#v-checks li[data-check="asked terms"]').innerText()).includes("cannot cover them"), `${tag}: the refusal's line shows the asked terms hash differently`);
+    // 24 Dec 2026: one word on the stamp; the status line, for a screen reader, still says what is valid, by whom it is not known, and counts the checks.
+    const head = (await page.textContent("#v-verdict")) ?? "", said = (await page.textContent("#v-status")) ?? "", slip = await page.innerText("#v-slip");
+    const line = (name === "refused" ? VERIFY_BUNDLE_VERDICT.validRefused : VERIFY_BUNDLE_VERDICT.valid) + (b.purser_signature ? `${VERIFY_BUNDLE_VERDICT.signer} ${v.pass} of ${v.lines} checks pass` : ` every check passes (${v.lines} of ${v.lines})`);
+    ok(head === (name === "refused" ? VERIFY_STAMP.refused : VERIFY_STAMP.paid) && said.startsWith(line), `${tag}: the ${name} proof's stamp reads "${head}", its status line "${said}"`);
+    ok(slip.includes(VERIFY_WHO), `${tag}: beside the stamp it says that this page cannot tell who signed`);
+    ok((await page.locator("#v-plain li.ok").count()) === v.pass, `${tag}: every check of the ${name} proof in a plain sentence`);
+    if (name === "refused") ok(((await page.locator('#v-checks li[data-check="asked terms"]').textContent()) ?? "").includes("cannot cover them"), `${tag}: the refusal's line shows the asked terms hash differently`);
     const refusalLine = await page.locator("#v-means-refusal").evaluate((li) => !(li as HTMLElement).hidden);
     ok(refusalLine === (name === "refused"), `${tag}: "What this proves" names the refusal ${name === "refused" ? "for the refused proof" : "not for the paid proof"}`);
   }
   await page.click("#v-sample");
   let v = await verdict();
-  ok(v.ok === "true" && v.pass === v.lines, `${tag}: "Load a sample bundle" passes (${v.pass}/${v.lines})`);
+  ok(v.ok === "true" && v.pass === v.lines, `${tag}: "Try a paid one" passes (${v.pass}/${v.lines})`);
   await shot(page, `${tag}-sample`);
   await fits(page, width, tag);
   await page.click("#v-sample-refused");
   v = await verdict();
   ok(v.ok === "true", `${tag}: the refused sample passes`);
-  ok((await page.textContent("#v-verdict b")) === VERIFY_BUNDLE_VERDICT.validRefused, `${tag}: the refused sample's headline says the proof is valid and the payment refused`);
+  ok((await page.textContent("#v-verdict")) === VERIFY_STAMP.refused && ((await page.textContent("#v-status")) ?? "").startsWith(VERIFY_BUNDLE_VERDICT.validRefused), `${tag}: the refused sample is stamped refused, and the status line says the proof is valid and the payment refused`);
   await shot(page, `${tag}-refused`);
   const changed = { ...bundles.paid!, terms: { ...bundles.paid!.terms, amount: "1850.01" } };
   await page.fill("#v-paste", JSON.stringify(changed));
   await page.click("#v-check");
   await page.waitForFunction(() => document.getElementById("v-verdict")?.getAttribute("data-ok") === "false");
   v = await verdict();
-  ok(v.ok === "false" && (v.failed ?? "").split(",").includes("terms hash") && (await page.textContent("#v-verdict"))!.startsWith(VERIFY_BUNDLE_VERDICT.invalid), `${tag}: one cent changed in the pasted file fails (${v.failed})`);
+  ok(v.ok === "false" && (v.failed ?? "").split(",").includes("terms hash") && (await page.textContent("#v-verdict")) === VERIFY_STAMP.invalid, `${tag}: one cent changed in the pasted file fails (${v.failed})`);
+  // A file that fails looks refused, not neutral: the stamp in solid red; and only what failed is listed, in plain sentences without a hash.
+  const red = await page.evaluate(() => ({ sheet: document.getElementById("v-drop")!.className, stamp: getComputedStyle(document.getElementById("v-verdict")!).backgroundColor, says: document.getElementById("v-slip")!.innerText, plain: [...document.querySelectorAll("#v-plain li.bad")].map((l) => l.textContent), rest: document.querySelector("#v-plain li.ok")?.textContent, raw: (document.getElementById("v-raw") as HTMLDetailsElement).open }));
+  ok(red.sheet === "sheet has bad" && red.stamp === "rgb(196, 47, 8)" && red.says.startsWith("This file says:") && red.says.includes("Do not trust it.") && red.plain.length === v.lines - v.pass && red.plain.includes("The payment is not the one that was signed.") && !/[0-9a-f]{12}/.test(red.plain.join(" ")) && red.rest === `The other ${v.pass} checks pass.` && !red.raw, `${tag}: the file that fails is stamped in red (${JSON.stringify(red)})`);
   await shot(page, `${tag}-changed`);
   await fits(page, width, `${tag} changed`);
   // 22 Dec 2026: a verdict is about the file on the page. While another is checked, or one that cannot be read is given,
@@ -199,7 +209,7 @@ for (const width of [1440, 390]) {
   await page.waitForFunction(() => document.getElementById("v-verdict")?.getAttribute("data-ok") === "true");
   await page.fill("#v-paste", "not a proof");
   await page.click("#v-check");
-  ok((await shown()) === null && (await page.locator("#v-checks li").count()) === 0 && (await page.textContent("#v-status"))!.includes("not JSON"), `${tag}: a pasted text that is not JSON leaves no earlier verdict on the page (${await shown()})`);
+  ok((await shown()) === null && (await page.locator("#v-checks li").count()) === 0 && (await page.innerText("#v-slip")).trim() === "This is not a Purser file. Pick another one.", `${tag}: a pasted text that is no proof file leaves no earlier verdict on the page, one line and no stamp (${await shown()})`);
   await page.click("#v-sample");
   await page.waitForFunction(() => !document.getElementById("v-verdict")?.hidden && document.getElementById("v-verdict")?.getAttribute("data-ok") === "true");
   await page.evaluate(() => {

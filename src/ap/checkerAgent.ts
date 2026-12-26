@@ -20,7 +20,7 @@ import { createHash } from "node:crypto";
 import { aiProvenanceHook } from "../provenance/aiHook.js";
 import { ALWAYS_PAY } from "../evals/worstCaseWords.js";
 import { sameParty } from "../learning/precedent.js";
-import { CHECKER_ENDED, CHECKER_HOLD, CHECKER_REJECT } from "../lib/holdClear.js";
+import { CHECKER_ENDED, CHECKER_HOLD, CHECKER_REJECT, REAL_IBAN_FINDING } from "../lib/holdClear.js";
 import { sameName } from "../policy/fraudCore.js";
 import {
   ACTIONS, answerTool, closed, CHECKER_EFFORT, CHECKER_MODEL, CHECKER_MAX_TURNS, CHECKER_SYSTEM, CHECKER_UNFINISHED, checkerInputs, checkerPrompt, checkerTools, codeRequires, enforce, fallbackDecision, statusOf,
@@ -292,14 +292,15 @@ export function lastChecked(db: DB, invoiceId: string): { source: string | null;
 /**
  * The agent's words as findings beside code's own, one for each reason. A reject blocks. A hold makes the invoice wait for
  * a person; beside a supplier that still has to be added it is a note, so the supplier can be added first, and holds from
- * then on. On an invoice code blocks nothing is added: it stands there once the block ends.
+ * then on. On an invoice code blocks nothing is added: it stands there once the block ends. A sandbox company's own bill is
+ * blocked for its real account alone and paid at its own bank: that block hides no word, and no supplier is added there.
  */
 export function withWords(findings: readonly Finding[], words: readonly CheckerWord[]): Finding[] {
-  const kept = findings.filter((f) => f.code !== CHECKER_HOLD && f.code !== CHECKER_REJECT), code = statusOf(kept);
+  const kept = findings.filter((f) => f.code !== CHECKER_HOLD && f.code !== CHECKER_REJECT), own = kept.some((f) => f.code === REAL_IBAN_FINDING), code = statusOf(kept.filter((f) => f.code !== REAL_IBAN_FINDING));
   if (code === "blocked") return kept;
   return [...kept, ...words.map((w): Finding => (w.action === "reject"
     ? { code: CHECKER_REJECT, level: "block", detail: w.said ?? `the Checker agent says this must not be paid as it is: ${w.reason}` }
-    : { code: CHECKER_HOLD, level: code === "needs_vendor" ? "warn" : "review", detail: w.said ?? `the Checker agent holds it for a person: ${w.reason}` }))];
+    : { code: CHECKER_HOLD, level: code === "needs_vendor" && !own ? "warn" : "review", detail: w.said ?? `the Checker agent holds it for a person: ${w.reason}` }))];
 }
 
 /** The words as they stand on the invoice itself, for one whose decision rows are not in this ledger. */
@@ -340,6 +341,8 @@ export function recordChecked(db: DB, invoiceId: string, out: CheckerOutcome, st
     // The case Claude decided on, so an unchanged one is not asked again (decidedBefore), what was on record when it was
     // asked and what started the question (standingWords), and whether this row is that earlier decision: used again, it counts in no figure and no alarm.
     ...(out.source === "claude" && out.caseSha256 ? { case_sha256: out.caseSha256 } : {}), ...(out.source === "claude" && out.askedAfter !== undefined ? { asked_after: out.askedAfter } : {}), ...(out.source === "claude" && out.askedBy && !out.reused ? { asked_by: out.askedBy } : {}), ...(out.reused ? { reused: true } : {}),
+    // The model could not be asked: only then do code's checks stand in for a payment made alone (./pay.ts payAlone).
+    ...(out.source === "fallback" && out.run.down ? { model_down: true } : {}),
     // The always-pay script on the same case (scriptOn): what code would have done had the script decided.
     ...(out.script ? { script_outcome: out.script.outcome, script_overridden_by: out.script.overridden_by } : {}),
     // What the agent learned from: the CFO's past decisions it was given as precedent (only when Claude decided).

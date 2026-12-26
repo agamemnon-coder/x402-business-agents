@@ -112,8 +112,8 @@ export async function fileMail(env: { sql: Sql; blobs: Blobs; engine: (tenantId:
   const db = new TenantDb(env.sql, job.tenant_id);
   const row = await db.one<{ status: string; blob_key: string; note: string | null }>("inbound_mail", { id: job.mail_id });
   if (!row || row.status !== "queued") return { outcome: "skipped", note: row ? `already ${row.status}` : "no such e-mail" };
-  const mark = async (status: "done" | "refused", note: string): Promise<void> => {
-    await db.change(db.update("inbound_mail", { id: job.mail_id!, status: "queued" }, { status, note: note.slice(0, 500) }));
+  const mark = async (status: "done" | "refused", note: string, more: { filed?: number; left_json?: string } = {}): Promise<void> => {
+    await db.change(db.update("inbound_mail", { id: job.mail_id!, status: "queued" }, { status, note: note.slice(0, 500), ...more }));
   };
   try {
     const bytes = await env.blobs.get(row.blob_key);
@@ -147,7 +147,7 @@ export async function fileMail(env: { sql: Sql; blobs: Blobs; engine: (tenantId:
       await mark("refused", `${QUOTA_MAIL_NOTE}${q.message}`);
       return { outcome: "refused", note: q.message };
     }
-    let out: { kind: string; invoice: unknown };
+    let out: { kind: string; invoice: unknown; mail?: { brought: number; left: { n: number; why: string }[] } };
     try {
       if (fresh && !(await fresh.take())) return await waits(fresh.waits());
       // Who sent it, as Cloudflare Email Routing checked on arrival (../mailAuth.ts): anything but a pass holds its invoices.
@@ -176,7 +176,9 @@ export async function fileMail(env: { sql: Sql; blobs: Blobs; engine: (tenantId:
       }
     }
     const note = `filed by the cloud's engine (${out.kind})`;
-    await mark("done", note);
+    // 24 Dec 2026: what it brought, in counts and codes, so a mail without an invoice, or with a file left out, waits for a
+    // person (../mailLeft.ts) and is not simply done.
+    await mark("done", note, out.mail ? { filed: out.mail.brought, ...(out.mail.left.length ? { left_json: JSON.stringify(out.mail.left) } : {}) } : {});
     return { outcome: "filed", note };
   } catch (e) {
     const whole = redact(e instanceof Error ? e.message : String(e)), said = whole.slice(0, 400);

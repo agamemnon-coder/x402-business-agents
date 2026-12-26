@@ -294,6 +294,66 @@ describe("what the reviewer found (22 Dec 2026)", () => {
   });
 });
 
+describe("spend and VAT are answered for the period that was asked", () => {
+  let P: TestTenant;
+  const SAY = async (q: string, body: Record<string, unknown> = {}) => (await own(q, P.session, body)).text.replace(/\u00a0/g, " ");
+  beforeAll(async () => {
+    P = await c.tenant("periods");
+    const pay = (id: string, day: string, amount: string, vendor: string) => c.env.sql.run("INSERT INTO transactions (tenant_id, id, at, rail, direction, currency, moved, reconciliation, sort_key, version, body_json, body_sha256) VALUES (?, ?, ?, 'airwallex_transfer', 'out', 'EUR', 1, 'ok', ?, 1, ?, '')",
+      [P.id, id, `${day}T10:00:00Z`, `${day}|${id}`, JSON.stringify({ id, at: `${day}T10:00:00Z`, direction: "out", counterparty: vendor, amount, currency: "EUR", moved: true, status: "PAID", invoice: { vendor } })]);
+    await pay("p0", "2025-12-31", "11.00", "Oude Haven BV"); await pay("p1", "2026-03-10", "5000.00", "Oude Haven BV"); await pay("p2", "2026-10-31", "700.00", "April Design BV"); await pay("p3", "2026-11-03", "30.00", "Oude Haven BV");
+    const inv = (id: string, vendor: string) => c.env.sql.run("INSERT INTO invoices (tenant_id, id, vendor, invoice_no, due_date, currency, total, status, doc_sha256, received_at, updated_at, version, body_json, body_sha256) VALUES (?, ?, ?, ?, '2026-11-01', 'EUR', '1.00', 'paid', ?, '2026-10-01T09:00:00Z', '2026-10-01T09:00:00Z', 1, ?, 'x')", [P.id, id, vendor, id, id, JSON.stringify({ id, vendor, invoice_no: id, status: "paid", currency: "EUR", total: "1.00", due_date: "2026-11-01" })]);
+    await inv("AP-P1", "April Design BV"); await inv("AP-P2", "Oude Haven BV");
+  });
+
+  it("a day, week, month, quarter or year, by its word or its name, in both languages, and the answer names it", async () => {
+    for (const [q, re] of [
+      ["How much did we spend this month?", /€ 30\.00 was paid this month/], ["Hoeveel hebben we deze maand uitgegeven?", /deze maand € 30,00/],
+      ["How much did we spend last month?", /€ 700\.00 was paid last month \(October 2026\)/], ["Hoeveel hebben we vorige maand uitgegeven?", /vorige maand \(oktober 2026\) € 700,00/],
+      ["How much did we spend in October?", /€ 700\.00 was paid in October 2026/], ["Hoeveel hebben we in oktober uitgegeven?", /in oktober 2026 € 700,00/],
+      ["How much did we spend in December?", /€ 11\.00 was paid in December 2025/], ["Hoeveel gaven we uit in maart 2026? Wat is uitgegeven in maart 2026?", /in maart 2026 € 5\.000,00/],
+      ["How much did we spend today?", /Nothing was paid today/], ["Hoeveel is er gisteren uitgegeven?", /gisteren niets betaald/],
+      ["How much did we spend last week?", /€ 700\.00 was paid last week \(26 October to 1 November 2026\)/],
+      ["How much did we spend last quarter?", /Nothing was paid last quarter \(Q3 2026\)/], ["Hoeveel is er uitgegeven in het eerste kwartaal?", /in kwartaal 1 van 2026 € 5\.000,00/],
+      ["How much did we spend this year?", /€ 5,730\.00 was paid this year \(2026\)/], ["Hoeveel hebben we vorig jaar uitgegeven?", /vorig jaar \(2025\) € 11,00/], ["What did we spend in 2025?", /€ 11\.00 was paid in 2025/],
+      ["What did we spend on 31 October?", /€ 700\.00 was paid on 31 October 2026/], ["What did we spend since October?", /€ 730\.00 was paid since 1 October 2026/], ["Wat is er de afgelopen 14 dagen uitgegeven?", /in de laatste 14 dagen € 730,00/],
+    ] as const) expect(await SAY(q), q).toMatch(re);
+  });
+
+  it("with no period asked, the total says it is of all the time there was", async () => {
+    expect(await SAY("What did we spend?")).toMatch(/€ 5,741\.00 was paid since you started/);
+    expect(await SAY("Wat hebben we tot nu toe uitgegeven?")).toMatch(/sinds je begon € 5\.741,00/);
+    expect(await SAY("What did we spend at Oude Haven?")).toMatch(/€ 5,041\.00 was paid to Oude Haven BV since you started/);
+  });
+
+  it("a period it cannot read is said to be one, never answered with another total", async () => {
+    for (const q of ["What did we spend next month?", "What did we spend last weekend?", "What did we spend between March and October?", "What did we spend until October?", "What did we spend per month?", "What did we spend on 2026-10-31?", "What did we spend in the last 3 months?"]) { const a = await SAY(q); expect(a, q).toMatch(/can't say it for that period/); expect(a, q).not.toMatch(/€|was paid/); }
+    for (const q of ["Wat hebben we volgende maand uitgegeven?", "Wat is er afgelopen zomer uitgegeven?", "Wat is er drie weken geleden uitgegeven?"]) { const a = await SAY(q); expect(a, q).toMatch(/Voor die periode kan ik het niet zeggen/); expect(a, q).not.toMatch(/€/); }
+  });
+
+  it("a month is no supplier, and a supplier named after a month is still one", async () => {
+    expect(await SAY("What did we spend in October at Oude Haven?")).toMatch(/Nothing was paid to Oude Haven BV in October 2026/);
+    expect(await SAY("What did we spend at April Design?")).toMatch(/€ 700\.00 was paid to April Design BV since you started/);
+    expect(await SAY("What did we spend in April?")).toMatch(/Nothing was paid in April 2026/);
+    expect(await SAY("What did we spend at Nergens Bekend?")).toMatch(/no supplier called Nergens Bekend/);
+  });
+
+  it("a follow-up is about its own period, not the one before it", async () => {
+    const after = (q: string) => ({ history: [{ role: "user", text: q }, { role: "assistant", text: "€ 30.00." }] });
+    expect(await SAY("And last month?", after("How much did we spend this month?"))).toMatch(/€ 700\.00 was paid last month/);
+    expect(await SAY("And last month?", after("How much did we spend this month"))).toMatch(/€ 700\.00 was paid last month/);
+  });
+
+  it("VAT is given for the quarter asked, and any other period is said to be none it can give", async () => {
+    expect(await SAY("How much VAT can we claim?")).toMatch(/^This quarter \(2026Q4\)/);
+    expect(await SAY("How much VAT can we claim for last quarter?")).toMatch(/^In 2026Q3 your books hold/);
+    expect(await SAY("Hoeveel btw was het in kwartaal 1?")).toMatch(/^In 2026Q1 staat er/);
+    expect(await SAY("What is the VAT of 2025Q4?")).toMatch(/^In 2025Q4/);
+    expect(await SAY("How much VAT can we claim for October?")).toMatch(/^I can only give VAT by the quarter\. This quarter \(2026Q4\)/);
+    expect(await SAY("Hoeveel btw was het vorig jaar?")).toMatch(/^Ik kan de btw alleen per kwartaal geven\. Dit kwartaal \(2026Q4\)/);
+  });
+});
+
 describe("the fixed answers say what the code does", () => {
   const all = (id: string) => { const t = PLAIN_TOPICS.find((x) => x.id === id)!; return [t.en, t.nl]; };
   it("the days, the hours and the size are the code's own", () => {

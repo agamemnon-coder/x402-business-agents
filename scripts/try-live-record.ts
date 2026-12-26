@@ -306,7 +306,8 @@ try {
   await v.locator("#v-verdict").waitFor({ state: "visible", timeout: 30_000 });
   steps.verify_ms = since(t);
   await v.waitForTimeout(300);
-  const verdict = (await v.locator("#v-verdict").innerText()).replace(/\s+/g, " ").trim();
+  // The stamp is one word since 24 Dec 2026; the whole verdict is in the status line a screen reader hears.
+  const verdict = ((await v.locator("#v-status").textContent()) ?? "").replace(/\s+/g, " ").trim();
   const checks = await v.locator("#v-checks li").count();
   ok(validVerdict(verdict), `/verify, the downloaded proof: ${verdict}`);
   const cli = await verifyProofBundle(JSON.parse(readFileSync(file, "utf8")));
@@ -314,11 +315,12 @@ try {
   let pastedVerdict: string | null = null;
   if (spBody?.proof) {
     await v.reload({ waitUntil: "load" });
+    await v.locator("details:has(#v-paste)").evaluateAll((ds) => ds.forEach((d) => d.setAttribute("open", ""))); // behind a closed line since 24 Dec 2026
     await v.locator("#v-paste").fill(JSON.stringify(spBody.proof));
     await v.locator("#v-check").click();
     await v.locator("#v-verdict").waitFor({ state: "visible", timeout: 30_000 });
     await v.waitForTimeout(300);
-    pastedVerdict = (await v.locator("#v-verdict").innerText()).replace(/\s+/g, " ").trim();
+    pastedVerdict = ((await v.locator("#v-status").textContent()) ?? "").replace(/\s+/g, " ").trim();
     ok(validVerdict(pastedVerdict), `/verify, the paid proof pasted: ${pastedVerdict}`);
   }
   await v.close();

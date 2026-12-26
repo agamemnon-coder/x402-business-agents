@@ -4,6 +4,7 @@
 // idempotent payout (src/executors/paymentBatch.ts runs them one by one). Taking a line out supersedes the batch and
 // files a new one of the rest, with a new hash, so nothing is ever approved that the CFO did not see in the list.
 
+import { BATCH_REMOVAL_TAG } from "../lib/batchRemoval.js";
 import { audit, type Actor } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
@@ -93,7 +94,7 @@ export function createBatch(db: DB, ids: string[], createdBy: Actor, now = new D
 export function batchRemovalSha256(batchSha256: string, lineId: string): string {
   if (!/^[0-9a-f]{64}$/.test(batchSha256)) throw new Error("a terms hash is 64 lowercase hex characters");
   if (!/^P-\d{4,}$/.test(lineId)) throw new Error("a line is a proposal id like P-0012");
-  return sha256Hex(`kit11 batch-remove v1 ${batchSha256} ${lineId}`);
+  return sha256Hex(`${BATCH_REMOVAL_TAG} ${batchSha256} ${lineId}`);
 }
 
 /**
@@ -116,6 +117,37 @@ export function removeBatchLine(db: DB, batchId: string, lineId: string, by: str
   }).immediate();
   const waiting = rest.filter((id) => lineRefusal(db, id, now) === null);
   return waiting.length ? createBatch(db, waiting, "treasury", now) : null;
+}
+
+/**
+ * Closes a waiting batch and every payment in it, before anybody's last signature: all of them superseded in one write, so
+ * none can be signed any more and each invoice is ready to pay again. Only while it waits: once approved, a batch is
+ * cancelled by cancelApproved (./approvals.ts). `by` is the signed-in person; the caller has checked they may approve. It is
+ * a person's no to each payment in it (./refusedBefore.ts): code never pays one of them alone after that.
+ */
+export function withdrawBatch(db: DB, batchId: string, by: string, now = new Date()): { ok: true; cancelled: string[] } | { ok: false; reason: string } {
+  return db.transaction((): { ok: true; cancelled: string[] } | { ok: false; reason: string } => {
+    const b = row(db, batchId);
+    if (!b || b.kind !== BATCH_KIND) return { ok: false, reason: `${batchId} is not a batch` };
+    if (b.status !== "PENDING_APPROVAL") return { ok: false, reason: `${batchId} is ${b.status}, not waiting for approval; nothing changed` };
+    const sup = db.prepare("UPDATE proposals SET status = 'SUPERSEDED' WHERE proposal_id = ? AND status = 'PENDING_APPROVAL'");
+    const cancelled = [batchId, ...batchLinesOf(db, batchId).map((l) => l.proposal_id)].filter((id) => sup.run(id).changes === 1);
+    for (const id of cancelled) audit(db, "human", "proposal.superseded", id, { reason: `${id === batchId ? "" : `batch ${batchId} was `}cancelled by ${by.slice(0, 120)} before it was signed; nothing was paid, and it can be filed again; a person signs it`, refused_by_person: true, terms_sha256: row(db, id)!.terms_sha256 }, now);
+    return { ok: true, cancelled };
+  }).immediate();
+}
+
+/**
+ * Closes the payments filed for a batch that was then refused, for good: superseded, as a cancelled batch's are. Nobody had
+ * signed them. One that a person decided or that another waiting batch holds meanwhile stays.
+ */
+export function withdrawLines(db: DB, lineIds: readonly string[], why: string, now = new Date()): string[] {
+  return db.transaction((): string[] => {
+    const sup = db.prepare("UPDATE proposals SET status = 'SUPERSEDED' WHERE proposal_id = ? AND status = 'PENDING_APPROVAL'");
+    const closed = lineIds.filter((id) => !openBatchOf(db, id) && sup.run(id).changes === 1);
+    for (const id of closed) audit(db, "treasury", "proposal.superseded", id, { reason: `its batch was refused: ${why}`.slice(0, 500), terms_sha256: row(db, id)!.terms_sha256 }, now);
+    return closed;
+  }).immediate();
 }
 
 /** The proof that one payment was in a signed batch: both canonical texts, so anyone can recompute the two hashes. */

@@ -1,7 +1,8 @@
 // The kinds of approval key the FIDO Alliance reports unsafe, in a company's engine in Purser Cloud (26 Dec 2026). The
 // Cloud reads and checks the list once a day for all (../keyModels.ts); this puts it in the company's own ledger, where the
-// engine's refusals read it as a runner's do (src/passkey/modelStatus.ts): a key of such a model signs nothing new and
-// vouches for no other key, and what it signed before stands.
+// engine's refusals read it as a runner's do (src/passkey/modelStatus.ts): a key of such a model approves nothing new and
+// vouches for no other key, and what it signed before stands. Its "no" still counts, since that only ever stops a payment: a
+// rejection, or one payment taken out of a batch.
 //
 //   when       before every engine action, as the sanctions list (./sanctionsLoad.ts withSanctionsList); D1 is asked at most
 //              every KEY_MODELS_RECHECK_MS per engine (one small row). The daily job opens every company's engine after it

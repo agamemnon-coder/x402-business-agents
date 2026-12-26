@@ -28,7 +28,7 @@ const NOT_SERVED = new Set(["_headers", "_redirects", ".assetsignore"]);
  * Files the Worker reads for itself and answers 404 for (cloud/src/edgeAssets.ts WORKER_FIRST; the sanctions list of
  * cloud/src/sanctionsList.ts). Listed with their SHA-384 and size, without a route: the live check has nothing to fetch.
  */
-export const WORKER_ONLY: ReadonlySet<string> = new Set(["assets/sanctions-list.json"]);
+export const WORKER_ONLY: ReadonlySet<string> = new Set(["assets/sanctions-list.json", "assets/demo-company.json"]);
 
 /** Every file under dir, as posix paths relative to it, sorted (byte order). */
 export function listFiles(dir: string): string[] {

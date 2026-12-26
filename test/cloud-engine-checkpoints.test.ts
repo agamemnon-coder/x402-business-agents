@@ -281,6 +281,20 @@ describe("with PURSER_CLOUD_CHECKPOINT_KEY: each company's checkpoints, signed w
     expect((await api.status()).audit_checkpoints).toMatchObject({ state: "ok", latest: { n: 1 } });
     expect((db.prepare(`SELECT n FROM ${ANCHORS} WHERE tenant_id = ?`).get(A) as { n: number }).n).toBeGreaterThan(0);
   });
+
+  it("the object mails the owners itself, through the Worker's own e-mail binding and with no key; a refused mail stops nothing (26 Dec)", async () => {
+    for (const works of [true, false]) {
+      const db = cloud(), o = object(), sent: { to: string; from: { email: string } }[] = [];
+      db.prepare("INSERT INTO users (id, tenant_id, display_name, role, email, created_at) VALUES ('u_anna', ?, 'Anna', 'owner', 'anna@example.com', '2026-11-01')").run(A);
+      const env = { PURSER_CLOUD_CHECKPOINT_KEY: SECRET, ALERT_EMAIL_SENDER: "notices@purseragent.com", ALERT_EMAIL: { send: async (m: (typeof sent)[number]) => { sent.push(m); if (!works) throw Object.assign(new Error("no anna@example.com"), { code: "E_RECIPIENT_SUPPRESSED" }); return { messageId: "x" }; } } };
+      await toProposal(await open(o, db, A, env));
+      sent.length = 0;
+      o.raw.exec(`DELETE FROM ${TABLE}`);
+      db.prepare(`UPDATE ${ANCHORS} SET n = 0 WHERE tenant_id = ?`).run(A);
+      expect((await (await open(o, db, A, env)).status()).audit_checkpoints).toMatchObject({ state: "ok" });
+      expect(sent).toEqual([expect.objectContaining({ to: "anna@example.com", from: { email: "notices@purseragent.com", name: "Purser" }, subject: "[Purser] The audit checkpoints of the company's engine started afresh" })]);
+    }
+  });
 });
 
 describe("four eyes on by default reaches a company seeded before it (A2, 5 Dec)", () => {

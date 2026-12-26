@@ -25,6 +25,8 @@
 //   settled.error shows the engine's words and the retry route on the visitor's button. Files fetched with the session
 //   open from blob URLs (BLOBS), revoked on the next screen. Screen 6 (company): the export, start again, the runs.
 // - Icons are SVG elements made one by one with createElementNS from shape data (src/ui/icons.ts), never from markup.
+// A comment inside a page's script stands as ${/* … */""} (25 Dec 2026): it stays here to read and is in neither the
+// page nor the Worker's bundle, which carried 130 KB gzipped of such comments.
 import { ICON_LINKS } from "./brand.js";
 import { previewTags } from "../../src/ui/meta.js";
 import { TRY_FULL_PATH } from "../../src/lib/tryRedirect.js";

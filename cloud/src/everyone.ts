@@ -170,7 +170,7 @@ const evEnds=(text)=>text.split(/(\u2026[0-9A-Z]{1,4}\b)/).filter(Boolean).flatM
 function easyBtn(){const b=evEl('button','ev-btn ev-easy',evw('easy'));b.type='button';b.setAttribute('aria-pressed',String(easyOn()));b.onclick=()=>easySet(!easyOn());return b}
 const otherWay=()=>evEl('p','fine ev-other',evw('other_way'));
 ${/* The account on file, in sight beside the payee of the terms (at: an element for each payment), its height kept while it is read. */""}
-const fileSlots=(at)=>at.map((e)=>{const s=evEl('span','ev-file');e.append(s);return s});
+const fileSlots=(at)=>at.map((e)=>{const s=evEl('span','ev-file'),t=e.querySelector('.bt-take');if(t)t.before(s);else e.append(s);return s});
 function fillFile(s,raw,f){const x=f?sayFile(raw,f,evLang()):{state:'file_error',short:evw('file_error'),say:evw('file_error')};if(!x)return s.remove();
   const eye=evEl('span','',x.short);eye.setAttribute('aria-hidden','true');s.dataset.state=x.state;s.replaceChildren(eye,evEl('span','vh',' '+x.say))}
 ${/* The signed last four of each payment, as sayTerms reads them. */""}

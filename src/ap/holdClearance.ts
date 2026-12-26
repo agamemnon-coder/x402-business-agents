@@ -51,7 +51,9 @@ export const clearedBy = (f: Finding, c: HoldClearance | null, content: string):
 export function withClearance(findings: readonly Finding[], c: HoldClearance | null, content: string): Finding[] {
   if (!c || c.content_sha256 !== content) return [...findings];
   const out = findings.map((f) => clearedBy(f, c, content));
-  return [...out, { code: CLEARED_FINDING, level: "warn", detail: `a person looked at what held this invoice and carried on with their passkey (${c.clearance_id}): it is paid only with the approver's own signature, never alone` }];
+  // A sandbox company's own bill is paid at its own bank, never by Purser: nothing is signed for it here.
+  const then = realIbanOf(findings) ? "Purser never pays this one" : "it is paid only with the approver's own signature, never alone";
+  return [...out, { code: CLEARED_FINDING, level: "warn", detail: `a person looked at what held this invoice and carried on with their passkey (${c.clearance_id}): ${then}` }];
 }
 
 /**

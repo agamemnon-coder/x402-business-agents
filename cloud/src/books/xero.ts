@@ -16,7 +16,7 @@
 // Status: built and tested against a stand-in shaped like these pages; not yet run against a Xero demo company.
 
 import { accessToken, ConnectRefused, type ConnectEnv } from "../connect.js";
-import { bookedBills, type BookedBill } from "../bookCodes.js";
+import { billLine, bookedBills, type BookedBill } from "../bookCodes.js";
 import { fromB64, sha256Hex } from "../crypto.js";
 import { logEvent } from "../log.js";
 import type { Sql } from "../store.js";
@@ -55,7 +55,7 @@ export function xeroBill(b: BookedBill): Record<string, unknown> {
     LineItems: b.lines.map((l) => {
       // Without the company's own tax type for it, VAT that is no Dutch input VAT is part of the cost: a draft never claims it.
       const cost = l.claimed !== "yes" && !l.own_vat;
-      return { Description: clean(`${b.vendor} invoice ${b.invoice_no} (Purser ${b.id})`, 4000), Quantity: 1, UnitAmount: (l.net_cents + (cost ? l.vat_cents : 0)) / 100, ...(l.account ? { AccountCode: l.account } : {}), ...(l.own_vat ? { TaxType: l.vat_code } : {}), TaxAmount: cost ? 0 : l.vat_cents / 100 };
+      return { Description: clean(billLine(b), 4000), Quantity: 1, UnitAmount: (l.net_cents + (cost ? l.vat_cents : 0)) / 100, ...(l.account ? { AccountCode: l.account } : {}), ...(l.own_vat ? { TaxType: l.vat_code } : {}), TaxAmount: cost ? 0 : l.vat_cents / 100 };
     }),
   };
 }
@@ -66,6 +66,8 @@ export interface XeroPushResult {
   pushed: { invoice_id: string; xero_invoice_id: string }[];
   already: number;
   failed: { invoice_id: string; reason: string }[];
+  /** Bills not sent because Purser still holds them (../connections.ts bills): named, so nobody takes the push for the whole. */
+  held: string[];
   /** Invoices left for the next push (more than XERO_PUSH_MAX, or Xero asked to slow down). */
   remaining: number;
   /** Bills not sent because a line has no code yet (GET /v1/books/codes, `needs`). */
@@ -82,9 +84,9 @@ export async function pushBillsToXero(sql: Sql, env: ConnectEnv, a: { tenantId: 
   if (!org || !GUID.test(org)) throw new ConnectRefused(409, "the connected Xero organisation is not known; disconnect and connect Xero again");
   const db = new TenantDb(sql, a.tenantId);
   const done = new Set((await db.select<{ invoice_id: string }>("books_pushes", { provider: "xero" })).map((r) => r.invoice_id));
-  const { bills: all, needs } = await bookedBills(db, a.from, a.to);
+  const { bills: all, needs, held } = await bookedBills(db, a.from, a.to);
   const todo = all.filter((b) => !done.has(b.id));
-  const out: XeroPushResult = { organisation: org, status: "draft", pushed: [], already: all.length - todo.length, failed: [], remaining: 0, needs_code: needs.filter((n) => !done.has(n.invoice_id)).length };
+  const out: XeroPushResult = { organisation: org, status: "draft", pushed: [], already: all.length - todo.length, failed: [], remaining: 0, needs_code: needs.filter((n) => !done.has(n.invoice_id)).length, held: held.filter((id) => !done.has(id)) };
   let i = 0;
   for (; i < todo.length && i < XERO_PUSH_MAX; i++) {
     const b = todo[i]!;
@@ -120,6 +122,6 @@ export async function pushBillsToXero(sql: Sql, env: ConnectEnv, a: { tenantId: 
     out.failed.push({ invoice_id: b.id, reason: errs.length ? `Xero: ${errs.slice(0, 3).join("; ")}` : `Xero answered ${res.status}` });
   }
   out.remaining = todo.length - i;
-  logEvent("info", "xero.bills_pushed", { tenant: a.tenantId, pushed: out.pushed.length, failed: out.failed.length, remaining: out.remaining }, a.now);
+  logEvent("info", "xero.bills_pushed", { tenant: a.tenantId, pushed: out.pushed.length, failed: out.failed.length, held: out.held.length, remaining: out.remaining }, a.now);
   return out;
 }

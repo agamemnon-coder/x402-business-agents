@@ -27,6 +27,7 @@ import { allAnswered, supportFor } from "../../src/guard/plan.js";
 import { CAP_ALERT, guardPass, ofTheLastDay, type ActionRecord, type GuardLogEntry, type GuardPort, type PassReport } from "../../src/guard/guard.js";
 import { guardModel, type TriageAsk } from "../../src/guard/triage.js";
 import { undo, type PasskeyProof, type UndoResult } from "../../src/guard/undo.js";
+import { isAloneAgent } from "../../src/lib/aloneAgents.js";
 import { atLeast, GUARD_TRIAGE_PER_HOUR, payeeKey, type GuardAction, type GuardEvent, type GuardFinding, type GuardSeverity } from "../../src/guard/types.js";
 import type { Alarm } from "../../src/sentinel/alarms.js";
 import { dispatchGuardAlert, noLinks, type AlertProviders } from "./alerts.js";
@@ -49,7 +50,8 @@ export const GUARD_CRON = "*/5 * * * *";
 export const GUARD_WINDOW_HOURS = 24;
 /** Companies looked at per pass at most; with more, each pass goes on where the last one stopped (nextTurn). */
 export const GUARD_TENANTS_MAX = 200;
-export const GUARD_ROWS_MAX = 2000;
+/** Rows of one company's day one pass reads at most, per log, the newest first; a larger day is written to the log. */
+export const GUARD_ROWS_MAX = 5000;
 /** Of one minute's counted events of one kind and passkey, how many a detector is given: the most any burst threshold asks (src/guard/detectors.ts). */
 export const GUARD_MISSED_PER_COUNT = 25;
 
@@ -115,8 +117,10 @@ export async function tenantEvents(sql: Sql, tenantId: string, now: Date, hours 
   const since = new Date(now.getTime() - hours * 3_600_000).toISOString();
   const db = new TenantDb(sql, tenantId);
   const out: GuardEvent[] = [];
+  const whole = <T>(from: string, r: { rows: T[]; cut: boolean }): T[] => { if (r.cut) logEvent("warn", "guard_rows_cut", { tenant: tenantId, from, read: r.rows.length }, now); return r.rows; };
   try {
-    for (const r of await sql.all<{ seq: number; at: string; kind: string; detail_json: string; route: string | null; status: number | null; actor: string | null }>("SELECT seq, at, kind, detail_json, route, status, actor FROM security_log WHERE tenant_id = ? AND at >= ? ORDER BY seq DESC LIMIT ?", [tenantId, since, GUARD_ROWS_MAX])) {
+    const log = await sql.all<{ seq: number; at: string; kind: string; detail_json: string; route: string | null; status: number | null; actor: string | null }>("SELECT seq, at, kind, detail_json, route, status, actor FROM security_log WHERE tenant_id = ? AND at >= ? ORDER BY seq DESC LIMIT ?", [tenantId, since, GUARD_ROWS_MAX + 1]);
+    for (const r of whole("security_log", { rows: log.slice(0, GUARD_ROWS_MAX), cut: log.length > GUARD_ROWS_MAX })) {
       const e = securityLogEvent(tenantId, r); if (e) out.push(e);
     }
     // Those past the log's cap on strangers, from their counters: a full log never blinds a detector (./securityLog.ts).
@@ -128,11 +132,11 @@ export async function tenantEvents(sql: Sql, tenantId: string, now: Date, hours 
       }
     }
   } catch { /* no security log yet */ }
-  for (const r of await db.select<{ id: string; at: string; kind: string; detail_json: string }>("security_events", { at: { op: ">=", v: since } }, { order: ["at"], desc: true, limit: GUARD_ROWS_MAX })) {
+  for (const r of whole("security_events", await db.upTo<{ id: string; at: string; kind: string; detail_json: string }>("security_events", { at: { op: ">=", v: since } }, { order: ["at", "id"], desc: true, max: GUARD_ROWS_MAX }))) {
     const e = securityEventEvent(tenantId, r); if (e) out.push(e);
   }
   try {
-    for (const r of await db.select<{ seq: number; ts: string; actor: string; event: string; subject: string | null; payload_json: string }>("audit_rows", { ts: { op: ">=", v: since } }, { order: ["seq"], desc: true, limit: GUARD_ROWS_MAX })) {
+    for (const r of whole("audit_rows", await db.upTo<{ seq: number; ts: string; actor: string; event: string; subject: string | null; payload_json: string }>("audit_rows", { ts: { op: ">=", v: since } }, { order: ["seq"], desc: true, max: GUARD_ROWS_MAX }))) {
       // A person's own acts are the security log's, under their id: the passkey in the ledger is that same person again.
       for (const e of auditRowEvents(tenantId, r)) { if (e.who?.startsWith("passkey:")) { delete e.who; delete e.act; } out.push(e); }
     }
@@ -147,36 +151,44 @@ export async function tenantEvents(sql: Sql, tenantId: string, now: Date, hours 
 
 /**
  * The guard's reach into a company's engine: its own hold on one payment (src/engine/host.ts guardHold), its freeze of one
- * payee (guardFreeze), the list of those (guardFrozen) and the alarm pause (alarmPause: armed on a critical alarm for at most an hour, lifted only on an owner's undo with the passkey), nothing else.
+ * payee (guardFreeze) and pause of one agent (guardPause), the lists of those (guardFrozen, guardPaused) and the alarm pause (alarmPause: armed on a critical alarm for at most an hour, lifted only on an owner's undo with the passkey), nothing else.
  * With it, a held payment does not run even when it was approved before the hold and waits out its cancel window: the
  * engine's beginExecution refuses it at the window's end, at a retry or a release.
  */
-export type GuardEngine = (tenantId: string) => Pick<EngineApi, "guardHold" | "guardFreeze" | "guardFrozen" | "alarmPause" | "status"> | undefined;
+export type GuardEngine = (tenantId: string) => Pick<EngineApi, "guardHold" | "guardFreeze" | "guardFrozen" | "guardPause" | "guardPaused" | "alarmPause" | "status"> | undefined;
 export interface GuardCloudEnv { sql: Sql; outbound?: Outbound | undefined; alerts?: AlertProviders | undefined; retryDelayMs?: number | undefined; origin?: string; engine?: GuardEngine | undefined }
 
-/** Freezes a payee in the company's engine, or frees it; throws unless the engine did. */
-async function inEngine(env: GuardCloudEnv, tenant: string, payee: string, on: boolean, by: string): Promise<void> {
-  const e = env.engine?.(tenant), what = on ? "freeze" : "free";
-  if (!e) throw new Error(`the engine is not reachable: it did not ${what} the payee`);
-  const r = await e.guardFreeze({ payee, on, by });
-  if (!r.ok) throw new Error(`the engine did not ${what} the payee: ${r.reason}`);
+/** What the engine holds until an owner's undo: a payee frozen, an agent paused. */
+type Held = "freeze_payee" | "pause_agent";
+/** Freezes a payee or pauses an agent in the company's engine, or ends that; throws unless the engine did. */
+async function inEngine(env: GuardCloudEnv, tenant: string, held: Held, target: string, on: boolean, by: string): Promise<void> {
+  const freeze = held === "freeze_payee", e = env.engine?.(tenant), what = freeze ? `${on ? "freeze" : "free"} the payee` : `${on ? "pause" : "resume"} the agent`;
+  if (!e) throw new Error(`the engine is not reachable: it did not ${what}`);
+  const r = freeze ? await e.guardFreeze({ payee: target, on, by }) : await e.guardPause({ agent: target, on, by });
+  if (!r.ok) throw new Error(`the engine did not ${what}: ${r.reason}`);
 }
 
 /**
  * An active row for every payee the engine holds frozen (`frozen`, its keys) that has none (22 Dec): undone and then the
  * engine restored to before the undo, a restart between the undo's two steps, or a row that could not be written after the
  * freeze. Without one no owner could undo it. Asked when the engine opens (./engine/freezesKept.ts) and in every pass;
- * it only adds rows, once each, and frees nobody.
+ * it only adds rows, once each, and frees nobody. `action` pause_agent: the same for the agents the engine holds paused.
  */
-export async function rowsForFrozen(sql: Sql, tenantId: string, frozen: readonly string[], now: Date): Promise<string[]> {
+export async function rowsForFrozen(sql: Sql, tenantId: string, frozen: readonly string[], now: Date, action: Held = "freeze_payee", still?: () => Promise<readonly string[]>): Promise<string[]> {
   if (!frozen.length) return [];
   await guardTables(sql);
   const made: string[] = [];
   for (const payee of frozen) {
-    const why = "frozen in the engine, with no freeze here to undo: this is the freeze an owner undoes";
-    const r = await sql.run(`INSERT INTO guard_actions (tenant_id, id, at, action, target, finding, why, origin, status) SELECT ?, ?, ?, 'freeze_payee', ?, '${ENGINE_FROZEN}', ?, 'detector', 'active'
-      WHERE NOT EXISTS (SELECT 1 FROM guard_actions WHERE tenant_id = ? AND action = 'freeze_payee' AND target = ? AND status = 'active')`, [tenantId, newId("ga"), now.toISOString(), payee, why, tenantId, payee]);
+    const why = action === "freeze_payee" ? "frozen in the engine, with no freeze here to undo: this is the freeze an owner undoes" : "paused in the engine, with no pause here to undo: this is the pause an owner undoes";
+    const r = await sql.run(`INSERT INTO guard_actions (tenant_id, id, at, action, target, finding, why, origin, status) SELECT ?, ?, ?, '${action}', ?, '${ENGINE_FROZEN}', ?, 'detector', 'active'
+      WHERE NOT EXISTS (SELECT 1 FROM guard_actions WHERE tenant_id = ? AND action = '${action}' AND target = ? AND status = 'active')`, [tenantId, newId("ga"), now.toISOString(), payee, why, tenantId, payee]);
     if (r.changes) made.push(payee);
+  }
+  // An owner's undo may have finished since `frozen` was read: the engine is asked again, and a row it no longer holds is
+  // closed at once, or the next pass would set again what the owner ended.
+  if (made.length && still) {
+    const holds = await still();
+    for (const t of made.filter((x) => !holds.includes(x))) await sql.run(`UPDATE guard_actions SET status = 'done' WHERE tenant_id = ? AND action = '${action}' AND target = ? AND finding = '${ENGINE_FROZEN}' AND status = 'active'`, [tenantId, t]);
   }
   if (made.length) logEvent("warn", "guard_freeze_row_restored", { tenant: tenantId, payees: made.length });
   return made;
@@ -259,7 +271,7 @@ async function tellMissed(env: GuardCloudEnv, tenantId: string, ids: readonly st
     WHERE u.tenant_id = ? AND u.role = 'owner' AND u.erased_at IS NULL AND u.email IS NOT NULL AND pa.deactivated_at IS NULL`, [tenantId]);
   for (const o of owners.filter((x) => ids.includes(x.id))) {
     let ok: boolean;
-    try { ok = (await email.send({ to: o.email, subject: `[Purser] ${NOTICE_WORDS["guard.alert"]!}`, text: noLinks(m.text), idempotencyKey: `guard.missed|${tenantId}|${m.key}|${o.id}` })).ok; } catch { ok = false; }
+    try { ok = (await email.send({ to: o.email, subject: `[Purser] ${NOTICE_WORDS["guard.alert"]!}`, text: noLinks(m.text), idempotencyKey: `guard.missed|${tenantId}|${m.key}|${o.id}`, tenant: tenantId })).ok; } catch { ok = false; }
     if (ok) out.told++; else out.missed.push(o.id);
     logEvent(ok ? "info" : "warn", "guard_missed_owner_email", { tenant: tenantId, owner: o.id, status: ok ? "sent" : "failed" }, now);
   }
@@ -291,12 +303,17 @@ export function cloudPort(env: GuardCloudEnv, now: () => Date = () => new Date()
       if (e) { const r = await e.guardHold({ proposal_id: id, on: true, by: "purser-guard" }); if (!r.ok) throw new Error(`the engine did not hold it: ${r.reason}`); }
       await restrict(t, "hold_payment", id, a, now());
     },
-    pauseAgent: async (t, agent, a) => { await restrict(t, "pause_agent", agent, a, now()); },
+    async pauseAgent(t, agent, a) {
+      // The engine first, as for a freeze: it is what pays nothing alone while the Payer or the Checker is paused. Another
+      // agent's pause stays the row the pay routes read (guardGate): it must not stop what the CFO signed.
+      if (env.engine && isAloneAgent(agent)) await inEngine(env, t, "pause_agent", agent, true, "purser-guard");
+      await restrict(t, "pause_agent", agent, a, now());
+    },
     async freezePayee(t, payee, a) {
       // The engine first, as for a hold: it is what no payment passes. One it does not take is not reported as done: no
       // row, and the next pass freezes it again. Without engines here nothing pays; one that opens later reads the row
       // before it acts (./engine/freezesKept.ts).
-      if (env.engine) await inEngine(env, t, payee, true, "purser-guard");
+      if (env.engine) await inEngine(env, t, "freeze_payee", payee, true, "purser-guard");
       await restrict(t, "freeze_payee", payee, a, now());
     },
     requireStepUp: (t, a) => restrict(t, "require_step_up", t, a, now()),
@@ -472,7 +489,20 @@ export async function guardCron(env: GuardCloudEnv & { askModel?: AskModel | nul
     // An alarm pause the engine no longer holds (it ended by itself, or was lifted) is closed: nothing to undo.
     try { await closeEndedPauses(env.sql, env.engine, t); } catch { /* the row stays active; the next pass asks again */ }
     // A payee frozen in the engine that no row here says: it gets one, or no owner could undo it.
-    try { const e = env.engine?.(t); if (e) await rowsForFrozen(env.sql, t, await e.guardFrozen(), now); }
+    // And the other way round: a freeze or a pause that stands here and not in the engine is set there again.
+    try {
+      const e = env.engine?.(t);
+      if (e) {
+        const held = { freeze_payee: await e.guardFrozen(), pause_agent: await e.guardPaused() };
+        await rowsForFrozen(env.sql, t, held.freeze_payee, now, "freeze_payee", () => e.guardFrozen());
+        await rowsForFrozen(env.sql, t, held.pause_agent, now, "pause_agent", () => e.guardPaused());
+        for (const r of await env.sql.all<{ action: Held; target: string }>("SELECT DISTINCT action, target FROM guard_actions WHERE tenant_id = ? AND action IN ('freeze_payee', 'pause_agent') AND status = 'active'", [t]))
+          if (!held[r.action].includes(r.target) && (r.action === "freeze_payee" || isAloneAgent(r.target))) {
+            // One the engine refuses keeps none of the others from being set.
+            try { await inEngine(env, t, r.action, r.target, true, "purser-guard"); } catch (x) { logEvent("warn", "guard_set_again_failed", { tenant: t, action: r.action, error: x instanceof Error ? x.message.slice(0, 200) : "unknown" }); }
+          }
+      }
+    }
     catch (e) { logEvent("warn", "guard_frozen_read_failed", { tenant: t, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); }
     // Every so often, not after each: where the next pass starts when this one is cut off.
     if (i % 25 === 24 || i === tenants.length - 1) await keep(env.sql, TURN_ROW, t);
@@ -576,7 +606,8 @@ export async function guardView(sql: Sql, tenantId: string, now: Date, o: { tria
     cases: await casesOf(sql, tenantId, since),
     model: guardModel(o.modelSetting, now).model, triage: o.triage && !(await companyClaudeOff(sql, tenantId)) ? "on" : "off",
     incidents: await sql.all("SELECT id, at, finding, kind, severity, title, explanation, source FROM guard_incidents WHERE tenant_id = ? AND at >= ? ORDER BY at DESC LIMIT 50", [tenantId, since]),
-    actions: await sql.all("SELECT id, at, action, target, finding, why, origin, status, undone_by, undone_at FROM guard_actions WHERE tenant_id = ? AND (at >= ? OR status = 'active') ORDER BY at DESC LIMIT 100", [tenantId, since]),
+    // What still stands comes first: it ends only by an owner's undo, so newer actions never push it off the list.
+    actions: await sql.all("SELECT id, at, action, target, finding, why, origin, status, undone_by, undone_at FROM guard_actions WHERE tenant_id = ? AND (at >= ? OR status = 'active') ORDER BY status = 'active' DESC, at DESC LIMIT 100", [tenantId, since]),
     proposals: await sql.all("SELECT id, at, kind, finding, why, status FROM guard_proposals WHERE tenant_id = ? AND status = 'waiting' ORDER BY at DESC", [tenantId]),
     canary: { last_at: lastCanary?.at ?? null, detected: lastCanary ? lastCanary.detected : null, drift: guardCanaryMissed(canaryMissed(history, now)) },
     log_intact: await guardLogIntact(sql, tenantId),
@@ -665,7 +696,7 @@ async function afterLongWait(env: GuardCloudEnv, t: string, id: string, by: stri
   const told = new Map(owners.map((o) => [o.owner, o.status === "sent"]));
   for (const u of others) {
     let ok: boolean;
-    try { ok = (await email.send({ to: u.email, subject: `[Purser] ${NOTICE_WORDS["guard.lift_wait"]!}`, text: say, idempotencyKey: `guard.lift_wait|${t}|${id}|${from}|${u.id}` })).ok; } catch { ok = false; }
+    try { ok = (await email.send({ to: u.email, subject: `[Purser] ${NOTICE_WORDS["guard.lift_wait"]!}`, text: say, idempotencyKey: `guard.lift_wait|${t}|${id}|${from}|${u.id}`, tenant: t, waits: true })).ok; } catch { ok = false; }
     told.set(u.id, ok);
   }
   told.delete(by);
@@ -766,24 +797,24 @@ export async function undoGuard(env: GuardCloudEnv, tenantId: string, id: string
       const hold = await sql.first<{ target: string }>("SELECT target FROM guard_actions WHERE tenant_id = ? AND id = ? AND action = 'hold_payment' AND status = 'active'", [t, x]);
       const e = hold ? env.engine?.(t) : undefined;
       if (hold && e) { const r = await e.guardHold({ proposal_id: hold.target, on: false, by }); if (!r.ok) throw new Error(`the engine did not lift it: ${r.reason}`); }
-      // A payee's freeze: this row is closed first, then the engine frees the payee when no other freeze of it is left, so
+      // A payee's freeze, and an agent's pause the same way: this row is closed first, then the engine frees the payee when no other freeze of it is left, so
       // of two undos at once the last one frees it. Not freed there, the row is put back. The engine is asked something
       // before: one that has to open does so while the row still stands, and one that is not reachable leaves all as it was.
-      const freeze = await sql.first<{ target: string }>("SELECT target FROM guard_actions WHERE tenant_id = ? AND id = ? AND action = 'freeze_payee' AND status = 'active'", [t, x]);
-      if (freeze && env.engine) {
+      const freeze = await sql.first<{ action: Held; target: string }>("SELECT action, target FROM guard_actions WHERE tenant_id = ? AND id = ? AND action IN ('freeze_payee', 'pause_agent') AND status = 'active'", [t, x]);
+      if (freeze && env.engine && (freeze.action === "freeze_payee" || isAloneAgent(freeze.target))) {
         const fe = env.engine(t);
-        if (!fe) throw new Error("the engine is not reachable: it did not free the payee");
+        if (!fe) throw new Error(`the engine is not reachable: it did not ${freeze.action === "freeze_payee" ? "free the payee" : "resume the agent"}`);
         await fe.guardFrozen();
         await sql.run("UPDATE guard_actions SET status = 'undone', undone_by = ?, undone_at = ? WHERE tenant_id = ? AND id = ? AND status = 'active'", [by, at.toISOString(), t, x]);
         try {
-          if (await sql.first(`SELECT 1 FROM guard_actions WHERE tenant_id = ? AND action = 'freeze_payee' AND target = ? AND finding <> '${ENGINE_FROZEN}' AND status = 'active'`, [t, freeze.target])) return;
-          await inEngine(env, t, freeze.target, false, by);
+          if (await sql.first(`SELECT 1 FROM guard_actions WHERE tenant_id = ? AND action = ? AND target = ? AND finding <> '${ENGINE_FROZEN}' AND status = 'active'`, [t, freeze.action, freeze.target])) return;
+          await inEngine(env, t, freeze.action, freeze.target, false, by);
         } catch (e) {
           await sql.run("UPDATE guard_actions SET status = 'active', undone_by = NULL, undone_at = NULL WHERE tenant_id = ? AND id = ?", [t, x]);
           throw e;
         }
         // A row that only says the engine holds it frozen (rowsForFrozen; a pass can make one between the two steps) is over too.
-        await sql.run(`UPDATE guard_actions SET status = 'undone', undone_by = ?, undone_at = ? WHERE tenant_id = ? AND action = 'freeze_payee' AND target = ? AND finding = '${ENGINE_FROZEN}' AND status = 'active'`, [by, at.toISOString(), t, freeze.target]);
+        await sql.run(`UPDATE guard_actions SET status = 'undone', undone_by = ?, undone_at = ? WHERE tenant_id = ? AND action = ? AND target = ? AND finding = '${ENGINE_FROZEN}' AND status = 'active'`, [by, at.toISOString(), t, freeze.action, freeze.target]);
         return;
       }
       // The alarm pause (src/policy/alarmPause.ts): lifted in the engine, which checks this owner's fresh passkey proof

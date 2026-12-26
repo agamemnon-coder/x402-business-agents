@@ -18,7 +18,7 @@ function recTabs(on,m){
 }
 async function recordsView(q,tab){const onPage=running();
   const m=await me();tab=REC_TABS.includes(tab)&&(tab!=='incidents'||gvMay(m))?tab:'access';
-  title(t('cs.nav.records'));
+  title(t('cs.nav.records'));CRUMB=recTabName(tab);
   const body=el('div','rec-body');
   if(!onPage())return;view().replaceChildren(head(t('cs.nav.records'),t('cs.rec.lede')),recTabs(tab,m),body);
   ${/* On a phone the row is wider than the screen: the open tab is moved into it. */""}
@@ -100,14 +100,14 @@ function recDigest(d,who){
   const paidRow=(p)=>recRow(p.payee,[p.invoice,p.how==='code'?t('cs.rec.mo.by_code'):p.signed_by?t('cs.rec.mo.signed',{who:p.signed_by}):p.how?'':t('cs.rec.mo.by_none'),(d.unread||[]).includes(p.invoice)?t('cs.rec.mo.unread'):''].filter(Boolean).join(' · '),mon(p.currency,p.amount));
   const heldRow=(h)=>recRow(h.payee,[h.invoice,h.why==='held'?null:h.why,h.bank_day?t('cs.rec.mo.bank_day',{day:recDay(h.bank_day)}):''].filter(Boolean).join(' · '),mon(h.currency,h.amount));
   ${/* A report kept before 24 Dec 2026 has no failed, checked or practice lists. */""}
-  const paid=d.paid.map(paidRow),held=d.held.map(heldRow),failed=(d.failed||[]).map(heldRow),pr=d.practice?[...d.practice.paid.map(paidRow),...d.practice.held.map(heldRow),...d.practice.failed.map(heldRow)]:[];
+  const paid=d.paid.map(paidRow),late=(d.late||[]).map(paidRow),held=d.held.map(heldRow),failed=(d.failed||[]).map(heldRow),pr=d.practice?[...d.practice.paid.map(paidRow),...d.practice.held.map(heldRow),...d.practice.failed.map(heldRow)]:[];
   const chg=(x)=>recRow(x.subject?x.what+': '+x.subject:x.what,[x.value?t('cs.rec.mo.to',{v:x.value}):null,x.by===null?t('cs.rec.mo.by_none'):x.by?t('cs.rec.mo.by',{who:x.by}):null].filter(Boolean).join(' · '),recDay(x.at));
   const reads=d.reads===null?null:d.reads.map((r)=>recRow(pfExport(r.route),r.by&&who(r.by)?t('cs.rec.mo.by',{who:who(r.by)}):'',recDay(r.at)));
   const cut=d.capped&&(d.capped.invoices||d.capped.audit||d.capped.exports);
   const total=Object.entries(d.paid_total||{}).map(([c,v])=>mon(c,v)).join(', ');
   return [el('p','rec-state',t('cs.rec.mo.sum',{paid:String(d.paid.length),total:total||'—',held:String(d.held.length),limits:String(d.limits.length),suppliers:String(d.suppliers.length),reads:d.reads===null?t('cs.rec.mo.unknown'):String(d.reads.length)})),cut?el('p','fine',t('cs.rec.mo.capped')):null,
     ${/* What did not happen is in the sentence above ("0 held"); only what did has a list. */""}
-    paid.length?recList(t('cs.rec.mo.paid'),paid,''):null,held.length?recList(t('cs.rec.mo.held'),held,''):null,d.released?el('p','sub',t('cs.rec.mo.released',{n:String(d.released)})):null,d.turned_down?el('p','sub',t('cs.rec.mo.down',{n:String(d.turned_down)})):null,d.still?el('p','sub',t('cs.rec.mo.still',{n:String(d.still)})):null,failed.length?recList(t('cs.rec.mo.failed'),failed,''):null,(d.bank||[]).length?recList(t('cs.rec.mo.bank'),d.bank.map(heldRow),''):null,d.sent?el('p','sub',t('cs.rec.mo.sent',{n:String(d.sent)})):null,d.way?el('p','sub',t('cs.rec.mo.way',{n:String(d.way)})):null,d.checked?el('p','sub',t('cs.rec.mo.checked',{n:String(d.checked)})):null,
+    paid.length?recList(t('cs.rec.mo.paid'),paid,''):null,late.length?recList(t('cs.rec.mo.late'),late,''):null,held.length?recList(t('cs.rec.mo.held'),held,''):null,d.released?el('p','sub',t('cs.rec.mo.released',{n:String(d.released)})):null,d.turned_down?el('p','sub',t('cs.rec.mo.down',{n:String(d.turned_down)})):null,d.still?el('p','sub',t('cs.rec.mo.still',{n:String(d.still)})):null,failed.length?recList(t('cs.rec.mo.failed'),failed,''):null,(d.bank||[]).length?recList(t('cs.rec.mo.bank'),d.bank.map(heldRow),''):null,d.sent?el('p','sub',t('cs.rec.mo.sent',{n:String(d.sent)})):null,d.way?el('p','sub',t('cs.rec.mo.way',{n:String(d.way)})):null,d.checked?el('p','sub',t('cs.rec.mo.checked',{n:String(d.checked)})):null,
     ...[['practice',pr],['limits',d.limits.map(chg)],['suppliers',d.suppliers.map(chg)]].map(([k,l])=>l.length?recList(t('cs.rec.mo.'+k),l,''):null),reads===null?el('section','rec-sec',[el('h2','rec-h',t('cs.rec.mo.reads')),el('p','sub',t('cs.rec.mo.reads_unknown'))]):reads.length?recList(t('cs.rec.mo.reads'),reads,''):null].filter(Boolean);
 }
 REC_PAGES.monthly=async function(body){
@@ -160,7 +160,7 @@ function modelsCard(){
   api('/v1/agents/models'+(NL?'?lang=nl':''),{bg:true}).then((r)=>{if(!r||!(r.agents||[]).length&&!(r.coming||[]).length)return;
     const rows=r.agents.map((a)=>{const now=a.spans[a.spans.length-1],before=a.spans.slice(0,-1).reverse().map((s)=>t('cs.rec.md.before',{model:s.model,from:recDay(s.from),to:recDay(s.to)}));
       return recRow(cap(a.agent)+' · '+a.task,[t('cs.rec.md.since',{at:recDay(a.since)}),t(now.runs===1?'cs.rec.md.run':'cs.rec.md.runs',{n:String(now.runs)})].concat(before.slice(0,2)).join(' · '),a.now)});
-    card.replaceChildren(el('h2','rec-h',t('cs.rec.md.h')),el('p','sub',t('cs.rec.md.sub')),...gvModels(r),el('ul','plain rec-rows',rows));card.hidden=false}).catch(()=>{});
+    card.replaceChildren(el('h2','rec-h',t('cs.rec.md.h')),el('p','sub',t('cs.rec.md.sub')),...gvModels(r),el('ul','plain rec-rows',rows),...(r.capped?[el('p','fine',t('cs.rec.mo.capped'))]:[]));card.hidden=false}).catch(()=>{});
   return card;
 }
 `;
@@ -191,6 +191,6 @@ export const RECORDS_CSS = String.raw`
 #view .rec-sec .rec-h { font-size: 17px; }
 #view details.rec-month { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; margin: 0 0 10px; }
 #view details.rec-month summary { cursor: pointer; display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; min-height: 28px; }
-${/* A phone: a short line stays beside the name; a long one takes at most half, so a name never breaks letter by letter. */ ""}
+${/* A phone: a short line stays beside the name; a long one takes at most half, so a name never breaks letter by letter. */""}
 @media (max-width: 760px) { #view li.rec-row { padding: 12px 14px; gap: 2px 12px; grid-template-columns: minmax(0, 1fr) fit-content(48%); } }
 `;

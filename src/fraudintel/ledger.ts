@@ -20,6 +20,8 @@
 // Nothing here stores, logs or sends an identifier in the clear: the client blinds it, and the records carry the
 // proposal, the terms hash, the identifier's kind and the outcome (invariant 7; test/fraudintel.test.ts reads them all).
 
+import { sameAccount } from "../db/accountMark.js";
+import { openColumn } from "../db/sealedColumns.js";
 import { randomUUID } from "node:crypto";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
@@ -104,14 +106,14 @@ export function payeeIdentifiers(db: DB, p: ProposalLite, payee: PayeeInput): Id
   if (!ben) throw new FraudIntelError("not_payee", `${p.proposal_id} names no payee on file to check`);
   let account: Identifier;
   try { account = normaliseAccount(payee.account); } catch (e) { throw new FraudIntelError("identifier", (e as Error).message); }
-  if (!account.accountKey || ibanSha(account.accountKey) !== ben.iban_sha256) throw new FraudIntelError("not_payee", `the account given is not the account on file for ${p.proposal_id}'s payee: only a payment's own payee is checked`);
+  if (!account.accountKey || !sameAccount(db, ben.iban_sha256, ibanSha(account.accountKey))) throw new FraudIntelError("not_payee", `the account given is not the account on file for ${p.proposal_id}'s payee: only a payment's own payee is checked`);
   const ids = [account];
   if (payee.supplierVat !== undefined) {
     let vat: Identifier;
     try { vat = normaliseSupplierVat(payee.supplierVat); } catch (e) { throw new FraudIntelError("identifier", (e as Error).message); }
     const vendor = typeof terms.vendor === "string" ? terms.vendor : ben.name;
-    const readings = db.prepare("SELECT json_extract(reading_json, '$.vat_id') AS vat FROM ap_invoices WHERE vendor = ?").all(vendor) as { vat: unknown }[];
-    const known = readings.some((r) => { try { return normaliseSupplierVat(r.vat).canonical === vat.canonical; } catch { return false; } });
+    const readings = db.prepare("SELECT id, reading_json FROM ap_invoices WHERE vendor = ?").all(vendor) as { id: string; reading_json: string }[];
+    const known = readings.some((r) => { try { return normaliseSupplierVat((JSON.parse(openColumn(db, "ap_invoices.reading_json", r.id, r.reading_json)) as { vat_id?: unknown }).vat_id).canonical === vat.canonical; } catch { return false; } });
     if (!known) throw new FraudIntelError("not_payee", `the VAT id given is not one ${p.proposal_id}'s supplier's own invoices carry`);
     ids.push(vat);
   }

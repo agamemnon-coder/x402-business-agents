@@ -7,6 +7,7 @@
 //   cleared   paid after Purser held it and a person let it go: held, and it was fine
 //   unsaid    paid, and the log read here does not say who decided: said so, never credited to anybody
 //   bank      a file for the company's own bank, and that bank paid it (src/payouts/ownBank.ts)
+//   elsewhere  a person closed it as paid another way (src/ap/paidElsewhere.ts): Purser paid nothing
 //   failed    sent, and then it failed or came back, also after it was paid; whatever happened to the invoice next
 //   way       decided, by a person or within the limit, and on its way out: nobody has to do anything
 //   stopped   held with a fraud or double-bill finding that nobody answered, and not paid
@@ -39,7 +40,7 @@ import { readTold, type TimeTold } from "./savings.js";
 import type { Sql } from "./store.js";
 import type { TenantDb } from "./tenant.js";
 
-export const HOWS = ["alone", "signed", "cleared", "unsaid", "bank", "failed", "way", "stopped", "refused", "aside", "waiting", "checked", "open"] as const;
+export const HOWS = ["alone", "signed", "cleared", "unsaid", "bank", "elsewhere", "failed", "way", "stopped", "refused", "aside", "waiting", "checked", "open"] as const;
 export type How = (typeof HOWS)[number];
 /** Paid, whatever came before. */
 export const PAID: ReadonlySet<How> = new Set(["alone", "signed", "cleared", "unsaid"]);
@@ -158,13 +159,15 @@ export async function keepRows(db: TenantDb, all: readonly Invoice[], invoices: 
     const made = copies.get(i.row.id) ?? [], copy = i.status === "paid" ? null : made.find((x) => x.status === "paid") ?? made.find((x) => MOVING.includes(x.status)) ?? made.find((x) => bouncedOf(x)) ?? null;
     const seen = copy ?? withoutRule(i), id = seen.row.id, p = seen.body?.proposal_id ?? null, b = bodies.get(i.row.id), at = bodies.get(id), ids = copy ? [i.row.id, id] : [i.row.id];
     const real = i.findings.some((f) => f.code === REAL), limitRow = of("proposal.within_limit", p), paid = seen.status === "paid", bank = at?.own_bank?.state;
+    // A person closed it as paid another way (src/ap/paidElsewhere.ts): nothing holds it, and nothing of it is owed.
+    const away = i.status === "paid_elsewhere" && !copy;
     const bounced = [seen, ...made.filter((x) => x !== seen)].map(bouncedOf).find((x) => x !== null) ?? null, failed = log.failedNow(seen);
     // A let-go answers only the codes it was about, and it is over once something holds the invoice again.
-    const holds = !paid && (failed ? holdingFindings(seen).length > 0 : heldByChecks(seen)), goes = letGoes(ids), go = holds ? null : goes.at(-1) ?? null, answered = new Set(goes.flatMap(answeredBy)), left = stopsLeft(at, answered);
+    const holds = !paid && !away && (failed ? holdingFindings(seen).length > 0 : heldByChecks(seen)), goes = letGoes(ids), go = holds ? null : goes.at(-1) ?? null, answered = new Set(goes.flatMap(answeredBy)), left = stopsLeft(at, answered);
     const rejected = seen.status === "rejected", down = rejected && byPerson(id), stand = seen.status === "waiting_cfo" && !bank ? stands.get(id)?.stand ?? null : null;
     const why = Why.safeParse(parseJson(of("payment.rationale", p)?.payload_json ?? "")).data?.approval ?? null, approved = Boolean(of("proposal.approved", p));
     const how: How = paid ? (go || heldByChecks(seen) ? "cleared" : limitRow ? "alone" : log.decided(p) ?? "unsaid")
-      : failed ? "failed" : bank === "booked" || bank === "confirmed" ? "bank" : bank === "check" ? "waiting" : bank ? "way" : stand && ON_ITS_WAY.has(stand) ? "way"
+      : away ? "elsewhere" : failed ? "failed" : bank === "booked" || bank === "confirmed" ? "bank" : bank === "check" ? "waiting" : bank ? "way" : stand && ON_ITS_WAY.has(stand) ? "way"
       : holds && left.length ? "stopped" : rejected ? (down ? "refused" : "aside") : holds || seen.status === "waiting_cfo" ? "waiting" : real ? "checked" : "open";
     const found = (at?.findings ?? []).filter((x) => go || (!x.cleared && !(answered.has(x.code) && !HOLDS.has(x.level ?? "")))), signal = found.flatMap((x) => x.signals ?? []).find((s) => four(s.asked) && four(s.on_file));
     const code = go ? (DOUBLE.every((x) => answeredBy(go).includes(x)) ? "possible_duplicate" : gravest(answeredBy(go))) : signal ? "bank_details_changed" : gravest([...left, ...holdingFindings(seen).map((x) => x.code)]);
@@ -174,9 +177,9 @@ export async function keepRows(db: TenantDb, all: readonly Invoice[], invoices: 
     const asked = moves(id).filter(({ m }) => m?.to === "waiting_cfo").map(({ m }) => m!.proposal_id);
     return {
       id: i.row.id, supplier: i.row.vendor, invoice_no: i.row.invoice_no, currency: i.row.currency, cents, received_at: i.row.received_at, due_date: b?.due_date ?? null, issue_date: b?.issue_date?.slice(0, 10) ?? null,
-      paid_at: PAID.has(how) || how === "failed" ? at?.paid_at ?? null : null, how, code: how === "failed" ? null : code, account: signal ? { asked: four(signal.asked)!, on_file: four(signal.on_file)! } : null,
+      paid_at: PAID.has(how) || how === "failed" ? at?.paid_at ?? null : null, how, code: how === "failed" || away ? null : code, account: signal ? { asked: four(signal.asked)!, on_file: four(signal.on_file)! } : null,
       copy_of: twin ? { invoice_no: twin.row.invoice_no, paid_at: twin.status === "paid" ? bodies.get(twin.row.id)?.paid_at ?? null : null } : null,
-      let_go_at: go?.ts ?? null, let_go_by: go ? By.safeParse(parseJson(go.payload_json)).data?.by ?? null : null, turned_down: down, held_now: holds && seen.status !== "waiting_cfo" && seen.status !== "rejected", changed_at: seen.row.updated_at ?? null, held: holds || goes.length > 0 || (paid && heldByChecks(seen)),
+      let_go_at: go?.ts ?? null, let_go_by: go ? By.safeParse(parseJson(go.payload_json)).data?.by ?? null : null, turned_down: down, held_now: holds && seen.status !== "waiting_cfo" && seen.status !== "rejected", changed_at: seen.row.updated_at ?? null, held: holds || goes.length > 0 || ((paid || away) && heldByChecks(seen)),
       alone: Boolean(limitRow), signature: approved || [p, ...asked].some((x) => x && of("proposal.created", x) && !of("proposal.within_limit", x)), own_bank: bank !== undefined && bank !== null, stand: bank === "check" ? "bank_check" : stand, bounced,
       copy: copy ? { id: copy.row.id, invoice_no: copy.row.invoice_no } : null, proposal: p, asked_at: of("proposal.created", p)?.ts ?? null,
       decided: said ? { by: said.method === "policy" ? "code" : "person", name: said.by, method: said.method, at: said.at, limit: said.method === "policy" && limitRow ? Limit.safeParse(parseJson(limitRow.payload_json)).data?.limit ?? null : null } : null,
@@ -294,8 +297,8 @@ export async function bookedExample(db: TenantDb, f: KeepFacts): Promise<Books> 
   const on = (keep: (r: KeepRow, n: number) => boolean) => f.rows.filter((r) => keep(r, two(r).length)), out = (r: KeepRow) => r.how === "failed" && r.bounced?.kind === "returned";
   const never = on((r) => !PAID.has(r.how) && !bill(r).length);
   const shelf: Shelf | null = entries > PAGE ? null : {
-    settled: sumOf(on((r, n) => PAID.has(r.how) && n === 2)), short: sumOf(on((r, n) => PAID.has(r.how) && n < 2)),
-    unpaid: sumOf(on((r, n) => !PAID.has(r.how) && r.how !== "bank" && !out(r) && n > 0)), bank: sumOf(on((r, n) => r.how === "bank" && n > 0)), back: sumOf(on((r, n) => out(r) && n > 0)),
+    settled: sumOf(on((r, n) => (PAID.has(r.how) || r.how === "elsewhere") && n === 2)), short: sumOf(on((r, n) => PAID.has(r.how) && n < 2)),
+    unpaid: sumOf(on((r, n) => !PAID.has(r.how) && r.how !== "bank" && !out(r) && n > 0 && !(r.how === "elsewhere" && n === 2))), bank: sumOf(on((r, n) => r.how === "bank" && n > 0)), back: sumOf(on((r, n) => out(r) && n > 0)),
     reversed: sumOf(on((r, n) => !PAID.has(r.how) && n === 0 && bill(r).length > 0)),
     unbooked: { ...sumOf(never), down: never.filter((r) => r.turned_down).length, held: never.every((r) => r.held || r.how === "checked") },
   };

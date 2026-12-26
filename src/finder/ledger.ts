@@ -74,7 +74,7 @@ const passing = (e: unknown) => e instanceof PdfNotRead || e instanceof DocUnope
 const HARMLESS: ReadonlySet<string> = new Set(["missing_fields", "no_bank_details", "new_supplier", "text_not_read", "totals_mismatch", "unusual_amount", "unusual_for_supplier", "overdue", "credit_note", "currency_not_paid", "country_not_paid", "direct_debit", "possible_duplicate"]);
 function stateOf(i: ApInvoiceRow, paid: ReadonlySet<string>, facts: Facts): Doc["state"] {
   if (i.status === "rejected" || i.status === "blocked") return "out";
-  if (i.status === "paid" || paid.has(i.id)) return "paid";
+  if (i.status === "paid" || i.status === "paid_elsewhere" || paid.has(i.id)) return "paid";
   // Code found what the check missed: the paper calls itself an invoice, or its amounts prove each other.
   const settled = (code: string) => HARMLESS.has(code) || (code === "not_an_invoice" && facts.self === "invoice") || (code === "ambiguous_total" && facts.sums !== null);
   return i.status === "needs_review" && !i.findings.every((f) => settled(f.code)) ? "out" : "open";

@@ -18,6 +18,7 @@
 // Each only refuses; none verifies anything, and the CFO's passkey over the change's terms is still what applies it.
 // The sentence is data from a person, parsed here as text, never an instruction.
 
+import { openColumn } from "../db/sealedColumns.js";
 import type { DB } from "../db/open.js";
 import { deniedByAnother, recordedDenial, textOfSource, type ContactRow } from "./callbackVerify.js";
 import { addressesIn, documentDigits, withoutAddresses, withoutIbans } from "./printedContacts.js";
@@ -80,12 +81,15 @@ function ownIdentifiers(db: DB, source: string): { digits: string; written: stri
   const out: { digits: string; written: string }[] = [];
   const add = (v: unknown) => { if (typeof v === "string" && v.replace(/\D/g, "").length >= 4) out.push({ digits: v.replace(/\D/g, ""), written: v.replace(/[^0-9A-Za-z]/g, "").toUpperCase() }); };
   const q = (sql: string) => { try { return db.prepare(sql).all(source, source) as Record<string, string | null>[]; } catch { return []; } };
-  for (const r of q("SELECT invoice_no, reading_json AS j FROM ap_invoices WHERE id = ? OR invoice_no = ?")) {
+  // Opened outside the catch: one that does not open refuses the verification, never "this number is not the bill's own".
+  for (const r of q("SELECT id, invoice_no, reading_json AS j FROM ap_invoices WHERE id = ? OR invoice_no = ?")) {
     add(r.invoice_no);
+    if (r.j) r.j = openColumn(db, "ap_invoices.reading_json", r.id!, r.j);
     try { const j = JSON.parse(r.j ?? "{}") as Record<string, unknown>; add(j.invoice_no); add(j.vat_id); add(j.account_number); } catch { /* no reading */ }
   }
   for (const r of q("SELECT invoice_no, extracted_json AS j FROM invoices WHERE invoice_no = ? OR doc_sha256 = ?")) {
     add(r.invoice_no);
+    if (r.j) r.j = openColumn(db, "invoices.extracted_json", r.invoice_no!, r.j);
     try { const j = JSON.parse(r.j ?? "{}") as Record<string, unknown>; add(j.invoice_no); add(j.vat_id); add(j.account_number); } catch { /* no extraction */ }
   }
   return out;

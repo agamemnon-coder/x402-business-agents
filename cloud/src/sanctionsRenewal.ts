@@ -5,6 +5,8 @@
 //
 //   once a day    a row is claimed before the fetch: the hourly cron of purser-try, or two versions of the Worker at once,
 //                 make one attempt in RENEW_EVERY_MS.
+//   no file       the site was down, too slow or busy: asked again after three hours, on Purser Cloud by the five-minute cron
+//                 (./askAgain.ts). A file that was read and refused waits for the next day's.
 //   it failed     nothing about the list changes: not its text, not its date. The 7 days (sanctions.max_age_days) run on,
 //                 and payments above the limit are held on day 7 as before. The owner's alarm reads this row (src/ops/uptime.ts).
 //   it died       the row says 'running' first, so an attempt that ran the Worker out of memory or time is seen too.
@@ -13,6 +15,7 @@
 // ./sanctionsHistory.ts. The row holds no company's data (one public list for all), so no query here carries a tenant id.
 import type { RenewalCode, TwoWords } from "../../src/compliance/sanctions/renewalWords.js";
 import { isRenewalCode, RENEWAL_WHY } from "../../src/compliance/sanctions/renewalWords.js";
+import { claimAttempt, codeFor, wordOf } from "./askAgain.js";
 import { logEvent } from "./log.js";
 import { oncePerDb } from "./oncePerDb.js";
 import type { Outbound } from "./monitor.js";
@@ -33,24 +36,21 @@ const TRIED_MAX_MS = 48 * 3_600_000;
 
 /** Why the list was not renewed: nothing about the list in force changed. */
 export class RenewalRefused extends Error {
-  constructor(readonly code: RenewalCode, message: string) { super(`${message}; the list in force stays`); this.name = "RenewalRefused"; }
+  /** `until`: when a busy site said to come back. */
+  constructor(readonly code: RenewalCode, message: string, readonly until: string | null = null) { super(`${message}; the list in force stays`); this.name = "RenewalRefused"; }
 }
 
 interface Row { tried_at: string; state: "running" | "renewed" | "failed"; code: string | null; failing_since: string | null; renewed_at: string | null }
 
 /**
- * The daily attempt. Null: one was made less than RENEW_EVERY_MS ago. Otherwise the list in force after a renewal, or the
- * code of why not (never thrown for a source that is down or refused: the row and the log say it).
+ * The daily attempt, or with `how` "again" the one after an attempt that got no file. Null: none is due
+ * (./askAgain.ts). Otherwise the list in force after a renewal, or the code of why not (never thrown for a source that is
+ * down or refused: the row and the log say it).
  */
-export async function renewSanctionsList(sql: Sql, fetchFn: Outbound, now: Date, o: FetchOptions = {}): Promise<{ renewed: StoredListMeta } | { failed: RenewalCode } | null> {
+export async function renewSanctionsList(sql: Sql, fetchFn: Outbound, now: Date, o: FetchOptions = {}, how: "daily" | "again" = "daily"): Promise<{ renewed: StoredListMeta } | { failed: RenewalCode } | null> {
   await table(sql);
   const at = now.toISOString();
-  const claim = await sql.run(`INSERT INTO sanctions_renewal (id, tried_at, state) VALUES ('current', ?, 'running')
-    ON CONFLICT(id) DO UPDATE SET tried_at = excluded.tried_at, state = 'running',
-      code = CASE WHEN sanctions_renewal.state = 'running' THEN COALESCE(sanctions_renewal.code, 'unfinished') ELSE sanctions_renewal.code END,
-      failing_since = CASE WHEN sanctions_renewal.state = 'running' THEN COALESCE(sanctions_renewal.failing_since, sanctions_renewal.tried_at) ELSE sanctions_renewal.failing_since END
-    WHERE sanctions_renewal.tried_at <= ?`, [at, new Date(now.getTime() - RENEW_EVERY_MS).toISOString()]);
-  if (claim.changes !== 1) return null;
+  if (!(await claimAttempt(sql, "sanctions_renewal", now, RENEW_EVERY_MS, how))) return null;
   try {
     const { fetchAndStore } = await import("./sanctionsFetch.js");
     const { meta, source, gone } = await fetchAndStore(sql, fetchFn, now, o);
@@ -59,8 +59,9 @@ export async function renewSanctionsList(sql: Sql, fetchFn: Outbound, now: Date,
     return { renewed: meta };
   } catch (e) {
     const code: RenewalCode = e instanceof RenewalRefused ? e.code : "not_stored";
-    logEvent("error", "sanctions_list_not_renewed", { code, error: (e instanceof Error ? e.message : String(e)).slice(0, 300) });
-    await sql.run("UPDATE sanctions_renewal SET state = 'failed', code = ?, failing_since = COALESCE(failing_since, ?) WHERE id = 'current' AND tried_at = ?", [code, at, at]);
+    const until = e instanceof RenewalRefused ? e.until : null;
+    logEvent("error", "sanctions_list_not_renewed", { code, until, error: (e instanceof Error ? e.message : String(e)).slice(0, 300) });
+    await sql.run("UPDATE sanctions_renewal SET state = 'failed', code = ?, failing_since = COALESCE(failing_since, ?) WHERE id = 'current' AND tried_at = ?", [codeFor(code, until), at, at]);
     return { failed: code };
   }
 }
@@ -78,9 +79,10 @@ export async function renewalHealth(sql: Sql, now: Date): Promise<RenewalHealth>
     return { ok: false, code: "unread", tried_at: null, failing_since: null, renewed_at: null, words: RENEWAL_WHY.unread };
   }
   const since = r ? now.getTime() - Date.parse(r.tried_at) : Infinity;
+  const word = wordOf(r?.code);
   const code: RenewalCode | null = !r || since > TRIED_MAX_MS ? "not_tried"
     : r.state === "running" && since > RUNNING_MAX_MS ? "unfinished"
-      : r.failing_since || r.state === "failed" ? (isRenewalCode(r.code) ? r.code : "unfinished") : null;
+      : r.failing_since || r.state === "failed" ? (isRenewalCode(word) ? word : "unfinished") : null;
   return {
     ok: code === null, code, tried_at: r?.tried_at ?? null, failing_since: r?.failing_since ?? null, renewed_at: r?.renewed_at ?? null,
     words: code ? RENEWAL_WHY[code] : { en: "The list renews itself every day.", nl: "De lijst vernieuwt zichzelf elke dag." },

@@ -112,7 +112,7 @@ function personsBooking(db: DB, inv: ApInvoiceRow, c: CodingCase): StoredCoding 
     if (!inv.vendor) return null;
     for (const { invoice_id, coding } of changedBookings(db)) {
       const was = invoice_id === inv.id ? null : apInvoice(db, invoice_id);
-      if (!was || was.status === "blocked" || was.status === "rejected" || skeleton(was.vendor) !== skeleton(inv.vendor)) continue;
+      if (!was || was.unopened || was.status === "blocked" || was.status === "rejected" || skeleton(was.vendor) !== skeleton(inv.vendor)) continue;
       const theirs = vatId(was.reading.vat_id);
       if (mine && theirs && mine !== theirs) continue;
       const own = coding.lines.map((l) => l.cost_centre).filter((x) => !Object.hasOwn(COST_CENTRE_NAMES, x)).map((code) => ({ code, name: code }));

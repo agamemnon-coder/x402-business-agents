@@ -1,6 +1,6 @@
 // Approval alerts (13 Nov): when a payment waits for the CFO's Face ID (the approval.needed business event), Purser tells
 // the people the company chose, on the channels it chose (Settings, Alerts): WhatsApp (Twilio), e-mail (a provider
-// adapter; Resend today), Slack and Microsoft Teams (their incoming webhooks, in the message formats of
+// adapter: Cloudflare's Email Sending, or Resend; ./mailOut.ts), Slack and Microsoft Teams (their incoming webhooks, in the message formats of
 // ./connections.ts) and the company's signed webhook (./monitor.ts). Every channel sits behind one Notifier interface.
 //
 // An alert only TELLS. It carries the amount, the payee, why it waits and a link to the approval page; it carries no
@@ -73,6 +73,10 @@ export interface SendResult {
   status: number;
   /** Whether another attempt may succeed (no answer, 429, 5xx). */
   retryable: boolean;
+  /** The answer never came: it may have gone out all the same. Not retried, or it could arrive twice (./mailOut.ts). */
+  lost?: true;
+  /** Not sent: a day's limit was reached (./mailOut.ts). */
+  capped?: true;
   /** The provider's id for the message (Twilio's message SID, the e-mail provider's id); never a secret. */
   providerRef?: string;
 }
@@ -330,11 +334,23 @@ export async function keepNumber(sql: Sql, tenantId: string, channel: TargetChan
   } catch (e) { logEvent("warn", "alert.number_not_kept", { tenant: tenantId, error: e instanceof Error ? e.message : String(e) }, now); }
 }
 
-/** An e-mail provider: one message, with an idempotency key the provider keeps (a retry is not a second e-mail). */
+/**
+ * An e-mail provider: one message, with an idempotency key it is sent once under (a retry is not a second e-mail). ok: the
+ * service took it; whether it arrived, or bounced, is not known here.
+ */
 export interface EmailProvider {
+  /** "resend", or "cloudflare" (./mailOut.ts). */
   readonly name: string;
   /** `html`: the same words set as a page (./keepsMail.ts); the text part always goes with it. */
-  send(m: { to: string; subject: string; text: string; html?: string; idempotencyKey: string }): Promise<SendResult>;
+  send(m: { to: string; subject: string; text: string; html?: string; idempotencyKey: string;
+    /** The company it is about: its mails of a day are counted (./mailOut.ts). */
+    tenant: string;
+    /** One of the alerts to a target the company filled in, not a notice about who may do what: counted apart. */
+    alert?: true;
+    /** A notice of what starts by itself unless somebody stops it: counted apart too, so no flood of others silences it. */
+    waits?: true;
+    /** Where an answer goes, for a mail that asks for one; without it the mail promises none. */
+    replyTo?: string }): Promise<SendResult>;
 }
 
 /** Resend's API (POST https://api.resend.com/emails, bearer key, Idempotency-Key header). */
@@ -345,7 +361,7 @@ export function resendEmail(cfg: { apiKey: string; from: string }, out: Outbound
       const r = await statusOf(out("https://api.resend.com/emails", {
         method: "POST", redirect: "manual", ...timeout(),
         headers: { authorization: `Bearer ${cfg.apiKey}`, "content-type": "application/json", "idempotency-key": m.idempotencyKey },
-        body: JSON.stringify({ from: cfg.from, to: [m.to], ...dlpJson("message", { subject: m.subject, text: m.text, ...(m.html ? { html: m.html } : {}) }) }),
+        body: JSON.stringify({ from: cfg.from, to: [m.to], ...(m.replyTo ? { reply_to: m.replyTo } : {}), ...dlpJson("message", { subject: m.subject, text: m.text, ...(m.html ? { html: m.html } : {}) }) }),
       }));
       const id = (r.body as { id?: unknown } | null)?.id;
       const ok = r.status >= 200 && r.status < 300;
@@ -355,8 +371,8 @@ export function resendEmail(cfg: { apiKey: string; from: string }, out: Outbound
 }
 
 /** The mail "a payment waits for you" (./keepsMail.ts), in the company's language: no amount, supplier or account before it is opened. */
-export function emailNotifier(p: EmailProvider, about: () => Promise<{ lang: "en" | "nl"; company?: string }> = async () => ({ lang: "en" })): Notifier {
-  return { channel: "email", send: async (to, a, idempotencyKey) => { const { lang, company } = await about(); return p.send({ to, idempotencyKey, ...keepMail({ kind: "waits", ...(company ? { company } : {}), open: a.link, test_money: a.test_money, amount: a.amount, currency: a.currency, payee: a.payee, invoice: a.invoice_id, ...(a.invoice_no ? { invoice_no: a.invoice_no } : {}), due: a.due_date, why: a.why }, lang) }); } };
+export function emailNotifier(p: EmailProvider, tenant: string, about: () => Promise<{ lang: "en" | "nl"; company?: string }> = async () => ({ lang: "en" })): Notifier {
+  return { channel: "email", send: async (to, a, idempotencyKey) => { const { lang, company } = await about(); return p.send({ to, tenant, alert: true, idempotencyKey, ...keepMail({ kind: "waits", ...(company ? { company } : {}), open: a.link, test_money: a.test_money, amount: a.amount, currency: a.currency, payee: a.payee, invoice: a.invoice_id, ...(a.invoice_no ? { invoice_no: a.invoice_no } : {}), due: a.due_date, why: a.why }, lang) }); } };
 }
 /** The company's name and language, for its mails; English when it does not read. */
 const aboutOf = async (sql: Sql, tenantId: string): Promise<{ lang: "en" | "nl"; company?: string }> => { const r = await sql.first<{ language: string; name: string }>("SELECT language, name FROM tenants WHERE id = ?", [tenantId]).catch(() => null); return r ? { lang: r.language === "nl" ? "nl" : "en", company: r.name } : { lang: "en" }; };
@@ -418,7 +434,7 @@ export const AI_REVIEW_PREFIX = "AI review (advice only): ";
 export async function approvalAlertOf(db: TenantDb, data: Record<string, string>, origin: string, testMoney: boolean): Promise<ApprovalAlert | null> {
   const inv = await db.one<{ vendor: string; invoice_no: string | null; updated_at: string; body_json: string }>("invoices", { id: data.invoice_id ?? "" });
   if (!inv) return null;
-  const body = JSON.parse(inv.body_json) as { review_note?: unknown; review_by?: unknown; approval_reason?: unknown };
+  const body = JSON.parse(inv.body_json) as { review_note?: unknown; review_by?: unknown; approval_reason?: unknown; in_batch?: unknown };
   // Why it waits: the runner's own reason when it sends one, else the second sentence of its review note (what the
   // checks found), else the rule itself.
   const note = typeof body.review_note === "string" ? body.review_note : "";
@@ -427,10 +443,13 @@ export async function approvalAlertOf(db: TenantDb, data: Record<string, string>
   // the CFO's phone or inbox as AI text, so the sentence taken from it says so before it is read: AI_REVIEW_PREFIX.
   const noteWhy = fromNote && reviewIsAi(body.review_by) ? `${AI_REVIEW_PREFIX}${fromNote}` : fromNote;
   const why = typeof body.approval_reason === "string" && body.approval_reason.trim() ? body.approval_reason.trim() : noteWhy || "Purser holds this payment until the CFO approves it with Face ID.";
+  // In a batch: the batch is what is signed. The link stays the invoice's, whose page leads there: the approval page itself
+  // needs a tab that is signed in, which a link from an e-mail does not open.
+  const batch = typeof body.in_batch === "string" ? ` It is in batch ${body.in_batch}, which is signed as one.` : "";
   return {
     key: `approval.needed|${data.invoice_id}|${data.proposal_id ?? ""}|${inv.updated_at}`,
     invoice_id: data.invoice_id!, ...(inv.invoice_no ? { invoice_no: inv.invoice_no } : {}), proposal_id: data.proposal_id ?? null, amount: data.amount ?? "", currency: data.currency ?? "", payee: inv.vendor || "the supplier",
-    why, due_date: data.due_date ?? "", link: `${origin}/#/invoices/${encodeURIComponent(data.invoice_id!)}`, test_money: testMoney,
+    why: `${why}${batch}`, due_date: data.due_date ?? "", link: `${origin}/#/invoices/${encodeURIComponent(data.invoice_id!)}`, test_money: testMoney,
   };
 }
 
@@ -543,13 +562,13 @@ export const AGENT_ASKS_PER_HOUR = 10;
  * One plain message of Purser's own (no button, no action, no link) to one target, on its channel: a removed target
  * told it was removed, a chat hook told it was replaced. Null when this cloud cannot send on that channel. Never throws.
  */
-export async function sendPlain(env: Pick<DispatchEnv, "out" | "providers">, channel: TargetChannel, target: string, m: { subject: string; text: string }, key: string): Promise<SendResult | null> {
-  const send = confirmationSender(channel, env, m);
+export async function sendPlain(env: Pick<DispatchEnv, "out" | "providers" | "tenantId">, channel: TargetChannel, target: string, m: { subject: string; text: string }, key: string): Promise<SendResult | null> {
+  const send = confirmationSender(channel, env, m, false);
   if (!send) return null;
   try { return await send(target, key); } catch { return { ok: false, status: 0, retryable: false }; }
 }
 
-function confirmationSender(channel: TargetChannel, env: Pick<DispatchEnv, "out" | "providers">, m: { subject: string; text: string }): ((target: string, key: string) => Promise<SendResult>) | null {
+function confirmationSender(channel: TargetChannel, env: Pick<DispatchEnv, "out" | "providers" | "tenantId">, m: { subject: string; text: string }, alert = true): ((target: string, key: string) => Promise<SendResult>) | null {
   const out = env.out;
   if (!out) return null;
   if (channel === "whatsapp") {
@@ -558,7 +577,7 @@ function confirmationSender(channel: TargetChannel, env: Pick<DispatchEnv, "out"
   }
   if (channel === "email") {
     const p = env.providers?.email;
-    return p ? (to, key) => p.send({ to, subject: m.subject, text: m.text, idempotencyKey: key }) : null;
+    return p ? (to, key) => p.send({ to, subject: m.subject, text: m.text, idempotencyKey: key, tenant: env.tenantId, ...(alert ? { alert: true as const } : {}) }) : null;
   }
   if (channel === "ntfy") {
     return async (url) => {
@@ -583,7 +602,7 @@ function confirmationSender(channel: TargetChannel, env: Pick<DispatchEnv, "out"
 function notifierFor(channel: AlertChannel, env: DispatchEnv, data: Record<string, string>): Notifier | null {
   if (!env.out) return null;
   if (channel === "whatsapp") return env.providers?.twilio ? twilioWhatsApp(env.providers.twilio, env.out) : null;
-  if (channel === "email") return env.providers?.email ? emailNotifier(env.providers.email, () => aboutOf(env.sql, env.tenantId)) : null;
+  if (channel === "email") return env.providers?.email ? emailNotifier(env.providers.email, env.tenantId, () => aboutOf(env.sql, env.tenantId)) : null;
   if (channel === "slack" || channel === "teams") return chatNotifier(channel, env.out);
   if (channel === "ntfy") return ntfyNotifier(env.out);
   return webhookNotifier(env.sql, env.tenantId, data, env.now, env.out, env.retryDelayMs);
@@ -615,7 +634,7 @@ async function deliverOne(env: DispatchEnv, db: TenantDb, ev: { key: string; inv
       if (attempts < tries && env.retryDelayMs > 0) await new Promise((r) => setTimeout(r, env.retryDelayMs * attempts));
     }
     attempts = Math.min(attempts, tries);
-    status = last.ok ? "sent" : "failed";
+    status = last.ok ? "sent" : last.capped ? "capped" : "failed";
   }
   const done = env.now.toISOString();
   await db.apply([

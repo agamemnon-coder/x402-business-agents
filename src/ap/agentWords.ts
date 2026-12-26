@@ -40,7 +40,6 @@ export const FINDING_LINES: Record<string, Words> = {
   reference_wrong: p("the payment reference has a mistake in it", "in het betalingskenmerk zit een fout"),
   missing_fields: w("something on the bill could not be read", "iets op de rekening was niet te lezen"),
   vat_unclear: p("the line for the VAT names another cost", "de regel voor de btw noemt andere kosten"),
-  not_read_in_full: w("the file holds far more text than a bill, so a person reads the rest", "in het bestand staat veel meer tekst dan op een rekening, dus iemand leest de rest"),
   no_text: w("no text could be read in this file", "in dit bestand was geen tekst te lezen"),
   read_from_scan: w("this was read from a scan, so a person compares it", "dit is van een scan gelezen, dus iemand vergelijkt het"),
   hidden_text: p("the file holds text that a person cannot see", "in het bestand staat tekst die een mens niet ziet"),
@@ -66,6 +65,8 @@ export const FINDING_LINES: Record<string, Words> = {
   ai_reading_refused: w("the AI's reading was not used, so a person checks what was read", "wat de AI las is niet gebruikt, dus iemand controleert wat er gelezen is"),
   checker_hold: w("the Checker agent asks a person to look", "de Checker vraagt of iemand wil kijken"),
   checker_reject: w("the Checker agent says it must not be paid as it is", "de Checker zegt dat hij zo niet betaald mag worden"),
+  opened_again: w("this was closed as paid another way, then opened again", "deze was gesloten als op een andere manier betaald, en daarna weer geopend"),
+  not_read_in_full: w("not every word in the file was read, so a person reads the rest", "niet alle tekst in het bestand is gelezen, dus iemand leest de rest"),
   payment_not_planned: w("the payment could not be planned", "de betaling kon niet worden gepland"),
   payment_planned_later: w("the payment is planned for a later day", "de betaling staat voor een latere dag gepland"),
 };

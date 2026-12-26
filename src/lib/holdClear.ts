@@ -37,8 +37,8 @@ export const CHECKER_REJECT = "checker_reject";
 export const CHECKER_ENDED = "checker_word_ended";
 /** What an ordinary invoice may mention in its small print. */
 export const WORDS_MENTIONED = ["reminder_words", "credit_words", "receipt_words"] as const;
-/** The reasons a person can answer by looking. Anything not named here is not: ksef_part_paid is left out on purpose, as
- * clearing it would pay the whole of an invoice that is partly paid.
+/** The reasons a person can answer by looking. Anything not named here is not: ksef_part_paid and ksef_settlement are left out on
+ * purpose, as clearing one would pay the whole of an invoice that is partly paid, or set off against other sums.
  */
 export const CLEARABLE_HOLDS: ReadonlySet<string> = new Set([
   "ambiguous_total", "totals_mismatch", "hidden_text", "read_from_scan", "sender_unverified", "instructions_in_document", "pressure_language",
@@ -69,7 +69,7 @@ export const CLEARABLE_HOLDS: ReadonlySet<string> = new Set([
   "account_denied",
   // 25 Dec 2026: a file the malware scan could not check in full, that a person let in from the quarantine (src/ap/fileQuarantine.ts).
   "released_file",
-  "einvoice_long_line", "peppol_direct_debit", "peppol_not_a_bill", "peppol_not_a_transfer", "peppol_payee_not_seller", "peppol_rule", "peppol_several_accounts", "ksef_not_a_transfer", "ksef_rule", "ksef_several_accounts", "ksef_third_party",
+  "einvoice_long_line", "peppol_direct_debit", "peppol_not_a_bill", "peppol_not_a_transfer", "peppol_payee_not_seller", "peppol_prepaid", "peppol_rule", "peppol_several_accounts", "ksef_not_a_transfer", "ksef_rule", "ksef_several_accounts", "ksef_third_party",
 ]);
 /** On a cleared invoice (level "warn"): a person ended the hold, so its payment always takes the approver's signature. */
 export const CLEARED_FINDING = "cleared_by_person";

@@ -112,7 +112,7 @@ export function continuityOf(people: ContinuityPerson[], keys: ContinuityKey[], 
   if (o.waitsUntil) warnings.push({ code: "cfo_gone", until: o.waitsUntil, message: `Nobody can approve payments until ${stamp(o.waitsUntil)}: the company's last CFO was removed.` });
   else if (ready.length === 0) warnings.push({ code: "no_approver", message: "Nobody can approve payments right now: no one who may approve holds an approval key past its cooling-off." });
   else if (ready.length === 1) warnings.push({ code: "one_approver", person: ready[0]!.person, name: ready[0]!.name,
-    message: `Only ${ready[0]!.name} can approve payments. If their passkey breaks, or they leave or cannot be reached, nothing is approved until someone else has an approval key, which takes days. If ${ready[0]!.name} is also the only owner, Purser cannot restore access today: that needs two Purser admins, and there is one. Add a deputy approver: ${who} with an approval passkey of their own.` });
+    message: `Only ${ready[0]!.name} can approve payments. If their passkey breaks, or they leave or cannot be reached, nothing is approved until someone else has an approval key, which takes days. If ${ready[0]!.name} is also the only owner, do not count on Purser to restore access. Add a deputy approver: ${who} with an approval passkey of their own.` });
   for (const a of approvers) {
     const off = keys.filter((k) => k.person === a.person && k.model_stopped);
     const leaves = o.leaving?.get(a.person), soon = o.hasCfo ? approvers.filter((r) => r.person !== a.person && r.cooling_until).sort((x, y) => (x.cooling_until! < y.cooling_until! ? -1 : 1))[0] : undefined;

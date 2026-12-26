@@ -26,13 +26,16 @@ export interface PostedLine {
   due_date: string | null;
   /** The line belongs to a year close's entry (review of PR #108, finding 2): left out of P&L and the VAT overview. */
   closing?: boolean;
+  /** Its entry, and the entry that one takes back: a due date counts only while its posting stands (ageingFrom). */
+  entry_id?: number;
+  reverses?: number | null;
 }
 
 /** Whether an entry with this source key is a year close's. */
 export const isClosingKey = (sourceKey: string | null | undefined): boolean => typeof sourceKey === "string" && sourceKey.startsWith(CLOSING_KEY_PREFIX);
 
 export function postedLines(db: DB): PostedLine[] {
-  return (db.prepare(`SELECT e.posting_date, e.source_key, l.account, l.currency, l.debit_cents, l.credit_cents, l.vat_code, l.vat_cents, l.party, l.doc_ref, l.due_date
+  return (db.prepare(`SELECT e.entry_id, e.reverses, e.posting_date, e.source_key, l.account, l.currency, l.debit_cents, l.credit_cents, l.vat_code, l.vat_cents, l.party, l.doc_ref, l.due_date
     FROM ledger_lines l JOIN ledger_entries e ON e.entry_id = l.entry_id ORDER BY e.entry_id, l.line_no`).all() as (PostedLine & { source_key: string | null })[])
     .map(({ source_key, ...l }) => ({ ...l, closing: isClosingKey(source_key) }));
 }
@@ -143,12 +146,15 @@ export function ageing(db: DB, kind: "receivables" | "payables", asOf: string): 
 export function ageingFrom(lines: PostedLine[], kind: "receivables" | "payables", asOf: string): { as_of: string; items: OpenItem[]; totals: Record<string, Record<AgeBucket, number>> } {
   const account = kind === "receivables" ? RECEIVABLES : PAYABLES;
   const groups = new Map<string, { party: string | null; doc_ref: string | null; currency: string; due_date: string | null; net: number }>();
+  // A posting taken back leaves its due date with it: corrected and posted again, the item is due on the new day (24 Dec 2026).
+  const back = new Set(lines.filter((l) => l.posting_date <= asOf && l.reverses).map((l) => l.reverses));
+  const stands = (l: PostedLine) => !l.reverses && !(l.entry_id !== undefined && back.has(l.entry_id));
   for (const l of lines) {
     if (l.account !== account || l.posting_date > asOf) continue;
     const k = `${l.party ?? ""}\u0000${l.doc_ref ?? ""}\u0000${l.currency}`;
     const g = groups.get(k) ?? { party: l.party, doc_ref: l.doc_ref, currency: l.currency, due_date: null, net: 0 };
     g.net += l.debit_cents - l.credit_cents;
-    if (l.due_date && (g.due_date === null || l.due_date < g.due_date)) g.due_date = l.due_date;
+    if (l.due_date && stands(l) && (g.due_date === null || l.due_date < g.due_date)) g.due_date = l.due_date;
     groups.set(k, g);
   }
   const rows = [...groups.values()];

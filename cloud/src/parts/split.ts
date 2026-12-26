@@ -27,12 +27,16 @@ export const LATE_WITH_PASSKEY: readonly string[] = ["platformView"];
  * company's first page (startView) is not: it signs no payment, and what makes its passkey (enrolPasskey) is here.
  */
 export const SHELL_ROOTS: readonly string[] = ["payCard", "signFold", "signBar", "batchAbove", "awxSign", "decidedBox", "openStop", "stopCard", "signInView", "signUpView", "enrolView", "deletedView", "passkeyNextView"];
+/** Also in the shell by name, though they sign nothing: a line of booking codes and the upload row, which several screens show. Kept late, they pulled a file of their own into each. */
+export const SHELL_KEPT: readonly string[] = ["codesLine", "uploadRow"];
 /** What one more file costs a screen, in characters of script: about what a slow phone fetches in the time one request takes. */
 const FILE_COSTS = 4_000;
 /** What a character in the shell costs, in screens: everybody waits for it, before anything stands. */
-const SHELL_COSTS = 5;
+const SHELL_COSTS = 8;
 /** What each late file adds to the page at / for everybody (its two addresses and hashes), in the same measure. */
-const LISTED = 3_000;
+const LISTED = 8_000;
+/** What going together must save to be done: a file also carries the css rules of its own screens, which are not in this measure. */
+const WORTH = 2_000;
 /** The most files one screen loads (cloud/src/parts/budget.ts filesPerScreen). */
 const MOST_FILES = 4;
 
@@ -47,12 +51,16 @@ export interface Split {
   by: Map<string, Block>;
 }
 
+/** A table of words, `const X={"en":…` or `{"nl":…`, as every module writes its own. */
+const SAID = /^const [A-Za-z_$][\w$]* ?= ?\{"(?:en|nl)":/;
+
 /** What a statement needs: the statements whose names it uses (and those that fill its own object: REC_PAGES.x=…). */
 export function needsOf(blocks: readonly Block[], by: ReadonlyMap<string, Block>): { needs: Map<Block, Block[]>; fills: Set<Block> } {
   const needs = new Map<Block, Block[]>(), fills = new Set<Block>();
   for (const b of blocks) {
     const to = new Set<Block>();
-    for (const w of b.words) { const t = by.get(w); if (t && t !== b) to.add(t); }
+    // A table of words in both languages says things to people: a sentence with "timeline" in it asks for no function.
+    if (!(b.data && SAID.test(b.text))) for (const w of b.words) { const t = by.get(w); if (t && t !== b) to.add(t); }
     needs.set(b, [...to]);
   }
   // NAME.page = function…: it belongs to NAME, and goes where NAME goes.
@@ -123,7 +131,7 @@ function share(list: readonly { block: Block; views: readonly string[] }[], need
     const take = (m: Map<bigint, bigint>) => { const g = gain(m); if (!best || g > best.g) best = { m, g }; };
     for (const [i, a] of some.entries()) { take(moved([a.views], ALL)); for (const b of some.slice(i + 1)) take(moved([a.views, b.views], a.views | b.views)); }
     const found = best as { m: Map<bigint, bigint>; g: number } | null;
-    if (!found || (found.g <= 0 && !crowded)) break;
+    if (!found || (found.g <= WORTH && !crowded)) break;
     for (const [b, v] of at) { const to = found.m.get(v); if (to !== undefined) at.set(b, to); }
   }
   regroup();
@@ -136,7 +144,7 @@ export function splitScript(script: string): Split {
   const route = by.get("route");
   if (!route) throw new Error("the console's script has no route()");
   const { needs, fills } = needsOf(blocks, by);
-  const kept = new Set(SHELL_ROOTS);
+  const kept = new Set([...SHELL_ROOTS, ...SHELL_KEPT]);
   // The views that may be late: named in route(), a function of their own, and without a ceremony of their own.
   const late = new Map<Block, string>();
   for (const w of route.words) {

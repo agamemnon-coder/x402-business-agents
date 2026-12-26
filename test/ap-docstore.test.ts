@@ -14,7 +14,7 @@ import { ingestDocument, recheck, type InboxDeps } from "../src/ap/inbox.js";
 import { ensureCoded } from "../src/ap/coderAgent.js";
 import { payApInvoice } from "../src/ap/pay.js";
 import type { Asker } from "../src/ap/read.js";
-import { apInvoice } from "../src/ap/store.js";
+import { apInvoice, setStatus } from "../src/ap/store.js";
 import { batchesFor } from "../src/cloudsync/client.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { syncVault } from "../src/vault/build.js";
@@ -107,6 +107,30 @@ describe("a ledger with its own document store", () => {
     const [again] = await recheck(db, { now: () => now }, [id]);
     expect(again!.status).toBe("ready");
     expect(store.reads).toContain(pathOf(id));
+  });
+
+  it.each(["rejected", "waiting_cfo", "paid"] as const)("an invoice that became %s while its PDF was read again keeps that status", async (status) => {
+    const id = await add();
+    db.prepare("UPDATE ap_invoices SET status = 'needs_review' WHERE id = ?").run(id);
+    const running = recheck(db, { now: () => now }, [id]);
+    // The PDF is read in another thread: this is what a person, or a payment, did meanwhile.
+    setStatus(db, id, status, "human", { ...(status === "rejected" ? {} : { proposal_id: "P-0001" }), reason: "meanwhile" }, now);
+    const [again] = await running;
+    expect(again!.status).toBe(status);
+    expect(apInvoice(db, id)).toMatchObject({ status, proposal_id: status === "rejected" ? null : "P-0001" });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'ap.status' AND subject = ? AND payload_json LIKE '%checked again%'").get(id)).toEqual({ n: 0 });
+  });
+
+  it("a reading a person corrected while the PDF was read again is the one that is checked, and stays", async () => {
+    const id = await add();
+    db.prepare("UPDATE ap_invoices SET status = 'needs_review' WHERE id = ?").run(id);
+    const running = recheck(db, { now: () => now }, [id]);
+    const other = JSON.stringify({ ...apInvoice(db, id)!.reading, iban: "NL91ABNA0417164300" });
+    db.prepare("UPDATE ap_invoices SET reading_json = ? WHERE id = ?").run(other, id);
+    const [again] = await running;
+    expect(again!.reading.iban).toBe("NL91ABNA0417164300");
+    expect(again!.status).not.toBe("ready");
+    expect(again!.findings.map((f) => f.code)).toContain("bank_details_invalid");
   });
 
   it("the coder agent reads the document's text from the store before the accrual is booked", async () => {

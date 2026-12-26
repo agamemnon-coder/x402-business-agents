@@ -8,6 +8,7 @@
 // whatever the answer says; a statement on a company's table without the caller's company id. And an id of A must be
 // answered exactly as an id nobody has, after exactly the same statements, so neither the words nor the time tell that
 // it exists. The last tests break the cloud on purpose: a machine that finds nothing must be shown to find something.
+import { OWN_KEYS_ID } from "../cloud/src/sealedContentColumns.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ROUTES } from "../cloud/src/app.js";
 import type { TestCloud } from "./support/cloud.js";
@@ -27,6 +28,7 @@ const UNSCOPED: [RegExp, string][] = [
   [/^DELETE FROM (export_links_used|oauth_states|oidc_states|oauth_codes|challenges) WHERE expires_at <=? \?$/, "what has expired goes, whoever's it was; nothing is read"],
   [/^SELECT at, detected FROM guard_canaries WHERE tenant_id = \?/, "Sentinel's self-test, kept under the platform's own made-up company"],
   [/FROM closing_keys k JOIN tenants t .* LIMIT 200$/, "closing a company also ends the sealing keys of companies already closed; no answer carries them"],
+  [/^SELECT settled_as, filed, left_json FROM inbound_mail WHERE tenant_id = \? LIMIT 1$/, "whether the columns are there (cloud/src/mailEnds.ts mailCanEnd): asked with an empty id, which no company has"],
   [/^SELECT l\.tenant_id FROM headless_channel_links l JOIN tenants t/, "whether a chat workspace is linked already (docs/headless.md); only yes or no is answered"],
 ];
 
@@ -87,7 +89,8 @@ function leaksIn(where: string, a: Answer, sent: string): string[] {
     if (s.rows.some((x) => x.tenant_id === A.id)) out.push(`${where}: rows of A were read: ${q.slice(0, 160)}`);
     if (s.params.includes(A.id) && !sent.includes(A.id)) out.push(`${where}: a statement ran for A: ${q.slice(0, 160)}`);
     const on = [...q.matchAll(/(?:FROM|JOIN|INTO|UPDATE)\s+(\w+)/gi)].some((m) => tables.has(m[1]!));
-    if (on && !s.params.includes(B.id) && !UNSCOPED.some(([re]) => re.test(q))) out.push(`${where}: a statement that names no company: ${q.slice(0, 200)}`);
+    // Purser's own data key, for its own record about this company (cloud/src/sealedContent.ts openOwn): no company's.
+    if (on && !s.params.includes(B.id) && !s.params.includes(OWN_KEYS_ID) && !UNSCOPED.some(([re]) => re.test(q))) out.push(`${where}: a statement that names no company: ${q.slice(0, 200)}`);
   }
   return out;
 }

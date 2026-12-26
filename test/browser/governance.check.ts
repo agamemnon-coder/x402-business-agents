@@ -105,7 +105,7 @@ const PAGES: { name: string; hash: string; wait: string; /** Whose page (the own
   } },
   { name: "access", hash: "#/records", wait: ".rec-rows li.rec-row", check: async (p) => {
     const heads = await p.$$eval(".rec-h", (xs) => xs.map((x) => x.textContent)), goes = await p.locator(".rec-sec").nth(5).locator(":scope > ul .rec-name").allTextContents();
-    return [[heads.join("|") === "People|API keys|Outside agents|Links and invites|Where your data goes|Where you send it yourself", `every way in and every way out (${heads.join(", ")})`],
+    return [[heads.join("|") === "People|API keys|Outside agents|Links and invites|Where your data goes|Where you send it yourself|For your auditor", `every way in and every way out (${heads.join(", ")})`],
       [(await p.locator("button", { hasText: "Stop this link" }).count()) === 1 && /Year-end audit/.test((await p.locator(".rec-sec").nth(4).textContent()) ?? ""), "the auditor's link, with its stop"],
       [/hooks\.example\.com/.test((await p.locator(".rec-sec").nth(6).textContent()) ?? "") && /f\*\*\*@example\.com/.test((await p.locator(".rec-sec").nth(6).textContent()) ?? "") && !(await p.locator("#view").textContent())!.includes("finance@"), "where the company sends its data, the address masked"],
       [["Anthropic (Claude API)", "Cloudflare", "Resend"].every((n, k) => goes[k] === n), `where the data goes: Claude, Cloudflare and mail first (${goes.join(", ")})`],
@@ -130,7 +130,9 @@ const PAGES: { name: string; hash: string; wait: string; /** Whose page (the own
   } },
   { name: "monthly", hash: "#/records/monthly", wait: ".rec-month", check: async (p) => {
     const heads = await p.$$eval(".rec-h", (xs) => xs.map((x) => x.textContent));
-    return [[!heads.includes("Paid") && heads.includes("Held, still open") && heads.includes("Kept monthly reports"), `held and kept; nothing was paid, so no empty Paid list (${heads.join(", ")})`],
+    const paid = await p.locator('.rec-sec:has(> .rec-h:text-is("Paid")) > ul > li.rec-row').allTextContents();
+    return [[heads.includes("Stopped, still open") && heads.includes("Kept monthly reports"), `held and kept (${heads.join(", ")})`],
+      [paid.length === 2 && /Paperclip BV/.test(paid[0]!) && /Hollands Hout/.test(paid[1]!) && paid.every((x) => /who signed it is not on record/.test(x)), `the two that were paid, and no signer named: no record of the engine says one (${paid.join(" | ")})`],
       [(await p.locator("#rec-mail").count()) === 0 && /sends no e-mail yet/.test((await p.locator(".rec-state").first().textContent()) ?? ""), "no mail on this cloud: said, and no switch"],
       [await sameLine(p), "the amount stays on the first line, at the right"],
       [(await p.locator("#crumbs b").textContent()) === "Monthly report", "the line on top names the tab in words"],
@@ -138,7 +140,7 @@ const PAGES: { name: string; hash: string; wait: string; /** Whose page (the own
   } },
   { name: "data", hash: "#/records/data", wait: ".rec-rows li.rec-row", check: async (p) => {
     const heads = await p.$$eval(".rec-h", (xs) => xs.map((x) => x.textContent));
-    return [[heads.join("|") === "Suppliers' contact persons|Someone asks about their data|Who gets your data|How it is encrypted|How it is encrypted|How long it stays|What an erasure never touches", `contacts, a person's question, who, the key, how long, what stays (${heads.join(", ")})`],
+    return [[heads.join("|") === "Suppliers' contact persons|Someone asks about their data|Who gets your data|How it is encrypted|How long it stays|What an erasure never touches", `contacts, a person's question, who, the key, how long, what stays (${heads.join(", ")})`],
       [(await p.$$eval(".gv-g h3", (xs) => xs.map((x) => x.textContent))).join("|") === "Always|On, and your company can switch it off" || (await p.locator(".gv-g h3").count()) >= 1, "the services in groups, the ones that are off folded"],
       [/From 1 February 2027: Claude Opus 4\.8 becomes Claude Opus 9/.test((await p.locator(".gv-ch").textContent()) ?? ""), "what changes soon stands first"],
       [await search(p), "a search says which invoice names the person, and why it stays"],
@@ -147,7 +149,8 @@ const PAGES: { name: string; hash: string; wait: string; /** Whose page (the own
       [/No legal hold is set\./.test((await p.locator(".rec-sum").first().textContent()) ?? ""), "the owner reads whether a legal hold is set"],
       [(await p.locator("#crumbs b").textContent()) === "Your data", "the line on top says Your data"]];
   } },
-  { name: "models", hash: "#/agents", wait: ".rec-models:not([hidden]) li.rec-row", check: async (p) => {
+  { name: "models", hash: "#/agents", wait: "details.rg-fold:has(.rec-models:not([hidden]) li.rec-row) > summary", check: async (p) => {
+    await p.click("details.rg-fold:has(.rec-models) > summary");
     const rows = await p.$$eval(".rec-models li.rec-row", (ls) => ls.map((l) => l.textContent));
     return [[rows.length >= 2 && rows.some((r) => /claude-opus-4-1/.test(r ?? "") && /before: claude-sonnet-4-5/.test(r ?? "")), "each agent's model now, and the one before"]];
   } },
@@ -271,6 +274,8 @@ for (const pg of PAGES.filter((x) => !only.length || only.includes(x.name))) for
   ok(!errors.length, `${tag}: no console errors${errors.length ? `: ${errors.slice(0, 3).join(" | ")}` : ""}`);
   if (shots) {
     const part = pg.name === "why" ? page.locator(".why-dossier") : pg.name === "models" ? page.locator(".rec-models") : pg.name === "access" ? page.locator(".rec-sec").nth(5) : pg.name.startsWith("waiting") ? page.locator("#waiting") : pg.name.startsWith("search") ? page.locator(".gv-ps").locator("xpath=..") : pg.name === "role" ? page.locator(".card", { has: page.locator(".may-to") }).last() : pg.name === "people" ? page.locator(".card", { has: page.locator('button[aria-label^="Their data:"]') }).last() : null;
+    // A part that stands behind a closed line is opened for its picture.
+    if (part && await part.count()) await part.first().evaluate((e) => { for (let d = e.closest("details"); d; d = d.parentElement?.closest("details") ?? null) d.open = true; });
     if (part && width === 1440 && await part.count()) { await part.scrollIntoViewIfNeeded(); await page.waitForTimeout(200); }
     await page.screenshot({ path: join(shots, `${tag}.png`), fullPage: !part && pg.name !== "home" });
     if (part && await part.count()) await part.screenshot({ path: join(shots, `${tag}-card.png`) });

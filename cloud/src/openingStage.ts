@@ -1,4 +1,4 @@
-// The stage of a pilot's first minute (./consoleOpening.ts): a desk, sheets of paper that bend, the firm's black card in
+// The stage of a pilot's first minute (./consoleOpening.ts): a desk, sheets of paper that bend, the firm's white card in
 // metal and their soft shadows, drawn with WebGL by hand. No library, nothing loaded: a few hundred lines in the page's one
 // script, plain JavaScript in one string (as ./consoleWelcome.ts does it, so the page served is the page published).
 //
@@ -28,15 +28,13 @@ async function pwStage(canvas){
    +'if(ringP>0.&&back<.5){vec2 q=(uv-ring.xy)/ring.zw;float an=atan(q.y,q.x);float r=length(q)+.035*sin(an*2.+1.)+.02*sin(an*5.);float w=.05;float th=min(1.,length(vec2(cos(an)*.35,sin(an))));w=.0052/max(.012,ring.w)*mix(ring.w/ring.z,1.,abs(sin(an)));float go=fract((an+2.4)/6.2831853);float L=ringP*1.09,e=0.;for(int k=0;k<2;k++){float s=go+float(k),tw=w*smoothstep(0.,.07,s)*smoothstep(0.,.07,L-s);if(tw>1e-5)e=max(e,smoothstep(tw,tw*.35,abs(r-1.-.13*(s-.5))));}c=mix(c,ringC,e*.95);}'
    +'float sd=uv.y-scan,on=step(0.,scan)*step(scan,1.)*(1.-back),sc=exp(-sd*sd*9000.)*on,tr=step(sd,0.)*exp(sd*16.)*on;c=c*lit*(1.-tr*.10)+vec3(.0,.50,.46)*tr*.10;c=mix(c,vec3(.0,.55,.51),sc*.55);'
    +'c+=(h1(gl_FragCoord.xy)-.5)/255.;gl_FragColor=vec4(c,1.);}';
-  const FC=HEAD+LIT+'uniform sampler2D t;uniform vec2 size;uniform float sweep;uniform float solid;uniform vec2 px;'
-   +'float lu(vec2 p){return dot(texture2D(t,p).rgb,vec3(.33,.45,.22));}'
+  const FC=HEAD+LIT+'uniform sampler2D t;uniform vec2 size;uniform float sweep;uniform float solid;'
    +'vec3 env(vec3 r){float a=r.x*.9+r.y*.55+sweep;float s1=smoothstep(.10,.0,abs(a-.05)-.10);float s2=smoothstep(.05,.0,abs(a+.62)-.03);float top=smoothstep(.2,1.,r.z);return vec3(.90,.98,1.)*(s1*1.5+s2*.8)+vec3(.55,.62,.72)*top*.32;}'
    +'void main(){vec2 q=(uv-.5)*size;float R=.052*size.x;vec2 b=abs(q)-size*.5+R;float d=length(max(b,0.))+min(max(b.x,b.y),0.)-R;float aa=max(fwidth(d),.0004);float al=1.-smoothstep(-aa,aa*.2,d);if(al<.01)discard;'
-   +'vec3 n=normalize(N);vec3 v=normalize(eye-P);if(solid>.5){float e=pow(max(0.,1.-abs(dot(n,v))),2.);gl_FragColor=vec4(vec3(.10,.105,.115)+vec3(.29,.34,.38)*e,1.)*al;return;}'
-   +'vec3 T=normalize(dFdx(P)*dFdy(uv.y)-dFdy(P)*dFdx(uv.y)),B=normalize(cross(n,T));if(dot(n,v)<0.){n=-n;gl_FragColor=vec4(vec3(.045,.047,.052)+env(reflect(-v,n))*.05,1.)*al;return;}'
-   +'vec3 c=texture2D(t,uv).rgb;float m=smoothstep(.20,.62,lu(uv));vec2 g=vec2(lu(uv+vec2(px.x,0.))-lu(uv-vec2(px.x,0.)),lu(uv+vec2(0.,px.y))-lu(uv-vec2(0.,px.y)));vec3 nn=normalize(n-(T*g.x-B*g.y)*.55);'
-   +'vec3 r=reflect(-v,nn),r0=reflect(-v,n);vec3 e=env(r),e0=env(r0);float fr=.045+.5*pow(1.-max(dot(n,v),0.),4.);float pl=mix(.35+.65*pool(P),1.,day);'
-   +'vec3 o=c*(1.12+.18*pl)*(1.-.38*m)+m*c*e*1.15*pl+(1.-m)*(e0*fr*.95+vec3(.006,.010,.014))*pl;float rim=smoothstep(.006,.0,abs(d+.0035)/size.x);o+=rim*(.10+.45*e0)*pl;gl_FragColor=vec4(o+(h1(gl_FragCoord.xy)-.5)/255.,1.)*al;}';
+   +'vec3 n=normalize(N);vec3 v=normalize(eye-P);if(solid>.5){float e=pow(max(0.,1.-abs(dot(n,v))),2.);gl_FragColor=vec4(vec3(.70,.74,.76)+vec3(.12)*e,1.)*al;return;}'
+   +'if(dot(n,v)<0.){n=-n;gl_FragColor=vec4(vec3(.80,.83,.85)+env(reflect(-v,n))*.05,1.)*al;return;}'
+   +'vec3 c=texture2D(t,uv).rgb;vec3 e0=env(reflect(-v,n));float fr=.045+.5*pow(1.-max(dot(n,v),0.),4.);float pl=mix(.35+.65*pool(P),1.,day);'
+   +'vec3 o=c*(.84+.13*pl)+e0*(.03+fr*.25)*pl;float rim=smoothstep(.006,.0,abs(d+.0035)/size.x);o-=rim*.16;gl_FragColor=vec4(o+(h1(gl_FragCoord.xy)-.5)/255.,1.)*al;}';
   const FS='precision highp float;varying vec2 uv;varying vec3 P;varying vec3 N;uniform vec2 size;uniform vec2 box;uniform float sig;uniform float op;uniform vec3 ink;'
    +'float er(float x){float s=sign(x),a=abs(x);x=1.+(.278393+(.230389+.078108*(a*a))*a)*a;x*=x;return s-s/(x*x);}'
    +'void main(){vec2 q=(uv-.5)*size;vec2 s=box*.5;float k=.70710678/sig;float a=.25*(er((q.x+s.x)*k)-er((q.x-s.x)*k))*(er((q.y+s.y)*k)-er((q.y-s.y)*k));gl_FragColor=vec4(ink,1.)*a*op;}';
@@ -61,15 +59,15 @@ async function pwStage(canvas){
     begin(c,l,d){eye=c.eye;lamp=l;day=d;cur=null;const f=nrm(sub(c.eye,c.at)),r=nrm(cross(c.up||[0,1,0],f)),u=cross(f,r),V=new Float32Array([r[0],u[0],f[0],0,r[1],u[1],f[1],0,r[2],u[2],f[2],0,-dot(r,c.eye),-dot(u,c.eye),-dot(f,c.eye),1]);
       const n=.05,fa=60,t=1/Math.tan(c.fov/2),as=api.W/api.H,Pm=new Float32Array([t/as,0,0,0,0,t,0,0,0,0,(fa+n)/(n-fa),-1,0,0,2*fa*n/(n-fa),0]);Pm[8]=-c.shift[0];Pm[9]=-c.shift[1];vp=mul(Pm,V);gl.disable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.clearColor(...(c.bg||[0,0,0]),1);gl.clear(gl.COLOR_BUFFER_BIT)},
     desk(k){const u=use(PD);gl.uniform3fv(u.nightA,k.nightA);gl.uniform3fv(u.nightB,k.nightB);gl.uniform3fv(u.dayA,k.dayA);gl.uniform3fv(u.dayB,k.dayB);put(u,FLAT,{x:0,y:0,z:0},60,60)},
-    ${/** The shadow of a thing on the plane z0 under it: wider and fainter the higher it hangs. */ ""}
+    ${/** The shadow of a thing on the plane z0 under it: wider and fainter the higher it hangs. */""}
     shadow(o,w,h,z0,str,ink){const H=Math.max(0,o.z-z0),L=lamp,dx=(o.x-L[0])/L[2],dy=(o.y-L[1])/L[2],u=use(PS),W=w*Math.abs(Math.cos(o.ry||0))+.02,Hh=h*Math.abs(Math.cos(o.rx||0))+.02;
       const one=(sig,op,ox,oy)=>{const S=sig*3.2;gl.uniform2f(u.box,W,Hh);gl.uniform1f(u.sig,sig);gl.uniform1f(u.op,op);gl.uniform3fv(u.ink,ink);put(u,FLAT,{x:o.x+ox,y:o.y+oy,z:z0+.0005,rz:o.rz},W+S*2,Hh+S*2)};
       one(.012+H*.20,str*.62/(1+H*1.7),dx*H*.75+.012,dy*H*.75-.022);one(.05+H*.42,str*.50/(1+H*1.1),dx*H*1.1+.01,dy*H*1.1-.05)},
     paper(o,tx,w,h){const u=use(PP);gl.bindTexture(gl.TEXTURE_2D,tx);const R=o.ring||[0,0,1,1],C=o.ringC||[.77,.18,.03];gl.uniform4fv(u.ring,R);gl.uniform1f(u.ringP,o.ringP||0);gl.uniform3fv(u.ringC,C);gl.uniform1f(u.scan,o.scan===undefined?-1:o.scan);put(u,SHEET,o,w,h)},
-    card(o,tx,w,h,tw,th){const u=use(PC);gl.bindTexture(gl.TEXTURE_2D,tx);gl.uniform1f(u.sweep,o.sweep||0);gl.uniform2f(u.px,1.2/tw,1.2/th);const R=rotM(o.rx||0,o.ry||0,o.rz||0),n=[R[6],R[7],R[8]],face=dot(n,sub(eye,[o.x,o.y,o.z]))>0?-1:1;gl.uniform1f(u.solid,1);const T=.012*w;for(let i=7;i>0;i--){const s=face*T*i/7;put(u,FLAT,Object.assign({},o,{x:o.x+n[0]*s,y:o.y+n[1]*s,z:o.z+n[2]*s}),w,h)}gl.uniform1f(u.solid,0);put(u,FLAT,o,w,h)},
-    ${/** Where a point of the room is on the screen, in CSS pixels. */ ""}
+    card(o,tx,w,h,tw,th){const u=use(PC);gl.bindTexture(gl.TEXTURE_2D,tx);gl.uniform1f(u.sweep,o.sweep||0);const R=rotM(o.rx||0,o.ry||0,o.rz||0),n=[R[6],R[7],R[8]],face=dot(n,sub(eye,[o.x,o.y,o.z]))>0?-1:1;gl.uniform1f(u.solid,1);const T=.012*w;for(let i=7;i>0;i--){const s=face*T*i/7;put(u,FLAT,Object.assign({},o,{x:o.x+n[0]*s,y:o.y+n[1]*s,z:o.z+n[2]*s}),w,h)}gl.uniform1f(u.solid,0);put(u,FLAT,o,w,h)},
+    ${/** Where a point of the room is on the screen, in CSS pixels. */""}
     at(p){const x=vp[0]*p[0]+vp[4]*p[1]+vp[8]*p[2]+vp[12],y=vp[1]*p[0]+vp[5]*p[1]+vp[9]*p[2]+vp[13],w=vp[3]*p[0]+vp[7]*p[1]+vp[11]*p[2]+vp[15];return [(x/w*.5+.5)*api.W,(.5-y/w*.5)*api.H]},
-    ${/** A point of a thing (0..1 across, 0..1 down) in the room. */ ""}
+    ${/** A point of a thing (0..1 across, 0..1 down) in the room. */""}
     on(o,w,h,u,v){const R=rotM(o.rx||0,o.ry||0,o.rz||0),x=(u-.5)*w,y=(.5-v)*h;return [R[0]*x+R[3]*y+o.x,R[1]*x+R[4]*y+o.y,R[2]*x+R[5]*y+o.z]},
     end(){const x=gl.getExtension('WEBGL_lose_context');if(x)x.loseContext()}};
   return api}
@@ -82,7 +80,7 @@ function pwThing(p){const o={p,keys:[]};
 
 ${/* The paper: the invoice as the record holds it. Nothing on it that the record does not say. */""}
 const pwHash=(s)=>{let h=2166136261;for(const c of s)h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0};
-${/** The paper itself, with its fibres: made once, every sheet is printed on it. */ ""}
+${/** The paper itself, with its fibres: made once, every sheet is printed on it. */""}
 let pwBlank=null;
 function pwStock(){if(pwBlank)return pwBlank;const w=760,h=1075,c=document.createElement('canvas');c.width=1024;c.height=1024;const x=c.getContext('2d',{alpha:false});x.scale(1024/w,1024/h);x.fillStyle='#fcfcfa';x.fillRect(0,0,w,h);
   let s=7;const rnd=()=>((s=Math.imul(s^(s>>>15),2246822519)+1|0)>>>0)/4294967296;for(let k=0;k<520;k++){const a=rnd()*w,b=rnd()*h,l=4+rnd()*12,g=rnd()*6.28;x.strokeStyle='rgba(70,80,80,'+(.012+rnd()*.03).toFixed(3)+')';x.beginPath();x.moveTo(a,b);x.lineTo(a+Math.cos(g)*l,b+Math.sin(g)*l);x.stroke()}return pwBlank=c}

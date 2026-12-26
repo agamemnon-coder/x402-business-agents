@@ -402,7 +402,8 @@ export function pdfText(bytes: Uint8Array, opts: PdfTextOptions = {}): Promise<P
   if (!read) threadQueue = done;
   else if (ledger) queues.set(ledger, done);
   // 24 Dec 2026: a PDF of 2 KB can hold one line of 120,000 letters, and the checks look on from each word to the line's
-  // end: minutes. It is read in shorter lines, and as a sentence may be cut in two, it is one nobody could check: a person signs.
+  // end: minutes. It is read in shorter lines, and as a sentence may be cut in two, it is one nobody could check: a person signs. One
+  // past the bounds of what the checks read (./textBounds.ts) is `past`: it is held, and nothing of it is read.
   return run.then((r) => {
     const drawn = fewMarks(r.text), past = pastBounds(drawn), { text, longest } = cutLines(drawn);
     return { ...r, text, ...(past ? { past } : {}), ...(longest ? { unchecked: true as const } : {}), ...(r.hidden ? { hidden: r.hidden.map((h) => ({ ...h, text: fewMarks(h.text) })) } : {}) };

@@ -183,7 +183,7 @@ describe("what the checks noted on one invoice, where its payment is signed", ()
     expect(one!.warnings).toHaveLength(2);
     expect(one!.warnings[0]).toContain(REASON);
     for (const x of ["AP-0040", "BTX-2026-40", "EUR 1850.00", "samen"]) expect(one!.warnings[1]).toContain(x);
-    expect(two!.warnings).toEqual([`Een ongewoon bedrag voor deze leverancier. ${MESSAGES.nl["finding.recorded"]}: ${unusual.detail}`]);
+    expect(two!.warnings).toEqual(["EUR 1002,02 is meer dan 3 keer wat deze leverancier meestal rekent: EUR 100,00 (het midden van 4 eerdere facturen)"]);
   });
 });
 
@@ -351,7 +351,7 @@ describe("what stands above the button", () => {
 });
 
 /** The approval page's whole script, run as the browser runs it, over the engine's own answer: what stands on the screen. */
-async function approvePage(p: ProposalView, t: T, lang: "en" | "nl"): Promise<{ text: string; button: boolean; bad: string[]; warn: string[] }> {
+async function approvePage(p: ProposalView, t: T, lang: "en" | "nl"): Promise<{ text: string; button: boolean; bad: string[]; warn: string[]; links: string[] }> {
   class N { kids: (N | string)[] = []; dataset: T = {}; className = ""; id = ""; type = ""; dir = ""; isConnected = true; hidden = false; constructor(readonly tag: string) {}
     append(...k: (N | string)[]) { this.kids.push(...k); } replaceChildren(...k: (N | string)[]) { this.kids = k; } setAttribute() { /* not read here */ } removeAttribute() { /* not read here */ } addEventListener() { /* nothing is pressed here */ } querySelectorAll(): N[] { return []; } querySelector(): N | null { return null; } remove() { /* not read here */ }
     set textContent(v: string) { this.kids = [v]; } get textContent(): string { return this.kids.map((k) => (typeof k === "string" ? k : k.textContent)).join(" "); }
@@ -370,7 +370,7 @@ async function approvePage(p: ProposalView, t: T, lang: "en" | "nl"): Promise<{ 
   g.window = g; g.self = g; g.matchMedia = () => ({ matches: false }); g.MutationObserver = class { observe() { /* the focus and what is said: test/browser/everyone.check.ts */ } };
   runInNewContext(`(()=>{${cut('<script type="module" nonce="n">')}\n})()`, g);
   for (let n = 0; n < 200 && !main.all().some((e) => e.className === "act"); n++) await new Promise((r) => setTimeout(r, 5));
-  return { text: main.textContent, button: main.all().some((e) => e.id === "av-approve"), bad: main.all().filter((e) => e.className === "note bad").map((e) => e.textContent), warn: main.all().filter((e) => e.className === "note warn").map((e) => e.textContent) };
+  return { text: main.textContent, button: main.all().some((e) => e.id === "av-approve"), bad: main.all().filter((e) => e.className === "note bad").map((e) => e.textContent), warn: main.all().filter((e) => e.className === "note warn").map((e) => e.textContent), links: main.all().filter((e) => e.tag === "a").map((e) => (e as N & { href?: string }).href ?? "") };
 }
 
 describe("the approval page, by its own script", () => {
@@ -382,6 +382,33 @@ describe("the approval page, by its own script", () => {
       const r = await show(twenty, lang);
       expect(r).toMatchObject({ button: true, bad: [] });
       for (let n = 1; n <= 20; n++) expect(r.text).toContain(`Supplier ${n} B.V.`);
+    }
+  });
+
+  it("each payment of a batch that waits leads to where it is taken out; an account that is not the one on file leaves no button to sign", async () => {
+    for (const lang of ["en", "nl"] as const) {
+      const t = batch([pay(1), pay(2)]), ids = (t.lines as { proposal_id: string }[]).map((l) => l.proposal_id), removals = ids.map((line) => ({ line, challenge: "x" }));
+      const r = await show(t, lang, { removals });
+      expect(r.button).toBe(true);
+      expect(r.links.filter((h) => h.startsWith("/#/batch/")).map((h) => h.split("/").at(-1))).toEqual(ids);
+      const other = await show(t, lang, { removals, account_differs: true });
+      expect(other).toMatchObject({ button: false, bad: [expect.stringMatching(lang === "en" ? /not the one on file now, so nobody can sign it/ : /Niemand kan dit tekenen/)] });
+      expect(other.links.filter((h) => h.startsWith("/#/batch/"))).toHaveLength(2);
+      expect((await show(t, lang)).links.filter((h) => h.startsWith("/#/batch/"))).toEqual([]);
+    }
+  });
+
+  it("a payment in a waiting batch has no button on its own page: it leads to the batch, which is signed as one", async () => {
+    const t = pay(1), hash = termsHash(t as Terms);
+    for (const lang of ["en", "nl"] as const) {
+      const one = (over: Partial<ProposalView> = {}) => approvePage(view(t, { id: t.proposal_id, terms_sha256: hash, challenge: challengeFor(hash), ...over }), t, lang);
+      expect(await one()).toMatchObject({ button: true });
+      const r = await one({ in_batch: "P-0099" });
+      expect(r).toMatchObject({ button: false, bad: [] });
+      expect(r.text).toContain(lang === "en" ? "This payment is in batch P-0099, which is signed or cancelled as one." : "Deze betaling zit in batch P-0099. Die onderteken of annuleer je als geheel.");
+      expect(r.links).toContain("/approve/P-0099");
+      // Decided already: its status is said, and no batch waits for it.
+      expect((await one({ status: "EXECUTED" })).links).toEqual(["/#/invoices"]);
     }
   });
 

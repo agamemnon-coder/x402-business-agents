@@ -1,6 +1,7 @@
 // What the company's own ledger knows for two of the fraud checks (./fraudChecks.ts): the credit notes that name a bill, and
 // the call-backs in which another supplier said an account is not theirs. Read only; no column and no table of its own.
 
+import { accountMark } from "../db/accountMark.js";
 import type { DB } from "../db/open.js";
 import { sameInvoiceNo } from "../lib/invoiceKey.js";
 import { sameName } from "../policy/fraudCore.js";
@@ -15,7 +16,7 @@ export function fraudFacts(db: DB, r: ApReading, accountSha256: string | null, s
     : [];
   // The call-back's tables come with the first call-back (src/policy/callbackVerify.ts ensureCallbackTables).
   const called = accountSha256 && db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'callback_tasks'").get()
-    ? db.prepare("SELECT task_id, vendor FROM callback_tasks WHERE account_sha256 = ? AND status = 'FAILED' AND outcome = 'DENIED_BY_SUPPLIER' ORDER BY opened_at, task_id").all(accountSha256) as { task_id: string; vendor: string }[]
+    ? db.prepare("SELECT task_id, vendor FROM callback_tasks WHERE account_sha256 = ? AND status = 'FAILED' AND outcome = 'DENIED_BY_SUPPLIER' ORDER BY opened_at, task_id").all(accountMark(db, accountSha256)) as { task_id: string; vendor: string }[]
     : [];
   return {
     credits: notes.filter((n) => n.id !== selfId && sameInvoiceNo(n.credits_no, r.invoice_no) && sameName(n.vendor, r.vendor)).map(({ id, currency, total }) => ({ id, currency, total })),

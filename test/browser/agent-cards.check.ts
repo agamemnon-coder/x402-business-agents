@@ -85,40 +85,50 @@ await page.fill("#slug", "northwind");
 await page.click("#passkey");
 await page.waitForSelector("#tabs", { state: "visible", timeout: 20_000 });
 await page.goto(`${ORIGIN}/#/agents`);
-// 23 Nov: each agent's record, the live card panel with it, opens in its drawer (cloud/src/agentWallet.ts). 13 Dec 2026
-// (Agents as one registry, cloud/src/consoleRegistry.ts): each agent is a row of the table; its open button, the drawer.
-await page.waitForSelector('tr[id^="roster-"]', { timeout: 20_000 });
-ok((await Promise.all(["sourcing", "support", "treasury"].map((id) => page.locator(`tr#roster-${id}`).count()))).every((n) => n === 1), "the three agents with a live card are rows of the registry");
+// 23 Nov: each agent's record, the live card panel with it, opens in its drawer (cloud/src/agentWallet.ts). 24 Dec
+// 2026: each agent with a card is that card on the page (cloud/src/consoleRegistry.ts); its button opens the panel. Open in
+// it: the card, its limit, what it did last, one button; its record at Airwallex waits behind one closed line.
+await page.waitForSelector('.rg-cards li[id^="roster-"]', { timeout: 20_000 });
+ok((await Promise.all(["sourcing", "support", "treasury"].map((id) => page.locator(`.rg-cards li#roster-${id}`).count()))).every((n) => n === 1), "the three agents with a live card are the three cards of the page");
 /** The agent's drawer, opened again when a card action redrew the page. */
 const drawer = async (id: string) => {
-  if (!(await page.locator(`dialog.dk-drawer[open]`).count())) await page.locator(`#roster-${id} button.rg-open`).click();
-  await page.waitForSelector("dialog.dk-drawer[open] .lcard", { timeout: 20_000 });
+  if (!(await page.locator(`dialog.dk-drawer[open]`).count())) await page.locator(`#roster-${id} button.wmore`).click();
+  await page.waitForSelector("dialog.dk-drawer[open] .dk-lines", { timeout: 20_000 });
   return page.locator("dialog.dk-drawer[open]");
 };
+/** The closed line of the open panel, opened: "For your IT and your auditor". */
+const record = async () => { if (!(await page.locator("dialog.dk-drawer[open] details.dk-more[open]").count())) await page.locator("dialog.dk-drawer[open] details.dk-more > summary").click(); };
 await drawer("sourcing");
-ok((await text()).includes("No live card yet"), "before issuing: no live card, with the policy's limits");
+// The records already name a card for this agent, so the panel's Limit line gives the policy's limits, and its one button issues the live card.
+ok(/€\d+ a purchase\./.test(await text()) && await page.locator("dialog.dk-drawer[open] .dk-do button", { hasText: "Issue card" }).count() === 1, "before issuing: no live card, with the policy's limits");
 
 let sourcing = await drawer("sourcing");
+ok((await sourcing.locator(".dk-do .btn").count()) === 1 && !(await sourcing.locator(".lcard").first().isVisible()) && /Only Face ID can raise it|No live card yet/.test(await sourcing.innerText()), "the panel opens with one button and its limit; the record is behind the closed line");
 await sourcing.locator("button", { hasText: "Issue card" }).click();
 await page.waitForSelector("text=issued with the policy's limits", { timeout: 20_000 });
 ok(sandbox.calls.includes("POST /issuing/cards/create"), "the signed action created the card at the sandbox");
 await settle();
 sourcing = await drawer("sourcing");
+await record();
 ok((await sourcing.locator(".pcard-b").getAttribute("aria-label"))?.includes("1902") && (await sourcing.innerText()).includes("Limits match the CFO policy"), "the new card shows its last four and the policy's limits");
 
 // One cent over: the limit, then the limit and EUR 0.01, at the sandbox, with Face ID.
-await sourcing.locator("button", { hasText: /Test: (EUR |€)30\.00, then (EUR |€)30\.01/ }).click();
+await sourcing.locator("button", { hasText: /Try the limit: (EUR |€)30\.00, then (EUR |€)30\.01/ }).click();
 await page.waitForSelector("text=/Airwallex itself: (EUR |€)30\\.00 approved, (EUR |€)30\\.01 declined \\(LIMIT_EXCEEDED\\)/", { timeout: 20_000 });
 const kept = JSON.parse((await env.sql.first<{ record_json: string }>("SELECT record_json FROM card_edge_runs"))!.record_json) as { attempts: { approved: boolean }[] };
 ok(kept.attempts.map((a) => a.approved).join() === "true,false", "the run record says what Airwallex said: approved, then declined");
 ok((await fetch(`${ORIGIN}/v1/cards/edge/latest`)).status === 404, "this company's run is not public");
 await settle();
 sourcing = await drawer("sourcing");
+ok(/Refused: (EUR |€)30\.01/.test(await sourcing.locator(".dk-lines .dk-no").innerText()), "the refused purchase is what the panel says it did last");
+await record();
 const afterTest = await sourcing.innerText();
 ok(afterTest.includes("LIMIT_EXCEEDED") && /ctx_\d+/.test(afterTest), "the decline shows with its reason and its id");
 // The Support agent: the sandbox's other Support cards are not this company's, so it has no live card and none to freeze.
 await page.keyboard.press("Escape");
-const support = await (await drawer("support")).innerText();
+const supportCard = await drawer("support");
+await record();
+const support = await supportCard.innerText();
 ok(support.includes("No live card yet") && !/6203|6949|older test card/i.test(support), "another's cards are not shown, adopted or offered to freeze");
 ok([...sandbox.cards.values()].filter((x) => ["6203", "6949"].includes(x.last4 ?? "")).every((x) => x.card_status === "ACTIVE"), "another's cards are untouched at the sandbox");
 await shot("cloud-agents-card-older-1440");
@@ -131,21 +141,26 @@ await page.waitForSelector("text=is frozen", { timeout: 20_000 });
 await settle();
 sourcing = await drawer("sourcing");
 ok((await sourcing.locator(".acard.frozen .ac-frost").count()) === 1 && (await sourcing.innerText()).includes("Unfreeze card"), "the card flips to Frozen, and offers Unfreeze");
-await sourcing.locator(".lcard").first().scrollIntoViewIfNeeded();
 await shot("cloud-agents-card-1440");
+await record();
+await sourcing.locator(".lcard").first().scrollIntoViewIfNeeded();
+await shot("cloud-agents-record-1440");
 
 const all = await page.content();
 ok(!all.includes(PAN) && !CVV_SEEN.test(await text()) && !all.includes("ch_secret_holder"), "the page never holds the full card number, the CVV or the cardholder");
 
 await page.setViewportSize({ width: 390, height: 844 });
 await page.reload();
-await page.waitForSelector('tr[id^="roster-"]', { timeout: 20_000 });
+await page.waitForSelector('.rg-cards li[id^="roster-"]', { timeout: 20_000 });
 sourcing = await drawer("sourcing");
 await page.waitForSelector("dialog.dk-drawer[open] .pcard .acard", { timeout: 20_000 });
 await settle();
 ok(await page.evaluate(() => document.documentElement.scrollWidth <= 390) && await page.evaluate(() => { const d = document.querySelector("dialog.dk-drawer[open] .dk-db"); return !!d && d.scrollWidth <= d.clientWidth + 1; }), "nothing is wider than a phone");
-await sourcing.locator(".lcard").first().scrollIntoViewIfNeeded();
 await shot("cloud-agents-card-390");
+await record();
+ok(await page.evaluate(() => { const d = document.querySelector("dialog.dk-drawer[open] .dk-db"); return !!d && d.scrollWidth <= d.clientWidth + 1; }), "the record behind the line is no wider than a phone either");
+await sourcing.locator(".lcard").first().scrollIntoViewIfNeeded();
+await shot("cloud-agents-record-390");
 
 ok(errors.length === 0, `no console or CSP errors${errors.length ? `: ${errors.join(" | ")}` : ""}`);
 await browser.close();

@@ -13,6 +13,7 @@ import { listInvoices, oneInvoice, report } from "../read.js";
 import type { Sql } from "../store.js";
 import { TenantDb } from "../tenant.js";
 import type { AskContext } from "./context.js";
+import { DATE_WORD, periodOf, type Period } from "./period.js";
 import type { AskLang } from "./plain.js";
 
 export interface OwnCtx { sql: Sql; tenantId: string; owner: boolean; now: Date; origin: string }
@@ -25,7 +26,7 @@ interface Inv { id: string; vendor?: string; invoice_no?: string; currency?: str
 
 const HELD = new Set(["needs_review", "needs_vendor", "blocked"]);
 const TO_SIGN = "waiting_cfo";
-const DONE = new Set(["paid", "rejected", "cancelled", "void", "duplicate"]);
+const DONE = new Set(["paid", "paid_elsewhere", "rejected", "cancelled", "void", "duplicate"]);
 /** Still to be paid. The status alone says it: a payment that came back leaves its old paid_at behind. */
 const unpaid = (i: Inv) => !DONE.has(i.status ?? "");
 
@@ -74,8 +75,8 @@ const STUCK_ROW: Record<string, Record<AskLang, string>> = {
 
 /** What left for each supplier, by currency, in cents: paid, and sent but not yet confirmed by the bank. No bank costs. */
 interface Out { vendor: string; currency: string; paid: number; sent: number }
-async function spent(db: TenantDb, since: string | null): Promise<Out[]> {
-  const rows = await db.select<{ body_json: string }>("transactions", { direction: "out", moved: 1, ...(since ? { at: { op: ">=" as const, v: since } } : {}) });
+async function spent(db: TenantDb, when: Period | null): Promise<Out[]> {
+  const rows = (await db.select<{ at: string; body_json: string }>("transactions", { direction: "out", moved: 1, ...(when ? { at: { op: ">=" as const, v: when.since } } : {}) })).filter((r) => !when || r.at < when.until);
   const by = new Map<string, Out>();
   for (const r of rows) {
     const b = JSON.parse(r.body_json) as { amount?: string; currency?: string; status?: string; counterparty?: string; invoice?: { vendor?: string } | null };
@@ -132,7 +133,6 @@ const Q = {
   people: /\bwho\b.{0,30}\b(see|access|open|read|sign|approve)\b|\bwie\b.{0,40}\b(zien|toegang|openen|lezen|tekenen|bij|inzien)\b|\b(access|toegang)\b/i,
   spend: /\b(spend|spent|spending|uitgegeven|uitgaf|besteed|uitgaven)\b/i,
   paid: /\b(paid|pay|payment|betaald|betaling|betaal)\b/i,
-  month: /\b(this month|deze maand)\b/i,
 };
 
 /** The suppliers a question names: those whose name shares a telling word with it. */
@@ -162,6 +162,7 @@ export async function ownAnswer(ctx: OwnCtx, question: string, lang: AskLang, co
       : way ? `${nl ? "Hij is" : "It is"} ${WAY[way.way][lang].replace("{why}", way.stopped)}.`
       : i.status === TO_SIGN ? (nl ? "Hij wacht op een handtekening. Open hem, controleer hem en teken hem daar." : "It waits for a signature. Open it, check it and sign it there.")
         : HELD.has(i.status ?? "") ? (nl ? `Hij wordt vastgehouden: ${why(i, lang)}. Er wordt niets betaald.` : `It is held: ${why(i, lang)}. Nothing is paid.`)
+          : i.status === "paid_elsewhere" ? (nl ? "Iemand van je bedrijf zei dat hij al op een andere manier is betaald. Purser heeft hem niet betaald en betaalt hem niet." : "Someone at your company said it was already paid another way. Purser did not pay it and will not.")
           : i.status === "ready" ? (nl ? "Alle controles zijn in orde. Hij is nog niet ter ondertekening gestuurd." : "Every check passed. It is not sent for signing yet.")
             : i.status === "bank_file" ? (nl ? "Er is voor getekend en het bestand voor je eigen bank is gemaakt. Dat zegt niet dat hij is betaald: alleen het afschrift van je bank zegt dat." : "It is signed and its file for your own bank is made. That does not say it is paid: only your bank's statement does.")
               : (nl ? "Er wacht niets op jou bij deze factuur." : "Nothing waits for you on this one."));
@@ -169,13 +170,16 @@ export async function ownAnswer(ctx: OwnCtx, question: string, lang: AskLang, co
   }
 
   if (Q.vat.test(question)) {
-    const quarter = `${ctx.now.getUTCFullYear()}Q${Math.floor(ctx.now.getUTCMonth() / 3) + 1}`;
+    const current = `${ctx.now.getUTCFullYear()}Q${Math.floor(ctx.now.getUTCMonth() / 3) + 1}`, { period } = periodOf(question, ctx.now), asked = period && period !== "unknown" ? period.quarter : undefined, quarter = asked ?? current;
+    // VAT is counted by the quarter: any other period is said to be one it has no figure for, before the quarter it does have.
+    const only = period && !asked ? (nl ? "Ik kan de btw alleen per kwartaal geven. " : "I can only give VAT by the quarter. ") : "";
+    const [inEn, inNl] = quarter === current ? [`This quarter (${quarter})`, `Dit kwartaal (${quarter})`] : [`In ${quarter}`, `In ${quarter}`];
     const r = await report(db, "vat", new URLSearchParams({ quarter }), ctx.now) as Record<string, unknown>;
     const input = Number(r.input_5b_cents ?? 0), owed = Number(r.owed_5a_cents ?? 0), open = Number(r.uncoded_lines ?? 0);
     const missing = open ? (nl ? ` ${open} ${open === 1 ? "regel heeft" : "regels hebben"} nog geen btw-code, dus dit bedrag is niet compleet.` : ` ${open} ${open === 1 ? "line has" : "lines have"} no VAT code yet, so this figure is not complete.`) : "";
     return from("vat_summary", "Read the VAT summary", src("Your books, VAT", "Je boeken, btw", "books"), nl
-      ? `Dit kwartaal (${quarter}) staat er ${amount("EUR", input, lang)} aan btw om terug te vragen en ${amount("EUR", owed, lang)} om af te dragen [1].${missing} Het is een overzicht uit je boeken, geen aangifte.`
-      : `This quarter (${quarter}) your books hold ${amount("EUR", input, lang)} of VAT to claim back and ${amount("EUR", owed, lang)} to pay [1].${missing} It is an overview, not a return.`);
+      ? `${only}${inNl} staat er ${amount("EUR", input, lang)} aan btw om terug te vragen en ${amount("EUR", owed, lang)} om af te dragen [1].${missing} Het is een overzicht uit je boeken, geen aangifte.`
+      : `${only}${inEn} your books hold ${amount("EUR", input, lang)} of VAT to claim back and ${amount("EUR", owed, lang)} to pay [1].${missing} It is an overview, not a return.`);
   }
 
   if (Q.limit.test(question)) {
@@ -204,18 +208,21 @@ export async function ownAnswer(ctx: OwnCtx, question: string, lang: AskLang, co
   const bound = more ? (nl ? ` Ik keek naar de eerste ${MAX} facturen.` : ` I looked at the first ${MAX} invoices.`) : "";
   const spend = Q.spend.test(question), paid = Q.paid.test(question);
   if (spend || paid) {
-    const who = named(question, items), monthly = Q.month.test(question), since = `${ctx.now.toISOString().slice(0, 7)}-01`;
-    const when = monthly ? (nl ? " deze maand" : " this month") : "";
-    // A supplier was named that is not on file: say so, before any total. A name starts with a capital, past the first word.
-    const asked = who.length ? null : [...question.matchAll(/(?<=\S\s+)(\p{Lu}[\p{L}\p{N}&'-]+(?:\s+(?:\p{Lu}[\p{L}\p{N}&'-]*|BV|B\.V\.))*)/gu)].map((m) => m[1]!).find((w) => !/^(Purser|Face|AI|EUR|BTW|VAT|ID)\b/.test(w)) ?? null;
+    const { period, rest: words } = periodOf(question, ctx.now, (w) => named(w, items).length > 0), who = named(words, items);
+    // A supplier was named that is not on file: say so, before any total. A name starts with a capital, past the first word of a sentence; a month or a day is none.
+    const asked = who.length ? null : [...words.matchAll(/(?<=[^\s.?!][^\S\n]+)(\p{Lu}[\p{L}\p{N}&'-]+(?:\s+(?:\p{Lu}[\p{L}\p{N}&'-]*|BV|B\.V\.))*)/gu)].map((m) => m[1]!).find((w) => !/^(Purser|Face|AI|EUR|BTW|VAT|ID)\b/.test(w) && !DATE_WORD.test(w)) ?? null;
     if (who.length || spend || asked) {
-      const all = await spent(db, monthly ? since : null);
       const at = src("Your payments", "Je betalingen", "transactions");
+      // A period it can't read is said to be one: a total of all time is no answer to it.
+      if (period === "unknown") return from("spend_breakdown", "Read spend by supplier", at, nl ? "Voor die periode kan ik het niet zeggen. Vraag het voor een dag, een week, een maand, een kwartaal of een jaar, zoals \"vorige maand\" [1]." : "I can't say it for that period. Ask for a day, a week, a month, a quarter or a year, like \"last month\" [1].");
+      const all = await spent(db, period);
+      // With no period asked, a total says it is of all the time there was.
+      const when = period ? ` ${period[lang]}` : "", total = when || (nl ? " sinds je begon" : " since you started");
       const sum = (l: readonly Out[], k: "paid" | "sent") => { const by = new Map<string, number>(); for (const o of l) if (o[k]) by.set(o.currency, (by.get(o.currency) ?? 0) + o[k]); return [...by].map(([c, v]) => amount(c, v, lang)).join(" + "); };
       if (!who.length) {
         if (asked) return from("spend_breakdown", "Read spend by supplier", at, nl ? `Je hebt geen leverancier met de naam ${name(asked)} [1].` : `You have no supplier called ${name(asked)} [1].`);
         const done = sum(all, "paid"), sent = sum(all, "sent");
-        const text = done ? (nl ? `Er is${when} ${done} betaald, met testgeld [1].` : `${done} was paid${when}, with test money [1].`) : nl ? `Er is${when} niets betaald [1].` : `Nothing was paid${when} [1].`;
+        const text = done ? (nl ? `Er is${total} ${done} betaald, met testgeld [1].` : `${done} was paid${total}, with test money [1].`) : nl ? `Er is${when} niets betaald [1].` : `Nothing was paid${when} [1].`;
         const waiting = sent ? (nl ? ` Nog eens ${sent} is verstuurd en wacht op de bank.` : ` Another ${sent} is sent, waiting for the bank.`) : "";
         const list = all.filter((o) => o.paid);
         return from("spend_breakdown", "Read spend by supplier", at, `${text}${waiting}${list.length ? "\n" : ""}${list.slice(0, 5).map((o) => `- ${name(o.vendor)}: ${amount(o.currency, o.paid, lang)}`).join("\n")}${rest(list, nl)}`);
@@ -229,7 +236,7 @@ export async function ownAnswer(ctx: OwnCtx, question: string, lang: AskLang, co
         const maybe = items.filter((i) => i.vendor === v && going.get(i.id)?.way === "unfinished"), un = maybe.slice(0, 3).map((i) => name(i.invoice_no)).join(", ") + (maybe.length > 3 ? (nl ? ` en nog ${maybe.length - 3}` : ` and ${maybe.length - 3} more`) : "");
         const look = maybe.length ? (nl ? ` Onzeker: ${un} kan al betaald zijn, kijk eerst bij de bank.` : ` Not certain: ${un} may have been paid already, look at the bank first.`) : "";
         const w = sent ? (nl ? ` ${done ? "Nog eens " : ""}${sent} is verstuurd en wacht op de bank.` : ` ${done ? "Another " : ""}${sent} is sent, waiting for the bank.`) : "";
-        if (done) return (nl ? `Je hebt ${done} betaald aan ${name(v)}${when}, met testgeld [1].` : `${done} was paid to ${name(v)}${when}, with test money [1].`) + w + look + o;
+        if (done) return (nl ? `Je hebt ${done} betaald aan ${name(v)}${total}, met testgeld [1].` : `${done} was paid to ${name(v)}${total}, with test money [1].`) + w + look + o;
         return (spend ? (nl ? `Er is${when} niets betaald aan ${name(v)} [1].` : `Nothing was paid to ${name(v)}${when} [1].`) : nl ? `Nog niet: er is${when} niets betaald aan ${name(v)} [1].` : `Not yet: nothing was paid to ${name(v)}${when} [1].`) + w + look + o;
       });
       return from("spend_breakdown", "Read spend by supplier", at, parts.join("\n"));

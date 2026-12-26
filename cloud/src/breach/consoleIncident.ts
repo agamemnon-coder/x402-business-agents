@@ -13,6 +13,8 @@ const INCIDENT_WORDS = {
     file_h: "Voor uw eigen register", file: "De wet vraagt u om zelf elk datalek vast te leggen. In dit bestand staan de feiten van Purser, en gemarkeerde plekken voor wat alleen u kunt invullen.", file_go: "Downloaden voor uw register", ask: "Vragen? Schrijf naar privacy@purseragent.com en noem {id}.", ongoing: "Het is misschien nog bezig.", rec: "Purser vertelde uw bedrijf op {t} over datalek {id}.", rec_a: "De eigenaar of de CFO leest het bij Verantwoording, Incidenten" },
 } as const;
 
+import { someWords } from "../parts/someWords.js";
+
 export const INCIDENT_BAR = '<div class="stopbar incbar" id="incbar" role="status" hidden></div>';
 
 export const INCIDENT_CSS = `
@@ -20,12 +22,16 @@ export const INCIDENT_CSS = `
 .inc ol,.inc ul{margin:0;padding-left:22px;display:grid;gap:7px}.inc .inc-do{border:2px solid var(--accent)}.inc .vx-card p{margin:0}.inc .vx-card ul+p,.inc .vx-card p+p{margin-top:12px}.inc .vx-card .btn{margin:14px 0}
 `;
 
+/** The two words of the line on every page: in the first script, the others with the screen. */
+const BAR: readonly string[] = ["bar", "bar_a"];
+
 export const INCIDENT_JS = String.raw`
-// --- A data leak that touched this company (24 Dec 2026) -----------------------------------------------------------------
-const INW=` + json(INCIDENT_WORDS) + String.raw`;
+${/* --- A data leak that touched this company (24 Dec 2026) ----------------------------------------------------------------- */""}
+const INW=` + json(someWords(INCIDENT_WORDS, (k) => !BAR.includes(k))) + String.raw`;
+const INB_W=` + json(someWords(INCIDENT_WORDS, (k) => BAR.includes(k))) + String.raw`;
 const inw=(k,v)=>vxw(INW,k,v);
 let INC=false;
-function incShow(on){INC=!!on;const b=$('#incbar');if(!b)return;b.hidden=!(S&&INC)||location.hash==='#/incident';if(b.hidden)return;const a=el('a','',inw('bar_a'));a.href='#/incident';b.replaceChildren(el('p','',[ic('triangle-alert'),el('span','',[inw('bar')+' ',a])]))}
+function incShow(on){INC=!!on;const b=$('#incbar');if(!b)return;b.hidden=!(S&&INC)||location.hash==='#/incident';if(b.hidden)return;const a=el('a','',INB_W[NL?'nl':'en'].bar_a);a.href='#/incident';b.replaceChildren(el('p','',[ic('triangle-alert'),el('span','',[INB_W[NL?'nl':'en'].bar+' ',a])]))}
 async function incidentView(){
   const live=running();title(inw('h'));
   let D;try{D=await api('/v1/incident')}catch(e){if(e instanceof Expired||!live())return;view().replaceChildren(head(inw('h')),note(e.message,'warn'));return}

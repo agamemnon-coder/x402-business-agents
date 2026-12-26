@@ -284,6 +284,42 @@ describe("the payables agents in the cloud engine (task A6)", () => {
     });
   }
 
+  // Paid on code's plan while the model is down, as before; the record must not say an agent proposed it.
+  it("within the limit, when the Payer agent gave no answer: paid on code's plan, and every record says code", async () => {
+    const s = standInClaude();
+    const live = s.client.beta.messages.create.bind(s.client.beta.messages) as unknown as (r: Req) => Promise<unknown>;
+    const down = { beta: { messages: { create: async (r: Req) => { if ((r.tools ?? []).some((t) => t.name === "propose_payment")) throw new Error("529 overloaded"); return live(r); } } } } as unknown as Anthropic;
+    const { db, host: h } = host(access({ client: down }).access, { aloneLimit: { ...TRY_ALONE_LIMIT } });
+    await h.seed();
+    const small = SAMPLE_SOURCES.find((x) => x.key === ALONE_SAMPLE)!;
+    const up = await h.upload({ bytes: await samplePdf(small), filename: small.filename });
+    const p = await h.propose(up.invoice!.id) as { alone: { by: string; why: string }; proposal: { id: string } };
+    expect(decided(db, "ap.checker_decided").at(-1)!.fields).toMatchObject({ source: "claude", outcome: "pay" });
+    expect(decided(db, "ap.payer_proposed").at(-1)!.fields).toMatchObject({ source: "fallback", outcome: "pay" });
+    expect(p).toMatchObject({ ok: true, alone: { limit: "EUR 500.00", by: "code" }, proposal: { status: "EXECUTED" } });
+    expect(p.alone.why).toMatch(/the Payer agent gave no proposal, so code's own plan was used/);
+    const rows = JSON.stringify(db.prepare("SELECT payload_json FROM audit_log WHERE subject = ?").all(p.proposal.id));
+    expect(rows).toContain("code's own plan was used");
+    expect(rows).not.toMatch(/the Payer agent proposed it/);
+    // The approval itself: proposed by code. `agent` stays the name whose limits and task mandates it was checked against.
+    const approved = db.prepare("SELECT payload_json FROM audit_log WHERE event = 'proposal.within_limit' AND subject = ?").get(p.proposal.id) as { payload_json: string };
+    expect(JSON.parse(approved.payload_json)).toMatchObject({ agent: "payer", proposed_by: "code" });
+  });
+
+  it("within the limit, when the Checker agent gave no answer: the record does not say that it decided", async () => {
+    const s = standInClaude();
+    const live = s.client.beta.messages.create.bind(s.client.beta.messages) as unknown as (r: Req) => Promise<unknown>;
+    const down = { beta: { messages: { create: async (r: Req) => { if ((r.tools ?? []).some((t) => t.name === "decide")) throw new Error("529 overloaded"); return live(r); } } } } as unknown as Anthropic;
+    const { db, host: h } = host(access({ client: down }).access, { aloneLimit: { ...TRY_ALONE_LIMIT } });
+    await h.seed();
+    const small = SAMPLE_SOURCES.find((x) => x.key === ALONE_SAMPLE)!;
+    const up = await h.upload({ bytes: await samplePdf(small), filename: small.filename });
+    const p = await h.propose(up.invoice!.id) as { alone: { by: string; why: string } };
+    expect(decided(db, "ap.checker_decided").at(-1)!.fields).toMatchObject({ source: "fallback", outcome: "pay" });
+    expect(p.alone.why).toMatch(/the Checker agent gave no answer, so code's checks decided, and the Payer agent proposed it/);
+    expect(p.alone.why).not.toMatch(/the Checker agent decided/);
+  });
+
   it("with the switch off, nothing is sent: code decides, labelled, and the status says code", async () => {
     const s = standInClaude();
     const { access: a } = access({ refuse: "switch_off", client: s.client });

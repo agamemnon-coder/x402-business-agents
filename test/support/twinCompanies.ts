@@ -146,7 +146,9 @@ export async function fillEmpty(raw: Sql, t: Twin, mark: string, at: string): Pr
     const cols = await raw.all<{ name: string; type: string; notnull: number; pk: number }>(`PRAGMA table_info(${name})`);
     if (!cols.some((x) => x.name === "tenant_id") || (await raw.first(`SELECT 1 AS x FROM ${name} WHERE tenant_id = ? LIMIT 1`, [t.id]))) continue;
     const one = (col: string, type: string): SqlValue => {
-      const pick = new RegExp(`\\b${col}\\b[^,]*?IN \\('([^']+)'`).exec(sql)?.[1];
+      const pick = new RegExp(`\\b${col}\\b[^,]*?IN \\('([^']+)'`).exec(sql)?.[1]
+        // One row per company, under one fixed id. Not where a made-up row would close the company's own keys.
+        ?? (/key|seal|mark/.test(name) ? undefined : new RegExp(`\\bCHECK \\(${col} = '([^']+)'\\)`).exec(sql)?.[1]);
       return col === "tenant_id" ? t.id : pick ?? (/INT|REAL|NUM/i.test(type) ? 1 : /_json$/.test(col) ? JSON.stringify({ name: mark }) : /sha256$/.test(col) ? "a1".repeat(32) : /(_at|^at|_since|ends|starts|expires)$/.test(col) ? (/expires|ends/.test(col) ? "2027-06-01T00:00:00.000Z" : at)
         : /currency/.test(col) ? "EUR" : /^(day)$/.test(col) ? at.slice(0, 10) : /^month$/.test(col) ? at.slice(0, 7) : /user/.test(col) ? t.owner : `${mark}_${col}`);
     };

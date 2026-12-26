@@ -926,7 +926,7 @@ Said here so nobody has to find it out:
   approval of a payment (an invoice payment, a supplier payment, a signed batch of them), Purser sends what was signed,
   rendered on the server from the signed terms: amount and currency, payee, the account's last four, the invoice number,
   the proposal and the first characters of its terms hash, when it runs and how to cancel. Purser Cloud sends it to the
-  company's alert targets (e-mail through Resend, WhatsApp through Twilio, Slack, Teams; `cloud/src/alerts.ts`
+  company's alert targets (e-mail through Cloudflare or Resend, WhatsApp through Twilio, Slack, Teams; `cloud/src/alerts.ts`
   `dispatchConfirmation`); the runner to its Slack or Teams webhook (`src/integrations/approvalNotify.ts`). It is sent
   whenever such a target exists, whatever the window. With the CFO's cancel window set (`approval.cooldown_minutes`: 5,
   10, 15 or 30 minutes; 10 for a real company in Purser Cloud, off on the runner and for /try, which do not wait), an

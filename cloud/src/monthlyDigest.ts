@@ -48,6 +48,8 @@ export interface MonthlyDigest {
   /** In a file for the company's own bank, and not known to be paid when the report was made. */ sent: number;
   /** Decided and on its way when the report was made. */ way: number;
   /** The practice invoices, in none of the above. */ practice: { paid: DigestPaid[]; held: DigestHeld[]; failed: DigestHeld[]; still: number };
+  /** Payments of an earlier month that reached Purser after that month's report was made: in no report before this one, and not in this month's sum. Absent from a report made before 24 Dec 2026. */
+  late?: DigestPaid[];
   limits: DigestChange[]; suppliers: DigestChange[]; reads: DigestRead[] | null;
   /** A list cut at its limit (DIGEST_LIMITS): said, never silent. */
   capped: { invoices: boolean; audit: boolean; exports: boolean };
@@ -72,6 +74,8 @@ export const SUPPLIER_EVENTS = ["payee.added", "payee.changed", "payee.adopted",
 /** How many invoices (the newest) and exports one report reads at most; past it the report says so (capped), never a silent cut. The log is read to its end. */
 export const DIGEST_LIMITS = { invoices: 5000, exports: 500 } as const;
 const READS = /^\d{1,15}(?:\.\d{1,3})?$/;
+/** How long after its month a payment can still arrive and be named as late, in days. */
+const LATE_DAYS = 186;
 
 /** Amounts added in their own currency, whatever its decimals (JPY has none, BHD three): as integers of the finest unit. */
 export function sumAmounts(items: { amount: string; currency: string }[]): Record<string, string> {
@@ -111,7 +115,7 @@ function monthOfRows(rows: readonly KeepRow[], raw: ReadonlyMap<string, Invoice>
       if (inMonth(at)) bank.push({ ...of, why: "", at, ...bankDay });
     }
     // Turned down, or replaced by another: not open, whatever its findings. A refused payment that a person released after that is not either.
-    else if (i.status === "rejected") continue;
+    else if (i.status === "rejected" || k.how === "elsewhere") continue;
     else if (r?.outcome === "refused" && inMonth(r.ts) && !(k.let_go_at && k.let_go_at > r.ts)) held.push({ ...of, why: short(r.refused ?? r.outcome, 200), at: r.ts });
     else if ((k.how === "stopped" || (k.how === "waiting" && k.held_now)) && inMonth(changed)) held.push({ ...of, amount: i.row.total, currency: k.currency, why: short(r?.refused ?? parse<{ status_words?: string | null }>(i.row.body_json)?.status_words ?? i.status.replace(/_/g, " "), 200), at: changed });
     else if (k.how === "checked" && inMonth(changed)) checked++;
@@ -123,7 +127,7 @@ function monthOfRows(rows: readonly KeepRow[], raw: ReadonlyMap<string, Invoice>
 /**
  * The report of one month, read from the company's records as they stand: paid is what was paid on a day of the month,
  * who signed it from the engine's own payment.rationale row (synced audit rows); held is what the checks hold for a
- * person, or what was refused; limits are policy.changed (from and to); suppliers are changes of their payment details;
+ * person, or what was refused; late is what was paid in an earlier month whose kept report does not name it; limits are policy.changed (from and to); suppliers are changes of their payment details;
  * exports from the security log (null: it could not be read, "not known", never 0).
  */
 export async function buildDigest(sql: Sql, tenantId: string, month: string, most: number = DIGEST_LIMITS.invoices): Promise<MonthlyDigest> {
@@ -140,8 +144,17 @@ export async function buildDigest(sql: Sql, tenantId: string, month: string, mos
     else if (a.event === "proposal.approved" && a.subject) { const p = parse<{ approver?: unknown }>(a.payload_json); if (typeof p?.approver === "string" && p.approver) approver.set(a.subject, p.approver); }
   }
   const raw = new Map(invoices.map((i) => [i.row.id, i])), two = apart(invoices), log = paymentLogOf(audit), here = (at: string) => localMonth(at) === month;
-  const group = async (g: readonly Invoice[]) => monthOfRows(await keepRows(t, invoices, g, audit), raw, rationale, approver, limit, log, here);
-  const { paid, held, failed, bank, checked, released, turned_down, still, sent, way } = await group(two.own), other = await group(two.practice);
+  const rowsOf = (g: readonly Invoice[]) => keepRows(t, invoices, g, audit), over = (rows: readonly KeepRow[], when: (at: string) => boolean) => monthOfRows(rows, raw, rationale, approver, limit, log, when);
+  const own = await rowsOf(two.own), { paid, held, failed, bank, checked, released, turned_down, still, sent, way } = over(own, here), other = over(await rowsOf(two.practice), here);
+  // What earlier reports named, per month that has one: a payment of a month without a report is history, not late.
+  const reported = new Map<string, Set<string>>(), told = new Set<string>();
+  await tables(sql);
+  for (const r of await sql.all<{ month: string; digest_json: string }>("SELECT month, digest_json FROM monthly_digests WHERE tenant_id = ? AND month >= ? AND month < ?", [tenantId, new Date(Date.parse(from) - LATE_DAYS * 86_400_000).toISOString().slice(0, 7), month])) {
+    const k = parse<Partial<MonthlyDigest>>(r.digest_json);
+    reported.set(r.month, new Set((k?.paid ?? []).map((p) => p.invoice)));
+    for (const p of k?.late ?? []) told.add(p.invoice);
+  }
+  const late = over(own, (at) => reported.has(localMonth(at))).paid.filter((p) => !told.has(p.invoice) && !reported.get(localMonth(p.at))!.has(p.invoice));
   const inMonth = audit.filter((a) => a.ts >= from && a.ts < to);
   const change = (a: (typeof inMonth)[number]): DigestChange => {
     const p = parse<Record<string, unknown>>(a.payload_json) ?? {};
@@ -165,10 +178,10 @@ export async function buildDigest(sql: Sql, tenantId: string, month: string, mos
   } catch { reads = null; }
   const more = (reads?.length ?? 0) > DIGEST_LIMITS.exports;
   return {
-    format: "purser.monthly-digest/v1", month, from, to, paid, paid_total: sumAmounts(paid), unread: paid.filter((p) => !READS.test(String(p.amount).trim())).map((p) => p.invoice), held, released, turned_down, still, failed, bank, sent, way, checked,
+    format: "purser.monthly-digest/v1", month, from, to, paid, paid_total: sumAmounts(paid), late, unread: paid.filter((p) => !READS.test(String(p.amount).trim())).map((p) => p.invoice), held, released, turned_down, still, failed, bank, sent, way, checked,
     practice: { paid: other.paid, held: other.held, failed: other.failed, still: other.still }, limits, suppliers, reads: reads?.slice(0, DIGEST_LIMITS.exports) ?? null,
     capped: { invoices: partial, audit: false, exports: more },
-    note: "From the company's own records: the read model's invoices (paid by paid_at), the engine's payment.rationale and policy and payee rows, and the security log's exports. The month is the company's own, from midnight to midnight in Amsterdam. Test money only.",
+    note: "From the company's own records as they stood when this report was made; a payment that arrives later is named in the next one, as late. The read model's invoices (paid by paid_at), the engine's payment.rationale and policy and payee rows, and the security log's exports. The month is the company's own, from midnight to midnight in Amsterdam. Test money only.",
   };
 }
 
@@ -182,7 +195,7 @@ export async function digestMailOn(sql: Sql, tenantId: string): Promise<boolean>
 /** An owner switches the mail on or off: every owner is told, whichever way, and the change is in their audit trail. */
 export class DigestRefused extends Error { constructor(readonly status: number, message: string, readonly code: string) { super(message); } }
 
-/** Whether this cloud can send e-mail at all (RESEND_API_KEY and ALERT_EMAIL_FROM set: env.alerts.email). */
+/** Whether this cloud can send e-mail at all: Resend with its two settings, or Cloudflare with its binding and sender (./mailOut.ts mailOf). */
 export const mailReady = (env: Pick<OwnerNoticeEnv, "alerts">): boolean => !!env.alerts?.email;
 
 export async function setDigestMail(env: OwnerNoticeEnv, a: { tenantId: string; userId: string; on: boolean; now: Date }): Promise<{ mail_on: boolean; owners_in_portal: number; mailed: number }> {

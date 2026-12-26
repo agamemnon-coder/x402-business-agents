@@ -14,6 +14,7 @@ import { plainDigits, plainNumerals } from "../policy/numerals.js";
 import { oneEncoding } from "../policy/scripts.js";
 import { IBAN_LENGTHS, ibanValid } from "../lib/iban.js";
 import { creditNumbers, GROUPED_NO, isGroupedNo } from "./creditNo.js";
+import { DEPOSIT, foldLine, linesSay, TAKEN_OFF as LESS } from "./lineTotals.js";
 
 export interface ApReading {
   vendor: string;
@@ -133,7 +134,7 @@ export function readDate(text: string, now = new Date()): string {
  * ("12,34,567.89": groups of two before the last three).
  */
 export function decimalAmount(token: string): string {
-  const t = token.replace(/[\u00a0\u202f\u2009]/g, " ").replace(/[\u2019\u02bc]/g, "'").trim();
+  const t = token.replace(/\p{Zs}/gu, " ").replace(/[\u2019\u02bc]/g, "'").trim();
   const lakh = /^(\d{1,2}(?:,\d{2})+,\d{3})\.(\d{2})$/.exec(t);
   if (lakh) return `${lakh[1]!.replace(/,/g, "").replace(/^0+(?=\d)/, "")}.${lakh[2]}`;
   const m = /^(\d{1,3}(?:([.,' ])\d{3})*|\d+)([.,])(\d{2})$/.exec(t);
@@ -143,26 +144,93 @@ export function decimalAmount(token: string): string {
   return `${whole}.${m[4]}`;
 }
 
-const AMOUNT_TOKEN = /\d[\d.,'\u2019\u02bc \u00a0\u202f\u2009]*\d/g;
+const AMOUNT_TOKEN = /\d[\d.,'\u2019\u02bc\p{Zs}]*\d/gu;
 
-/** A two-decimal amount on a line: its value, where its digits start and end, and whether a digit sits right before it, split off by a mark that is no separator. */
-export interface Found { amount: string; start: number; end: number; split: boolean }
+/**
+ * A two-decimal amount on a line: its value, where its digits start and end, and whether a digit sits right before it,
+ * split off by a mark that is no separator. `others`: what the same digits also say. 24 Dec 2026: a space groups
+ * thousands ("1 190,00"), and a table's columns come joined by one space too ("Total | 1 | 450.00" as "Total 1 450.00"),
+ * so digits grouped by a space can be one amount, or an amount after a count, a rate or a position. Empty when only one
+ * reading is possible. `mark`: a currency's code or abbreviation right before the digits, which says they are one amount
+ * only when it is the invoice's own (whole): "TANK TOP 1 450.00" names no currency, though TOP and CAD are codes.
+ */
+export interface Found { amount: string; start: number; end: number; split: boolean; others: string[]; mark?: string }
 
-/** Every two-decimal amount on a line, in order (a percentage or an id on the same line is skipped). */
-export function amountsOn(line: string): Found[] {
-  return [...line.matchAll(AMOUNT_TOKEN)].map((x) => {
-    // "EUR 1 190,00" may have run on into a following number; try the token, then its tail after a space.
-    const tok = x[0];
-    const at = x.index;
-    const end = at + tok.length;
-    // "3\u2018400.00": a digit, one mark that is not a separator, then the amount's digits (red team round 3: read as 400.00).
-    const split = /\d[^\d\s\p{L}\p{Sc}]$/u.test(line.slice(Math.max(0, at - 2), at));
-    const whole = decimalAmount(tok);
-    if (whole) return { amount: whole, start: at, end, split };
-    const tail = tok.split(/\s+/).pop() ?? "";
-    return { amount: decimalAmount(tail), start: end - tail.length, end, split: false };
-  }).filter((f) => f.amount);
+const ABBREVIATION = "kr|Kč|zł|Ft|S?Fr";
+/** The currency written right before an amount, and not one that closes the amount before it ("90.00 EUR 5 450.00 EUR"). */
+const CURRENCY_BEFORE = new RegExp(`(?:\\p{Sc}|(?<![\\p{L}\\p{N}])(?:([A-Z]{3})|(${ABBREVIATION})\\.?))\\s*[-\u2212\u2013(]?\\s*$`, "u");
+/** A currency that closes an amount: written right after it, with no amount of its own behind it. Then the one before the digits belongs to something else. */
+const CURRENCY_AFTER = new RegExp(`^\\s*(?:\\p{Sc}|([A-Z]{3})(?!\\p{L})|(?:${ABBREVIATION})(?!\\p{L}))\\.?(?!\\s*[-\u2212\u2013(]?\\s*\\d)`, "u");
+/** "sign" for a currency sign right before the digits, the code or abbreviation written there, or "". */
+function currencyBefore(before: string, after: string): string {
+  const m = CURRENCY_BEFORE.exec(before), closes = CURRENCY_AFTER.exec(after);
+  if (!m || /\d\s*$/.test(before.slice(0, m.index)) || (closes && (!closes[1] || KNOWN_CODES.has(closes[1])))) return "";
+  return m[1] ? (KNOWN_CODES.has(m[1]) ? m[1] : "") : m[2] ?? "sign";
 }
+/** The amount with one reading only, when the currency right before its digits is one of the invoice's own (ownMarks). */
+export const whole = <T extends Found>(f: T, own: readonly string[]): T => (f.mark && own.includes(f.mark) ? { ...f, others: [] } : f);
+
+/**
+ * Every reading of a run of digits that ends in a two-decimal amount, the largest first, each from where it starts: the
+ * whole run, then what is left after each space. No person writes an amount as "03 450,00" or a group of zeros as an
+ * amount of its own ("000,00"): neither is a reading.
+ */
+function readings(run: string): { amount: string; from: number }[] {
+  const starts = [0, ...[...run.matchAll(/\s+/g)].map((m) => m.index + m[0].length).slice(-6)];
+  return starts.map((from) => ({ amount: decimalAmount(run.slice(from)), from })).filter((x) => x.amount && !/^0\d*\s/.test(run.slice(x.from)) && !(x.from > 0 && /^0\d/.test(run.slice(x.from))));
+}
+
+/** Every two-decimal amount written on a line, in order, also those right before another one in the same run of digits. */
+function moneyOn(line: string): (Found & { last: boolean })[] {
+  const out: (Found & { last: boolean })[] = [];
+  for (const x of line.matchAll(AMOUNT_TOKEN)) {
+    const cuts = [0, ...[...x[0].matchAll(/[.,]\d{2}\s+(?=\d)/g)].map((m) => m.index + m[0].length)];
+    for (const [i, cut] of cuts.entries()) {
+      const from = x.index + cut, run = x[0].slice(cut, cuts[i + 1]), got = readings(run.trimEnd());
+      if (!got.length) continue;
+      const end = from + run.trimEnd().length;
+      const mark = currencyBefore(line.slice(Math.max(0, from + got[0]!.from - 40), from + got[0]!.from), line.slice(end, end + 20));
+      // "3\u2018400.00": a digit, one mark that is not a separator, then the amount's digits (red team round 3: read as 400.00).
+      const split = got[0]!.from === 0 && /\d[^\d\s\p{L}\p{Sc}]$/u.test(line.slice(Math.max(0, from - 2), from));
+      const f = { amount: got[0]!.amount, start: from + got[0]!.from, end, split, others: mark === "sign" ? [] : got.slice(1).map((g) => g.amount), ...(mark && mark !== "sign" ? { mark } : {}), last: i === cuts.length - 1 };
+      if (f.others.length && !mark) byItsRow(line, f, got.map((g) => ({ amount: g.amount, start: from + g.from })), out);
+      out.push(f);
+    }
+  }
+  return out;
+}
+
+/**
+ * What a row's own arithmetic says of an amount with two readings: a count times the price before it ("3 1 450,00
+ * 4 350,00"), or the net and the VAT before it ("1 000,00 230,00 1 230,00"). When it gives the largest reading and none
+ * of the others, that one is sure. When it gives another one, that is the better guess, and the amount stays unproven.
+ */
+function byItsRow(line: string, f: Found, got: readonly { amount: string; start: number }[], before: readonly Found[]): void {
+  const price = before.at(-1), net = before.at(-2);
+  if (!price) return;
+  const counts = (s: string) => (s.match(/(?<![\d.,])\d{1,4}(?![\d.,])/g) ?? []).slice(-4).map(Number);
+  const adds = net ? got.filter((g) => readingsOf(net).some((n) => readingsOf(price).some((v) => toCentsPlain(n) + toCentsPlain(v) === toCentsPlain(g.amount) && isVatOf(toCentsPlain(v), toCentsPlain(n), [])))) : [];
+  const says = adds.length ? adds : got.filter((g) => readings(line.slice(price.start, price.end)).some((p) =>
+    [...counts(line.slice(net?.end ?? 0, price.start + p.from)), ...counts(line.slice(price.end, g.start))].some((n) => n * toCentsPlain(p.amount) === toCentsPlain(g.amount))));
+  if (says.length !== 1) return;
+  if (says[0] === got[0]) { f.others = []; return; }
+  f.others = got.filter((g) => g !== says[0]).map((g) => g.amount);
+  f.amount = says[0]!.amount;
+  f.start = says[0]!.start;
+}
+
+/** Every two-decimal amount on a line, in order (a percentage or an id on the same line is skipped); of amounts with only spaces between them, the last. */
+export const amountsOn = (line: string): Found[] => moneyOn(line).filter((f) => f.last).map(({ last: _last, ...f }) => f);
+
+/** What an amount can be, the largest first. */
+type Figure = Pick<Found, "amount" | "others">;
+export const readingsOf = (f: Figure): string[] => [f.amount, ...f.others].sort((a, b) => toCentsPlain(b) - toCentsPlain(a));
+
+/** The most a VAT amount is of its net (the highest rate in Europe is 27%), in percent. */
+const MOST_VAT = 30;
+/** Whether an amount is the VAT of a net, in cents: at one of the rates printed with it, or between two of them, a euro of rounding allowed; at most MOST_VAT where none is. */
+const isVatOf = (vat: number, net: number, rates: readonly number[]) =>
+  (rates.length ? vat >= (net * Math.min(...rates)) / 100 - 100 && vat <= (net * Math.max(...rates)) / 100 + 100 : true) && vat * 100 <= net * MOST_VAT;
 
 /** The currencies code knows, by ISO code. Anything else written beside a total is a currency code does not know. */
 export const KNOWN_CODES = new Set(["EUR", "GBP", "USD", "CHF", "SEK", "NOK", "DKK", "PLN", "CZK", "HKD", "SGD", "AUD", "CAD", "JPY", "CNY", "NZD", "TRY", "HUF", "RON", "BGN"]);
@@ -240,6 +308,10 @@ function invoiceCurrency(ls: string[], total: Labelled | null): string {
   return near.every((c) => c.known[0] === near[0]!.known[0]) ? near[0]!.known[0]! : "";
 }
 
+/** What says, right before an amount, that it is in the invoice's own currency: its code, and an abbreviation as the total line writes it. */
+const ownMarks = (ls: string[], total: Labelled | null): string[] =>
+  [invoiceCurrency(ls, total), ...(total?.rest.match(new RegExp(`(?<![\\p{L}\\p{N}])(?:${ABBREVIATION})(?!\\p{L})`, "gu")) ?? [])].filter(Boolean);
+
 /** Any minus: hyphen-minus, every Unicode dash (en, em, hyphen, small and full-width hyphen-minus) and the minus sign. */
 const MINUS = "[\\p{Pd}\\u2212\\uFE63\\uFF0D]";
 const MINUS_BEFORE = new RegExp(`(?:^|[\\s:=€$£(])${MINUS}\\s*(?:(?:€|\\$|£|[A-Z]{3})\\s*)?\\d`, "u");
@@ -316,6 +388,8 @@ const TOTAL_TIERS = [
 
 /** What a line is. A subtotal or tax label is checked before a total one: "Total excl. VAT" is a subtotal. */
 export function labelled(l: string): Labelled | null {
+  // The label first: a line without one is most lines, and its amounts need no reading here.
+  if (![SUBTOTAL, TAX, ...TOTAL_TIERS].some((re) => re.test(l))) return null;
   const amounts = amountsOn(l);
   const amount = amounts.at(-1)?.amount ?? "";
   if (!amount) return null;
@@ -459,6 +533,257 @@ function chosenTotal(ls: string[]): Labelled | null {
   return all.find((x) => x.tier === best) ?? null;
 }
 
+/** A line of VAT, in the languages of the countries that group by a space too: only what a total is proven with, never read as the tax. */
+const VAT_LINE = /(?<![\p{L}\p{N}])(?:vat|btw|mwst|ust|umsatzsteuer|tax|tva|iva|moms|mva|alv|arvonlisävero|dph|ptu|podatek|áfa)(?![\p{L}\p{N}])/iu;
+/** A line that says the net again: the same amount as the net on it is no other sum. */
+const NET_LINE = /(?<!\p{L})(?:ht|h\.t\.|hors tax\w*|net|netto\w*|sub-?total\w*|subtotaal|sous-total|zwischensumme|delsumma|mezisoucet|base|basis|taxable|zaklad\w*|podstawa|bez dph|exc?l\.?\w*|exkl\.?\w*)(?!\p{L})/u;
+
+const MONEY_WORD = `euros?|${[...KNOWN_CODES].join("|")}|${ABBREVIATION}`;
+const MONEY_WORDS = new RegExp(MONEY_WORD, "giu");
+const MONEY_BEFORE = new RegExp(`(?:\\p{Sc}|(?<![\\p{L}\\p{N}])(?:${MONEY_WORD}))[\\s.:()=\u2212\u2013-]*$`, "iu");
+const MONEY_AFTER = new RegExp(`^\\s*(?:\\p{Sc}|(?:${MONEY_WORD})(?!\\p{L}))`, "iu");
+/** What a number is not an amount in: a date, a percentage, an IBAN, a number with letters in it ("FA-2026-11"; not "EUR1000" or "1000EUR"). */
+const NOT_MONEY = new RegExp([
+  `(?<!\\d)\\d{1,4}[./-]\\d{1,2}[./-]\\d{2,4}(?!\\d)`, `(?<!\\d)\\d{1,2}\\.?\\s+(?!(?:${MONEY_WORD})(?!\\p{L}))\\p{L}{3,12}\\.?\\s+20[2-4]\\d(?!\\d)`, `(?<!\\d)\\d{1,3}(?:[.,]\\d{1,2})?\\s*%`,
+  `(?<![\\p{L}\\d])[A-Z]{2}\\d{2}(?:\\s?[A-Z\\d]{4}){2,8}(?:\\s?[A-Z\\d]{1,3})?(?![\\p{L}\\d])`,
+  `(?<![\\p{L}\\d.,])(?!(?:${MONEY_WORD})\\d)(?!\\d+(?:${MONEY_WORD})(?!\\p{L}))(?=[\\p{L}\\d/-]{0,40}\\p{L})(?=[\\p{L}\\d/-]{0,40}\\d)[\\p{L}\\d]+(?:[-/][\\p{L}\\d]+)*`,
+].join("|"), "giu");
+const BARE = /(?<![\d.,'\u2019\u02bc])(?:\d{1,3}(?:[.,'\u2019\u02bc\p{Zs}]\d{3})+|\d+)(?!\d)(?![.,]\d)/gu;
+/**
+ * The amounts a line writes without two decimals ("EUR 1,000", "1.000", "1 000", "1000"), each way it can be read, in
+ * cents. `marked`: a currency beside it, or a comma, a point or an apostrophe between its thousands, says it is money; a
+ * bare number may be (`last`: it ends the line, as an amount in the last column does). A date, a percentage or an id is none.
+ */
+export interface Bare { cents: number[]; marked: boolean; last: boolean }
+export function bareOn(line: string): Bare[] {
+  let l = line;
+  for (const f of moneyOn(line)) l = l.slice(0, f.start) + "_".repeat(f.end - f.start) + l.slice(f.end);
+  l = l.replace(NOT_MONEY, (x) => "_".repeat(x.length));
+  // Where the line's first letter is and where its last letter or digit ends: found once, not again for each number of a long line.
+  const words = l.search(/\p{L}/u);
+  let end = 0;
+  for (const x of l.matchAll(/[\p{L}\d]+/gu)) end = x.index + x[0].length;
+  return [...l.matchAll(BARE)].map((m) => {
+    const marked = /\d[.,'\u2019\u02bc]\d/.test(m[0]) || MONEY_BEFORE.test(l.slice(Math.max(0, m.index - 20), m.index)) || MONEY_AFTER.test(l.slice(m.index + m[0].length, m.index + m[0].length + 12));
+    return { cents: [...new Set([".00", ",00"].flatMap((c) => readings(m[0] + c)).map((x) => toCentsPlain(x.amount)))], marked, last: words >= 0 && words < m.index && end <= m.index + m[0].length };
+  });
+}
+
+/** An amount in cents, each way it can be read. */
+type Sum = number[];
+/** Every amount a line names: with two decimals, marked as money without them, and bare numbers (`last`: the one that ends the line); amounts of zero too. */
+interface Named { money: Sum[]; marked: Sum[]; bare: Sum[]; last: Sum[] }
+function namedOn(l: string, own: readonly string[]): Named {
+  const bare = bareOn(l);
+  return { money: moneyOn(l).map((f) => readingsOf(whole(f, own)).map(toCentsPlain)), marked: bare.filter((b) => b.marked).map((b) => b.cents), bare: bare.filter((b) => !b.marked).map((b) => b.cents), last: bare.filter((b) => !b.marked && b.last).map((b) => b.cents) };
+}
+const some = (s: Sum) => s.some(Boolean);
+/** A line that holds an amount and nothing else, its currency aside. */
+const onlyAmount = (l: string) => !/\p{L}{2}/u.test(l.replace(MONEY_WORDS, ""));
+
+/** A sentence on paying late, which names no sum taken off ("Toute facture non payée … 40 €"). */
+const LATE = /\b(?:non[- ]pay|not paid|unpaid|impay|niet betaald|nicht bezahlt|penalit|indemnit|late payment|verzug)/;
+/** A deposit the line says there is none of. */
+const NONE = /\b(?:no|none|nil|not|without|geen|zonder|keine?|ohne|sans|aucun|bez|brak|ingen|inget|n\/a)\b|[:\s][-\u2013\u2014]\s*$/;
+/**
+ * What the bill says is taken off, or was paid before: each line that says so (./lineTotals.ts TAKEN_OFF) with every amount on it,
+ * however written, or the amount alone on the line below. `unread`: a deposit is named and no amount anywhere: what is
+ * left to pay cannot be worked out. A line that says zero takes nothing off. `due`: the line of the total itself.
+ */
+function takenOff(ls: string[], named: readonly Named[], due: number): { lines: { at: number; sums: Sum[] }[]; next: Set<number>; unread: boolean } {
+  const out: { at: number; sums: Sum[] }[] = [], next = new Set<number>();
+  let said = false, read = false;
+  for (const [i, l] of ls.entries()) {
+    const f = foldLine(l);
+    if (!LESS.test(f) && !DEPOSIT.test(f)) continue;
+    if (i === due) { said = true; continue; }
+    if (LATE.test(f) && !DEPOSIT.test(f)) continue;
+    // A bare number below 100 beside a deposit is a count, a day or its number ("Acompte 1 : 500,00 €"), but for a zero.
+    const all = (n: Named | undefined) => (n ? [...n.money, ...n.marked, ...n.bare.filter((s) => s.every((x) => !x || x >= 100_00))] : []);
+    let sums = all(named[i]);
+    if (!sums.length && i + 1 < ls.length && i + 1 !== due && onlyAmount(ls[i + 1]!)) {
+      sums = all(named[i + 1]);
+      if (sums.length) next.add(i + 1);
+    }
+    if (sums.length) read = true;
+    else if (DEPOSIT.test(f) && !NONE.test(f)) said = true;
+    if (sums.some(some)) out.push({ at: i, sums: sums.filter(some) });
+  }
+  return { lines: out, next, unread: said && !read };
+}
+
+/** The most sums tried for one net and its VAT, and the most of those pairs: past either, nothing is proven. */
+const MOST_WAYS = 2048;
+/** Every sum of `from` and the amounts, each left out (`skip`), added (`plus`) or subtracted, read every way it can be; null when there are too many. */
+function ways(from: ReadonlySet<number>, sums: readonly Sum[], how: { skip: boolean; plus: boolean }): Set<number> | null {
+  let out = new Set(from);
+  for (const s of sums) {
+    out = new Set([...out].flatMap((x) => [...(how.skip ? [x] : []), ...s.flatMap((y) => (how.plus ? [x - y, x + y] : [x - y]))]));
+    if (out.size > MOST_WAYS) return null;
+  }
+  return out;
+}
+/** Whether amounts add up to one of the steps from one reading of the total to another: any of them, or any one or two where they are too many. */
+function stepIn(all: readonly Sum[], steps: readonly number[]): boolean {
+  if (!steps.length) return false;
+  const most = Math.max(...steps), sums = all.map((s) => s.filter((x) => x <= most)).filter(some), any = ways(new Set([0]), sums, { skip: true, plus: false });
+  if (any) return steps.some((s) => any.has(-s));
+  const flat = sums.flatMap((s, i) => s.map((x) => ({ i, x })));
+  return steps.some((s) => flat.some((a) => a.x === s || flat.some((b) => b.i > a.i && a.x + b.x === s)));
+}
+
+/**
+ * A net and its VAT as printed, and what they come to once every other sum between the net and the total is counted.
+ * `sure`: each sum a line says is taken off, subtracted, and every other one added or subtracted, none left out. `may`:
+ * the same with any of them left out, and with what stands beside or below. The total can be larger than one of its
+ * smaller readings by exactly such a sum (24 Dec 2026: "Subtotal 1,208.33", "Retainer 1,000.00", "VAT 241.67", "Balance
+ * due 1 450.00" is 450.00): then `may` has both.
+ */
+interface NetAndVat { net: number; vat: number; sure: ReadonlySet<number>; may: ReadonlySet<number> }
+function netsAndVat(ls: string[], named: readonly Named[], total: Labelled | null, own: readonly string[]): NetAndVat[] {
+  const due = total ? ls.lastIndexOf(total.line) : ls.length, off = takenOff(ls, named, due), asked = total ? readingsOf(whole(total.amounts.at(-1)!, own)).map(toCentsPlain) : [];
+  const nets = new Map<number, number>(), rows: { vats: number[]; rates: number[]; at: number }[] = [];
+  for (const [i, l] of ls.entries()) {
+    const kind = labelled(l)?.kind, money = named[i]!.money;
+    if (!money.length || kind === "total") continue;
+    if (kind !== "subtotal" && VAT_LINE.test(l) && rows.length < 6) {
+      rows.push({ vats: money.at(-1)!, rates: [...l.matchAll(/(\d{1,2}(?:[.,]\d{1,2})?)\s*%/g)].map((m) => Number(m[1]!.replace(",", "."))), at: i });
+    } else for (const x of money.flat()) if (!nets.has(x)) nets.set(x, i);
+  }
+  const vats = rows.flatMap((r) => r.vats.map((vat) => ({ vat, rates: r.rates, at: [r.at] })));
+  if (rows.length > 1) {
+    const all = rows.reduce<number[]>((xs, r) => [...new Set(xs.flatMap((x) => r.vats.map((v) => x + v)))], [0]);
+    // Far more ways to add them up than an invoice has: nothing is proven by them.
+    if (all.length > MOST_WAYS) return [];
+    vats.push(...all.map((vat) => ({ vat, rates: rows.every((r) => r.rates.length) ? rows.flatMap((r) => r.rates) : [], at: rows.map((r) => r.at) })));
+  }
+  const pairs = vats.flatMap((v) => [...nets].filter(([net]) => isVatOf(v.vat, net, v.rates)).map(([net, from]) => ({ ...v, net, from })));
+  if (pairs.length > MOST_WAYS) return [];
+  return pairs.map(({ net, from, vat, at }) => {
+    const gross = net + vat, must: Sum[] = [], perhaps: Sum[] = [], less: Sum[] = [];
+    let inOrder = !off.unread;
+    for (const [i, l] of ls.entries()) {
+      if (i === due || off.next.has(i)) continue;
+      const taken = off.lines.find((t) => t.at === i), inside = i > from && i < due;
+      const other = (s: Sum) => some(s) && !s.includes(gross) && !(s.includes(net) && (i === from || VAT_LINE.test(l) || NET_LINE.test(foldLine(l))));
+      if (taken) {
+        if (inside) less.push(...taken.sums.filter((s) => !s.includes(gross)));
+        else inOrder = false;
+        continue;
+      }
+      if (i < from && from < due) continue;
+      const { money, marked, bare } = named[i]!, tax = at.includes(i);
+      const loud = [...(tax ? money.slice(0, -1) : money), ...marked].filter(other);
+      if (inside && !tax) for (const s of loud) (VAT_LINE.test(l) || s.includes(net) || s.some((x) => asked.includes(x)) ? perhaps : must).push(s);
+      else if (!CAPITAL.test(l)) perhaps.push(...loud);
+      perhaps.push(...(inside ? bare : named[i]!.last).filter(other));
+    }
+    const start = new Set([gross]), sure = inOrder ? ways(start, less, { skip: false, plus: false }) : null, all = sure && ways(sure, must, { skip: false, plus: true });
+    const part = ways(start, less, { skip: true, plus: false }), may = part && ways(part, [...must, ...perhaps], { skip: true, plus: true });
+    return { net, vat, sure: (may && all) ?? new Set(), may: may ?? new Set() };
+  });
+}
+/** The seller's own capital, as French law has it printed: no sum of the bill. */
+const CAPITAL = /(?<!\p{L})capital(?!\p{L})/iu;
+
+/** Whether an amount that is no net, VAT or total stands between the first of them and this total line: a sum taken off, maybe, in words code does not know. */
+function between(ls: string[], named: readonly Named[], total: Labelled): boolean {
+  const at = ls.lastIndexOf(total.line), from = ls.findIndex((l) => VAT_LINE.test(l) || labelled(l));
+  return from >= 0 && ls.slice(from, at).some((l, i) => { const n = named[from + i]!; return !labelled(l) && [...n.money, ...n.marked, ...n.bare].some(some); });
+}
+/**
+ * The line that gives the total, and what may prove its amount besides a net and its VAT (netsAndVat). Where money was
+ * paid before, or something is taken off (24 Dec 2026: "Rain shell EUR 1,450.00", "Less deposit EUR 1,000.00", "Balance
+ * due 1 450.00 EUR" is 450.00), neither the lines nor the same figure elsewhere say what is left to pay, and a balance
+ * that can be read two ways is the line asked for, also below a clear total of the same rank.
+ */
+function dueLine(ls: string[], named: readonly Named[], first: Labelled | null, own: readonly string[]): { total: Labelled | null; provenBy: { again: boolean; lines: boolean } } {
+  const later = first && totalLines(ls).findLast((x) => x.tier === first.tier && whole(x.amounts.at(-1)!, own).others.length);
+  const less = (due: number) => { const t = takenOff(ls, named, due); return t.unread || t.lines.length > 0; };
+  const total = later && (less(ls.lastIndexOf(later.line)) || between(ls, named, later)) ? later : first;
+  if (!total) return { total, provenBy: { again: false, lines: false } };
+  // Whatever its words: amounts that are exactly the step from one reading to another (1450.00 less 1000.00 is 450.00),
+  // below the total, where no item stands, or beside a line that repeats what to pay.
+  const [most, ...smaller] = readingsOf(whole(total.amounts.at(-1)!, own)).map(toCentsPlain), steps = smaller.map((x) => most! - x);
+  const due = ls.lastIndexOf(total.line), begins = named.findIndex((n) => n.money.length), off = less(due);
+  const sums = (from: number) => ls.flatMap((l, i) => (i < from || i === due || CAPITAL.test(l) || labelled(l)?.kind === "subtotal" ? [] : [...named[i]!.money, ...named[i]!.marked, ...(i > begins && i < due ? named[i]!.bare : named[i]!.last)].filter(some)));
+  return { total, provenBy: { again: !off && !stepIn(sums(0), steps), lines: !off && !stepIn(sums(due), steps) } };
+}
+
+/**
+ * What the document says is left of its total, in words code does not know as asking to pay ("Total 1,210.00", "Advance
+ * 1,000.00", "Remaining 210.00"), or null. By the sum alone (26 Dec 2026): an amount below the total that is the total less
+ * one or more amounts between the two, each alone on its line. VAT and net lines, and a VAT table's rows, are no such amounts.
+ */
+function leftBelow(ls: string[]): { total: string; line: string; amount: string } | null {
+  const total = chosenTotal(ls);
+  if (!total) return null;
+  const own = ownMarks(ls, total), asked = readingsOf(whole(total.amounts.at(-1)!, own)).map(toCentsPlain), off: Sum[] = [];
+  for (const l of ls.slice(ls.indexOf(total.line) + 1)) {
+    const { money, marked } = namedOn(l, own), [sum, more] = money.length ? money : marked; // "Balance 3 € 525.57": the count is no amount
+    if (!sum || more || !some(sum) || CAPITAL.test(l) || VAT_LINE.test(l) || NET_LINE.test(foldLine(l)) || labelled(l)?.kind === "subtotal") continue;
+    const rest = off.length ? ways(new Set(asked), off, { skip: true, plus: false }) : null, left = sum.find((x) => x > 0 && !asked.includes(x) && rest?.has(x));
+    if (left !== undefined) return { total: total.line, line: l, amount: `${Math.floor(left / 100)}.${String(left % 100).padStart(2, "0")}` };
+    off.push(sum);
+  }
+  return null;
+}
+
+/** A line that begins with the tax's name and is no VAT as its largest figure reads ("BTW 21 450,00": 21450.00, or 450.00 at 21), else null. */
+const openTax = (ls: string[], own: readonly string[]): Labelled | null =>
+  ls.map(labelled).find((x) => x?.kind === "tax" && whole(x.amounts.at(-1)!, own).others.length) ?? null;
+
+/** The amounts the reading rests on, each as code reads it, and the lines of them that can be read more than one way. */
+interface Settled { total: Labelled | null; amounts: Record<LineKind, string>; unsure: Partial<Record<LineKind, { line: Labelled; readings: string[] }>> }
+
+/**
+ * The total, subtotal and tax the document's lines give. 24 Dec 2026: an amount grouped only by spaces whose tail is an
+ * amount too ("Total 1 450.00": 1450.00, or one piece for 450.00) is sure only with proof a count cannot give: the same
+ * figure in a form that says it once on another line that states what to pay, or a sum that works for the larger figure
+ * and for none of the smaller ones, each part of it read every way it can be: a net and its VAT, with every sum taken off
+ * or added after the net counted, or the lines. (Of a total row with a count, the smaller figures add up as well, so such
+ * a sum proves nothing.) What stays unproven is held for a person (totalAmbiguity), whoever read it; the figure here is
+ * then the one the sums give, else the larger.
+ */
+function settled(ls: string[]): Settled {
+  const first = chosenTotal(ls), own = ownMarks(ls, first), named = ls.map((l) => namedOn(l, own));
+  const { total: due, provenBy } = dueLine(ls, named, first, own);
+  const line: Record<LineKind, Labelled | null> = { total: due, subtotal: labelledAmount(ls, "subtotal"), tax: labelledAmount(ls, "tax") ?? openTax(ls, own) };
+  const KINDS = ["total", "subtotal", "tax"] as const;
+  const fig = {} as Record<LineKind, Figure>;
+  for (const k of KINDS) fig[k] = { amount: line[k]?.amount ?? "", others: line[k] ? whole(line[k]!.amounts.at(-1)!, own).others : [] };
+  const open = () => KINDS.filter((k) => fig[k].others.length);
+  if (open().length) {
+    // Only a line that says what to pay repeats the total: an item's price, or a gross total above it, is another amount.
+    const asks = (l: string) => { const x = labelled(l); return x ? x.kind === "total" && x.tier <= due!.tier : asksToPay(l) && !isInformation(l); };
+    const written = new Set(due && provenBy.again ? ls.filter(asks).flatMap(moneyOn).map((f) => whole(f, own)).filter((f) => !f.others.length && !f.split).map((f) => f.amount) : []);
+    const pairs = netsAndVat(ls, named, due, own);
+    /** The readings of one amount for which a net and its VAT make the total, the other two read every way they can be: the largest only by a sum that leaves nothing out. */
+    const adds = (k: LineKind): string[] => readingsOf(fig[k]).filter((x, i) => pairs.some((p) => {
+      const c = toCentsPlain(x), by = i === 0 ? p.sure : p.may;
+      if (k === "total") return by.has(c);
+      return c === (k === "subtotal" ? p.net : p.vat) && readingsOf(fig.total).some((t) => toCentsPlain(t) === p.net + p.vat || by.has(toCentsPlain(t)));
+    }));
+    const byLines = (k: LineKind) => (k === "tax" || (k === "total" && !provenBy.lines) ? [] : linesSay(ls, line[k]!.line, readingsOf(fig[k]), own));
+    // One proven amount can prove the next: the total its subtotal, by the sum.
+    for (let before = 4; before > open().length;) {
+      before = open().length;
+      for (const k of open()) {
+        const [largest, ...smaller] = readingsOf(fig[k]);
+        if ((k === "total" && written.has(largest!) && !smaller.some((x) => written.has(x))) || adds(k).join() === largest || byLines(k).join() === largest) fig[k] = { amount: largest!, others: [] };
+      }
+    }
+    // The better guess, for the person who looks: the largest figure the sums give, else the one its row gives.
+    for (const k of open()) {
+      const guess = adds(k)[0] ?? byLines(k)[0] ?? fig[k].amount;
+      fig[k] = { amount: guess, others: readingsOf(fig[k]).filter((x) => x !== guess) };
+    }
+  }
+  const unsure: Settled["unsure"] = {};
+  for (const k of open()) unsure[k] = { line: line[k]!, readings: readingsOf(fig[k]) };
+  return { total: line.total, amounts: { subtotal: fig.subtotal.amount, tax: fig.tax.amount, total: fig.total.amount }, unsure };
+}
+
 /**
  * Why the document's total is not one amount, or null: total lines with different amounts (a deposit, an early-payment
  * discount, a line item that starts with "Total"). A person checks which one is due; code never picks between them.
@@ -504,7 +829,11 @@ export function totalAmbiguity(text: string): string | null {
   const split = all.find((x) => x.amounts.at(-1)?.split);
   if (split) return `the total line "${shownLine(split.line, 80)}" has its digits split by a mark that is not a thousands separator; a person reads the amount`;
   const amounts = [...new Set(all.map((x) => x.amount))];
-  if (amounts.length < 2) return null;
+  if (amounts.length < 2) {
+    const { unsure } = settled(ls0), open = unsure.total ?? unsure.subtotal ?? unsure.tax, left = open ? null : leftBelow(ls0);
+    if (left) return `below the total line "${shownLine(left.total, 60)}" the document takes something off it, and gives ${left.amount} as what is left: "${shownLine(left.line, 60)}"; a person checks how much is still to be paid`;
+    return open ? `the line "${shownLine(open.line.line, 80)}" can be read as ${open.readings.join(" or as ")}: the digits before the space may be thousands, or a count, a rate or a position in another column; a person checks which amount it is` : null;
+  }
   const shown = all.map((x) => `"${shownLine(x.line, 60)}"`).join(", ");
   return `the document gives ${amounts.length} different totals (${amounts.join(" and ")}): ${shown}; a person checks which one is due`;
 }
@@ -548,7 +877,7 @@ export const otherCurrency = (line: string, currency: string) => [...line.matchA
 export function negative(line: string, a: Found): boolean {
   const before = line.slice(0, a.start);
   const after = line.slice(a.end);
-  return /[-−–—]\s*(?:[€$£]|[A-Z]{3})?\s*$/u.test(before) || /^\s*-(?!\s*\d)/.test(after)
+  return /[-−–—]\s*(?:[€$£]|[A-Z]{3}|kr|Kč|zł)?\s*$/u.test(before) || /^\s*-(?!\s*\d)/.test(after)
     || (/\(\s*(?:[€$£]|[A-Z]{3})?\s*$/u.test(before) && /^\s*\)/.test(after)) || /^\s*CR\b/.test(after);
 }
 
@@ -743,13 +1072,13 @@ export function parseApFallback(text: string): ApReading {
   // The amounts, their labels and currency from the lines as numbers are read (amountLines); the name and the invoice
   // number as written.
   const als = amountLines(text ?? "");
-  const total = chosenTotal(als);
+  const { total, amounts } = settled(als);
   // Digits split by a mark that is no separator ("3‘400.00") are never read as the digits after it: left for a person.
-  const asked = total && !total.amounts.at(-1)!.split ? total.amount : "", currency = invoiceCurrency(als, total);
+  const asked = total && !total.amounts.at(-1)!.split ? amounts.total : "", currency = invoiceCurrency(als, total);
   // Where all its printed lines add up to the total, the VAT is every VAT line together, and the subtotal the one that VAT
   // is over; else the first line of each, as before, and the checks say what does not add up.
   const sums = asked ? printedTotals(text, asked, currency) : null;
-  const subtotal = sums?.subtotals.find((x) => toCentsPlain(x) + toCentsPlain(sums.tax || "0.00") === toCentsPlain(asked)) ?? labelledAmount(als, "subtotal")?.amount ?? "";
+  const subtotal = sums?.subtotals.find((x) => toCentsPlain(x) + toCentsPlain(sums.tax || "0.00") === toCentsPlain(asked)) ?? amounts.subtotal;
   // A number is read only when it ends where the word ends: "ВTX-2026-21" (a Cyrillic В) or "BTX-2026-2１" is not read
   // as part of itself; such a number is left empty for a person (red team round 2). 20 Nov (after the held-out eval v12:
   // "TŁ-2026-0151" was not read): Latin letters with marks (Ł, Ș, Ç) are a number's letters too, other alphabets' are not.
@@ -779,7 +1108,7 @@ export function parseApFallback(text: string): ApReading {
     due_date: due,
     currency,
     subtotal,
-    tax: sums?.tax || (labelledAmount(als, "tax")?.amount ?? ""),
+    tax: sums?.tax || amounts.tax,
     total: asked,
     iban,
     bic,
@@ -811,16 +1140,9 @@ export function nameInDocument(name: string, text: string): boolean {
 const compact = (s: string) => s.replace(/\s+/g, "").toUpperCase();
 const MONEY = /^\d+\.\d{2}$/;
 
-/** Every two-decimal amount written in the document. */
+/** Every two-decimal amount written in the document, each way it can be read. */
 export function amountsIn(text: string): Set<string> {
-  const out = new Set<string>();
-  for (const l of amountLines(text)) {
-    for (const x of l.matchAll(AMOUNT_TOKEN)) {
-      const a = decimalAmount(x[0]) || decimalAmount(x[0].split(/\s+/).pop() ?? "");
-      if (a) out.add(a);
-    }
-  }
-  return out;
+  return new Set(amountLines(text).flatMap(amountsOn).flatMap(readingsOf));
 }
 
 /**
@@ -905,8 +1227,11 @@ export function readingCheck(r: ApReading, text: string): string | null {
   if (!own.invoice_no) return "the document's own lines give no invoice number that code can check the reading against";
   // The currency too: when the document's lines name one it must be the model's; when they are ambiguous, a person decides (A).
   if (!own.currency) return "the document's own lines do not say the currency unambiguously";
-  const differ: string[] = (["total", "iban", "account_number", "routing_value", "invoice_no", "currency"] as const).filter((k) => own[k] && compact(own[k]) !== compact(r[k] ?? ""));
+  // An amount the lines leave open (settled) may be any of its readings: the model's is kept, and the invoice is held.
+  const { unsure } = settled(amountLines(text));
+  const open = (k: LineKind) => unsure[k]?.readings.includes(r[k]) ?? false;
+  const differ: string[] = (["total", "iban", "account_number", "routing_value", "invoice_no", "currency"] as const).filter((k) => own[k] && compact(own[k]) !== compact(r[k] ?? "") && !(k === "total" && open(k)));
   // A subtotal or tax the document's lines give may not be dropped or changed (dropping them skips the sum check).
-  for (const k of ["subtotal", "tax"] as const) if (own[k] && own[k] !== r[k]) differ.push(k);
+  for (const k of ["subtotal", "tax"] as const) if (own[k] && own[k] !== r[k] && !open(k)) differ.push(k);
   return differ.length ? `the reading differs from the document's own lines: ${differ.join(", ").replace(/_/g, " ")}` : null;
 }

@@ -15,8 +15,8 @@
 <picture><source media="(prefers-color-scheme: dark)" srcset="assets/docs/hub-flow-dark.svg"><img src="assets/docs/hub-flow-light.svg" alt="Build on Purser: set the policy, call the MCP tools, receive signed events, build with SDKs; keys read and propose, only the CFO's passkey approves (animated)" width="100%"></picture>
 
 Every connection on this page reads, notifies or exports. **None moves money, approves a payment, changes a limit or
-writes to Purser's books;** an accounting system receives drafts or entries a person there checks. Every payment needs the
-CFO's Face ID in Purser Cloud. `GET /v1/connections` returns these from the code (`cloud/src/connections.ts`), with the
+writes to Purser's books;** an accounting system receives drafts or entries a person there checks. Every payment a
+connection asks for needs the CFO's Face ID in Purser Cloud. `GET /v1/connections` returns these from the code (`cloud/src/connections.ts`), with the
 payment rails listed apart, and `test/connections.test.ts` holds each label to what is built. Each company connects its
 own systems in Settings ("Your connections"); what the platform sets up once is in
 [integrations/owner-setup.md](integrations/owner-setup.md). Every connection, the payment rails and each AI client
@@ -152,7 +152,11 @@ Microsoft Teams (an Adaptive Card 1.5 in a message, for a workflow's "post card"
 
 `GET /v1/export/csv/{format}/{kind}` with a read-scoped key, optionally `from` and `to` (days; issue day for bills,
 posting day for journals). RFC 4180 CSV: comma, CRLF, decimal dot; a cell that would start a spreadsheet formula is
-prefixed with `'`. Credit notes, and rejected or blocked invoices, are left out of the bills. Since 22 December
+prefixed with `'`. A file holds the bills that Purser's own books hold: never a credit note, a receipt, a reminder, an
+unreadable document, or a rejected or blocked invoice. A bill without a printed subtotal goes out at its total (less the
+VAT, when that was read), and its line says so. What a file does not hold is named, on the page and in the answer's
+`x-purser-left-out` header: bills that are still held (`held`), bills whose amounts do not add up to their total (`sum`),
+and ledger entries that are not in euros in Xero's journals (`currency`). Since 22 December
 2026 the bills files have one row per booked line, in the company's own accounts and VAT codes when it keeps a list; a
 bill with a line that has no code is left out and listed ([book-codes.md](book-codes.md)). Each file follows the
 product's published import page as read on 13 November 2026 (Exact again on 22 December); check the first import against your own company's
@@ -161,7 +165,7 @@ settings (tax codes, journals, supplier codes are set per company and are left f
 | Format | Kind | Columns, and what to know |
 |---|---|---|
 | Xero | bills | `*ContactName, *InvoiceNumber, *InvoiceDate, *DueDate, Description, *Quantity, *UnitAmount, *AccountCode, *TaxType, TaxAmount, Currency` ("Import bills and credit notes"). Dates DD/MM/YYYY; amounts tax-exclusive (choose *Tax exclusive* at import); `TaxType` holds your own VAT code, or the rate of the booked VAT code (e.g. `21%`) while you keep no list. The page names the fields; the template file needs a Xero login, so compare its headers once. |
-| Xero | journals | `*Narration, *Date, Description, *AccountCode, *TaxRate, *Amount` ("Add, import and post manual journals"). Narration and date on a journal's first line only; debits positive, credits negative; base currency only, 300 lines per file. |
+| Xero | journals | `*Narration, *Date, Description, *AccountCode, *TaxRate, *Amount` ("Add, import and post manual journals"). Narration and date on a journal's first line only; debits positive, credits negative; euros only (the file has no currency column: an entry in another currency is left out and named), 300 lines per file. |
 | QuickBooks Online | bills | `Bill No, Supplier, Bill Date, Due Date, Account, Line Description, Line Amount, Line Tax Code, Line Tax Amount, Currency` ("Import bills"; QuickBooks maps the columns in its import screen). Dates DD/MM/YYYY. No journals yet: QuickBooks imports journals by account name, not by the account numbers Purser books to. |
 | Exact Online | bills | The *Inkoopboekingen* template's 31 columns, verbatim (`Dagboek: Code` … `Kostendrager: Omschrijving`). Dates year-month-day (Exact's D2), decimal dot (N1). `Dagboek: Code` and the supplier `Code` are left for your administration. |
 | Booked lines | bills | `Supplier, Invoice number, Invoice date, Due date, Currency, Line, Account, Account name, Cost centre, VAT code, VAT rate, Net, VAT, VAT may be claimed back, Purser`: every booked line, amounts without VAT; `VAT may be claimed back` is yes, no or abroad; for a package without a file of its own (Twinfield, SnelStart). |

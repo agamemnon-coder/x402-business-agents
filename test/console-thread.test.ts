@@ -106,14 +106,14 @@ describe("the Suppliers page", () => {
     const view = await page("#/suppliers"), row = all(view, "tr")[1]!;
     const seals = all(row, "a").filter((a) => a.className === "fr-seal");
     expect(seals.map((a) => a.href)).toEqual(["#/invoices/AP-3", "#/invoices/AP-2", "#/invoices/AP-1"]);
-    expect(seals.map((a) => a.getAttribute("aria-label")!)).toEqual(["BTX-3, €30.00: Invoice, Held", "BTX-2, €20.00: Invoice, Checked, Approval: unknown, Paid, Booked: unknown, Proof: unknown", "BTX-1, €10.00: Invoice, Checked, Signed, Paid, Booked, Proof"]);
-    expect(row.textContent).toContain("3\u00a0invoices, 1\u00a0held, 2\u00a0paid");
+    expect(seals.map((a) => a.getAttribute("aria-label")!)).toEqual(["BTX-3, €30.00: Invoice, Stopped", "BTX-2, €20.00: Invoice, Checked, Approval: unknown, Paid, Booked: unknown, Proof: unknown", "BTX-1, €10.00: Invoice, Checked, Signed, Paid, Booked, Proof"]);
+    expect(row.textContent).toContain("3\u00a0invoices, 1\u00a0stopped, 2\u00a0paid");
     expect(row.textContent).toContain("On file");
   });
   it("does not choose among invoices it could not read all of", async () => {
     const view = await page("#/suppliers", "en", { cursor: "more" });
     expect(all(view, "a").filter((a) => a.className === "fr-seal")).toEqual([]);
-    expect(view.textContent).toContain("3\u00a0invoices, 1\u00a0held, 2\u00a0paid");
+    expect(view.textContent).toContain("3\u00a0invoices, 1\u00a0stopped, 2\u00a0paid");
   });
   it("sets a supplier's name as text", async () => {
     const view = await page("#/suppliers");
@@ -130,7 +130,7 @@ describe("the Suppliers page", () => {
   it("lists a supplier's payments on its own page, each a link with its thread and its word", async () => {
     const view = await page("#/suppliers/ben_2"), rows = all(view, "a").filter((a) => a.className === "fr-row");
     expect(rows.map((a) => a.href)).toEqual(["#/invoices/AP-3", "#/invoices/AP-2", "#/invoices/AP-1"]);
-    expect(rows.map((a) => /Held|Paid/.exec(a.textContent)?.[0])).toEqual(["Held", "Paid", "Paid"]);
+    expect(rows.map((a) => /Stopped|Paid/.exec(a.textContent)?.[0])).toEqual(["Stopped", "Paid", "Paid"]);
   });
 });
 
@@ -255,7 +255,7 @@ describe("the invoice's page says a thing once, and loses none", () => {
     const box = open<(k: string, says: string, wait: boolean) => FakeElement>("(k,says,wait)=>{const b=el('div','');TH_SAID={id:'AP-1',rows:[{at:'2026-12-05T10:00:00Z',b:pmw(k==='signed'?'ask':'found'),s:'It is above your limit.',bad:false}]};stepMore(b,k,{id:'AP-1'},says,wait);return b}");
     const wait = box("signed", "Exactly 10 to Bergtex.", true), held = box("checked", "It is above your limit. Nothing is paid while it is held.", false);
     expect([wait.textContent, wait.classList.contains("tc-in")]).toEqual([" It is above your limit.", true]);
-    expect(held.textContent).toBe("5 Dec, 10:00Purser held it");
+    expect(held.textContent).toBe("5 Dec, 10:00Purser stopped it");
   });
   it("what a person said of the request is told once in its step: a sentence of its own, not a row beside it", () => {
     const words = "const wdw=(k)=>({h_no:'{who} said: do not pay this',h_back:'{who} took the payment request back',h_open:'{who} opened it again'})[k];globalThis.wdw=wdw;";

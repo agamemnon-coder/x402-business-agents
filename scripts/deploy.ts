@@ -513,6 +513,8 @@ export function liveProblems(r: { status: number; headers: Headers; body: unknow
   const got = (r.body as { build?: { sha?: unknown } } | null)?.build?.sha;
   if (typeof got !== "string" || !got) out.push("the live health reports no commit (build.sha)");
   else if (got !== short(sha)) out.push(`the live health reports ${got}, not ${short(sha)}`);
+  // Purser Cloud is deployed with its e-mail binding (ALERT_EMAIL): a version that says it cannot mail lacks it, and nobody would be told of anything.
+  if (name === "purser-cloud" && (r.body as { mail?: { ok?: unknown } } | null)?.mail?.ok === false) out.push("the live health says no e-mail can be sent: the send_email binding ALERT_EMAIL or the var ALERT_EMAIL_SENDER is missing");
   for (const h of BASELINE_HEADERS) if (!r.headers.get(h)) out.push(`the live answer lacks ${h}`);
   return out;
 }

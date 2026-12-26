@@ -46,15 +46,18 @@ export class BookingRefused extends Error {}
 
 const MONEY = /^\d+\.\d{2}$/;
 
+/** The VAT id as read; undefined where what was read does not open now. */
+const vatIdOf = (inv: ApInvoiceRow): string | undefined => (inv.unopened ? undefined : inv.reading?.vat_id);
+
 /** How a bill is booked now, line by line: the coding the books use, or the engine's own one line. */
 export function bookedLines(inv: ApInvoiceRow): BookedLine[] {
   if (inv.coding && codedAccrual(inv)) {
-    return inv.coding.lines.map((l) => ({ line_no: l.line_no, description: l.description ?? "", account: l.account, own_account: l.own_account ?? null, cost_centre: l.cost_centre, vat_code: l.vat_code ?? foreignVat(l.net_cents, l.vat_cents, inv.reading?.vat_id), net_cents: l.net_cents, vat_cents: l.vat_cents }));
+    return inv.coding.lines.map((l) => ({ line_no: l.line_no, description: l.description ?? "", account: l.account, own_account: l.own_account ?? null, cost_centre: l.cost_centre, vat_code: l.vat_code ?? foreignVat(l.net_cents, l.vat_cents, vatIdOf(inv)), net_cents: l.net_cents, vat_cents: l.vat_cents }));
   }
   if (!MONEY.test(inv.total)) return [];
   const total = toCents(inv.total);
   const vat = MONEY.test(inv.tax) && toCents(inv.tax) > 0 && toCents(inv.tax) < total ? toCents(inv.tax) : 0;
-  return [{ line_no: 1, description: "", account: inv.gl_account, own_account: null, cost_centre: inv.cost_centre, vat_code: vat ? accrualVatCode(total - vat, vat, inv.reading?.vat_id) : null, net_cents: total - vat, vat_cents: vat }];
+  return [{ line_no: 1, description: "", account: inv.gl_account, own_account: null, cost_centre: inv.cost_centre, vat_code: vat ? accrualVatCode(total - vat, vat, vatIdOf(inv)) : null, net_cents: total - vat, vat_cents: vat }];
 }
 
 /** How Purser itself books a bill, as if no person had changed it. */
@@ -151,6 +154,8 @@ export function changeBooking(db: DB, invoiceId: string, a: { by: string; actor:
       const inv = apInvoice(db, invoiceId);
       if (!inv) throw new BookingRefused(`no invoice ${invoiceId.slice(0, 40)}`);
       if (inv.doc_kind === "credit_note" || !bookable(inv)) throw new BookingRefused("this bill is not in the books");
+      // Its supplier's VAT number is not known then, which decides what a line may say.
+      if (inv.unopened) throw new BookingRefused("what was read of this bill does not open now: try again once it does");
       const locked = bookingRefusal(db, inv);
       if (locked) throw new BookingRefused(locked);
       const before = bookedLines(inv), base = a.from_bill ? firstLines(db, inv) : before;
@@ -160,7 +165,7 @@ export function changeBooking(db: DB, invoiceId: string, a: { by: string; actor:
         if (by.has(l.line_no)) throw new BookingRefused(`line ${l.line_no} is named twice`);
         by.set(l.line_no, l);
       }
-      const country = vatIdCountry(inv.reading?.vat_id);
+      const country = vatIdCountry(vatIdOf(inv));
       // Going back to Purser's own booking is no way around the question: a person may have said that it is not Dutch VAT.
       const fresh = a.from_bill === true && !before.every((l) => l.vat_cents === 0 || (l.vat_code !== null && saysDutch(l.vat_code)));
       let onWord = false;

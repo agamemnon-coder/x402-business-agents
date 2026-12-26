@@ -180,6 +180,10 @@ export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/recor
  * release or change a supplier; a key is refused whatever its scopes, as on SESSION_ONLY_ROUTES.
  */
 export const SESSION_WRITE_ROUTES: ReadonlySet<string> = new Set(["POST /v1/finder/answers", "POST /v1/shadow/marks", "POST /v1/shadow/import", "POST /v1/engine/invoices/{id}/correction", "POST /v1/engine/invoices/{id}/read-again", "POST /v1/engine/invoices/{id}/do-not-pay",
+  // 24 Dec 2026: "I paid this at my own bank", and opening that bill again (./engine/outsideRoutes.ts). Neither pays.
+  "POST /v1/engine/invoices/{id}/paid-elsewhere", "POST /v1/engine/invoices/{id}/paid-elsewhere/reopen",
+  // The mails that brought no invoice (./mailLeft.ts): what they say is read by people only.
+  "GET /v1/mail/no-invoice", "GET /v1/mail/{id}/summary", "POST /v1/mail/{id}/settle",
   // 25 Dec 2026: a purchase order and what arrived against it (P13-011): records of a person; a bill they let through is paid as any other, signed above the limit.
   "POST /v1/engine/purchase-orders", "POST /v1/engine/purchase-orders/receipt", "POST /v1/engine/purchase-orders/close", "POST /v1/engine/purchase-orders/import",
   // 25 Dec 2026: a file the malware scan refused, deleted before its time (src/ap/fileQuarantine.ts).

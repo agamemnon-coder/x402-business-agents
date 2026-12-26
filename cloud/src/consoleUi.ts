@@ -43,8 +43,9 @@ function startCard(m){
 ${/* --- Agents ------------------------------------------------------------------------------------------------------- */""}
 const OUTCOME={paid:['circle-check','ok'],declined:['ban','bad'],asked:['scan-face','wait'],note:['circle-dot','info']};
 function limitRow(icon,label,value,extra){return el('div','lim',[el('span','limic',ic(icon)),el('div','limb',[el('span','liml',label),extra||null]),el('b','limv num',value)])}
-${/* The agent's record, as blocks for its drawer on the Agents page (cloud/src/agentWallet.ts openDrawer). */""}
-function agentRecord(a,demo,live,CV){
+${/* The agent's record, as blocks for the closed line of its panel (cloud/src/agentWallet.ts openDrawer): its limits, what it
+   may and may not do, its decisions, what it learns, its model and runs. */""}
+function agentRecord(a,demo,live){
   let settings;
   if(a.card){const c=a.card;const C=cur(c.currency)+gap(c.currency);
     const spent=c.spent_month!==null&&c.spent_month!==undefined&&c.per_month?toCents(c.spent_month):null,cap=c.per_month?toCents(c.per_month):0;
@@ -67,11 +68,11 @@ function agentRecord(a,demo,live,CV){
     el('div','',[el('h3','',t('cs.agents.rails')),a.rails.length?el('p','',a.rails.join(', ')):el('p','sub',t('cs.agents.no_rail')),a.spent||a.declined?el('p','sub',t('cs.agents.moved',{n:a.spent,k:a.declined})):null]),
     el('div','',[el('h3','',t('cs.agents.decided')),el('ul','plain',a.decisions.filter((d)=>d.decided_by).map((d)=>el('li','sub',day(d.at)+' · '+d.decided_by)))]),
     a.status_since?el('div','',[el('h3','',t('cs.agents.status_h')),el('p','',tk('cs.agents.status.'+a.status,a.status)+' '+t('cs.agents.since',{day:day(a.status_since)}))]):null])]);
-  return {main:[live?liveCardPanel(live,CV,!!a.card):null,settings,demo&&a.card&&!(live&&live.card)?el('p','fine',[ic('flask'),t('cs.agents.card_demo2')]):null,rules,dec],more:[[t('cs.agents.learn_h'),learnBlock(a,demo)],[t('cs.agents.details'),det.querySelector('.agrid')]]}}
+  return {rows:[settings,demo&&a.card&&!(live&&live.card)?el('p','fine',[ic('flask'),t('cs.agents.card_demo2')]):null,rules,dec],more:[[t('cs.agents.learn_h'),learnBlock(a,demo)],[t('cs.agents.details'),det.querySelector('.agrid')]]}}
 ${/* --- The agent's live sandbox card (14 Nov): last four only, live status and limits, newest authorizations with their ids;
    freeze, unfreeze, limits and a test purchase, each signed with the owner's own passkey over the exact action's hash. */""}
 let cardMsg=null;
-const eurc=(c)=>c===null||c===undefined?'—':cur('EUR')+gap('EUR')+(c/100).toFixed(2);
+const eurc=(c)=>c===null||c===undefined?'—':cur('EUR')+gap('EUR')+cents(c);
 async function cardAct(kind,agent,out){
   if(!hasPasskeys())throw new Error(t('cs.no_passkeys'));
   const r=await api('/v1/cards/actions',{method:'POST',body:{kind,agent}});const a=r.action;
@@ -88,29 +89,34 @@ function cardResultText(res){
   if(res.tx)return [res.tx.approved?t('cs.cards.test_ok',{amt:eurc(res.tx.amount_cents)}):t('cs.cards.test_declined',{amt:eurc(res.tx.amount_cents),why:res.tx.failure_reason||res.tx.status}),res.tx.approved?'warn':'ok'];
   return [t('cs.cards.done.'+res.kind,{last4:res.card&&res.card.last4||''}),'ok'];
 }
-${/* The card itself is at the top of the drawer (agentWallet.ts metalCard); here is what Airwallex says of it and what one may do. */""}
+${/* The card itself is at the top of the panel (agentWallet.ts metalCard). This returns its parts, for the panel to place:
+     main  the one button that stays open: freeze it or turn it on again, issue it, or set limits that differ right
+     say   the one sentence that stays open, only when its limits are not the policy's
+     out   where Face ID is asked and the answer said, beside that button
+     acts  the other buttons; tech  what Airwallex says of it: both behind the closed line */""}
 function liveCardPanel(x,CV,limitsShown){
-  const out=el('div','cmsg');out.setAttribute('aria-live','polite');
+  const out=el('div','cmsg'),all=[],acts=[];let main=null,say=null;out.setAttribute('aria-live','polite');
   if(cardMsg&&cardMsg.agent===x.agent){out.append(note(cardMsg.text,cardMsg.tone));cardMsg=null}
-  const act=(kind,label,icon,cls)=>{const b=btn(label,cls||'',icon);b.onclick=async()=>{for(const q of box.querySelectorAll('button'))q.disabled=true;
+  const act=(kind,label,icon,cls)=>{const b=btn(label,cls||'',icon);all.push(b);b.onclick=async()=>{for(const q of all)q.disabled=true;out.scrollIntoView({block:'nearest'});
     try{const res=await cardAct(kind,x.agent,out);const [text,tone]=cardResultText(res);cardMsg={agent:x.agent,text,tone};await agentsView()}
-    catch(e){if(e instanceof Expired)return;out.replaceChildren(note(e.message,'bad'));for(const q of box.querySelectorAll('button'))q.disabled=false}};return b};
+    catch(e){if(e instanceof Expired)return;out.replaceChildren(note(e.message,'bad'));for(const q of all)q.disabled=false}};return b};
   const c=x.card,P=x.policy;
-  const kids=[];
+  const kids=[el('h3','',t('cs.cards.h'))];
   if(c){
     const active=c.status==='ACTIVE';
-    const bar=el('div','cbar');kids.push(bar);
     if(!limitsShown)kids.push(el('div','lims',[limitRow('credit-card',t('cs.agents.lim_purchase'),eurc(c.per_tx_cents)),limitRow('calendar-range',t('cs.agents.lim_month'),eurc(c.monthly_cents))]));
-    kids.push(el('p','lc-say'+(x.in_sync?'':' off'),[ic(x.in_sync?'circle-check':'triangle-alert'),el('span','',x.in_sync?t('cs.cards.in_sync'):t('cs.cards.out_of_sync',{per:eurc(P.per_tx_cents),month:eurc(P.monthly_cents)}))]),
+    if(!x.in_sync)say=el('p','lc-say off',[ic('triangle-alert'),el('span','',t('cs.cards.out_of_sync',{per:eurc(P.per_tx_cents),month:eurc(P.monthly_cents)}))]);
+    kids.push(x.in_sync?el('p','lc-say',[ic('circle-check'),el('span','',t('cs.cards.in_sync'))]):null,
       el('p','sub',(x.live?t('cs.cards.live_at',{at:stamp(x.read_at)}):t('cs.cards.not_live',{why:x.reason||''}))+' '+t('cs.cards.card_id',{id:c.card_id_last4})));
     if(CV.can_act){
-      if(active)bar.append(act('freeze',t('cs.cards.freeze'),'snowflake'));
-      else if(c.status==='INACTIVE')bar.append(act('unfreeze',t('cs.cards.unfreeze'),'circle-check','primary'));
-      if(!x.in_sync)bar.append(act('limits',t('cs.cards.sync'),'shield-check'));
-      if(active&&x.in_sync)bar.append(act('edge',t('cs.cards.edge',{amt:eurc(c.per_tx_cents),over:eurc((c.per_tx_cents||0)+1)}),'flask'));
-      else if(active)bar.append(act('test',t('cs.cards.test',{amt:eurc((c.per_tx_cents||0)+500)}),'flask'));
+      if(active)acts.push(act('freeze',t('cs.cards.freeze'),'snowflake'));
+      else if(c.status==='INACTIVE')acts.push(act('unfreeze',t('cs.cards.unfreeze'),'circle-check'));
+      if(!x.in_sync)acts.unshift(act('limits',t('cs.cards.sync'),'shield-check'));
+      main=acts.shift()||null;
+      if(active&&x.in_sync)acts.push(act('edge',t('cs.cards.edge',{amt:eurc(c.per_tx_cents),over:eurc((c.per_tx_cents||0)+1)}),'flask'));
+      else if(active)acts.push(act('test',t('cs.cards.test',{amt:eurc((c.per_tx_cents||0)+500)}),'flask'));
       const stray=(x.older||[]).filter((o)=>!o.frozen).length;
-      if(stray)bar.append(act('tidy',t('cs.cards.tidy',{n:stray}),'snowflake'));
+      if(stray)acts.push(act('tidy',t('cs.cards.tidy',{n:stray}),'snowflake'));
     }
     if((x.older||[]).length)kids.push(el('div','',[el('h3','',t('cs.cards.older_h')),el('ul','plain',x.older.map((o)=>el('li','sub',t(o.frozen?'cs.cards.older_frozen':'cs.cards.older_active',{last4:o.last4||'····',per:eurc(o.per_tx_cents)}))))]));
     kids.push(el('h3','',t('cs.cards.recent')));
@@ -118,18 +124,18 @@ function liveCardPanel(x,CV,limitsShown){
       el('span','otext',[(tx.merchant||t('cs.cards.merchant'))+' · '+eurc(tx.amount_cents),tx.failure_reason?el('small','sub',' · '+tx.failure_reason):null,el('small','sub mono',' · '+tx.id)]),el('time','num',stamp(tx.at))]))):el('p','sub',t('cs.cards.no_tx')));
   }else{
     kids.push(el('p','sub',t('cs.cards.none',{per:eurc(P.per_tx_cents),month:eurc(P.monthly_cents)})));
-    if(CV.can_act)kids.push(el('div','cbar',[act('issue',t('cs.cards.issue'),'credit-card','primary')]));
+    if(CV.can_act)main=act('issue',t('cs.cards.issue'),'credit-card','primary');
   }
   if(!CV.on)kids.push(el('p','fine',[ic('lock'),t('cs.cards.off',{why:(CV.why||'').replace(/\s*\([a-z_]+\)$/,'')})]));
   else if(!CV.can_act)kids.push(el('p','fine',[ic('lock'),t('cs.cards.owner_only')]));
-  kids.push(el('p','fine',[ic('lock'),t('cs.cards.never')]),out);
-  const box=el('section','lcard',kids);box.setAttribute('aria-label',t('cs.cards.h')+', '+CV.label);return box}
+  kids.push(el('p','fine',[ic('lock'),t('cs.cards.never')]));
+  const tech=el('section','lcard',kids);tech.setAttribute('aria-label',t('cs.cards.h')+', '+CV.label);return {main,say,out,acts,tech}}
 ${/* What the agent learns from the CFO's past decisions (14 Nov): the approval rate this month and last, counted from the
    records; the patterns it suggests, which change nothing until the CFO signs them. Never a trained model. */""}
 function pct(r){return r===null||r===undefined?t('cs.agents.rate_none'):Math.round(r*100)+'%'}
 function rateBar(tl,label){const n=tl.signed+tl.rejected;const m=el('span','rbar');const f=el('span','');f.style.width=(tl.rate===null?0:tl.rate*100).toFixed(1)+'%';m.append(f);
   return el('div','rrow',[el('span','rlab',label),m,el('span','num rval',n?t('cs.agents.rate_row',{rate:pct(tl.rate),signed:tl.signed,n}):t('cs.agents.rate_none'))])}
-function caseLink(c){const txt=c.ref+(c.counterparty?' · '+c.counterparty:'')+(c.amount?' · '+c.amount:'')+' · '+c.outcome_words;
+function caseLink(c){const txt=c.ref+(c.counterparty?' · '+c.counterparty:'')+(c.amount?' · '+(NL?nlNum(c.amount):c.amount):'')+' · '+c.outcome_words;
   if(c.invoice){const x=el('a','',txt);x.href='#/invoices/'+encodeURIComponent(c.invoice);return x}return el('span','',txt)}
 function precedentList(p){if(!p||!p.cases.length)return null;
   return el('details','prec',[el('summary','',[ic(p.mode==='learned_from'?'sparkles':'clock'),t(p.mode==='learned_from'?'cs.agents.learned_from':'cs.agents.similar',{n:p.cases.length})]),
@@ -270,14 +276,16 @@ ${/* What Purser would do (18 Dec 2026): a pilot company's own invoice, blocked 
    sandbox pays test accounts only), says what Purser would do with it if it were live. Words only: nothing is filed,
    signed or paid from here, and the reason is the finding's own words, shown as text. */""}
 const WOULD_IC={pay_alone:'circle-check',ask_cfo:'scan-face',hold:'triangle-alert',wait:'clock',block:'octagon-x'};
-function wouldCard(v,may){const w=v&&v.would;if(!w)return null;const c=v.practice_copy,free=['pay_alone','ask_cfo'].includes(w.route)||(w.route==='wait'&&w.code==='new_supplier');
+function wouldCard(v,may){const w=v&&v.would;if(!w)return null;const c=v.practice_copy,own=ownSays(v),free=['pay_alone','ask_cfo'].includes(w.route)||(w.route==='wait'&&w.code==='new_supplier');
   ${/* A practice copy (POST /v1/sandbox/copies): a new invoice on a test account to try the signing with; this one is not touched. */""}
   let next=null;const said=el('div','');said.setAttribute('role','status');
   if(c&&c.id){const go=el('a','btn primary',t('cs.would.copy_go'));go.href='#/invoices/'+encodeURIComponent(c.id);next=el('div','acts',go)}
   else if(may&&free&&w.copy)next=el('p','fine',t(w.copy==='amount'?'cs.would.copy_amount':'cs.would.copy_currency'));
-  else if(may&&free){const b=btn(t('cs.would.copy'),'primary','copy');b.id='practice-copy';b.onclick=async()=>{b.disabled=true;said.replaceChildren();
+  else if(may&&free){const b=btn(t('cs.would.copy_mk'),own?'':'primary','copy');b.id='practice-copy';b.onclick=async()=>{b.disabled=true;said.replaceChildren();
     try{const r=await api('/v1/sandbox/copies',{method:'POST',body:{invoice_id:v.id}});engineStale();location.hash='#/invoices/'+encodeURIComponent(r.invoice.id)}
     catch(e){b.disabled=false;if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}};next=el('div','',[el('p','sub',t('cs.would.copy_sub')),el('div','acts',b)])}
+  ${/* What it says of the invoice itself stands in its own card (./consolePaidElsewhere.ts); here only the practice copy. */""}
+  if(own)return next?el('div','card panel would',[el('h2','',t('cs.would.copy')),next,said]):null;
   return el('div','card panel would would-'+w.route,[el('div','would-h',[el('span','would-ic',[ic(WOULD_IC[w.route]||'info')]),el('div','',[el('span','would-eye',t('cs.would.h')),el('b','',t('cs.would.'+w.route))])]),
     w.reason||w.code?el('p','would-why',cap(finding({code:w.code,detail:w.reason||''}))+'.'):null,el('p','fine',t('cs.would.sandbox')),next||(c||free?null:el('p','fine',t('cs.would.copy_held'))),said])}
 ${/* The discount the supplier prints for paying early (src/ap/printedDiscount.ts): its own line beside what it comes to.
@@ -314,7 +322,7 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
   const jr=el('div','card panel journal-for',[el('h2','',t('cs.books.journal_for')),el('p','sub',t('loading'))]);
   const readJournal=()=>api('/v1/books/invoices/'+encodeURIComponent(id)+'/journal').then((j)=>{entries=j.items||[];jr.replaceChildren(el('h2','',t('cs.books.journal_for')),journalTable(entries,t('cs.books.no_journal')));if(top.isConnected)redraw()},(e)=>{if(!(e instanceof Expired))jr.replaceChildren(el('h2','',t('cs.books.journal_for')),note(e.message,'bad'))});
   ${/* The read model again, once the engine filed or paid it: the head (its status chip), the trail and the proof follow. */""}
-  const again=async()=>{const j=await api('/v1/invoices/'+encodeURIComponent(id));if(!top.isConnected)return;cur0=j;await readBank();await drawNote();if(eng)engNow=await engineStatus();redraw();readJournal();if(TH&&TH.isConnected)TH.again();drawHap(true).catch(()=>{});
+  const again=async()=>{const j=await api('/v1/invoices/'+encodeURIComponent(id));if(!top.isConnected)return;cur0=j;if(out&&!closed)out.hidden=!ouOpen(j.status);await readBank();await drawNote();if(eng)engNow=await engineStatus();redraw();readJournal();if(TH&&TH.isConnected)TH.again();drawHap(true).catch(()=>{});
     if(!eng||j.status!=='paid')return;
     if(pay)for(const x of pay.querySelectorAll('.acts'))x.remove();
     if(proof){await proof.refresh(j);return}
@@ -331,26 +339,29 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
   const whyEl=whyCard(i),stuck=mine&&pay?payAgain({write:who.scopes.includes('admin'),fresh:async()=>{engineStale();await route()}}):null;
   ${/* Another supplier's invoice with the same number and total: both side by side, before the payment (./consoleHolds.ts). */""}
   const reread=async()=>{engineStale();await engineCall('/v1/engine/sync',{method:'POST'}).catch(()=>{});await route()};
-  ${/* What a person can do while the checks hold it (./consoleWays.ts): before everything else on the page. */""}
-  const ways=mine?waysCard(mine,{may:who.kind==='session'&&!who.demo&&!who.via&&(who.scopes.includes('ap')||who.scopes.includes('admin')),owner:who.kind==='session'&&who.role==='owner'&&!who.demo,stopped:stopOn(eng),moved:reread}):null;
   ${/* Held for its account: the call, and its note (./consoleBillCall.ts). An earlier "that is not our account" goes first, for everyone. */""}
-  const denied=mine?billDenied(mine.account_denied,id,{vendor:mine.vendor,owner:who.kind==='session'&&who.role==='owner'&&!who.demo&&!who.via&&!!(eng&&eng.my_passkey)}):null,call=mine&&mine.hold&&mine.hold.next==='callback'&&who.kind==='session'&&!who.demo&&who.scopes.some((s)=>CB_WORK.includes(s))?billCallAt(id,{owner:who.scopes.includes('admin'),key:!!(eng&&eng.my_passkey),may:who.scopes.includes('approve')||who.scopes.includes('admin')}):null;
+  const denied=mine?billDenied(mine.account_denied,id,{vendor:mine.vendor,owner:who.kind==='session'&&who.role==='owner'&&!who.demo&&!who.via&&!!(eng&&eng.my_passkey)}):null,call=mine&&mine.hold&&mine.hold.next==='callback'&&who.kind==='session'&&!who.demo&&who.scopes.some((s)=>CB_WORK.includes(s))?billCallAt(id,{owner:who.scopes.includes('admin'),key:!!(eng&&eng.my_passkey),may:who.scopes.includes('approve')||who.scopes.includes('admin'),own:!!ownSays(mine)}):null;
+  ${/* What a person can do while the checks hold it (./consoleWays.ts): before everything else on the page. */""}
+  const ways=mine?waysCard(mine,{may:who.kind==='session'&&!who.demo&&!who.via&&(who.scopes.includes('ap')||who.scopes.includes('admin')),owner:who.kind==='session'&&who.role==='owner'&&!who.demo,stopped:stopOn(eng),call,moved:reread}):null;
   const kept=holdSaid(),isOwner=who.kind==='session'&&who.role==='owner'&&!who.demo,twin=mine?holdsCard(mine.same_invoice,{owner:isOwner,also:correctionShown(mine),moved:reread}):null;
   ${/* Its own supplier says it is wrong, or sent it to put another one right (./consoleHolds.ts correctionCard). */""}
   const put=mine?correctionCard(mine,ev.items,{owner:isOwner,moved:reread}):null;
   const fs=i.findings||[],shut=openHold(i,mine,req);const fl=el('ul','findings');
   if(held())fl.append(el('li','review',[ic('triangle-alert'),el('span','',how('h')+'.')]));else if(shut){if(!fs.length||req&&(req.supplier_collects||req.payee_frozen))fl.append(el('li','review',[ic('triangle-alert'),el('span','',(req&&req.supplier_collects?tcw('c_debit'):req&&req.payee_frozen?tcw('c_frozen'):heldWhy(i))+'.')]))}else if(!fs.length)fl.append(el('li','ok',[ic('circle-check'),el('span','',t('cs.all_passed'))]));
   ${/* What holds it stands in the card on top: here only what that card does not say. */""}
-  const told=new Set(ways&&mine.hold?mine.hold.reasons.map((r)=>r.code+'\n'+r.detail):[]),more=fs.filter((f)=>!told.has(f.code+'\n'+f.detail));
-  for(const f of more){const m=RES[f.level]||['circle-minus',f.level];fl.append(el('li',f.level,[ic(m[0]),findLine(f,m[1])]))}
-  const checks=ways&&!more.length&&!held()?null:el('div','card panel',[el('h2','',t('dt.checks')),fl,printChecksBtn(()=>({i:cur0,mine,passed:!fs.length&&!held(),state:payState(cur0,req,held(),bank,engNow),rows:happenedOf(cur0,evs,{...(mine||{}),proposal:req,bank})}))]);if(ways&&pay&&pay.dataset.idle==='true')pay.hidden=true;
+  const told=new Set(ways&&mine.hold?mine.hold.reasons.map((r)=>r.code+'\n'+r.detail):[]),more=ownFindings(i).filter((f)=>!told.has(f.code+'\n'+f.detail));
+  const quoted=new Set(ways&&mine.hold?mine.hold.reasons.map(waysQuote).filter(Boolean):[]);
+  for(const f of more){const m=RES[f.level]||['circle-minus',f.level],q=waysQuote(f);fl.append(el('li',f.level,[ic(m[0]),findLine(quoted.has(q)?{...f,detail:NL?'':f.detail.split(': "'+q+'"').join('')}:f,m[1])]))}
+  const checks=(ways||more.length<fs.length)&&!more.length&&!held()?null:el('div','card panel',[el('h2','',t('dt.checks')),fl,printChecksBtn(()=>({i:cur0,mine,passed:!fs.length&&!held(),state:payState(cur0,req,held(),bank,engNow),rows:happenedOf(cur0,evs,{...(mine||{}),proposal:req,bank})}))]);if(ways&&pay&&pay.dataset.idle==='true')pay.hidden=true;
   const getDoc=btn(t('cs.download'),'','download');
   getDoc.onclick=async()=>{getDoc.disabled=true;try{await download('/v1/invoices/'+encodeURIComponent(id)+'/document',(i.invoice_no||i.id).replace(/[^\w.-]+/g,'_')+'.pdf')}catch(e){if(!(e instanceof Expired))getDoc.after(note(e.message,'bad'))}finally{getDoc.disabled=false}};
   ${/* How it is booked, and "Change booking" for whoever does the books (./consoleBookCodes.ts). */""}
   const booked=el('div','bk-at');booked.hidden=true;bookingCard(id,again).then((c)=>{if(c){booked.replaceChildren(c);booked.hidden=false}}).catch(()=>{});
   const pages=el('div','pages',[el('p','wait',t('drawing_document'))]);
   const besides=!!ways&&waysFixed(mine.hold);
-  const doc=el('div','card docv',[el('div','bar2',[ic('file-text'),el('span','fn',t('cs.as_received')),getDoc]),pages]);doc.id='as-received';
+  ${/* Paid by card, direct debit or from the firm's own bank (./consolePaidElsewhere.ts): closes the bill, never pays it. */""}
+  const oo={may:who.kind==='session'&&!who.demo&&!who.via&&(who.scopes.includes('ap')||who.scopes.includes('admin')),moved:reread},own=ownBillCard(mine,oo),out=mine?outsideCard(mine,oo):null,closed=!!out&&out.dataset.state==='closed';
+  const doc=el('div','card docv',[el('div','bar2',[ic('file-text'),el('span','fn',t('cs.as_received')),getDoc]),who.demo?el('p','demo-day',pmw('demo_day')):null,pages].filter(Boolean));doc.id='as-received';
   ${/* The payment card where the person acts, or the proof once paid, first; then the checks, the entries it produced; the
      panel "At work" last; without an engine, the note that the phone approves. On a phone this column comes first.
      24 Dec 2026: the page says a thing once. What happened stands in the thread's steps; the same in full, why it was paid,
@@ -359,12 +370,12 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
   const fix={listed:besides,may:who.kind==='session'&&(who.scopes.includes('ap')||who.scopes.includes('admin')),moved:async()=>{engineStale();await route()}},line=mine?fixLine(i,mine,fix):null;
   ${/* What a person changed is compared with the document: the card that asks for it stands beside the page as it came in. */""}
   const whyBad=!!whyEl&&(i.status!=='paid'||whyHas(i).outcome!=='executed'),clean=!!checks&&!fs.length&&!held()&&!shut;
-  stack=el('div','stack'+(pay||proof||besides?'':' later'),[besides?ways:null,wouldCard(mine,who.kind==='session'&&!who.demo&&(who.scopes.includes('ap')||who.scopes.includes('admin'))),discountCard(mine),fixCard(i,mine,fix),copyCard(mine),stuck,pay,pay?noteAt:null,proof,whyBad?whyEl:null,clean?null:checks,booked,pay||proof||['paid','rejected'].includes(i.status)?null:note(t('cs.approved_on_phone')),mine?null:doc].filter(Boolean));
+  stack=el('div','stack'+(pay||proof||besides||own||out?'':' later'),[besides?ways:null,own,closed?out:null,wouldCard(mine,who.kind==='session'&&!who.demo&&(who.scopes.includes('ap')||who.scopes.includes('admin'))),discountCard(mine),fixCard(i,mine,fix),copyCard(mine),stuck,pay,closed?null:out,pay?noteAt:null,proof,whyBad?whyEl:null,clean||own?null:checks,booked,pay||proof||own||out||['paid','paid_elsewhere','rejected'].includes(i.status)?null:note(t('cs.approved_on_phone')),mine?null:doc].filter(Boolean));
   const rest=el('details','td-rest inv-rest',[el('summary','',el('h2','',tcw('rest'))),el('div','split2',[hap,whyBad?null:whyEl,eng&&(i.proposal_id||mine&&mine.proposal)?dossierCard(id):null,clean?checks:null,jr,whyRecord(i,bank),eng?awxCard(id):null,pay||proof?workPanel(id):null])]);
   const split=el('div','split inv',[el('div','docs',besides?[doc,paper]:[paper,line,mine?doc:null].filter(Boolean)),stack]);
   ${/* On a phone the column to act in stands first (console.ts, order): there the keyboard and a screen reader meet it first too. */""}
   if(!stack.matches('.later')&&matchMedia('(max-width: 980px)').matches)split.prepend(stack);
-  view().replaceChildren(...[back,kept,top,denied,pay?null:noteAt,put,besides?null:ways,call,twin,split,rest].filter(Boolean));
+  view().replaceChildren(...[back,kept,top,denied,pay?null:noteAt,put,besides?null:ways,ways?null:call,twin,split,rest].filter(Boolean));
   ${/* Nobody signed it in its time: the invoice is free again (./everyone.ts ranOut). */""}
   if(mine&&mine.status==='waiting_cfo')ranOut([mine.proposal],()=>top.isConnected,()=>route());
   readJournal();tellWhy();drawNote().then(()=>{if(live())redraw()}).catch(()=>{});drawHap().catch(()=>{});
@@ -395,8 +406,8 @@ function tokFlow(tok){
   const party=(icon,name)=>el('span','tparty',[ic(icon),name]);
   const arrow=(what)=>el('span','tarrow',[el('span','ta-l',what),el('span','ta-h')]);
   return el('div','tflow',[
-    el('div','tfr',[party('landmark',t('cs.tok.p.financier')),arrow(t('cs.tok.f.advance',{amt:F.discount.price+' '+u})),party('receipt',t('cs.tok.p.creditor'))]),
-    el('div','tfr',[party('wallet',t('cs.tok.p.debtor')),arrow(t('cs.tok.f.face',{amt:F.face_value.amount+' '+u})),party('landmark',t('cs.tok.p.holder'))]),
+    el('div','tfr',[party('landmark',t('cs.tok.p.financier')),arrow(t('cs.tok.f.advance',{amt:amount(F.discount.price)+' '+u})),party('receipt',t('cs.tok.p.creditor'))]),
+    el('div','tfr',[party('wallet',t('cs.tok.p.debtor')),arrow(t('cs.tok.f.face',{amt:amount(F.face_value.amount)+' '+u})),party('landmark',t('cs.tok.p.holder'))]),
     el('div','tfr burn',[party('sparkles',t('cs.tok.p.token')),arrow(t('cs.tok.f.burn')),el('span','tparty gone',[ic('zap'),t('cs.tok.p.burned')])])])}
 ${/* A sandbox card from the card record: the card itself (its limits on its back), and under it the same limits in a line each. */""}
 function sandboxCard(x){
@@ -404,7 +415,9 @@ function sandboxCard(x){
   const who=(ROSTER.find((r)=>String(x.holder).toLowerCase().startsWith(r.id))||{}).id||'';
   const facts=[lv.per_purchase?[t('cs.agents.lim_purchase'),C+amount(lv.per_purchase)]:null,lv.monthly?[t('cs.agents.lim_month'),C+amount(lv.monthly)]:null,x.merchant_categories.length?[t('cs.agents.lim_merchants'),'MCC '+x.merchant_categories.join(', ')]:null].filter(Boolean);
   const said=active?t('cs.cards.active'):x.status==='INACTIVE'?t('cs.cards.frozen'):x.status.charAt(0)+x.status.slice(1).toLowerCase();
-  return el('div','sbc',[metalCard({id:who,name:x.holder,last4:x.last4,statusText:said,frozen:!active,facts,demo:false}),
+  ${/* On the card the agent; what the card is for stands under it. */""}
+  const agent=String(x.holder).split(':')[0];
+  return el('div','sbc',[metalCard({id:who,name:agent.charAt(0).toUpperCase()+agent.slice(1),last4:x.last4,statusText:said,frozen:!active,facts,demo:false}),
     el('p','sbc-s',[el('b','',x.holder),el('span','sub',said)]),el('dl','sbc-l',facts.flatMap(([k,v])=>[el('dt','',k),el('dd','num',v)]))])}
 ${/* The live sandbox run's agent cards (6 Nov), as card tiles with their limits; the Visa credential run is on Tokenisation. */""}
 function sandboxCards(r){
@@ -420,15 +433,15 @@ async function tokensView(){const onPage=running();
   const tok=r.invoice_token;const it=tok.invoice;const F=tok.facts;
   const fact=(label,value,sub,tone)=>el('div','tfact'+(tone?' '+tone:''),[el('span','tfl',label),el('b','num',value),sub?el('span','sub',sub):null]);
   const facts=el('div','tfacts',[fact(t('cs.tok.k.invoice'),it.invoice_no,ma(it.currency,it.amount)),
-    fact(t('cs.tok.face_value'),F.face_value.amount+' '+F.face_value.unit,F.face_value.scaled_by?t('cs.tok.scaled',{n:F.face_value.scaled_by}):null),
-    fact(t('cs.tok.discount'),F.discount.percent+'%',t('cs.tok.price',{price:F.discount.price+' '+F.face_value.unit})),
+    fact(t('cs.tok.face_value'),amount(F.face_value.amount)+' '+F.face_value.unit,F.face_value.scaled_by?t('cs.tok.scaled',{n:F.face_value.scaled_by}):null),
+    fact(t('cs.tok.discount'),F.discount.percent+'%',t('cs.tok.price',{price:amount(F.discount.price)+' '+F.face_value.unit})),
     fact(t('cs.tok.k.status'),tok.verified?t('cs.tok.settled'):t('cs.tok.not_settled'),tok.verified?t('cs.tok.read_back'):null,tok.verified?'ok':'')]);
   const hashes=el('details','tokdet',[el('summary','',t('cs.tok.ids')),dl([[t('cs.tok.contract'),el('code','',tok.contract),'mono'],[t('cs.tok.token_id'),el('code','',shortHash(tok.token_id)),'mono']])]);
   const invoice=el('section','card panel tok tokhero',[el('div','th',[el('h2','',[ic('receipt'),' '+t('cs.tok.invoice')]),lbl(tok.label)]),
     el('p','sub',t('cs.tok.invoice_sub',{no:it.invoice_no,amount:cur(it.currency)+gap(it.currency)+it.amount,pid:it.proposal_id})),facts,el('p','',t('cs.tok.testnet_note')),
     el('h3','tsec',t('cs.tok.life')),tokLife(tok),el('h3','tsec',t('cs.tok.flow')),tokFlow(tok),hashes,el('p','links',[ext(tok.record,t('cs.tok.record')),' ',ext(tok.story,t('cs.tok.story'))])]);
   ${/* 23 Nov: one purchase, one token first (cloud/src/tokenLife.ts); the invoice token after it. */""}
-  if(!onPage())return;view().replaceChildren(head(t('cs.nav.tokens'),tw('lede')),...tokenLifeSections(r.token_life,invoice));
+  if(!onPage())return;view().replaceChildren(head(t('cs.nav.tokens'),tokw('lede')),...tokenLifeSections(r.token_life,invoice));
 }
 `;
 
@@ -519,10 +532,9 @@ details.adet .agrid { margin-top: 10px; }
   ul.outs li { grid-template-columns: minmax(0, 1fr) auto; } ul.outs .otext { grid-column: 1 / -1; grid-row: 2; } }
 .agent .lcard { display: grid; gap: 12px; padding-top: 16px; border-top: 1px solid var(--border); }
 .lcard .th { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; } .lcard h3 { margin: 0; display: flex; align-items: center; gap: 6px; }
-.lcard .cbar { display: flex; flex-wrap: wrap; gap: 8px; } .lcard .cbar:empty { display: none; }
-.lcard .cact { display: grid; gap: 6px; padding: 12px 14px; border-radius: 12px; background: var(--sunken); }
-.lcard .cact b { display: flex; align-items: center; gap: 6px; } .lcard .cact ul { margin: 0; padding-left: 18px; }
-.lcard .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; overflow-wrap: anywhere; }
+.cmsg .cact { display: grid; gap: 6px; padding: 12px 14px; border-radius: 12px; background: var(--sunken); }
+.cmsg .cact b { display: flex; align-items: center; gap: 6px; } .cmsg .cact ul { margin: 0; padding-left: 18px; }
+:is(.lcard, .cmsg) .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; overflow-wrap: anywhere; }
 .lcard ul.ctx .otext { overflow-wrap: anywhere; }
 .lcard > .fine { display: flex; gap: 6px; align-items: center; margin: 0; color: var(--muted); font-size: 12.5px; } .lcard > .fine svg { width: 13px; height: 13px; flex: none; }
 .bsheet { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-top: 8px; }

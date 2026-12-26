@@ -18,7 +18,7 @@
 // however Purser told it.
 import { z } from "zod";
 import { stateOf } from "../../src/breach/cases.js";
-import type { Shown } from "../../src/breach/papers.js";
+import { CONTACT, type Shown } from "../../src/breach/papers.js";
 import { AuthError, type Caller } from "./auth.js";
 import { append, caseIdsOf, readCase } from "./breach/store.js";
 import { randomToken } from "./crypto.js";
@@ -336,7 +336,7 @@ export async function breachNotice(env: OwnerNoticeEnv, tenant: { id: string; na
     incident = newId("inc");
     await write(env.sql, { ...line, incident, seq: 1, kind: "opened", aware_at: aware });
   }
-  const told = await tellEveryOwner(env, tenant.id, { kind: more ? "incident.breach_more" : "incident.breach_notice", actor: by, hook: more ? "incident.breach_more" : "incident.breach_notice", detail: { incident, reference: b.reference }, say: noticeToCompany(tenant.name, b, now, more) }, now);
+  const told = await tellEveryOwner(env, tenant.id, { kind: more ? "incident.breach_more" : "incident.breach_notice", actor: by, hook: more ? "incident.breach_more" : "incident.breach_notice", detail: { incident, reference: b.reference }, say: noticeToCompany(tenant.name, b, now, more), mail: { replyTo: CONTACT } }, now);
   logEvent("warn", "breach_notice_sent", { tenant: tenant.id, reference: b.reference, by, mailed: told.emails.filter((e) => e.status === "sent").length }, now);
   let note = notTold(told);
   // The case says who was told, once an owner really got the e-mail (./breach/desk.ts "told").

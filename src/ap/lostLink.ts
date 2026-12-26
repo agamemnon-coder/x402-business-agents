@@ -18,7 +18,8 @@ import { apInvoice, apInvoices, setStatus, type ApInvoiceRow } from "./store.js"
 /** A payment whose filing began this recently may still be on its way to its bill, in the process that files it. */
 const UNDER_WAY_MS = 10 * 60_000;
 const keyOf = (no: string | null, vendor: string | null, currency: string | null, amount: string | null) => JSON.stringify([no, vendor, currency, amount]);
-const billKey = (i: ApInvoiceRow) => keyOf(ledgerInvoiceNo(i.reading.invoice_no, i.reading.vendor), i.reading.vendor, i.currency, i.total);
+/** One whose reading does not open now is known by its own row, which has the same number and supplier. */
+const billKey = (i: ApInvoiceRow) => i.unopened ? keyOf(ledgerInvoiceNo(i.invoice_no, i.vendor), i.vendor, i.currency, i.total) : keyOf(ledgerInvoiceNo(i.reading.invoice_no, i.reading.vendor), i.reading.vendor, i.currency, i.total);
 
 /** The hash the planner signs for this bill's document; null when it cannot be read, and then nothing is linked. */
 async function documentSha(db: DB, inv: ApInvoiceRow): Promise<string | null> {

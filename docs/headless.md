@@ -23,6 +23,11 @@ In Purser Cloud an ask with an invoice's own terms, a checkout or a new supplier
 invoices. Until its signed agreement is recorded it is refused (`agreement_missing`) and nothing is stored
 ([agreement-gate.md](pilot/agreement-gate.md)).
 
+An ask's terms and their SHA-256 are kept encrypted. While the key to them is away (the company's own KMS key refuses
+Purser, or this cloud's sealing key is unset) nothing is asked or filed: every way in says so in words, and an ask by e-mail
+leaves a note that the invoice is in. The stop of the agents is the exception: it is asked as one fixed sentence that names
+nobody (`cloud/src/headless/stopAsk.ts`), and one that waited already is filed as the stop of all agents. The CFO signs it as ever.
+
 Untrusted text (memos, invoice text, chat words, model output) is data: control and direction-changing characters are
 refused, every field is bounded, and unknown fields are refused.
 

@@ -3,7 +3,9 @@
 // passkey made in the browser's virtual authenticator, a sample invoice filed for approval. Then the screen at a phone
 // (360 px) and a laptop (1280 px), in English and Dutch, light and dark. It checks: the amount and payee are in the first
 // screen, every element at the top (amount, currency, payee, the whole signed account) shows the signed field it names (X-591-100),
-// every signed field is listed under its own name and nothing else (the list equals the canonical terms' leaves),
+// under it in plain words what else changes what leaves or who gets it; every signed field is listed under its own name and
+// nothing else (the list equals the canonical terms' leaves) under one closed line that says how many there are, and the
+// button is within the first two phone screens,
 // nothing is wider than the phone (no horizontal scroll), every link and button is at least 44 px tall and the button
 // at least 48 px and says the amount (X-591-102), the amount has its spoken form, the page's language is set, no console
 // or CSP error and no request to any other host; with axe-core given, no serious or critical axe violation (WCAG 2.0 to
@@ -96,15 +98,19 @@ async function look(o: { width: number; height: number; lang: "en" | "nl"; dark?
     return {
       lang: document.documentElement.lang, wide: document.documentElement.scrollWidth, inner: innerWidth, h: innerHeight,
       amountTop: r(amount).top, amountBottom: r(amount).bottom, payeeBottom: r(payee).bottom, amountText: amount.textContent, spoken: amount.nextElementSibling.textContent,
+      buttonBottom: r(b).bottom, closed: !document.querySelector("details.exact-terms").open, all: document.querySelector("details.exact-terms > summary").textContent, raw: [...document.querySelectorAll("#av-open .left")].map((e) => e.textContent), open: document.getElementById("av-open").innerText,
       paths: [...document.querySelectorAll("#av-terms .row")].map((e) => e.dataset.path), button: { h: r(b).height, w: r(b).width, text: b.textContent },
       order: [...document.querySelectorAll("#av > *")].map((e) => e.className),
       top: [...document.querySelectorAll("#av .head [data-role]")].map((e) => ({ path: e.dataset.path, role: e.dataset.role, text: e.textContent })),
     };
-  })()`) as { lang: string; wide: number; inner: number; h: number; amountTop: number; amountBottom: number; payeeBottom: number; amountText: string | null; spoken: string | null; paths: string[]; button: { h: number; w: number; text: string | null }; order: string[]; top: { path: string; role: string; text: string }[] };
+  })()`) as { lang: string; wide: number; inner: number; h: number; amountTop: number; amountBottom: number; payeeBottom: number; amountText: string | null; spoken: string | null; paths: string[]; buttonBottom: number; closed: boolean; all: string; raw: string[]; open: string; button: { h: number; w: number; text: string | null }; order: string[]; top: { path: string; role: string; text: string }[] };
   ok(m.lang === o.lang, `${o.name}: the page's language is ${o.lang}`);
   ok(m.wide <= m.inner, `${o.name}: nothing is wider than the screen (${m.wide} <= ${m.inner})`);
   ok(m.amountTop >= 0 && m.payeeBottom <= m.h, `${o.name}: the amount and the payee are in the first screen (payee ends at ${Math.round(m.payeeBottom)} of ${m.h})`);
   ok(m.order[0] === "head" && m.order.indexOf("exact-terms") > 0 && m.order.indexOf("act") > m.order.indexOf("exact-terms"), `${o.name}: amount and payee first, then the exact terms, then the button (${m.order.join(" > ")})`);
+  ok(m.closed && m.all === (o.lang === "nl" ? `Alle ${signedPaths.length} ondertekende velden` : `All ${signedPaths.length} signed fields`), `${o.name}: the machine-named fields are under one closed line (${m.all})`);
+  ok(m.buttonBottom <= 2 * m.h, `${o.name}: the button is within the first two screens (${Math.round(m.buttonBottom)} of ${2 * m.h})`);
+  ok(!m.raw.length && (o.lang === "nl" ? /Bankkosten, hoogstens[\s\S]*Je kunt tekenen tot/ : /Bank fees, at most[\s\S]*You can sign until/).test(m.open), `${o.name}: fees, the way and the last moment are open in words, and no field with an unexpected value (${m.open.replace(/\s+/g, " ")})`);
   ok(JSON.stringify(m.top.map((e) => e.role)) === JSON.stringify(["amount", "currency", "payee", "account"]), `${o.name}: the top shows the amount and currency, then the payee and the account (${m.top.map((e) => e.role).join(" > ")})`);
   for (const e of m.top) ok(showsSigned(e, o.lang), `${o.name}: the ${e.role} at the top (${e.text}) is the signed ${e.path} (${String(signed[e.path])})`);
   const small = await smallTaps(x.page, ["#av"]);

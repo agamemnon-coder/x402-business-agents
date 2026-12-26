@@ -254,14 +254,14 @@ describe("a test-money cap: what happened and what to do", () => {
     await expect(pilotPrecheck(sql, "t_cap", ["900.00"], NOW)).resolves.toBeUndefined();
   });
 
-  it("the Dutch page reads the quota and every cap refusal in Dutch, its figures and dates as they are", () => {
+  it("the Dutch page reads the quota and every cap refusal in Dutch, its amounts with a Dutch comma, its dates as they are", () => {
     const q = nx(quotaUsedWords(100, NOW));
     expect(q).toBe("de 100 facturen van dit bedrijf voor 2026-12 zijn gebruikt (fair use in de pilot); er is niets ingediend. De telling begint opnieuw op 2027-01-01; om eerder verder te gaan, vraag Purser het maximum te verhogen (het feedbackvak op de pagina Pilotprogramma of in Instellingen, of de e-mail die bij het introductiegesprek is afgesproken)");
     for (const [k, r] of Object.entries(reasons)) {
       const nl = nx(capRefusedWords(r, NOW));
       expect(nl, k).toMatch(/: er is niets ingediend en niets verstuurd\. Wat te doen: /);
       expect(nl.replace(/EUR [\d,.]+/g, ""), `${k}: ${nl}`).not.toMatch(ENGLISH);
-      for (const amount of r.match(/EUR [\d,.]+/g) ?? []) expect(nl, k).toContain(amount);
+      for (const amount of r.match(/EUR [\d,.]+/g) ?? []) expect(nl, k).toContain(amount.replace(/\.$/, "").replace(/[.,]/g, (c) => (c === "." ? "," : ".")));
     }
   });
 });

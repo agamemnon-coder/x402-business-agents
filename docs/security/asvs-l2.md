@@ -267,7 +267,7 @@ Also done earlier, without closing a requirement on its own: the platform admin 
 | V5.1.5 | Redirects to allow-listed destinations | Pass | `/go` goes to a fixed address (`worker/src/go.ts`); the trailing-dot redirect stays on the site (`worker/src/core.ts`); OAuth redirects only to a client's registered https URIs (`cloud/src/claude/oauth.ts`). |
 | V5.2.1 | Sanitization and Sandboxing | N/A | No rich-text or HTML input is accepted. |
 | V5.2.2 | Unstructured data sanitised | Pass | Invoice text is data: length-capped, screened for hidden characters and instructions, never followed (`src/policy/injection.ts`, `docs/fraud-and-injection.md`). |
-| V5.2.3 | Mail injection | Pass | Outgoing alerts go through Resend's JSON API, not SMTP commands built from input (`cloud/src/alerts.ts`); inbound mail is parsed, never relayed (`src/ap/eml.ts`). |
+| V5.2.3 | Mail injection | Pass | Outgoing alerts go through Resend's JSON API, not SMTP commands built from input (`cloud/src/alerts.ts`); inbound mail is parsed, never relayed (`src/lib/eml.ts`). |
 | V5.2.4 | No eval or dynamic code execution | Pass | No `eval` or `new Function` on input; CSP without `unsafe-eval`; pdf.js with eval off; `test/saas-status-docs.test.ts` checks pages' scripts. |
 | V5.2.5 | Template injection | Pass | No server template engine; HTML built with escaping functions (`src/redesign/ui.ts` `esc`). |
 | V5.2.6 | SSRF | Pass | Outbound URLs from users are checked: the alert webhook must be https on port 443 to a public host name, no address literals, no local names, no credentials (`hookUrl`, `cloud/src/monitor.ts`); Workers cannot reach private networks. Not checked: DNS names that resolve to private addresses (the platform cannot reach them). |

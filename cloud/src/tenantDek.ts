@@ -96,7 +96,7 @@ export const DEK_RETIRED_GRACE_MS = 86_400_000;
 export class DekUnavailable extends SealError {
   constructor(message: string) { super(message); this.name = "DekUnavailable"; }
 }
-/** A sealing key of this cloud's own is not here (unset, exchanged, taken away too early). What it wrapped is whole, and opens once it is back. */
+/** A sealing key of this cloud's own is not here (unset, exchanged, taken away too early, or set to something that is no key). What it wrapped is whole, and opens once it is back. */
 export class SealingKeyAway extends DekUnavailable {
   constructor(message: string) { super(message); this.name = "SealingKeyAway"; }
 }
@@ -107,6 +107,11 @@ export class SealingKeyMismatch extends SealingKeyAway {
 /** The data key was wrapped by a key the operator declared lost for good (PURSER_SEALING_KEYS_LOST): what it sealed does not open. */
 export class DekLost extends DekUnavailable {
   constructor(message: string) { super(message); this.name = "DekLost"; }
+}
+
+/** The company has no data key with the id a value names (deleted, or another company's or purpose's value): it does not open here. */
+export class DekGone extends DekUnavailable {
+  constructor(message: string) { super(message); this.name = "DekGone"; }
 }
 
 export interface DekRow {
@@ -189,7 +194,7 @@ export const dekPqReady = (): boolean => pqSeeds !== null;
 export const dekClassicalRefused = (): boolean => classicalRefused;
 
 async function pqKeysOf(): Promise<PqKeys | null> {
-  if (pqBroken) throw new DekUnavailable(`no data key is wrapped or opened hybrid here: ${pqBroken}`);
+  if (pqBroken) throw new SealingKeyAway(`no data key is wrapped or opened hybrid here: ${pqBroken}`);
   if (!pqSeeds) return null;
   const seeds = pqSeeds;
   if (pqKeys) return pqKeys;
@@ -489,7 +494,7 @@ export async function openUnderDek(sql: Sql, ring: SealKeyring, tenantId: string
   formatAllowed(V4);
   const [, id, iv, ct] = sealed.split(".") as [string, string, string, string];
   const row = TENANT.test(tenantId) ? await rowById(sql, tenantId, id) : null;
-  if (!row || row.purpose !== purpose) throw new DekUnavailable("no data key of this company opens this value (deleted, another company's or another purpose's)");
+  if (!row || row.purpose !== purpose) throw new DekGone("no data key of this company opens this value (deleted, another company's or another purpose's)");
   const key = await dekKey(sql, ring, row);
   let plain: string;
   try {

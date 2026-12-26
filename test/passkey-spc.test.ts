@@ -270,9 +270,9 @@ describe("SPC on the pages: what they are handed and how they ask", () => {
     const html = consolePage("n0nce", { origin: ORIGIN, rpId: RP, mailDomain: "example.test", engine: true });
     // The payment card and Pay all ready sign through approvalCredential; a high-risk payment's security key never uses SPC,
     // and neither does a key with a post-quantum worker leg (its PRF comes only through WebAuthn; cloud/src/pqHybridUi.ts).
-    expect(scriptCalls(html, "approvalCredential").map((a) => a.join(","))).toEqual(expect.arrayContaining(["p,allow,keyNext||legged,pqExt()", "p,allow,legged,pqExt()"]));
+    expect(scriptCalls(html, "approvalCredential").map((a) => a.join(","))).toEqual(expect.arrayContaining(["p,allow,keyNext||legged,pqExt()", "p,allow,key||legged,pqExt()"]));
     expect(html).toContain("const legged=!keyNext&&allow.some((a)=>!!pqLegOf(b64u(a.id)));");
-    expect(html).toContain("const legged=allow.some((a)=>!!pqLegOf(b64u(a.id)));");
+    expect(html).toContain("const legged=!key&&allow.some((a)=>!!pqLegOf(b64u(a.id)));");
     // A new approval passkey is made through spcCreate with the PRF extension, so it can hold its worker leg.
     expect(html).toMatch(/spcCreate\([\s\S]{0,900}?attestation:'none',timeout:120000,extensions:pqExt\(\)\}\)/);
     expect(html).toContain("supportedMethods:'secure-payment-confirmation'");

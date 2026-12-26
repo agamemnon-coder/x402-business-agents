@@ -15,7 +15,7 @@ import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { revokeLegRow } from "../passkey/pqLegRevoke.js";
 import { principal } from "../policy/principals.js";
-import { sendBack } from "../policy/sendBack.js";
+import { sendBackEnded, signedAndEnded } from "../policy/sendBack.js";
 
 export const ENDED_FILE = "ended-access.jsonl";
 const KINDS = ["passkey", "security_key", "pq_leg", "agent", "agent_key", "agent_token", "approval"] as const;
@@ -36,7 +36,7 @@ function endedIn(db: DB): { kind: Kind; ref: string }[] {
     ...of("agent", col(db, "principals", "SELECT principal_id AS r FROM principals WHERE status = 'REVOKED'")),
     ...of("agent_key", col(db, "principals", "SELECT principal_id || ' ' || key_version AS r FROM principals WHERE key_sha256 IS NOT NULL AND key_version > 0")),
     ...of("agent_token", col(db, "agent_tokens", "SELECT token_id AS r FROM agent_tokens WHERE status = 'revoked'")),
-    ...of("approval", col(db, "proposals", "SELECT p.terms_sha256 AS r FROM proposals p JOIN approvals a ON a.proposal_id = p.proposal_id AND a.decision = 'APPROVED' WHERE p.status IN ('REJECTED', 'EXPIRED', 'SUPERSEDED', 'NEEDS_REAPPROVAL')")),
+    ...of("approval", signedAndEnded(db)),
   ];
 }
 
@@ -75,8 +75,7 @@ function endAgain(db: DB, kind: Kind, ref: string, now: Date): boolean {
     audit(db, "system", "agent_token.revoked", null, { token_id: ref, why, by: "purser" }, now);
     return true;
   }
-  const waiting = db.prepare("SELECT proposal_id FROM proposals WHERE terms_sha256 = ? AND status IN ('PENDING_APPROVAL', 'APPROVED', 'FAILED')").all(ref) as { proposal_id: string }[];
-  return waiting.length > 0 && sendBack(db, waiting.map((p) => p.proposal_id), { error: `${why}; a new proposal and a new signature are needed` }, now).length > 0;
+  return sendBackEnded(db, new Set([ref]), `${why}; a new proposal and a new signature are needed`, now).length > 0;
 }
 
 export class EndedKept {

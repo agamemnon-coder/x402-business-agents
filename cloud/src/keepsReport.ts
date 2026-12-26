@@ -120,7 +120,7 @@ export async function pilotReport(f: KeepFacts, lang: Lang): Promise<Buffer> {
   }
 
   function reedOf(r: Pick<KeepRow, "how">, x: number, y: number, half: number, tall: number, h: readonly number[]): void {
-    if (r.how === "alone" || r.how === "unsaid" || r.how === "bank") s.reed(x, y, half, tall, "lines", TEAL, h);
+    if (r.how === "alone" || r.how === "unsaid" || r.how === "bank" || r.how === "elsewhere") s.reed(x, y, half, tall, "lines", TEAL, h);
     else if (r.how === "signed") s.reed(x, y, half, tall, "solid", INK, h);
     else if (r.how === "stopped") s.reed(x, y, half, -tall, "solid", ALARM, h);
     else if (r.how === "cleared") s.reed(x, y, half, tall, "empty", INK, h);

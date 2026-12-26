@@ -225,11 +225,16 @@ export async function releaseDue(d: DripDeps, tenantId: string, now: Date, max =
 
 /** The scheduled job: each pilot company whose drip has invoices left, released as they come due; one that fails is skipped. */
 export async function runPilotDrip(d: DripDeps, now: Date, log: (event: string, detail: Record<string, unknown>) => void = () => {}): Promise<{ companies: number; released: number }> {
+  // One stopped by the month's quota is asked again: the quota itself refuses it until the new month (or a higher quota).
   // The one query across companies: which have a programme running. Every query after it names its company.
-  const rows = await d.sql.all<{ tenant_id: string }>("SELECT tenant_id FROM pilot_program WHERE id = 'main' AND started_at IS NOT NULL AND released < total AND (stopped IS NULL OR stopped NOT IN ('claude_allowance', 'invoice_quota')) ORDER BY updated_at LIMIT 200");
+  const rows = await d.sql.all<{ tenant_id: string }>("SELECT tenant_id FROM pilot_program WHERE id = 'main' AND started_at IS NOT NULL AND released < total AND (stopped IS NULL OR stopped <> 'claude_allowance') ORDER BY updated_at LIMIT 200");
+  // A month's quota is no end: the next month has its own, and the intake refuses again until then.
   let released = 0;
   for (const r of rows) {
-    try { released += (await releaseDue(d, r.tenant_id, now)).released; } catch (e) {
+    try {
+      // Behind the others next time, whether something was due or not: the quiet ones never keep the rest waiting.
+      await d.sql.run("UPDATE pilot_program SET updated_at = ? WHERE tenant_id = ? AND id = 'main'", [now.toISOString(), r.tenant_id]);
+      released += (await releaseDue(d, r.tenant_id, now)).released; } catch (e) {
       log("pilot_drip_failed", { tenant: r.tenant_id, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });
     }
   }

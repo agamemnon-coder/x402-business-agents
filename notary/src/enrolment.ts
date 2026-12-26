@@ -137,6 +137,21 @@ export const assertionSchema = z.object({
   authenticatorAttachment: z.string().max(40).optional(),
 });
 
+/**
+ * Why a passkey is pinned twice, or null: a credential id (compared as the bytes it decodes to) or a public key. An
+ * assertion's id is not signed: one key pinned under two ids or two people would count one signature twice.
+ */
+export function pinnedTwice(passkeys: readonly PinnedPasskey[]): string | null {
+  if (new Set(passkeys.map((k) => Buffer.from(k.credential_id, "base64url").toString("hex"))).size !== passkeys.length) return "names a passkey twice";
+  if (new Set(passkeys.map((k) => publicKeyIdentity(k.alg, k.spki))).size !== passkeys.length) return "pins the same passkey public key twice";
+  return null;
+}
+
+/** One person however the name is written (as Purser compares names, src/lib/personName.ts): spaces, case, a note in brackets. */
+const personKey = (name: string) => name.normalize("NFKC").replace(/\s+/gu, " ").split(" (")[0]!.trim().toUpperCase().toLowerCase();
+/** How many different people these passkeys belong to. */
+export const peopleOf = (passkeys: readonly PinnedPasskey[]): number => new Set(passkeys.map((k) => personKey(k.person))).size;
+
 /** The enrolment in `text` (exact canonical JSON) and its terms hash, or throws saying why it is refused. */
 export function readEnrolment(text: string): { enrolment: Enrolment; sha256: string } {
   const parsed = enrolmentSchema.safeParse(parseCanonical(text, "the enrolment"));
@@ -146,15 +161,14 @@ export function readEnrolment(text: string): { enrolment: Enrolment; sha256: str
     const why = spkiProblem(k.alg, k.spki);
     if (why) throw new Error(`passkey ${k.credential_id.slice(0, 8)}: ${why}`);
   }
-  if (new Set(e.passkeys.map((k) => Buffer.from(k.credential_id, "base64url").toString("hex"))).size !== e.passkeys.length) throw new Error("the enrolment names a passkey twice");
-  // An assertion's id is not signed: one key pinned twice (under two ids or two people) would count one signature twice.
-  if (new Set(e.passkeys.map((k) => publicKeyIdentity(k.alg, k.spki))).size !== e.passkeys.length) throw new Error("the enrolment pins the same passkey public key twice");
+  const twice = pinnedTwice(e.passkeys);
+  if (twice) throw new Error(`the enrolment ${twice}`);
   const legs = legsProblem(e.passkeys);
   if (legs) throw new Error(legs);
   const sorted = [...new Set(e.policy.payees)].sort();
   if (canonical(sorted) !== canonical(e.policy.payees)) throw new Error("the payee allow-list must be sorted, without repeats");
   if (sha256Hex(canonical(e.policy.payees)) !== e.policy.payees_sha256) throw new Error("payees_sha256 is not the hash of the payee allow-list");
-  if (new Set(e.passkeys.map((k) => k.person)).size < Number(e.policy.min_people)) throw new Error(`the policy needs ${e.policy.min_people} people, and the enrolment pins keys of fewer`);
+  if (peopleOf(e.passkeys) < Number(e.policy.min_people)) throw new Error(`the policy needs ${e.policy.min_people} people, and the enrolment pins keys of fewer`);
   cents(e.policy.max_amount);
   const why = quorumProblem(e.quorum);
   if (why) throw new Error(`the notary quorum: ${why}`);
@@ -261,7 +275,7 @@ export function passkeysApprove(passkeys: readonly PinnedPasskey[], minPeople: "
   if (assertions.length === 0) return { ok: false, reason: "no passkey signature was sent" };
   const pinned = new Map<string, PinnedPasskey>(passkeys.map((k) => [k.credential_id, k]));
   const legOf = new Map<string, PinnedPasskey>(passkeys.filter((k) => k.bound_to !== undefined).map((k) => [k.bound_to!, k]));
-  const people = new Set<string>();
+  const people = new Map<string, string>();
   const seen = new Set<string>();
   let pq = false, classical = false;
   for (const a of assertions) {
@@ -271,7 +285,7 @@ export function passkeysApprove(passkeys: readonly PinnedPasskey[], minPeople: "
     seen.add(a.id);
     const v = verifyAssertion(a, hashHex, key);
     if (!v.ok) return { ok: false, reason: `${key.bound_to === undefined ? "passkey" : "post-quantum leg"} ${a.id.slice(0, 8)} (${key.person}): ${v.reason}` };
-    if (key.bound_to === undefined) people.add(key.person);
+    if (key.bound_to === undefined) people.set(personKey(key.person), key.person);
     if (key.alg === "ES256") classical = true; else pq = true;
   }
   for (const id of seen) {
@@ -287,5 +301,5 @@ export function passkeysApprove(passkeys: readonly PinnedPasskey[], minPeople: "
   }
   if (people.size < Number(minPeople)) return { ok: false, reason: `needs ${minPeople} different people's passkeys, and ${people.size} signed` };
   if (passkeys.some((k) => k.alg !== "ES256" && k.bound_to === undefined) && !(pq && classical)) return { ok: false, reason: "the company has a post-quantum passkey: both the ML-DSA leg and the ES256 leg must sign" };
-  return { ok: true, people: [...people].sort() };
+  return { ok: true, people: [...people.values()].sort() };
 }

@@ -5,7 +5,7 @@
 // pdf.js and the font. The icons and logos are files in cloud/public (npm run cloud:pdfjs writes them before a deploy),
 // served at the edge with cloud/public/_headers, byte for byte what the Worker answers for the same path.
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ROUTES } from "../cloud/src/app.js";
 import { CONSOLE_PATHS } from "../cloud/src/console.js";
 import { EDGE_ASSETS, matchesWorkerFirst, WORKER_FIRST, writeEdgeAssets } from "../cloud/src/edgeAssets.js";
+import { DEMO_COMPANY_ASSET_PATH } from "../cloud/src/guest/seedFile.js";
 import { SANCTIONS_ASSET_PATH } from "../cloud/src/sanctionsList.js";
 import { bundleFiles, WORKER_ONLY } from "../src/codeTransparency/build.js";
 import { ASK_BUTTON_PATH, ASK_PATH } from "../cloud/src/ask/page.js";
@@ -81,19 +82,21 @@ describe("run_worker_first: the Worker's routes only", () => {
       writeEdgeAssets(assets);
       copyFileSync(fileURLToPath(import.meta.resolve("unpdf/pdfjs")), join(assets, "assets/pdfjs.mjs"));
       copyFileSync("docs/evidence/sanctions/sanctions-list.json", join(assets, SANCTIONS_ASSET_PATH));
+      writeFileSync(join(assets, DEMO_COMPANY_ASSET_PATH), "[]");
       // The Worker reads its static files from this bundle, as deployed.
       const asset = c.env.asset;
       c.env.asset = async (path) => (existsSync(join(assets, path)) ? new Response(readFileSync(join(assets, path))) : null);
       const files = bundleFiles(dir, "purser-cloud");
-      expect(files.length).toBe(Object.keys(EDGE_ASSETS).length + 2);
+      expect(files.length).toBe(Object.keys(EDGE_ASSETS).length + 3);
       for (const f of files.filter((x) => x.route !== null && matchesWorkerFirst(x.route))) {
         const r = await c.fetch(`https://cloud.test${f.route}`);
         expect({ route: f.route, status: r.status }).toEqual({ route: f.route, status: 200 });
         expect(createHash("sha384").update(Buffer.from(await r.arrayBuffer())).digest("base64")).toBe(f.sha384);
       }
-      expect(files.filter((f) => f.route === null).map((f) => f.path)).toEqual([`assets${SANCTIONS_ASSET_PATH}`]);
-      expect([...WORKER_ONLY].map((p) => `/${p}`)).toEqual([SANCTIONS_ASSET_PATH]);
+      expect(files.filter((f) => f.route === null).map((f) => f.path)).toEqual([`assets${DEMO_COMPANY_ASSET_PATH}`, `assets${SANCTIONS_ASSET_PATH}`]);
+      expect([...WORKER_ONLY].map((p) => `/${p}`)).toEqual([SANCTIONS_ASSET_PATH, DEMO_COMPANY_ASSET_PATH]);
       expect((await c.fetch(`https://cloud.test${SANCTIONS_ASSET_PATH}`)).status).toBe(404);
+      expect((await c.fetch(`https://cloud.test${DEMO_COMPANY_ASSET_PATH}`)).status).toBe(404);
       c.env.asset = asset;
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });

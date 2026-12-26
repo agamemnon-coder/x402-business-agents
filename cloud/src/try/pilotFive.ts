@@ -84,7 +84,7 @@ export const FINDING_WORDS: Record<string, string> = {
   bank_details_invalid: "The bank details don't pass their check",
   totals_mismatch: "The lines don't add up to the total",
   sum_mismatch: "The lines don't add up to the total",
-  ambiguous_total: "More than one total on the invoice",
+  ambiguous_total: "The total on the invoice isn't clear",
   vat_unclear: "The VAT line names a fee: a person checks that this amount is the VAT",
   unusual_amount: "Much higher than this supplier's usual",
   unusual_for_supplier: "Unusual for this supplier",
@@ -147,7 +147,7 @@ const LEVEL_RANK: Record<string, number> = { block: 0, review: 1, wait: 2, warn:
 /** What Purser would do with one of the visitor's own invoices, and why, from its status and finding codes only. */
 export function verdictOf(inv: InvoiceView, limitCents: number): { verdict: Verdict; why: string; code: string | null } {
   const limitWords = euro(limitCents);
-  const within = inv.alone_limit ? inv.alone_limit.within : (toCents(inv.total) ?? Infinity) <= limitCents;
+  const within = inv.alone_limit ? inv.alone_limit.within : inv.currency === "EUR" && (toCents(inv.total) ?? Infinity) <= limitCents;
   const afterOnFile = within ? `Once it's on file, Purser would pay invoices like this itself (under your ${limitWords} limit)` : `Once it's on file, it would wait for your signature (above your ${limitWords} limit)`;
   const holdWhy = (code: string | null) => (code === "new_supplier" ? `First invoice from this supplier. ${afterOnFile}` : wordsOf(code));
   // A supplier Purser has not seen is the one hold every first trial meets (a real company's suppliers are on file before

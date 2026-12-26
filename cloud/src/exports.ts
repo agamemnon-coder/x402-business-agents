@@ -20,8 +20,12 @@ import { dropAdoptions } from "./cardOwnership.js";
 import { oncePerDb } from "./oncePerDb.js";
 import { signManifest } from "../../src/crypto/cloudExportManifest.js";
 import { hmacB64u, hmacValid, randomToken, sha256Hex } from "./crypto.js";
+import { logEvent } from "./log.js";
 import { companySigner } from "./pqSigning.js";
 import { EXPORT_EXTRA_TABLES, SECRET_COLUMNS, exportExtraRows } from "./privacy.js";
+import { exportOpened, nothingUnopened, type Unopened } from "./sealedContent.js";
+import { keyIsAway } from "./sealedFields.js";
+import { FileKeyAway } from "./sealedFiles.js";
 import { dlpCount, dlpExportRow, dlpFindings, type DlpFinding } from "../../src/lib/dlp.js";
 import type { Blobs, Sql } from "./store.js";
 import { TENANT_TABLES, TenantDb, WriteConflict } from "./tenant.js";
@@ -80,8 +84,14 @@ function event(t: TenantDb, at: string, kind: string, actor: string, detail: Rec
   return t.insert("security_events", { id: `se_${at}_${randomToken(6).replace(/[^A-Za-z0-9]/g, "x")}`, at, kind, actor, detail_json: JSON.stringify(detail) });
 }
 
-/** Build a company's export into the store. Refused while another is open, and over the size limit (nothing is left). */
-export async function stageExport(sql: Sql, blobs: Blobs, tenantId: string, by: string, now: Date, opts: { partRows?: number; maxBytes?: number; incidentWords?: boolean } = {}): Promise<{ id: string; expires_at: string; parts: Part[]; bytes: number; sig_scheme: string }> {
+/**
+ * Build a company's export into the store. Refused while another is open, over the size limit, and while the key to the
+ * company's papers is away (nothing is left, and it is marked failed): an export is never ready with papers missing that
+ * the key's return would open. Whatever else ends it (the database, the store) leaves nothing either: it is marked
+ * failed at once, so that a new one can be made, and the reason is passed on. A paper that is itself broken leaves as
+ * null, counted and named in `does_not_open`: in the signed manifest, the answer and the security event.
+ */
+export async function stageExport(sql: Sql, blobs: Blobs, tenantId: string, by: string, now: Date, opts: { partRows?: number; maxBytes?: number; incidentWords?: boolean } = {}): Promise<{ id: string; expires_at: string; parts: Part[]; bytes: number; sig_scheme: string; does_not_open: Unopened }> {
   const t = new TenantDb(sql, tenantId);
   await sweepExports(sql, blobs, now, tenantId);
   const iso = now.toISOString();
@@ -108,46 +118,53 @@ export async function stageExport(sql: Sql, blobs: Blobs, tenantId: string, by: 
   // What leaves as recorded and holds a card number or a credential: named for the owner in the manifest and the event, never the value.
   const found = new Map<string, DlpFinding>();
   let total = 0;
-  const fail = async (): Promise<never> => {
-    await removeParts(blobs, tenantId, id);
-    await t.apply([t.update("exports", { id }, { status: "failed" })]);
-    throw new ExportRefused(413, `the export is larger than ${maxBytes} bytes; nothing was kept`);
-  };
-  // One table in memory at a time, written in parts; secrets stay out, as in GET /v1/export. Then the company's records
-  // outside TenantDb (./privacy.ts EXPORT_EXTRA_TABLES, 21 Dec 2026), each only when it was ever made.
-  for (const table of [...TENANT_TABLES, ...EXPORT_EXTRA_TABLES]) {
-    const secret = SECRET_COLUMNS[table];
-    // P15-011: no credential of a known form or card number in the free-text columns no hash covers (../../src/lib/dlp.ts
-    // EXPORT_DLP_COLUMNS); every chained or book column leaves byte for byte, so the export restores (./restore.ts).
-    const raw = (TENANT_TABLES as readonly string[]).includes(table) ? await t.select<Record<string, unknown>>(table as (typeof TENANT_TABLES)[number]) : await exportExtraRows(sql, tenantId, table as (typeof EXPORT_EXTRA_TABLES)[number], opts.incidentWords);
-    const rows = raw.map((r) => { const copy = { ...r }; if (secret) delete copy[secret]; const row = dlpExportRow(table, copy); dlpCount(found, table, row); return row; });
-    for (let n = 0, i = 0; i < rows.length || n === 0; n++, i += partRows) {
-      const slice = rows.slice(i, i + partRows);
-      const bytes = enc.encode(JSON.stringify(slice));
-      total += bytes.byteLength;
-      if (total > maxBytes) return fail();
-      await blobs.put(partKey(tenantId, id, `${table}-${n}`), bytes, { kind: "export" });
-      parts.push({ table, n, rows: slice.length, bytes: bytes.byteLength, sha256: await sha256Hex(bytes) });
-    }
-  }
-  const tenant = await sql.first("SELECT id, slug, name, created_at, closed_at, purge_after FROM tenants WHERE id = ?", [tenantId]);
-  const docs = await t.select<{ sha256: string; filename: string; mime: string; size: number }>("documents", {}, { order: ["sha256"] });
-  const unsigned = { format: EXPORT_FORMAT, tenant, export_id: id, created_at: iso, parts, data_loss_check: dlpFindings(found),
-    documents_to_fetch: docs.map((d) => ({ sha256: d.sha256, filename: d.filename, mime: d.mime, size: d.size, path: `/v1/documents/${d.sha256}` })) };
+  const not = nothingUnopened();
   const signer = companySigner(tenantId, "exportManifest");
-  const manifest = signer ? signManifest(unsigned as Record<string, unknown>, signer) : unsigned;
-  const mbytes = enc.encode(JSON.stringify(manifest));
-  if (total + mbytes.byteLength > maxBytes) return fail();
-  await blobs.put(partKey(tenantId, id, "manifest"), mbytes, { kind: "export" });
-  total += mbytes.byteLength;
-  const made = await t.change(t.update("exports", { id, status: "building" }, { status: "ready", parts_json: JSON.stringify(parts), bytes: total }));
-  if (made !== 1) {
-    // A person was erased while this was built (red team 6): its rows may hold what was erased; nothing is kept.
+  const tooLarge = () => new ExportRefused(413, `the export is larger than ${maxBytes} bytes; nothing was kept`);
+  /** Its parts first: while one could not be removed the status stands, and the sweep tries again. Never over the status an erasure gave it. */
+  const drop = async () => {
     await removeParts(blobs, tenantId, id);
-    throw new ExportRefused(409, "a person's data was erased while the export was being built; nothing was kept, ask for a new export");
+    await t.change(t.update("exports", { id, status: { in: ["building", "ready"] } }, { status: "failed" }));
+  };
+  // Every read of a paper and every write of a part may need a key; one that is away ends the export here.
+  try {
+    // One table in memory at a time, written in parts; secrets stay out, as in GET /v1/export. Then the company's records
+    // outside TenantDb (./privacy.ts EXPORT_EXTRA_TABLES, 21 Dec 2026), each only when it was ever made.
+    for (const table of [...TENANT_TABLES, ...EXPORT_EXTRA_TABLES]) {
+      const secret = SECRET_COLUMNS[table];
+      // P15-011: no credential of a known form or card number in the free-text columns no hash covers (../../src/lib/dlp.ts
+      // EXPORT_DLP_COLUMNS); every chained or book column leaves byte for byte, so the export restores (./restore.ts).
+      const raw = (TENANT_TABLES as readonly string[]).includes(table) ? await t.select<Record<string, unknown>>(table as (typeof TENANT_TABLES)[number]) : await exportExtraRows(sql, tenantId, table as (typeof EXPORT_EXTRA_TABLES)[number], opts.incidentWords);
+      const rows = (await exportOpened(sql, tenantId, table, raw, not)).map((r) => { const copy = { ...r }; if (secret) delete copy[secret]; const row = dlpExportRow(table, copy); dlpCount(found, table, row); return row; });
+      for (let n = 0, i = 0; i < rows.length || n === 0; n++, i += partRows) {
+        const slice = rows.slice(i, i + partRows);
+        const bytes = enc.encode(JSON.stringify(slice));
+        total += bytes.byteLength;
+        if (total > maxBytes) throw tooLarge();
+        await blobs.put(partKey(tenantId, id, `${table}-${n}`), bytes, { kind: "export" });
+        parts.push({ table, n, rows: slice.length, bytes: bytes.byteLength, sha256: await sha256Hex(bytes) });
+      }
+    }
+    const tenant = await sql.first("SELECT id, slug, name, created_at, closed_at, purge_after FROM tenants WHERE id = ?", [tenantId]);
+    const docs = await t.select<{ sha256: string; filename: string; mime: string; size: number }>("documents", {}, { order: ["sha256"] });
+    const unsigned = { format: EXPORT_FORMAT, tenant, export_id: id, created_at: iso, parts, does_not_open: not, data_loss_check: dlpFindings(found),
+      documents_to_fetch: docs.map((d) => ({ sha256: d.sha256, filename: d.filename, mime: d.mime, size: d.size, path: `/v1/documents/${d.sha256}` })) };
+    const manifest = signer ? signManifest(unsigned as Record<string, unknown>, signer) : unsigned;
+    const mbytes = enc.encode(JSON.stringify(manifest));
+    if (total + mbytes.byteLength > maxBytes) throw tooLarge();
+    await blobs.put(partKey(tenantId, id, "manifest"), mbytes, { kind: "export" });
+    total += mbytes.byteLength;
+    const made = await t.change(t.update("exports", { id, status: "building" }, { status: "ready", parts_json: JSON.stringify(parts), bytes: total }));
+    // A person was erased while this was built (red team 6): its rows may hold what was erased; nothing is kept.
+    if (made !== 1) throw new ExportRefused(409, "a person's data was erased while the export was being built; nothing was kept, ask for a new export");
+    await t.apply([event(t, iso, "export.staged", by, { export_id: id, parts: parts.length, bytes: total, expires_at, sig_scheme: signer ? signer.scheme : "none", ...(not.values ? { does_not_open: not } : {}), ...(signer ? { key_id: signer.key_id } : {}), ...(found.size ? { still_holds: dlpFindings(found).map((f) => `${f.table}.${f.column}: ${f.kind} (${f.rows})`).join(", ").slice(0, 500) } : {}) })]);
+  } catch (e) {
+    // Where even this fails (the database is away), the sweep does it once the build's time is over.
+    try { await drop(); } catch (d) { logEvent("error", "export_not_dropped", { tenant: tenantId, export: id, error: d instanceof Error ? d.message.slice(0, 200) : "unknown" }); }
+    if (!keyIsAway(e) && !(e instanceof FileKeyAway)) throw e;
+    throw new ExportRefused(409, "the key to this company's papers is not available now, so the export would miss them; nothing was kept: ask again once the key is back (GET /v1/export?incomplete=accept gives what opens now)");
   }
-  await t.apply([event(t, iso, "export.staged", by, { export_id: id, parts: parts.length, bytes: total, expires_at, sig_scheme: signer ? signer.scheme : "none", ...(signer ? { key_id: signer.key_id } : {}), ...(found.size ? { still_holds: dlpFindings(found).map((f) => `${f.table}.${f.column}: ${f.kind} (${f.rows})`).join(", ").slice(0, 500) } : {}) })]);
-  return { id, expires_at, parts, bytes: total, sig_scheme: signer ? signer.scheme : "none" };
+  return { id, expires_at, parts, bytes: total, sig_scheme: signer ? signer.scheme : "none", does_not_open: not };
 }
 
 const signed = (tenantId: string, id: string, part: string, exp: number, nonce: string) => `export|${tenantId}|${id}|${part}|${exp}|${nonce}`;

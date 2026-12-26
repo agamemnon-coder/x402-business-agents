@@ -1,10 +1,13 @@
 // Payables: the ledger rows of supplier invoices (ap_invoices) and how they are read back. Every write to an invoice's
 // status goes through setStatus, which records the change in the audit log.
 
+import { DocUnopenable } from "../db/ledgerSeal.js";
+import { openColumn } from "../db/sealedColumns.js";
 import { audit, type Actor } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import type { CodedLine, EnforcedCoding } from "./coderCore.js";
 import type { ApReading } from "./reading.js";
+import { paidElsewhereAll, paidElsewhereOf } from "../policy/paidOutside.js";
 
 // An invoice's states and what the checks find are plain data: defined with the checks' core (src/ap/checkerCore.ts).
 import type { ApStatus, Finding } from "./checkerCore.js";
@@ -29,9 +32,19 @@ export type StoredCoding = Omit<EnforcedCoding, "lines"> & { lines: (CodedLine &
   remembered?: { invoice_id: string; by: string; at: string } };
 
 /** `coding`: the Coder's stored coding (src/ap/coderAgent.ts), only on an invoice that has one; the gl_ fields stay the engine's own default. */
-export type ApInvoiceRow = Omit<Row, "reading_json" | "findings_json"> & { reading: ApReading; findings: Finding[]; coding?: StoredCoding };
+/** `unopened`: its reading, or what a person corrected of it, is kept encrypted and does not open now. Asking for `reading` then throws DocUnopenable: it can be listed, read by its other columns and rejected, never checked, filed for payment or changed. A payment filed before goes by its own signed terms. */
+export type ApInvoiceRow = Omit<Row, "reading_json" | "findings_json"> & { reading: ApReading; findings: Finding[]; coding?: StoredCoding; unopened?: true };
 
-const shape = (r: Row, coding?: StoredCoding | null): ApInvoiceRow => {
+/** What people corrected of one invoice, or of all (src/ap/correct.ts), as stored. */
+interface Fixed { invoice_id: string; n: number; before_json: string; after_json: string }
+const fixes = (db: DB, id?: string): Fixed[] => {
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ap_corrections'").get()) return [];
+  const cols = "SELECT invoice_id, n, before_json, after_json FROM ap_corrections";
+  return (id === undefined ? db.prepare(cols).all() : db.prepare(`${cols} WHERE invoice_id = ?`).all(id)) as Fixed[];
+};
+
+/** `elsewhere`: a person closed it as paid another way (its row says blocked; src/ap/paidElsewhere.ts), so that is how it reads. */
+const shape = (db: DB, r: Row, coding: StoredCoding | null | undefined, fixed: readonly Fixed[], elsewhere: boolean): ApInvoiceRow => {
   const { reading_json, findings_json, ...rest } = r;
   // The months an invoice printed (ap_invoices.period, 19 Nov) are for the checks' history only (src/ap/checks.ts): the
   // row people and the API read is what it was.
@@ -39,7 +52,20 @@ const shape = (r: Row, coding?: StoredCoding | null): ApInvoiceRow => {
   delete (rest as { lines?: unknown }).lines;
   delete (rest as { own_issue_date?: unknown }).own_issue_date;
   if (!rest.credits_no) delete rest.credits_no;
-  return { ...rest, reading: JSON.parse(reading_json) as ApReading, findings: JSON.parse(findings_json) as Finding[], ...(coding ? { coding } : {}) };
+  const row = { ...rest, ...(elsewhere ? { status: "paid_elsewhere" as const } : {}), findings: JSON.parse(findings_json) as Finding[], ...(coding ? { coding } : {}) };
+  let text: string;
+  try {
+    text = openColumn(db, "ap_invoices.reading_json", r.id, reading_json);
+    // A correction that does not open holds this invoice as its reading would: it is what the CFO is shown beside the payment,
+    // and the bill it was first read as. Only this one: the rest of the company's go on
+    // (their checks read what is left of it: ./correct.ts remainsOf).
+    for (const x of fixed) { openColumn(db, "ap_corrections.before_json", [x.invoice_id, x.n], x.before_json); openColumn(db, "ap_corrections.after_json", [x.invoice_id, x.n], x.after_json); }
+  } catch (e) {
+    if (!(e instanceof DocUnopenable)) throw e;
+    // Not enumerable, so a copy of the row carries no reading instead of throwing: what uses one has to ask this row.
+    return Object.defineProperty({ ...row, unopened: true as const }, "reading", { enumerable: false, get(): never { throw e; } }) as unknown as ApInvoiceRow;
+  }
+  return { ...row, reading: JSON.parse(text) as ApReading };
 };
 
 // A ledger opened without the schema's latest tables (read-only, by an older build) has no codings to read.
@@ -86,16 +112,19 @@ export function codersCoding(db: DB, id: string): StoredCoding | null {
 
 export function apInvoice(db: DB, id: string): ApInvoiceRow | null {
   const r = db.prepare("SELECT * FROM ap_invoices WHERE id = ?").get(id) as Row | undefined;
-  return r ? shape(r, storedCoding(db, id)) : null;
+  return r ? shape(db, r, storedCoding(db, id), fixes(db, id), paidElsewhereOf(db, id) !== null) : null;
 }
 
 export function apInvoices(db: DB, filter: { status?: ApStatus } = {}): ApInvoiceRow[] {
+  const elsewhere = paidElsewhereAll(db);
   const rows = filter.status
-    ? db.prepare("SELECT * FROM ap_invoices WHERE status = ? ORDER BY received_at, id").all(filter.status)
+    ? db.prepare("SELECT * FROM ap_invoices WHERE status = ? ORDER BY received_at, id").all(filter.status === "paid_elsewhere" ? "blocked" : filter.status)
     : db.prepare("SELECT * FROM ap_invoices ORDER BY received_at, id").all();
   const codings = new Map((hasCodings(db) ? db.prepare(`SELECT invoice_id, coding_json FROM ap_codings WHERE${stands(db)}`).all() as { invoice_id: string; coding_json: string }[] : []).map((c) => [c.invoice_id, parsed(c.coding_json)]));
   for (const c of hasChanges(db) ? db.prepare(`SELECT * FROM ap_booking_changes WHERE${changeStands(db)} ORDER BY id`).all() as Change[] : []) codings.set(c.invoice_id, changedCoding(c));
-  return (rows as Row[]).map((r) => shape(r, codings.get(r.id)));
+  const fixed = new Map<string, Fixed[]>();
+  for (const x of fixes(db)) fixed.set(x.invoice_id, [...(fixed.get(x.invoice_id) ?? []), x]);
+  return (rows as Row[]).map((r) => shape(db, r, codings.get(r.id), fixed.get(r.id) ?? [], elsewhere.has(r.id))).filter((r) => !filter.status || r.status === filter.status);
 }
 
 /** The next free number. `held`: numbers given to documents still being read (src/engine/host.ts), which nobody else takes. */
@@ -121,6 +150,8 @@ export function closeUnproposedAdds(db: DB, invoiceId: string, by: Actor, reason
 export function setStatus(db: DB, id: string, status: ApStatus, by: Actor, extra: { findings?: Finding[]; proposal_id?: string | null; paid_at?: string; reason?: string } = {}, now = new Date()): ApInvoiceRow {
   const before = apInvoice(db, id);
   if (!before) throw new Error(`no payables invoice ${id}`);
+  // Closed by a person as paid another way: only opening it again changes it (src/ap/paidElsewhere.ts).
+  if (before.status === "paid_elsewhere") throw new Error(`${id} was already paid another way: a person opens it again first`);
   db.transaction(() => {
     db.prepare("UPDATE ap_invoices SET status = ?, findings_json = COALESCE(?, findings_json), proposal_id = CASE WHEN ? THEN ? ELSE proposal_id END, paid_at = COALESCE(?, paid_at), updated_at = ? WHERE id = ?")
       .run(status, extra.findings ? JSON.stringify(extra.findings) : null, extra.proposal_id !== undefined ? 1 : 0, extra.proposal_id ?? null, extra.paid_at ?? null, now.toISOString(), id);

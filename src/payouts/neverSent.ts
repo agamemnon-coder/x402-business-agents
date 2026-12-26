@@ -23,6 +23,7 @@ import { secureTimes } from "../time/secureClock.js";
 import { adoptableRow, adoptionRefused, type AdoptableRow } from "./adoptable.js";
 import { laterAttemptHeld, type ClosedLookup } from "./requestId.js";
 import { rowConflict } from "./rowConflict.js";
+import { sentInBatchBefore } from "./sentBeforeRestore.js";
 
 /** How far apart the two look-ups are, at least: the bank's list may lag behind a create. */
 export const NEVER_SENT_APART_MS = 3600_000;
@@ -35,7 +36,7 @@ function over(db: DB, requestId: string, at: Date): AdoptableRow | null {
   const row = adoptableRow(db, requestId);
   if (!row || adoptionRefused(db, requestId) || rowConflict(db, requestId)) return null;
   // Its item has no transfer until that batch is approved there, so nothing found means nothing.
-  if (awxBatchOfLine(db, row.proposal_id)) return null;
+  if (awxBatchOfLine(db, row.proposal_id) || sentInBatchBefore(db, requestId)) return null;
   const p = db.prepare("SELECT status, terms_json, expires_at FROM proposals WHERE proposal_id = ?").get(row.proposal_id) as { status: string; terms_json: string; expires_at: string };
   return ["FAILED", "EXPIRED", "NEEDS_REAPPROVAL"].includes(p.status) && Date.parse(signedExpiry(p)) <= at.getTime() ? row : null;
 }

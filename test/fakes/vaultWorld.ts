@@ -10,7 +10,7 @@ import type { Asker } from "../../src/ap/read.js";
 import { openDb, type DB } from "../../src/db/open.js";
 import { permitTypedApprovals } from "../../src/policy/typedApproval.js";
 import { executeInvoicePayment } from "../../src/executors/invoicePayment.js";
-import { closeMonth } from "../../src/ledger/close.js";
+import { lockMonth } from "../../src/ledger/core.js";
 import { syncLedger } from "../../src/ledger/feed.js";
 import { decide } from "../../src/policy/approvals.js";
 import { EN } from "./apInvoices.js";
@@ -45,6 +45,7 @@ export async function vaultWorld(opts: { close?: boolean } = {}): Promise<VaultW
   await syncPayments(db, { now: () => now });
   syncLedger(db, now);
   const month = now.toISOString().slice(0, 7);
-  if (opts.close) closeMonth(db, month, "test", now);
+  // The world's month is the real clock's, so it is not over: the lock itself, not the close a person asks for.
+  if (opts.close) lockMonth(db, month, "test", now);
   return { db, dir, awx, now, paidId, blockedId, month, proposalId: out.proposal.proposal_id };
 }

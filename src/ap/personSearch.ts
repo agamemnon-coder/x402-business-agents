@@ -15,6 +15,8 @@
 //
 // Reads only. The invoices are searched in parts (SEARCH_DOCS), since reading a PDF takes time: `next` is where the next
 // part starts, and only when it is null were all of them looked at.
+import { DocUnopenable } from "../db/ledgerSeal.js";
+import { openColumn } from "../db/sealedColumns.js";
 import { readTranscription } from "../db/ledgerSeal.js";
 import type { DB } from "../db/open.js";
 import { PERSON_SEARCH_MIN } from "../lib/personSearch.js";
@@ -143,9 +145,12 @@ async function namedIn(db: DB, r: Row, carries: (text: string) => boolean): Prom
   // Without the numbers and addresses set apart for the call-back check: they stand on the page itself.
   let mail: string[];
   try { mail = Object.values(JSON.parse(withoutPrinted(r.meta_json) || "{}") as Record<string, unknown>).map((v) => (typeof v === "string" ? v : JSON.stringify(v))); } catch { mail = [r.meta_json ?? ""]; }
-  if ([r.reading_json, r.findings_json, r.review_note ?? "", ...nameWays(r.filename ?? ""), ...mail].some(carries)) return "yes";
+  // What was read of it is kept encrypted in some ledgers; one that does not open is not known.
+  let read = "", whole = true;
+  try { read = openColumn(db, "ap_invoices.reading_json", r.id, r.reading_json); } catch (e) { if (!(e instanceof DocUnopenable)) throw e; whole = false; }
+  if ([read, r.findings_json, r.review_note ?? "", ...nameWays(r.filename ?? ""), ...mail].some(carries)) return "yes";
   // A scan's text as Purser read it; kept encrypted and it does not open, or cut at its longest: not all of it is known.
-  let scan: string | null = null, whole = true;
+  let scan: string | null = null;
   try { scan = readTranscription(db, db.prepare("SELECT doc_sha256, transcription FROM ap_scan_readings WHERE invoice_id = ?").get(r.id) as { doc_sha256: string; transcription: string | null } | undefined); } catch { whole = false; }
   if (scan && carries(scan)) return "yes";
   if (scan && scan.length >= TRANSCRIPTION_MAX) whole = false;

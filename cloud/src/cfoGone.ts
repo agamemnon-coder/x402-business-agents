@@ -162,7 +162,7 @@ export async function tellCfo(sql: Sql, alerts: AlertProviders | undefined, a: {
   let went = 0;
   for (const [i, email] of to.entries()) {
     let ok: boolean;
-    try { ok = (await alerts.email.send({ to: email, subject: a.subject, text: a.text, idempotencyKey: `${a.key}:${i}` })).ok; } catch { ok = false; }
+    try { ok = (await alerts.email.send({ to: email, subject: a.subject, text: a.text, idempotencyKey: `${a.key}:${i}`, tenant: a.tenantId, waits: true })).ok; } catch { ok = false; }
     if (ok) went++;
     logEvent(ok ? "info" : "warn", "cfo_told", { tenant: a.tenantId, person: a.person, to: maskTarget("email", email), status: ok ? "sent" : "failed" }, a.now);
   }
@@ -189,7 +189,7 @@ export async function tellErasedCfo(to: readonly string[], alerts: AlertProvider
   if (!alerts?.email) return;
   for (const [i, email] of to.entries()) {
     let ok: boolean;
-    try { ok = (await alerts.email.send({ to: email, ...goneMail(a.now.toISOString()), idempotencyKey: `cfo_erased:${a.tenantId}:${a.person}:${i}` })).ok; } catch { ok = false; }
+    try { ok = (await alerts.email.send({ to: email, ...goneMail(a.now.toISOString()), idempotencyKey: `cfo_erased:${a.tenantId}:${a.person}:${i}`, tenant: a.tenantId })).ok; } catch { ok = false; }
     logEvent(ok ? "info" : "warn", "security_notice_email", { kind: CFO_GONE, person: a.person, to: maskTarget("email", email), status: ok ? "sent" : "failed" }, a.now);
   }
 }

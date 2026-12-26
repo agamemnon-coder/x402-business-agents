@@ -15,7 +15,8 @@ export const PQ_WORDS = {
   en: {
     h: "Face ID and keys", lede: "What signs and protects your company, and whether it also holds against a quantum computer.",
     hybrid: "Two keys", partial: "Partly two keys", classical: "One key", off: "Not set up", broken: "Refused",
-    how: "How it is protected now", record: "Read from",
+    how: "How it is protected now", tech: "The details",
+    s_hybrid: "Two keys protect this: the usual one and a post-quantum one.", s_partial: "Two keys protect a part of this, one key the rest.", s_classical: "One key protects this: the usual one.", s_off: "Not in use here yet.", s_broken: "A check failed. Ask Purser to look at it.",
     sign_in: "Sign-in passkeys", approvals: "Approval signatures", sync: "Runner sync channel", data_keys: "Data keys at rest", exports: "Exports and archive",
     webhooks: "Webhooks", audit_checkpoints: "Audit checkpoints", security_checkpoints: "Security-event checkpoints",
     keys_h: "Keys to pin", keys_lede: "Your public keys, to check what Purser Cloud signs for you without trusting the file that carries the signature.",
@@ -29,11 +30,12 @@ export const PQ_WORDS = {
   nl: {
     h: "Face ID en sleutels", lede: "Wat ondertekent en beschermt voor je bedrijf, en of het ook standhoudt tegen een quantumcomputer.",
     hybrid: "Twee sleutels", partial: "Deels twee sleutels", classical: "Eén sleutel", off: "Niet ingesteld", broken: "Geweigerd",
-    how: "Hoe het nu beschermd is", record: "Gelezen uit",
+    how: "Hoe het nu beschermd is", tech: "De details (in het Engels)",
+    s_hybrid: "Twee sleutels beschermen dit: de gewone en een post-quantumsleutel.", s_partial: "Een deel is beschermd met twee sleutels, de rest met één.", s_classical: "Eén sleutel beschermt dit: de gewone.", s_off: "Hier nog niet in gebruik.", s_broken: "Een controle mislukte. Vraag Purser ernaar te kijken.",
     sign_in: "Passkeys om in te loggen", approvals: "Handtekeningen voor goedkeuring", sync: "Synckanaal van de runner", data_keys: "Gegevenssleutels in opslag", exports: "Exports en archief",
-    webhooks: "Webhooks", audit_checkpoints: "Auditcheckpoints", security_checkpoints: "Checkpoints beveiligingsgebeurtenissen",
+    webhooks: "Webhooks", audit_checkpoints: "Auditcheckpoints", security_checkpoints: "Checkpoints van het beveiligingslog",
     keys_h: "Sleutels om vast te pinnen", keys_lede: "Je publieke sleutels, om te controleren wat Purser Cloud voor jou tekent zonder het bestand met de handtekening te vertrouwen.",
-    k_export: "Exportmanifesten", k_cp: "Checkpoints beveiligingsgebeurtenissen", k_hook: "Webhookheader (ML-DSA-65)", none_key: "hier niet ingesteld",
+    k_export: "Exportmanifesten", k_cp: "Checkpoints van het beveiligingslog", k_hook: "Webhookheader (ML-DSA-65)", none_key: "hier niet ingesteld",
     dl: "Publieke sleutels downloaden", dl_done: "Opgeslagen: pin ze met npm run verify-cloud-export -- <manifest> --keys <bestand>.", n: "{n} vastgelegd",
     fine: "Niets hier is quantumbestendig in absolute zin. AES-256 en HMAC-SHA256 worden niet bedreigd door een bekende quantumaanval; handtekeningen en sleuteluitwisseling zijn wat een quantumcomputer zou breken, en hybride houden stand zolang een van beide helften dat doet. Alleen testgeld.",
     since_h: "In gebruik sinds", key_id: "Sleutel-id", leg_two: "Twee sleutels: de gewone en een post-quantum, allebei nodig.", leg_one: "Eén sleutel: de gewone.",
@@ -53,7 +55,7 @@ async function pqView(){const onPage=running();
   ${/* (the records it was read from, the key's id) folds out of the row. */""}
   const two=(st)=>pcEl('svg',{class:'pq-two',viewBox:'0 0 44 28','aria-hidden':'true',focusable:'false'},[pcEl('circle',{cx:15,cy:14,r:10,class:st==='off'||st==='broken'?'no':'a'}),pcEl('circle',{cx:29,cy:14,r:10,class:st==='hybrid'?'b':st==='partial'?'b part':'no'})]);
   const rowOf=(r)=>{const facts=el('dl','');const fact=(k,v)=>facts.append(el('dt','',k),el('dd','',v));
-    fact(pqw('how'),r.now);if(r.count!=null&&r.count>0)fact(pqw(r.id),pqw('n',{n:r.count}));if(r.since)fact(pqw('since_h'),stamp(r.since));if(r.key_id)fact(pqw('key_id'),el('code','',r.key_id));fact(pqw('record'),r.from);
+    const tech=el('span','',r.now);tech.lang='en';fact(pqw('how'),pqw('s_'+r.state));fact(pqw('tech'),tech);if(r.count!=null&&r.count>0)fact(pqw(r.id),pqw('n',{n:r.count}));if(r.since)fact(pqw('since_h'),stamp(r.since));if(r.key_id)fact(pqw('key_id'),el('code','',r.key_id));
     return el('li','',el('details','',[el('summary','',[two(r.state),el('span','rw',[el('b','',pqw(r.id)),el('span','',pqw('w_'+r.id))]),el('span','re',el('span',{hybrid:'ok',broken:'bad'}[r.state]||(r.state==='off'?'quiet':''),pqw(r.state))),ic('chevron-down')]),facts]))};
   const inUse=D.rows.filter((r)=>r.state!=='off'),notYet=D.rows.filter((r)=>r.state==='off');
   const legend=el('p','pq-key',[el('span','',[two('hybrid'),pqw('leg_two')]),el('span','',[two('classical'),pqw('leg_one')])]);

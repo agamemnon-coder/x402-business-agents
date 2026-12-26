@@ -1,7 +1,7 @@
 {
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
-  "network": 246,
+  "network": 247,
   "process": 151,
   "file-write": 508,
   "dynamic-code": 17,
@@ -1191,7 +1191,7 @@
    "network": 2
   },
   "cloud/src/worker.ts": {
-   "network": 11
+   "network": 12
   },
   "worker/src/altaTx.ts": {
    "network": 1

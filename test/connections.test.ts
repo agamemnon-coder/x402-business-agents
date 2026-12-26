@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { chatMessage, connectionsCatalogue, type BusinessEvent } from "../cloud/src/connections.js";
 import { seedTreasury } from "../src/agents/euroBill.js";
 import { ingestDocument } from "../src/ap/inbox.js";
+import { closePaidElsewhere } from "../src/ap/paidElsewhere.js";
 import type { Asker } from "../src/ap/read.js";
 import { pushToCloud } from "../src/cloudsync/client.js";
 import { openDb, type DB } from "../src/db/open.js";
@@ -147,6 +148,15 @@ describe("accounting exports (CSV format exports)", () => {
       if (f === "xero") expect(rows[1]![2]).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
       if (f === "exact") { expect(rows[0]!.slice(0, 5)).toEqual(["Dagboek: Code", "Boekjaar", "Periode", "Boekstuknummer", "Omschrijving: Kopregel"]); expect(rows[0]).toHaveLength(31); }
     }
+  });
+
+  it("a bill a person closed as paid another way is in the export once; one that stands blocked is not", async () => {
+    const [a, b] = ids();
+    closePaidElsewhere(db, a!.id, { by: "u_owner", actor: "human", how: "own_bank", paidOn: "2026-11-07" }, NOW);
+    db.prepare("UPDATE ap_invoices SET status = 'blocked', updated_at = ? WHERE id = ?").run(NOW.toISOString(), b!.id);
+    await pushToCloud(db, target(), NOW);
+    const rows = parse(await (await c.req("GET", "/v1/export/csv/xero/bills", { key: tenant.key })).res.text()).slice(1);
+    expect(rows.map((r) => r[1])).toEqual(["BTX-2026-21"]);
   });
 
   it("writes journals for Xero (debit +, credit −, narration on a journal's first line) and Exact (memoriaal), each balancing", async () => {

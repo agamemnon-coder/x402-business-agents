@@ -124,7 +124,7 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   ...Object.fromEntries([
     "/v1/users", "/v1/users/{id}/passkeys", "/v1/vendors", "/v1/invoices", "/v1/invoices/{id}", "/v1/invoices/{id}/document", "/v1/payments",
     "/v1/transactions", "/v1/transactions/{id}", "/v1/ledger/entries", "/v1/reports/{name}",
-    "/v1/books/bookings", "/v1/books/invoices/{id}/journal", "/v1/documents/{sha256}", "/v1/mail", "/v1/mail/{id}/raw",
+    "/v1/books/bookings", "/v1/books/invoices/{id}/journal", "/v1/documents/{sha256}", "/v1/mail", "/v1/mail/{id}/raw", "/v1/mail/no-invoice", "/v1/mail/{id}/summary",
     "/v1/engine/invoices", "/v1/engine/suppliers", "/v1/engine/vault", "/v1/engine/vault/file", "/v1/engine/proposals/{id}/dossier",
   ].map((p) => [`GET ${p}`, "data.access" as const])),
   // A Claude connector's tools read the same records (cloud/src/claude/).
@@ -132,7 +132,7 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
 };
 
 /** Routes whose 401 is a passkey that did not verify, and inbound webhooks whose 401 is a bad signature. */
-const PASSKEY_ROUTES = new Set(["POST /v1/auth/login", "POST /v1/auth/cfo-stop", "POST /v1/auth/enrol", "POST /v1/auth/step-up", "POST /v1/engine/proposals/{id}/approve", "POST /v1/engine/passkey/finish", "POST /v1/engine/security-key/finish"]);
+const PASSKEY_ROUTES = new Set(["POST /v1/auth/login", "POST /v1/auth/cfo-stop", "POST /v1/auth/enrol", "POST /v1/auth/step-up", "POST /v1/engine/proposals/{id}/approve", "POST /v1/engine/proposals/{id}/lines/{line}/remove", "POST /v1/engine/passkey/finish", "POST /v1/engine/security-key/finish"]);
 const WEBHOOK_ROUTES = new Set(["POST /v1/airwallex/webhook", "POST /v1/connect/airwallex/webhook"]);
 /** Told to the company's owners (ASVS V2.2.3, V2.5.5): a passkey or a key added or taken away. */
 const TOLD_TO_OWNERS = new Set<SecurityKind>(["passkey.enrolled", "passkey.removed", "key.created", "key.revoked"]);

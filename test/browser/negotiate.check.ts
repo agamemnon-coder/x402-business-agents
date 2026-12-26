@@ -25,7 +25,7 @@ import { FINISH_LINKS } from "../../cloud/src/tryCopy.js";
 import { CHANGED_IBAN, type AgentAnswer } from "../../src/negotiate/negotiate.js";
 import { RULES } from "../../src/negotiate/rails.js";
 import { verifyProofBundleNode } from "../../src/proof/bundleNode.js"; // Node's own: a newer Chromium's virtual passkey signs with ML-DSA
-import { VERIFY_BUNDLE_VERDICT } from "../../src/proof/verifyPage.js";
+import { VERIFY_BUNDLE_VERDICT, VERIFY_STAMP } from "../../src/proof/verifyPage.js";
 // The site's own /verify page and its policy (src/servers/dashboard.ts), served here as the site serves it.
 const { VERIFY_BUNDLE_PAGE, VERIFY_BUNDLE_CSP } = await import("../../src/servers/dashboard.js");
 
@@ -202,19 +202,21 @@ async function sane(page: Page, what: string): Promise<void> {
   const verifyAsked: string[] = [];
   vp.on("request", (q) => { const u = new URL(q.url()); if (u.pathname !== "/verify" && !u.pathname.startsWith("/assets/")) verifyAsked.push(u.pathname); });
   await vp.goto(`${ORIGIN}/verify`);
+  await vp.click("details:has(#v-paste) > summary"); // the paste box is behind a closed line (24 Dec 2026)
   const verdict = async (text: string) => {
     await vp.fill("#v-paste", text);
     await vp.click("#v-check");
     await vp.locator("#v-verdict:not([hidden])").waitFor({ timeout: 10_000 });
     await vp.waitForFunction((t) => (document.getElementById("v-paste") as HTMLTextAreaElement).value === t && document.querySelectorAll("#v-checks li").length > 0, text);
-    return vp.evaluate(() => ({ ok: document.getElementById("v-verdict")?.getAttribute("data-ok"), text: document.getElementById("v-verdict")?.textContent ?? "", lines: document.querySelectorAll("#v-checks li").length, pass: document.querySelectorAll("#v-checks li.ok").length, page: document.querySelector("main")?.textContent ?? "" }));
+    return vp.evaluate(() => ({ ok: document.getElementById("v-verdict")?.getAttribute("data-ok"), stamp: document.getElementById("v-verdict")?.textContent ?? "", text: document.getElementById("v-status")?.textContent ?? "", lines: document.querySelectorAll("#v-checks li").length, pass: document.querySelectorAll("#v-checks li.ok").length, page: document.querySelector("main")?.textContent ?? "" }));
   };
   const good = await verdict(JSON.stringify(proof));
-  ok(good.ok === "true" && good.text.trim().startsWith(VERIFY_BUNDLE_VERDICT.valid) && good.text.includes(`${good.pass} of ${good.lines}`) && good.pass === good.lines - ((proof as { purser_signature?: unknown }).purser_signature ? 1 : 0) && good.lines >= 10 && good.page.includes("EUR 1,813.00"), `/verify: VALID, every line passes (${good.pass}/${good.lines}), with EUR 1,813.00 in the terms`);
-  ok(good.page.includes("EUR 1,850.00 to EUR 1,813.00") && good.page.includes("EUR 37.00") && good.page.includes(agreedSha), "/verify: the negotiation beside the terms: EUR 1,850.00 to EUR 1,813.00, EUR 37.00 off, the agreement's SHA-256");
+  const signed = !!(proof as { purser_signature?: unknown }).purser_signature;
+  ok(good.ok === "true" && good.stamp === VERIFY_STAMP.paid && good.text.startsWith(VERIFY_BUNDLE_VERDICT.valid) && good.text.includes(`${good.pass} of ${good.lines}`) && good.pass === good.lines - (signed ? 1 : 0) && good.lines >= 10 && good.page.includes("EUR 1,813.00"), `/verify: VALID, every line passes (${good.pass}/${good.lines}), with EUR 1,813.00 in the terms`);
+  ok(good.page.includes("EUR 1,850.00 to EUR 1,813.00") && good.page.includes("EUR 37.00 off") && good.page.includes(agreedSha), "/verify: the negotiation beside the terms: EUR 1,850.00 to EUR 1,813.00, EUR 37.00 off, the agreement's SHA-256");
   if (shots) await vp.screenshot({ path: join(shots, "verify-valid-390.png"), fullPage: true });
   const worse = await verdict(JSON.stringify(edited));
-  ok(worse.ok === "false" && worse.text.includes(VERIFY_BUNDLE_VERDICT.invalid), `/verify: the edited file is NOT VALID ("${worse.text.trim().slice(0, 60)}")`);
+  ok(worse.ok === "false" && worse.stamp === VERIFY_STAMP.invalid && worse.text.includes(VERIFY_BUNDLE_VERDICT.invalid), `/verify: the edited file is NOT VALID ("${worse.text.trim().slice(0, 60)}")`);
   if (shots) await vp.screenshot({ path: join(shots, "verify-edited-390.png"), fullPage: true });
   ok(verifyAsked.length === 0, `/verify asked no server (${verifyAsked.join(", ") || "none"})`);
   await vp.close();

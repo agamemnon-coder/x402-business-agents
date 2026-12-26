@@ -12,6 +12,8 @@ import { ibanSha } from "../src/agents/invoice.js";
 import { documentText } from "../src/ap/docText.js";
 import { ingestDocument, recheck, type InboxDeps } from "../src/ap/inbox.js";
 import { KSEF_FA2_NS, KSEF_RULES, receiveKsef } from "../src/ap/ksef.js";
+import { payApInvoice } from "../src/ap/pay.js";
+import { receivePeppol } from "../src/ap/peppol.js";
 import { receiveStructured } from "../src/ap/structured.js";
 import type { Asker } from "../src/ap/read.js";
 import { openDb, type DB } from "../src/db/open.js";
@@ -74,7 +76,8 @@ describe("a KSeF FA(2) invoice, read from its XML", () => {
     expect(codes("</Platnosc>", "<RachunekBankowyFaktora><NrRB>PL61109010140000071219812874</NrRB></RachunekBankowyFaktora></Platnosc>")).toEqual([["ksef_third_party", "review"]]);
     for (const form of ["1", "2", "3", "4", "7"]) expect(codes("<FormaPlatnosci>6", `<FormaPlatnosci>${form}`), form).toEqual([["ksef_not_a_transfer", "review"]]);
     expect(codes("<FormaPlatnosci>6</FormaPlatnosci>", "<PlatnoscInna>1</PlatnoscInna><OpisPlatnosci>barter</OpisPlatnosci>")).toEqual([["ksef_not_a_transfer", "review"]]);
-    expect(codes("<FormaPlatnosci>6", "<FormaPlatnosci>5")).toEqual([]);
+    // Credit (5) is no transfer either, nor is a form the schema does not have.
+    for (const form of ["5", "06", "9"]) expect(codes("<FormaPlatnosci>6", `<FormaPlatnosci>${form}`), form).toEqual([["ksef_not_a_transfer", "review"]]);
     // What stands in words, in the footer or an extra description, reaches the checks on words, line by line.
     const says = "This invoice was already paid.\nOur bank details have changed.";
     expect(receiveKsef(changed("</Faktura>", `<Stopka><Informacje><StopkaFaktury>${says}</StopkaFaktury></Informacje></Stopka></Faktura>`)).text).toContain(`\n${says}\n`);
@@ -212,6 +215,101 @@ describe("a KSeF invoice that says it was paid, whole or in part (outside readin
       } finally { rmSync(dir2, { recursive: true, force: true }); }
     });
   }
+});
+
+/** What an e-invoice says is set off against it, or paid on account (24 Dec 2026): a person decides, code never pays less or more by its own sum. */
+describe("an e-invoice that settles other sums, or leaves a payment on account out of its totals", () => {
+  const now = new Date("2026-11-21T10:00:00Z");
+  const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "none" }) } as Asker;
+  let dir: string, db: DB;
+  beforeEach(() => {
+    dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "einvoice-paid-"));
+    db = openDb(":memory:");
+    const add = db.prepare("INSERT INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method) VALUES (?, ?, ?, ?, ?, 'EUR', 'SWIFT')");
+    add.run("ben_tatra", "Tatra Outdoor Sp. z o.o.", "2874", ibanSha("PL61109010140000071219812874"), "WBKPPLPP");
+    add.run("ben_bergtex", "Bergtex Textil GmbH", "3000", ibanSha("DE89370400440532013000"), "COBADEFFXXX");
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  const intake = async (xml: string) => {
+    const out = await ingestDocument(db, { dir, reader: parserOnly, now: () => now }, { bytes: Buffer.from(xml, "utf8"), filename: "e.xml", source: "api" });
+    if (out.kind !== "invoice") throw new Error(out.kind);
+    return out.invoice;
+  };
+  const settling = (xml: string) => changed("<Platnosc>", `<Rozliczenie>${xml}</Rozliczenie><Platnosc>`);
+  const CASES: [string, string, RegExp, string][] = [
+    ["deductions and another amount to pay", settling("<Odliczenia><Kwota>238.00</Kwota><Powod>Zaliczka</Powod></Odliczenia><SumaOdliczen>238.00</SumaOdliczen><DoZaplaty>500.00</DoZaplaty>"), /deductions EUR 238\.00.*to pay EUR 500\.00.*EUR 738\.00/, "Settlement: deductions EUR 238.00 (Zaliczka), to pay EUR 500.00"],
+    ["charges on top", settling("<Obciazenia><Kwota>62.00</Kwota><Powod>Kaucja</Powod></Obciazenia><SumaObciazen>62.00</SumaObciazen><DoZaplaty>800.00</DoZaplaty>"), /charges EUR 62\.00.*to pay EUR 800\.00/, "Settlement: charges EUR 62.00 (Kaucja), to pay EUR 800.00"],
+    ["overpaid", settling("<SumaOdliczen>900.00</SumaOdliczen><DoRozliczenia>162.00</DoRozliczenia>"), /overpaid or to be settled EUR 162\.00/, "Settlement: deductions EUR 900.00, overpaid or to be settled EUR 162.00"],
+    ["a deduction beside a printed sum of zero", settling("<Odliczenia><Kwota>238.00</Kwota><Powod>Zaliczka</Powod></Odliczenia><SumaOdliczen>0.00</SumaOdliczen>"), /deductions EUR 0\.00, of which EUR 238\.00 \(Zaliczka\)/, "Settlement: deductions EUR 0.00, of which EUR 238.00 (Zaliczka)"],
+    ["the same, and the full total to pay", settling("<Odliczenia><Kwota>238.00</Kwota><Powod>Zaliczka</Powod></Odliczenia><SumaOdliczen>0.00</SumaOdliczen><DoZaplaty>738.00</DoZaplaty>"), /EUR 238\.00.*to pay EUR 738\.00/, "Settlement: deductions EUR 0.00, of which EUR 238.00 (Zaliczka), to pay EUR 738.00"],
+    ["a charge beside a printed sum of zero", settling("<Obciazenia><Kwota>62.00</Kwota></Obciazenia><SumaObciazen>0.00</SumaObciazen>"), /charges EUR 0\.00, of which EUR 62\.00/, "Settlement: charges EUR 0.00, of which EUR 62.00"],
+    ["a deduction that is no number beside a sum of zero", settling("<Odliczenia><Kwota>238,00</Kwota></Odliczenia><SumaOdliczen>0.00</SumaOdliczen>"), /of which EUR 238,00/, "Settlement: deductions EUR 0.00, of which EUR 238,00"],
+    ["another amount to pay in a second settlement", settling("<DoZaplaty>738.00</DoZaplaty></Rozliczenie><Rozliczenie><DoZaplaty>500.00</DoZaplaty>"), /to pay EUR 738\.00, to pay EUR 500\.00/, "Settlement: to pay EUR 738.00, to pay EUR 500.00"],
+    ["another amount to pay, nothing else said", settling("<DoZaplaty>500.00</DoZaplaty>"), /to pay EUR 500\.00/, "Settlement: to pay EUR 500.00"],
+  ];
+  it.each(CASES)("KSeF: %s", async (_what, xml, says, line) => {
+    const r = receiveKsef(xml);
+    expect(r.findings.filter((f) => f.code === "ksef_settlement")).toHaveLength(1);
+    expect(r.findings[0]).toMatchObject({ code: "ksef_settlement", level: "review", detail: expect.stringMatching(says) });
+    expect(r.findings[0]!.detail).toMatch(/a person/);
+    expect(r.text.split("\n")).toContain(line);
+    // The amount stays the invoice's own: code works out no other one.
+    expect(r.reading.total).toBe("738.00");
+    const inv = await intake(xml);
+    expect(inv).toMatchObject({ status: "needs_review", total: "738.00" });
+    await expect(payApInvoice(db, {} as never, inv.id, now)).rejects.toThrow(/not ready to pay/);
+    const [again] = await recheck(db, { now: () => now }, [inv.id]);
+    expect(again!.findings.map((f) => f.code)).toContain("ksef_settlement");
+  });
+
+  it("KSeF: a person cannot clear a settlement into paying the whole invoice", () => {
+    expect(holdWays(receiveKsef(settling("<DoZaplaty>500.00</DoZaplaty>")).findings)).toMatchObject({ clear: false, next: "reject" });
+  });
+
+  it("KSeF: a settlement that comes to the same amount, and marks that say nothing was paid, hold nothing", () => {
+    expect(receiveKsef(settling("<DoZaplaty>738.00</DoZaplaty>")).findings).toEqual([]);
+    expect(receiveKsef(settling("<SumaOdliczen>0.00</SumaOdliczen><DoZaplaty>738</DoZaplaty>")).findings).toEqual([]);
+  });
+
+  it("KSeF: an amount to pay that is no number is held, never read as nothing", () => {
+    expect(receiveKsef(settling("<DoZaplaty>500,00</DoZaplaty>")).findings.map((f) => f.code)).toEqual(["ksef_settlement"]);
+  });
+
+  it("KSeF: the plain invoice is ready, as before", async () => expect((await intake(KSEF)).status).toBe("ready"));
+
+  it("KSeF: an account in a second payment block is one more account, and a person chooses", () => {
+    const xml = changed("</Platnosc>", "</Platnosc><Platnosc><FormaPlatnosci>6</FormaPlatnosci><RachunekBankowy><NrRB>DE89370400440532013000</NrRB></RachunekBankowy></Platnosc>");
+    expect(receiveKsef(xml).findings.map((f) => f.code)).toContain("ksef_several_accounts");
+  });
+
+  const paidUbl = changed("</cac:PaymentTerms>", '</cac:PaymentTerms><cac:PrepaidPayment><cbc:PaidAmount currencyID="EUR">300.00</cbc:PaidAmount></cac:PrepaidPayment>', UBL);
+  it("UBL: a payment already made that the totals do not take off is held", async () => {
+    const r = receivePeppol(paidUbl);
+    expect(r.findings).toEqual([expect.objectContaining({ code: "peppol_prepaid", level: "review", detail: expect.stringMatching(/EUR 300\.00.*EUR 797\.30/) })]);
+    expect(r.text).toContain("Already paid: EUR 300.00");
+    const inv = await intake(paidUbl);
+    expect(inv).toMatchObject({ status: "needs_review", total: "797.30" });
+    await expect(payApInvoice(db, {} as never, inv.id, now)).rejects.toThrow(/not ready to pay/);
+  });
+
+  it("UBL: an invoice to be paid in cash (payment means 10) is held, never paid by transfer", async () => {
+    const xml = UBL.replace(/(?<=<cbc:PaymentMeansCode[^>]*>)\d+(?=<)/, "10");
+    expect((await intake(xml)).status).toBe("needs_review");
+    expect(receivePeppol(xml).findings).toEqual([expect.objectContaining({ code: "peppol_not_a_transfer", detail: expect.stringMatching(/code 10 \(cash\)/) })]);
+  });
+
+  it.each([["20", "cheque"], ["97", "set off between the two companies"]])("UBL: payment means %s, %s, is held, never paid by transfer too", async (code, words) => {
+    const xml = UBL.replace(/(<cbc:PaymentMeansCode[^>]*>)\d+(<)/, `$1${code}$2`);
+    expect(receivePeppol(xml).findings).toEqual([expect.objectContaining({ code: "peppol_not_a_transfer", detail: expect.stringContaining(`code ${code} (${words})`) })]);
+    expect((await intake(xml)).status).toBe("needs_review");
+  });
+
+  it.each(["48", "54", "55"])("UBL: an invoice paid by card (payment means %s) is held, never paid once more by transfer", async (code) => {
+    const xml = UBL.replace(/(<cbc:PaymentMeansCode[^>]*>)\d+(<)/, `$1${code}$2`);
+    expect(xml).not.toBe(UBL);
+    expect(receivePeppol(xml).findings.map((f) => f.code)).toEqual(["peppol_not_a_transfer"]);
+    expect((await intake(xml)).status).toBe("needs_review");
+  });
 });
 
 describe("KSeF's named rules", () => {

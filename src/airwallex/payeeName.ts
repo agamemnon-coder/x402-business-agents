@@ -13,6 +13,7 @@
 // FULL_MATCH_INCORRECT_TYPE, PARTIAL_MATCH_INCORRECT_TYPE. Coverage per the docs: SEPA countries, the UK, Viet Nam,
 // LOCAL transfers only.
 
+import { accountMark } from "../db/accountMark.js";
 import { audit, type Actor } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { sha256Hex } from "../lib/terms.js";
@@ -123,6 +124,9 @@ export function checkKey(name: string, accountKey: string): string {
   return sha256Hex(`kit11 payee-name v1 ${name.trim()} ${accountKey.replace(/\s+/g, "").toUpperCase()}`);
 }
 
+/** The same as this ledger keeps it: it is a hash over an account, so a converted ledger holds its mark (src/db/accountMark.ts). */
+const keyIn = (db: DB, name: string, accountKey: string): string => accountMark(db, checkKey(name, accountKey), "payee-name");
+
 export interface NameCheckRow { check_key: string; vendor: string; code: string; match: string | null; resolved_name: string | null; proceed: number; label: string; checked_at: string }
 
 /** Asks Airwallex and records the answer in the ledger (once per call; the latest answer counts). */
@@ -140,7 +144,7 @@ export function recordNameCheck(db: DB, c: NameCheck, a: { name: string; account
   const v = { source };
   const v0 = nameCheckVerdict(c, a.name);
   const verdict = v.source === "stand-in" ? { ...v0, label: `${STAND_IN_LABEL}; ${v0.label}` } : v0;
-  const key = checkKey(a.name, a.accountKey);
+  const key = keyIn(db, a.name, a.accountKey);
   db.prepare(`INSERT INTO payee_name_checks (check_key, vendor, code, match, resolved_name, proceed, label, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(check_key) DO UPDATE SET code = excluded.code, match = excluded.match, resolved_name = excluded.resolved_name, proceed = excluded.proceed, label = excluded.label, checked_at = excluded.checked_at`)
     .run(key, a.name, c.code, c.match, c.resolvedName, verdict.proceed ? 1 : 0, verdict.label, now.toISOString());
@@ -153,7 +157,7 @@ export const NAME_CHECK_TTL_MS = 24 * 60 * 60 * 1000;
 
 /** A recorded check of exactly this name and account from the last day (proceeding or not), or undefined. */
 export function freshCheck(db: DB, name: string, accountKey: string, now = new Date()): NameCheckRow | undefined {
-  const r = db.prepare("SELECT * FROM payee_name_checks WHERE check_key = ?").get(checkKey(name, accountKey)) as NameCheckRow | undefined;
+  const r = db.prepare("SELECT * FROM payee_name_checks WHERE check_key = ?").get(keyIn(db, name, accountKey)) as NameCheckRow | undefined;
   // "The bank did not answer" is no answer about this account: it is asked again.
   return r && r.code !== NO_ANSWER && Date.parse(r.checked_at) + NAME_CHECK_TTL_MS > now.getTime() ? r : undefined;
 }
@@ -172,7 +176,7 @@ export async function payeeVerifierFromEnv(): Promise<PayeeNameVerifier | null> 
  */
 export function nameCheckGate(db: DB, name: string, accountKey: string, now = new Date(), env: Record<string, string | undefined> = process.env): { name: string; code: string; match: string | null; label: string; checked_at: string } | null {
   if (!payeeCheckOn(env)) return null;
-  const r = db.prepare("SELECT * FROM payee_name_checks WHERE check_key = ?").get(checkKey(name, accountKey)) as NameCheckRow | undefined;
+  const r = db.prepare("SELECT * FROM payee_name_checks WHERE check_key = ?").get(keyIn(db, name, accountKey)) as NameCheckRow | undefined;
   if (!r) throw new Error(`the account of ${name} was not checked with the payee's bank yet (Airwallex account verification); nothing is proposed`);
   if (Date.parse(r.checked_at) + NAME_CHECK_TTL_MS <= now.getTime()) throw new Error(`the bank check of ${name}'s account is older than a day; check again before it is proposed`);
   if (!r.proceed) throw new PayeeNameRefused(`${r.label}`);

@@ -1328,7 +1328,10 @@ a leg kind of its own, `security-key` (`src/passkey/pqSecurityKeyLeg.ts`):
   revocation lists and its signature are checked with the runner's code before anything in it is read
   (`badModelsInBlob`: it says exactly what the full reading says, one entry at a time, because a Worker has 128 MB).
   Only the models reported unsafe are kept, in one row of D1; an older number never replaces a newer. A day that fails
-  keeps the last good list, and `GET /v1/health` (`key_models`) says since when and why. Each engine takes the list into
+  keeps the last good list, and `GET /v1/health` (`key_models`) says since when and why. An attempt that got no file (the
+  site was down, too slow or busy) is made again after three hours, at most eight in a day, and a busy site that names a
+  longer wait is given it, up to a day (`cloud/src/askAgain.ts`). A file that was read and refused waits for the next
+  day. The uptime monitor tells the owner when the list was not read for more than three days. Each engine takes the list into
   the company's own ledger before an action, asking at most every five minutes
   (`cloud/src/engine/keyModelsLoad.ts`), so the same refusals as on the runner work there. Every owner and the key's
   person are told once, by which key it is, and the console says what to do in English and Dutch, also when it was the

@@ -4,7 +4,7 @@
 // every use and every refusal is in the security log under the key's id. The old single token (ADMIN_TOKEN_SHA256) still
 // works while it is set, logged as "legacy", so the owner can move over without being locked out.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { adminKeyEntry, newAdminKey, parseAdminKeys, ADMIN_KEY_MAX_DAYS } from "../cloud/src/adminKeys.js";
+import { adminKeyEntry, liveAdminKeySha, newAdminKey, parseAdminKeys, platformAdmin, ADMIN_KEY_MAX_DAYS } from "../cloud/src/adminKeys.js";
 import { ADMIN_TOKEN, testCloud, type TestCloud } from "./support/cloud.js";
 
 let c: TestCloud;
@@ -85,6 +85,20 @@ describe("the platform routes with ADMIN_KEYS", () => {
     const failures = await log("admin.auth_failure");
     expect(failures.map((r) => JSON.parse(r.detail_json).admin_key_id)).toEqual(["max", "nobody", "max"]);
     expect(JSON.stringify(failures)).not.toContain(k!.slice(9));
+  });
+
+  it("a key works through its last day, by token and by the sign-in it stands behind, and not a second longer", async () => {
+    const made = await newAdminKey({ id: "max", scopes: ["tenants", "read"] as never, days: 1, now: c.clock.now });
+    c.env.adminKeys = made.entry;
+    const last = parseAdminKeys(made.entry).keys[0]!.expires, sha = parseAdminKeys(made.entry).keys[0]!.sha256;
+    const at = async (iso: string) => {
+      c.clock.now = new Date(iso);
+      const cfg = { adminKeys: made.entry, adminTokenSha256: "" };
+      return [(await platformAdmin(cfg, `Bearer ${made.key}`, "GET /v1/admin/companies", c.clock.now)).ok, await liveAdminKeySha(cfg, "max", c.clock.now)];
+    };
+    expect(await at(`${last}T00:00:01.000Z`)).toEqual([true, sha]);
+    expect(await at(`${last}T23:59:59.000Z`)).toEqual([true, sha]);
+    expect(await at(new Date(Date.parse(`${last}T00:00:00Z`) + 86_400_000).toISOString())).toEqual([false, null]);
   });
 
   it("the legacy token still works while ADMIN_TOKEN_SHA256 is set, logged as legacy with a warning; removed, it does not", async () => {

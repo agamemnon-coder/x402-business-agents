@@ -110,7 +110,7 @@ These hold in the code today; they reduce what is transferred, they are not a tr
 - **Anthropic** receives the text of invoices and documents to read, the agents' prompts, and a question asked of Ask
   Purser. No key or secret reaches a model, and Purser asks for no card number or CVV; a supplier's document is stored and read as it was sent, with whatever is printed on it ([ai-policy.md](ai-policy.md#acceptable-use-of-claude-agents));
   without a Claude key the reader falls back to the plain parser and nothing is sent.
-- **Resend** and **Twilio** receive an approval alert only when the company switches one on: an e-mail address or a
+- **Resend** (where its key is set; else Cloudflare sends) and **Twilio** receive an approval alert only when the company switches one on: an e-mail address or a
   phone number and a message with the amount, the payee and a link. The link approves nothing: approving needs the
   passkey ([phone-approval.md](../phone-approval.md)).
 - **Alta's testnet** receives agents' addresses and amounts, never a name; whether an address is personal data depends

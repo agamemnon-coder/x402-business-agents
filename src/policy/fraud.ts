@@ -3,6 +3,7 @@
 // holder is someone else is blocked before Airwallex is called. Opus may explain the finding; it cannot clear it.
 // Nothing in the agents can change an allowlisted beneficiary: a person verifies with the supplier, out of band.
 
+import { accountMark } from "../db/accountMark.js";
 import type { DB } from "../db/open.js";
 import { ibanSha, type Invoice } from "../agents/invoice.js";
 
@@ -12,5 +13,5 @@ import { assessAgainst, type Beneficiary, type FraudFinding } from "./fraudCore.
 /** Everything the code can tell about an invoice's payee, from the ledger's allowlist and the document itself. */
 export function assessInvoice(db: DB, inv: Invoice, text: string): FraudFinding {
   const all = db.prepare("SELECT beneficiary_id, name, iban_last4, iban_sha256, bic FROM beneficiaries WHERE currency = 'EUR' AND status = 'ACTIVE' ORDER BY name").all() as Beneficiary[];
-  return assessAgainst(all, inv, text, ibanSha(inv.iban));
+  return assessAgainst(all, inv, text, accountMark(db, ibanSha(inv.iban)));
 }

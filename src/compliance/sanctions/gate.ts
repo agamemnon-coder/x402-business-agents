@@ -5,7 +5,8 @@
 //   createProposal       (src/policy/approvals.ts) an exact hit is never filed (sanctions.refused, committed on its
 //                        own); a potential hit is filed with the names in its explanation, so the person deciding
 //                        reads why (sanctions.held). A name that cannot be read in full counts as a potential hit at
-//                        every point here: it was not compared, so it is never clear
+//                        every point here: it was not compared, so it is never clear; terms a stale or missing list holds
+//                        are not filed until it is updated, so nobody is asked to sign what the guard would then refuse
 //   approveWithinLimit   a potential hit, or a stale list (sanctions.stale_hold "all"), is never paid alone: a person
 //                        decides with the passkey (code "sanctions")
 //   beginExecution       screened again on the terms about to run, with the list in force then: an exact hit is refused
@@ -134,13 +135,17 @@ function refuse(db: DB, actor: Actor, subject: string, s: PayeeScreening, where:
 }
 
 /**
- * At filing (createProposal): an exact hit refuses the proposal (recorded); a potential hit returns the words to put in
- * front of its explanation, recorded once the proposal exists (recordHeldAtFiling). Null: nothing to say.
+ * At filing (createProposal): an exact hit refuses the proposal (recorded); so does a list too old or missing, for terms
+ * it holds (staleHold, the execution guard's own rule and words): nobody signs what cannot be paid. A potential hit
+ * returns the words to put in front of its explanation, recorded once the proposal exists (recordHeldAtFiling). Null:
+ * nothing to say.
  */
 export function sanctionsAtFiling(db: DB, terms: unknown, subject: string, now = new Date()): { refused: string } | { held: string; screening: PayeeScreening } | null {
   const s = screenPayees(db, { terms }, now);
   if (!s) return null;
   if (s.result === "exact") return { refused: refuse(db, "system", subject, s, "at filing", now) };
+  const stale = staleHold(db, terms, s.list);
+  if (stale) return { refused: `${stale}; nothing was filed, so there is nothing to sign yet` };
   if (s.result === "potential") return { held: `Sanctions screening, a person decides: ${screeningWords(s)}. Never paid alone.`, screening: s };
   return null;
 }

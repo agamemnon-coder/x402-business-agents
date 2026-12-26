@@ -27,6 +27,10 @@
 // reads back the one-cent code, and the cooling-off still applies on its own terms. Nothing here approves anything.
 
 import { INVOICES_STAY } from "../lib/personSearch.js";
+import { accountMark, plainAccountSha, storeAccount } from "../db/accountMark.js";
+import { isAccountFingerprint } from "../lib/accountForm.js";
+import { DocUnopenable } from "../db/ledgerSeal.js";
+import { openColumn } from "../db/sealedColumns.js";
 import { createHash } from "node:crypto";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { z } from "zod";
@@ -218,14 +222,14 @@ export interface ChangeToVerify {
 
 const rowsOf = (db: DB, sql: string, ...a: unknown[]): Record<string, string | null>[] => { try { return db.prepare(sql).all(...a) as Record<string, string | null>[]; } catch { return []; } };
 /** What was read of a bill outside the inbox: kept with no time of arrival. */
-const extractedText = (db: DB, source: string | null): string => (source ? rowsOf(db, "SELECT extracted_json FROM invoices WHERE invoice_no = ? OR doc_sha256 = ?", source, source).map((r) => r.extracted_json ?? "").join("\n") : "");
+const extractedText = (db: DB, source: string | null): string => (source ? rowsOf(db, "SELECT invoice_no, extracted_json FROM invoices WHERE invoice_no = ? OR doc_sha256 = ?", source, source).map((r) => (r.extracted_json ? openColumn(db, "invoices.extracted_json", r.invoice_no!, r.extracted_json) : "")).join("\n") : "");
 
 /** The text Purser holds of the document a change came with: the invoice's reading, findings and scan transcription, or its extraction. */
 export function textOfSource(db: DB, source: string | null): string {
   if (!source) return "";
   const parts: string[] = [];
   const q = (sql: string, ...a: unknown[]) => rowsOf(db, sql, ...a);
-  for (const r of q("SELECT reading_json, findings_json, review_note FROM ap_invoices WHERE id = ? OR invoice_no = ? OR doc_sha256 = ?", source, source, source)) parts.push(r.reading_json ?? "", r.findings_json ?? "", r.review_note ?? "");
+  for (const r of q("SELECT id, reading_json, findings_json, review_note FROM ap_invoices WHERE id = ? OR invoice_no = ? OR doc_sha256 = ?", source, source, source)) parts.push(r.reading_json ? openColumn(db, "ap_invoices.reading_json", r.id!, r.reading_json) : "", r.findings_json ?? "", r.review_note ?? "");
   // Round 7: a scan's transcription too (the text of its pages, as Purser read them), where one is kept.
   // Kept encrypted and it does not open: it throws, and the change is not verified (a contact named in it could not be seen).
   for (const r of q("SELECT s.doc_sha256, s.transcription FROM ap_scan_readings s JOIN ap_invoices i ON i.id = s.invoice_id WHERE i.id = ? OR i.invoice_no = ? OR i.doc_sha256 = ?", source, source, source)) parts.push(readTranscription(db, { doc_sha256: r.doc_sha256 ?? "", transcription: r.transcription ?? null }) ?? "");
@@ -238,13 +242,15 @@ export function textOfSource(db: DB, source: string | null): string {
 export function changeOfPayeeChange(db: DB, changeId: string): ChangeToVerify {
   const r = db.prepare("SELECT vendor, new_iban, source, created_at FROM payee_changes WHERE change_id = ?").get(changeId) as { vendor: string; new_iban: string; source: string | null; created_at: string } | undefined;
   if (!r) throw new Error(`no payee change ${changeId}`);
-  return changeToVerify(db, { vendor: r.vendor, accountSha256: ibanSha(r.new_iban), accountLast4: r.new_iban.slice(-4), changeRef: changeId, requestedAt: r.created_at, source: r.source });
+  const iban = openColumn(db, "payee_changes.new_iban", changeId, r.new_iban);
+  return changeToVerify(db, { vendor: r.vendor, accountSha256: ibanSha(iban), accountLast4: iban.slice(-4), changeRef: changeId, requestedAt: r.created_at, source: r.source });
 }
 
 /** A change with what Purser holds of it: its text, what its documents print, and the numbers a person found for it since. */
 export function changeToVerify(db: DB, c: Omit<ChangeToVerify, "arrivedWith" | "printed" | "found">): ChangeToVerify {
   let again: { at: string; contact_id: string }[] = [];
-  try { again = db.prepare("SELECT at, contact_id FROM callback_restarts WHERE vendor = ? AND account_sha256 = ? AND at > ? ORDER BY at").all(c.vendor, c.accountSha256, c.requestedAt) as typeof again; } catch { /* no number was ever put on file this way */ }
+  const account = accountMark(db, c.accountSha256);
+  try { again = db.prepare("SELECT at, contact_id FROM callback_restarts WHERE vendor = ? AND account_sha256 = ? AND at > ? ORDER BY at").all(c.vendor, account, c.requestedAt) as typeof again; } catch { /* no number was ever put on file this way */ }
   return {
     // 22 Dec 2026 (the review): a scan's transcription and an inbox bill's reading are printed texts like its page, so a
     // number on file before they came stays the supplier's own.
@@ -374,13 +380,14 @@ export function addFoundPhone(db: DB, change: ChangeToVerify, input: { value: st
   const dead = unreachableFor(db, change.vendor, change.accountSha256);
   const unreachable = contactsFor(db, change.vendor).filter((c) => c.kind === "phone" && dead.has(c.contact_id) && contactRefusal(c, before) === null).map((c) => c.contact_id);
   return db.transaction(() => {
+    const account = storeAccount(db, change.accountSha256);
     const c = addSupplierContact(db, { vendor: change.vendor, kind: "phone", value: input.value, source: "master_data", sourceRef: where }, actor, now, by);
     // Two in one millisecond are two: the later one is a millisecond later, so it is the one called.
-    const last = (db.prepare("SELECT MAX(at) AS at FROM callback_restarts WHERE vendor = ? AND account_sha256 = ?").get(change.vendor, change.accountSha256) as { at: string | null }).at;
+    const last = (db.prepare("SELECT MAX(at) AS at FROM callback_restarts WHERE vendor = ? AND account_sha256 = ?").get(change.vendor, account) as { at: string | null }).at;
     const at = new Date(Math.max(now.getTime(), last ? Date.parse(last) : 0) + 1).toISOString();
     // For a supplier already on file, whose bill prints the number: kept whose word it is that it was found elsewhere.
     const finder = on && !change.newSupplier && by ? by : null;
-    db.prepare("INSERT INTO callback_restarts (vendor, account_sha256, at, contact_id, finder) VALUES (?, ?, ?, ?, ?)").run(change.vendor, change.accountSha256, at, c.contact_id, finder);
+    db.prepare("INSERT INTO callback_restarts (vendor, account_sha256, at, contact_id, finder) VALUES (?, ?, ?, ?, ?)").run(change.vendor, account, at, c.contact_id, finder);
     audit(db, "human", "callback.restarted", change.changeRef, { vendor: change.vendor, account_last4: change.accountLast4, contact_id: c.contact_id, asked_at: asked, at, ...(on ? { printed_on: on } : {}), ...(unreachable.length ? { unreachable: unreachable.join(" ") } : {}), ...(by ? { by: by.slice(0, 120) } : {}) }, now);
     return c;
   }).immediate();
@@ -398,7 +405,7 @@ function finderOf(db: DB, t: { vendor: string; account_sha256: string; contact_i
     if (typeof by === "string" && by) return by;
   } catch { /* not readable: the restart's own record below */ }
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'callback_restarts'").get()) return null;
-  return (db.prepare("SELECT finder FROM callback_restarts WHERE vendor = ? AND account_sha256 = ? AND contact_id = ?").get(t.vendor, t.account_sha256, t.contact_id) as { finder: string | null } | undefined)?.finder ?? null;
+  return (db.prepare("SELECT finder FROM callback_restarts WHERE vendor = ? AND account_sha256 = ? AND contact_id = ?").get(t.vendor, accountMark(db, t.account_sha256), t.contact_id) as { finder: string | null } | undefined)?.finder ?? null;
 }
 /**
  * That person, where the company had someone else at that moment who could make the call: another account with an active
@@ -435,7 +442,7 @@ export const callbackTask = task;
  */
 export function openCallbackTask(db: DB, change: ChangeToVerify, by: Actor, now = new Date(), contactId?: string, person?: string): CallbackTask & { contact: Pick<ContactRow, "kind" | "value" | "source"> } {
   ensureCallbackTables(db);
-  if (!HEX64.test(change.accountSha256)) throw new Error("the account to verify is named by its SHA-256");
+  if (!isAccountFingerprint(change.accountSha256)) throw new Error("the account to verify is named by its SHA-256, or by this ledger's mark of it");
   let chosen: ContactRow | undefined;
   if (contactId) {
     const c = db.prepare("SELECT * FROM supplier_contacts WHERE contact_id = ?").get(contactId) as ContactRow | undefined;
@@ -460,7 +467,7 @@ export function openCallbackTask(db: DB, change: ChangeToVerify, by: Actor, now 
   const id = `CB-${String(n + 1).padStart(4, "0")}`;
   db.transaction(() => {
     db.prepare("INSERT INTO callback_tasks (task_id, vendor, account_sha256, account_last4, change_ref, requested_at, contact_id, opened_by, opened_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN')")
-      .run(id, change.vendor, change.accountSha256, change.accountLast4, change.changeRef, change.requestedAt, chosen!.contact_id, String(by), now.toISOString());
+      .run(id, change.vendor, storeAccount(db, change.accountSha256), change.accountLast4, change.changeRef, change.requestedAt, chosen!.contact_id, String(by), now.toISOString());
     audit(db, by, "callback.opened", id, { vendor: change.vendor, change_ref: change.changeRef, account_last4: change.accountLast4, contact_id: chosen!.contact_id, ...(printed ? { printed_on: printed } : {}), ...(person ? { by: person.slice(0, 120) } : {}) }, now);
   }).immediate();
   return { ...task(db, id), contact: { kind: chosen.kind, value: chosen.value, source: chosen.source } };
@@ -577,7 +584,7 @@ export function statementToSign(db: DB, taskId: string, outcome: CallbackOutcome
   const c = contactOf(db, t.contact_id);
   if (!c) throw new Error(`${taskId}'s contact is gone`);
   if (outcome === "CONFIRMED_ON_KNOWN_CONTACT" && c.kind !== "phone") throw new Error(CALL_THEM);
-  return callbackStatement(t, c, z.enum(CALLBACK_OUTCOMES).parse(outcome), now.toISOString());
+  return callbackStatement({ ...t, account_sha256: plainAccountSha(db, t.account_sha256) }, c, z.enum(CALLBACK_OUTCOMES).parse(outcome), now.toISOString());
 }
 
 const AssertionSchema = z.object({
@@ -615,7 +622,14 @@ function assertionProblem(db: DB, t: CallbackTask, outcome: CallbackOutcome, rec
   // A key of a model reported unsafe says "yes" to no account; a "no" only ever holds, so it may. What it said before stands (src/passkey/modelStatus.ts).
   const unsafe = outcome === "CONFIRMED_ON_KNOWN_CONTACT" ? stoppedModelRefusal(db, pk.aaguid, stored ? recordedAt : undefined) : null;
   if (unsafe) return { problem: unsafe };
-  const s = callbackStatement(t, c, outcome, recordedAt);
+  // What is signed names the account by its plain SHA-256, in every ledger and since the first call-back: the bytes of a
+  // recorded one never change. A mark whose hash does not come back exactly leaves the call-back unproven.
+  let account: string;
+  try { account = plainAccountSha(db, t.account_sha256); } catch (e) {
+    if (!(e instanceof DocUnopenable)) throw e;
+    return { problem: `the account the outcome was signed for cannot be read now (${e.message})` };
+  }
+  const s = callbackStatement({ ...t, account_sha256: account }, c, outcome, recordedAt);
   const v = verifyStoredSignature(response, s.outcome_sha256, { credential_id: pk.credential_id, public_key: pk.public_key, rp_id: pk.rp_id, origin: pk.origin }, { exact: s.challenge });
   return v.ok ? { person: personName(pk.label), outcome_sha256: s.outcome_sha256 } : { problem: v.reason };
 }
@@ -672,7 +686,8 @@ function accountOf(db: DB, beneficiaryId: string | undefined): { vendor: string;
 
 /** The account's call-back tasks, oldest first (none when the tables are not there). */
 function tasksOf(db: DB, vendor: string, accountSha256: string): CallbackTask[] {
-  try { return db.prepare("SELECT * FROM callback_tasks WHERE vendor = ? AND account_sha256 = ? ORDER BY opened_at, task_id").all(vendor, accountSha256) as CallbackTask[]; } catch { return []; }
+  const account = accountMark(db, accountSha256);
+  try { return db.prepare("SELECT * FROM callback_tasks WHERE vendor = ? AND account_sha256 = ? ORDER BY opened_at, task_id").all(vendor, account) as CallbackTask[]; } catch { return []; }
 }
 
 /** The outcomes that close a task as a denial: the supplier said, on its own known contact, that the change is not its. */
@@ -696,7 +711,7 @@ export function recordedDenial(db: DB, vendor: string, accountSha256: string): C
  */
 export function deniedByAnother(db: DB, vendor: string, accountSha256: string): CallbackTask | null {
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'callback_tasks'").get()) return null;
-  return (db.prepare("SELECT * FROM callback_tasks WHERE account_sha256 = ? AND vendor <> ? AND status = 'FAILED' AND outcome = 'DENIED_BY_SUPPLIER' ORDER BY recorded_at, task_id LIMIT 1").get(accountSha256, vendor) as CallbackTask | undefined) ?? null;
+  return (db.prepare("SELECT * FROM callback_tasks WHERE account_sha256 = ? AND vendor <> ? AND status = 'FAILED' AND outcome = 'DENIED_BY_SUPPLIER' ORDER BY recorded_at, task_id LIMIT 1").get(accountMark(db, accountSha256), vendor) as CallbackTask | undefined) ?? null;
 }
 
 /**

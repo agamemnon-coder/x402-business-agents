@@ -63,7 +63,8 @@ connections at a time (Cloudflare's own limit); a seventh waits. No connection i
 | Sign-in providers | 10 seconds (`cloud/src/oidc.ts`) | the sign-in stops; the passkey still works |
 | Mail, chat and phone alerts | 8 to 10 seconds (`cloud/src/alerts.ts`, `cloud/src/chatHooks.ts`, `cloud/src/alarmPush.ts`) | tried again by the queue, and said in the portal |
 | A company's evidence copy | 8 seconds (`cloud/src/evidenceSink.ts`) | tried again; the hash chain stays whole |
-| The EU's sanctions list | 120 seconds, once a day (`cloud/src/sanctionsFetch.ts`) | yesterday's list counts; when it is too old, payments stop |
+| The EU's sanctions list | 120 seconds, once a day, and again three hours after an attempt that got no file (`cloud/src/sanctionsFetch.ts`, `cloud/src/askAgain.ts`) | yesterday's list counts; when it is too old, payments stop |
+| The FIDO Alliance's list of unsafe kinds of key | 120 seconds, the same rhythm (`cloud/src/keyModelsFetch.ts`) | the last good list counts; no key stops because the list is late |
 | Reading a PDF | stopped at its limit (`src/ap/pdfText.ts` `PDF_MAX_MS`) | the invoice waits for a person |
 
 ## The list of logs

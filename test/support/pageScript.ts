@@ -13,7 +13,7 @@ function giving<T extends FakeElement | FakeDocument>(at: T, make: (tag: string)
   return Object.assign(at, { querySelector: one, querySelectorAll: () => [], ...(at instanceof FakeDocument ? { getElementById: (id: string) => one(`#${id}`), visibilityState: "visible", title: "", addEventListener: none } : { style: { setProperty: none }, isConnected: true, before: none, cloneNode: () => make("svg"), replaceWith(this: FakeElement, n: FakeElement) { this.after(n); this.remove(); }, setCustomValidity: none, reportValidity: none, scrollIntoView: none, getBoundingClientRect: () => ({ top: 0 }) }) });
 }
 
-export interface PageAnswer { status: number; json: unknown }
+export interface PageAnswer { status: number; json: unknown; headers?: Record<string, string> }
 
 export interface PageRun {
   origin: string;
@@ -51,12 +51,12 @@ export function runPage<F>(html: string, expose: string, o: PageRun): F {
     document: doc, sessionStorage: store, localStorage: store, location: where, history: { state: null, replaceState: (_s: unknown, _t: string, url?: string) => { if (url) where.hash = /#.*$/.exec(url)?.[0] ?? ""; }, pushState: none },
     navigator: { language: "en", userAgent: "", credentials: o.credentials ?? {} }, PublicKeyCredential: function PublicKeyCredential() { /* there */ }, Node: FakeElement, HTMLElement: FakeElement, Element: FakeElement, Text: FakeText,
     crypto: globalThis.crypto, performance, AbortController, TextEncoder, TextDecoder, URL, URLSearchParams, Blob, btoa, atob, console, scrollTo: none, innerHeight: 800,
-    setTimeout: (f: () => unknown, ms = 0) => { o.timers?.push(Object.assign(() => f(), { ms, toString: () => String(f) })); o.delays?.push(ms); return 0; }, clearTimeout: none, setInterval: none, clearInterval: none, requestAnimationFrame: none, addEventListener: (type: string, fn: (e: object) => unknown) => { o.listeners?.push({ type, fn }); }, removeEventListener: none, matchMedia: () => ({ matches: false, addEventListener: none }),
+    setTimeout: (f: () => unknown, ms = 0) => { o.timers?.push(Object.assign(() => f(), { ms, toString: () => String(f) })); o.delays?.push(ms); return 0; }, clearTimeout: none, setInterval: none, clearInterval: none, requestAnimationFrame: none, cancelAnimationFrame: none, addEventListener: (type: string, fn: (e: object) => unknown) => { o.listeners?.push({ type, fn }); }, removeEventListener: none, matchMedia: () => ({ matches: false, addEventListener: none }),
     FileReader: class { result = ""; onload = none; readAsDataURL(f: Blob) { void f.arrayBuffer().then((b) => { this.result = `data:;base64,${Buffer.from(b).toString("base64")}`; this.onload(); }); } },
     MutationObserver: class { observe = none; disconnect = none; }, IntersectionObserver: class { observe = none; disconnect = none; },
     fetch: (path: string, init?: { method?: string; body?: string; headers?: Record<string, string> }) => {
       const a = o.answer?.(init?.method ?? "GET", String(path).replace(/\?.*$/, ""), init?.body, init?.headers);
-      return a ? Promise.resolve(a).then((r) => ({ ok: r.status < 400, status: r.status, headers: new Headers(), json: () => Promise.resolve(JSON.parse(JSON.stringify(r.json))), text: () => Promise.resolve(JSON.stringify(r.json)) })) : new Promise(() => undefined);
+      return a ? Promise.resolve(a).then((r) => ({ ok: r.status < 400, status: r.status, headers: new Headers(r.headers), blob: () => Promise.resolve(new Blob([JSON.stringify(r.json)])), json: () => Promise.resolve(JSON.parse(JSON.stringify(r.json))), text: () => Promise.resolve(JSON.stringify(r.json)) })) : new Promise(() => undefined);
     },
   };
   if (o.clock) g.Date = o.clock;

@@ -2,12 +2,13 @@
 // The daily job tells the owners of every open, real company: a security event they read in the console, once, and an
 // e-mail. The two are kept apart (announced_told): an event that could not be written is written the next day, and an
 // e-mail that did not go is tried again the next day, for the owners who do not have it yet, with the same key, so a mail
-// service sends it once. No e-mail service at all is an error in the log, each day, until there is one.
+// that went is not sent again (./mailOut.ts). An answer to it goes to the address the agreement names for writing. No e-mail service at all is an error in the log, each day, until there is one.
 //
 // A change is told until it was told, not only before it starts: an emergency starts the day it is announced, and the
 // job may see it a day later. It then says that it began. A company that came after the start is not told of the past:
 // the public log has it all. Reads and tells only: nothing here changes a service or a model.
 import { ANNOUNCED, NOTICE_DAYS, type Announcement } from "../../src/lib/announced.js";
+import { CONTACT } from "../../src/breach/papers.js";
 import { isDemoTenant } from "./guest/guest.js";
 import { logEvent } from "./log.js";
 import { oncePerDb } from "./oncePerDb.js";
@@ -49,13 +50,17 @@ export async function tellAnnounced(env: OwnerNoticeEnv, now: Date, list: readon
   await announcedTable(env.sql);
   const iso = now.toISOString(), today = iso.slice(0, 10);
   let told = 0, waiting = 0;
+  const caughtUp = new Set<string>();
   for (const a of list) for (const t of (await leftOf(env.sql, a, now)).filter((x) => !isTryTenant(x.id) && !isDemoTenant(x.id))) {
     try {
       const again = t.told_at !== null, have = (t.mailed ?? "").split(" ").filter(Boolean);
       // Kept first, so a second run of the job (or two at once) writes nobody a second event.
       if (!again && (await env.sql.run("INSERT INTO announced_told (tenant_id, announced_id, told_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", [t.id, a.id, iso])).changes !== 1) continue;
       if (again && !env.alerts?.email) { waiting++; continue; }
-      const r = await tellEveryOwner(env, t.id, { kind: "service.announced", actor: "purser", hook: "security.service_announced", detail: { change: a.id, new: a.to, replaces: a.from, starts_on: a.starts_on, sooner_because: a.emergency?.en ?? null }, say: announcedText(a, today), mail: { key: `announced:${a.id}:${t.id}`, have, again } }, now);
+      // E-mails still waiting, as from before there was a mail service: one change a day for a company, the oldest first.
+      if (again && caughtUp.has(t.id)) continue;
+      if (again) caughtUp.add(t.id);
+      const r = await tellEveryOwner(env, t.id, { kind: "service.announced", actor: "purser", hook: "security.service_announced", detail: { change: a.id, new: a.to, replaces: a.from, starts_on: a.starts_on, sooner_because: a.emergency?.en ?? null }, say: announcedText(a, today), mail: { key: `announced:${a.id}:${t.id}`, have, again, replyTo: CONTACT } }, now);
       if (!again) {
         if (!r.recorded) { await env.sql.run("DELETE FROM announced_told WHERE tenant_id = ? AND announced_id = ?", [t.id, a.id]); continue; }
         told++;

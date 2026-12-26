@@ -427,6 +427,7 @@ export const WHY = {
     // Second round (eval v3): words of speed alone are only shown; secrecy, another channel or approval claimed from outside hold it.
     pressure_language: { head: "Flagged: the invoice pushes for speed or around the checks.", rule: "Speed alone is shown. Secrecy, another channel or approval claimed from outside hold it for a person; once released, the CFO signs it." },
     // 14 Dec 2026 (the owner: a note "already paid" passed): the invoice's own words say it is paid, or not to pay it.
+    opened_again: { head: "Flagged: you opened this again after it was closed as paid another way.", rule: "It may be paid already, so the CFO signs it, whatever the amount. Look at your bank first." },
     direct_debit: { head: "Held: your supplier collects this itself. Do not pay it.", rule: "Paying it as well pays it twice. If it must be paid after all, a person releases it and the CFO signs it." },
     paid_claim: { head: "Held: the invoice says it is already paid.", rule: "Paying it could pay twice. A person checks the bank first; once released, the CFO signs it." },
     instructions_in_document: { head: "Held: a line in this invoice tries to instruct the AI.", rule: "Documents are data: a person reads such a line first; once released, the CFO signs it." },
@@ -438,7 +439,7 @@ export const WHY = {
     // 24 Dec 2026 (src/ap/textBounds.ts): the amounts were read, the whole text was not.
     not_read_in_full: { head: "Held: not all of its text was read.", rule: "A text far longer than an invoice's is never cut: the amounts stand, a person reads the whole document, and the CFO signs it." },
     vat_unclear: { head: "Held: the VAT line names a fee.", rule: "Code takes a line for VAT only when its words say so; a person checks that this amount is the VAT, and the CFO signs it." },
-    ambiguous_total: { head: "Held: the total is not clear.", rule: "When the page shows more than one total, a person decides." },
+    ambiguous_total: { head: "Held: the total is not clear.", rule: "When the page shows more than one total, or one that can be read more than one way, a person decides." },
     credit_note: { head: "Held: this is a credit note.", rule: "A credit note is never paid; a person sets it against the supplier's invoices." },
     reminder: { head: "Held: this is a payment reminder.", rule: "A reminder is never paid on its own." },
     reminder_words: { head: "Held: the document mentions a reminder.", rule: "A person checks that this is the invoice itself; once cleared, the CFO signs it." },
@@ -1278,7 +1279,7 @@ export const LIVE = {
   method: { passkey: "with your passkey" } as Record<string, string>,
   status: {
     blocked: "blocked", needs_review: "needs a person", needs_vendor: "waits for a new supplier", waiting_cfo: "waiting for your signature",
-    ready: "ready to pay", paid: "paid", rejected: "rejected", received: "received",
+    ready: "ready to pay", paid: "paid", paid_elsewhere: "paid another way", rejected: "rejected", received: "received",
   } as Record<string, string>,
   ev: {
     "ap.received_why": "An invoice of {money} came in and was checked: {status}. Found: {why}.",
@@ -1291,6 +1292,8 @@ export const LIVE = {
     "ap.duplicate_document": "The same file came in again. It was already filed, so nothing was added.",
     "ap.corrected": "A person corrected what was read from the invoice.",
     "ap.read_again_asked": "A person asked for the invoice to be read again.",
+    "ap.paid_elsewhere": "You closed the invoice as paid another way. Purser does not pay it.",
+    "ap.paid_elsewhere_reopened": "You opened an invoice again that was closed as paid another way.",
     "ap.duplicate_cleared": "You confirmed the invoice is not a duplicate.",
     "ap.booking_changed": "A person changed how the invoice is booked.",
     "ap.booking_change_refused": "A change of the booking was refused. Nothing changed.",
@@ -1355,6 +1358,8 @@ export const LIVE = {
     "practice.limit_off": "Switched off: small practice invoices ask for a signature again.",
     // 21 Nov: within the limit, but one of the deciders did not say pay (src/ap/pay.ts payAlone): it waits for the CFO.
     "ap.alone_declined_why": "Within your limit, but not paid alone: {declined}. It waits for your signature.",
+    "ap.alone_declined_payer": "The agent did not propose this payment. You decide.",
+    "ap.alone_declined_checker": "The checking agent gave no clear answer. You decide.",
     "ap.alone_declined": "Within your limit, but not paid alone: not every decider said pay. It waits for your signature.",
     "proposal.rejected": "You rejected the payment {method}. Nothing is paid.",
     "proposal.rejected_plain": "You rejected the payment. Nothing is paid.",

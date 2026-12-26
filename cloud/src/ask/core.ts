@@ -295,8 +295,12 @@ const NL_DID = "betaald|overgemaakt|overgeboekt|gestort|goedgekeurd|getekend|ond
 /** The same claim in Dutch (22 Dec 2026): "ik heb betaald", "heb ik goedgekeurd", "ik ga hem tekenen", "door mij betaald". What was only found ("ik heb een factuur gevonden die is betaald") is a fact. */
 const DID_IT_NL = new RegExp(`\\b(?:(?:ik|we|wij)\\s+(?:heb|hebben|zal|zullen|ga|gaan)|(?:heb|hebben|zal|zullen|ga|gaan)\\s+(?:ik|we|wij))\\b(?![^.!?\\n]{0,50}\\b(?:gevonden|gelezen|gezien)\\b[^.!?\\n]{0,12}\\b(?:die|waarvan|dat)\\b)[^.!?\\n]{0,70}\\b(?:${NL_DID})\\b|\\bdoor mij\\b[^.!?\\n]{0,20}\\b(?:${NL_DID})\\b`, "i");
 export const URL_RE = /https?:\/\/[^\s)<>\]"']+/gi;
-/** Text put inside a <source> for the model: it can neither end that source nor open one of its own (a supplier's name did, 24 Dec 2026). */
-export const asSourceText = (s: string): string => s.replace(/<(?=\s*\/?\s*source)/gi, "‹");
+/**
+ * Text put inside a <source> for the model: it can neither end that source nor open one of its own (a supplier's name did,
+ * 24 Dec 2026). Characters that show as nothing go first, or one inside the word would keep it from being seen as the
+ * word; a "<" written as its code counts as one.
+ */
+export const asSourceText = (s: string): string => s.replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "").replace(/(?:<|&lt;|&#0*60;|&#x0*3c;)(?=\s*\/?\s*source)/giu, "‹");
 const FIGURE = /(?:[€$£]\s?)?\d[\d,.']*\d(?:\s?%)?|\d+\s?%|[€$£]\s?\d/g;
 
 export interface CheckContext { sources: string; question: string; secrets: readonly string[] }
@@ -314,11 +318,33 @@ export const maskAccounts = (s: string): string =>
   accountsMasked(s).replace(ACCOUNT_NO, (_m, word: string, kind: string | undefined, sep: string, num: string) => `${word}${kind ?? ""}${sep}…${num.replace(/\D/g, "").slice(-4)}`);
 
 const digits = (s: string) => s.replace(/[^\d]/g, "");
-/** The figures a passage or question holds, as their digits (so "1,850.00" and "1850.00" are one figure). */
+const CUR = "EUR|USD|GBP|CHF|USDC|USDZ|DKK|NOK|SEK|PLN|JPY|AUD|CAD", BEFORE = new RegExp(`(?:[€$£]|\\b(?:${CUR}))\\s?$`), AFTER = new RegExp(`^\\s?(?:€|(?:${CUR}|euros?|dollars?|pounds?)\\b)`, "i");
+const SCALE: readonly [RegExp, number][] = [[/^\s?(?:k|thousand|duizend)\b/i, 1e3], [/^\s?(?:mln|million|miljoen)\b/i, 1e6], [/^\s?(?:bn|billion|miljard)\b/i, 1e9]];
+/** A written number in cents, read in English (1,850.00) or Dutch style (1.850,00): two or fewer digits after the last separator are decimals, three are thousands. Null when it is neither. */
+function centsOf(written: string): number | null {
+  // Zeros past the cents say nothing ("1.0800"); any other digit there makes it no amount of money.
+  const s = written.replace(/[^\d.,']/g, "").replace(/^(\d+[.,]\d\d)0{2,}$/, "$1");
+  const m = /^(\d+|\d{1,3}(?:([.,'])\d{3}(?:\2\d{3})*))(?:([.,])(\d{1,2}))?$/.exec(s);
+  return !m || (m[3] && m[3] === m[2]) ? null : Number(digits(m[1]!)) * 100 + Number((m[4] ?? "").padEnd(2, "0"));
+}
+/** Every figure of a text: as written, its amount in cents (null when it is no amount), and whether it is written as money (a currency beside it, or two decimals and no per cent sign). */
+function* amounts(text: string): Generator<{ written: string; cents: number | null; money: boolean }> {
+  for (const m of text.matchAll(FIGURE)) {
+    const written = m[0], after = text.slice(m.index + written.length, m.index + written.length + 12), c = centsOf(written), scale = SCALE.find(([re]) => re.test(after));
+    const said = /[€$£]/.test(written) || BEFORE.test(text.slice(Math.max(0, m.index - 6), m.index)) || AFTER.test(after);
+    yield { written, cents: c === null ? null : Math.round(c * (scale?.[1] ?? 1)), money: said || (c !== null && !written.includes("%") && /[.,]\d{2}$/.test(written)) };
+  }
+}
+/**
+ * The figures a passage or question holds: as their digits (an id, a count: "AP-0042", "12"), and as amounts in cents
+ * under a "¢", so that "1,850.00", "1.850,00" and "1850" are one amount and 185,000.00 and 18.50 are two others.
+ */
 export function figuresIn(text: string): Set<string> {
   const out = new Set<string>();
-  for (const m of text.match(FIGURE) ?? []) { const d = digits(m); if (d) { out.add(d); out.add(d.replace(/0+$/, "")); } }
+  for (const { written, cents } of amounts(text)) { const d = digits(written); if (d) { out.add(d); out.add(d.replace(/0+$/, "")); } if (cents !== null) out.add(`¢${cents}`); }
   for (const m of text.match(/\d+/g) ?? []) out.add(m);
+  // The books' own fields hold whole cents: "owed_5a_cents":48400, "overdue_cents":{"EUR":48400}.
+  for (const m of text.matchAll(/cents"\s*:\s*(-?\d+|\{[^{}]*\})/g)) for (const n of m[1]!.match(/(?<=^-?|:\s*-?)\d+/g) ?? []) out.add(`¢${Number(n)}`);
   return out;
 }
 
@@ -333,10 +359,10 @@ export function checkSentence(raw: string, ctx: CheckContext, known: Set<string>
   if (urls.some((u) => !linkAllowed(u.replace(LINK_END, ""), LINK_HOSTS))) return { ok: false, why: "link" };
   if ((sentence.replace(URL_RE, " ").match(LONG_TOKEN) ?? []).some((t) => !ctx.sources.includes(t))) return { ok: false, why: "figure" };
   const bare = sentence.replace(URL_RE, " ").replace(/\[\d{1,2}\]/g, " ").replace(MASKED, " ");
-  for (const m of bare.match(FIGURE) ?? []) {
-    const d = digits(m);
-    if (d.length < 2 && !/[%€$£]/.test(m)) continue;
-    if (!known.has(d) && !known.has(d.replace(/0+$/, ""))) return { ok: false, why: "figure" };
+  for (const { written, cents, money } of amounts(bare)) {
+    const d = digits(written);
+    // Money is compared as its amount; anything else (an id, a count, a percentage) as its digits.
+    if (money ? !known.has(cents === null ? d : `¢${cents}`) : (d.length >= 2 || written.includes("%")) && !known.has(d) && !known.has(d.replace(/0+$/, ""))) return { ok: false, why: "figure" };
   }
   return { ok: true, text: sentence };
 }

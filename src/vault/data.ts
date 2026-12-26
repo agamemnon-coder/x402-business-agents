@@ -89,13 +89,24 @@ function paidAtInBooks(db: DB, inv: ApInvoiceRow): string {
   return books && books !== day(inv.paid_at) ? books : inv.paid_at ?? "";
 }
 
+/** How a bill stood closed as paid another way at a moment (src/ap/paidElsewhere.ts), from the audit log; null when it was open. */
+function closedElsewhereAt(db: DB, id: string, at: string): { ts: string; paid_on: string | null } | null {
+  const last = db.prepare("SELECT ts, event, payload_json FROM audit_log WHERE event IN ('ap.paid_elsewhere', 'ap.paid_elsewhere_reopened') AND subject = ? AND ts <= ? ORDER BY seq DESC LIMIT 1").get(id, at) as { ts: string; event: string; payload_json: string } | undefined;
+  if (last?.event !== "ap.paid_elsewhere") return null;
+  const on = (JSON.parse(last.payload_json) as { paid_on?: unknown }).paid_on;
+  return { ts: last.ts, paid_on: typeof on === "string" ? on : null };
+}
+
 /**
  * An invoice's status at a moment, from its status changes in the audit log (each records from and to): the last change
- * up to then, or the status before its first change; the current status when it never changed.
+ * up to then, or the status before its first change; the current status when it never changed. A bill a person had closed
+ * as paid another way by then says that (24 Dec 2026): its row says blocked, and nothing had blocked it.
  */
 export function statusAt(db: DB, inv: ApInvoiceRow, at: string): string {
+  if (closedElsewhereAt(db, inv.id, at)) return "paid_elsewhere";
   const changes = db.prepare("SELECT ts, payload_json FROM audit_log WHERE event = 'ap.status' AND subject = ? ORDER BY seq").all(inv.id) as { ts: string; payload_json: string }[];
-  if (changes.length === 0) return inv.status;
+  // Closed later than the moment asked about, and never changed besides: its row says blocked, as it did then.
+  if (changes.length === 0) return inv.status === "paid_elsewhere" ? "blocked" : inv.status;
   const upTo = changes.filter((c) => c.ts <= at);
   const last = upTo.at(-1) ?? null;
   return last ? (JSON.parse(last.payload_json) as { to: string }).to : (JSON.parse(changes[0]!.payload_json) as { from: string }).from;
@@ -146,6 +157,8 @@ export interface MonthData {
   paid: { vendor: string; invoice_no: string; amount: string; paid_on: string }[];
   open: { vendor: string; invoice_no: string; amount: string; due_date: string; status: string }[];
   blocked: { vendor: string; invoice_no: string; amount: string; reasons: string[]; why?: { code: string; detail: string; signals: string[] }[] }[];
+  /** Bills a person closed in the month as paid another way, and the day they gave. Absent when there are none, so an older report reads the same. */
+  paid_elsewhere?: { vendor: string; invoice_no: string; amount: string; paid_on: string | null }[];
   spend: { vendor: string; currency: string; total: string; count: number }[];
   fees: Amounts[];
   fx: { conversions: number; bought: Amounts[]; sold: Amounts[] };
@@ -193,6 +206,7 @@ export function monthData(db: DB, month: string): MonthData {
   const atEnd = new Map(all.filter((i) => day(i.received_at) <= to).map((i) => [i.id, statusAt(db, i, end)]));
   const open = all.filter((i) => OPEN.has(atEnd.get(i.id) ?? "") && !((paidOn.get(i.id) ?? "9999") <= to));
   const blocked = received.filter((i) => atEnd.get(i.id) === "blocked");
+  const elsewhere = all.flatMap((i) => { const c = atEnd.get(i.id) === "paid_elsewhere" ? closedElsewhereAt(db, i.id, end) : null; return c && inMonth(c.ts) ? [{ vendor: i.vendor, invoice_no: i.invoice_no, amount: `${i.currency} ${i.total}`, paid_on: c.paid_on }] : []; });
   // Credit notes: those the month brought, listed; those held at the month's end set against the open invoices.
   const creditNotes = apInvoices(db).filter((i) => i.doc_kind === "credit_note" && MONEY.test(i.total) && i.currency);
   const creditsAtEnd = creditNotes.filter((i) => day(i.received_at) <= to).map((i) => ({ ...i, status: statusAt(db, i, end) as ApInvoiceRow["status"] }));
@@ -220,6 +234,7 @@ export function monthData(db: DB, month: string): MonthData {
     open: open.map((i) => ({ vendor: i.vendor, invoice_no: i.invoice_no, amount: `${i.currency} ${i.total}`, due_date: i.due_date, status: atEnd.get(i.id)! })),
     blocked: blocked.map((i) => ({ vendor: i.vendor, invoice_no: i.invoice_no, amount: `${i.currency} ${i.total}`, reasons: i.findings.filter((f) => f.level === "block").map((f) => f.detail),
       why: i.findings.filter((f) => f.level === "block").map((f) => ({ code: f.code, detail: f.detail, signals: (f.signals ?? []).map((x) => x.code) })) })),
+    ...(elsewhere.length ? { paid_elsewhere: elsewhere } : {}),
     spend: [...spend.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, x]) => { const [vendor, currency] = k.split("\u0000") as [string, string]; return { vendor, currency, total: fromCents(x.cents), count: x.count }; }),
     fees: byCur(fees),
     fx: { conversions: bought.length, bought: byCur(bought), sold: byCur(sold) },

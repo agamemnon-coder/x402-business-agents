@@ -2,6 +2,7 @@
 // the signed batch reaches Airwallex as anything but exactly the signed lines, if a batch whose read-back differs is
 // submitted, if a batch is created twice, if Purser approves or simulates past Airwallex's approval workflow, or if the
 // path runs with its flag off. No network: the in-memory stand-ins only.
+import { keepSent, paymentsWithoutPayout } from "../src/payouts/sentBeforeRestore.js";
 import { allStandAt, whereItStands } from "../src/payouts/atBank.js";
 import { followPayouts } from "../src/payouts/follow.js";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -502,6 +503,19 @@ describe("a restored ledger, and an earlier batch still at Airwallex (an outside
     const { again } = await restoredAfter();
     await expect(flow(lines(again.proposal_id)[0]!.proposal_id)).rejects.toThrow(/already in a batch at Airwallex/);
     expect(sends()).toEqual([]);
+  });
+
+  // The engine puts back the payout row of a payment its record outside the ledger says went out (src/payouts/sentBeforeRestore.ts).
+  // That row is no send of this ledger's own: the batches are still read before the line goes out alone.
+  it.each(["as a line of a batch", "as a payment"])("refused, on its own and line by line: the row of a payment that went out %s was put back after the restore", async (how) => {
+    const { again } = await restoredAfter(), [first] = lines(again.proposal_id);
+    expect(keepSent(db, paymentsWithoutPayout(db).map((p) => ({ ...p, in_batch: how === "as a line of a batch" })), now)).toHaveLength(2);
+    expect(transfers().map((t) => t.status)).toEqual(["SUBMITTING", "SUBMITTING"]);
+    await expect(flow(first!.proposal_id)).rejects.toThrow(/already in a batch at Airwallex/);
+    await expect(flow(again.proposal_id)).rejects.toThrow(/2 of 2 lines not paid: .*already in a batch at Airwallex/);
+    expect(batches.batches.size).toBe(1);
+    expect(sends()).toEqual([]);
+    expect(transfers().map((t) => t.status)).toEqual(["SUBMITTING", "SUBMITTING"]);
   });
 
   it("refused: a later attempt of a bill is in the earlier batch", async () => {

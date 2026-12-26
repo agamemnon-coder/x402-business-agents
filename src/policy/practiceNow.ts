@@ -12,6 +12,8 @@
 // the exact terms and every check of the execution guard stay as they are, and the rail refuses to send such a payment
 // to Airwallex (cloud/src/engine/awxWire.ts companyStop).
 
+import { accountMark, sameAccount } from "../db/accountMark.js";
+import { DocUnopenable } from "../db/ledgerSeal.js";
 import { ledgerInvoiceNo } from "../ap/ledgerKey.js";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
@@ -90,6 +92,9 @@ function everHeld(db: DB, invoiceId: string): boolean {
   });
   return held || (cloneHoldsKept(db) && !!db.prepare("SELECT 1 FROM ap_clone_holds WHERE invoice_id = ? LIMIT 1").get(invoiceId));
 }
+/** Whether a payee's account is the one a practice document printed; where it cannot be told, it is not: the payment then waits its usual time. */
+const accountIs = (db: DB, stored: string, sha: string): boolean => { try { return sameAccount(db, stored, sha); } catch (e) { if (e instanceof DocUnopenable) return false; throw e; } };
+
 /** The table is there once a first hold was placed (./cloneHold.ts ensureCloneHoldTables). */
 const cloneHoldsKept = (db: DB): boolean => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ap_clone_holds'").get();
 
@@ -118,7 +123,7 @@ export function practiceOf(db: DB, proposalId: string, invoiceId?: string): Prac
   if (made.vendor !== inv.vendor || made.invoice_no !== inv.invoice_no || made.amount !== inv.total || made.currency !== inv.currency) return null;
   if (t.vendor !== made.vendor || t.invoice_no !== ledgerInvoiceNo(inv.invoice_no, inv.vendor) || t.reference !== made.invoice_no || t.amount !== made.amount || t.currency !== made.currency) return null;
   const payee = db.prepare("SELECT iban_sha256 FROM beneficiaries WHERE beneficiary_id = ?").get(String(t.beneficiary_id)) as { iban_sha256: string } | undefined;
-  if (!payee || !SHA.test(String(made.iban_sha256)) || payee.iban_sha256 !== made.iban_sha256) return null;
+  if (!payee || !SHA.test(String(made.iban_sha256)) || !accountIs(db, payee.iban_sha256, String(made.iban_sha256))) return null;
   return { terms_sha256: p.terms_sha256, doc_sha256: inv.doc_sha256, invoice_id: inv.id };
 }
 
@@ -199,7 +204,7 @@ export function practiceFirst(db: DB, now: Date, bankOf: (beneficiaryId: string)
       if (i.status === "waiting_cfo") return i.proposal_id !== null && practiceNowIfSigned(db, i.proposal_id, now) !== null;
       const made = only(db, PRACTICE_MADE, i.id), amount = cents(i.total);
       if (!made || made.doc_sha256 !== i.doc_sha256 || i.currency !== "EUR" || amount === null || amount <= 0 || amount > PRACTICE_NOW_MAX_CENTS) return false;
-      const payee = db.prepare("SELECT beneficiary_id FROM beneficiaries WHERE iban_sha256 = ?").all(String(made.iban_sha256)) as { beneficiary_id: string }[];
+      const payee = db.prepare("SELECT beneficiary_id FROM beneficiaries WHERE iban_sha256 = ?").all(accountMark(db, String(made.iban_sha256))) as { beneficiary_id: string }[];
       return payee.length > 0 && payee.every((b) => bankOf(b.beneficiary_id) === "simulated");
     }).map((i) => i.id);
   } catch { return []; }

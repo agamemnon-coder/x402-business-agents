@@ -119,7 +119,7 @@ describe("two companies", () => {
       // below with a correctly bound passkey confirmation of A's own, against B's invoice and payee.
       "POST /v1/engine/invoices/{id}/rejection",
       // 22 Dec 2026: the two ways out of a held invoice (test/hold-ways-out.test.ts tries another company's too).
-      "POST /v1/engine/invoices/{id}/do-not-pay", "POST /v1/engine/invoices/{id}/hold-cleared",
+      "POST /v1/engine/invoices/{id}/do-not-pay", "POST /v1/engine/invoices/{id}/paid-elsewhere", "POST /v1/engine/invoices/{id}/paid-elsewhere/reopen", "POST /v1/engine/invoices/{id}/hold-cleared",
       // 22 Dec 2026: a bill its supplier collects, released by an owner (test/cloud-debit-release.test.ts tries another company too).
       // 24 Dec 2026: a supplier's correction set aside; the row is found through the caller's own company only.
       "POST /v1/engine/invoices/{id}/correction-set-aside",
@@ -148,7 +148,7 @@ describe("two companies", () => {
       "POST /v1/engine/passkey/pq/recovery/{id}/confirm", "POST /v1/engine/passkey/pq/recovery/{id}/cancel",
       "POST /v1/engine/proposals/{id}/approve",
       // 30 Nov (layer 4): cancelling an approved payment in the CFO's cancel window.
-      "POST /v1/engine/proposals/{id}/cancel",
+      "POST /v1/engine/proposals/{id}/cancel", "POST /v1/engine/proposals/{id}/lines/{line}/remove",
       // 30 Nov (security review item 2): releasing a payment held because its confirmation reached no one.
       "POST /v1/engine/proposals/{id}/release", "POST /v1/engine/proposals/{id}/retry",
       // 14 Nov: a new supplier from an invoice (Purser Cloud's Airwallex actions).

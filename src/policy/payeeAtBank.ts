@@ -12,6 +12,8 @@
 // another account, never "unreadable". It can only refuse. A payout Airwallex already holds is looked up and
 // adopted before this check, so a resume never needs the read.
 
+import { plainAccountSha } from "../db/accountMark.js";
+import { DocUnopenable } from "../db/ledgerSeal.js";
 import { audit } from "../audit/log.js";
 import { OtherPayee, type PayeeRead } from "../airwallex/port.js";
 import type { DB } from "../db/open.js";
@@ -190,9 +192,21 @@ function readAgain(db: DB, t: PaidPayee): void {
   if (failed || its) audit(db, "awx-executor", PAYEE_READ_AGAIN_EVENT, t.proposal_id, { proposal_id: t.proposal_id, beneficiary_id: t.beneficiary_id });
 }
 
+/** The row on file with its accounts' plain hashes; "away" while they do not open. */
+function plainOnFile(db: DB, r: OnFile): OnFile | "away" {
+  try {
+    const d = ((): Record<string, unknown> | null => { try { return JSON.parse(r.details_json || "{}") as Record<string, unknown>; } catch { return null; } })();
+    const key = d?.account_key_sha256;
+    return { ...r, iban_sha256: plainAccountSha(db, r.iban_sha256), ...(typeof key === "string" ? { details_json: JSON.stringify({ ...d, account_key_sha256: plainAccountSha(db, key) }) } : {}) };
+  } catch (e) { if (e instanceof DocUnopenable) return "away"; throw e; }
+}
+
 /** Why nothing may be sent to this payee now, or null: the account behind its id at Airwallex is the one on file. */
 export async function payeeAtBankRefusal(db: DB, rail: PayeeReader, t: PaidPayee): Promise<string | null> {
-  const file = db.prepare("SELECT * FROM beneficiaries WHERE beneficiary_id = ?").get(t.beneficiary_id) as OnFile | undefined;
+  const row = db.prepare("SELECT * FROM beneficiaries WHERE beneficiary_id = ?").get(t.beneficiary_id) as OnFile | undefined;
+  // Airwallex answers with an account; a converted ledger holds the mark of one, whose hash it opens here.
+  const file = row && plainOnFile(db, row);
+  if (file === "away") return `${PAYEE_AT_BANK}: the payee's account on file cannot be read now; nothing is sent until it can be`;
   if (!file) return `${PAYEE_AT_BANK}: the signed payee ${t.beneficiary_id} is not on file; nothing is sent`;
   const refuse = (why: string, extra: Record<string, unknown>) => {
     audit(db, "awx-executor", PAYEE_AT_BANK_EVENT, t.proposal_id, { proposal_id: t.proposal_id, request_id: t.transfer_request_id, beneficiary_id: t.beneficiary_id, account_on_file_last4: file.iban_last4, ...extra });

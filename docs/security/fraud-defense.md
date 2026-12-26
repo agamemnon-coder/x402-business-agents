@@ -692,6 +692,29 @@ Tests: [hold-ways-out.test.ts](../../test/hold-ways-out.test.ts),
 [clear-corrected.test.ts](../../test/clear-corrected.test.ts) and
 [cloud-debit-release.test.ts](../../test/cloud-debit-release.test.ts), the refusals first.
 
+## 9. A bill paid outside Purser
+
+Since 24 December 2026. A signed-in person closes a bill that was paid by card, by direct debit or from the company's own
+bank ([paidElsewhere.ts](../../src/ap/paidElsewhere.ts)). It reads `paid_elsewhere`, never paid by Purser; it stays in the
+books and in the way of a later copy; and `outsideRefusal` ([paidOutside.ts](../../src/policy/paidOutside.ts)) refuses any
+payment of the same bill, whatever filed it, when code would approve it and again when a signed one would run. It cannot
+be closed this way once a payment of it is filed, signed, under way or made, nor while it looks like a copy of another bill.
+Opening it again takes a reason, and from then on its payment needs the CFO's passkey whatever the amount (finding
+`opened_again`).
+
+A sandbox company's own invoice, held for its real account, gets an answer ([ownInvoice.ts](../../cloud/src/ownInvoice.ts)):
+"pay this one at your own bank" only when the whole account is the one the company imported for that supplier and no other
+finding stands. The answer is words: no code that files, signs or pays reads it or that list.
+Such a bill is compared with the company's other bills by what their own checks say of them, closed, paid and blocked ones
+included ([checkerCore.ts](../../src/ap/checkerCore.ts) `ownAccount`), and every other invoice is checked as before. Each
+check keeps a hash of what the bill was compared with ([ownBills.ts](../../src/ap/ownBills.ts)); when another bill comes in,
+or one is closed, opened again, corrected or rejected, the engine checks it again by code alone. A bill whose last check was
+not made against the bills of now says so, and never that it is to be paid.
+
+Tests, refusals first: [paid-elsewhere.test.ts](../../test/paid-elsewhere.test.ts),
+[cloud-paid-elsewhere.test.ts](../../test/cloud-paid-elsewhere.test.ts), [own-invoice.test.ts](../../test/own-invoice.test.ts)
+and [own-invoice-twins.test.ts](../../test/own-invoice-twins.test.ts).
+
 ## What is not done
 
 - **VoP is wired in the runner's payables flow** (round 7) on Airwallex's account verification, but not run against a

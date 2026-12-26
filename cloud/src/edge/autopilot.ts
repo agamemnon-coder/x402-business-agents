@@ -55,7 +55,7 @@ export interface Digest {
 
 export const OVERDUE_LISTED = 20;
 const DAY_MS = 86_400_000;
-const CLOSED = new Set(["paid", "rejected"]);
+const CLOSED = new Set(["paid", "rejected", "paid_elsewhere"]);
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 const dayOf = (d: Date) => d.toISOString().slice(0, 10);

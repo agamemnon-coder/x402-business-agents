@@ -112,7 +112,7 @@ function subprocessorsBox(send){const box=el('div','agr'),b=btn(agw('sp_show'),'
     show();return li};
   b.onclick=async()=>{b.disabled=true;try{await load()}catch(e){bad(out,e)}finally{b.disabled=false}};box.append(b,out);return box}
 ${/** What is still to ask of other services after an erasure (GET /v1/admin/copies-elsewhere): each closed with what came of it and where the answer is. */ ""}
-const CE_W=` + json(COPIES_WORDS) + String.raw`;const cew=(k)=>(NL?CE_W.nl:CE_W.en)[k];
+const CE_W=` + json(COPIES_WORDS) + String.raw`;const cew=(k)=>CE_W[NL?'nl':'en'][k];
 function copiesBox(send){const box=el('div','agr'),b=btn(cew('show')),out=el('div',''),P='/v1/admin/copies-elsewhere';out.setAttribute('role','status');
   const load=async()=>{const j=await send(P+(NL?'?lang=nl':''));out.replaceChildren(j.items.length?el('ul','',j.items.map(row)):note(cew('none'),'ok'))};
   const row=(x)=>{const li=el('li',''),i=el('input','field'),said=el('div','');i.id='pf-ce-'+x.id;i.maxLength=300;

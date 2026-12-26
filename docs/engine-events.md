@@ -76,6 +76,7 @@ can be built and tested now against rows made by hand with these exact fields.
 |---|---|
 | `ap.received` | `status`, `read_by`, `amount`, `currency`, `findings` (codes, comma-separated), `source` (`upload`, `email`, …), or `read_again` in its place on the second row of an invoice whose PDF was read later (count invoices without it) |
 | `ap.status` | `status` (the new one), `from`, `proposal_id` |
+| `ap.paid_elsewhere`, `ap.paid_elsewhere_reopened` | `how` |
 | `ap.duplicate_document` | `invoice_id` |
 | `ap.read_again` | `try`, `of` (a PDF a busy isolate did not get to, read again by the alarm) |
 | `ap.booking_changed` | `posts_in` (a person changed how a bill is booked: the month it lands in; who, why and the lines stay in the audit log) |

@@ -16,6 +16,9 @@ const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
 const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
 const RECORDS = [...walk(join(ROOT, "docs/runs")), ...walk(join(ROOT, "docs/demo")), ...walk(join(ROOT, "docs/proof")), ...walk(join(ROOT, "docs/bank-check"))].map((f) => readFileSync(f, "latin1").toLowerCase()).join("\n");
 const PAGES = buildPages({ TRY_SIGN_ENABLED: "on" } as NodeJS.ProcessEnv) as unknown as Record<string, unknown>;
+/** Whether a record holds this id: each id is looked up once, however many pages name it. */
+const looked = new Map<string, boolean>();
+const onRecord = (id: string): boolean => { const k = id.toLowerCase(); if (!looked.has(k)) looked.set(k, RECORDS.includes(k)); return looked.get(k)!; };
 const SURFACES: [string, string][] = [
   ["README.md", read("README.md")], ["llms.txt", read("llms.txt")], ["docs/claims.md", read("docs/claims.md")],
   ...Object.entries(PAGES).map(([k, v]): [string, string] => [`page ${k}`, typeof v === "string" ? v : JSON.stringify(v)]),
@@ -30,7 +33,7 @@ describe("ids on the public surfaces are in a run record", () => {
   });
 
   it("finds every full transaction hash and Airwallex id in docs/runs or docs/demo", () => {
-    const missing = SURFACES.flatMap(([name, t]) => [...t.matchAll(FULL)].map((m) => m[0]).filter((id) => !RECORDS.includes(id.toLowerCase())).map((id) => `${name}: ${id}`));
+    const missing = SURFACES.flatMap(([name, t]) => [...t.matchAll(FULL)].map((m) => m[0]).filter((id) => !onRecord(id)).map((id) => `${name}: ${id}`));
     expect([...new Set(missing)]).toEqual([]);
   });
 

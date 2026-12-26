@@ -6,6 +6,7 @@
 // documents need none: the target says where it stands and only what continues it travels.
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
 import { batchesFor, type CloudState } from "../cloudsync/client.js";
+import { accountMark } from "../db/accountMark.js";
 import type { DB } from "../db/open.js";
 import { syncLedger } from "../ledger/feed.js";
 import { sha256Hex } from "../lib/terms.js";
@@ -61,9 +62,15 @@ type Row = { id: string } & Record<string, unknown>;
 const has = (db: DB, table: string) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
 const rowsOf = (batch: Record<string, unknown>, kind: FeedKind): unknown[] => (Array.isArray(batch[kind]) ? (batch[kind] as unknown[]) : []);
 
-/** A row's content as one hash. A supplier's updated_at is left out: batchesFor stamps it with the time of the feed. */
-function contentHash(kind: Versioned, row: Row): string {
-  const content = kind === "vendors" ? { ...row, updated_at: null } : row;
+/**
+ * A row's content as one hash. A supplier's updated_at is left out: batchesFor stamps it with the time of the feed. An
+ * account's plain SHA-256 is no part of it in a converted ledger (24 Dec 2026), its mark is: the rest of the row stands in
+ * the cloud, so a hash over all of it would give the account back to whoever holds both.
+ */
+function contentHash(db: DB, kind: Versioned, row: Row): string {
+  const body = row.body as { reading?: { account_sha256?: unknown } | null } | undefined, account = kind === "invoices" ? body?.reading?.account_sha256 : null;
+  const content = kind === "vendors" ? { ...row, updated_at: null }
+    : typeof account === "string" && account ? { ...row, body: { ...body, reading: { ...body!.reading, account_sha256: accountMark(db, account) } } } : row;
   // Through JSON first: what would not travel (an undefined field) is not part of the content.
   return sha256Hex(jcs(JSON.parse(JSON.stringify(content)) as Json));
 }
@@ -102,7 +109,7 @@ export async function feedCloud(db: DB, target: FeedTarget, now: Date = new Date
       if (!Array.isArray(full[kind])) continue;
       const changed: Row[] = [];
       for (const row of full[kind] as Row[]) {
-        const hash = contentHash(kind, row);
+        const hash = contentHash(db, kind, row);
         if (!opts.all && known.get(`${kind}\n${row.id}`) === hash) continue;
         changed.push(row);
         hashes.push([kind, row.id, hash]);

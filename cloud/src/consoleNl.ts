@@ -13,7 +13,9 @@
 // always. A name, a code, an id or an amount is never in here, so it stays as it is. The API stays English.
 
 import { BOOK_CODES_NL } from "./consoleBookCodes.js";
+import { NO_DECISION, NO_PROPOSAL } from "../../src/lib/noProposal.js";
 import { ORDERS_NL } from "./consoleOrders.js";
+import { ACCOUNT_DIFFERS_NL } from "./consoleBatchOut.js";
 import { STOPPED_NL } from "./consoleStopped.js";
 import { AGENT_DISPLAY, AP_AGENT_DISPLAY } from "../../src/config/brand.js";
 import { MCC_WORDS } from "../../src/config/policy.js";
@@ -204,7 +206,7 @@ const RUN_WHAT_NL: Readonly<Record<string, string>> = {
 const SENTENCES: Readonly<Record<string, string>> = {
   // The activity feed's who (cloud/src/dashboard.ts) and the spend's labels.
   "The CFO": "De CFO", "Purser's code": "De code van Purser", "Other": "Overig",
-  "Supplier invoices, CFO-approved": "Leveranciersfacturen, goedgekeurd door de CFO",
+  "Supplier invoices, CFO-approved": "Leveranciersfacturen, goedgekeurd door de CFO", "Supplier invoices, paid by Purser within the limit": "Leveranciersfacturen, betaald door Purser binnen de limiet",
   // Why a card declined (dashboard.ts reasonWords).
   "over the card's limit": "boven de limiet van de kaart", "a merchant category this card may not pay": "een winkelcategorie die deze kaart niet mag betalen",
   // A proposal's kind, as the feed says it.
@@ -291,6 +293,9 @@ const OWN_BANK_NL: Readonly<Record<string, string>> = {
 export const NL_EXACT: Readonly<Record<string, string>> = (() => {
   const out: Record<string, string> = { ...SENTENCES, ...OWN_BANK_NL };
   const add = (en: string | undefined, nl: string | undefined) => { if (en && nl && en !== nl) out[en] = nl; };
+  // An agent ran and gave no usable answer (src/ap/pay.ts payAlone).
+  add(NO_DECISION, "De controle-agent gaf geen duidelijk antwoord. Jij beslist.");
+  add(NO_PROPOSAL, "De agent stelde deze betaling niet voor. Jij beslist.");
   // What an ended pilot did not do (./pilotWindow.ts endedWords; the sentence around it is a pattern below).
   add("no invoice was taken in", "er is geen factuur ingelezen");
   add("no payment was filed or sent", "er is geen betaling ingediend of verstuurd");
@@ -347,7 +352,7 @@ const ASK_NL = "(het feedbackvak op de pagina Pilotprogramma of in Instellingen,
 export const NL_PATTERNS: readonly (readonly [string, string])[] = [
   // The agreement gate, which names the provider (./pilotAgreement.ts SUBPROCESSOR_MISSING).
   ["^Your own invoices cannot come in yet: Purser has not recorded its agreement with (.+), a service the data processing agreement names\\. Nothing was taken in\\. This is for Purser to finish, not for you; until then you can work with practice invoices\\.$", "Je eigen facturen kunnen nog niet binnenkomen: Purser heeft zijn overeenkomst met $1 nog niet vastgelegd, een dienst die de verwerkersovereenkomst noemt. Er is niets binnengekomen. Dit moet Purser afmaken, niet jij; tot die tijd kun je met oefenfacturen werken."],
-  ...BOOK_CODES_NL, ...STOPPED_NL,
+  ...BOOK_CODES_NL, ...STOPPED_NL, ...ACCOUNT_DIFFERS_NL,
   // The closing page's sixth request in a day (./pilotNext.ts saveAsk).
   ["^your company asked (\\d+) times today already; every one of them is read$", "je bedrijf vroeg vandaag al $1 keer iets; elke vraag wordt gelezen"],
   // A key whose kind is reported unsafe (src/passkey/modelStatus.ts): at an approval, and where it was to confirm a new key or a call-back.
@@ -385,15 +390,15 @@ export const NL_PATTERNS: readonly (readonly [string, string])[] = [
   ["^(\\S+) is filed for payment: what is being signed is never changed$", "$1 is ingediend om te betalen. Wat wordt getekend, verandert nooit"],
   ["^nothing was changed: these are the values as they stand$", "Er is niets veranderd: dit zijn de waarden zoals ze al waren"],
   ["^the company must keep an owner who can sign in: add or reactivate another owner \\(with a passkey\\) first$", "Er moet een eigenaar overblijven die kan inloggen. Voeg eerst een andere eigenaar met een passkey toe"],
-  ["^no other CFO of this company signs yet, .+$", "Er is nog geen andere CFO die tekent. Wis deze persoon (dat wacht 72 uur en de CFO kan het stoppen), of wacht tot de goedkeursleutel van een andere CFO werkt"],
+  ["^no other CFO of this company signs yet, .+$", "Er is nog geen andere CFO die tekent. Wis deze persoon (dat wacht 72 uur en de CFO kan het stoppen), of wacht tot de goedkeuringssleutel van een andere CFO werkt"],
   ["^the removal of this CFO waits already.*$", "Deze CFO verwijderen wacht al. De CFO kan het nog stoppen"],
   ["^nobody can be told: no owner or CFO has an e-mail address here\\. .+$", "Niemand kan een bericht krijgen: geen eigenaar of CFO heeft hier een e-mailadres. Vul het jouwe in bij Instellingen, Mensen, en vraag dit 72 uur later opnieuw"],
   ["^nobody can be told: this Purser Cloud sends no e-mail, .+$", "Niemand kan een bericht krijgen: deze Purser Cloud stuurt geen e-mail. Daarom kan één persoon dit niet alleen starten"],
   ["^(?:an owner's or )?the CFO's e-mail address changed less than 72 hours ago, .+ ask again from (.+)$", "Een e-mailadres van een eigenaar of de CFO is net veranderd, dus het bericht komt misschien niet aan. Vraag het opnieuw vanaf $1"],
   ["^Not every owner and CFO could be told by e-mail, so nothing was started\\. .+$", "Niet elke eigenaar en CFO kreeg de e-mail, dus er is niets gestart. Probeer het zo opnieuw"],
-  ["^The CFO could not be told by e-mail, so the new approval key was stopped\\. .+$", "De CFO kreeg geen e-mail, dus de nieuwe goedkeursleutel is gestopt. Voeg hem zo opnieuw toe. Lukt het niet? Verbeter dan het e-mailadres van de CFO bij Instellingen, Mensen"],
+  ["^The CFO could not be told by e-mail, so the new approval key was stopped\\. .+$", "De CFO kreeg geen e-mail, dus de nieuwe goedkeuringssleutel is gestopt. Voeg hem zo opnieuw toe. Lukt het niet? Verbeter dan het e-mailadres van de CFO bij Instellingen, Mensen"],
   ["^The CFO could not be told by e-mail, .+$", "De CFO kreeg geen e-mail, dus er is niets gestart. Vraag het zo opnieuw. Lukt het niet? Verbeter dan het e-mailadres bij Instellingen, Mensen"],
-  ["^The new approval key still waits, but the CFO could not be told by e-mail\\. .+$", "De nieuwe goedkeursleutel wacht nog, maar de CFO kreeg geen e-mail. Stop de sleutel bij Instellingen en voeg hem opnieuw toe"],
+  ["^The new approval key still waits, but the CFO could not be told by e-mail\\. .+$", "De nieuwe goedkeuringssleutel wacht nog, maar de CFO kreeg geen e-mail. Stop de sleutel bij Instellingen en voeg hem opnieuw toe"],
   ["^nothing was erased: .+ changed at this moment\\. .+$", "Er is niemand gewist: iets veranderde op dit moment. Kijk opnieuw en vraag het nog een keer"],
   ["^this approval key is of a kind reported unsafe, so it takes no new post-quantum key: .+$", "Deze goedkeuringssleutel is van een onveilige soort. Daar kan geen nieuwe post-kwantumsleutel bij. Zorg eerst voor een nieuwe goedkeuringssleutel (bij Instellingen staat hoe). Keurt die goed, vraag dit dan opnieuw"],
   ["^no other approval key confirmed this one, so it takes no new post-quantum key: .+$", "Deze goedkeuringssleutel is niet door een andere goedkeuringssleutel bevestigd. Daar kan geen nieuwe post-kwantumsleutel bij. Voeg eerst nog een goedkeuringssleutel toe en bevestig die met deze. Keurt die goed, vraag dit dan opnieuw"],
@@ -410,6 +415,15 @@ export const NL_PATTERNS: readonly (readonly [string, string])[] = [
   ["^too many requests; wait a minute$", "Te veel aanvragen. Wacht een minuut"],
   ["^internal error \\(reference (.+)\\)$", "Er ging iets mis bij Purser (code $1). Blijft het gebeuren, geef deze code dan door"],
   ["^another change for this company landed at the same time; nothing of this request was written: send it again$", "Er kwam net een andere wijziging tussendoor. Er is niets bewaard. Probeer het opnieuw"],
+  // Already paid another way (src/ap/paidElsewhere.ts, 24 Dec 2026).
+  ["^the stored e-mail is not there any more: ask the sender to send it again$", "de mail is er niet meer: vraag de afzender hem opnieuw te sturen"],
+  ["^this e-mail is still on its way in$", "deze mail is nog onderweg"],
+  ["^(AP-\\d+) waits for the CFO: approve or reject its payment first$", "$1 wacht op de CFO: keur de betaling eerst goed of wijs hem af"],
+  ["^(AP-\\d+) was paid by Purser already$", "$1 is al door Purser betaald"],
+  ["^(AP-\\d+) looks like a copy of (.+): decide on the copy first, then close the bill that was paid$", "$1 lijkt op een kopie van $2: beslis eerst over de kopie en sluit dan de factuur die betaald is"],
+  ["^(AP-\\d+) has a payment already \\((P-\\d+), .+\\): it is not closed as paid another way$", "$1 heeft al een betaling ($2), dus hij kan niet gesloten worden als anders betaald"],
+  ["^(AP-\\d+): .+; it is not closed as paid another way$", "$1 is in de boeken al afgehandeld, dus hij kan niet gesloten worden als anders betaald"],
+  ["^a person closed it as paid .+ and opened it again on (\\d{4}-\\d{2}-\\d{2}): the CFO signs its payment, whatever the amount$", "een mens sloot hem als anders betaald en opende hem weer op $1: de CFO tekent de betaling, hoe klein het bedrag ook is"],
   // The pilot's end (./pilotWindow.ts endedWords).
   ["^This payment does not wait any more, so nothing was let go\\. It may be cancelled or paid already$", "Deze betaling wacht niet meer, dus er is niets vrijgegeven. Ze is misschien al geannuleerd of betaald"],
   ["^Purser is still telling your alert channels what was signed, so there is nothing to let go yet$", "Purser meldt nog aan je meldkanalen wat er is getekend, dus er is nog niets om vrij te geven"],
@@ -580,7 +594,10 @@ const nlReady=()=>nlAsked||(nlAsked=!NL||L.p||typeof partOne!=='function'?Promis
 const NL_DATA_FIELDS=` + JSON.stringify(NL_DATA_FIELDS) + String.raw`;
 function nxIn(s,depth){if(Object.prototype.hasOwnProperty.call(NLX,s))return NLX[s];
   for(const [r,to] of NLP)if(r.test(s)){const out=s.replace(r,to);return depth>6?out.replace(/[⟦⟧]/g,''):out.replace(/⟦([^⟦⟧]*)⟧/g,(m,x)=>nxIn(x,depth+1))}return s}
-function nx(s){if(!NL||typeof s!=='string'||!s)return s;return nxIn(s.replace(/⟦/g,'').replace(/⟧/g,''),0).replace(//g,'⟦').replace(//g,'⟧')}
+${/* An amount inside one of Purser's own sentences, as Dutch writes it: "EUR 1850.00" is EUR 1.850,00. */""}
+const nlGroup=(n)=>n.replace(/,/g,'').replace(/\B(?=(?:\d{3})+$)/g,'.');
+const nlNum=(s)=>{const say=(n,d)=>nlGroup(n)+(d?','+d:'');return s.replace(/((?:\b(?:EUR|USDZ?|GBP)|[€$£])\s?)(\d{1,3}(?:,\d{3})+|\d+(?=\.\d\d))(?:\.(\d\d))?(?!\d|\.\d)/g,(m,c,n,d)=>c+say(n,d)).replace(/(^|[^\d.,])(\d{1,3}(?:,\d{3})+|\d+(?=\.\d\d))(?:\.(\d\d))?(?= (?:EUR|USDZ?|GBP|test-USD)\b)/g,(m,b,n,d)=>b+say(n,d))};
+function nx(s){if(!NL||typeof s!=='string'||!s)return s;return nlNum(nxIn(s.replace(/⟦/g,'').replace(/⟧/g,''),0).replace(//g,'⟦').replace(//g,'⟧'))}
 function nxName(s){if(!NL||typeof s!=='string'||!s)return s;for(const [r,to] of NLN)if(r.test(s))return s.replace(r,to);return s}
 function nxAt(v,p,i,f,up){if(i===p.length)return typeof v==='string'?f(v,up):v;if(p[i]==='[]')return Array.isArray(v)?v.map((x)=>nxAt(x,p,i+1,f,up)):v;
   if(!v||typeof v!=='object'||Array.isArray(v)||!Object.prototype.hasOwnProperty.call(v,p[i]))return v;const o=Object.assign({},v);o[p[i]]=nxAt(v[p[i]],p,i+1,f,v);return o}

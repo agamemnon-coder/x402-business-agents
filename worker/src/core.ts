@@ -161,6 +161,9 @@ export interface Pages {
   proof?: string;
   /** /verify: a /try proof bundle checked in the browser (src/proof/verifyPage.ts). */
   verify?: string;
+  /** /rob, "Try to rob Purser" (src/redesign/rob.ts), and the built checks its Web Worker runs (src/rob/workerBundle.gen.ts); absent in older bundles. */
+  rob?: string;
+  robWorker?: { path: string; js: string };
   /** /tools/admin-key: a Purser Cloud platform admin key made in the browser (src/ops/adminKeyPage.ts); absent in older bundles. */
   adminKey?: string;
   /** /inbox: the owner's pilot inbox (src/ops/inboxPage.ts); absent in older bundles. */
@@ -201,7 +204,7 @@ export interface Pages {
   font: string;
   /** The sponsors' logos (base64), served as /assets/<name>. */
   images: Record<string, { type: string; data: string }>;
-  csp: { dashboard: string; month: string; demo: string; live: string; film: string; try: string; lab: string; metal: string; metalReport: string; visa: string; airwallex?: string; awxCalls?: string; partnersAirwallex?: string; claude?: string; security?: string; docs?: string; privacy?: string; business?: string; onePager?: string; connections?: string; faq?: string; faqNl?: string; pilotScope?: string; press?: string; about?: string; aboutNl?: string; bankCheck?: string; fraudTest?: string; nlPress?: string; trust?: string; nl?: string; status?: string; t0?: string; books?: string; home?: string; watch?: string; replay?: string; proof?: string; verify?: string; adminKey?: string; inbox?: string; trace?: string; runs?: string; notFound?: string; trySign?: string; tryVerify?: string; approve: string; enrol: string; policy: string };
+  csp: { dashboard: string; month: string; demo: string; live: string; film: string; try: string; lab: string; metal: string; metalReport: string; visa: string; airwallex?: string; awxCalls?: string; partnersAirwallex?: string; claude?: string; security?: string; docs?: string; privacy?: string; business?: string; onePager?: string; connections?: string; faq?: string; faqNl?: string; pilotScope?: string; press?: string; about?: string; aboutNl?: string; bankCheck?: string; fraudTest?: string; nlPress?: string; trust?: string; nl?: string; status?: string; t0?: string; books?: string; home?: string; watch?: string; replay?: string; proof?: string; verify?: string; rob?: string; adminKey?: string; inbox?: string; trace?: string; runs?: string; notFound?: string; trySign?: string; tryVerify?: string; approve: string; enrol: string; policy: string };
 }
 
 const MAX_STATE_BYTES = 1_500_000;
@@ -437,6 +440,9 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   if (path === "/replay" && pages.replay && pages.csp.replay) return page(pages.replay, pages.csp.replay);
   if (path === "/proof" && pages.proof && pages.csp.proof) return page(pages.proof, pages.csp.proof);
   if (path === "/verify" && pages.verify && pages.csp.verify) return page(pages.verify, pages.csp.verify);
+  if (path === "/rob" && pages.rob && pages.csp.rob) return page(pages.rob, pages.csp.rob);
+  // Its checks, run in a Web Worker: a worker keeps its own policy, and this one may load and call nothing. The hash is in the name.
+  if (pages.robWorker && path === pages.robWorker.path) return new Response(pages.robWorker.js, { headers: { ...COMMON_HEADERS, "content-type": "text/javascript; charset=utf-8", "content-security-policy": "default-src 'none'", "cache-control": IMMUTABLE_CACHE } });
   // The owner's pages on the workers.dev address go to the domain (15 Dec 2026), where Cloudflare Access asks for the
   // owner's e-mail first: the page has one address to guard. Only that exact host; any other (a local relay) serves it.
   if ((path === "/inbox" || path === "/tools/admin-key") && new URL(req.url).hostname === OWNER_PAGES_OLD_HOST) {

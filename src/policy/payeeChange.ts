@@ -7,6 +7,8 @@
 // Only then does the executor add the account at Airwallex and make it the supplier's active payee; the old one is
 // kept as REPLACED, for the history.
 
+import { accountMark, sameAccount, storeAccount } from "../db/accountMark.js";
+import { openColumn, sealColumn } from "../db/sealedColumns.js";
 import { audit, type Actor } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { type Terms } from "../lib/terms.js";
@@ -56,7 +58,7 @@ const active = (db: DB, vendor: string) =>
 const row = (db: DB, id: string) => {
   const r = db.prepare("SELECT * FROM payee_changes WHERE change_id = ?").get(id) as PayeeChangeRow | undefined;
   if (!r) throw new Error(`no payee change ${id}`);
-  return r;
+  return { ...r, new_iban: openColumn(db, "payee_changes.new_iban", id, r.new_iban) };
 };
 const normal = (iban: string) => iban.replace(/\s+/g, "").toUpperCase();
 /**
@@ -65,7 +67,7 @@ const normal = (iban: string) => iban.replace(/\s+/g, "").toUpperCase();
  * off the list). One account is never two suppliers', whichever way it arrives.
  */
 function accountOfAnother(db: DB, iban: string, vendor: string): string | null {
-  const r = db.prepare("SELECT name FROM beneficiaries WHERE status = 'ACTIVE' AND iban_sha256 = ? AND name <> ?").get(ibanSha(iban), vendor) as { name: string } | undefined;
+  const r = db.prepare("SELECT name FROM beneficiaries WHERE status = 'ACTIVE' AND iban_sha256 = ? AND name <> ?").get(accountMark(db, ibanSha(iban)), vendor) as { name: string } | undefined;
   return r?.name ?? null;
 }
 
@@ -82,14 +84,14 @@ export function requestPayeeChange(db: DB, a: { vendor: string; iban: string; bi
   if (!iban.startsWith("DE")) throw new Error(`this build adds German (DE) accounts at Airwallex only, not ${iban.slice(0, 2)}; nothing was requested`);
   const on = active(db, a.vendor);
   if (!on) throw new Error(`${a.vendor} is not an allowlisted payee; a new supplier is not a bank-detail change`);
-  if (on.iban_sha256 === ibanSha(iban) && on.bic === bic) throw new Error(`these bank details are already on file for ${a.vendor}`);
+  if (sameAccount(db, on.iban_sha256, ibanSha(iban)) && on.bic === bic) throw new Error(`these bank details are already on file for ${a.vendor}`);
   const other = accountOfAnother(db, iban, a.vendor);
   if (other) throw new Error(`this account is already on file for ${other}; one account is never two suppliers' (a person checks who is paid to it), so nothing was requested`);
   const n = (db.prepare("SELECT COUNT(*) AS n FROM payee_changes").get() as { n: number }).n;
   const id = `B-${String(n + 1).padStart(4, "0")}`;
   db.transaction(() => {
     db.prepare("INSERT INTO payee_changes (change_id, vendor, old_beneficiary_id, new_iban, new_bic, source, requested_by, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'REQUESTED', ?)")
-      .run(id, a.vendor, on.beneficiary_id, iban, bic, a.source, by, now.toISOString());
+      .run(id, a.vendor, on.beneficiary_id, sealColumn(db, "payee_changes.new_iban", id, iban), bic, a.source, by, now.toISOString());
     audit(db, by, "payee.change_requested", id, { vendor: a.vendor, from_last4: on.iban_last4, to_last4: iban.slice(-4), to_country: iban.slice(0, 2), source: a.source }, now);
   }).immediate();
   return row(db, id);
@@ -188,7 +190,7 @@ export async function executePayeeChange(db: DB, rail: AirwallexRail, proposalId
   db.transaction(() => {
     db.prepare("UPDATE beneficiaries SET status = 'REPLACED' WHERE beneficiary_id = ?").run(t.old_beneficiary_id);
     db.prepare("INSERT OR REPLACE INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method, status) VALUES (?, ?, ?, ?, ?, 'EUR', 'SWIFT', 'ACTIVE')")
-      .run(ben.id, t.vendor, t.new_iban.slice(-4), ibanSha(t.new_iban), t.new_bic);
+      .run(ben.id, t.vendor, t.new_iban.slice(-4), storeAccount(db, ibanSha(t.new_iban)), t.new_bic);
     db.prepare("UPDATE payee_changes SET status = 'APPLIED' WHERE change_id = ?").run(t.change_id);
     audit(db, "awx-executor", "payee.changed", t.change_id, { vendor: t.vendor, from_last4: t.old_iban_last4, to_last4: t.new_iban.slice(-4), beneficiary_id: ben.id, proposal_id: proposalId }, now);
     // 4 Dec: the new account cools off before a payment above the small amount (src/policy/payeeCooling.ts).

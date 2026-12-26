@@ -22,7 +22,7 @@ import type { Sql } from "../store.js";
 
 export const FILED_TABLE = "CREATE TABLE IF NOT EXISTS filed_payouts (tenant_id TEXT NOT NULL, request_id TEXT NOT NULL, terms_sha256 TEXT NOT NULL, bill_id TEXT NOT NULL, filed_at TEXT NOT NULL, made_at TEXT, PRIMARY KEY (tenant_id, request_id))";
 
-export type FiledRegister = Pick<OutsidePayouts, "filed" | "sentToAirwallex" | "keep" | "made" | "drop" | "over" | "otherLedger">;
+export type FiledRegister = Pick<OutsidePayouts, "filed" | "sentToAirwallex" | "keep" | "made" | "drop" | "over" | "otherLedger"> & Required<Pick<OutsidePayouts, "sentInBatch">>;
 
 /**
  * One company's register. Every statement names the company. `engine.db`: the engine's ledger, whose own files are written
@@ -64,6 +64,12 @@ export function filedRegister(sql: Sql, tenantId: string, engine?: { db: DB; acc
       if (!ids.length) return [];
       // The guard's own rows (./awxGuard.ts): one per request id whose amount went to Airwallex, gone when it refused it outright.
       const rows = await sql.all<{ key: string }>(`SELECT key FROM awx_act_spend WHERE tenant = ? AND kind IN (${marks(PILOT_KINDS.length)}) AND key IN (${marks(ids.length)})`, [tenantId, ...PILOT_KINDS, ...ids.map((id) => `${tenantId}:${id}`)]);
+      return rows.map((r) => r.key.slice(tenantId.length + 1));
+    },
+    async sentInBatch(ids) {
+      await sql.exec(SPEND_TABLE);
+      if (!ids.length) return [];
+      const rows = await sql.all<{ key: string }>(`SELECT key FROM awx_act_spend WHERE tenant = ? AND kind = 'batch_item' AND key IN (${marks(ids.length)})`, [tenantId, ...ids.map((id) => `${tenantId}:${id}`)]);
       return rows.map((r) => r.key.slice(tenantId.length + 1));
     },
     async keep(f) {

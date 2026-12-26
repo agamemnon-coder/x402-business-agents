@@ -281,7 +281,8 @@ describe("a yes is a note and nothing else", () => {
   it("nothing that decides a payment imports the note: only the engine's own view and its methods do, and the route that names the notes in an erasure", () => {
     const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (f === "node_modules" ? [] : files(p)) : /\.ts$/.test(f) ? [p] : []; });
     const using = [...files("src"), ...files("cloud/src")].filter((f) => /policy\/billCall\.js|\.\/billCall\.js|\bbill_calls\b/.test(readFileSync(f, "utf8").replace(/^\s*(\/\/|\/?\*).*$/gm, "")));
-    expect(using.sort()).toEqual(["cloud/src/engine/api.ts", "cloud/src/engine/routes.ts", "src/compliance/gdpr.ts", "src/engine/callbacks.ts", "src/engine/host.ts", "src/policy/billCall.ts"]);
+    // The two in src/db make the table and keep the note's account as its mark (src/db/accountConvert.ts); they read no note.
+    expect(using.sort()).toEqual(["cloud/src/engine/api.ts", "cloud/src/engine/routes.ts", "src/compliance/gdpr.ts", "src/db/accountConvert.ts", "src/db/billCallTables.ts", "src/engine/callbacks.ts", "src/engine/host.ts", "src/policy/billCall.ts"]);
   });
 });
 

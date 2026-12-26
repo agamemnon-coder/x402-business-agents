@@ -6,6 +6,7 @@ import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker, { alertsOf, connectOf, oidcOf, type Bindings } from "../cloud/src/worker.js";
 import { ENGINE_MODE } from "../cloud/src/engine/client.js";
+import { EDGE_SCHEMA } from "../cloud/src/edge/schema.js";
 import type { D1Like } from "../cloud/src/store.js";
 import { RECOVERY_REQUESTS_SCHEMA } from "../cloud/src/recovery.js";
 import { newAdminKey } from "../cloud/src/adminKeys.js";
@@ -141,6 +142,11 @@ describe("approval alerts and OAuth, only with every setting they need", () => {
     expect(alertsOf(bindings({ TWILIO_ACCOUNT_SID: "AC1", TWILIO_AUTH_TOKEN: "t", TWILIO_WHATSAPP_FROM: "+1" })).twilio).toEqual({ accountSid: "AC1", authToken: "t", whatsappFrom: "+1" });
     expect(alertsOf(bindings({ RESEND_API_KEY: "re_1" })).email).toBeUndefined();
     expect(alertsOf(bindings({ RESEND_API_KEY: "re_1", ALERT_EMAIL_FROM: "a@b.c" })).email).toBeDefined();
+    // Cloudflare's binding and its sender, with no key (test/cloud-mail-out.test.ts).
+    const mail = { send: async () => ({ messageId: "x" }) };
+    expect(alertsOf(bindings({ ALERT_EMAIL: mail })).email).toBeUndefined();
+    expect(alertsOf(bindings({ ALERT_EMAIL: mail, ALERT_EMAIL_SENDER: "a@b.example" })).email?.name).toBe("cloudflare");
+    expect(alertsOf(bindings({ ALERT_EMAIL: mail, ALERT_EMAIL_SENDER: "a@b.example", RESEND_API_KEY: "re_1", ALERT_EMAIL_FROM: "a@b.example" })).email?.name).toBe("resend");
     expect(alertsOf(bindings({ ALERTS_LIVE_MONEY: "on" })).testMoney).toBe(false);
     expect(alertsOf(bindings({ ALERTS_LIVE_MONEY: "yes" })).testMoney).toBe(true);
   });
@@ -279,6 +285,189 @@ describe("the daily job", () => {
     b.DB.db.exec("DROP TABLE daily_counts; CREATE VIEW daily_counts AS SELECT 'x' AS day, 'y' AS metric, 1 AS n");
     await expect(worker.scheduled({}, b)).resolves.toBeUndefined();
     expect(errors.join("\n")).toMatch(/stats_prune_failed/);
+  });
+});
+
+describe("a run that is not the five-minute one (purser-try has the hourly cron only; Cloudflare ends a cron's run at 15 minutes)", () => {
+  type Call = (tenant: string, name: string) => unknown;
+  /** The deployment's own sanctions list: without it the EU is not asked. */
+  const ownList = () => ({ fetch: async (r: Request) => (new URL(r.url).pathname === SANCTIONS_ASSET_PATH ? new Response(committedSanctionsText()) : new Response("no", { status: 404 })) }) as never;
+  const JOBS = ["engine_checkpoint_schedule", "files_encrypted", "autopilot", "store_sweep", "blob_sweep"];
+  /** A demo deployment whose log lines, engine calls and fetches come in one list, in their order. */
+  const demo = async (call: Call = () => null, over: Partial<Bindings> = {}) => {
+    const seen: string[] = [];
+    for (const m of ["log", "info", "warn", "error"] as const) vi.spyOn(console, m).mockImplementation((line: unknown) => { try { seen.push((JSON.parse(String(line)) as { event: string }).event); } catch { /* not one of ours */ } });
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (u) => { seen.push(new URL(String(u)).host); throw new Error("no network in a test"); });
+    const ns = { idFromName: (n: string) => n, get: () => ({ call: async (t: string, name: string) => { seen.push(name); return { ok: true, value: await call(t, name) }; } }) };
+    const b = bindings({ ENGINE: ns as never, ENGINE_MODE, HANDS_ON: "on", ...over });
+    await worker.fetch(new Request("https://cloud.test/v1/health"), b);
+    /** A visitor's company past its 24 hours. */
+    const visitor = (id: string) => {
+      b.DB.db.prepare("INSERT INTO tenants (id, slug, name, created_at) VALUES (?, ?, 'Try', '2026-01-01T00:00:00Z')").run(id, id);
+      b.DB.db.prepare("INSERT INTO try_companies (tenant_id, created_at, expires_at, pool, visitor_sha256) VALUES (?, '2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z', 'public', 'x')").run(id);
+    };
+    seen.length = 0;
+    return { b, seen, visitor, count: (e: string) => seen.filter((x) => x === e).length };
+  };
+  const active = (b: ReturnType<typeof bindings>) => { b.DB.db.prepare("INSERT INTO tenants (id, slug, name, created_at) VALUES ('t_acme01', 'acme', 'Acme', '2026-11-01T00:00:00Z')").run(); b.DB.db.prepare("INSERT INTO security_events (tenant_id, id, at, kind, actor, detail_json) VALUES ('t_acme01', 'se_1', ?, 'session.created', 'u', '{}')").run(new Date().toISOString()); };
+  const frozen = (b: ReturnType<typeof bindings>) => { b.DB.db.exec("CREATE TABLE IF NOT EXISTS platform_freeze (id TEXT PRIMARY KEY CHECK (id = 'freeze'), on_since TEXT, by TEXT, reason TEXT, updated_at TEXT NOT NULL)"); b.DB.db.prepare("INSERT INTO platform_freeze (id, on_since, by, reason, updated_at) VALUES ('freeze', '2026-12-21T10:00:00Z', 'ops', 'drill', '2026-12-21T10:00:00Z')").run(); };
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("wipes the visitors' companies first, then the guard, once, before every job that opens the engines or reads much", async () => {
+    const { b, seen, visitor, count } = await demo(() => null, { ASSETS: ownList() });
+    visitor("t_try_aaaaaa1");
+    await worker.scheduled({ cron: "17 * * * *" }, b);
+    expect(count("guard_pass")).toBe(1);
+    expect(seen.indexOf("wipe")).toBeGreaterThanOrEqual(0);
+    expect(seen.indexOf("wipe")).toBeLessThan(seen.indexOf("guard_pass"));
+    for (const job of [...JOBS, "retention_run", "webgate.ec.europa.eu", "mds3.fidoalliance.org"]) expect([job, seen.indexOf(job) > seen.indexOf("guard_pass")]).toEqual([job, true]);
+    expect(b.DB.db.prepare("SELECT wiped_at IS NOT NULL AS gone FROM try_companies").all()).toEqual([{ gone: 1 }]);
+  });
+
+  it("during the platform freeze too: it only tightens", async () => {
+    const { b, count } = await demo();
+    frozen(b);
+    await worker.scheduled({}, b);
+    expect([count("guard_pass"), count("daily_jobs_frozen"), count("retention_run")]).toEqual([1, 1, 0]);
+  });
+
+  /** Runs the clock on until `done`, with everything that is not a timer going its own way. */
+  const until = async (done: () => boolean, seconds: number) => {
+    for (let s = 0; s < seconds && !done(); s++) { await vi.advanceTimersByTimeAsync(1000); for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); }
+    expect(done()).toBe(true);
+  };
+
+  it("a wipe whose engine never answers holds the guard up a minute, not the hour; the jobs after it run too", async () => {
+    const { b, visitor, count } = await demo((_t, name) => (name === "wipe" ? new Promise(() => undefined) : null));
+    visitor("t_try_aaaaaa1");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const kept: Promise<unknown>[] = [];
+    void worker.scheduled({}, b, { waitUntil: (p) => { kept.push(p); } });
+    await until(() => count("guard_pass") === 1, 90);
+    await until(() => count("blob_sweep") === 1, 60);
+    // What still runs is Cloudflare's to wait for, to the end of the run.
+    expect(kept.length).toBeGreaterThan(0);
+    expect(count("job_goes_on_beside")).toBe(1);
+  }, 60_000);
+
+  /** What starts by itself (a loosened setting, a CFO's leave) in `seen`, by the statement that asks for it. */
+  const watched = (b: ReturnType<typeof bindings>, seen: string[], hangs = false) => {
+    const real = b.DB.prepare.bind(b.DB);
+    b.DB.prepare = (q: string) => {
+      const what = /pending_changes p JOIN .*'wait:%'/.test(q) ? "loosened" : /FROM security_events e JOIN tenants t .*LIMIT 100$/.test(q) ? "leaves" : null, s = real(q);
+      if (what) seen.push(what);
+      return what && hangs ? ({ ...s, bind: () => ({ ...s, all: () => new Promise(() => undefined) }), all: () => new Promise(() => undefined) } as never) : s;
+    };
+  };
+
+  it("what starts by itself now goes before the guard, not in the freeze, and holds it up a minute each at most", async () => {
+    const own = (seen: string[]) => seen.filter((x) => ["loosened", "leaves", "guard_pass"].includes(x));
+    const { b, seen, count } = await demo();
+    watched(b, seen);
+    await worker.scheduled({}, b);
+    expect(own(seen)).toEqual(["loosened", "leaves", "guard_pass"]);
+    seen.length = 0;
+    frozen(b);
+    await worker.scheduled({}, b);
+    expect(own(seen)).toEqual(["guard_pass"]);
+    b.DB.db.exec("UPDATE platform_freeze SET on_since = NULL");
+    watched(b, seen, true);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    seen.length = 0;
+    void worker.scheduled({}, b);
+    await until(() => count("guard_pass") === 1, 130);
+    expect(count("job_goes_on_beside")).toBe(2);
+  }, 60_000);
+
+  it("a guard that never ends keeps none of the other jobs from running", async () => {
+    const { b, count } = await demo((_t, name) => (name === "guardFrozen" ? new Promise(() => undefined) : null));
+    active(b);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    void worker.scheduled({}, b);
+    await until(() => count("job_goes_on_beside") === 1, 330);
+    await until(() => count("blob_sweep") === 1, 300);
+    expect(count("guard_pass")).toBe(0);
+  }, 60_000);
+
+  it("what is a day's work runs once a day, whatever the cron: the wipe and the guard every hour", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-26T00:17:00Z"));
+    const { b, seen, visitor, count } = await demo();
+    await worker.scheduled({}, b);
+    const first = JOBS.filter((j) => j !== "autopilot").map(count);
+    expect(first).toEqual([1, 1, 1, 1]);
+    vi.setSystemTime(new Date("2026-12-26T01:17:00Z"));
+    seen.length = 0;
+    visitor("t_try_aaaaaa1");
+    await worker.scheduled({}, b);
+    expect(JOBS.filter((j) => j !== "autopilot").map(count)).toEqual([0, 0, 0, 0]);
+    expect([count("wipe"), count("guard_pass"), count("retention_run")]).toEqual([1, 1, 1]);
+    vi.setSystemTime(new Date("2026-12-27T00:17:00Z"));
+    seen.length = 0;
+    await worker.scheduled({}, b);
+    expect(JOBS.filter((j) => j !== "autopilot").map(count)).toEqual(first);
+  });
+
+  it.each([["done", 0], ["failed after the books came in, so taken again", 1]])("what the nightly autopilot brings from a company's engine, up to a day old, the guard still reads in that run; without it one pass (%s)", async (_name, again) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const night = Date.parse("2026-12-26T00:17:00Z");
+    vi.setSystemTime(new Date(night));
+    // From half an hour after the autopilot of the night before: an hour from now it is past the guard's day.
+    const engine: Record<string, () => unknown> = {
+      sync: () => { b.DB.db.prepare("INSERT OR IGNORE INTO audit_rows (tenant_id, seq, ts, actor, event, subject, payload_json, prev_hash, row_hash) VALUES ('t_acme01', 1, ?, 'x', 'payee.changed', 'c1', '{\"vendor\":\"Bakker BV\"}', 'p', 'h')").run(new Date(night - 23.5 * 3_600_000).toISOString()); return { ledger_entries: 0, vault_added: [], fed: true, error: null }; },
+      invoices: () => { if (again) throw new Error("no invoices"); return []; }, status: () => ({ chains: { audit: true, ledger: true } }), guardFrozen: () => [], guardPaused: () => [],
+    };
+    const { b, seen, count } = await demo((_t, name) => engine[name]?.() ?? null);
+    b.DB.db.prepare("INSERT INTO tenants (id, slug, name, created_at) VALUES ('t_acme01', 'acme', 'Acme', '2026-11-01T00:00:00Z')").run();
+    b.DB.db.exec(EDGE_SCHEMA);
+    b.DB.db.prepare("INSERT INTO engine_companies (tenant_id, first_at) VALUES ('t_acme01', '2026-12-01T00:00:00Z')").run();
+    await worker.scheduled({}, b);
+    const first = [...seen];
+    vi.setSystemTime(new Date(night + 3_600_000));
+    seen.length = 0;
+    await worker.scheduled({}, b);
+    expect(b.DB.db.prepare("SELECT tenant_id, severity FROM guard_incidents").all()).toEqual([{ tenant_id: "t_acme01", severity: "medium" }]);
+    expect(first.filter((x) => x === "sync" || x === "guard_pass")).toEqual(["guard_pass", "sync", "guard_pass"]);
+    expect([count("sync"), count("guard_pass")]).toEqual([again, 1 + again]);
+  });
+
+  it("a list nobody gave is asked for again after three hours by the five-minute cron, one list a run; not sooner, and not during the freeze", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const at = (h: number) => vi.setSystemTime(new Date(Date.parse("2026-12-26T03:17:00Z") + h * 3_600_000));
+    at(0);
+    const { b, seen, count } = await demo(() => null, { HANDS_ON: "off", ASSETS: ownList() });
+    const lists = () => [count("mds3.fidoalliance.org"), count("webgate.ec.europa.eu")];
+    await worker.scheduled({ cron: "17 3 * * *" }, b);
+    expect(lists()).toEqual([1, 1]);
+    const five = async (h: number) => { at(h); seen.length = 0; await worker.scheduled({ cron: GUARD_CRON }, b); return lists(); };
+    expect(await five(0.1)).toEqual([0, 0]);
+    expect(await five(2.95)).toEqual([0, 0]);
+    expect(await five(3.05)).toEqual([1, 0]);
+    // The guard comes first there, and the second list has the next run.
+    expect(seen.indexOf("guard_pass")).toBeLessThan(seen.indexOf("mds3.fidoalliance.org"));
+    expect(await five(3.15)).toEqual([0, 1]);
+    expect(await five(3.25)).toEqual([0, 0]);
+    frozen(b);
+    expect(await five(7)).toEqual([0, 0]);
+  }, 60_000);
+});
+
+describe("guard_ok by the deployment's own rhythm", () => {
+  const okAfter = async (minutes: number, over: Partial<Bindings>) => {
+    const b = bindings(over);
+    const ask = async () => ((await (await worker.fetch(new Request("https://cloud.test/v1/health"), b)).json()) as { guard_ok: boolean }).guard_ok;
+    await ask();
+    b.DB.db.exec("CREATE TABLE IF NOT EXISTS guard_runs (tenant_id TEXT NOT NULL, at TEXT NOT NULL, findings_hash TEXT NOT NULL, triaged INTEGER NOT NULL, PRIMARY KEY (tenant_id, at))");
+    b.DB.db.prepare("INSERT OR REPLACE INTO guard_runs (tenant_id, at, findings_hash, triaged) VALUES ('t_guard_pass', 'last', ?, 0)").run(new Date(Date.now() - minutes * 60_000).toISOString());
+    return ask();
+  };
+  it("twenty minutes, unless the configuration says that the only cron is hourly: then eighty", async () => {
+    expect([await okAfter(19, {}), await okAfter(21, {})]).toEqual([true, false]);
+    expect([await okAfter(75, { GUARD_EVERY: "hourly" }), await okAfter(81, { GUARD_EVERY: "hourly" })]).toEqual([true, false]);
+  });
+  it("any other word, and the production deployment whatever it says, is held to twenty", async () => {
+    for (const GUARD_EVERY of ["", "Hourly", "60", "daily", "true"]) expect([GUARD_EVERY, await okAfter(21, { GUARD_EVERY })]).toEqual([GUARD_EVERY, false]);
+    expect(await okAfter(21, { GUARD_EVERY: "hourly", DEPLOYMENT: "production" })).toBe(false);
   });
 });
 

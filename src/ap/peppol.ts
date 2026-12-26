@@ -148,6 +148,13 @@ export function looksLikeXml(bytes: Uint8Array): boolean {
 
 const SCALE = 6;
 const ONE = 10n ** BigInt(SCALE);
+/** A decimal with any number of places up to thirty, as an exact fraction: a quantity or a unit price; null when it is none. */
+function exact(s: string): { n: bigint; d: bigint } | null {
+  const m = /^\s*([+-])?(?=\.?\d)(\d{0,15})(?:\.(\d{0,30}))?\s*$/.exec(s);
+  if (!m) return null;
+  const n = BigInt(`${m[2]}${m[3] ?? ""}`);
+  return { n: m[1] === "-" ? -n : n, d: 10n ** BigInt((m[3] ?? "").length) };
+}
 /** A decimal string as an integer of millionths; null when it is not a plain decimal. */
 function micro(s: string): bigint | null {
   const m = /^\s*([+-])?(\d{1,15})(?:\.(\d{1,6}))?\s*$/.exec(s);
@@ -388,14 +395,15 @@ export function receivePeppol(bytes: Uint8Array | string, opts: { filed?: boolea
 
   // ── Each line's net amount (R120) ──
   for (const l of lineEls) {
-    const qty = micro(t(child(l, cbc, qtyName)));
-    const price = micro(t(at(l, C("Price"), B("PriceAmount"))));
+    const qty = exact(t(child(l, cbc, qtyName)));
+    const price = exact(t(at(l, C("Price"), B("PriceAmount"))));
     const baseRaw = t(at(l, C("Price"), B("BaseQuantity")));
-    const base = baseRaw ? micro(baseRaw) : ONE;
+    const base = baseRaw ? exact(baseRaw) : { n: 1n, d: 1n };
     const net = micro(t(child(l, cbc, "LineExtensionAmount")));
-    if (qty === null || price === null || !base || net === null) continue;
+    if (qty === null || price === null || !base?.n) broke("PEPPOL-EN16931-R120", `line ${t(child(l, cbc, "ID")).slice(0, 20)}: its quantity, price or base quantity is missing or not a number code can work with, so its net amount cannot be checked`);
+    if (qty === null || price === null || !base?.n || net === null) continue;
     const ac = kids(l, cac, "AllowanceCharge").map((a) => ({ charge: t(child(a, cbc, "ChargeIndicator")).toLowerCase() === "true", amount: micro(t(child(a, cbc, "Amount"))) ?? 0n }));
-    const want = round2((qty * price) / base + sum(ac.filter((a) => a.charge).map((a) => a.amount)) - sum(ac.filter((a) => !a.charge).map((a) => a.amount)));
+    const want = round2((qty.n * price.n * base.d * ONE) / (qty.d * price.d * base.n) + sum(ac.filter((a) => a.charge).map((a) => a.amount)) - sum(ac.filter((a) => !a.charge).map((a) => a.amount)));
     if (net !== want) broke("PEPPOL-EN16931-R120", `line ${t(child(l, cbc, "ID")).slice(0, 20)}: net ${money(net)} printed, ${money(want)} from quantity × price`);
   }
 
@@ -410,7 +418,9 @@ export function receivePeppol(bytes: Uint8Array | string, opts: { filed?: boolea
 
   // ── Purser's flags for payment ──
   const findings: Finding[] = v.map((x) => ({ code: "peppol_rule", level: "review", detail: `${x.rule.startsWith("PURSER-") ? "Purser's payment rule" : "Peppol BIS 3.0 rule"} ${x.rule} broken: ${x.message}. A person checks the invoice with the supplier before anything is paid` }));
-  const sameName = (a: string, b: string) => a.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "") === b.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  // Two names with no letter or digit in them are not the same name: they are no names.
+  const plainName = (a: string) => a.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  const sameName = (a: string, b: string) => plainName(a) !== "" && plainName(a) === plainName(b);
   if (invoice.payee && !(sameName(invoice.payee.name, invoice.seller.name) || sameName(invoice.payee.name, invoice.seller.tradingName))) {
     findings.push({ code: "peppol_payee_not_seller", level: "review", detail: `the invoice names a payee, "${invoice.payee.name.slice(0, 80)}", who is not the seller (factoring or a collection agent): a person confirms with the supplier on a number on file` });
   }
@@ -425,12 +435,18 @@ export function receivePeppol(bytes: Uint8Array | string, opts: { filed?: boolea
   if (NOT_A_BILL[typeCode]) findings.push({ code: "peppol_not_a_bill", level: "review", detail: `the e-invoice calls itself ${NOT_A_BILL[typeCode]} (type ${typeCode}), which asks for no payment: a person asks the supplier for the invoice` });
   if (invoice.kind === "invoice" && (pay ?? 0n) < 0n) findings.push({ code: "credit_note", level: "review", detail: "a negative amount due: the supplier owes this, nothing is paid; a person sets it against the next invoice" });
 
+  // 24 Dec 2026: money the invoice says is already paid, where its amount due does not take it off: a payment on account
+  // (cac:PrepaidPayment) the totals leave out. A person decides what is owed.
+  const onAccount = kids(root, cac, "PrepaidPayment").map((x) => t(child(x, cbc, "PaidAmount"))).filter((x) => x && micro(x) !== 0n);
+  const paid = onAccount.length && (onAccount.some((x) => micro(x) === null) || sum(onAccount.map(micro)) !== (micro(invoice.totals.prepaid) ?? 0n)) ? `Already paid: ${onAccount.map((x) => shown(currency, x.slice(0, 30))).join(", ")}` : "";
+  if (paid) findings.push({ code: "peppol_prepaid", level: "review", detail: `the e-invoice itself says: ${paid[0]!.toLowerCase() + paid.slice(1)}, and its amount due ${shown(currency, invoice.totals.payable)} does not take that off; a person checks with the supplier what is still owed before anything is paid` });
+
   const reading = readingOf(invoice);
   // The supplier collects it (UNTDID 4461 codes 49 and 59): kept with the document, and one of the inbox's own findings
   // (direct_debit, src/policy/debitHold.ts), so a person can release it as they can the same words on a PDF.
   const collects = payments.map((p) => debitCode(p.code)).find((x) => x !== null) ?? null;
-  const drawn = renderText(invoice), past = pastBounds(drawn), read = inLines(drawn);
-  return { invoice, violations: v, reading, text: read.text, ...(past ? { past } : {}), brief: renderText({ ...invoice, notes: [], terms: "", lines: [] }), findings: [...findings, ...read.findings], ...(collects ? { collects } : {}) };
+  const drawn = renderText(invoice, paid), past = pastBounds(drawn), read = inLines(drawn);
+  return { invoice, violations: v, reading, text: read.text, ...(past ? { past } : {}), brief: renderText({ ...invoice, notes: [], terms: "", lines: [] }, paid), findings: [...findings, ...read.findings], ...(collects ? { collects } : {}) };
 }
 
 /** The fields Purser's checks take, from their UBL places. */
@@ -451,7 +467,7 @@ const group = (i: string) => i.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 const shown = (cur: string, s: string) => { const f = fmt(s); if (!f) return `${cur} ${s}`; const neg = f.startsWith("-"); const [i, d] = f.replace("-", "").split("."); return `${neg ? "-" : ""}${cur} ${group(i!)}.${d}`; };
 
 /** The invoice as a supplier's document would print it, in English labels: the words every text check reads. */
-function renderText(x: PeppolInvoice): string {
+function renderText(x: PeppolInvoice, paid: string): string {
   const pay = x.payments.find((p) => p.account) ?? x.payments[0];
   const acct = pay?.account.toUpperCase() ?? "";
   return [
@@ -469,6 +485,7 @@ function renderText(x: PeppolInvoice): string {
     `Subtotal ${shown(x.currency, x.totals.taxExclusive)}`,
     `VAT ${shown(x.currency, x.totals.tax)}`,
     `Total due ${shown(x.currency, x.totals.payable)}`,
+    ...(paid ? [paid] : []),
     "",
     ...x.notes,
     ...(x.terms ? [`Payment terms: ${x.terms}`] : []),

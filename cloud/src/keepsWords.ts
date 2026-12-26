@@ -98,8 +98,8 @@ const en = {
   title: "Your month with Purser", annex: "Annex", accountant_title: "For the accountant",
   no_name: "Your company", all: "Came in",
   how: {
-    row: { alone: "Paid without you", signed: "Paid after a signature", cleared: "Held, but it was fine", unsaid: "Paid, who decided is not on record", bank: "Paid by your own bank", failed: "Sent, but failed or came back", way: "Decided, on its way", aside: "Set aside, not paid", stopped: "Stopped and not paid", refused: "Turned down by you", waiting: "Waiting for you", checked: "Checked, nothing found, not paid", open: "Not finished" },
-    tag: { alone: "paid without you", signed: "signed", cleared: "held, but it was fine", unsaid: "paid", bank: "paid by your own bank", failed: "failed or came back", way: "on its way", aside: "set aside", stopped: "stopped", refused: "turned down", waiting: "waiting", checked: "checked", open: "not finished" },
+    row: { alone: "Paid without you", signed: "Paid after a signature", cleared: "Held, but it was fine", unsaid: "Paid, who decided is not on record", bank: "Paid by your own bank", elsewhere: "Paid another way, by you", failed: "Sent, but failed or came back", way: "Decided, on its way", aside: "Set aside, not paid", stopped: "Stopped and not paid", refused: "Turned down by you", waiting: "Waiting for you", checked: "Checked, nothing found, not paid", open: "Not finished" },
+    tag: { alone: "paid without you", signed: "signed", cleared: "held, but it was fine", unsaid: "paid", bank: "paid by your own bank", elsewhere: "paid another way", failed: "failed or came back", way: "on its way", aside: "set aside", stopped: "stopped", refused: "turned down", waiting: "waiting", checked: "checked", open: "not finished" },
   } as HowWords,
   invoices: "Invoices", amount: "Amount",
   n: (k: number) => (k <= 3 ? EN_SMALL[k]! : grouped(k, "en")),
@@ -187,8 +187,8 @@ const nl: Words = {
   title: "Je maand met Purser", annex: "Bijlage", accountant_title: "Voor de accountant",
   no_name: "Je bedrijf", all: "Binnengekomen",
   how: {
-    row: { alone: "Betaald zonder jou", signed: "Betaald na een handtekening", cleared: "Tegengehouden, bleek goed", unsaid: "Betaald, wie besliste is niet vastgelegd", bank: "Betaald door je eigen bank", failed: "Verstuurd, mislukt of teruggekomen", way: "Besloten, onderweg", aside: "Terzijde gelegd, niet betaald", stopped: "Gestopt en niet betaald", refused: "Door jou afgewezen", waiting: "Wacht op jou", checked: "Gecontroleerd, niets gevonden, niet betaald", open: "Niet afgerond" },
-    tag: { alone: "betaald zonder jou", signed: "getekend", cleared: "tegengehouden, bleek goed", unsaid: "betaald", bank: "betaald door je eigen bank", failed: "mislukt of teruggekomen", way: "onderweg", aside: "terzijde gelegd", stopped: "gestopt", refused: "afgewezen", waiting: "wacht", checked: "gecontroleerd", open: "niet afgerond" },
+    row: { alone: "Betaald zonder jou", signed: "Betaald na een handtekening", cleared: "Tegengehouden, bleek goed", unsaid: "Betaald, wie besliste is niet vastgelegd", bank: "Betaald door je eigen bank", elsewhere: "Door jou op een andere manier betaald", failed: "Verstuurd, mislukt of teruggekomen", way: "Besloten, onderweg", aside: "Terzijde gelegd, niet betaald", stopped: "Gestopt en niet betaald", refused: "Door jou afgewezen", waiting: "Wacht op jou", checked: "Gecontroleerd, niets gevonden, niet betaald", open: "Niet afgerond" },
+    tag: { alone: "betaald zonder jou", signed: "getekend", cleared: "tegengehouden, bleek goed", unsaid: "betaald", bank: "betaald door je eigen bank", elsewhere: "op een andere manier betaald", failed: "mislukt of teruggekomen", way: "onderweg", aside: "terzijde gelegd", stopped: "gestopt", refused: "afgewezen", waiting: "wacht", checked: "gecontroleerd", open: "niet afgerond" },
   },
   invoices: "Facturen", amount: "Bedrag",
   n: (k) => (k <= 3 ? NL_SMALL[k]! : grouped(k, "nl")),

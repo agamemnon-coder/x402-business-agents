@@ -309,7 +309,7 @@ describe("the period lock against a row written around the ledger with a date of
     postEntry(db, { date: "2026-10-21", description: "Payment B", created_by: "test", source_key: "pay:B", lines: [
       { account: "2100", debit: 200, currency: "EUR" }, { account: "1200", credit: 200, currency: "EUR" }] }, new Date("2026-10-20T12:00:00Z"));
     // And a lock whose own time is a moment before the last entry's (made beside it on another clock).
-    closeMonth(db, "2026-10", "cfo", new Date("2026-10-20T11:59:00Z"));
+    lockMonth(db, "2026-10", "cfo", new Date("2026-10-20T11:59:00Z"));
     expect(periodLockCheck(db, ledgerRows(db))).toEqual({ closed_through: "2026-10", ok: true, breaches: [] });
     expect(header(datevBuchungsstapel(db, "2026-10", T("2026-12-01")).csv)[20]).toBe("1");
   });

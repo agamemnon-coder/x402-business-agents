@@ -17,10 +17,12 @@
 // A look-up that fails answers nothing. The ordinary sync asks (src/ap/pay.ts syncPayments), read only and without the
 // payment's signature, once the payment can no longer be tried again itself; until then its own re-run asks. Planning the
 // bill asks too. When the bank keeps failing, a person reads why on the invoice, and nothing is paid.
+import { accountMark } from "../db/accountMark.js";
 import { AirwallexError } from "../airwallex/client.js";
 import type { Conversion } from "../airwallex/port.js";
 import { failureWords } from "../airwallex/routedRail.js";
 import { audit } from "../audit/log.js";
+import { sentUnread } from "../payouts/sentBeforeRestore.js";
 import type { DB } from "../db/open.js";
 import { negotiatedOriginal, partyOf, sameBill, type LedgerBill } from "../lib/invoiceKey.js";
 import { fromCents } from "../lib/money.js";
@@ -47,7 +49,7 @@ interface Unanswered { proposalId: string; key: string; status: string; expiresA
 
 /** The bill these terms pay, as the duplicate guards compare it. */
 export function billOf(db: DB, t: { invoice_no: string; vendor?: string | null; negotiation?: { original_invoice_no?: string } | null }, accountSha256?: string): LedgerBill {
-  return { no: t.invoice_no, party: { ...partyOf(db, t.invoice_no), ...(t.vendor ? { vendor: t.vendor } : {}), ...(accountSha256 ? { accountSha256 } : {}) }, original: t.negotiation?.original_invoice_no ?? negotiatedOriginal(db, t.invoice_no) };
+  return { no: t.invoice_no, party: { ...partyOf(db, t.invoice_no), ...(t.vendor ? { vendor: t.vendor } : {}), ...(accountSha256 ? { accountSha256: accountMark(db, accountSha256) } : {}) }, original: t.negotiation?.original_invoice_no ?? negotiatedOriginal(db, t.invoice_no) };
 }
 
 /** Every conversion of a payment that was started and has no answer on record. */
@@ -72,12 +74,14 @@ export function conversionUnanswered(db: DB, proposalId: string): boolean {
 }
 
 /**
- * Whether a FAILED payment, or a batch with its lines, may have reached the bank: a payout that may have gone out, or a
- * conversion with no answer. Everything that closes a failed payment, or offers its bill again, asks this first.
+ * Whether a payment past its signature, or a batch with its lines, may have reached the bank: a payout that may have gone
+ * out (also of one restored to before it was sent, src/payouts/sentBeforeRestore.ts), or a FAILED one's conversion with
+ * no answer. Everything that closes a failed payment, or offers its bill again, asks this first.
  */
 export function mayHaveReachedBank(db: DB, proposalId: string): boolean {
   const p = db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string } | undefined;
-  return p?.status === "FAILED" && (payoutUnderWay(db, proposalId) !== null || conversionUnanswered(db, proposalId));
+  if (!p || p.status === "PENDING_APPROVAL") return false;
+  return payoutUnderWay(db, proposalId) !== null || sentUnread(db, proposalId) || (p.status === "FAILED" && conversionUnanswered(db, proposalId));
 }
 
 const wordsOf = (c: Unanswered): string => {

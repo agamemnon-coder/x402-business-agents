@@ -125,7 +125,7 @@ async function ownByCode(c: AskCtx, who: AskAuditWho, o: { question: string; las
   }
   const ctx = { sql: c.env.sql, tenantId: who.tenantId, owner: o.owner, now: c.now, origin: c.env.origin ?? "" };
   try {
-    const got = (await ownAnswer(ctx, o.question, o.lang, o.context)) ?? (o.lastUser ? await ownAnswer(ctx, `${tidy(o.context?.kind === "invoice" ? o.lastUser.replace(/\bAP-[A-Z0-9-]{1,40}/gi, " ") : o.lastUser).slice(0, 300)} ${o.question}`, o.lang, o.context) : null);
+    const got = (await ownAnswer(ctx, o.question, o.lang, o.context)) ?? (o.lastUser ? await ownAnswer(ctx, `${tidy(o.context?.kind === "invoice" ? o.lastUser.replace(/\bAP-[A-Z0-9-]{1,40}/gi, " ") : o.lastUser).slice(0, 300)}\n${o.question}`, o.lang, o.context) : null);
     if (!got) {
       await askTally(c.env.sql, "docs", c.now);
       await auditAskAnswer(who, { mode: "docs", tools: 0 });
@@ -251,7 +251,7 @@ function liveAnswer(o: LiveOpts): (line: (o: unknown) => void) => Promise<void> 
           }
           // Each new source with its own words, so a citation is checked against the one it names (a passage), or the read it came from (a record).
           if (!r.isError) gate.learn(r.text, r.sources.map((x) => (x.chunk ? `${x.chunk.title}\n${x.chunk.text}` : r.text)));
-          line({ type: "step", id, tool: u.name, args: maskAccounts(argWords(u.input)), label: r.step.label, detail: r.step.detail, state: "done", ok: r.step.ok });
+          line({ type: "step", id, tool: u.name, args: maskAccounts(argWords(u.input)), label: maskAccounts(r.step.label), detail: maskAccounts(r.step.detail), state: "done", ok: r.step.ok });
           // The rows it read, as a card the page draws (./cards.ts): the demo company's records, as returned.
           if (!toolCtx.tenant && !r.isError && r.data) { const card = await cardOf(u.name, r.data, demoDetail(toolCtx, runAskTool)).catch(() => null); if (card) line({ type: "card", card }); }
           results.push({ type: "tool_result", tool_use_id: u.id, content: r.text, ...(r.isError ? { is_error: true } : {}) });
@@ -382,7 +382,7 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
             const card = await cardOf(records.tool, r.data, demoDetail(toolCtx, runAskTool)).catch(() => null);
             return streamed(c, async (line) => {
               line({ type: "meta", mode: "records", ai_generated: false, sources: src, live: false });
-              line({ type: "step", id: "s1", tool: r.step.tool, args: maskAccounts(argWords(records.args)), label: r.step.label, detail: r.step.detail, state: "done", ok: true });
+              line({ type: "step", id: "s1", tool: r.step.tool, args: maskAccounts(argWords(records.args)), label: maskAccounts(r.step.label), detail: maskAccounts(r.step.detail), state: "done", ok: true });
               if (card) line({ type: "card", card });
               line({ type: "delta", text });
               line({ type: "done", mode: "records", ai_generated: false, cited: [1], note: null, reason: OFF_WORDS[why], steps: 1 });

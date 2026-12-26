@@ -10,7 +10,7 @@ import type { Notice, Delivery } from "../../src/ops/uptime.js";
 
 /** What the send_email binding offers (the structured send() of Cloudflare's Email Sending Workers API). */
 export interface SendEmailBinding {
-  send(m: { to: string; from: { email: string; name: string }; subject: string; text: string; replyTo?: string }): Promise<{ messageId?: string }>;
+  send(m: { to: string; from: { email: string; name: string }; subject: string; text: string; html?: string; replyTo?: string }): Promise<{ messageId?: string }>;
 }
 export const PILOT_MAIL_ENV = { binding: "PILOT_EMAIL", to: "PILOT_EMAIL_TO", from: "PILOT_EMAIL_FROM" } as const;
 export const PILOT_MAIL_FROM_DEFAULT = "pilot@purseragent.com";

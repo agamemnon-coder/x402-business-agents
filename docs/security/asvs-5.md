@@ -70,7 +70,7 @@ Not applicable is a thing Purser does not have: passwords, one-time codes, WebRT
 
 | Requirement | Level | What it is about | Verdict | What it rests on |
 |---|---|---|---|---|
-| V1.1.1 | 2 | Input decoded once, before checking | Pass | zod reads every body after one JSON parse; e-invoice XML and mail parts are decoded once (`src/ap/xmlStrict.ts`, `src/ap/eml.ts`) |
+| V1.1.1 | 2 | Input decoded once, before checking | Pass | zod reads every body after one JSON parse; e-invoice XML and mail parts are decoded once (`src/ap/xmlStrict.ts`, `src/lib/eml.ts`) |
 | V1.1.2 | 2 | Output encoded last | Pass | pages escape at the point of writing (`escAttr`, `esc`); the console writes text nodes (`cloud/src/console.ts`) |
 | V1.2.1 | 1 | Encoding per context | Pass | `cloud/src/console.ts` escAttr and json; the console writes text nodes |
 | V1.2.2 | 1 | URLs built from untrusted data | Pass | `encodeURIComponent` on every path part; only https links are drawn (`src/lib/publicUrl.ts`) |

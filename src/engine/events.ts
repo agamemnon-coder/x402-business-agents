@@ -10,6 +10,7 @@
 // The list is read from the audit( calls of what the engine host runs: src/ap, src/claude, src/passkey,
 // src/policy/approvals.ts, src/executors (the payment executors), src/payouts, src/vault and the treasury's seed
 // (src/agents/euroBill.ts). src/ledger writes no audit rows.
+import { SILENT_AGENT } from "../lib/noProposal.js";
 
 
 export interface EngineEvent {
@@ -92,6 +93,8 @@ const EVENTS: Record<string, Pick> = {
   "ap.received": (p) => ({ status: p.status, read_by: p.read_by, amount: p.total, currency: p.currency, findings: codes(p.findings), read_again: p.read_again === true ? true : undefined, practice: p.practice === true ? true : undefined,
     source: p.read_again !== true && typeof p.source === "string" && /^[a-z_]{1,20}$/.test(p.source) ? p.source : undefined }),
   "ap.status": (p) => ({ status: p.to, from: p.from, proposal_id: p.proposal_id }),
+  "ap.paid_elsewhere": copy("how"),
+  "ap.paid_elsewhere_reopened": copy("how"),
   "ap.duplicate_document": copy("invoice_id"),
   "ap.duplicate_cleared": NONE,
   // 22 Dec 2026: which fields a person changed, by name; never what they said before or after.
@@ -188,7 +191,7 @@ const EVENTS: Record<string, Pick> = {
   }),
   // 21 Nov: a payment within the limit to pay alone that went to the CFO instead (src/ap/pay.ts payAlone): who did not
   // say pay (code, checker, payer, cash, limit) and why, masked, so a page and a recorded walk can say it.
-  "ap.alone_declined": (p) => ({ by: typeof p.by === "string" ? p.by : undefined, why: masked(p.why, 240) }),
+  "ap.alone_declined": (p) => ({ by: typeof p.by === "string" ? p.by : undefined, why: masked(p.why, 240), silent: typeof p.why === "string" && Object.hasOwn(SILENT_AGENT, p.why) ? SILENT_AGENT[p.why] : undefined }),
   // The passkey (src/passkey).
   "passkey.enrolment_opened": NONE,
   "passkey.pending": NONE,

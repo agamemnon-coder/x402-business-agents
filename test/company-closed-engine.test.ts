@@ -12,6 +12,7 @@ import type { Sql } from "../cloud/src/store.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { closedPayoutWords } from "../src/policy/emergencyStop.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
+import { setSetting } from "../src/world/settings.js";
 import { ORIGIN, RP, signIn, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 // The sample invoice is due 16 Nov 2026 and the engine runs on the real clock: the date is held a week before it.
@@ -134,6 +135,8 @@ describe("one read of the company's row that fails, right before a payment is se
       return s.first(q, a);
     } }) as Sql;
     c.env.engine = engines(sql);
+    // Most of the test euros are spoken for, so this payment takes a currency exchange first: the first of the two steps at the bank.
+    await c.env.engine(t.id).status(); setSetting(ledger(), "treasury", "eur_obligations", "148500.00");
     const p = await signedInWindow();
     at(T0.getTime() + 11 * 60_000);
     armed = true;

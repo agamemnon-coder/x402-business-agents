@@ -70,7 +70,8 @@ renews with breaks renewal.
 ### purseragent.com: mail through Cloudflare (15 December 2026)
 
 Until 15 December the domain took and sent no mail (`MX 0 .`, `v=spf1 -all`). Since then it does both, through Cloudflare
-only, for the pilot desk's notice to the owner (worker/src/pilotMail.ts) and the owner's own addresses:
+only, for the pilot desk's notice to the owner (worker/src/pilotMail.ts), since 26 December Purser Cloud's own mails to a
+company's people from `notices@purseragent.com` (cloud/src/mailOut.ts), and the owner's own addresses:
 
 | Name | Type | Value | Why |
 |---|---|---|---|

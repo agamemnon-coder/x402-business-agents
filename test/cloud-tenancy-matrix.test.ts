@@ -110,7 +110,7 @@ function bValue(path: string, param: string): string | null {
     return ID_BY_PREFIX.find(([p]) => path.startsWith(p))?.[1] ?? null;
   }
   const BY_NAME: Record<string, string> = {
-    credential: b.credential!, request: b.recovery!, sha256: b.sha256!, device: "bravo-laptop", product: "slack", provider: "airwallex",
+    credential: b.credential!, line: b.proposal!, request: b.recovery!, sha256: b.sha256!, device: "bravo-laptop", product: "slack", provider: "airwallex",
     // An approval log's blinded id, of its form: what it answers names no company (test/cloud-approval-log.test.ts).
     log: "b1".repeat(16),
     // An ended pilot's deletion receipt: one of its form; B is no pilot and has none.

@@ -18,11 +18,13 @@ import HelveticaBold from "pdfkit/standard-fonts/HelveticaBold";
 import HelveticaOblique from "pdfkit/standard-fonts/HelveticaOblique";
 import Courier from "pdfkit/standard-fonts/Courier";
 import CourierBold from "pdfkit/standard-fonts/CourierBold";
-import { TRY_ALONE_LIMIT, TRY_FX_QUOTE_MAX_MARKUP_BPS } from "../../../src/config/policy.js";
+import { EUR_FLOOR_CENTS, TRY_ALONE_LIMIT, TRY_FX_QUOTE_MAX_MARKUP_BPS } from "../../../src/config/policy.js";
+import { PRACTICE_FREE_CENTS } from "../../../src/config/practice.js";
 import { applyCompanyDefaults, CLOUD_COMPANY_DEFAULTS, companyDefaultsFor, isDemoCompany, TEST_RUN_DEFAULTS, TRIAL_DEFAULTS } from "../../../src/policy/companyDefaults.js";
 import { useDocStore } from "../../../src/ap/docStore.js";
 import { usePdfReader } from "../../../src/ap/pdfText.js";
 import { readPdfInline } from "../../../src/ap/pdfTextInline.js";
+import { convertAccounts } from "../../../src/db/accountConvert.js";
 import { doDb, type DoStorage } from "../../../src/db/doSql.js";
 import LEDGER from "../../../src/db/ledger.sql";
 import { prepareDb } from "../../../src/db/migrate.js";
@@ -37,8 +39,10 @@ import { bankToText, keptAsItActs, standInBank } from "../../../src/engine/stand
 import "../../../src/policy/taskMandates.js";
 import { useLedgerTenant } from "../../../src/audit/ledgerTenant.js";
 import { useLedgerSeal } from "../../../src/db/ledgerSeal.js";
+import { ledgerSealed } from "../../../src/db/sealedCount.js";
 import { cloudBlobs, type FileStoreEnv } from "../sealedFiles.js";
 import { useSealingKeys, type SealingEnv } from "../sealingEnv.js";
+import { logEvent } from "../log.js";
 import { d1Sql, type D1Like } from "../store.js";
 import { engineFiles, withEngineFiles } from "./fileKey.js";
 import { TenantDb } from "../tenant.js";
@@ -50,6 +54,7 @@ import { companyKeyLog, keyLogging } from "../keylog/setup.js";
 import { bothLogs, companyApprovalLog } from "../approvallog/setup.js";
 import { reapplyKeptRevocations, revocationMirroring } from "../keylog/revocations.js";
 import { frozenForRows, reapplyKeptFreezes } from "./freezesKept.js";
+import { reapplyKeptPayouts } from "./payoutsKept.js";
 import { reapplyKeptStops, stopMirroring } from "./stopsKept.js";
 import { endMirroring, reapplyKeptEnds } from "./approvalsKept.js";
 import { approvalLogAnswer } from "../../../src/approvallog/log.js";
@@ -57,7 +62,8 @@ import { keyLogAnswer } from "../../../src/keylog/log.js";
 import { canaryReporting } from "./canaryAlarm.js";
 import { cloudKeyModels } from "./keyModelsLoad.js";
 import { cloudSanctionsList, withSanctionsList } from "./sanctionsLoad.js";
-import { resendEmail } from "../alerts.js";
+import { mailOf } from "../mailOut.js";
+import type { SendEmailBinding } from "../../../worker/src/pilotMail.js";
 import { SAMPLES } from "./samples.gen.js";
 import { afterProposal } from "./events.js";
 import { readModel } from "./readModel.js";
@@ -68,7 +74,6 @@ import type { GatewayPort } from "../../../src/airwallex/gateway.js";
 import type { Bank } from "../../../src/airwallex/routedRail.js";
 import { cloudGuard } from "./awxGuard.js";
 import { companyStop, wireAirwallex } from "./awxWire.js";
-import { logEvent } from "../log.js";
 import { acceptedOnly, companyKeyKept } from "./companyKeyKept.js";
 import { filedRegister } from "./filedPayouts.js";
 import { proofForGateway } from "./proofForGateway.js";
@@ -121,9 +126,11 @@ export interface HostEnv extends CheckpointSecrets, AnchorSignerEnv, FileStoreEn
    * action runs on the simulated bank, labelled. The kit11 Worker holds the sandbox key; this Worker never does.
    */
   AWX_GATEWAY?: GatewayPort;
-  /** The alert e-mail provider (the Worker's own secrets): owners are e-mailed when the company's checkpoints start afresh. */
+  /** What the Worker mails with (its own secrets, or Cloudflare's binding and its sender; ../mailOut.ts): owners are e-mailed when the company's checkpoints start afresh. */
   RESEND_API_KEY?: string;
   ALERT_EMAIL_FROM?: string;
+  ALERT_EMAIL?: SendEmailBinding;
+  ALERT_EMAIL_SENDER?: string;
 }
 
 /** The Airwallex route table and notes in the object's own SQLite (ids and labels only: never a key, never an account). */
@@ -186,7 +193,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // secrets are read here and nowhere else; the derived key stays in this isolate's memory.
   // Security review item 4: a start afresh is told to every owner, and each new checkpoint goes to the company's webhook.
   const outbound = (url: string, init: RequestInit) => fetch(url, init);
-  const notice = { outbound, retryDelayMs: 500, ...(env.RESEND_API_KEY && env.ALERT_EMAIL_FROM ? { alerts: { email: resendEmail({ apiKey: env.RESEND_API_KEY, from: env.ALERT_EMAIL_FROM }, outbound) } } : {}) };
+  const email = mailOf(env, outbound);
+  const notice = { outbound, retryDelayMs: 500, ...(email ? { alerts: { email } } : {}) };
   // 5 Dec (L1, B4): the anchors are signed, by the company's checkpoint key or by Purser's anchor key in AWS KMS when the
   // owner chose it (PURSER_SIGNER); since 10 Dec their ML-DSA-65 half by a key in Google Cloud KMS when
   // PURSER_GCP_KMS_ML_DSA_KEY and PURSER_GCP_KMS_CREDENTIALS are set. A KMS that cannot be used, or stops signing, makes
@@ -208,10 +216,21 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   useDocStore(db, companyFiles.docs);
   useLedgerSeal(db, companyFiles.seal);
   await companyFiles.enter();
+  // 24 Dec 2026: its accounts as marks and its account numbers encrypted, once and in one transaction, before anything else
+  // here reads or holds one (../../../src/db/accountConvert.ts). A failure leaves the ledger as it was, working, and is said.
+  if (env.PURSER_SEAL_ACCOUNTS === "on") {
+    try {
+      const r = convertAccounts(db);
+      if (r) logEvent("info", "ledger_accounts_marked", { tenant: tenantId, ...r });
+    } catch (e) { logEvent("error", "ledger_accounts_not_marked", { tenant: tenantId, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); }
+  }
+  // A sandbox company (../pilot.ts): test IBANs only, also on what is uploaded or mailed, and test euros enough for its
+  // practice invoices. Read when the engine opens; a company never leaves the sandbox, so what was read stays true.
+  const sandbox = (await companyMode(sql, tenantId))?.sandbox ? { ibanAllowed: isTestIban, freeEurCents: PRACTICE_FREE_CENTS } : undefined;
   // The stand-in bank: the one this object kept, when it has been here before; kept as it acts (2 Dec), so an object
   // that dies inside a payment comes back with the bank that did what the ledger recorded, as a bank outside would.
   const bankStore = { load: () => state.get("bank"), save: (text: string) => state.set("bank", text) };
-  const bank = keptAsItActs(standInBank(bankStore), bankStore);
+  const bank = keptAsItActs(standInBank(bankStore, sandbox && EUR_FLOOR_CENTS + PRACTICE_FREE_CENTS), bankStore);
   const keepBank = () => state.set("bank", bankToText(bank));
   const blobs = cloudBlobs(env, sql);
   const books = readModel({ tenant: new TenantDb(sql, tenantId), blobs, now: () => new Date(), sql, notice, accepted: () => accepted(), told: { out: outbound, ...(notice.alerts ? { providers: notice.alerts } : {}), retryDelayMs: 500, origin: env.ORIGIN } });
@@ -272,12 +291,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // demo's own values for a /try test company; for a real one Purser Cloud's secure defaults (among them the call-back
   // on, X-PLAN-062), or a test run's own values where ENGINE_TEST_DEFAULTS is on.
   const defaults = companyDefaultsFor(tenantId, env.ENGINE_TEST_DEFAULTS === "on" ? TEST_RUN_DEFAULTS : CLOUD_COMPANY_DEFAULTS);
-  // A sandbox company (../pilot.ts): test IBANs only, also on what is uploaded or mailed. Read when the engine opens;
-  // a company never leaves the sandbox, so what was read stays true.
-  const sandbox = (await companyMode(sql, tenantId))?.sandbox ? { sandbox: { ibanAllowed: isTestIban } } : {};
   const onDisk = async (): Promise<void> => { await ctx.storage.sync?.(); };
   const host = new EngineHost({
-    ...sandbox, keep: onDisk,
+    ...(sandbox ? { sandbox } : {}), keep: onDisk,
     // Which bank a payment is planned at, and whose its payee is: only the simulated one of both counts as practice.
     planBank: (payee: string) => (awx.routed.current === "simulated" && awx.routed.bankOfId("ben", payee) === "simulated" ? "simulated" : "airwallex"),
     others: (person: string | null) => otherDeciders(sql, tenantId, person, new Date()),
@@ -300,6 +316,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     // visitor's own limit, and a real company's "require Face ID and a post-quantum key".
     ...pilotFive,
   });
+  // A payment that went to a bank after that point is unknown until the bank is read, never "not started" (./payoutsKept.ts).
+  // Before the revocations: a key revoked since does not send a payment back that may be paid.
+  await reapplyKeptPayouts({ db, sql, tenantId, atAirwallex: (id) => actStore.set(`req:${id}`, { bank: "airwallex", twin: null }) });
   // P07-023: approval keys revoked after the point this object was restored to are revoked again before it acts, with
   // the key log on or off. A D1 that cannot be read fails the open (cloud/src/keylog/revocations.ts).
   const keptRevocations = await reapplyKeptRevocations({ db, sql, tenantId, host, notice, otherLedger });
@@ -352,18 +371,22 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     approve: async (a) => kept(acts.approve(a)),
     securitySettings: async () => host.securitySettings(),
     moneySlo: async (d) => host.moneySlo(d),
+    sealedCount: async () => ledgerSealed(db),
     changeSecurity: async (changes, a) => host.changeSecurity(changes, a),
     proposeCooldown: async (minutes, by, byId) => host.proposeCooldown(minutes, by, byId),
     policyWaits: async () => host.policyWaits(),
     policyWaitConfirm: async (a) => host.policyWaitConfirm(a),
     policyWaitStop: async (a) => host.policyWaitStop(a),
     cancel: async (proposalId, by) => host.cancel(proposalId, by),
+    removeLine: async (a) => kept(host.removeLine(a)),
     retry: async (proposalId, o) => kept(acts.retry(proposalId, o)),
     confirmation: async (a) => host.confirmation(a),
     releaseHold: async (a) => host.releaseHold(a),
     guardHold: async (a) => host.guardHold(a),
     guardFreeze: async (a) => host.guardFreeze(a),
     guardFrozen: async () => frozenForRows(host.guardFrozen(), otherLedger),
+    guardPause: async (a) => host.guardPause(a),
+    guardPaused: async () => frozenForRows(host.guardPaused(), otherLedger),
     alarmPause: async (a) => host.alarmPause(a),
     sync: async () => kept(host.sync()),
     ...books.actions(host),
@@ -423,6 +446,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     knownMailSender: async (address) => host.knownMailSender(address),
     // Never a wipe (money-path review): refused while a payout at Airwallex is not reconciled, or any payment is unsettled.
     doNotPay: async (a) => host.doNotPay(a),
+    outside: async (a) => host.outside(a),
     clearInvoiceHold: async (a) => host.clearInvoiceHold(a),
     releaseDebit: async (a) => host.releaseDebit(a),
     practiceCopy: async (id, by) => host.practiceCopy(id, by),

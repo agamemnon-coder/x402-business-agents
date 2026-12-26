@@ -95,8 +95,8 @@ export const AGENT_MAX_TOKENS = 2_000;
  */
 export const AGENT_EFFORT = "low" as const;
 
-/** Why an agent's call was not sent: its worst case did not fit what the action had left. The agent loop stops, and code decides, labelled. */
-export class ActionBudgetSpent extends Error {}
+/** Why an agent's call was not sent: its worst case did not fit what the action had left. The agent loop stops: no outage, so a person decides (src/agents/loop.ts refusedItself). */
+export class ActionBudgetSpent extends Error { readonly ofTheRequest = true; }
 /** An agent's call that was not sent because the company turned Claude off meanwhile: the agent's run ends, and code decides, labelled. */
 class CompanyOff extends Error {}
 
@@ -104,7 +104,7 @@ class CompanyOff extends Error {}
  * An agent's client within one action's budget (task A6): every call's max_tokens is held to `maxTokens`, and before it
  * is sent its worst case (worstCaseMicros, over every model that may answer it when a server-side fallback is asked for)
  * must fit what the action has left; it is then taken from the budget, as the reader does. A call that does not fit is
- * not sent: the agent's run ends unavailable and code's fallback decides, labelled. The SDK retries nothing. One kept
+ * not sent: the agent's run ends unavailable, which is no outage. The SDK retries nothing. One kept
  * here because the company turned Claude off (tryClaudeClient `stop`) cost nothing: its worst case is given back.
  */
 export function budgetedClient(inner: Anthropic, budget: Budget, maxTokens = AGENT_MAX_TOKENS, effort: "low" | "medium" | "high" = AGENT_EFFORT, about?: string): Anthropic {

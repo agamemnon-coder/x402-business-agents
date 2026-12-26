@@ -5,7 +5,7 @@
 import { dashboard } from "../dashboard.js";
 import { BadRequest, oneInvoice, report } from "../read.js";
 import type { TenantDb } from "../tenant.js";
-import { auditTrail, cashPosition, cfoPolicy, findPayment, pendingApprovals, quarterOf, withStands } from "./insight.js";
+import { auditTrail, cashPosition, cfoPolicy, findPayment, pendingApprovals, quarterOf, whoSigns, withStands } from "./insight.js";
 
 type Json = Record<string, unknown>;
 
@@ -78,12 +78,12 @@ function policyMarkdown(company: string, demo: boolean, p: Json): string {
 }
 
 /** The safety model for this one connection, as a short document an AI can attach and quote. */
-export function connectionMarkdown(company: string, demo: boolean, canPropose: boolean): string {
+export function connectionMarkdown(company: string, demo: boolean, canPropose: boolean, signs?: { rule: string; limit: string | null; unread: boolean }): string {
   return [`# Purser over MCP: ${company}${demo && !/demo/i.test(company) ? " (demo data)" : ""}`, "",
     canPropose && !demo ? "This connection **reads the books and may propose an invoice's payment** for the CFO's approval." : "This connection **reads the books**. It cannot propose anything.", "",
     "## What no AI can do here, for any token",
     "- approve a payment, a supplier, a card limit or a policy change;", "- pay, or move money on any rail;", "- change a limit or the CFO's policy;", "- write to the books.", "",
-    "Every payment needs the CFO's passkey (Face ID) in Purser Cloud: a WebAuthn signature over the payment's exact terms. No token can make one, and an AI never sees the challenge the passkey signs.", "",
+    `${signs && (signs.limit !== null || signs.unread) ? `${signs.rule} That signature is the CFO's passkey` : "Every payment needs the CFO's passkey (Face ID)"} in Purser Cloud: a WebAuthn signature over the payment's exact terms. No token can make one, and an AI never sees the challenge the passkey signs.`, "",
     "## How a proposal reaches the CFO",
     "1. propose_invoice_payment files the invoice's payment (a token made to propose; never on the demo company). Purser refuses an invoice that is held, already waiting or paid.",
     "2. The proposal waits in Purser Cloud, beside the ones filed there, with its terms and their SHA-256; pending_approvals lists it.",
@@ -104,7 +104,7 @@ export async function readResource(c: ResourceCtx, uri: string): Promise<{ uri: 
   const at = c.demo ? c.now.toISOString().slice(0, 10) : undefined;
   let m: RegExpExecArray | null;
   try {
-    if (uri === "purser://connection") return { uri, mimeType: "text/markdown", text: connectionMarkdown(c.company, c.demo, !!c.canPropose) };
+    if (uri === "purser://connection") return { uri, mimeType: "text/markdown", text: connectionMarkdown(c.company, c.demo, !!c.canPropose, await whoSigns(c.db)) };
     if (uri === "purser://company/overview") return json(await dashboard(c.db, c.demo ? { asOf: c.now.toISOString() } : {}));
     if (uri === "purser://cash") return json(await cashPosition(c.db, c.now));
     if (uri === "purser://approvals/pending") return json(await pendingApprovals(c.db, c.origin));

@@ -46,7 +46,7 @@ describe("the closing page", () => {
   it("is on the page, sets what people wrote as text, and carries no style attribute", () => {
     expect(page).toContain("'/closing':closingView");
     expect(CLOSING_JS).not.toMatch(/innerHTML|insertAdjacentHTML|\.style\.|setAttribute\('style'/);
-    expect(readFileSync("cloud/src/consoleClosing.ts", "utf8").split("String.raw`")[1]!.split("`")[0]).not.toContain("${");
+    expect(readFileSync("cloud/src/consoleClosing.ts", "utf8").split("String.raw`")[1]!.split("`")[0]!.replace(/\$\{\/\*[\s\S]*?\*\/ ?""\}/g, "")).not.toContain("${"); // beside notes, which leave nothing on the page
   });
 
   it("while Max has not answered, no place says the company closes on its ordinary day: each says it waits, and until when", () => {

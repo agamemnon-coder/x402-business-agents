@@ -1,13 +1,13 @@
 // The files a company is sent or puts in itself (P18-014, 25 December), each read before any person looks at it. The
 // first input byte picks the reader; the rest is the file:
-//   0  an e-mail with its attachments (src/ap/eml.ts parseEml), which promises never to throw;
+//   0  an e-mail with its attachments (src/lib/eml.ts parseEml), which promises never to throw;
 //   1  an e-invoice: the strict XML reader and, on what it reads, UBL and KSeF (src/ap/structured.ts receiveStructured);
 //   2  a bank statement, camt.053 (src/payouts/camt053.ts parseCamt053);
 //   3  the list of past payments for shadow mode (src/shadow/csv.ts parseShadowCsv);
 //   4  a list of purchase orders (src/ap/purchaseOrders.ts parseCsv).
 // Findings: anything thrown but the reader's own refusal; a pass over 2 s; a statement's or a list's amount that is no
 // whole number of cents; an attachment larger than the e-mail; a statement read from a file with a DTD.
-import { parseEml } from "../../src/ap/eml.js";
+import { parseEml } from "../../src/lib/eml.js";
 import { PeppolRefused } from "../../src/ap/peppol.js";
 import { parseCsv, PoRefused } from "../../src/ap/purchaseOrders.js";
 import { receiveStructured } from "../../src/ap/structured.js";

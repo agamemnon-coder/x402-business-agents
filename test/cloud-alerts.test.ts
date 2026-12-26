@@ -290,7 +290,7 @@ describe("each notifier against its stand-in", () => {
 
   it("e-mail (Resend's API): bearer key, the idempotency key in its header", async () => {
     const r = record(200, { id: "re_123" });
-    const res = await emailNotifier(resendEmail({ apiKey: "re_test_not_a_secret", from: "Purser <alerts@example.com>" }, r.out)).send(EMAIL, alert, "ad_same");
+    const res = await emailNotifier(resendEmail({ apiKey: "re_test_not_a_secret", from: "Purser <alerts@example.com>" }, r.out), t.id).send(EMAIL, alert, "ad_same");
     expect(res).toEqual({ ok: true, status: 200, retryable: false, providerRef: "re_123" });
     expect(r.calls[0]!.url).toBe("https://api.resend.com/emails");
     expect(r.calls[0]!.headers["idempotency-key"]).toBe("ad_same");

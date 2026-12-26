@@ -70,10 +70,28 @@ describe("the file of a filed payment is not handed out again after a late warni
     expect(fileReadRefusal(db, id, LATER)).toBeNull();
   });
 
+  it("another supplier's notice on the same number stops nothing", async () => {
+    const { db, id } = await filed();
+    inInbox(db, "AP-0002", "needs_review", null);
+    db.prepare("UPDATE ap_invoices SET vendor = 'Bergtex Logistik GmbH' WHERE id = 'AP-0002'").run();
+    noteCollects(db, "doc-AP-0002", { from: "mail", says: "collected by direct debit on 16 December" }, "<m3@example.test>", LATER);
+    useSanctionsList(listNaming("Zarnovia Heavy Industries", NOW));
+    expect(fileReadRefusal(db, id, LATER)).toBeNull();
+  });
+
   const WARNINGS: [string, RegExp, (db: DB, id: string) => void][] = [
     ["a mail says the supplier collects it itself", /Your supplier collects this itself/, (db, id) => {
       inInbox(db, "AP-0001", "waiting_cfo", id);
       expect(noteCollects(db, "doc-AP-0001", { from: "mail", says: "collected by direct debit on 16 December" }, "<m1@example.test>", LATER)).toBe(true);
+    }],
+    ["the notice came on another copy, with the supplier's name written another way", /Your supplier collects this itself.*Invoice AP-0002 says so/, (db) => {
+      inInbox(db, "AP-0002", "blocked", null);
+      db.prepare("UPDATE ap_invoices SET vendor = 'BERGTEX Textil G.m.b.H.' WHERE id = 'AP-0002'").run();
+      expect(noteCollects(db, "doc-AP-0002", { from: "mail", says: "collected by direct debit on 16 December" }, "<m2@example.test>", LATER)).toBe(true);
+    }],
+    ["a person said it was already paid another way", /already paid another way/, (db, id) => {
+      inInbox(db, "AP-0001", "blocked", id);
+      db.prepare("INSERT INTO ap_paid_elsewhere (invoice_id, how, paid_on, invoice_no, original_no, vendor, account_sha256, was, closed_by, closed_at) VALUES ('AP-0001', 'card', NULL, 'BTX-2026-12', NULL, 'Bergtex Textil GmbH', NULL, 'ready', 'usr_owner', ?)").run(LATER.toISOString());
     }],
     ["a person rejected the bill", /AP-0001 was rejected/, (db, id) => { inInbox(db, "AP-0001", "rejected", id); }],
     ["another supplier's invoice turned out to copy it", /same number and total as another supplier's invoice AP-0002/, (db, id) => {

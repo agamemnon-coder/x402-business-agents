@@ -9,7 +9,7 @@ export const UNUSED_CLASSES: ReadonlySet<string> = new Set([
   "g-api", "g-no_code", "g-rails", "grid2", "hide-s", "isbar", "kicker", "ml-agec", "ml-exp", "ml-grid", "ml-sec",
   "ml-sh", "ml-thr", "mp-row", "notecard", "ov-head", "ov-si", "ovtop", "pay-acts", "pp-checks", "pp-claude",
   "pp-drip", "pp-grid", "pp-key", "pp-saved", "pp-set", "pp-where", "r-awx", "r-metal", "rec-fp", "rec-tx",
-  "rejectbox", "res-block", "res-not_checked", "res-passed", "res-review", "res-wait", "res-warn", "rg-fold",
-  "rg-head", "scrim", "sec-h", "section-h", "spacer", "tc-go", "tm-chip", "trow", "tsteps3", "updrop", "vhead",
+  "rejectbox", "res-block", "res-not_checked", "res-passed", "res-review", "res-wait", "res-warn",
+  "scrim", "sec-h", "section-h", "spacer", "tc-go", "tm-chip", "trow", "tsteps3", "updrop", "vhead",
   "viclist", "wd-said", "who-am-i", "wpass",
 ]);

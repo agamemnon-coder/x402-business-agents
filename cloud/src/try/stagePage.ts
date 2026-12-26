@@ -131,10 +131,10 @@ const store=(kind)=>{try{return kind==='l'?localStorage:sessionStorage}catch(e){
 const get=(kind,k)=>{try{const s=store(kind);return s?s.getItem(k):null}catch(e){return null}};
 const put=(kind,k,v)=>{try{const s=store(kind);if(s)s.setItem(k,v)}catch(e){}};
 const REDUCED=matchMedia('(prefers-reduced-motion: reduce)').matches;
-// Since when the wall counts: kept on this screen; "Count from now" moves it.
+${/* Since when the wall counts: kept on this screen; "Count from now" moves it. */""}
 let since=get('l','purser.stage.since');
 if(!since||isNaN(Date.parse(since))){since=new Date().toISOString();put('l','purser.stage.since',since)}
-// The presenter's event token, from the link's fragment only (never sent in a URL); taken off the address bar at once.
+${/* The presenter's event token, from the link's fragment only (never sent in a URL); taken off the address bar at once. */""}
 const TOKEN=(()=>{const m=/^#e=([A-Za-z0-9_.~-]{16,256})$/.exec(location.hash);if(location.hash)history.replaceState(null,'',location.pathname+location.search);if(m){put('s','purser.stage.e',m[1]);return m[1]}return get('s','purser.stage.e')})();
 const say=(t)=>{$('say').textContent=t};
 const fmtAgo=(s)=>s<5?'just now':s<60?Math.round(s)+' s ago':s<3600?Math.floor(s/60)+' min ago':Math.floor(s/3600)+' h ago';
@@ -168,7 +168,7 @@ async function tick(){
   finally{clearTimeout(to)}
   setTimeout(tick,failures?Math.min(CFG.every*failures,10000):CFG.every);
 }
-// The QR code with the event token: the server draws its path; the page sets it after checking it is only numbers.
+${/* The QR code with the event token: the server draws its path; the page sets it after checking it is only numbers. */""}
 async function tokenQr(){
   const note=$('qrnote');
   if(!TOKEN){note.textContent=CFG.noToken;return}
@@ -180,7 +180,7 @@ async function tokenQr(){
     note.textContent=CFG.tokenOn+' '+new Date(j.until).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
   }catch(e){note.textContent=CFG.badToken}
 }
-// The recorded run: played from data inside the page, at the pace it was recorded.
+${/* The recorded run: played from data inside the page, at the pace it was recorded. */""}
 let recTimer=null,recStart=0;
 function recDraw(){
   const t=(performance.now()-recStart)/1000;

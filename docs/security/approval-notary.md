@@ -278,7 +278,8 @@ the runner's environment (the bundle prints it), and keep a copy with the key ba
 No secret is ever pasted: what moves between machines are public keys, signed bundles and receipts.
 
 1. On each notary's console, `node dist/cli.js keys` (Windows: in `C:\Program Files\PurserNotary\app` with the bundled
-   `node.exe`; the default data folder is the service's) prints `{ key_id, ed25519, ml_dsa_65 }`. Copy the three outputs
+   `node.exe`; the default data folder is the service's; the Linux install, as the service's own user, the only one the key files open
+   for: `sudo runuser -u purser-notary -- env NOTARY_DATA_DIR=/var/lib/purser-notary /opt/purser-notary/node/bin/node /opt/purser-notary/app/dist/cli.js keys`) prints `{ key_id, ed25519, ml_dsa_65 }`. Copy the three outputs
    into a settings file on the runner, with the company id, the policy (currency, the most for one payment, how many
    people, the payee beneficiary ids, the longest window) and the two thresholds (the CFO's solo limit, the higher one).
 2. `npm run notary -- enrol settings.json` files the enrolment; the CFO approves it with the passkey, reading the

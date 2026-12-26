@@ -4,12 +4,12 @@
 
 /** The outer boxes that become open parts. What sits inside one (a chip, a node of a drawing, a code block) keeps its soft ground. */
 const BOX = ".card, .sk-card, .bk-card, .bk-doc, .ewall.pq, .pstage, .ps-list, .ps-panel, .parch, .prisk, .pchart, .wcase, .cichk, .prl, .box";
-const PAGES = "main:is(.sk, .pp, .sp, .proofp, .runsp, .film, .vfy)";
+const PAGES = "main:is(.sk, .pp, .sp, .proofp, .runsp, .film)";
 
 export const OPEN_CSS = `
 /* The open look (src/redesign/openLook.ts). */
 ${PAGES} .wrap { max-width: 1320px; }
-${PAGES} :is(.sk-hero, .pxh) { padding: 72px 0 40px; } ${PAGES}:is(.runsp, .vfy) { padding-top: 56px; } .runsp h1 { margin-bottom: 40px; } .vfy .intro, .vfy .box { max-width: 900px; } .vfy .intro .lead { margin-top: 18px; }
+${PAGES} :is(.sk-hero, .pxh) { padding: 72px 0 40px; } ${PAGES}.runsp { padding-top: 56px; } .runsp h1 { margin-bottom: 40px; }
 ${PAGES} h1 { font-size: clamp(42px, 5.6vw, 76px); }
 ${PAGES} .sk-hero .sk-lead { font-size: 21px; line-height: 1.45; max-width: 30em; }
 ${PAGES} .sk-head h2, ${PAGES} :is(.tr-sec, .pp-sec) > h2 { font-size: clamp(32px, 3.6vw, 48px); line-height: 1; margin: 0 0 8px; }

@@ -2,7 +2,7 @@
 // (cloud/src/guest/seed.gen.ts, the runner's own code on stand-ins). It holds: the company is made once and is the seed
 // exactly; the guest reads every page's data; every write is refused; one guest signing out ends no one else's session;
 // and the seed file is what its script writes (npm run cloud:guest-seed).
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEMO_NAME, DEMO_SLUG, DEMO_TENANT, seedHead } from "../cloud/src/guest/guest.js";
 import { SEED_BATCHES } from "../cloud/src/guest/seed.gen.js";
 import { RESERVED_SLUGS } from "../cloud/src/app.js";
@@ -38,7 +38,7 @@ describe("Try as guest", () => {
     expect(once).toEqual({ invoices: sent("invoices"), transactions: sent("transactions"), ledger_entries: sent("ledger_entries"), audit_rows: sent("audit_rows"), documents: sent("documents"), vendors: sent("vendors"), payments: sent("payments") });
     await guest();
     expect(await rows()).toEqual(once);
-    expect((await c.env.sql.first<{ row_hash: string }>("SELECT row_hash FROM audit_rows WHERE tenant_id = ? ORDER BY seq DESC LIMIT 1", [DEMO_TENANT]))!.row_hash).toBe(seedHead());
+    expect((await c.env.sql.first<{ row_hash: string }>("SELECT row_hash FROM audit_rows WHERE tenant_id = ? ORDER BY seq DESC LIMIT 1", [DEMO_TENANT]))!.row_hash).toBe(seedHead(SEED_BATCHES));
   });
 
   it("reads every page's data", async () => {
@@ -139,5 +139,20 @@ describe("Try as guest", () => {
   it("is not a company anyone can make: its address is reserved", async () => {
     const r = await c.req("POST", "/v1/admin/tenants", { key: ADMIN_TOKEN, body: { slug: DEMO_SLUG, name: "x", owner: { display_name: "x" } } });
     expect(r.status).toBe(400);
+  });
+});
+
+describe("the demo company's own file (cloud/src/guest/seedFile.ts)", () => {
+  it("is not in the Worker's script, and a deployment without it says which file is missing", async () => {
+    vi.resetModules();
+    const { seedBatches, useDemoCompanyFile, DEMO_COMPANY_ASSET_PATH } = await import("../cloud/src/guest/seedFile.js");
+    await expect(seedBatches()).rejects.toThrow(/demo-company\.json is not with this deployment.*no static files/);
+    useDemoCompanyFile(async () => new Response("not found", { status: 404 }));
+    await expect(seedBatches()).rejects.toThrow(/404/);
+    const asked: string[] = [];
+    useDemoCompanyFile(async (p) => { asked.push(p); return new Response(JSON.stringify(SEED_BATCHES)); });
+    expect(await seedBatches()).toEqual(SEED_BATCHES);
+    await seedBatches();
+    expect(asked).toEqual([DEMO_COMPANY_ASSET_PATH]);
   });
 });

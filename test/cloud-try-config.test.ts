@@ -3,6 +3,7 @@
 // nothing else: the two files are read with the parser the other tests use and compared key by key, so they cannot drift.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { GUARD_CRON } from "../cloud/src/guard.js";
 import { cloudWranglerConfig, stripJsonComments } from "./support/wranglerConfig.js";
 
 const TRY = "cloud/wrangler.try.jsonc";
@@ -52,6 +53,10 @@ describe("the engine's deployment of its own on test money (cloud/wrangler.try.j
       // 18 Dec 2026: invoices by e-mail are the product's (in.purseragent.com and its queues); /try takes no mail.
       "vars.MAIL_DOMAIN": ["in.purseragent.com", undefined],
       "vars.MAIL_ZONE_ID": ["d0236fa7e8a6918d1ea0d2a88d02304a", undefined],
+      // 26 Dec 2026: Purser's own e-mail out is the product's too; visitors' test companies mail nobody.
+      "vars.ALERT_EMAIL_SENDER": ["notices@purseragent.com", undefined],
+      "send_email.0.name": ["ALERT_EMAIL", undefined],
+      "send_email.0.allowed_sender_addresses.0": ["notices@purseragent.com", undefined],
       "queues.producers.0.queue": ["purser-cloud-inbox", undefined],
       "queues.producers.0.binding": ["INBOX_QUEUE", undefined],
       "queues.consumers.0.queue": ["purser-cloud-inbox", undefined],
@@ -64,6 +69,8 @@ describe("the engine's deployment of its own on test money (cloud/wrangler.try.j
       // Sentinel Guard's pass every five minutes (4 Dec, cloud/src/guard.ts GUARD_CRON) is the cloud's: the try deployment
       // was given none, as the guard branch built it (its visitor companies are throwaway and swept hourly).
       "triggers.crons.1": [base.get("triggers.crons.1"), undefined],
+      // 26 Dec 2026: so its health answer waits for the hourly pass, not for one every five minutes (cloud/src/monitor.ts).
+      "vars.GUARD_EVERY": [undefined, "hourly"],
       // Next to its D1 database (WEUR), not next to the visitor: each request makes several D1 calls in a row (12 Nov, speed).
       "placement.mode": [undefined, "targeted"],
       "placement.region": [undefined, "aws:eu-central-1"],
@@ -90,13 +97,20 @@ describe("the engine's deployment of its own on test money (cloud/wrangler.try.j
     for (const [path, v] of mine) if (typeof v === "string" && path !== "d1_databases.0.database_id") expect([path, v]).not.toEqual([path, expect.stringMatching(/^[A-Za-z0-9+/_=-]{32,}$/)]);
   });
 
+  it("says that the guard's rhythm is hourly exactly where no five-minute cron runs it", () => {
+    for (const [name, c] of [["product", cloudWranglerConfig() as unknown as Record<string, unknown>], ["try", tryConfig()]] as const) {
+      const five = (c.triggers as { crons: string[] }).crons.includes(GUARD_CRON);
+      expect([name, (c.vars as Record<string, string>).GUARD_EVERY]).toEqual([name, five ? undefined : "hourly"]);
+    }
+  });
+
   it("says what it is, and holds no secret", () => {
     const text = tryText();
     expect(text).toMatch(/deployment of its own/);
     expect(text).toMatch(/test money/);
     expect(text).toMatch(/never .*an existing Worker/);
     expect(text).toMatch(/no secret/i);
-    expect(Object.keys(tryConfig().vars as Record<string, string>).sort()).toEqual(["ENGINE_CLAUDE", "ENGINE_MODE", "HANDS_ON", "ORIGIN", "RP_ID"]);
+    expect(Object.keys(tryConfig().vars as Record<string, string>).sort()).toEqual(["ENGINE_CLAUDE", "ENGINE_MODE", "GUARD_EVERY", "HANDS_ON", "ORIGIN", "RP_ID"]);
     expect(text).toMatch(/never the product's deployment/);
     expect(text).toMatch(/DOCS binding is left out/);
     // The secrets are named in the comment (set with wrangler secret put), never given a value here.

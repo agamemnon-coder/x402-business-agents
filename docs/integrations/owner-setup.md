@@ -215,7 +215,8 @@ A provider whose two secrets are not both set is simply not shown on the sign-in
 
 Airwallex (connect, `AIRWALLEX_OAUTH_CLIENT_ID`/`_SECRET`, `<origin>/v1/connect/airwallex/callback`), Moneybird
 (`MONEYBIRD_OAUTH_CLIENT_ID`/`_SECRET`, `<origin>/v1/connect/moneybird/callback`), approval alerts (Twilio:
-`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM`; Resend: `RESEND_API_KEY`, `ALERT_EMAIL_FROM`): see
+`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM`; e-mail: Cloudflare's Email Sending, no key,
+or Resend with `RESEND_API_KEY`, `ALERT_EMAIL_FROM`): see
 [real-customers.md](../real-customers.md) and [cloud.md](../cloud.md).
 
 ## Part 2: what each customer does in Purser Cloud (one click)

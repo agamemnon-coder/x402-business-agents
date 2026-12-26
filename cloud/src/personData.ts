@@ -32,6 +32,7 @@ interface Rows { table: string; person: string; at: string; show: readonly strin
 export const PERSON_ROWS: readonly Rows[] = [
   { table: "invoice_work", person: "by_user", at: "at", show: ["invoice_id", "kind", "text"], what: "What you noted at an invoice" },
   { table: "shadow_marks", person: "by_user", at: "at", show: ["invoice_id", "did"], what: "What you said your company did with an invoice" },
+  { table: "inbound_mail", person: "settled_by", at: "settled_at", show: ["settled_as"], what: "E-mails without an invoice you looked at" },
   { table: "headless_asks", person: "proposed_by", at: "proposed_at", show: ["kind", "status"], what: "Payments you asked for" },
   { table: "headless_channel_links", person: "linked_by", at: "linked_at", show: ["channel"], what: "Chats you linked" },
   { table: "headless_email_senders", person: "added_by", at: "added_at", show: [], what: "Addresses you let in" },

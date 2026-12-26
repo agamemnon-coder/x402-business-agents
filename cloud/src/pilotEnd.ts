@@ -39,6 +39,7 @@ import { PILOT_WINDOW, pilotWindow, type PilotWindow } from "./pilotWindow.js";
 import { freezeState } from "./platformFreeze.js";
 import { graceDay, offboardEndedPilot } from "./privacy.js";
 import type { Sql } from "./store.js";
+import { mailedBy } from "./whoGets.js";
 
 /** Days before the end when the owners are told first (day 25 of 30), and days after it when Purser closes the pilot. */
 export const WARN_DAYS = 5;
@@ -108,12 +109,12 @@ async function tell(env: PilotEndEnv, tenantId: string, kind: "ending" | "ended"
   const nl = (await env.sql.first<{ language: string }>("SELECT language FROM tenants WHERE id = ?", [tenantId]))?.language === "nl";
   const asked = await askedOf(env.sql, tenantId), d = closeDays(w.ends_at, now.toISOString(), asked), say = endWords(kind, nl, { ends: w.ends_at.slice(0, 10), closes: d.closes, latest: d.latest, waits: asked.open > 0, deletes: "", receipt: receiptUrl(env.origin, row.receipt) });
   // Tried again after nobody got it: the company's log keeps one event for the end, not one per try.
-  const sent = await tellEveryOwner(env, tenantId, { ...(kind === "ended" && row.told_ended_at ? { event: false } : {}), kind: `pilot.${kind}`, actor: "purser", hook: `pilot.${kind}`, detail: { pilot_ends: w.ends_at.slice(0, 10), ...(kind === "ended" ? { closes_on: d.on } : {}) }, say }, now);
+  const sent = await tellEveryOwner(env, tenantId, { ...(kind === "ended" && row.told_ended_at ? { event: false } : {}), kind: `pilot.${kind}`, actor: "purser", hook: `pilot.${kind}`, detail: { pilot_ends: w.ends_at.slice(0, 10), ...(kind === "ended" ? { closes_on: d.on } : {}) }, say, mail: { key: `pilot-${kind}:${tenantId}:${w.ends_at}` } }, now);
   const active = new Set((await env.sql.all<{ id: string }>(`SELECT u.id FROM users u LEFT JOIN people_access pa ON pa.tenant_id = u.tenant_id AND pa.user_id = u.id
     WHERE u.tenant_id = ? AND u.role = 'owner' AND u.erased_at IS NULL AND pa.deactivated_at IS NULL`, [tenantId])).map((u) => u.id));
   // The owners' own addresses had the e-mail above: here the company's other alert channels, which count for nobody.
   for (const t of (await liveTargetsOf(env.sql, tenantId, now)).filter((x) => x.channel !== "email" && x.target)) {
-    const r = await sendPlain({ out: env.outbound, providers: env.alerts }, t.channel, t.target!, { subject: nl ? "Purser-pilot" : "Purser pilot", text: say }, `pilot-${kind}:${w.ends_at}:${t.id}`);
+    const r = await sendPlain({ out: env.outbound, providers: env.alerts, tenantId }, t.channel, t.target!, { subject: nl ? "Purser-pilot" : "Purser pilot", text: say }, `pilot-${kind}:${w.ends_at}:${t.id}`);
     await keepNumber(env.sql, tenantId, t.channel, t.target!, r, now);
   }
   return sent.emails.some((e) => e.status === "sent" && active.has(e.owner));
@@ -126,7 +127,7 @@ export async function closedMails(env: PilotEndEnv, tenantId: string, people: re
   if (!email || !to.length) { logEvent("warn", "pilot_closed_mail_failed", { tenant: tenantId, note: `no e-mail was sent: ${email ? "no owner has an address" : "this cloud has no mail provider"}` }, now); return; }
   for (const p of to) {
     let ok = false;
-    try { ok = (await email.send({ to: p.email!, subject: x.nl ? "[Purser] Je pilot is gesloten" : "[Purser] Your pilot is closed", idempotencyKey: `pilot-closed:${tenantId}:${p.id}`, text })).ok; } catch { /* not sent: logged below */ }
+    try { ok = (await email.send({ to: p.email!, subject: x.nl ? "[Purser] Je pilot is gesloten" : "[Purser] Your pilot is closed", idempotencyKey: `pilot-closed:${tenantId}:${p.id}`, tenant: tenantId, text })).ok; } catch { /* not sent: logged below */ }
     if (!ok) logEvent("warn", "pilot_closed_mail_failed", { tenant: tenantId, owner: p.id }, now);
   }
 }
@@ -137,7 +138,7 @@ async function close(env: PilotEndEnv, tenantId: string, row: EndRow, now: Date,
   const people = await sql.all<{ id: string; role: string; email: string | null }>(`SELECT u.id, u.role, u.email FROM users u LEFT JOIN people_access pa ON pa.tenant_id = u.tenant_id AND pa.user_id = u.id
     WHERE u.tenant_id = ? AND u.erased_at IS NULL AND pa.deactivated_at IS NULL ORDER BY u.id`, [tenantId]);
   const nl = (await sql.first<{ language: string }>("SELECT language FROM tenants WHERE id = ?", [tenantId]))?.language === "nl";
-  const out = await offboardEndedPilot(sql, { tenantId, endedBefore: row.ends_at, now, unanswered, engine: Boolean(env.engine), deployment: { mail: !!env.alerts?.email } });
+  const out = await offboardEndedPilot(sql, { tenantId, endedBefore: row.ends_at, now, unanswered, engine: Boolean(env.engine), deployment: { mail: mailedBy(env.alerts) } });
   if (!out) return false;
   await dropClosedKeys(env, now, tenantId);
   await sql.run("UPDATE pilot_end SET closed_at = ?, delete_after = ? WHERE tenant_id = ?", [out.closed_at, out.purge_after, tenantId]);

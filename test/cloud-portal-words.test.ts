@@ -5,6 +5,8 @@ import { continuityOf } from "../cloud/src/continuity.js";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { drawNothingEarly } from "./support/pdfFrame.js";
+import { consolePage } from "../cloud/src/console.js";
+import { OUTSIDE_JS } from "../cloud/src/consolePaidElsewhere.js";
 import { OWN_BANK_JS } from "../cloud/src/consoleOwnBank.js";
 import { TODAY_JS } from "../cloud/src/consoleToday.js";
 import { HELD_JS } from "../cloud/src/consoleHeld.js";
@@ -23,10 +25,11 @@ interface Page {
   payState(i: object, p: object | null, twin?: boolean, bank?: string | null, eng?: object, th?: object): string; threadOf(i: object, x: object | null, o?: object): { steps: string[] }; happenedOf(i: object, evs: object[] | null, x: object | null): Row[]; whyOf(r: object): [string, string][]; moneyIn(s: string): string;
   homeCount(m: object, items: object[], stands?: Record<string, string>): { k: string | null; n: number; out: { id: string }[] }; wayRows(out: object[], at: object): { id: string }[]; fileRows(items: object[], at: object): { id: string }[]; securityTopOf(m: object, o: object): Top;
 }
+const CONSOLE = consolePage("n", { origin: "https://app.example", rpId: "app.example", engine: true } as never);
 const page = (nl = false): Page => runInNewContext(
   `${I18N_JS};const toCents=(v)=>Math.round(Number(v)*100);
    const snWords=()=>({signed:'a passkey'});const ENG_ON=true,AWX_ON=false,ME=null,S=null;const today='2026-12-21';
-   ${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${PAYMENT_JS};${FIX_JS};${UI_JS};${TRACE_JS};${SECURITY_TOP_JS};({payState,threadOf,happenedOf,whyOf,moneyIn,homeCount,wayRows,fileRows,securityTopOf})`,
+   ${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${OUTSIDE_JS};${PAYMENT_JS};${FIX_JS};${UI_JS};${TRACE_JS};${SECURITY_TOP_JS};${/const whoSaid=.*/.exec(CONSOLE)![0]};${/const stWord=.*/.exec(CONSOLE)![0]};({payState,threadOf,happenedOf,whyOf,moneyIn,homeCount,wayRows,fileRows,securityTopOf})`,
   { L: { lang: nl ? "nl" : "en", m: MESSAGES[nl ? "nl" : "en"], data: {} }, Intl, Date, setTimeout, document: { addEventListener: () => undefined }, addEventListener: () => undefined, el: () => ({}), ic: () => ({}) }) as Page;
 const P = page(), H = "a".repeat(64);
 const inv = (o: object = {}) => ({ id: "AP-0001", vendor: "Bergtex Textil GmbH", invoice_no: "BER-1", currency: "EUR", total: "491.81", status: "ready", findings: [], unsettled: [], ...o });
@@ -121,6 +124,23 @@ describe("what happened, from the engine's own events", () => {
     expect(rows.at(-1)).toMatchObject({ bad: true, b: expect.stringMatching(/[Rr]ejected/) });
     // A rejected payment says it once.
     expect(P.happenedOf(inv({ status: "rejected", proposal_id: "P-1" }), [got, ev("proposal.rejected", "P-1"), no], null).filter((r) => /[Rr]ejected|said no|No\b/.test(r.b))).toHaveLength(1);
+  });
+  it("a company's own bill held for its real account says that, never \"Blocked\"; one with something wrong keeps its reason", () => {
+    const evs = [ev("ap.received", "AP-0001", { status: "blocked" }), ev("ap.status", "AP-0001", { status: "blocked", from: "needs_vendor" })];
+    const f = (...codes: string[]) => codes.map((code) => ({ code, level: "block" }));
+    const own = P.happenedOf(inv({ status: "blocked", findings: f("new_supplier", "sandbox_real_iban") }), evs, null);
+    expect(own.at(-1)).toMatchObject({ b: "Purser stopped it", s: "A pilot never pays a real bank account." });
+    expect(own.map((r) => r.b + r.s).join(" ")).not.toMatch(/Blocked/);
+    // Checked, and the company's to pay at its own bank: not held, and not in red.
+    for (const [nl, said] of [[false, "Purser does not pay this one"], [true, "Deze betaalt Purser niet"]] as const) for (const at of [evs, null]) {
+      const row = page(nl).happenedOf(inv({ status: "blocked", received_at: "2026-11-01T09:00:00.000Z", findings: f("new_supplier", "sandbox_real_iban"), own: { say: "pay" } }), at, null).at(-1)!;
+      expect([row.b, row.bad]).toEqual([said, false]);
+    }
+    expect(P.happenedOf(inv({ status: "blocked", findings: f("new_supplier", "sandbox_real_iban"), own: { say: "check" } }), evs, null).at(-1)).toMatchObject({ b: "Purser stopped it", bad: true });
+    const bad = P.happenedOf(inv({ status: "blocked", findings: f("bank_details_changed", "sandbox_real_iban") }), evs, null).map((r) => r.s).join(" ");
+    expect(bad).toMatch(/differs/); expect(bad).not.toMatch(/real bank account/);
+    // Any other company's stopped invoice says so.
+    expect(P.happenedOf(inv({ status: "blocked", findings: f("bank_details_changed") }), evs, null).map((r) => r.b).join(" ")).toMatch(/Now: Stopped/);
   });
   it("a person's correction is a line of its own, with the fields and never a value", () => {
     const rows = P.happenedOf(inv({ status: "needs_review", findings: [] }), [ev("ap.received", "AP-0001", { status: "ready" }), ev("ap.corrected", "AP-0001", { fields: "total,iban" })], null);

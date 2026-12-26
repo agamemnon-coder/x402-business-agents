@@ -11,6 +11,7 @@
 //   POST /v1/sandbox/reset     an owner, signed in, with a fresh passkey assertion (../stepUp.ts ASSERTION_ROUTES):
 //                              never a wipe (money-path review): refused while money is moving; otherwise the invoices
 //                              not yet paid are archived and nothing that makes a bill pay once, or approves, is touched
+import { RESET_MAIL_NOTE } from "./mailLeft.js";
 import { z } from "zod";
 import { AuthError, withinRate, type Caller } from "./auth.js";
 import type { EngineApi, UploadResult } from "./engine/api.js";
@@ -241,7 +242,7 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
       const out = await engine.sandboxReset(who.user);
       if (!out.ok) return json(409, { error: out.reason, code: "sandbox_busy" });
       // The mail still waiting to be filed is set aside (kept, with why), as the inbox it was for is cleared.
-      const mail = await c.env.sql.run("UPDATE inbound_mail SET status = 'refused', note = ? WHERE tenant_id = ? AND status = 'queued'", ["set aside by the sandbox reset; not filed", who.tenantId]);
+      const mail = await c.env.sql.run("UPDATE inbound_mail SET status = 'refused', note = ? WHERE tenant_id = ? AND status = 'queued'", [RESET_MAIL_NOTE, who.tenantId]);
       // The read model fed with the archived statuses.
       await engine.sync().catch(() => undefined);
       await tellEveryOwner(c.env, who.tenantId, { kind: "sandbox.reset", actor: who.user, hook: "sandbox.reset", detail: { by: who.user, archived: String(out.archived.length), mail_set_aside: String(mail.changes) } }, c.now);

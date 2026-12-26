@@ -29,6 +29,7 @@ Worker's config and not here, or here and gone from the config, fails `test/asse
 | `purser-cloud` | `ENGINE` | Durable Object `CompanyEngine`: one company's ledger and documents each | yes |
 | `purser-cloud` | `AWX_GATEWAY` | the entrypoint `AwxGateway` of `kit11`: the Airwallex sandbox | passes through |
 | `purser-cloud` | `INBOX_QUEUE` | the queue `purser-cloud-inbox`, and `purser-cloud-inbox-dlq` for what failed eight times: a mail's id, never its text | ids |
+| `purser-cloud` | `ALERT_EMAIL` | Cloudflare's e-mail sending: Purser's own mails to a company's people, only as `notices@purseragent.com` | passes through |
 | `purser-cloud` | `EDGE_LIMIT` | a rate limit | no |
 | `purser-try` | `DB` | D1 database `purser-try` | made-up companies, and what a visitor brings |
 | `purser-try` | `ENGINE` | Durable Object `CompanyEngine` | the same |

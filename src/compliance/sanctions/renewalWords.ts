@@ -7,6 +7,7 @@ export interface TwoWords { en: string; nl: string }
 /** Why the list was not renewed. One of these, word for word; the details are in the Worker's log. */
 export const RENEWAL_WHY = {
   source_down: { en: "The EU's site did not give the file.", nl: "De site van de EU gaf het bestand niet." },
+  busy: { en: "The EU's site is busy and asked Purser to come back later.", nl: "De site van de EU is druk en vroeg Purser later terug te komen." },
   wrong_host: { en: "The EU's site pointed to another address. That is not followed.", nl: "De site van de EU verwees naar een ander adres. Dat wordt niet gevolgd." },
   size: { en: "The EU's file has a size that cannot be right.", nl: "Het bestand van de EU heeft een grootte die niet kan kloppen." },
   broken: { en: "The EU's file could not be read as a sanctions list.", nl: "Het bestand van de EU was niet te lezen als sanctielijst." },

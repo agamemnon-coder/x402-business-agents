@@ -295,14 +295,15 @@ describe("hybrid by default: \"require hybrid approvals\" per company", () => {
     const page = readFileSync(new URL("../cloud/src/console.ts", import.meta.url), "utf8");
     expect(page).toContain("const pq=r&&r.credential_id?await pqAfterCreate(r.credential_id,made):{kind:'classical'};");
     expect(page).toContain("clientExtensionResults:noPrfResults(c.getClientExtensionResults())");
-    // Every approval ceremony asks for the PRF: three direct ones (the emergency stop, and the policy and key cards) and,
-    // through approvalCredential (cloud/src/consoleSpc.ts, which never takes SPC's dialog for a key with a worker leg),
-    // the payment card's and Pay all ready's.
+    // Every approval ceremony asks for the PRF: the emergency stop directly and, through approvalCredential
+    // (cloud/src/consoleSpc.ts, which never takes SPC's dialog for a key with a worker leg), the payment card's and
+    // awxSign's: Pay all ready, Pay selected and the CFO's rules (cloud/src/changeStep.ts).
     const asks = page.match(/challenge:fromB64u\(p\.challenge\),rpId:CFG\.rpId,allowCredentials:[^}]*\}\}/g) ?? [];
-    expect(asks).toHaveLength(3);
+    expect(asks).toHaveLength(1);
     for (const a of asks) expect(a).toContain("extensions:pqExt()");
     expect(page).toContain("try{c=await approvalCredential(p,allow,keyNext||legged,pqExt())}");
-    expect(readFileSync(new URL("../cloud/src/awxActUi.ts", import.meta.url), "utf8")).toContain("const c=await approvalCredential(p,allow,legged,pqExt());");
+    expect(readFileSync(new URL("../cloud/src/awxActUi.ts", import.meta.url), "utf8")).toContain("const c=await approvalCredential(p,allow,key||legged,pqExt());");
+    expect(readFileSync(new URL("../cloud/src/changeStep.ts", import.meta.url), "utf8")).toContain("const a=await awxSign(p);");
     expect(page).not.toContain("body:{terms_sha256:p.terms_sha256,credential:signedOf(c)}");
     expect(PQ_HYBRID_JS).toContain("async function pqAfterCreate(credId,made){if(!prfReported(made))return {kind:'classical'};");
     expect(PQ_HYBRID_JS).toContain("'/v1/engine/passkey/pq/finish'");

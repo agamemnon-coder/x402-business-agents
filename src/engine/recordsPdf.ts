@@ -57,6 +57,8 @@ const EVENT_WORDS: Record<string, string> = {
   "ap.review_note": "A note for the reviewer was added",
   "ap.corrected": "A person corrected what was read from an invoice",
   "ap.read_again_asked": "A person asked for an unread invoice to be read again",
+  "ap.paid_elsewhere": "A person said the invoice was paid another way; Purser does not pay it",
+  "ap.paid_elsewhere_reopened": "A person opened the invoice again",
   "ap.duplicate_document": "The same file came in again; nothing was added",
   "ap.read_resumed": "A document whose reading had stopped was read again",
   "passkey.enrolment_opened": "A window opened to set up the approval passkey",

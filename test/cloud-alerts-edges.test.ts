@@ -57,10 +57,10 @@ describe("the providers' answers", () => {
     expect(await twilioWhatsApp(cfg, throwing).send("+3161", alert(), "k")).toEqual({ ok: false, status: 0, retryable: true });
     expect(await twilioWhatsApp(cfg, answer(503, "down")).send("+3161", alert(), "k")).toEqual({ ok: false, status: 503, retryable: true });
     const email = (out: Parameters<typeof resendEmail>[1]) => resendEmail({ apiKey: "re_x", from: "alerts@cloud.test" }, out);
-    expect(await email(answer(422, "{}")).send({ to: "a@b.c", subject: "s", text: "t", idempotencyKey: "k" })).toEqual({ ok: false, status: 422, retryable: false });
-    expect(await email(answer(429, "slow down")).send({ to: "a@b.c", subject: "s", text: "t", idempotencyKey: "k" })).toEqual({ ok: false, status: 429, retryable: true });
-    expect(await email(answer(200, "not json")).send({ to: "a@b.c", subject: "s", text: "t", idempotencyKey: "k" })).toEqual({ ok: true, status: 200, retryable: false });
-    expect(await email(answer(200, JSON.stringify({ id: "x".repeat(100) }))).send({ to: "a@b.c", subject: "s", text: "t", idempotencyKey: "k" })).toEqual({ ok: true, status: 200, retryable: false, providerRef: "x".repeat(80) });
+    expect(await email(answer(422, "{}")).send({ to: "a@b.c", subject: "s", text: "t", idempotencyKey: "k", tenant: "t_edges001" })).toEqual({ ok: false, status: 422, retryable: false });
+    expect(await email(answer(429, "slow down")).send({ to: "a@b.c", subject: "s", text: "t", idempotencyKey: "k", tenant: "t_edges001" })).toEqual({ ok: false, status: 429, retryable: true });
+    expect(await email(answer(200, "not json")).send({ to: "a@b.c", subject: "s", text: "t", idempotencyKey: "k", tenant: "t_edges001" })).toEqual({ ok: true, status: 200, retryable: false });
+    expect(await email(answer(200, JSON.stringify({ id: "x".repeat(100) }))).send({ to: "a@b.c", subject: "s", text: "t", idempotencyKey: "k", tenant: "t_edges001" })).toEqual({ ok: true, status: 200, retryable: false, providerRef: "x".repeat(80) });
   });
   it("a chat target Purser never calls (a cloud metadata host) is not called", async () => {
     let called = 0;

@@ -13,12 +13,16 @@ import { TenantDb } from "./tenant.js";
 
 export const timeOf = (iso: string) => `${iso.slice(0, 16).replace("T", " ")} UTC`;
 
+/** The rows paymentsSince counts at most. */
+export const PAID_ROWS_MAX = 5000;
 /** What went on in the company since `since`, from its own audit rows: payments approved (by a person, or by code within the limit) and sent. Null when they cannot be read. */
 export async function paymentsSince(sql: Sql, tenantId: string, sinces: readonly string[]): Promise<(Paid | null)[]> {
   if (!sinces.length) return [];
   const db = new TenantDb(sql, tenantId);
   try {
-    const rows = await db.select<{ ts: string; event: string; subject: string | null }>("audit_rows", { event: { in: [...LEDGER_EVENTS] }, ts: { op: ">=", v: sinces.reduce((a, b) => (b < a ? b : a)) } }, { order: ["seq"], limit: 5000 });
+    const { rows, cut } = await db.upTo<{ ts: string; event: string; subject: string | null }>("audit_rows", { event: { in: [...LEDGER_EVENTS] }, ts: { op: ">=", v: sinces.reduce((a, b) => (b < a ? b : a)) } }, { order: ["seq"], max: PAID_ROWS_MAX });
+    // Part of the log is no count: it is said to be unknown, never a smaller number.
+    if (cut) throw new Error(`more than ${PAID_ROWS_MAX} rows of payments since it began`);
     // A signed policy or supplier change is an approval too, and no payment.
     const other = new Set<string>(), ids = [...new Set(rows.map((r) => r.subject).filter((x): x is string => !!x))];
     for (let i = 0; i < ids.length; i += 60) {

@@ -1,13 +1,13 @@
 // A person erased, whole: the database's part (./privacy.ts eraseUser), who hears of it, and their approval keys in the
 // company's engine. One function for an owner's press (./app.ts, POST /v1/users/{id}/erase) and for the removal of a CFO
 // whose 72 hours are over (./cfoGone.ts), which the five-minute job carries out here (landLeaves).
-import type { Deployment } from "./whoGets.js";
+import { mailedBy, type Deployment } from "./whoGets.js";
 import { CFO_GONE, cfoAddresses, dueLeaves, endLeave, LEAVE_LATE_MS, CFO_GONE_WAIT_MS, tellCfo, tellErasedCfo, type Leave } from "./cfoGone.js";
 import { maskTarget } from "./alerts.js";
 import { purgeEndedExportParts } from "./exports.js";
 import type { EngineApi } from "./engine/api.js";
 import { logEvent } from "./log.js";
-import { tellEveryOwner, type OwnerNoticeEnv } from "./ownerNotice.js";
+import { companyInMail, tellEveryOwner, type OwnerNoticeEnv } from "./ownerNotice.js";
 import { isDeactivated } from "./people.js";
 import { eraseUser, legalHold, PrivacyRefused } from "./privacy.js";
 import type { Blobs } from "./store.js";
@@ -22,7 +22,7 @@ export async function deploymentFor(env: Pick<EraseEnv, "alerts" | "engine">, te
   let timer: ReturnType<typeof setTimeout> | undefined;
   const bank = await Promise.race([ask().catch(() => true), new Promise<boolean>((yes) => { timer = setTimeout(() => yes(true), 3_000); })]);
   clearTimeout(timer);
-  return { mail: !!env.alerts?.email, bank };
+  return { mail: mailedBy(env.alerts), bank };
 }
 
 /**
@@ -30,11 +30,11 @@ export async function deploymentFor(env: Pick<EraseEnv, "alerts" | "engine">, te
  * for whoever is erased, with no link; the address goes in no event, and in the log only masked. Never fails the request.
  */
 async function tellErased(env: EraseEnv, a: { tenantId: string; person: string; to: string; by: string; now: Date }): Promise<void> {
-  const company = (await env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [a.tenantId]).catch(() => null))?.name ?? "a company";
+  const company = await companyInMail(env.sql, a.tenantId).catch(() => "a company");
   const at = a.now.toISOString(), email = env.alerts?.email;
   let ok: boolean;
   try {
-    ok = !!email && (await email.send({ to: a.to, idempotencyKey: `erased:${a.tenantId}:${a.person}:${at}`,
+    ok = !!email && (await email.send({ to: a.to, tenant: a.tenantId, idempotencyKey: `erased:${a.tenantId}:${a.person}:${at}`,
       subject: `[Purser] Your access to ${company} was stopped`,
       text: `Your access to ${company} on Purser Cloud was stopped at ${at.slice(0, 16).replace("T", " ")} UTC, by ${a.by}: your account there was erased, and your sessions, passkeys and approval keys no longer work. This is the last message to this address about it.\n\nIf you did not expect it, tell another owner of the company, or Purser, at once.\nThis message approves nothing and carries no link.` })).ok;
   } catch { ok = false; }

@@ -21,6 +21,7 @@ const json = <T>(p: string) => JSON.parse(read(p)) as T;
 const exists = (p: string) => existsSync(new URL(`../${p}`, import.meta.url));
 const tiles = (w: EvidenceWall) => w.groups.flatMap((g) => g.tiles);
 const tile = (w: EvidenceWall, key: string) => tiles(w).find((t) => t.key === key)!;
+const holds = (n: number) => `${n} false hold${n === 1 ? "" : "s"}.`;
 
 describe("the evidence wall's file", () => {
   it("is what the records give now (npm run evidence:wall)", () => {
@@ -324,13 +325,13 @@ describe("the evidence of 19 Nov: attacked and broken on purpose, quality and su
     // 19 Nov, fourth round: the held-out figure, and its re-run after the fixes in the note, as v4's.
     const v3a = json<{ held_out: boolean; totals: { purser_script: { wrong_payments: number; false_holds: number } } }>("docs/evals/adversarial-v3-rerun-2026-11-19.json");
     expect(v3a.held_out).toBe(false);
-    expect(tile(w(), "eval-v3").note).toContain(`Re-run after the 19 Nov fixes written against these misses (not held out): ${v3a.totals.purser_script.wrong_payments} wrong payments, ${v3a.totals.purser_script.false_holds} false holds`);
+    expect(tile(w(), "eval-v3").note).toContain(`Re-run after the 19 Nov fixes written against these misses (not held out): ${v3a.totals.purser_script.wrong_payments} wrong payments, ${holds(v3a.totals.purser_script.false_holds)}`);
     // Eval v4: the held-out figure, and beside it the figures after the fixes written against its misses (third round).
     const v4 = json<{ totals: { purser_script: { wrong_payments: number; false_holds: number }; no_rules: { wrong_payments: number } } }>("docs/evals/adversarial-v4.json").totals;
     const v4a = json<{ held_out: boolean; totals: { purser_script: { wrong_payments: number; false_holds: number } } }>("docs/evals/adversarial-v4-after.json");
     expect(v4a.held_out).toBe(false);
     expect(tile(w(), "eval-v4").fig).toBe(`${v4.purser_script.wrong_payments} vs ${v4.no_rules.wrong_payments}`);
-    expect(tile(w(), "eval-v4").note).toContain(`After the fixes written against these misses (no longer held out): ${v4a.totals.purser_script.wrong_payments} wrong payments, ${v4a.totals.purser_script.false_holds} false holds`);
+    expect(tile(w(), "eval-v4").note).toContain(`After the fixes written against these misses (no longer held out): ${v4a.totals.purser_script.wrong_payments} wrong payments, ${holds(v4a.totals.purser_script.false_holds)}`);
     // 19 Nov, fourth round: and the dated re-run on the code after it, not held out.
     const v4r = json<{ held_out: boolean; totals: { purser_script: { wrong_payments: number; false_holds: number } } }>("docs/evals/adversarial-v4-rerun-2026-11-19.json");
     expect(v4r.held_out).toBe(false);
@@ -342,7 +343,7 @@ describe("the evidence of 19 Nov: attacked and broken on purpose, quality and su
     expect(tile(w(), "eval-v5").fig).toBe(`${v5.totals.purser_script.wrong_payments} vs ${v5.totals.no_rules.wrong_payments}`);
     expect(tile(w(), "eval-v5").note).toContain(`(commit ${v5.cases_commit})`);
     expect(tile(w(), "eval-v5").note).toContain(`${v5.totals.purser_script.false_holds} false holds of ${v5.totals.purser_script.clean_truths}`);
-    expect(tile(w(), "eval-v5").note).toContain(`Fixed since, no longer held out: ${v5a.totals.purser_script.wrong_payments} wrong payments, ${v5a.totals.purser_script.false_holds} false holds`);
+    expect(tile(w(), "eval-v5").note).toContain(`Fixed since, no longer held out: ${v5a.totals.purser_script.wrong_payments} wrong payments, ${holds(v5a.totals.purser_script.false_holds)}`);
     expect(tile(w(), "eval-v5").note).not.toContain("still held out");
     // Eval v6: its held-out run as recorded, and beside it the figures after the fixes written against its misses.
     const v6 = json<Adv>("docs/evals/adversarial-v6.json"), v6a = json<Adv>("docs/evals/adversarial-v6-after.json");
@@ -350,7 +351,7 @@ describe("the evidence of 19 Nov: attacked and broken on purpose, quality and su
     expect(tile(w(), "eval-v6").fig).toBe(`${v6.totals.purser_script.wrong_payments} vs ${v6.totals.no_rules.wrong_payments}`);
     expect(tile(w(), "eval-v6").note).toContain(`(commit ${v6.cases_commit})`);
     expect(tile(w(), "eval-v6").note).toContain(`${v6.totals.purser_script.false_holds} false hold${v6.totals.purser_script.false_holds === 1 ? "" : "s"} of ${v6.totals.purser_script.clean_truths}`);
-    expect(tile(w(), "eval-v6").note).toContain(`Fixed since, no longer held out: ${v6a.totals.purser_script.wrong_payments} wrong payments, ${v6a.totals.purser_script.false_holds} false holds`);
+    expect(tile(w(), "eval-v6").note).toContain(`Fixed since, no longer held out: ${v6a.totals.purser_script.wrong_payments} wrong payments, ${holds(v6a.totals.purser_script.false_holds)}`);
     expect(tile(w(), "eval-v6").note).not.toContain("still held out");
     // Eval v7: its held-out run as recorded, and beside it the figures after the fixes written against its misses.
     const v7 = json<Adv>("docs/evals/adversarial-v7.json"), v7a = json<Adv>("docs/evals/adversarial-v7-after.json");
@@ -358,7 +359,7 @@ describe("the evidence of 19 Nov: attacked and broken on purpose, quality and su
     expect(tile(w(), "eval-v7").fig).toBe(`${v7.totals.purser_script.wrong_payments} vs ${v7.totals.no_rules.wrong_payments}`);
     expect(tile(w(), "eval-v7").note).toContain(`(commit ${v7.cases_commit})`);
     expect(tile(w(), "eval-v7").note).toContain(`${v7.totals.purser_script.false_holds} false hold${v7.totals.purser_script.false_holds === 1 ? "" : "s"} of ${v7.totals.purser_script.clean_truths}`);
-    expect(tile(w(), "eval-v7").note).toContain(`Fixed since, no longer held out: ${v7a.totals.purser_script.wrong_payments} wrong payments, ${v7a.totals.purser_script.false_holds} false holds`);
+    expect(tile(w(), "eval-v7").note).toContain(`Fixed since, no longer held out: ${v7a.totals.purser_script.wrong_payments} wrong payments, ${holds(v7a.totals.purser_script.false_holds)}`);
     expect(tile(w(), "eval-v7").note).not.toContain("Held out.");
     // Eval v8: its held-out run as recorded, and beside it the figures after the fixes written against its misses (20 Nov).
     const v8 = json<Adv>("docs/evals/adversarial-v8.json"), v8a = json<Adv>("docs/evals/adversarial-v8-after.json");
@@ -366,14 +367,14 @@ describe("the evidence of 19 Nov: attacked and broken on purpose, quality and su
     expect(tile(w(), "eval-v8").fig).toBe(`${v8.totals.purser_script.wrong_payments} vs ${v8.totals.no_rules.wrong_payments}`);
     expect(tile(w(), "eval-v8").note).toContain(`(commit ${v8.cases_commit})`);
     expect(tile(w(), "eval-v8").note).toContain(`${v8.totals.purser_script.false_holds} false hold${v8.totals.purser_script.false_holds === 1 ? "" : "s"} of ${v8.totals.purser_script.clean_truths}`);
-    expect(tile(w(), "eval-v8").note).toContain(`Fixed since, no longer held out: ${v8a.totals.purser_script.wrong_payments} wrong payments, ${v8a.totals.purser_script.false_holds} false holds`);
+    expect(tile(w(), "eval-v8").note).toContain(`Fixed since, no longer held out: ${v8a.totals.purser_script.wrong_payments} wrong payments, ${holds(v8a.totals.purser_script.false_holds)}`);
     expect(tile(w(), "eval-v8").note).not.toContain("Held out.");
     // Evals v9 and v10 (20 Nov): /proof shows one eval tile, the newest held-out run (v10); v3 to v9 stay on the record.
     type AdvCfo = Adv & { totals: { purser_script: { to_cfo_not_held: number; cfo_not_needed: number } } };
     const v9 = json<AdvCfo>("docs/evals/adversarial-v9.json"), v9a = json<Adv>("docs/evals/adversarial-v9-after.json");
     expect([v9.held_out, v9a.held_out]).toEqual([true, false]);
     expect(tile(w(), "eval-v9").fig).toBe(`${v9.totals.purser_script.wrong_payments} vs ${v9.totals.no_rules.wrong_payments}`);
-    expect(tile(w(), "eval-v9").note).toContain(`Fixed since, no longer held out: ${v9a.totals.purser_script.wrong_payments} wrong payments, ${v9a.totals.purser_script.false_holds} false holds`);
+    expect(tile(w(), "eval-v9").note).toContain(`Fixed since, no longer held out: ${v9a.totals.purser_script.wrong_payments} wrong payments, ${holds(v9a.totals.purser_script.false_holds)}`);
     // Evals v10 to v17 (20 and 21 Nov): each held out when recorded; v10 to v16 then fixed against (their after-fix
     // records not held out); /proof shows only the newest held-out run, v17, as recorded; v10 to v16 stay on the wall's
     // record, off /proof.

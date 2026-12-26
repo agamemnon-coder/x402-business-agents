@@ -18,7 +18,7 @@
 // Built and tested against a mock (test/workplace-microsoft.test.ts); needs the owner's Entra app to run live.
 
 import { z } from "zod";
-import { mailText } from "../ap/eml.js";
+import { mailText } from "../lib/eml.js";
 import { callBytes, callJson, clean, safeId, WorkplaceError, type Fetch, type TokenSource } from "./http.js";
 import { invoiceLike, MAX_FETCH_BYTES, type FetchedFile, type PollResult, type SkippedFile } from "./inbox.js";
 

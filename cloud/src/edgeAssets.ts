@@ -36,6 +36,8 @@ export const WORKER_FIRST: readonly string[] = [
   "/assets/pdfjs.mjs", "/assets/inter.woff2", "/assets/mona-sans.woff2",
   // The committed sanctions list, for the Worker itself (cloud/src/sanctionsList.ts seedSanctionsList): never served.
   "/assets/sanctions-list.json",
+  // The demo company's batches, for the Worker itself (cloud/src/guest/seedFile.ts): never served.
+  "/assets/demo-company.json",
 ];
 
 /** Whether a path is one the Worker answers first, as Cloudflare matches run_worker_first. */

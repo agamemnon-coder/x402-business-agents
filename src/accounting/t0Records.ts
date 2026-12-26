@@ -17,7 +17,10 @@
 import { createHash } from "node:crypto";
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
 import type { DB } from "../db/open.js";
-import { ledgerInvoiceNo } from "../ap/ledgerKey.js";
+import { billOfPayout } from "../ap/bill.js";
+import { apInvoices } from "../ap/store.js";
+import { businessDay } from "../lib/businessDay.js";
+import { paidElsewhereSql } from "../policy/paidOutside.js";
 import { termsHash, type Terms } from "../lib/terms.js";
 import { T0_BASE_URL } from "./t0.js";
 
@@ -66,7 +69,7 @@ const hasTable = (db: DB, name: string) => !!db.prepare("SELECT 1 FROM sqlite_ma
 export function plannedRecords(db: DB): PlannedRecord[] {
   if (!hasTable(db, "ap_invoices")) return [];
   const invoices = db.prepare(`SELECT id, vendor, invoice_no, issue_date, due_date, currency, total, doc_sha256, status FROM ap_invoices
-    WHERE status IN ('ready', 'waiting_cfo', 'paid') AND (doc_kind IS NULL OR doc_kind <> 'credit_note') ORDER BY id`).all() as
+    WHERE (status IN ('ready', 'waiting_cfo', 'paid') OR ${paidElsewhereSql(db)}) AND (doc_kind IS NULL OR doc_kind <> 'credit_note') ORDER BY id`).all() as
     { id: string; vendor: string; invoice_no: string; issue_date: string | null; due_date: string | null; currency: string; total: string; doc_sha256: string; status: string }[];
   const out: Omit<T0RecordRequest, "approval_sha256">[] = [];
   for (const v of [...new Set(invoices.map((i) => i.vendor).filter(Boolean))].sort()) out.push({ record_type: "supplier", external_ref: `purser:supplier:${v}`, data: { name: v } });
@@ -74,13 +77,14 @@ export function plannedRecords(db: DB): PlannedRecord[] {
     out.push({ record_type: "bill", external_ref: `purser:bill:${i.id}`, data: { supplier: i.vendor, number: i.invoice_no, issue_date: i.issue_date ?? "", due_date: i.due_date ?? "", currency: i.currency, total: i.total, document_sha256: i.doc_sha256 } });
   }
   if (hasTable(db, "transfers")) {
-    const paid = db.prepare("SELECT transfer_id, request_id, invoice_no, amount, currency, updated_at FROM transfers WHERE status = 'PAID' ORDER BY request_id").all() as
-      { transfer_id: string | null; request_id: string; invoice_no: string; amount: string; currency: string; updated_at: string }[];
-    // A payment of a bill in the inbox: the payout's invoice key is the bill's ledger key (src/ap/ledgerKey.ts).
+    const paid = db.prepare("SELECT transfer_id, request_id, invoice_no, amount, currency, approval_sha256, updated_at FROM transfers WHERE status = 'PAID' ORDER BY request_id").all() as
+      { transfer_id: string | null; request_id: string; invoice_no: string; amount: string; currency: string; approval_sha256: string; updated_at: string }[];
+    // A payment of a bill in the inbox: the one its terms were signed for (src/ap/bill.ts), when it is written here too.
+    const billOf = billOfPayout(db, apInvoices(db)), written = new Map(invoices.map((i) => [i.id, i]));
     for (const t of paid) {
-      const inv = invoices.find((i) => ledgerInvoiceNo(i.invoice_no, i.vendor) === t.invoice_no);
+      const inv = written.get(billOf(t)?.id ?? "");
       if (!inv) continue;
-      out.push({ record_type: "payment", external_ref: `purser:payment:${t.request_id}`, data: { supplier: inv.vendor, bill_number: inv.invoice_no, date: t.updated_at.slice(0, 10), currency: t.currency, amount: t.amount, rail_ref: t.transfer_id ?? t.request_id } });
+      out.push({ record_type: "payment", external_ref: `purser:payment:${t.request_id}`, data: { supplier: inv.vendor, bill_number: inv.invoice_no, date: businessDay(t.updated_at), currency: t.currency, amount: t.amount, rail_ref: t.transfer_id ?? t.request_id } });
     }
   }
   return out.map((request) => ({ key: recordKey(request), request }));
@@ -92,11 +96,14 @@ function ensureTable(db: DB): void {
     approval_sha256 TEXT NOT NULL, written_at TEXT NOT NULL)`);
 }
 
-/** What still has to be written: the planned records whose key the ledger has not recorded as written. */
+/**
+ * What still has to be written: the planned records whose key the ledger has not recorded as written. A payment is made
+ * once, so it is written once, by its own id: one written before 24 Dec 2026 carries the UTC day, and so another key.
+ */
 export function pendingRecords(db: DB, planned = plannedRecords(db)): PlannedRecord[] {
   ensureTable(db);
-  const done = db.prepare("SELECT 1 FROM t0_records WHERE record_key = ?");
-  return planned.filter((r) => !done.get(r.key));
+  const done = db.prepare("SELECT 1 FROM t0_records WHERE record_key = ? OR (record_type = 'payment' AND external_ref = ?)");
+  return planned.filter((r) => !done.get(r.key, r.request.record_type === "payment" ? r.request.external_ref : null));
 }
 
 /**

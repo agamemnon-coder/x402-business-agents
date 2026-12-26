@@ -16,6 +16,8 @@
 // A "no" noted by mistake can be withdrawn by another owner than the one who noted it, with a passkey over a statement of
 // its own. The note stays, both are shown, and the "no" is back as soon as the withdrawal's own signature stops standing.
 
+import { accountMark, plainAccountSha, storeAccount } from "../db/accountMark.js";
+import { BILL_CALL_TABLES } from "../db/billCallTables.js";
 import { createHash } from "node:crypto";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { z } from "zod";
@@ -39,36 +41,7 @@ export const BILL_CALL_WITHDRAW_TAG = "purser/bill-call-withdraw/v1";
 export const BILL_CALL_OUTCOMES = ["THEIRS", "NOT_THEIRS", "NO_ANSWER"] as const;
 export type BillCallOutcome = (typeof BILL_CALL_OUTCOMES)[number];
 
-const TABLE = `
-CREATE TABLE IF NOT EXISTS bill_calls (
-  note_id TEXT PRIMARY KEY,
-  tenant_id TEXT NOT NULL,
-  invoice_id TEXT NOT NULL,
-  doc_sha256 TEXT NOT NULL,
-  vendor TEXT NOT NULL,
-  account_sha256 TEXT NOT NULL,
-  account_last4 TEXT NOT NULL,
-  contact_id TEXT NOT NULL,
-  outcome TEXT NOT NULL CHECK (outcome IN ('THEIRS', 'NOT_THEIRS', 'NO_ANSWER')),
-  recorded_at TEXT NOT NULL,
-  credential_id TEXT NOT NULL,
-  statement_sha256 TEXT NOT NULL,
-  assertion_sha256 TEXT NOT NULL UNIQUE,
-  signed_sha256 TEXT NOT NULL UNIQUE,
-  assertion_json TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS bill_calls_account ON bill_calls (account_sha256);
-CREATE TABLE IF NOT EXISTS bill_call_withdrawals (
-  withdrawal_id TEXT PRIMARY KEY,
-  note_id TEXT NOT NULL,
-  recorded_at TEXT NOT NULL,
-  credential_id TEXT NOT NULL,
-  statement_sha256 TEXT NOT NULL,
-  assertion_sha256 TEXT NOT NULL UNIQUE,
-  signed_sha256 TEXT NOT NULL UNIQUE,
-  assertion_json TEXT NOT NULL
-);`;
-export function ensureBillCallTable(db: DB): void { db.exec(TABLE); }
+export function ensureBillCallTable(db: DB): void { db.exec(BILL_CALL_TABLES); }
 
 interface Row {
   note_id: string; tenant_id: string; invoice_id: string; doc_sha256: string; vendor: string; account_sha256: string; account_last4: string; contact_id: string;
@@ -76,11 +49,11 @@ interface Row {
 }
 const sha256 = (s: string | Buffer) => createHash("sha256").update(s).digest("hex");
 const last4 = (iban: string) => iban.replace(/\s+/g, "").slice(-4);
-const ibanOf = (inv: ApInvoiceRow): string | null => (typeof inv.reading.iban === "string" && inv.reading.iban.replace(/\s+/g, "").length >= 8 ? inv.reading.iban : null);
+const ibanOf = (inv: ApInvoiceRow): string | null => (!inv.unopened && typeof inv.reading.iban === "string" && inv.reading.iban.replace(/\s+/g, "").length >= 8 ? inv.reading.iban : null);
 
 /** Why no call can be noted for this bill, or null: only one that is held for its account, with the account read. */
 export function billRefusal(inv: ApInvoiceRow): string | null {
-  if (inv.status === "paid" || inv.status === "rejected") return `${inv.id} is ${inv.status}: there is nothing left to call about`;
+  if (inv.status === "paid" || inv.status === "rejected" || inv.status === "paid_elsewhere") return `${inv.id} is ${inv.status.replace("_", " ")}: there is nothing left to call about`;
   if (!ibanOf(inv)) return `no bank account was read on ${inv.id}`;
   if (holdWays(inv.findings).next !== "callback") return `${inv.id} is not held for its bank account`;
   return null;
@@ -223,14 +196,16 @@ export function recordBillCall(db: DB, input: unknown, signed: string, actor: Ac
   return db.transaction(() => {
     const n = (db.prepare("SELECT COUNT(*) AS n FROM bill_calls").get() as { n: number }).n, id = `BC-${String(n + 1).padStart(4, "0")}`, end = last4(ibanOf(bill.inv)!);
     db.prepare("INSERT INTO bill_calls (note_id, tenant_id, invoice_id, doc_sha256, vendor, account_sha256, account_last4, contact_id, outcome, recorded_at, credential_id, statement_sha256, assertion_sha256, signed_sha256, assertion_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(id, r.tenant, bill.bill.invoice_id, bill.bill.doc_sha256, bill.bill.vendor, bill.bill.account_sha256, end, r.contactId, r.outcome, r.recordedAt, response.id, s.statement_sha256, sha, signed, JSON.stringify(response));
+      .run(id, r.tenant, bill.bill.invoice_id, bill.bill.doc_sha256, bill.bill.vendor, storeAccount(db, bill.bill.account_sha256), end, r.contactId, r.outcome, r.recordedAt, response.id, s.statement_sha256, sha, signed, JSON.stringify(response));
     audit(db, "human", "bill_call.noted", id, { invoice: r.invoiceId, vendor: bill.bill.vendor, account_last4: end, outcome: r.outcome, contact_id: r.contactId, person: personOf(db, response.id), statement_sha256: s.statement_sha256, assertion_sha256: sha }, now);
     return id;
   }).immediate();
 }
 
 const personOf = (db: DB, credentialId: string): string | null => { const pk = passkeyById(db, credentialId); return pk ? personName(pk.label) : null; };
-const noteRow = (db: DB, id: string) => db.prepare("SELECT * FROM bill_calls WHERE note_id = ?").get(id) as Row | undefined;
+/** A note with the plain hash of its account, which is what was signed; a converted ledger stores its mark (src/db/accountMark.ts). */
+const opened = (db: DB, r: Row): Row => ({ ...r, account_sha256: plainAccountSha(db, r.account_sha256) });
+const noteRow = (db: DB, id: string) => { const r = db.prepare("SELECT * FROM bill_calls WHERE note_id = ?").get(id) as Row | undefined; return r && opened(db, r); };
 
 /** The note an owner may withdraw from the page of this bill, or why not: a "no" about the very account the bill asks for, not withdrawn already. */
 function withdrawable(db: DB, a: { invoiceId: string; noteId: string }): Row {
@@ -332,7 +307,7 @@ export function billCallNotes(db: DB, inv: ApInvoiceRow): BillCallNote[] {
   const iban = ibanOf(inv);
   if (!iban || !kept(db)) return [];
   ensureBillCallTable(db);
-  return (db.prepare("SELECT * FROM bill_calls WHERE account_sha256 = ? AND vendor = ? ORDER BY recorded_at DESC, note_id DESC").all(ibanSha(iban), inv.vendor) as Row[]).map((r) => noteView(db, r));
+  return (db.prepare("SELECT * FROM bill_calls WHERE account_sha256 = ? AND vendor = ? ORDER BY recorded_at DESC, note_id DESC").all(accountMark(db, ibanSha(iban)), inv.vendor) as Row[]).map((r) => noteView(db, opened(db, r)));
 }
 
 /** Somebody said the account on a bill is not theirs: whose words, when, on which bill, and who noted it. `withdrawn`: every such note was withdrawn since; this is the last of them. */
@@ -347,7 +322,7 @@ export function accountDenied(db: DB, inv: ApInvoiceRow): AccountDenied | null {
   const iban = ibanOf(inv);
   if (!iban || !kept(db)) return null;
   ensureBillCallTable(db);
-  const all = (db.prepare("SELECT * FROM bill_calls WHERE account_sha256 = ? AND outcome = 'NOT_THEIRS' ORDER BY recorded_at, note_id").all(ibanSha(iban)) as Row[]).map((r) => ({ r, w: withdrawalOf(db, r) }));
+  const all = (db.prepare("SELECT * FROM bill_calls WHERE account_sha256 = ? AND outcome = 'NOT_THEIRS' ORDER BY recorded_at, note_id").all(accountMark(db, ibanSha(iban))) as Row[]).map((r) => opened(db, r)).map((r) => ({ r, w: withdrawalOf(db, r) }));
   const x = all.find((y) => !y.w?.stands) ?? all.at(-1);
   if (!x) return null;
   return { note_id: x.r.note_id, vendor: x.r.vendor, at: x.r.recorded_at, invoice_id: x.r.invoice_id, person: personOf(db, x.r.credential_id), ...(x.w?.stands ? { withdrawn: { at: x.w.at, person: x.w.person } } : {}) };

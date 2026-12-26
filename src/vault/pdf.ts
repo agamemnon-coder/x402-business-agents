@@ -23,7 +23,7 @@ export const PDF_STRINGS = {
     termsHash: "Hash van de voorwaarden", signed: "Ondertekende hash", verify: "Controleren: npm run verify controleert elke goedkeuring met Face ID opnieuw tegen de opgeslagen handtekening en de vastgelegde publieke sleutel, zonder netwerk.",
     noApproval: "Geen goedkeuring gevonden in de administratie.", none: "geen",
     credits: "Creditnota's (verrekend met de openstaande facturen van die leverancier)", openNet: "Nog open na creditnota's",
-    month: "Maandrapport", received: "Ontvangen facturen", paid: "Betaald", open: "Nog open (stand aan het einde van de maand)", blocked: "Geblokkeerd", reasons: "Reden",
+    month: "Maandrapport", received: "Ontvangen facturen", paid: "Betaald", open: "Nog open (stand aan het einde van de maand)", paidElsewhere: "Op een andere manier betaald (volgens een persoon, niet door Purser)", dayUnknown: "niet bekend", blocked: "Geblokkeerd", reasons: "Reden",
     spend: "Uitgaven per leverancier", fees: "Kosten overboekingen", fxTitle: "Valuta", conversions: "omwisselingen", pnl: "Winst en verlies (grootboek)", revenue: "Opbrengsten",
     expense: "Kosten", result: "Resultaat", count: "Aantal", status: "Status", nothing: "Niets in deze periode.",
     vat: "Btw-overzicht", rubric: "Rubriek", base: "Omzet/grondslag", vatAmt: "Btw", owed: "5a Verschuldigde btw", input: "5b Voorbelasting", balance: "5c Saldo",
@@ -51,7 +51,7 @@ export const PDF_STRINGS = {
     termsHash: "Terms hash", signed: "Signed hash", verify: "To check: npm run verify re-checks every Face ID approval against the stored signature and the pinned public key, offline.",
     noApproval: "No approval found in the books.", none: "none",
     credits: "Credit notes (set against that supplier's open invoices)", openNet: "Still open after credit notes",
-    month: "Month report", received: "Invoices received", paid: "Paid", open: "Still open (as at the end of the month)", blocked: "Blocked", reasons: "Reason",
+    month: "Month report", received: "Invoices received", paid: "Paid", open: "Still open (as at the end of the month)", paidElsewhere: "Paid another way (a person said so, not paid by Purser)", dayUnknown: "not known", blocked: "Blocked", reasons: "Reason",
     spend: "Spend per supplier", fees: "Transfer fees", fxTitle: "Currency", conversions: "conversions", pnl: "Profit and loss (ledger)", revenue: "Revenue",
     expense: "Expenses", result: "Result", count: "Count", status: "Status", nothing: "Nothing in this period.",
     vat: "VAT overview", rubric: "Box", base: "Base", vatAmt: "VAT", owed: "5a VAT owed", input: "5b Input VAT", balance: "5c Balance",
@@ -66,7 +66,7 @@ export const PDF_STRINGS = {
     statusWord: { ACTIVE: "active", REPLACED: "replaced" } as Record<string, string>,
     apStatus: {
       blocked: "blocked", needs_review: "needs a person", needs_vendor: "waits for a new supplier", ready: "ready to pay",
-      waiting_cfo: "waits for the CFO's Face ID", paid: "paid", rejected: "rejected",
+      waiting_cfo: "waits for the CFO's Face ID", paid: "paid", paid_elsewhere: "paid another way", rejected: "rejected",
     } as Record<string, string>,
   },
 } as const;
@@ -284,6 +284,11 @@ export function monthReportPdf(company: string, m: MonthData, lang: Lang = "nl",
     table(doc, [t.currency, t.count, t.amount], m.received.map((a) => [a.currency, String(a.count), formatMoney(a.currency, a.total, lang)]), [120, 120, 255], [1, 2], lang);
     section(doc, t.paid);
     table(doc, [t.supplier, t.invoice, t.paidOn, t.amount], m.paid.map((p) => [p.vendor, p.invoice_no, pdfDate(p.paid_on, lang), money(p.amount, lang)]), [175, 110, 90, 120], [3], lang);
+    // Bills a person closed as paid another way in this month; a report with none has no such part.
+    if (m.paid_elsewhere?.length) {
+      section(doc, t.paidElsewhere);
+      table(doc, [t.supplier, t.invoice, t.paidOn, t.amount], m.paid_elsewhere.map((p) => [p.vendor, p.invoice_no, p.paid_on ? pdfDate(p.paid_on, lang) : t.dayUnknown, money(p.amount, lang)]), [175, 110, 90, 120], [3], lang);
+    }
     section(doc, t.open);
     table(doc, [t.supplier, t.invoice, t.dueDate, t.status, t.amount], m.open.map((o) => [o.vendor, o.invoice_no, o.due_date ? pdfDate(o.due_date, lang) : t.none, t.apStatus[o.status] ?? o.status.replace(/_/g, " "), money(o.amount, lang)]), [150, 95, 75, 75, 100], [4], lang);
     // Credit notes as their own lines, then the open total after them; a report with none shows neither.

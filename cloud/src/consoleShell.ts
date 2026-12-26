@@ -78,7 +78,7 @@ export const NAV_GROUPS: readonly (readonly [string, readonly string[], string])
 export const NAV_UNDER: Readonly<Record<string, string>> = { airwallex: "connections", claude: "connections", sandbox: "pilot", onboarding: "pilot", exit: "pilot" };
 
 /** A page outside the menu and the one it belongs to, for the menu's light and the line on top. */
-export const NAV_PART_OF: Readonly<Record<string, string>> = { archive: "invoices", stopped: "invoices", callbacks: "suppliers", orders: "suppliers", shadow: "register", "approval-log": "register", "security-settings": "security", laptops: "security", company: "settings", welcome: "overview", closing: "overview", incident: "security", finder: "overview" };
+export const NAV_PART_OF: Readonly<Record<string, string>> = { archive: "invoices", stopped: "invoices", callbacks: "suppliers", orders: "suppliers", shadow: "register", "approval-log": "register", "security-settings": "security", encrypted: "security", laptops: "security", company: "settings", welcome: "overview", closing: "overview", incident: "security", finder: "overview" };
 
 /** Each page's icon in the menu. */
 export const TAB_ICONS: Readonly<Record<string, string>> = {
@@ -110,8 +110,8 @@ const TAB_IC=` + json(TAB_ICONS) + String.raw`;
 ${/* A page's name, in the page's language: its catalogue key (TAB_KEYS), a product's own name as it is, else the id. */""}
 const TAB_KEY=` + json(TAB_KEYS) + String.raw`;
 function tabName(k){const key=Object.prototype.hasOwnProperty.call(TAB_KEY,k)?TAB_KEY[k]:undefined;return key?t(key):key===null?k.charAt(0).toUpperCase()+k.slice(1):k}
-${/* The menu's words were set from the catalogue at the first paint; each page gets its icon, each group its name. A tab of */""}
-${/* another page (NAV_UNDER) says whose it is; the stylesheet leaves it out of the menu while that page is there. */""}
+${/* The menu's words were set from the catalogue at the first paint; each page gets its icon, each group its name. A tab of
+   another page (NAV_UNDER) says whose it is; the stylesheet leaves it out of the menu while that page is there. */""}
 for(const a of document.querySelectorAll('#tabs a[data-tab]')){a.prepend(ic(TAB_IC[a.dataset.tab]||'circle-dot'));if(NAV_UNDER[a.dataset.tab])a.dataset.under=NAV_UNDER[a.dataset.tab]}
 for(const g of document.querySelectorAll('#tabs [data-sg]'))g.textContent=sw('g_'+g.dataset.sg);
 for(const a of document.querySelectorAll('#btabs a[data-group]')){const l=a.querySelector('.bl');if(l)l.textContent=sw(a.dataset.group==='more'?'b_more':'g_'+a.dataset.group)}
@@ -140,7 +140,7 @@ function navSync(){
   const cr=$('#crumbs');if(cr){let sub='';try{sub=decodeURIComponent((location.hash.split('/')[2]||'').split('?')[0])}catch(e){}
     const own=!!tabAt(tab),name=own?tabName(tab):tab==='more'?sw('more_h'):(document.title.split(' · ')[1]||''),up=NAV_UNDER[tab]||NAV_PART_OF[tab];
     const to=(k,words)=>{const a=el('a','',words);a.href='#/'+k;return a},parts=[];
-    if(up&&tabOn(up))parts.push(to(up,tabName(up)));if(sub&&own)parts.push(to(tab,name),el('b','',tab==='connections'&&sub==='own-bank'?t('cs.cx.own'):sub));else parts.push(el('b','',name));
+    if(up&&tabOn(up))parts.push(to(up,tabName(up)));if(sub&&own)parts.push(to(tab,name),el('b','',tab==='connections'&&sub==='own-bank'?t('cs.cx.own'):sub));else parts.push(el('b','',name.replace('ingsinst','ings\u00adinst')));
     cr.replaceChildren(...parts.flatMap((p,i)=>i?[el('span','cs','/'),p]:[p]))}
   ${/* Request a pilot for whoever is not in one: a sandbox company is (its pilot key opened it), with or without the pilot's own pages. */""}
   const rq=$('#rqp');if(rq)rq.hidden=!(S&&ME)||inSandbox(ME);const ag=$('#again');if(ag)ag.hidden=!inSandbox(ME);
@@ -157,17 +157,17 @@ function popMenu(b,m){if(!b||!m)return;b.setAttribute('aria-expanded','false');
 const outLink=(words,path)=>{const a=el('a','',[words,ic('external-link')]);a.href=CFG.site+path;a.target='_blank';a.rel='noopener noreferrer';return a};
 {const m=$('#helpmenu');if(m){const w=el('a','',wn('h'));w.href='#/whats-new';const ag=el('button','',poS('again'));ag.type='button';ag.id='again';ag.hidden=true;ag.onclick=playAgain;m.prepend(outLink(sw('help_docs'),'/docs'),w,ag,outLink(sw('help_status'),'/status'));popMenu($('#helpbtn'),m)}
   const a=$('#acct');if(a){const l=(k,h)=>{const x=el('a','',sw(k));x.href=h;return x};a.querySelector('#who').after(l('acct_set','#/settings'),l('acct_co','#/company'));popMenu($('#acctbtn'),a)}}
-${/* Stop all payments, from any page: the same card, with the same question, the same permission and the same passkey as in */""}
-${/* Settings (stopCard). It stops at once and starts again only with that passkey. Another page closes it. The button */""}
-${/* always answers: when Purser does not (or not within 8 seconds), the card says so and asks again (stopLost). */""}
+${/* Stop all payments, from any page: the same card, with the same question, the same permission and the same passkey as in
+   Settings (stopCard). It stops at once and starts again only with that passkey. Another page closes it. The button
+   always answers: when Purser does not (or not within 8 seconds), the card says so and asks again (stopLost). */""}
 async function openStop(){const old=$('#estop');if(old&&!old.closest('dialog')){old.scrollIntoView({block:'center'});const f=old.querySelector('button');if(f)f.focus();return}
   if($('#stopdlg'))return;
   const card=await stopSoon();
   if(!card)return stopSync(null);if($('#stopdlg'))return;const x=btn('','ghost','x');x.setAttribute('aria-label',t('close'));
   const d=el('dialog','stopdlg',[x,card]);d.id='stopdlg';d.setAttribute('aria-label',sw('stop'));x.onclick=()=>d.close();const away=()=>d.close();addEventListener('hashchange',away);d.onclose=()=>{removeEventListener('hashchange',away);d.remove()};d.onclick=(e)=>{if(e.target===d)d.close()};
   document.body.append(d);d.showModal()}
-${/* Hidden only where there is nothing to stop: signed out, a guest, or an engine that answered without one. An engine that */""}
-${/* does not answer keeps the button, with the last words known. */""}
+${/* Hidden only where there is nothing to stop: signed out, a guest, or an engine that answered without one. An engine that
+   does not answer keeps the button, with the last words known. */""}
 function stopSync(st0){const st=stopKnown(st0),on=!!(CFG.engine&&S&&!S.guest)&&(st?!!st.emergency_stop:ENG.down),stopped=!!(on&&st&&stopOn(st));for(const b of document.querySelectorAll('.stop-all')){b.hidden=!on;b.classList.toggle('is-on',!!stopped);(b.querySelector&&b.querySelector('.tw')||b).textContent=sw(stopped?'stop_on':'stop')}}
 {const b=$('#stopbtn');if(b)b.onclick=openStop}
 ${/* More (#/more): what a phone's bottom bar has no room for, and every other page once more, a tap away. */""}
@@ -181,14 +181,14 @@ async function moreView(){const onPage=running();title(sw('more_h'));const m=awa
   const help=el('div','card rows mo-help',[outLink(sw('help_docs'),'/docs'),outLink(sw('help_status'),'/status')]);for(const a of help.children)a.className='row-s mo-r';
   help.children[0].after(row('info',wn('h'),'#/whats-new'));
   if(inSandbox(m)){const f=el('button','row-s mo-r',[ic('play'),el('b','',poS('again')),ic('chevron-right')]);f.type='button';f.onclick=playAgain;help.append(f)}
-  if(m.sandbox&&m.sandbox.pilot){const f=el('button','row-s mo-r',[ic('mail'),el('b','',cw('fbx_open')),ic('chevron-right')]);f.type='button';f.onclick=openFb;help.append(f)}
+  if(m.sandbox&&m.sandbox.pilot){const f=el('button','row-s mo-r',[ic('mail'),el('b','',cwm('fbx_open')),ic('chevron-right')]);f.type='button';f.onclick=openFb;help.append(f)}
   else help.append((()=>{const a=outLink(sw('rq'),'/pilot');a.className='row-s mo-r';return a})());
   out.push(el('div','lab',el('h2','',sw('help'))),help,el('div','acts mo-end',[stop,leave]));if(!onPage())return;view().replaceChildren(...out);
   if(CFG.engine)stopSync(await engineStatus())}
-${/* Search (Ctrl K, or the menu's field): pages by name and settings by title at once (settingsFind, ./consoleSettings.ts: */""}
-${/* it opens a setting on its page and never changes one); invoices, suppliers and payments of this company as the API */""}
-${/* finds them (GET /v1/search, the company's own rows); last, the same words to Ask Purser. Arrows choose, Enter opens, */""}
-${/* Escape closes; a screen reader hears the choice (a combobox and its list) and how many there are. */""}
+${/* Search (Ctrl K, or the menu's field): pages by name and settings by title at once (settingsFind, ./consoleSettings.ts:
+   it opens a setting on its page and never changes one); invoices, suppliers and payments of this company as the API
+   finds them (GET /v1/search, the company's own rows); last, the same words to Ask Purser. Arrows choose, Enter opens,
+   Escape closes; a screen reader hears the choice (a combobox and its list) and how many there are. */""}
 function palette(q0){
   let d=$('#kdlg');
   if(!d){const inp=el('input','field');inp.autocomplete='off';inp.spellcheck=false;inp.placeholder=sw('k_ph');for(const [k,v] of [['role','combobox'],['aria-label',sw('k_search')],['aria-expanded','true'],['aria-controls','klist'],['aria-autocomplete','list']])inp.setAttribute(k,v);
@@ -206,7 +206,7 @@ function palette(q0){
       for(const [k,g] of q&&more?pages.slice(0,4):pages)add(TAB_IC[k]||'circle-dot',tabName(k),g&&g[1].length>1?sw('g_'+g[0]):'','',()=>go('#/'+k));
       if(CFG.engine&&(!q||finName().toLowerCase().includes(q)))add('search',finName(),'','',()=>go('#/finder'));
       if(sets.length)head('k_settings');for(const x of sets)add(x.icon,x.h,x.sec,'',()=>go('#/settings?at='+x.id));
-      for(const kind of ['invoice','supplier','payment']){const xs=found.filter((x)=>x.kind===kind);if(xs.length)head('k_'+kind);for(const x of xs)add(kind==='invoice'?'receipt':kind==='supplier'?'users':'arrow-left-right',x.title,[x.detail,kind==='invoice'?statusWords(x.status):''].filter(Boolean).join(', '),x.amount?ma(x.currency,x.amount):'',()=>go(x.href))}
+      for(const kind of ['invoice','supplier','payment']){const xs=found.filter((x)=>x.kind===kind);if(xs.length)head('k_'+kind);for(const x of xs)add(kind==='invoice'?'receipt':kind==='supplier'?'users':'arrow-left-right',x.title,[x.detail,kind==='invoice'?stWord(x.status):''].filter(Boolean).join(', '),x.amount?ma(x.currency,x.amount):'',()=>go(x.href))}
       if(q.length>1&&$('#pask-fab'))add('sparkles',sw('k_ask',{q:inp.value.trim()}),'','',()=>askPurser(inp.value.trim()));
       const total=n-(q.length>1&&$('#pask-fab')?1:0);if(!total&&q)kids.unshift(el('li','kn',sw('k_none')));if(failed)kids.push(el('li','kn',sw('k_fail')));
       say.textContent=q?total===1?sw('k_1'):sw('k_n',{n:total}):'';ul.replaceChildren(...kids);pick(opts()[0])};
@@ -228,7 +228,7 @@ function sbSet(min){document.documentElement.classList.toggle('sbmin',min);const
   for(const a of document.querySelectorAll('#tabs a[data-tab]'))a.title=a.textContent}
 ${/* Ask Purser sits in the line on top, on a laptop and on a phone alike, where it covers nothing; it says its name there. */""}
 const PHONE=matchMedia('(max-width: 1023px)');
-function placeAsk(){const f=$('#pask-fab'),slot=$('#top-slot');if(!f||!slot)return;if(!f.querySelector('.ask-ic')){const i=ic('sparkles');i.classList.add('ask-ic');f.append(i,el('span','ask-w',f.dataset.tip||'Ask Purser'))}
+function placeAsk(){const f=$('#pask-fab'),slot=$('#top-slot');if(!f||!slot)return;if(!f.querySelector('.ask-ic')){const i=ic('sparkles');i.classList.add('ask-ic');f.append(i,el('span','ask-w',(f.dataset.tip||'Ask Purser').split(/(?= )/).map((w,n)=>n?el('span','ask-p',w):w)))}
   if(!document.body.classList.contains('signed-in')){if(f.parentElement!==document.body)document.body.append(f);return}
   if(f.parentElement!==slot)slot.append(f)}
 PHONE.addEventListener('change',placeAsk);setTimeout(placeAsk,0);
@@ -241,13 +241,13 @@ function payFlow(items,booked,dups,cur0){
   const n=items.length;if(!n)return el('section','card dcard rise pflow-c',[el('div','dh',[el('h2','',sw('flow_h'))]),chartEmpty(sw('fl_none'))]);
   const sum=(xs)=>{const per={};for(const i of xs)per[i.currency]=(per[i.currency]||0)+inC(i);const e=Object.entries(per).sort((a,b)=>(a[0]===cur0?-1:b[0]===cur0?1:b[1]-a[1]));return e.length?e.map(([c,v])=>mc(c,v)).join(' · '):'—'};
   const is=(ss)=>items.filter((i)=>ss.includes(i.status));
-  const known=['waiting_cfo','bank_file','paid','blocked','rejected'];const review=items.filter((i)=>!known.includes(i.status));
+  const known=['waiting_cfo','bank_file','paid','paid_elsewhere','blocked','rejected'];const review=items.filter((i)=>!known.includes(i.status));
   const paid=is(['paid']),nb=paid.filter((i)=>booked[i.id]&&booked[i.id].length).length;
   const stage=(k,icon,label,xs,href,extra)=>{const a=el('a','pf-st pf-'+k+(xs.length?'':' zero'),[el('span','pf-dot',ic(icon)),el('b','pf-n num',String(xs.length)),el('span','pf-l',label),el('span','pf-a num',xs.length?sum(xs):'—'),extra||null]);a.href=href;return el('li','',a)};
   const ol=el('ol','pflow',[stage('in','inbox',sw('fl_received'),items,'#/invoices'),stage('rv','triangle-alert',sw('fl_review'),review,'#/invoices?f=act'),
     stage('fid','scan-face',sw('fl_faceid'),is(['waiting_cfo']),'#/invoices?f=waiting_cfo'),stage('pd','circle-check',sw('fl_paid'),paid,'#/invoices?f=paid',nb?el('span','pf-x',[ic('file-check'),sw('fl_booked',{n:nb})]):null)]);
-  const stopped=is(['blocked','rejected']);
-  const off=el('a','pf-off',[ic('octagon-x'),el('span','',[el('b','',sw('fl_stopped')+' '),el('span','num',String(stopped.length+dups))]),el('span','sub',sw(dups===1?'fl_stopped_sub1':'fl_stopped_sub',{blocked:is(['blocked']).length,rejected:is(['rejected']).length,dups}))]);off.href='#/invoices?f=blocked';
+  const stopped=is(['blocked','rejected']).filter((i)=>!ownPay(i));
+  const off=el('a','pf-off',[ic('octagon-x'),el('span','',[el('b','',sw('fl_stopped')+' '),el('span','num',String(stopped.length+dups))]),el('span','sub',sw(dups===1?'fl_stopped_sub1':'fl_stopped_sub',{blocked:is(['blocked']).filter((i)=>!ownPay(i)).length,rejected:is(['rejected']).length,dups}))]);off.href='#/invoices?f=blocked';
   return cardLink(el('section','card dcard rise pflow-c',[el('div','dh',[el('h2','',sw('flow_h')),el('p','',sw('flow_sub',{n}))]),ol,off]),'#/invoices',sw('to_inv'))}
 ${/* One line per agent the records name: spent against its monthly limit, its newest decision, a link to its record. */""}
 function agentStrip(agents){
@@ -261,8 +261,8 @@ function agentStrip(agents){
   const more=el('a','as-more',[sw('act_more',{n:ROSTER.length}),ic('chevron-right')]);more.href='#/agents';
   return el('div','astrip',[...rows,more])}
 
-${/* --- The Agents page: every agent in Purser ---------------------------------------------------------------------------- */""}
-${/* In Dutch, the roster's words as cloud/src/consoleNl.ts has them (its ids, models, switches and paths stay). */""}
+${/* --- The Agents page: every agent in Purser ----------------------------------------------------------------------------
+   In Dutch, the roster's words as cloud/src/consoleNl.ts has them (its ids, models, switches and paths stay). */""}
 const ROSTER=nxOwn(` + json(ROSTER) + String.raw`);
 const REPO_BLOB=` + json(REPO_BLOB) + String.raw`;
 ${/* A link to an agent's record (#/agents?a=id) opens its details and scrolls to it, once drawn. */""}
@@ -281,7 +281,7 @@ export const SHELL_CSS = `
 .signed-in :focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; }
 .signed-in .btn { height: 34px; padding: 0 14px; border-radius: 8px; font-size: 13.5px; font-weight: 600; box-shadow: none; }
 .signed-in .btn.primary { background: color-mix(in srgb, var(--accent-ink) 88%, #000); border-color: transparent; color: #fff; }
-${/* Dark (axe, 3 Dec: #fff on #5c8bd6 was 3.43:1): the dark tokens' own pair, dark ink on the light accent, 9.7:1. */ ""}
+${/* Dark (axe, 3 Dec: #fff on #5c8bd6 was 3.43:1): the dark tokens' own pair, dark ink on the light accent, 9.7:1. */""}
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .signed-in .btn.primary { background: var(--accent); color: var(--btn-ink); } }
 :root[data-theme="dark"] .signed-in .btn.primary { background: var(--accent); color: var(--btn-ink); }
 .signed-in .btn.primary:hover { filter: brightness(1.08); }

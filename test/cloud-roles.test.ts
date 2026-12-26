@@ -202,6 +202,7 @@ describe("the roles through the routes", () => {
         ["POST", "/v1/engine/invoices/AP-0001/pay", undefined],
         ["POST", "/v1/engine/proposals/P-0001/approve", { terms_sha256: "0".repeat(64), credential: {} }],
         ["POST", "/v1/engine/proposals/P-0001/cancel", undefined],
+        ["POST", "/v1/engine/proposals/P-0001/lines/P-0002/remove", { credential: {} }],
         ["POST", "/v1/engine/proposals/P-0001/release", undefined],
         ["POST", "/v1/engine/proposals/P-0001/retry", undefined],
         ["POST", "/v1/engine/passkey/start", undefined],

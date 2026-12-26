@@ -18,6 +18,7 @@
 // Every query names the company (tenant_id): the invoices through the tenant-scoped data layer (./tenant.ts), the
 // programme's own tables with tenant_id = ? (invariant 4). What the records hold is data (invariant 6): an invoice's body
 // is parsed with zod first and what does not parse counts as absent. Nothing here pays, approves or writes.
+import { isAccountFingerprint } from "../../src/lib/accountForm.js";
 import { z } from "zod";
 import { ACCOUNT_TOKEN } from "../../src/lib/accountToken.js";
 import { LET_GO, PAYMENT_EVENTS, paymentLogOf, readLog, type Bounced, type LogRow } from "./paymentLog.js";
@@ -31,8 +32,11 @@ export const STOP_CODES = ["duplicate", "possible_duplicate", "possible_fraud", 
 export const HELD_STATUSES: ReadonlySet<string> = new Set(["blocked", "needs_review", "needs_vendor"]);
 /** Finding levels that hold an invoice: block stops payment, review needs a person, wait is a new supplier. */
 const HOLDING_LEVELS: ReadonlySet<string> = new Set(["block", "review", "wait"]);
-/** The most rows one view reads of a table (the data layer's own ceiling). */
+/** The most rows Shadow mode and the pilot's figures read of a table; past it they say so (partial). */
 export const READ_ROWS = 1000;
+/** The most rows the hours saved, Claude's tokens, the suppliers, the register's bills and route_money_out read, page by
+ * page (./tenant.ts upTo), the newest first; past it each says so. */
+export const READ_MAX = 5000;
 
 // ---- Parsing what an invoice's body holds -----------------------------------------------------------------------------
 
@@ -48,7 +52,8 @@ export const InvoiceBody = z.object({
   paid_at: opt(z.string().regex(/^\d{4}-\d{2}-\d{2}/)),
   own_bank: opt(z.object({ state: opt(z.string().max(20)), on: opt(z.string().max(40)) })),
   iban_last4: opt(z.string().regex(/^[A-Za-z0-9]{4}$/)),
-  reading: opt(z.object({ account_token: opt(z.string().regex(ACCOUNT_TOKEN)) })),
+  // The account's fingerprint, or its token: what the company's engine sends (../../src/ap/accountToken.ts).
+  reading: opt(z.object({ account_sha256: opt(z.string().refine(isAccountFingerprint)), account_token: opt(z.string().regex(ACCOUNT_TOKEN)) })),
 });
 export type InvoiceBody = z.infer<typeof InvoiceBody>;
 
@@ -70,8 +75,8 @@ export const holdingFindings = (inv: Checked) => inv.findings.filter((f) => HOLD
 export const heldByChecks = (inv: Checked): boolean => !inv.failed && (holdingFindings(inv).length > 0 || HELD_STATUSES.has(inv.status));
 /** The fraud and duplicate codes among its findings, without what a person answered and let go. */
 export const stopCodesOf = (inv: Checked): string[] => [...new Set(inv.findings.filter((f) => !f.cleared).map((f) => f.code).filter((c) => (STOP_CODES as readonly string[]).includes(c)))];
-/** Stopped as possible fraud or a duplicate: held by the checks with such a finding, and not paid. */
-export const stoppedAsFraud = (inv: Checked): boolean => inv.status !== "paid" && heldByChecks(inv) && stopCodesOf(inv).length > 0;
+/** Stopped as possible fraud or a duplicate: held by the checks with such a finding, and not paid (by Purser or, as a person said, another way). */
+export const stoppedAsFraud = (inv: Checked): boolean => inv.status !== "paid" && inv.status !== "paid_elsewhere" && heldByChecks(inv) && stopCodesOf(inv).length > 0;
 /** The finding of a bill the supplier collects by direct debit (src/policy/directDebit.ts): held so nobody pays it twice, and no fraud (24 Dec 2026). */
 export const COLLECTED_CODE = "direct_debit";
 /** Held because its supplier collects it itself; never one that also has a fraud or duplicate finding. */
@@ -98,7 +103,8 @@ export const REAL = "sandbox_real_iban";
 export function withoutRule(i: Invoice): Invoice {
   if (i.status === "paid" || i.status === "rejected" || !i.findings.some((f) => f.code === REAL)) return i;
   const rest = { ...i, status: "ready", findings: i.findings.filter((f) => f.code !== REAL) };
-  return holdingFindings(rest).length ? { ...rest, status: "needs_review" } : rest;
+  // One a person closed as paid another way stays closed.
+  return i.status === "paid_elsewhere" ? { ...rest, status: i.status } : holdingFindings(rest).length ? { ...rest, status: "needs_review" } : rest;
 }
 /** Held only for the pilot's own rule: nothing was found on it. */
 export const realAccountOnly = (i: Invoice): boolean => i.status !== "paid" && i.status !== "rejected" && !i.failed && i.findings.some((f) => f.code === REAL) && !heldByChecks(withoutRule(i));
@@ -111,23 +117,9 @@ export async function practiceIds(sql: Sql, tenantId: string): Promise<Set<strin
   return new Set(rows.map((r) => r.invoice_id));
 }
 
-/** The newest invoices, `limit` at most, a page at a time; `partial`: there are more than that. */
-async function newestInvoices(db: TenantDb, limit: number): Promise<{ rows: InvoiceRow[]; partial: boolean }> {
-  const rows: InvoiceRow[] = [], seen = new Set<string>();
-  for (let before: string | null = null; ;) {
-    const page: InvoiceRow[] = await db.select<InvoiceRow>("invoices", before === null ? {} : { received_at: { op: "<=", v: before } }, { order: ["received_at", "id"], desc: true, limit: READ_ROWS });
-    // The next page starts at the moment the last one ended on, so those of that moment come twice.
-    const fresh = page.filter((r) => !seen.has(r.id));
-    for (const r of fresh) { if (rows.length === limit) return { rows, partial: true }; seen.add(r.id); rows.push(r); }
-    if (page.length < READ_ROWS) return { rows, partial: false };
-    if (!fresh.length) return { rows, partial: true };
-    before = page[page.length - 1]!.received_at;
-  }
-}
-
 /** The company's newest invoices, each with its parsed body and its group. `audit`: the log, when the caller read it. */
 export async function loadInvoices(db: TenantDb, sql: Sql, o: { limit?: number; audit?: readonly LogRow[] } = {}): Promise<{ invoices: Invoice[]; partial: boolean }> {
-  const { rows, partial } = await newestInvoices(db, o.limit ?? READ_ROWS);
+  const { rows, cut: partial } = await db.upTo<InvoiceRow>("invoices", {}, { order: ["received_at", "id"], desc: true, max: o.limit ?? READ_ROWS });
   const practice = await practiceIds(sql, db.tenantId), log = paymentLogOf(o.audit ?? (rows.length ? await readLog(db, PAYMENT_EVENTS) : []));
   return {
     invoices: rows.map((row): Invoice => {

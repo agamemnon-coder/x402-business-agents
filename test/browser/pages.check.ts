@@ -1077,7 +1077,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       else {
         await look(page, `/verify ${tag}`, w);
         await page.click("#v-sample");
-        await page.locator("#v-verdict:not([hidden])").waitFor({ timeout: 10_000 }).catch(() => fail(`/verify ${tag}: no verdict after "Load a sample bundle"`));
+        await page.locator("#v-verdict:not([hidden])").waitFor({ timeout: 10_000 }).catch(() => fail(`/verify ${tag}: no verdict after "Try a paid one"`));
         const v = await page.evaluate(() => ({ ok: document.getElementById("v-verdict")?.getAttribute("data-ok"), lines: document.querySelectorAll("#v-checks li").length, pass: document.querySelectorAll("#v-checks li.ok").length }));
         if (v.ok !== "true" || v.lines < 10 || v.pass !== v.lines) fail(`/verify ${tag}: the sample bundle does not pass every line (${JSON.stringify(v)})`);
         if ((await page.evaluate(() => document.documentElement.scrollWidth)) > w) fail(`/verify ${tag}: wider than ${w} px with the checks shown`);

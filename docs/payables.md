@@ -377,6 +377,17 @@ person; nothing is guessed.
   first; a bare "Total" last). Total lines with different amounts (a deposit, an early-payment discount, a line item
   that starts with "Total") go to a person with every amount named (`ambiguous_total`). "Total excl. VAT" is a
   subtotal, "Total VAT" a tax line.
+- **Digits grouped by a space** (24 Dec 2026): "Total 1 450.00" can be 1,450.00, or a count of one beside 450.00 in a
+  table. The larger figure is used only with proof a count cannot give (the bill's own currency right before the
+  digits, a tail nobody writes such as "1 000,00", the same figure in a clear form on another line that says what to
+  pay, or a net and VAT or lines that add up to it and to no smaller one). A sum the bill takes off (a deposit, an
+  earlier payment, or an amount in words code does not know between the net and the total) is counted in that sum
+  however it is written ("EUR 1,000.00", "€ 1.000", "1 000"): the net and VAT less a printed deposit prove the balance,
+  and where taking such a sum off gives the smaller figure, or a deposit is named without its amount, nothing is proven.
+  Beside a deposit, neither the lines nor the same figure elsewhere prove the balance. Else it waits for a person with both figures named
+  (`ambiguous_total`), whichever of them a model read. The price of that rule: of 200 made-up bills with one item, no
+  VAT and the currency after the amount, 176 wait; of 200 with a net and its VAT, none (Polish, 23%) or 12 (French,
+  20%); with a printed deposit of 30% after the VAT, 4; with the currency before the amount, none (`test/spaced-amounts.test.ts`).
 - **Lookalike numbers:** the loose duplicate key folds lookalike letters (the fraud check's confusables: Cyrillic
   "В"), every script's digits ("٢٠٢٦") and O/0, I/l/1. A number the document's own lines cannot read is never taken
   from a model. The same supplier and total within 45 days (was a week) waits for a person as a possible duplicate.
@@ -452,7 +463,7 @@ person; nothing is guessed.
 ## Where the next parts plug in
 
 - **A live mailbox:** a poller hands each message's raw bytes to `ingestEmail` (`src/ap/inbox.ts`); the MIME parsing is
-  its own function, `parseEml` (`src/ap/eml.ts`). Purser Cloud already receives each company's mail and the runner pulls
+  its own function, `parseEml` (`src/lib/eml.ts`). Purser Cloud already receives each company's mail and the runner pulls
   it into `ingestEmail` (`npm run cloud -- mail`, [cloud.md](cloud.md)); no live invoice mail is on record yet.
 - **Bookkeeping packages:** the ERP connectors in `src/erp` ([erp.md](erp.md)) read the inbox's invoices; the CSV file
   sink (`BookkeepingSink`, `src/ap/books.ts`) stays for a plain export. A sink that fails is logged and never stops the

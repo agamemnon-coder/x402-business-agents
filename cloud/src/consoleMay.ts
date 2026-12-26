@@ -16,7 +16,7 @@ export const MAY_SAYS: Record<"en" | "nl", Record<May, string>> = {
   },
   nl: {
     approve: "Keurt betalingen goed met een eigen passkey{second}.", approve_no_cfo: "Keurt betalingen goed met een eigen passkey{second}, omdat geen CFO dat kan.",
-    approve_no_key: "Mag betalingen goedkeuren, maar nu nog niet: heeft geen goedkeursleutel die werkt.",
+    approve_no_key: "Mag betalingen goedkeuren, maar nu nog niet: heeft geen goedkeuringssleutel die werkt.",
     manage: "Beheert mensen, sleutels en instellingen.", work: "Werkt facturen af en zet betalingen klaar.", books: "Bepaalt hoe een factuur geboekt wordt.", read: "Ziet alles.",
     not_approve: "Mag geen betaling goedkeuren.", not_approve_cfo: "Mag geen betaling goedkeuren: dat doet je CFO.", not_approve_wait: "Mag geen betaling goedkeuren tot {at} UTC: de laatste CFO is verwijderd.", read_only: "Verandert niets.",
     nothing: "Mag niets: heeft geen toegang meer.", nothing_yet: "Mag nog niets: is nog niet binnen geweest.", no_passkey: "Ziet alleen alles, tot er een passkey is.",
@@ -27,7 +27,7 @@ export const MAY_WORDS = {
     told: "Read what the AI gets wrong on {at}.", told_not: "Has not read yet what the AI gets wrong.", told_old: "Read an older text about what the AI gets wrong on {at}.",
     to: "As {role}, {name} would have these rights:", to_b: "Change the role", to_x: "Keep it as it is", unread: "We could not read what this role may do. Try again.",
     ai_h: "What the AI can get wrong", ai_b: "I have read this", ai_ok: "Thank you. Your administrator can see that you read it.", ai_again: "This text changed. Load the page again to read it." },
-  nl: { second: ", samen met een tweede persoon vanaf € {n}", one: "Alleen {who} kan een betaling goedkeuren. Is {who} er niet, dan wordt er niets boven je limiet betaald.", one_b: "Voeg een tweede persoon toe", none_b: "Bekijk de goedkeursleutels", none: "Niemand kan nu een betaling goedkeuren: wie het mag, heeft geen goedkeursleutel die werkt.",
+  nl: { second: ", samen met een tweede persoon vanaf € {n}", one: "Alleen {who} kan een betaling goedkeuren. Is {who} er niet, dan wordt er niets boven je limiet betaald.", one_b: "Voeg een tweede persoon toe", none_b: "Bekijk de goedkeuringssleutels", none: "Niemand kan nu een betaling goedkeuren: wie het mag, heeft geen goedkeuringssleutel die werkt.",
     told: "Las op {at} wat de AI fout kan doen.", told_not: "Heeft nog niet gelezen wat de AI fout kan doen.", told_old: "Las op {at} een oudere tekst over wat de AI fout kan doen.",
     to: "Als {role} krijgt {name} deze rechten:", to_b: "Rol wijzigen", to_x: "Zo laten", unread: "We konden niet lezen wat deze rol mag. Probeer het opnieuw.",
     ai_h: "Wat de AI fout kan doen", ai_b: "Ik heb dit gelezen", ai_ok: "Bedankt. Je beheerder kan zien dat je dit las.", ai_again: "Deze tekst is veranderd. Laad de pagina opnieuw om hem te lezen." },

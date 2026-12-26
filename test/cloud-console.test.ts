@@ -274,7 +274,11 @@ describe("the console of a cloud with an engine", () => {
     expect(js).toContain("excludeCredentials:(s.exclude||[]).map(");
     // The approver's own keys (GET /v1/engine my_passkeys; 2 Dec: a person may hold more than one, the phone and a security
     // key from the safe): each approver signs with their own (docs/security/roles.md), never another person's.
-    expect(js).toContain("allowCredentials:myAllow(eng,mine)");
+    // A payment and a policy change are asked for in one place (approvalCredential), over this person's keys or, once
+    // their Face ID is in, their own security key; the emergency stop over this person's keys.
+    expect(js).toContain("allow=key?keyIds(p,eng).map((id)=>({type:'public-key',id:fromB64u(id)})):myAllow(eng,mine);");
+    expect(js).toContain("const allow=keyNext?keyIds(p,eng).map((id)=>({type:'public-key',id:fromB64u(id)})):myAllow(eng,mine);");
+    expect(js).toContain("allowCredentials:myAllow(eng,eng.my_passkey)");
     expect(js).toContain("function myAllow(eng,mine){const ks=(eng&&eng.my_passkeys)||[];");
     expect(js.match(/userVerification:'required'/g)!.length).toBeGreaterThanOrEqual(4);
     // What the passkey signed is sent as @simplewebauthn/server reads it.

@@ -125,24 +125,27 @@ async function awxSign(p){
   ${/* Through the browser's own payment dialog where it can (Secure Payment Confirmation, cloud/src/consoleSpc.ts), except */""}
   ${/* for a key with a post-quantum worker leg (./pqHybridUi.ts): that one signs through WebAuthn with its PRF, and the */""}
   ${/* body carries the leg's signature too (approvalBody), as on the payment card. */""}
-  const allow=myAllow(eng,mine);
+  ${/* A high-risk payment whose Face ID is in, and is this person's: their security key signs the same terms (./keyStep.ts). */""}
+  const key=keyStep(p,myKeyIds(eng))==='mine',allow=key?keyIds(p,eng).map((id)=>({type:'public-key',id:fromB64u(id)})):myAllow(eng,mine);
+  if(key&&!allow.length)throw new Error(t('cs.sec.no_key'));
   await pqWraps();
-  const legged=allow.some((a)=>!!pqLegOf(b64u(a.id)));
+  const legged=!key&&allow.some((a)=>!!pqLegOf(b64u(a.id)));
   ${/* What is on file for each supplier, read again (./everyone.ts signSay): a batch whose card was not drawn is not signed. */""}
-  const say=BATCH_SAY.get(p);if(!say)throw new Error(evw('undrawn'));
-  const moved=await say.again();if(moved)throw new Error(moved);
-  const c=await approvalCredential(p,allow,legged,pqExt());
+  ${/* A rule change pays nobody: what it changes and its hash stand on the page that asks (./changeStep.ts). */""}
+  if(p.kind!=='policy_change'){const say=BATCH_SAY.get(p);if(!say)throw new Error(evw('undrawn'));
+    const moved=await say.again();if(moved)throw new Error(moved)}
+  const c=await approvalCredential(p,allow,key||legged,pqExt());
   return engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:await approvalBody(c,p)})}
 ${/* Why a press signed nothing: one at a time, so an earlier reason never stands beside a new one. */""}
 function pressSaid(box,text){for(const n of [...box.children])if(n.dataset.press)n.remove();if(text){const n=note(text,'bad');n.dataset.press='1';box.append(n)}}
 ${/* What a person sees of a batch before the button (./batchCard.ts), from the engine's reading of the signed terms: what holds */""}
 ${/* for the whole of it, the totals, every line with its own warnings, and the SHA-256 that is signed. o.sign: the button, when */""}
-${/* this person may sign; no button, and why, when a line cannot be shown or the batch cannot be signed. Each line shows the */""}
+${/* this person may sign; o.ids: this person's keys, once one of them signed; no button, and why, when a line cannot be shown or the batch cannot be signed. Each line shows the */""}
 ${/* supplier's account on file, and the button waits for it, as on the payment card. */""}
 const BATCH_SAY=new WeakMap();
-function batchAbove(p,o){const no=noSign(p)||(p.copy_held?pmw('twin_btn'):null),card=batchView(p),was=earlierOn(p),out=was==='out';let say=null;if(o.over&&card)ranOut([p],()=>card.isConnected,o.over);
+function batchAbove(p,o){const no=noSign(p)||(p.copy_held?pmw('twin_btn'):p.account_differs?t('av.account_differs'):null),card=batchView(p,undefined,!!o.sign),was=earlierOn(p),out=was==='out';let say=null;if(o.over&&card)ranOut([p],()=>card.isConnected,o.over);
   if(!no&&!out&&o.sign){say=signSay(signTerms(p),o.sign,{id:'sign-say-'+p.id,again:()=>signTerms(p),frees:mayFree,slots:fileSlots([...card.querySelectorAll('.bt-line')])});BATCH_SAY.set(p,say)}
-  return [p.read_by_ai?aiLine(t('av.ai')):null,...warningsOf(p).map((w)=>note(w,'warn')),p.second_key?note(keyWords(p,[]),'warn'):null,card,dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono']]),...(o.more||[]),
+  return [p.read_by_ai?aiLine(t('av.ai')):null,...warningsOf(p).map((w)=>note(w,'warn')),p.second_key?note(keyWords(p,o.ids||[]),'warn'):null,card,dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono']]),...(o.more||[]),
     say,no?note(no,'bad'):earlierNote(p,was),no||out?null:o.sign?el('div','acts',[o.sign]):o.wait||null].filter(Boolean)}
 ${/* On Invoices: Pay all ready (one batch, one signature) and Money in (a deposit on the bank's simulation). Owners only. */""}
 function awxBar(o){
@@ -150,14 +153,18 @@ function awxBar(o){
   const bar=el('div','card panel awx');bar.hidden=true;const said=el('div','');said.setAttribute('role','status');
   const all=btn(aw('pay_all'),'primary','wallet');
   all.onclick=async()=>{if(all.disabled)return;all.disabled=true;said.replaceChildren();
-    try{const ev=await api('/v1/engine/invoices');const ids=(ev.items||[]).filter((x)=>x.payable&&x.status==='ready').map((x)=>x.id).slice(0,20);
+    try{const ev=await api('/v1/engine/invoices');const ready=(ev.items||[]).filter((x)=>x.payable&&x.status==='ready').map((x)=>x.id);
+      ${/* A batch holds twenty: what this press leaves out is said. */""}
+      const ids=ready.slice(0,20);
       if(!ids.length){said.replaceChildren(note(aw('pay_all_none')));return}
       const r=await engineCall('/v1/engine/batch',{method:'POST',body:{invoice_ids:ids}});AWX.p=null;
-      const p=r.proposal;const sign=btn(aw('sign'),'primary','scan-face');
-      sign.onclick=async()=>{sign.disabled=true;pressSaid(said);try{const a=await awxSign(p),held=a.status==='approved'?await decidedBox(p.id,o.reload):null;said.replaceChildren(held||note(a.message,a.status==='approved'?'ok':'bad'));if(a.settled&&a.settled.error)said.append(note(a.settled.error,'warn'));AWX.p=null;await o.reload()}
-        catch(e){if(!(e instanceof Expired))pressSaid(said,e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message)}finally{sign.disabled=false}};
-      said.replaceChildren(el('p','sub',aw('batch_lede')),...batchAbove(p,{sign,over:()=>{said.replaceChildren();return o.reload()},more:(r.not_planned||[]).map((x)=>note(x.id+': '+x.reason,'warn'))}))}
-    catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{all.disabled=false}};
+      const signer=((await me()).scopes||[]).includes('approve'),told=[...(ready.length>ids.length?[note(bts('cut',{n:ids.length,all:ready.length}),'info')]:[]),...(r.not_planned||[]).map((x)=>note(x.id+': '+x.reason,'warn'))];
+      ${/* The card, with the next button for this person; a press goes on from what the engine answers (./batchStep.ts). */""}
+      const card=(p,more,mine,words)=>{const sign=more?batchBtn(p,mine,aw('sign')):null,line=el('div','',words);
+        if(sign)sign.onclick=()=>batchPress(p,sign,{draw:card,say:(n)=>line.replaceChildren(n),signed:(kids)=>said.replaceChildren(...kids),more:(n)=>said.append(n),done:async(a)=>{try{const held=await decidedBox(p.id,o.reload);if(held)said.replaceChildren(held,...(a.settled&&a.settled.error?[note(a.settled.error,'warn')]:[]))}finally{await o.reload()}}});
+        said.replaceChildren(el('p','sub',aw('batch_lede')),...batchAbove(p,{sign,over:()=>{said.replaceChildren();return o.reload()},ids:mine,wait:signer?null:el('div','',[note(t('cs.sel.waits'),'info'),el('div','acts',[batchLink(p.id)])]),more:told}),line)};
+      card(r.proposal,signer,signer?myKeyIds(await engineStatus()):[],[])}
+    catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'),...((e.body&&e.body.not_planned)||[]).map((x)=>note(x.id+': '+x.reason,'warn')))}finally{all.disabled=false}};
   const amt=el('input','field');amt.value='10.00';amt.inputMode='decimal';amt.setAttribute('aria-label',aw('amount'));amt.maxLength=6;
   const inn=btn(aw('in_go'),'','arrow-down-left');
   inn.onclick=async()=>{if(inn.disabled)return;inn.disabled=true;said.replaceChildren();

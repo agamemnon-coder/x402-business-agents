@@ -64,17 +64,17 @@ export const CLOSING_WORDS = {
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const CLOSING_JS = String.raw`
-// --- The end of a pilot (./consoleClosing.ts) ---------------------------------------------------------------------------
+${/* --- The end of a pilot (./consoleClosing.ts) --------------------------------------------------------------------------- */""}
 const PC_W=` + json(CLOSING_WORDS) + String.raw`;
 const pcw=(k,v)=>{let s=PC_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
 const pcDay=(d)=>nb(stampDay(Date.parse(String(d).slice(0,10)+'T12:00:00Z')));
-/** One of a few, as radio buttons in one frame. value(): the chosen key, or null. */
+${/** One of a few, as radio buttons in one frame. value(): the chosen key, or null. */ ""}
 function pcPick(name,label,keys,words,first){const rs=keys.map((k)=>{const i=el('input','');i.type='radio';i.name=name;i.value=k;i.id=name+'-'+k;if(k===first)i.checked=true;return i});
   const f=el('fieldset','pc-pick',[el('legend','',label),el('div','pc-opts n'+keys.length,rs.map((i,n)=>{const l=el('label','',[i,el('span','',words[n])]);return l}))]);return {el:f,inputs:rs,value:()=>{const i=rs.find((x)=>x.checked);return i?i.value:null}}}
 const pcField=(label,ctrl,opt)=>{const f=fld(label,ctrl);f.className='pc-f';if(opt)f.querySelector('label').append(' ',el('span','pc-opt',pcw('opt')));return f};
 const pcSaid=()=>{const s=el('div','wl-said');s.setAttribute('role','status');return s};
 
-/** The short form: what they want (go on only), mail or phone, a time, a question. done(reach): it was sent. */
+${/** The short form: what they want (go on only), mail or phone, a time, a question. done(reach): it was sent. */ ""}
 function pcForm(kind,done){const go=kind==='go_on',WANT=['own_invoices','more_time','bookkeeper','unsure'];
   const want=go?pcPick('pc-want',pcw('want'),WANT,WANT.map((k)=>pcw('w_'+k)),'own_invoices'):null,reach=pcPick('pc-reach',pcw('reach'),['mail','phone'],[pcw('mail'),pcw('phone')],'mail');
   const c=el('input','field'),suits=el('input','field'),q=el('textarea','field'),b=btn(pcw('send'),'primary'),s=pcSaid();c.id='pc-contact';c.maxLength=200;suits.id='pc-suits';suits.maxLength=120;q.id='pc-question';q.maxLength=1000;q.rows=3;b.type='submit';b.id='pc-send';
@@ -87,7 +87,7 @@ function pcForm(kind,done){const go=kind==='go_on',WANT=['own_invoices','more_ti
     catch(x){b.disabled=false;if(!(x instanceof Expired))s.replaceChildren(note(x.message,'bad'))}};
   return f}
 
-/** The three questions, each optional; the newest answers stand. */
+${/** The three questions, each optional; the newest answers stand. */ ""}
 function pcAsk(a){const M=['very','bit','not'],miss=pcPick('pc-miss',pcw('q_miss'),M,M.map((k)=>pcw('m_'+k)),a?a.miss:null),t=el('textarea','field'),q=el('input',''),b=btn(pcw('q_send'),'primary'),s=pcSaid();
   t.id='pc-missing';t.maxLength=1000;t.rows=3;if(a)t.value=a.missing;q.type='checkbox';q.id='pc-quote';q.checked=!!(a&&a.quote_ok);b.type='submit';b.id='pc-answer';
   const f=el('form','pc-form',[miss.el,pcField(pcw('q_missing'),t),el('label','pc-quote',[q,el('span','',[el('b','',pcw('q_quote')),' ',pcw('q_quote_p')])]),el('div','row2',[b]),s]);
@@ -99,32 +99,32 @@ function pcAsk(a){const M=['very','bit','not'],miss=pcPick('pc-miss',pcw('q_miss
 async function closingView(){const live=running(),m=await me(),[C,T]=await Promise.all([api('/v1/pilot/closing'),wlSoft('/v1/sandbox/time')]);if(!live())return;title(pcw('h'));
   if(!C.pilot){view().replaceChildren(stateBox('info','info',pcw('h'),pcw('not'),[]));return}
   const over=C.phase==='over',late=C.phase!=='running',told=!!(T&&T.told),O=C.own,P=C.practice,hours=C.hours_minutes===null?null:nb(hm(wlHours(C.hours_minutes))),link=(k,h,cls)=>{const a=el('a','btn'+(cls||''),k);a.href=h;return a};
-  // What it did: one sentence of its own figures, the report, and the firm's own card with the one that says most.
+  ${/* What it did: one sentence of its own figures, the report, and the firm's own card with the one that says most. */""}
   const lead=C.little?pcw('p_little'):[hours?pcw('p_hours',{h:hours,n:C.counted}):'',O.total?pcw(O.total===1?'p_own1':'p_own',{n:O.total}):'',O.stopped?pcw(O.stopped===1?'p_bad1':'p_bad',{n:O.stopped}):''].filter(Boolean).join(' ')||pcw('p_none');
   const h1=el('h1','',pcw('h_'+C.phase,{n:C.days_left})),kids=[h1,el('p','wl-lead',lead)],report=pcw('all');h1.tabIndex=-1;
-  // What is still worth trying: the company's own invoice first; nothing once it is over, when nothing new comes in.
+  ${/* What is still worth trying: the company's own invoice first; nothing once it is over, when nothing new comes in. */""}
   const tries=over?[]:[C.own_open&&!C.tried.own?['t_own','#/invoices']:null,!C.tried.questions?['t_questions','#/welcome']:null,!C.tried.practice?['t_practice','#/welcome']:null,C.tried.practice&&!C.tried.signed?['t_signed','#/welcome']:null].filter(Boolean).slice(0,3);
   const pdf=(cls)=>{const b=wlPdf(cls);b.id='pc-pdf';b.lastChild.textContent=pcw('pdf');return b};
-  // Little was tried: the main button is what is worth trying, and a report is offered only when it holds an invoice.
+  ${/* Little was tried: the main button is what is worth trying, and a report is offered only when it holds an invoice. */""}
   if(C.little){const t=tries[0];kids.push(el('div','row2',[t?link(pcw(t[0]),t[1],' primary'):null,link(report,'#/exit'),told&&O.total+P.total?pdf(''):null].filter(Boolean)))}
   else if(told)kids.push(el('div','row2',[pdf('primary'),link(report,'#/exit')]));
   else if(C.may_ask){const s=pcSaid(),Q=wlTwo(null),b=btn(pcw('pdf_go'),'primary');b.type='submit';b.id='pc-make';const f=el('form','wl-q',[el('p','pc-ask2',pcw('pdf_ask')),...Q.rows,el('div','row2',[b,link(report,'#/exit')]),s]);
-    f.onsubmit=async(e)=>{e.preventDefault();if(!Q.ok()){s.replaceChildren(note(wl('q_bad'),'bad'));Q.first().focus();return}b.disabled=true;try{await Q.send();await closingView()}catch(x){b.disabled=false;if(!(x instanceof Expired))s.replaceChildren(note(x.message,'bad'))}};kids.push(f)}
+    f.onsubmit=async(e)=>{e.preventDefault();if(!Q.ok()){s.replaceChildren(note(wlw('q_bad'),'bad'));Q.first().focus();return}b.disabled=true;try{await Q.send();await closingView()}catch(x){b.disabled=false;if(!(x instanceof Expired))s.replaceChildren(note(x.message,'bad'))}};kids.push(f)}
   else kids.push(el('div','row2',[link(report,'#/exit')]));
   const seal=wlCard();seal.name(wlFirm(m.tenant&&m.tenant.name));if(hours)seal.say(pcw('s_own'),hours,pcw('s_saved'));else if(O.total)seal.say(pcw('s_own'),String(O.total),pcw('s_checked'));else seal.say();
   const trying=tries.length?el('section','pc-s',[el('h2','',pcw('try_h')),el('div','pc-try',tries.map(([k,h])=>{const a=el('a','',[el('b','',pcw(k)),el('span','',[pcw('t_go'),ic('arrow-right')])]);a.href=h;return a}))]):null;trying&&(trying.id='pc-tries');
-  // Its own invoices and the practice ones, never in one sum.
+  ${/* Its own invoices and the practice ones, never in one sum. */""}
   const rows=(xs)=>el('dl','pc-dl',xs.filter(([,n])=>n>0).flatMap(([k,n])=>[el('dt','',pcw(k)),el('dd','num',String(n))]));
   const lane=(id,h,n,none,xs,time,cls)=>{const s=el('section','wl-lane '+cls,[el('div','wl-lh',[el('h2','',pcw(h)),n?el('b','num',String(n)):null].filter(Boolean)),...(n?[rows(xs),el('p','pc-time',time)]:[el('p','',pcw(none))])]);s.id=id;return s};
   const figs=O.total+P.total?el('div','wl-lanes pc-two',[lane('pc-own','own_h',O.total,'own_0',[['k_clean',O.clean],['k_unknown',O.unknown],['k_collected',O.collected],['k_stopped',O.stopped],['k_held',O.held],['k_paid',O.paid],['k_open',O.open]],hours?pcw('own_hours',{h:hours,n:C.counted}):told&&C.counted&&!C.enough?pcw('own_few',{n:C.counted}):pcw('own_time'),'l-pays'),
     lane('pc-practice','prac_h',P.total,'prac_0',[['k_alone',P.alone],['k_signed',P.signed],['k_heldp',P.held],['k_other',P.unsaid+P.failed+P.checked+P.aside],['k_open',P.open]],pcw('prac_time'),'l-sign')]):null;
-  // The three choices: one size, one look. One opens at a time, under them.
+  ${/* The three choices: one size, one look. One opens at a time, under them. */""}
   const panel=el('div','pc-panel'),next=el('section','pc-s',[el('h2','',pcw('next'))]);panel.id='pc-panel';next.id='pc-next';panel.hidden=true;
   const asked=el('div','pc-asked');asked.setAttribute('role','status');const waits=(rs)=>rs.some((r)=>!r.answered)&&C.latest_on?pcw('waits',{day:pcDay(C.latest_on)}):null,says=(rs)=>asked.replaceChildren(...rs.slice(0,3).map((r)=>el('p','',[el('b','',pcw('asked_'+r.kind,{day:pcDay(r.at)})),' ',pcw(r.answered?'asked_yes':'asked_no')])),...(waits(rs)?[el('p','pc-waits',waits(rs))]:[]));says(C.requests);
   const stopping=()=>{const own=m.role==='owner',w=C.closes_on?pcw(over?C.waits?'stop_wait_a':'stop_wait_p':'stop_wait_e',{close:pcDay(C.closes_on),gone:pcDay(C.deletes_on)}):pcw('stop_wait_x');
     return el('div','pc-stop',[el('div','',[el('h3','',pcw('stop_now')),el('p','',pcw(own?'stop_now_p':'stop_owner')),own?el('div','row2',[link(pcw('export'),'#/settings?at=set-data'),link(pcw('stop_b'),'#/settings?at=offboarding')]):null].filter(Boolean)),el('div','',[el('h3','',pcw('stop_wait')),el('p','',w)])])};
   const sent=(kind)=>(by)=>{panel.replaceChildren(el('h3','',pcw('sent_h')),el('p','',pcw(by==='phone'?'sent_phone':'sent_mail')));panel.firstChild.tabIndex=-1;panel.firstChild.focus();says([{kind,at:new Date().toISOString(),answered:false},...C.requests]);
-    // The days below follow at once: the request keeps the company open.
+    ${/* The days below follow at once: the request keeps the company open. */""}
     api('/v1/pilot/closing').then((n)=>{Object.assign(C,n);const d=dataOf();data.replaceWith(d);data=d}).catch(()=>{})};
   if(C.may_ask){const DEF=[['go','go_p',()=>pcForm('go_on',sent('go_on'))],['talk','talk_p',()=>pcForm('talk',sent('talk'))],['stop','stop_p',stopping]];
     const bs=DEF.map(([k,p,make])=>{const b=el('button','pc-c',[el('b','',pcw(k)),el('span','',pcw(p)),ic('arrow-right')]);b.type='button';b.id='pc-'+k;b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls','pc-panel');
@@ -132,13 +132,13 @@ async function closingView(){const live=running(),m=await me(),[C,T]=await Promi
     next.append(el('div','pc-three',bs),panel,asked)}
   else next.append(el('p','',pcw('role')),asked);
   const ask=late&&C.may_ask?el('section','pc-s',[el('h2','',pcw('q_h')),pcAsk(C.answers)]):null;if(ask)ask.id='pc-questions';
-  // The days its data goes, as the daily job does it (./pilotEnd.ts): before the end these are the earliest ones, and while a request waits for an answer the latest.
+  ${/* The days its data goes, as the daily job does it (./pilotEnd.ts): before the end these are the earliest ones, and while a request waits for an answer the latest. */""}
   const dataOf=()=>{const early=(d)=>over&&!C.waits?pcDay(d):pcw(over?'d_late':'d_early',{day:pcDay(d)}),days=[[pcDay(C.ends_on),over?'d_ended':'d_end']];if(C.closes_on)days.push([early(C.closes_on),'d_close'],[early(C.deletes_on),'d_gone'],[early(C.copies_gone_on),'d_copies']);
-  // Only what is on record stays.
+  ${/* Only what is on record stays. */""}
   const K=C.kept||{},stays=K.agreement&&K.check?'d_stays':K.agreement?'d_stays_a':K.check?'d_stays_c':'',s=el('section','pc-s',[el('h2','',pcw('d_h')),el('ol','pc-days',days.map(([d,k],n)=>el('li',over&&!n?'done':'',[el('b','',d),el('span','',pcw(k))]))),C.closes_on?null:el('p','',pcw('stop_wait_x')),stays?el('p','',pcw(stays)):null,el('p','',[pcw('d_move'),C.latest_on&&!C.waits?pcw('d_ask',{day:pcDay(C.latest_on)}):''].filter(Boolean).join(' ')),el('div','row2',[link(pcw('export'),'#/settings?at=set-data')])].filter(Boolean));s.id='pc-data';return s};let data=dataOf();
   const left=el('div','wl-now in',kids);view().replaceChildren(el('div','wl pc',[el('div','wl-hero',[el('div','wl-left',[left]),seal.el]),figs,trying,next,ask,late?data:null].filter(Boolean)))}
 
-/** For the operator: the pilots at their end, who asked first; what to do, how to reach them and a text to send by hand. Null when there is none. */
+${/** For the operator: the pilots at their end, who asked first; what to do, how to reach them and a text to send by hand. Null when there is none. */ ""}
 function pilotEndsCard(call,items,redraw){if(!items||!items.length)return null;
   const one=(x)=>{const at='/v1/admin/tenants/'+encodeURIComponent(x.tenant_id)+'/pilot/next/',open=x.requests.filter((r)=>!r.handled_at),mailTo=(open.find((r)=>r.reach==='mail'&&r.contact)||{}).contact;
     const reqs=x.requests.map((r)=>{const how=r.contact?el('a','',r.contact):el('span','',pcw(r.contact===''?'o_nobody':'o_unread'));if(r.contact)how.href=r.reach==='mail'?'mailto:'+encodeURIComponent(r.contact):'tel:'+r.contact.replace(/[^0-9+]/g,'');
@@ -154,7 +154,7 @@ function pilotEndsCard(call,items,redraw){if(!items||!items.length)return null;
 `;
 
 export const CLOSING_CSS = `
-/* --- The end of a pilot (./consoleClosing.ts): the Welcome page's look; three choices of one size ------------------------- */
+${/* --- The end of a pilot (./consoleClosing.ts): the Welcome page's look; three choices of one size ------------------------- */""}
 .pc .wl-hero { min-height: 420px; } .signed-in #view .wl-q > p.pc-ask2 { font-size: 19px; } .wl-lanes.pc-two { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 34px 56px; }
 .pc .wl-lh { min-height: 32px; } .pc-dl { margin: 14px 0 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; font-size: 16px; } .pc-dl > * { margin: 0; padding: 12px 0; border-top: 1px solid var(--border); } .pc-dl dd { font-weight: 640; text-align: right; } .signed-in #view .wl-lane > p.pc-time { margin: 0; padding: 12px 0; border-top: 1px solid var(--border); font-weight: 640; }
 .pc-s { margin-top: 56px; } .signed-in #view .pc-s.pc-s > h2 { margin: 0 0 18px; font-size: 28px; letter-spacing: -.025em; } .signed-in #view .pc-s p { font-size: 16px; line-height: 1.5; max-width: 68ch; }
@@ -166,7 +166,7 @@ export const CLOSING_CSS = `
 .pc-opts input, .pc-quote input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); } .signed-in #view .pc-f .field { width: 100%; font-size: 16px; min-height: 48px; } .pc-f textarea.field { padding: 12px 14px; line-height: 1.45; resize: vertical; } .signed-in #view .pc-quote { display: flex; align-items: flex-start; margin: 0; gap: 12px; font-size: 16px; line-height: 1.45; font-weight: 400; color: var(--text); cursor: pointer; } .pc-quote span { font-weight: 400; } .pc-quote input { margin-top: 2px; }
 .pc .pc-form .row2, .pc .pc-s .row2 { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin: 0; } .signed-in #view .pc :is(.pc-form, .pc-s) .row2 .btn { min-height: 48px; padding: 0 20px; font-size: 16px; } .pc-stop { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 48px; } .pc .pc-stop .row2 { margin-top: 16px; }
 ol.pc-days { list-style: none; margin: 0 0 18px; padding: 0; } .pc-days li { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr); gap: 4px 28px; padding: 15px 0; border-top: 1px solid var(--border); font-size: 16px; line-height: 1.45; } .pc-days li.done b { color: var(--accent); } .pc #pc-data > .row2 { margin-top: 18px; }
-/* The operator's card: one block a company. */
+${/* The operator's card: one block a company. */""}
 .pc-ends { margin-bottom: 24px; } .pc-end { padding: 18px 0; border-top: 1px solid var(--border); display: grid; gap: 10px; } .pc-end p { margin: 0; font-size: 15px; } .pc-eh { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 18px; } .signed-in #view .pc-eh h3, .pc-eh h3 { margin: 0; font-size: 18px; } .pc-todo { color: var(--accent); } .pc-reqs { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; } .pc-reqs li { display: grid; gap: 6px; font-size: 16px; } .pc-end summary { cursor: pointer; font-weight: 600; } .pc-end textarea { width: 100%; margin: 10px 0; font-size: 15px; line-height: 1.5; }
 @media (max-width: 860px) { .pc .wl-hero { min-height: 0; } .pc-three, .wl-lanes.pc-two, .pc-stop { grid-template-columns: minmax(0, 1fr); } button.pc-c { min-height: 0; padding: 18px 56px 18px 20px; } .pc-c > .ic, .pc-c > svg { left: auto; right: 20px; bottom: 50%; margin-bottom: -10px; } }
 @media (max-width: 640px) { .pc-opts.n3 { grid-template-columns: minmax(0, 1fr); } .pc-days li { grid-template-columns: minmax(0, 1fr); } .pc-panel { padding: 20px 18px; } .pc-s { margin-top: 44px; } .signed-in #view .pc-s.pc-s > h2 { font-size: 25px; } .signed-in #view .pc-form .row2 .btn { width: 100%; justify-content: center; } }

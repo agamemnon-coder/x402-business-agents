@@ -48,7 +48,7 @@ import { loadRunnerSealKey } from "../passkey/sealKeyFile.js";
 import { DIRECT_DEBIT_SAYS } from "../policy/directDebit.js";
 import { askPayeeBankAgain, vopProviderFromEnv } from "../policy/vop.js";
 import { apInvoice, apInvoices } from "../ap/store.js";
-import { checkThenProposePayeeAdd, readBackOf, recordPayeeAddVerification, requestPayeeAddForInvoice } from "../ap/vendors.js";
+import { checkThenProposePayeeAdd, openedAdd, readBackOf, recordPayeeAddVerification, requestPayeeAddForInvoice } from "../ap/vendors.js";
 import { scanFolder } from "../ap/watch.js";
 import { decideQuarantined, purgeQuarantine, quarantinedFiles } from "../ap/fileQuarantine.js";
 import { ClaudeReader } from "../claude/reader.js";
@@ -139,9 +139,9 @@ async function main(): Promise<void> {
     const r = requestPayeeAddForInvoice(db, args[1] ?? "", "human");
     console.log(`${r.add_id}: ${r.vendor}, account ending ${r.iban.slice(-4)}. Now call the supplier on a number from your own records, then: npm run payables -- supplier-verify ${r.add_id} --by ... --how ... --street ... --city ... --postcode ...`);
   } else if (cmd === "supplier-verify") {
-    const add = db.prepare("SELECT vendor, iban, details_json FROM payee_adds WHERE add_id = ?").get(args[1] ?? "") as { vendor: string; iban: string; details_json: string | null } | undefined;
+    const add = db.prepare("SELECT add_id, vendor, iban, details_json FROM payee_adds WHERE add_id = ?").get(args[1] ?? "") as { add_id: string; vendor: string; iban: string; details_json: string | null } | undefined;
     if (!add) throw new Error(`no supplier request ${args[1]}`);
-    const want = readBackOf(add);
+    const want = readBackOf(openedAdd(db, add));
     if (want.length !== 4) throw new Error(`${args[1]} holds no account number to read back; a person checks it`);
     await typedBack(`Type the last four characters of the ${add.iban ? "IBAN" : "account number"} you checked with ${add.vendor}: `, want);
     const r = recordPayeeAddVerification(db, args[1] ?? "", {

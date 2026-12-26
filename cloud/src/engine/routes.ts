@@ -40,6 +40,8 @@ import type { GateProposal } from "../guard.js";
 import { askBankWords, clearCheckWords, clearHoldWords, giveBackWords, ownAccountWords, rejectionWords, releaseDebitWords, releaseWords, throwFileWords } from "../../../src/lib/holdWords.js";
 import { ownAccountProblem } from "../../../src/lib/sepaAccount.js";
 import { SlowDown, type EngineApi, type InvoiceView } from "./api.js";
+import { withOwn, withoutAccountHash } from "../ownInvoice.js";
+import { outsideRoutes, PaidElsewhereBody, ReopenBody } from "./outsideRoutes.js";
 import { exceptions, isHeld, NOTE_MAX, recordWork, workPerson } from "../apWork.js";
 import { liveTargetsOf, type ConfirmationMessage } from "../alerts.js";
 // The shadow report's pages: pure functions over the report the engine answers (no engine code comes with them).
@@ -157,6 +159,7 @@ const Assertion = z.object({ authenticatorData: z.string().max(4000), clientData
 const PasskeyFinish = z.object({ code: z.string().min(1).max(32), credential: Credential, endorsement: Credential.optional(),
   cosign: z.object({ credential_id: z.string().min(8).max(400), assertion: Assertion }).strict().optional() }).strict();
 const Approve = z.object({ terms_sha256: z.string().regex(/^[0-9a-f]{64}$/, "the SHA-256 of the terms, in hex"), credential: Credential, pq: Credential.optional() }).strict();
+const RemoveLine = z.object({ credential: Credential }).strict();
 /** 4 Dec: a post-quantum leg (src/passkey/pqLeg.ts): the new ML-DSA credential and both keys' signatures binding them. */
 /**
  * wrap: the hybrid post-quantum approval's default kind of leg (src/passkey/pqWorker.ts), its ML-DSA seed wrapped under
@@ -268,14 +271,14 @@ const PayFrom = z.object({ from: z.enum(["own_bank"]).optional() }).strict();
 
 /** The request bodies of the engine's routes, as the OpenAPI document shows them (cloud/src/app.ts openApi). */
 export const ENGINE_BODIES: Record<string, z.ZodType> = {
-  "POST /v1/engine/documents": Upload, "POST /v1/engine/passkey/start": PasskeyStart, "POST /v1/engine/passkey/finish": PasskeyFinish, "POST /v1/engine/proposals/{id}/approve": Approve, "POST /v1/engine/proposals/{id}/retry": Retry, "POST /v1/engine/passkey/pq/finish": PqLegFinish, "POST /v1/engine/passkey/pq/{credential}/revoke": PqLegRevoke,
+  "POST /v1/engine/documents": Upload, "POST /v1/engine/passkey/start": PasskeyStart, "POST /v1/engine/passkey/finish": PasskeyFinish, "POST /v1/engine/proposals/{id}/approve": Approve, "POST /v1/engine/proposals/{id}/lines/{line}/remove": RemoveLine, "POST /v1/engine/proposals/{id}/retry": Retry, "POST /v1/engine/passkey/pq/finish": PqLegFinish, "POST /v1/engine/passkey/pq/{credential}/revoke": PqLegRevoke,
   "POST /v1/engine/invoices/{id}/supplier": Supplier, "POST /v1/engine/batch": Batch, "POST /v1/engine/deposit": DepositIn,
   "POST /v1/engine/emergency-stop": EmergencyStop, "POST /v1/engine/payment-stop": PaymentStop, "POST /v1/engine/policy/cooldown": Cooldown, "POST /v1/engine/policy/security": SecurityChangeBody,
   "POST /v1/engine/own-account": OwnAccount, "POST /v1/engine/proposals/{id}/own-bank-check": CheckCleared, "POST /v1/engine/proposals/{id}/file-thrown-away": FileThrown, "POST /v1/engine/invoices/{id}/pay": PayFrom,
   "POST /v1/engine/supplier-contacts": ContactAdd, "POST /v1/engine/callbacks/open": CallbackOpen, "POST /v1/engine/callbacks/accounts/{id}/phone": CallbackPhone, "POST /v1/engine/callbacks/{id}/outcome": CallbackOutcomeBody, "POST /v1/engine/bill-calls/{id}/note": BillCallBody, "POST /v1/engine/bill-calls/{id}/withdraw": BillCallWithdraw,
   "POST /v1/engine/purchase-orders": PoNew, "POST /v1/engine/purchase-orders/receipt": PoReceipt, "POST /v1/engine/purchase-orders/close": PoClose, "POST /v1/engine/purchase-orders/import": PoList,
   "POST /v1/engine/invoices/{id}/correction": CorrectionSchema, "POST /v1/engine/invoices/{id}/read-again": Nothing, "POST /v1/engine/stopped-files/{id}/let-in": LetIn, "POST /v1/engine/stopped-files/{id}/delete": Nothing,
-  "POST /v1/engine/hold-actions/challenge": HoldChallengeBody, "POST /v1/engine/invoices/{id}/rejection": InvoiceRejection, "POST /v1/engine/invoices/{id}/release-copy": CopyRelease, "POST /v1/engine/invoices/{id}/do-not-pay": DoNotPay, "POST /v1/engine/invoices/{id}/hold-cleared": HoldCleared, "POST /v1/engine/invoices/{id}/correction-set-aside": SetAsideBody, "POST /v1/engine/invoices/{id}/release-debit": DebitRelease, "POST /v1/engine/payees/{id}/ask-bank": BankAgain,
+  "POST /v1/engine/hold-actions/challenge": HoldChallengeBody, "POST /v1/engine/invoices/{id}/rejection": InvoiceRejection, "POST /v1/engine/invoices/{id}/release-copy": CopyRelease, "POST /v1/engine/invoices/{id}/do-not-pay": DoNotPay, "POST /v1/engine/invoices/{id}/paid-elsewhere": PaidElsewhereBody, "POST /v1/engine/invoices/{id}/paid-elsewhere/reopen": ReopenBody, "POST /v1/engine/invoices/{id}/hold-cleared": HoldCleared, "POST /v1/engine/invoices/{id}/correction-set-aside": SetAsideBody, "POST /v1/engine/invoices/{id}/release-debit": DebitRelease, "POST /v1/engine/payees/{id}/ask-bank": BankAgain,
 };
 
 /** Standard base64 into bytes, refused before it is decoded when it is not base64 or holds more than the limit. */
@@ -766,13 +769,14 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       if (b.action === "release_debit") try { await debitNow(e, b.target, b.other!); } catch (x) { return refusedHold(x); }
       let aside: (SetAside & { ok: true }) | null = null;
       if (b.action === "set_aside") try { aside = await asideNow(c, e, b.target, b.other!); } catch (x) { return refusedHold(x); }
+      const ownBill = (b.action === "clear_hold" || b.action === "release_debit") && (await e.invoice(b.target))?.own_checked !== undefined;
       // What the act does, in the engine's own words, made from what is bound here: the page shows it before the prompt.
-      const says = old ? setAsideWords(b.target, old, frees!) : aside ? setAsideOnlyWords(b.target, aside.now) : frees ? rejectionWords(b.target, frees) : b.action === "release_copy" ? releaseWords(b.target, b.other!) : b.action === "release_debit" ? releaseDebitWords(b.target)
+      const says = old ? setAsideWords(b.target, old, frees!) : aside ? setAsideOnlyWords(b.target, aside.now) : frees ? rejectionWords(b.target, frees) : b.action === "release_copy" ? releaseWords(b.target, b.other!) : b.action === "release_debit" ? releaseDebitWords(b.target, ownBill)
         : own ? ownAccountWords(own[0]!.trim(), boundText("ask_bank", own[1]!).slice(-4), boundText("ask_bank", own[2]!))
         : thrown?.ok ? throwFileWords(b.target, thrown.downloads)
         : flagged?.gives_back ? giveBackWords(b.target, flagged.maybe)
         : lines ? clearCheckWords(b.target, answer!, lines, flagged!.reopens)
-        : hold ? clearHoldWords(b.target, hold.reasons.length)
+        : hold ? clearHoldWords(b.target, hold.reasons.length, ownBill)
         : askBankWords((await e.payees()).items.find((p) => p.beneficiary_id === b.target)?.name ?? null, boundText("ask_bank", b.text).slice(-4));
       const r = await startHoldAction(c.env.sql, { tenantId: c.caller!.tenantId, user: person, statement: { action: b.action, company: c.caller!.tenantId, target: b.target, other: hold ? hold.hold_sha256 : frees ? boundFrees(frees, old) : lines ? clearCheckOther(answer!, lines.map((l) => l.key)) : thrown?.ok ? throwFileOther(thrown.xml_sha256, thrown.downloads) : b.other ?? null, text: b.text }, now: c.now });
       return r.ok ? json(200, { challenge_id: r.challenge_id, statement_sha256: r.statement_sha256, nonce: r.nonce, says, ...(frees ? { frees } : {}), ...(old ? { corrects: old } : {}), ...(lines ? { lines } : {}), ...(hold ? { reasons: hold.reasons, content_sha256: hold.content_sha256 } : {}) }) : err(r.status, r.reason);
@@ -803,6 +807,8 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       await kit.tellOwners?.(c, "invoice.not_paid", { person: who.user, invoice: out.invoice.id });
       return json(200, { invoice: out.invoice });
     }) },
+    // 24 Dec 2026: "I paid this at my own bank", and opening that bill again (./outsideRoutes.ts).
+    ...outsideRoutes(kit, on),
     { method: "POST", path: "/v1/engine/invoices/{id}/hold-cleared", summary: "I checked it, carry on: end the hold on one invoice (a signed-in owner, with their passkey over this invoice, its content and exactly the reasons shown: challenge_id, credential_id, assertion from POST /v1/engine/hold-actions/challenge with action clear_hold; never a key, an agent or a model): { note }. It only ends the hold: the payment still takes its own signature and is never paid alone. Refused (409) for a changed bank account (callback), another supplier's copy (compare), a number seen before or a document that cannot be paid (reject), an amount over the cap (over_cap) and while payments are stopped (stopped); one new reason or a changed invoice makes it void.", need: "admin", run: on(async (c, e) => {
       const person = holdOwner(c, "says they checked a held invoice"), id = c.params[0]!;
       if (!(await e.invoice(id))) return err(404, "no invoice");
@@ -982,7 +988,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       await kit.tellOwners?.(c, "bill_call.noted", { person: user, invoice: out.bill.invoice_id, outcome: b.outcome, vendor: out.bill.vendor.slice(0, 120), account: out.bill.account_last4 });
       return json(201, { note_id: out.note_id, bill: out.bill, approves: false });
     }) },
-    { method: "GET", path: "/v1/engine/invoices", summary: "The engine's invoices: status, whether it can be paid, what the checks found, its payment proposal if one was filed, and same_invoice where another supplier's invoice has the same number and total: held, and both side by side; correction where the supplier's own agent said an invoice is wrong and nobody decided yet: { id, side (old or new), other (the other invoice, or null: it has not come in), other_status, reason (the supplier's words, to a signed-in person only) }; unsettled as on GET /v1/invoices, for each that is not paid; { items }.", need: "read", run: on(async (c, e) => json(200, { items: await openSaid(c, await withCorrections(c, await withCap(c, await e.invoices()))) })) },
+    { method: "GET", path: "/v1/engine/invoices", summary: "The engine's invoices: status, whether it can be paid, what the checks found, its payment proposal if one was filed, and same_invoice where another supplier's invoice has the same number and total: held, and both side by side; correction where the supplier's own agent said an invoice is wrong and nobody decided yet: { id, side (old or new), other (the other invoice, or null: it has not come in), other_status, reason (the supplier's words, to a signed-in person only) }; unsettled as on GET /v1/invoices, for each that is not paid; own on a sandbox company's own invoice (a real bank account, never paid here): say pay (every check passed and the whole account is on the company's supplier list: pay it at your own bank), check or hold; { items }.", need: "read", run: on(async (c, e) => { const items = await openSaid(c, await withCorrections(c, await withCap(c, await e.invoices()))); const own = c.db ? await withOwn(c.db, items, (h) => e.accountTokens(h)) : items; return json(200, { items: own.map(withoutAccountHash) }); }) },
     { method: "POST", path: "/v1/engine/invoices/{id}/pay", summary: "File the invoice's payment for approval: answers { proposal } with the exact terms' hash and what the passkey signs; 409 with the engine's reason when it will not (the invoice is held, waiting or paid). Nothing is paid before the approval, except within the company's limit to pay alone when a signed-in person files it (never for a key: what a key files always waits for the CFO): when the agents and code's checks say pay, code approves the exact terms and the agent pays at once, and the answer adds { alone: { limit, by, why }, settled, airwallex_payout (the Airwallex sandbox transfer of the policy-approved terms, or why the simulated bank alone paid) }. Needs the propose scope (an admin key or an owner covers it); no key approves. Optional body { from: \"own_bank\" }: the payment is planned as a SEPA file for the company's own bank instead, always for a person's Face ID; refused when no own account is set, for a bill agreed by negotiation and for a payee with no BIC on file.", need: "propose", run: on(async (c, e) => {
       const inv = await e.invoice(c.params[0]!);
       if (!inv) return err(404, "no invoice");
@@ -1382,7 +1388,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       if (out.ok) await kit.tellOwners?.(c, "security_key.added", { person: user, credential: out.credential_id.slice(0, 12) });
       return out.ok ? json(200, { credential_id: out.credential_id }) : err(409, out.reason);
     }) },
-    { method: "POST", path: "/v1/engine/proposals/{id}/approve", summary: "Approve a proposal with the approval passkey (a session only; the approve scope: the CFO, or an owner of a company with no CFO): { terms_sha256, credential } with the passkey's signature over the proposal's challenge. Answers { status, message, settled }: only status approved pays (on the stand-in bank), and settled says paid, booked, archived and fed; a signature over other terms is refused and nothing runs. The key must be the signed-in person's own: another person's, or one with nobody on record, is refused (403 not_your_key) and nothing is stored. A key still in its cooling-off (new or recovered) is refused: 403 cooling_off with cooling_until, nothing paid, told to the owners. A payment of an invoice held as a possible copy of another supplier's is refused before any signature is taken: 409 copy_held.", need: "approve", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/proposals/{id}/approve", summary: "Approve a proposal with the approval passkey (a session only; the approve scope: the CFO, or an owner of a company with no CFO): { terms_sha256, credential } with the passkey's signature over the proposal's challenge. Answers { status, message, settled }: only status approved pays (on the stand-in bank), and settled says paid, booked, archived and fed; a signature over other terms is refused and nothing runs. The key must be the signed-in person's own: another person's, or one with nobody on record, is refused (403 not_your_key) and nothing is stored. A key still in its cooling-off (new or recovered) is refused: 403 cooling_off with cooling_until, nothing paid, told to the owners. A payment of an invoice held as a possible copy of another supplier's is refused before any signature is taken: 409 copy_held; so is one, or a batch with one, whose payee now has another account on file than the terms name: 409 account_differs.", need: "approve", run: on(async (c, e) => {
       const user = signedIn(c);
       const p = await e.proposal(c.params[0]!);
       if (!p) return err(404, "no proposal");
@@ -1411,8 +1417,8 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       }
       // Somebody else's key in this person's session: a 403, so it is in the security log.
       if (out.code === "not_your_key") return json(403, { error: out.message, code: "not_your_key", status: "refused", message: out.message });
-      // Held as a possible copy of another supplier's invoice, or a bill its supplier collects itself: a conflict to settle first, not a refused signature.
-      if (out.code === "copy_held" || out.code === "supplier_collects") return json(409, { error: out.message, code: out.code, status: "refused", message: out.message });
+      // Held as a possible copy of another supplier's invoice, a bill its supplier collects itself, or a payee whose account on file changed: a conflict to settle first, not a refused signature.
+      if (out.code === "copy_held" || out.code === "supplier_collects" || out.code === "account_differs") return json(409, { error: out.message, code: out.code, status: "refused", message: out.message });
       if (kit.approved && c.caller!.tenantId.startsWith("t_try_")) await kit.approved(c, out).catch(() => undefined);
       // 30 Nov (layer 4): the confirmation of what was signed goes to the company's alert targets, not in the answer only.
       // With the CFO's cancel window set (cooldown_until), a confirmation that reached no one holds the payment (item 2).
@@ -1440,13 +1446,32 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       }
       return json(200, answer);
     }) },
-    { method: "POST", path: "/v1/engine/proposals/{id}/cancel", summary: "Cancel an approved payment before it is paid (a session only; the approve scope: the CFO, or an owner of a company with no CFO), typically in the CFO's cancel window after the confirmation on another channel showed terms you did not mean. A batch is cancelled with its lines. Answers { cancelled }; the proposal is closed for good (NEEDS_REAPPROVAL), proposal.cancelled is in the audit log, and every owner is told. 409 with the reason when it is not an approved payment that waits (paid, running, never approved, already cancelled). A key cannot cancel.", need: "approve", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/proposals/{id}/cancel", summary: "Cancel an approved payment before it is paid (a session only; the approve scope: the CFO, or an owner of a company with no CFO), typically in the CFO's cancel window after the confirmation on another channel showed terms you did not mean. A batch is cancelled with its lines, also one that still waits for its signature: it and its payments are then SUPERSEDED (proposal.superseded in the audit log) and its invoices are ready to pay again. Answers { cancelled }; an approved proposal is closed for good (NEEDS_REAPPROVAL), proposal.cancelled is in the audit log, and every owner is told. 409 with the reason when it is neither (paid, running, a single payment never approved, one payment of a batch, already cancelled). A key cannot cancel.", need: "approve", run: on(async (c, e) => {
       const user = signedIn(c);
-      if (!(await e.proposal(c.params[0]!))) return err(404, "no proposal");
+      const was = await e.proposal(c.params[0]!);
+      if (!was) return err(404, "no proposal");
       const out = await e.cancel(c.params[0]!, await displayName(c, user));
       if (!out.ok) return err(409, out.reason);
-      await kit.tellOwners?.(c, "payment.cancelled", { person: user, proposal: c.params[0]!, cancelled: out.cancelled.join(" ") });
+      // Every owner hears of an approved payment that will not go out; a batch nobody signed was never on its way.
+      if (was.status !== "PENDING_APPROVAL") await kit.tellOwners?.(c, "payment.cancelled", { person: user, proposal: c.params[0]!, cancelled: out.cancelled.join(" ") });
       return json(200, { cancelled: out.cancelled });
+    }) },
+    { method: "POST", path: "/v1/engine/proposals/{id}/lines/{line}/remove", summary: "Take one payment out of a batch that waits for its signature (a session only; the approve scope: the CFO, or an owner of a company with no CFO): { credential }, the person's own approval passkey over the challenge the batch's proposal gives for that line (removals). It pays and approves nothing: the batch is closed, the line's invoice can be paid on its own later, always with a signature, and the other payments wait as a new batch with a new hash. Answers { removed, proposal }, the new batch or null when nothing is left; batch.line_removed is in the audit log and every owner is told. 404 no such batch in this company; 409 not_a_batch, not_waiting (signed, sent, closed or past its time), not_in_batch, may_be_paid; 403 bad_signature, not_your_key, cooling_off. A key or an agent cannot.", need: "approve", run: on(async (c, e) => {
+      const user = signedIn(c), id = c.params[0]!, line = c.params[1]!;
+      const p = await e.proposal(id);
+      if (!p) return err(404, "no proposal");
+      // Sentinel Guard's stops only: a bill its supplier corrected may be taken out, and is signed by nobody here.
+      const g = kit.guard ? await kit.guard(c, "approve", p) : null;
+      if (g) return json(g.status, { error: g.error, code: g.code });
+      const b = await kit.body(c, RemoveLine, 32_000);
+      const out = await e.removeLine({ batch_id: id, line, credential: b.credential, person: user });
+      if (!out.ok) {
+        if (out.code === "cooling_off") await kit.tellOwners?.(c, "approval.refused_cooling_off", { person: user, proposal: id, cooling_until: out.cooling_until ?? null });
+        const status = out.code === "not_found" ? 404 : ["bad_signature", "not_your_key", "cooling_off"].includes(out.code) ? 403 : 409;
+        return json(status, { error: out.reason, code: out.code, ...(out.cooling_until ? { cooling_until: out.cooling_until } : {}) });
+      }
+      await kit.tellOwners?.(c, "batch.line_removed", { person: user, proposal: id, line, next: out.proposal?.id ?? null });
+      return json(200, { removed: out.removed, proposal: out.proposal });
     }) },
     { method: "POST", path: "/v1/engine/proposals/{id}/release", summary: "Release an approved payment held because the confirmation of what was signed reached no alert target (a session only, with a fresh passkey check in x-purser-step-up; the approve scope: the CFO, or an owner of a company with no CFO). It is then paid when its cancel window ends, at once when that has passed, every check asked again. Answers { released, status, settled }; payment.hold_released is in the audit log and every owner is told. 409 with the reason when it is not held or a channel is still being told. A key cannot release.", need: "approve", run: on(async (c, e) => {
       const user = signedIn(c);

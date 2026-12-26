@@ -35,6 +35,27 @@ export function sendBack(db: DB, proposalIds: Iterable<string>, detail: { error:
 }
 
 /**
+ * The terms hash of every payment here that a person signed and that ended without being carried out: approved, or with
+ * only the first of two signatures (two people, or one person's passkey before their security key). Kept outside the
+ * ledger, so an older copy put back does not run it (src/ops/endedKept.ts, cloud/src/engine/approvalsKept.ts).
+ */
+export function signedAndEnded(db: DB): string[] {
+  // A ledger that never needed a second signature may not have the table for it.
+  const first = ["cosignatures", "second_factors"].filter((t) => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t));
+  return (db.prepare(`SELECT DISTINCT p.terms_sha256 AS h FROM proposals p WHERE p.status IN ('REJECTED', 'EXPIRED', 'SUPERSEDED', 'NEEDS_REAPPROVAL')
+    AND (EXISTS (SELECT 1 FROM approvals a WHERE a.proposal_id = p.proposal_id AND a.decision = 'APPROVED')${first.map((t) => ` OR EXISTS (SELECT 1 FROM ${t} s WHERE s.proposal_id = p.proposal_id AND s.terms_sha256 = p.terms_sha256)`).join("")}) ORDER BY h`).all() as { h: string }[]).map((r) => r.h);
+}
+
+/**
+ * An older copy was put back: what signedAndEnded kept goes back again there. Who ended it is not kept, so each counts as
+ * a person's no to its bill (./refusedBefore.ts): code never pays it alone afterwards.
+ */
+export function sendBackEnded(db: DB, ended: ReadonlySet<string>, error: string, now: Date): string[] {
+  const waiting = (db.prepare("SELECT proposal_id, terms_sha256 FROM proposals WHERE status IN ('PENDING_APPROVAL', 'APPROVED', 'FAILED')").all() as { proposal_id: string; terms_sha256: string }[]).filter((p) => ended.has(p.terms_sha256));
+  return waiting.length ? sendBack(db, waiting.map((p) => p.proposal_id), { error, ended_before_restore: true }, now) : [];
+}
+
+/**
  * Once the company requires device-bound approval keys: every proposal that has not begun and holds a signature the
  * guard now refuses for its synced key (deviceBoundRefusal, as the guard asks it), also a first signature or first key
  * that still waits for the second. Called in the transaction that switches the setting on

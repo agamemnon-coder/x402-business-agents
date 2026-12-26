@@ -39,7 +39,7 @@ describe("each way out", () => {
   };
 
   it("an e-mail, a WhatsApp, Slack, Teams, ntfy and a plain message hold none of it, though the words were handed in whole", async () => {
-    await resendEmail({ apiKey: "k", from: "Purser <a@example.com>" }, out).send({ to: "owner@example.com", subject: PLANTED, text: PLANTED, html: `<p>${PLANTED}</p><a href="${LINK}">Open</a>`, idempotencyKey: "i" });
+    await resendEmail({ apiKey: "k", from: "Purser <a@example.com>" }, out).send({ to: "owner@example.com", subject: PLANTED, text: PLANTED, html: `<p>${PLANTED}</p><a href="${LINK}">Open</a>`, idempotencyKey: "i", tenant: "t_dlp00001" });
     check("e-mail");
     expect(String(sent.at(-1)!.init.body)).toContain(`href=\\"${LINK}\\"`);
     expect(String(sent.at(-1)!.init.body)).toContain("owner@example.com");
@@ -49,7 +49,7 @@ describe("each way out", () => {
     await ntfyNotifier(out).send("https://ntfy.example.com/topic", alert, "i"); check("ntfy");
     for (const channel of ["slack", "teams", "ntfy", "email", "whatsapp"] as const) {
       const n = sent.length;
-      await sendPlain({ out, providers: { twilio: twilio as never, email: resendEmail({ apiKey: "k", from: "a@example.com" }, out) } }, channel, channel === "email" ? "o@example.com" : channel === "whatsapp" ? "+31612345678" : "https://hooks.example.com/x", { subject: PLANTED, text: PLANTED }, "i");
+      await sendPlain({ out, tenantId: "t_dlp00001", providers: { twilio: twilio as never, email: resendEmail({ apiKey: "k", from: "a@example.com" }, out) } }, channel, channel === "email" ? "o@example.com" : channel === "whatsapp" ? "+31612345678" : "https://hooks.example.com/x", { subject: PLANTED, text: PLANTED }, "i");
       expect(sent.length, channel).toBe(n + 1);
       check(`plain ${channel}`);
     }
@@ -59,8 +59,8 @@ describe("each way out", () => {
 describe("the places that send", () => {
   const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : e.name.endsWith(".ts") ? [join(dir, e.name)] : []));
   // A request out of the Worker with a body: not a page's own script (it calls the same origin), nor a route's description.
-  // Or one that hands the request function to a sender under src/ (logShip.ts).
-  const SENDS = /\bfetch: fetchFn\b|(?:\bout|\boutbound!?|\.fetch|\bfetcher|\bcall<unknown>)\((?:[^;]{0,200}?)method: ?"(?:POST|PUT)"/s;
+  // A mail handed to Cloudflare's binding (mailOut.ts) too. Or one that hands the request function to a sender under src/ (logShip.ts).
+  const SENDS = /\bfetch: fetchFn\b|\bbinding\.send\(\{|(?:\bout|\boutbound!?|\.fetch|\bfetcher|\bcall<unknown>)\((?:[^;]{0,200}?)method: ?"(?:POST|PUT)"/s;
   it("are all named, each with how it is held, and none is named that is gone", () => {
     const found = files("cloud/src").map((f) => f.replaceAll("\\", "/")).filter((f) => SENDS.test(readFileSync(f, "utf8"))).sort();
     expect(found).toEqual(Object.keys(OUTBOUND_SITES).sort());

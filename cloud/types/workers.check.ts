@@ -8,7 +8,7 @@
 // It found one on its first run: DoStorage's cursor.raw() was typed with toArray(), which Cloudflare's type
 // (IterableIterator) does not promise; src/db/doSql.ts now reads it with Array.from.
 
-import type { D1Database, DurableObjectNamespace, DurableObjectStorage, Fetcher, R2Bucket, Request as CfRequest } from "@cloudflare/workers-types";
+import type { D1Database, DurableObjectNamespace, DurableObjectStorage, Fetcher, R2Bucket, Request as CfRequest, SendEmail } from "@cloudflare/workers-types";
 import type { D1Like, R2Like } from "../src/store.js";
 import type { EngineNamespace } from "../src/engine/client.js";
 import type { HostCtx } from "../src/engine/hostWorker.js";
@@ -25,6 +25,8 @@ export type Checks = [
   // DOCS: the R2 bucket (cloud/wrangler.jsonc r2_buckets).
   Holds<Fits<R2Bucket, R2Like>>,
   Holds<Fits<R2Bucket, NonNullable<Bindings["DOCS"]>>>,
+  // ALERT_EMAIL: Cloudflare's Email Sending (cloud/wrangler.jsonc send_email), its structured send().
+  Holds<Fits<SendEmail, NonNullable<Bindings["ALERT_EMAIL"]>>>,
   // ENGINE: the company engines' Durable Object namespace: its ids and jurisdiction. Its get() is the RPC stub of
   // CompanyEngine (cloud/src/engine/object.ts call), which the namespace's generic type names only with that class.
   Holds<Fits<DurableObjectNamespace, Omit<EngineNamespace, "get">>>,

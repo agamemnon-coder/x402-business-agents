@@ -4,7 +4,7 @@
 //
 // Now the Worker secret ADMIN_KEYS lists one entry per key, "id:sha256:scopes:last-day", separated by commas, spaces or
 // lines: the key's id names its holder (a person, "max-2026q4"), the SHA-256 is of the whole key (the key itself is never
-// stored), the scopes say what it may do, and it stops working on its last day (at most 90 days after it was made). A
+// stored), the scopes say what it may do, and it stops working after its last day, UTC (at most 90 days after it was made). A
 // key is "pak_<id>_<43 random characters>", shown once by npm run cloud:admin-key or the browser page /tools/admin-key
 // (src/ops/adminKeyPage.ts, the same function: adminKeyOf below). Its hash is compared in constant
 // time; every use is an admin.action in the security log under platform:<id>, every refusal an admin.auth_failure (its
@@ -197,10 +197,13 @@ export async function observeAdminKeys(sql: Sql, cfg: { adminKeys?: string | und
 
 const removedSinceWords = (day: string) => `this admin key was removed from ADMIN_KEYS on ${day.slice(0, 10)} and does not come back; make a new one (npm run cloud:admin-key)`;
 
+/** Whether a key's last day (YYYY-MM-DD, UTC) is over: it works all of that day, as the page that made it says. */
+const pastLastDay = (lastDay: string, now: Date): boolean => now.toISOString().slice(0, 10) > lastDay;
+
 /** A live admin key's SHA-256 for this admin id (in ADMIN_KEYS, unexpired, never removed), or null: what a passkey sign-in binds to. */
 export async function liveAdminKeySha(cfg: { adminKeys?: string | undefined; adminTokenSha256: string; sql?: Sql }, adminId: string, now: Date): Promise<string | null> {
   const key = parseAdminKeys(cfg.adminKeys).keys.find((k) => k.id === adminId);
-  if (!key || `${key.expires}T00:00:00.000Z` <= now.toISOString()) return null;
+  if (!key || pastLastDay(key.expires, now)) return null;
   if (cfg.sql && (await observeAdminKeys(cfg.sql, cfg, now)).get(key.sha256)) return null;
   return key.sha256;
 }
@@ -224,7 +227,7 @@ export async function platformAdmin(cfg: { adminKeys?: string | undefined; admin
     if (!key || !sameString(key.sha256, s.h)) return { ok: false, status: 401, why: "this admin's key changed or was removed: sign in again (a new key comes with a new passkey)", id: s.a };
     const day = cfg.sql ? (await observeAdminKeys(cfg.sql, cfg, now)).get(key.sha256) ?? null : null;
     if (day) return { ok: false, status: 401, why: removedSinceWords(day), id: key.id };
-    if (`${key.expires}T00:00:00.000Z` <= now.toISOString()) return { ok: false, status: 401, why: `this admin key expired on ${key.expires}; make a new one (npm run cloud:admin-key)`, id: key.id };
+    if (pastLastDay(key.expires, now)) return { ok: false, status: 401, why: `this admin key expired after its last day, ${key.expires}; make a new one (npm run cloud:admin-key)`, id: key.id };
     const scope = ADMIN_ROUTE_SCOPES[route];
     const allowed = scope === "any" || (scope ? key.scopes.has(scope) : ADMIN_SCOPES.every((x) => key.scopes.has(x)));
     if (!allowed) return { ok: false, status: 403, why: `this admin key may not do this (it needs the ${scope ?? "every"} scope)`, id: key.id };
@@ -244,7 +247,7 @@ export async function platformAdmin(cfg: { adminKeys?: string | undefined; admin
     if (!key || !sameString(hash, key.sha256)) return { ok: false, status: 401, why: "platform admin only", id: m[1]! };
     const day = await gone();
     if (day) return { ok: false, status: 401, why: removedSince(day), id: key.id };
-    if (`${key.expires}T00:00:00.000Z` <= now.toISOString()) return { ok: false, status: 401, why: `this admin key expired on ${key.expires}; make a new one (npm run cloud:admin-key)`, id: key.id };
+    if (pastLastDay(key.expires, now)) return { ok: false, status: 401, why: `this admin key expired after its last day, ${key.expires}; make a new one (npm run cloud:admin-key)`, id: key.id };
     const allowed = scope === "any" || (scope ? key.scopes.has(scope) : ADMIN_SCOPES.every((s) => key.scopes.has(s)));
     if (!allowed) return { ok: false, status: 403, why: `this admin key may not do this (it needs the ${scope ?? "every"} scope)`, id: key.id };
     return { ok: true, id: key.id };

@@ -25,7 +25,8 @@
 // signed payee check of terms v2 (src/policy/payeeCheck.ts) and Airwallex's verify_account before a payee is proposed
 // (src/airwallex/payeeName.ts) stay as they are: this adds a check at the payment, where the account is paid.
 
-import { createHash } from "node:crypto";
+import { accountMark, sameAccount, storeAccount } from "../db/accountMark.js";
+import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { audit, type Actor } from "../audit/log.js";
 import type { DB } from "../db/open.js";
@@ -114,15 +115,16 @@ export async function runVop(db: DB, provider: VopProvider, a: { vendor: string;
   if (!IBAN.test(iban)) throw new Error("not an IBAN; nothing was asked");
   if (a.beneficiaryId) {
     const b = db.prepare("SELECT name, iban_sha256 FROM beneficiaries WHERE beneficiary_id = ?").get(a.beneficiaryId) as { name: string; iban_sha256: string } | undefined;
-    if (!b || b.name !== a.vendor || b.iban_sha256 !== ibanSha(iban)) throw new Error(`the account asked about is not ${a.vendor}'s beneficiary ${a.beneficiaryId} on file; nothing was asked`);
+    if (!b || b.name !== a.vendor || !sameAccount(db, b.iban_sha256, ibanSha(iban))) throw new Error(`the account asked about is not ${a.vendor}'s beneficiary ${a.beneficiaryId} on file; nothing was asked`);
   }
   const raw = await provider.verify({ name: a.vendor, iban, bic: a.bic ?? null });
   const parsed = VopAnswerSchema.safeParse(raw);
   // An answer Purser cannot read is recorded as "not possible": it never counts as a match.
   const ans: VopAnswer = parsed.success ? parsed.data : { result: "not_possible", matchedName: null, reason: "UNREADABLE_ANSWER", providerRef: "unreadable" };
   const n = (db.prepare("SELECT COUNT(*) AS n FROM vop_checks").get() as { n: number }).n;
-  const row: VopCheckRow = { check_id: `V-${String(n + 1).padStart(4, "0")}`, vendor: a.vendor, account_sha256: ibanSha(iban), account_last4: iban.slice(-4), result: ans.result, matched_name: ans.matchedName, reason: ans.reason, provider: provider.id.slice(0, 40), provider_ref: ans.providerRef, checked_by: String(by), checked_at: now.toISOString() };
+  const row: VopCheckRow = { check_id: `V-${String(n + 1).padStart(4, "0")}`, vendor: a.vendor, account_sha256: accountMark(db, ibanSha(iban)), account_last4: iban.slice(-4), result: ans.result, matched_name: ans.matchedName, reason: ans.reason, provider: provider.id.slice(0, 40), provider_ref: ans.providerRef, checked_by: String(by), checked_at: now.toISOString() };
   db.transaction(() => {
+    storeAccount(db, ibanSha(iban));
     db.prepare("INSERT INTO vop_checks (check_id, vendor, account_sha256, account_last4, result, matched_name, reason, provider, provider_ref, checked_by, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .run(row.check_id, row.vendor, row.account_sha256, row.account_last4, row.result, row.matched_name, row.reason, row.provider, row.provider_ref, row.checked_by, row.checked_at);
     audit(db, by, "vop.checked", row.check_id, { vendor: row.vendor, account_last4: row.account_last4, result: row.result, matched_name: row.matched_name, reason: row.reason, provider: row.provider, provider_ref: row.provider_ref }, now);
@@ -190,20 +192,20 @@ const NOT_ASKED = "(provider = 'stand-in' OR (result <> 'no_match' AND COALESCE(
 /** The latest answer of the payee's bank on record for this name and account (a row where it was not asked is none), or undefined. */
 function lastAnswer(db: DB, name: string, ibanSha256: string): VopCheckRow | undefined {
   ensureVopTables(db);
-  return db.prepare(`SELECT * FROM vop_checks WHERE vendor = ? AND account_sha256 = ? AND NOT ${NOT_ASKED} ORDER BY checked_at DESC, check_id DESC LIMIT 1`).get(name, ibanSha256) as VopCheckRow | undefined;
+  return db.prepare(`SELECT * FROM vop_checks WHERE vendor = ? AND account_sha256 = ? AND NOT ${NOT_ASKED} ORDER BY checked_at DESC, check_id DESC LIMIT 1`).get(name, accountMark(db, ibanSha256)) as VopCheckRow | undefined;
 }
 
 /** The latest row in which the payee's bank was not asked, newer than its latest answer, or undefined. */
 function notAskedSince(db: DB, name: string, ibanSha256: string, answer: VopCheckRow | undefined): VopCheckRow | undefined {
   ensureVopTables(db);
-  const r = db.prepare(`SELECT * FROM vop_checks WHERE vendor = ? AND account_sha256 = ? AND ${NOT_ASKED} ORDER BY checked_at DESC, check_id DESC LIMIT 1`).get(name, ibanSha256) as VopCheckRow | undefined;
+  const r = db.prepare(`SELECT * FROM vop_checks WHERE vendor = ? AND account_sha256 = ? AND ${NOT_ASKED} ORDER BY checked_at DESC, check_id DESC LIMIT 1`).get(name, accountMark(db, ibanSha256)) as VopCheckRow | undefined;
   return r && (!answer || r.checked_at > answer.checked_at || (r.checked_at === answer.checked_at && r.check_id > answer.check_id)) ? r : undefined;
 }
 
 /** The latest match or no match of the payee's bank on record for this name and account (the answers that settle whose the account is), or undefined. */
 function lastConclusive(db: DB, name: string, ibanSha256: string): VopCheckRow | undefined {
   ensureVopTables(db);
-  return db.prepare(`SELECT * FROM vop_checks WHERE vendor = ? AND account_sha256 = ? AND result IN ('match', 'no_match') AND NOT ${NOT_ASKED} ORDER BY checked_at DESC, check_id DESC LIMIT 1`).get(name, ibanSha256) as VopCheckRow | undefined;
+  return db.prepare(`SELECT * FROM vop_checks WHERE vendor = ? AND account_sha256 = ? AND result IN ('match', 'no_match') AND NOT ${NOT_ASKED} ORDER BY checked_at DESC, check_id DESC LIMIT 1`).get(name, accountMark(db, ibanSha256)) as VopCheckRow | undefined;
 }
 
 /** What the payee's bank said about one name and account, as a page shows it: no hash, no provider reference, no person. */
@@ -323,7 +325,8 @@ export function vopProviderFromNames(verifier: PayeeNameVerifier): VopProvider {
     get id() { return idNow(); },
     async verify(r: VopRequest): Promise<unknown> {
       const c = await verifier.verifyAccount({ name: r.name, entity: "COMPANY", country: r.iban.slice(0, 2), currency: "EUR", iban: r.iban });
-      const ref = `${idNow()}:${createHash("sha256").update(`${r.name}\n${r.iban}`).digest("hex").slice(0, 24)}`;
+      // Drawn at random since 24 Dec 2026: a hash of the name and the IBAN gave the IBAN back, and nothing compared it.
+      const ref = `${idNow()}:${randomBytes(16).toString("hex")}`;
       // A stand-in's answer (a test world's bank, or a fallback when Airwallex was not asked) is never the payee's bank's:
       // recorded as not possible, so it never counts as a match nor lifts a no match.
       if (idNow() === "stand-in") return { result: "not_possible", matchedName: null, reason: "BANK_NOT_ASKED", providerRef: ref };

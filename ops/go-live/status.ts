@@ -204,7 +204,7 @@ async function ownerMailLayer(o: StatusOptions): Promise<Layer> {
   const r = await get(o, CLOUD_HEALTH), said = r?.status === 200 ? CloudMail.safeParse(r.body) : null;
   if (!said?.success) return { ...at, state: "staged", detail: `not checked: ${o.offline ? "--offline" : `${CLOUD_HEALTH} did not say whether mail is set`}` };
   return said.data.mail.ok ? { ...at, state: "on", detail: "the live cloud has a mail provider" }
-    : { ...at, state: "off", detail: "the live cloud has no mail provider: each notice to an owner says no e-mail was sent; set RESEND_API_KEY and ALERT_EMAIL_FROM on purser-cloud" };
+    : { ...at, state: "off", detail: "the live cloud has no mail provider: each notice to an owner says no e-mail was sent; deploy purser-cloud with its send_email binding ALERT_EMAIL (cloud/wrangler.jsonc), or set RESEND_API_KEY and ALERT_EMAIL_FROM" };
 }
 
 /** What makes the check fail (exit 1): a wrong key anywhere, or the owners' mail not known to be on. */

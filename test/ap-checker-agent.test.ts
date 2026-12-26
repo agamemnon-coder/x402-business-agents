@@ -19,6 +19,7 @@ import { agentStats } from "../src/dashboard/agentStats.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { originsCheck } from "../src/provenance/check.js";
 import { DE, EN } from "./fakes/apInvoices.js";
+import { apInvoice } from "../src/ap/store.js";
 import { pdfOf } from "./fakes/pdf.js";
 
 const now = new Date("2026-11-08T10:00:00Z");
@@ -134,6 +135,23 @@ describe("the Checker agent decides, code enforces", () => {
     expect(decisions().at(-1)).toMatchObject({ action: "ask_cfo" });
     expect(third!.status).toBe("needs_review");
     expect(third!.findings.filter((f) => f.code === "checker_hold")).toHaveLength(1);
+  });
+
+  it("a reading a person corrects while the agent decides again is not overwritten by what was checked before", async () => {
+    // Code stood in when it came in, so the agent is asked now (its own earlier answer on the same case would be used again).
+    const inv = await add(EN, null);
+    const answer = fake([[decide("ask_cfo", "Nothing is wrong with this invoice, and the CFO approves every payment.")]]);
+    const create = answer.beta.messages.create.bind(answer.beta.messages) as unknown as (r: unknown) => Promise<unknown>;
+    const mark = JSON.stringify([{ code: "bank_details_changed", level: "review", detail: "a person corrected the account" }]);
+    // The same status, another reading: only what the check rests on tells the two apart.
+    const slow = { beta: { messages: { create: async (r: unknown) => {
+      db.prepare("UPDATE ap_invoices SET reading_json = ?, findings_json = ? WHERE id = ?").run(JSON.stringify({ ...inv.reading, iban: "NL91ABNA0417164300" }), mark, inv.id);
+      return create(r);
+    } } } } as unknown as typeof answer;
+    const [again] = await recheck(db, { ...deps, claude: slow }, [inv.id]);
+    expect(again!.reading.iban).toBe("NL91ABNA0417164300");
+    expect(again!.findings.map((f) => f.code)).toEqual(["bank_details_changed"]);
+    expect(apInvoice(db, inv.id)!.findings.map((f) => f.code)).toEqual(["bank_details_changed"]);
   });
 
   it("its reject stops the invoice for good until a person looks: blocked, with its reason", async () => {

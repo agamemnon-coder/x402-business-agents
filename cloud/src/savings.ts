@@ -16,7 +16,7 @@
 // Reads go through the tenant-scoped data layer (./tenant.ts; invariant 4). A supplier's name and number are data.
 import { z } from "zod";
 import { localDay } from "./localDay.js";
-import { amountCents, billsOf, collectedBySupplier, heldByChecks, loadInvoices, newSupplierOnly, realAccountOnly, stoppedAsFraud, withoutRule, type Invoice } from "./pilotFigures.js";
+import { amountCents, billsOf, collectedBySupplier, heldByChecks, loadInvoices, newSupplierOnly, READ_MAX, realAccountOnly, stoppedAsFraud, withoutRule, type Invoice } from "./pilotFigures.js";
 import type { Sql } from "./store.js";
 import type { TenantDb } from "./tenant.js";
 
@@ -32,19 +32,24 @@ export interface Savings {
   /** The company's month, if every invoice went as these did; null under MIN_FINISHED finished ones of its own. */
   month: { before_minutes: number; after_minutes: number; saved_minutes: number } | null;
   stopped: { n: number; cents: Record<string, number> };
-  ai: { reads: number; tokens: number } | null;
-  /** Every finished invoice, oldest first. */
+  /** partial: the newest calls only (claudeUse). */
+  ai: { reads: number; tokens: number; partial?: boolean } | null;
+  /** The finished invoices, oldest first; savings() keeps the newest ROWS_KEPT. */
   rows: SavedRow[];
   period: { from: string; to: string } | null;
   /** Whose invoices these are: its own, or, while it sent none, the practice ones; those say nothing about its month. */
   basis: "yours" | "practice";
   /** Practice invoices left out, beside its own. */ practice: number;
+  /** True: the company has more than was read (READ_MAX), so these are the figures of its newest invoices only. */
+  partial?: boolean;
 }
 
 /** A look at the amount and the payee, and Face ID: what a signed payment still costs a person. */
 export const SIGN_MINUTES = 1;
 /** Fewer finished invoices than this say too little: no month is projected, on any page or paper, and the closing page gives no verdict (24 Dec 2026). */
 export const MIN_FINISHED = 5;
+/** The most finished invoices the statement lists one by one; it says how many more there are. */
+const ROWS_KEPT = 1000;
 const WEEKS_A_MONTH = 52 / 12;
 
 const count = (max: number) => z.number().positive().max(max);
@@ -113,8 +118,9 @@ export function savingsOf(told: Savings["told"], all: readonly Invoice[], ai: Sa
 export async function savings(db: TenantDb, sql: Sql): Promise<Savings | null> {
   const told = await readTold(db);
   if (!told) return null;
-  const { invoices } = await loadInvoices(db, sql), use = await claudeUse(db);
-  return savingsOf(toldOf(told), invoices, use.calls ? { reads: use.read.calls, tokens: use.tokens } : null);
+  const { invoices, partial } = await loadInvoices(db, sql, { limit: READ_MAX }), use = await claudeUse(db);
+  const s = savingsOf(toldOf(told), invoices, use.calls ? { reads: use.read.calls, tokens: use.tokens, ...(use.partial ? { partial: true } : {}) } : null);
+  return { ...s, rows: s.rows.slice(-ROWS_KEPT), partial };
 }
 
 // ---- The end of the pilot (./pilotNext.ts) ------------------------------------------------------------------------------
@@ -154,7 +160,7 @@ export function ownMinutes(told: TimeTold, all: readonly Invoice[]): number | nu
 }
 /** What the closing page shows: the statement's own figures, its own invoices by what was found, and the practice ones apart. */
 export async function closingSavings(db: TenantDb, sql: Sql): Promise<{ told: boolean; s: Savings; own: OwnFound; practice: Savings["seen"] & { stopped: number; finished: number } }> {
-  const told = await readTold(db), { invoices } = await loadInvoices(db, sql), t = told ? toldOf(told) : NOT_TOLD, p = savingsOf(t, practiceOf(invoices), null);
+  const told = await readTold(db), { invoices } = await loadInvoices(db, sql, { limit: READ_MAX }), t = told ? toldOf(told) : NOT_TOLD, p = savingsOf(t, practiceOf(invoices), null);
   return { told: !!told, s: savingsOf(t, invoices, null), own: ownFound(invoices), practice: { ...p.seen, stopped: p.stopped.n, finished: p.rows.length } };
 }
 
@@ -173,12 +179,16 @@ export interface ClaudeUse {
   last_at: string | null;
   /** The newest calls, newest first: when, what for, tokens and how long; never what was read. */
   recent: { at: string; what: "read" | "decide"; tokens: number; ms: number }[];
+  /** True: the log holds more than was read (READ_MAX), so this counts the newest calls only. */
+  partial: boolean;
 }
 const USE_EVENTS = ["claude.read", "claude.fallback", "agent.run"] as const;
 
 export async function claudeUse(db: TenantDb): Promise<ClaudeUse> {
-  const out: ClaudeUse = { calls: 0, tokens: 0, input: 0, output: 0, cost_usd_micros: 0, read: { calls: 0, tokens: 0 }, decide: { calls: 0, tokens: 0 }, last_at: null, recent: [] };
-  for (const r of await db.select<{ ts: string; event: string; payload_json: string }>("audit_rows", { event: { in: [...USE_EVENTS] } }, { order: ["seq"], desc: true, limit: 1000 })) {
+  const out: ClaudeUse = { calls: 0, tokens: 0, input: 0, output: 0, cost_usd_micros: 0, read: { calls: 0, tokens: 0 }, decide: { calls: 0, tokens: 0 }, last_at: null, recent: [], partial: false };
+  const log = await db.upTo<{ ts: string; event: string; payload_json: string }>("audit_rows", { event: { in: [...USE_EVENTS] } }, { order: ["seq"], desc: true, max: READ_MAX });
+  out.partial = log.cut;
+  for (const r of log.rows) {
     let j: unknown; try { j = JSON.parse(r.payload_json); } catch { continue; }
     const p = UseRow.safeParse(j), u = p.success ? p.data.usage ?? p.data.tokens : undefined;
     if (!p.success || !u) continue;

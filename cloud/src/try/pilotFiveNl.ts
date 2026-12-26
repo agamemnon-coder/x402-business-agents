@@ -132,7 +132,7 @@ const FINDING_NL: Record<keyof typeof FINDING_WORDS, string> = {
   bank_details_invalid: "De bankgegevens kloppen niet",
   totals_mismatch: "De regels tellen niet op tot het totaal",
   sum_mismatch: "De regels tellen niet op tot het totaal",
-  ambiguous_total: "Er staat meer dan één totaal op de factuur",
+  ambiguous_total: "Het totaal op de factuur is niet duidelijk",
   vat_unclear: "De btw-regel noemt andere kosten: iemand controleert of dit bedrag de btw is",
   unusual_amount: "Veel hoger dan normaal voor deze leverancier",
   unusual_for_supplier: "Ongewoon voor deze leverancier",

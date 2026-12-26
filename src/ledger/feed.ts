@@ -11,7 +11,7 @@
 // same key with a version suffix. The ledger never loses or doubles a movement, and never changes a posted entry.
 
 import { journal } from "../accounting/gl.js";
-import { accrualEntries, accrualVatCode, AP_ACCOUNTS, bookable, codedAccrual, seededSettlementEntries } from "../ap/books.js";
+import { accrualEntries, accrualVatCode, AP_ACCOUNTS, bookable, codedAccrual, elsewhereEntries, seededSettlementEntries } from "../ap/books.js";
 import { ledgerInvoiceNo } from "../ap/ledgerKey.js";
 import { apInvoices } from "../ap/store.js";
 import { openingLines } from "../accounting/books.js";
@@ -122,6 +122,8 @@ export function syncLedger(db: DB, now = new Date()): LedgerSync {
     const key = ledgerInvoiceNo(inv.invoice_no, inv.vendor);
     const locked = inv.proposal_id ? signedTermsRefusal(db, inv.proposal_id, { amount_cents: toCents(inv.total), currency: inv.currency }) : null;
     if (locked) { refusals.set(inv.proposal_id!, locked); held.add(`ap-accrual|${inv.id}`); continue; }
+    // Its reading does not open now, so neither does its supplier's VAT number: what is posted stands, what is not waits.
+    if (inv.unopened) { held.add(`ap-accrual|${inv.id}`).add(`ap-seeded-paid|${inv.id}`); continue; }
     const es = accrualEntries(inv);
     const coded = codedAccrual(inv);
     // Input VAT (1510), or a German supplier's VAT on its own account (1515, src/ap/books.ts accrualEntries).
@@ -140,6 +142,12 @@ export function syncLedger(db: DB, now = new Date()): LedgerSync {
     });
     want.set(`ap-accrual|${inv.id}`, { date: net.date, description: `${inv.vendor} invoice ${inv.invoice_no} (received)`, doc_ref: key, pair, ...(coded || rebooked.has(inv.id) ? { coded: true } : {}), ...(inv.coding?.changed ? { rebooked: true } : {}) });
     // Seeded as paid with no payout (a test company's history, simulated): settled against equity, so 2100 does not stay open.
+    // A bill a person closed as paid another way (src/ap/paidElsewhere.ts) is settled the same way; opening it again reverses it.
+    const away = elsewhereEntries(db, inv);
+    if (away.length) {
+      want.set(`ap-paid-elsewhere|${inv.id}`, { date: away[0]!.date, description: `${inv.vendor} invoice ${inv.invoice_no} (paid another way, not by Purser)`, doc_ref: key,
+        pair: away.map((e) => ({ account: e.account, currency: e.currency, ...(e.debit ? { debit: toCents(e.debit) } : { credit: toCents(e.credit) }), party: inv.vendor, memo: e.memo, ...(e.account === AP_ACCOUNTS.payable ? { doc_ref: key } : {}) })) });
+    }
     const settled = seededSettlementEntries(db, inv);
     if (settled.length) {
       want.set(`ap-seeded-paid|${inv.id}`, { date: settled[0]!.date, description: `${inv.vendor} invoice ${inv.invoice_no} (paid before the company started, simulated)`, doc_ref: key,

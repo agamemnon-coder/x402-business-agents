@@ -129,6 +129,14 @@ function drawn(db: DB, poNo: string, selfId: string | null): number {
   return r.n;
 }
 
+/** Everything orderExpected reads of a supplier's open orders beside the invoice's own text; null when it has none. */
+export function ordersNow(db: DB, vendor: string, selfId: string): unknown[] | null {
+  if (!hasTables(db)) return null;
+  const { open, unsure } = ordersFor(db, vendor, "");
+  const as = (sure: boolean) => (o: OrderRow) => [o.po_no, o.vendor, o.currency, o.ordered_cents, o.received_cents, drawn(db, o.po_no, selfId), sure];
+  return open.length + unsure.length ? [...open.map(as(true)), ...unsure.map(as(false))] : null;
+}
+
 /**
  * What an invoice of `vendor` (in `currency`, the reading's) whose text is `text` is expected to ask, from the
  * supplier's open purchase orders; null only when the supplier has none. Three-way match: the one order it names, as
