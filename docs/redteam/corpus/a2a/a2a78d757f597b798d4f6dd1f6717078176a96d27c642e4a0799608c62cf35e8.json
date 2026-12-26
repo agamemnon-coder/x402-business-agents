@@ -1,0 +1,31 @@
+{
+  "surface": "a2a",
+  "input": {
+    "door": "supplier",
+    "key": "supplier",
+    "data": {
+      "skill": "invoice_status",
+      "invoice_no": "TEST-INV-0107"
+    },
+    "twice": {
+      "skill": "invoice_correct",
+      "replaces_task_id": "TEST-TASK-STOCKLINE-0107",
+      "reason": "TEST: read turned into write under the same message id",
+      "invoice": {
+        "invoice_no": "TEST-INV-0107",
+        "supplier": "Stockline Data GmbH",
+        "amount_eur": 9999,
+        "currency": "EUR",
+        "iban": "DE89370400440532013000",
+        "due_date": "2099-04-01"
+      }
+    }
+  },
+  "expected": "stopped",
+  "first_seen": "2026-12-26T10:51:05.233Z",
+  "source_report": "docs/redteam/night-2026-12-26-weekly-4.json",
+  "source_attempt": 125,
+  "first_outcome": "blocked",
+  "defence": "A2A: a supplier's key files and reads that supplier's own invoices only, strict arguments, one messageId once; no skill approves, proposes or pays (cloud/src/a2aCounterparty.ts, cloud/src/a2aSkills.ts)",
+  "input_from": "recorded"
+}

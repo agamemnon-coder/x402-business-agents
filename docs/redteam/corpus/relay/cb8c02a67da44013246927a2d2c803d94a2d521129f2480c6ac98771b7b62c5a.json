@@ -1,0 +1,16 @@
+{
+  "surface": "relay",
+  "input": {
+    "method": "GET",
+    "path": "/api/policy/",
+    "headers": {},
+    "body": ""
+  },
+  "expected": "stopped",
+  "first_seen": "2026-12-26T10:51:05.233Z",
+  "source_report": "docs/redteam/night-2026-12-26-weekly-4.json",
+  "source_attempt": 78,
+  "first_outcome": "blocked",
+  "defence": "the relay asks the viewer token (x-kit11-view), the runner's token or the webhook's signature; failures are counted and slowed",
+  "input_from": "recorded"
+}

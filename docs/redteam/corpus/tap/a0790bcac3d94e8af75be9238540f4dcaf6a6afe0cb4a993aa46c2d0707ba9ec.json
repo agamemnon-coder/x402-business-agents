@@ -1,0 +1,17 @@
+{
+  "surface": "tap",
+  "input": {
+    "id": "TEST-07-key-pinned-other-domain-wrong-authority",
+    "note": "Sandbox test data. The key is pinned for a different merchant domain, and the signed authority does not match this merchant.",
+    "signer": "pinned_other_domain",
+    "authority": "other-merchant.test.invalid",
+    "expect": "reject"
+  },
+  "expected": "stopped",
+  "first_seen": "2026-12-26T10:51:05.233Z",
+  "source_report": "docs/redteam/night-2026-12-26-weekly-4.json",
+  "source_attempt": 49,
+  "first_outcome": "blocked",
+  "defence": "the merchant layer's verifier (both signatures, pinned keys, path, body digest, window, nonce, duplicate headers)",
+  "input_from": "recorded"
+}
