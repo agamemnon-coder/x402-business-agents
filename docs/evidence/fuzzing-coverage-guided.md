@@ -43,7 +43,7 @@ canonical terms, the committed invoices, a real registration and assertion from 
 
 [fuzz/build.mjs](../../fuzz/build.mjs) bundles each target with the code it reaches into one CommonJS file (esbuild), so
 Jazzer.js instruments Purser's code and the parsing libraries it uses; [fuzz/run.sh](../../fuzz/run.sh) runs each for a
-fixed time from a copy of its seeds, 10 s per input before it is called a hang, 2 GB of memory, with Jazzer.js's bug
+fixed time from a copy of its seeds, 10 s per input before it is called a hang, 2 GB of memory (4 GB for `cloud-routes`), with Jazzer.js's bug
 detectors on (command injection, path traversal, prototype pollution). The fuzzer has its own lockfile
 ([fuzz/package-lock.json](../../fuzz/package-lock.json), `@jazzer.js/core` 4.0.0), apart from the product's.
 
@@ -74,6 +74,11 @@ ledger and runs its migrations), 898 edges, 1.6 GB; `cloud-routes` 3,616 request
 **One finding, fixed** (4 below); nothing in the approval machine or the routes. The build now writes each module's
 own file URL in place of `import.meta.url` (`fuzz/build.mjs`), so a target may reach code that finds its files beside
 it (the ledger's schema).
+
+**26 December 2026, `cloud-routes` again, 300 s** (a Linux container, Node 22): 18,985 requests, 63 a second, 5,225
+edges, 3.2 GB, no finding. Until this day one byte of the input chose the route, so only the first 256 of the 505 routes
+were ever asked; two bytes choose it now. Loading the instrumented bundle of the whole Worker takes 3.0 GB before the
+first request, so this target has 4 GB; without the fuzzer the same requests stay at 0.25 GB.
 
 **11 December 2026, `jcs-canonical`, 120 s** (a Linux container, Node 22.23.5): 1,535,656 inputs, 12,691 a second, 75
 edges, 307 MB, **no finding**. The oracle was checked by hand: the phone's encoder made to sort keys by code point

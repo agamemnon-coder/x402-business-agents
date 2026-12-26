@@ -166,7 +166,7 @@ describe("build provenance", () => {
   const fix = JSON.parse(readFileSync("test/fixtures/npm-provenance-zod.json", "utf8")) as { name: string; version: string; integrity: string; answer: { attestations: { predicateType: string; bundle: { verificationMaterial: { certificate: { rawBytes: string } }; dsseEnvelope: { payload: string; payloadType: string; signatures: { sig: string }[] } } }[] } };
   const pem = readFileSync("docs/security/sigstore-fulcio.pem", "utf8"), authority = fulcioAuthority(pem);
   const readProvenance = (p: { name: string; version: string; integrity: string }, answer: unknown, by = authority) => read(p, answer, by);
-  const slsa = (a: typeof fix.answer) => a.attestations.find((x) => x.predicateType.startsWith("https://slsa.dev"))!.bundle;
+  const slsa = (a: typeof fix.answer) => a.attestations.find((x) => x.predicateType.startsWith("https://slsa.dev/"))!.bundle;
   it("names the repository and the workflow the certificate vouches for", () => {
     expect(readProvenance(fix, fix.answer)).toEqual({ repository: "github.com/colinhacks/zod", workflow: ".github/workflows/release.yml" });
   });

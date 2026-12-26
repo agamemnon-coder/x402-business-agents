@@ -61,7 +61,7 @@ export async function portalWorld(o: { invoices?: number; now?: Date; port?: num
     asked.push({ method: req.method!, path, status: r.status, wire: (small ?? body).length, bytes: body.length, at: t0, ms: performance.now() - t0 });
     res.writeHead(r.status, headers);
     res.end(small ?? body);
-  })().catch((e: unknown) => { res.writeHead(500); res.end(String(e)); }));
+  })().catch((e: unknown) => { res.writeHead(500, { "content-type": "text/plain; charset=utf-8" }); res.end("the test world failed"); console.error(e); }));
   await new Promise<void>((done) => server.listen(o.port ?? 0, "127.0.0.1", () => done()));
   origin = `http://localhost:${(server.address() as { port: number }).port}`;
   c.env.origin = origin; c.env.rpId = "localhost";

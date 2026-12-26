@@ -506,6 +506,10 @@ export const NL_PATTERNS: readonly (readonly [string, string])[] = [
   ["^a task card above EUR (\\S+), or asked from the phone or by an agent$", "een taakkaart boven EUR $1, of aangevraagd vanaf de telefoon of door een agent"],
   ["^anything above the limit; (.+)$", "alles boven de limiet; ⟦$1⟧"],
   ["^more than (\\S+)x the payee's median of its last (\\d+) paid invoices; (.+)$", "meer dan $1x de mediaan van de laatste $2 betaalde facturen van de begunstigde; ⟦$3⟧"],
+  // The other parts of that sentence (src/policy/authorityMap.ts supplierAsks), each before the rest of it.
+  ["^a first payment to a payee above EUR (\\S+); (.+)$", "een eerste betaling aan een begunstigde boven EUR $1; ⟦$2⟧"],
+  ["^above EUR (\\S+): two people; (.+)$", "boven EUR $1: twee mensen; ⟦$2⟧"],
+  ["^at or above EUR (\\S+): Face ID and a security key; (.+)$", "vanaf EUR $1: Face ID en een beveiligingssleutel; ⟦$2⟧"],
   ["^more than (\\S+)x the payee's median of its last (\\d+) paid invoices$", "meer dan $1x de mediaan van de laatste $2 betaalde facturen van de begunstigde"],
   ["^any time until (.+)$", "altijd, tot $1"],
   ["^(.+) \\(MCC (\\d+)\\)$", "⟦$1⟧ (MCC $2)"],

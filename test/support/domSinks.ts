@@ -24,7 +24,7 @@ export const writesIcons = (js: string): boolean => new RegExp(ICON_WRITE.source
 /** A page's inline scripts (never a data block: JSON, JSON-LD) and the addresses of those it loads. */
 export function scriptsOf(html: string): { inline: string[]; src: string[] } {
   const inline: string[] = [], src: string[] = [];
-  for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
+  for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi)) {
     const type = /\btype\s*=\s*["']?([^"'\s>]+)/i.exec(m[1]!)?.[1]?.toLowerCase() ?? "";
     if (type && type !== "module" && !/javascript/.test(type)) continue;
     const from = /\bsrc\s*=\s*["']?([^"'\s>]+)/i.exec(m[1]!)?.[1];
@@ -46,7 +46,7 @@ export function pageFaults(html: string, csp: string): string[] {
   const made = inline.some((js) => /trustedTypes\.createPolicy\('default'/.test(js));
   if (inline.some(writesIcons) && !(names === "default" && made)) f.push("writes icons without the default policy");
   else if (names === "default" && inline.length && !scriptsOf(html).src.length && !made) f.push("names the default policy and never makes it");
-  const markup = html.replace(/<script\b[\s\S]*?<\/script\s*>/gi, "").replace(/<style\b[\s\S]*?<\/style\s*>/gi, "");
+  const markup = html.replace(/<script\b[\s\S]*?<\/script\b[^>]*>/gi, " ").replace(/<style\b[\s\S]*?<\/style\b[^>]*>/gi, " ");
   const handler = /<[a-z][^>]*\son[a-z]+\s*=/i.exec(markup)?.[0];
   if (handler) f.push(`an inline event handler: ${handler.slice(0, 120)}`);
   return f;

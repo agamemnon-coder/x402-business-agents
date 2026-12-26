@@ -172,7 +172,7 @@ async function update(day: string): Promise<void> {
 const START = "<!-- open:start (npm run open-advisories -- --write) -->", END = "<!-- open:end -->";
 /** The table a person reads, for the day of the snapshots. */
 export function table(r: Ranked, day: string): string {
-  const cell = (s: string) => s.replace(/\|/g, "\\|");
+  const cell = (s: string) => s.replace(/[\\|]/g, "\\$&");
   return [
     START, "", `As of ${day}, from the snapshots of that day: ${r.open.length} open, ${new Set(r.held.map((h) => `${h.id} ${h.package}@${h.version}`)).size} held by a statement in [the VEX document](../vex/README.md).`, "",
     "| First to last | Advisory | Package | Where | Exploited (CISA) | EPSS | Fixed in | Fix by |", "|---|---|---|---|---|---|---|---|",

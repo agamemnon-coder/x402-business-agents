@@ -36,7 +36,7 @@ export function fuzz(data: Buffer): void {
       const s = only("parseCamt053", [Camt053Refused], () => parseCamt053(file));
       if (!s) return;
       read.statement++;
-      if (/<!DOCTYPE/.test(text.replace(/<!--[^]*?-->|<!\[CDATA\[[^]*?\]\]>/g, ""))) throw new Finding("a statement with a DTD was read");
+      if (/<!DOCTYPE/.test(text.replace(/<!--[^]*?-->|<!\[CDATA\[[^]*?\]\]>/g, " "))) throw new Finding("a statement with a DTD was read");
       for (const st of s.statements) for (const e of st.entries) { cents("an entry", e.amountCents); for (const t of e.transactions) cents("a transaction", t.amountCents); }
       return;
     }

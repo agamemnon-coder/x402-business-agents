@@ -38,6 +38,7 @@
  */
 
 /** On every note, always: there is no setting for it. */
+import { scriptJson } from "../lib/scriptJson.js";
 export const NOTE_SANDBOX = "Sandbox. Test money, not legal tender.";
 export const NOTE_CHECK = "Check it with its proof file at purseragent.com/verify";
 /** Which signatures a note may name, in the words of what a proof file shows. */
@@ -102,7 +103,7 @@ const PurserSeal = (() => {
   ${/* In the dark the inks glow, and so does the note, like a banknote under ultraviolet light. */""}
   const DARK = { a: ["#7d95ff", "#b184ff", "#ff6fb0"], b: ["#2fd0c0", "#4cc4ee", "#7d95ff"], badA: ["#ff6a3d", "#ff9152", "#ff5c86"], badB: ["#ff9152", "#ff6a3d", "#ffb45c"], ink: "#eef4f6", bad: "#ff7a52", soft: "#a5b8c5", paper: "10,23,36", weave: ["#2fd0c0", "#7d95ff", "#b184ff", "#ff6fb0"], quill: ["#7d95ff", "#ffffff", "#b184ff"], faint: .34, blank: "#6d879c", blankA: .55 };
   const NIGHT = ["#ffffff", "#9fd8ff", "#c9b6ff"];
-  const SIGNED = ${JSON.stringify(NOTE_SIGNED)}, SANDBOX = ${JSON.stringify(NOTE_SANDBOX)}, CHECK = ${JSON.stringify(NOTE_CHECK)};
+  const SIGNED = ${scriptJson(NOTE_SIGNED)}, SANDBOX = ${scriptJson(NOTE_SANDBOX)}, CHECK = ${scriptJson(NOTE_CHECK)};
 
   ${/* ---- The drawing, pure: a hash in, numbers out ---- */""}
 

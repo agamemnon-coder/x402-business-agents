@@ -216,7 +216,8 @@ describe("the committed snapshots", () => {
   it("on their own day nothing open is past its date without a reason, and the README names each one", () => {
     const r = rankRepository(".", s, s.asOf), readme = readFileSync(join(DIR, "README.md"), "utf8");
     expect(r.problems).toEqual([]);
-    for (const o of r.open) expect(readme).toMatch(new RegExp(`\\| ${o.id} \\| \`${o.package}\` ${o.version.replace(/\./g, "\\.")} \\|.*\\| ${o.fix_by}`));
+    const plain = (x: string) => x.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+    for (const o of r.open) expect(readme).toMatch(new RegExp(`\\| ${plain(o.id)} \\| \`${plain(o.package)}\` ${plain(o.version)} \\|.*\\| ${plain(o.fix_by)}`));
   });
 });
 

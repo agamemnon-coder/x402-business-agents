@@ -27,13 +27,14 @@
  * where nobody has signed, and in the head of a list: it has to be true of a signature and of a limit alike.
  */
 import { familyTokens } from "./family.js";
+import { scriptJson } from "../lib/scriptJson.js";
 
 /** The six steps in an address: #/invoices/<id>/<step>. */
 export const THREAD_STEPS = ["invoice", "checked", "signed", "paid", "booked", "proof"] as const;
 
 export const THREAD_JS = String.raw`
 const PurserThread = (() => {
-  const NS = "http://www.w3.org/2000/svg", PI = Math.PI, TAU = PI * 2, KEYS = ` + JSON.stringify(THREAD_STEPS) + String.raw`;
+  const NS = "http://www.w3.org/2000/svg", PI = Math.PI, TAU = PI * 2, KEYS = ` + scriptJson(THREAD_STEPS) + String.raw`;
   const svg = (t, a, kids) => { const e = document.createElementNS(NS, t); for (const k of Object.keys(a || {})) if (a[k] != null) e.setAttribute(k, a[k]); e.append(...(kids || [])); return e; };
   const path = (d, c, more) => svg("path", { d, class: c, ...more });
   const html = (t, c, kids) => { const e = document.createElement(t); if (c) e.className = c; e.append(...(kids || [])); return e; };

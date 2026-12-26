@@ -7,9 +7,10 @@
 //             moment later, so a double tap on Approve lets nothing go
 //   blocked   a check refused it before it was sent: why, that nothing was paid, and an owner's way to try it again
 import { NO_ALERT_TARGET } from "./alerts.js";
+import { scriptJson } from "../../src/lib/scriptJson.js";
 
 /** Why it is held, in words, from the engine's own reason: no channel was set when it was signed (one set since changes nothing), nobody can tell, or it was not reached. Also the approval page's (./approveView.ts). */
-export const HELD_KEY_JS = `const heldText=(why)=>why===${JSON.stringify(NO_ALERT_TARGET).replace(/[<>\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`)}?t('cs.eng.held'):/never recorded|engine stopped/.test(why||'')?t('cs.eng.held_silent'):t('cs.eng.held_failed');
+export const HELD_KEY_JS = `const heldText=(why)=>why===${scriptJson(NO_ALERT_TARGET)}?t('cs.eng.held'):/never recorded|engine stopped/.test(why||'')?t('cs.eng.held_silent'):t('cs.eng.held_failed');
 ${/* Why something signed does not go out when its waiting time (at) ends, so no page names that time then: all payments of the */""}
 ${/* company are stopped, Purser stopped for everybody, or its pilot is over by then. An alarm's pause ends by itself: it only */""}
 ${/* counts when it is still on at that time. Null: it goes out at that time. */""}

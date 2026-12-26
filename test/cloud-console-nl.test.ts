@@ -164,6 +164,18 @@ describe("the page's translator leaves synced text as it is", () => {
 
   // v1.5.4: on the Agents page, a task mandate with one payee shows that payee alone as the authority map's "to", and a
   // payee named Metal or Other was shown as the catalogue's word. A task mandate's payees are names; other rows' "to" stay sentences.
+  it("what the CFO signs whatever the amount: every part the policy can write, alone in front and all together", () => {
+    const body = /function supplierAsks\(db: DB\): string \{([\s\S]*?)\n\}/.exec(readFileSync("src/policy/authorityMap.ts", "utf8"))![1]!;
+    const parts = [...body.matchAll(/out\.push\((?:`([^`]*)`|"([^"]*)")\)/g)].map((m) => (m[1] ?? m[2])!.replace(/\$\{[^}]*\}/g, "3"));
+    expect(parts.length).toBe(5);
+    const last = parts.at(-1)!;
+    for (const s of [...parts.slice(0, -1).map((p) => `anything above the limit; ${p}; ${last}`), `anything above the limit; ${parts.join("; ")}`]) {
+      expect(bare(english(s)), s).not.toMatch(EN);
+      expect(english(s), s).toMatch(/een nieuwe begunstigde of gewijzigde bankgegevens$/);
+      expect(english(s), s).not.toMatch(/\b(first|above|people|security)\b/);
+    }
+  });
+
   it("a task mandate's payee on the authority map stays as synced, and only a label after it is translated", () => {
     const task = (to: string) => ({ what: "Task: restock (supplier payment)", rail: "Airwallex", per_payment: "x", in_all: "x", from: "x", to, when: "x", under: "task_mandate.m1, granted by cfo (passkey)", needs_cfo: "x" });
     const map = { authority_map: { agents: [{ agent: "treasury", name: "Treasury agent", rows: [

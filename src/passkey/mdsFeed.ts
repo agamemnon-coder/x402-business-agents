@@ -20,11 +20,11 @@ import type { DB } from "../db/open.js";
 import type { OwnerNotice, OwnerNotify } from "../ops/alarmNotice.js";
 import type { FetchLike } from "../ops/syntheticChecks.js";
 import { verifyMdsBlob } from "./mds.js";
-import { crlFetchUrl, MDS_CRL_HOST, MDS_URL } from "./mdsWhere.js";
+import { crlFetchUrl, MDS_URL } from "./mdsWhere.js";
 import { ensureFeed, feedLate, feedState, namesAModel, untold, type FeedState } from "./modelStatus.js";
 import { refreshMds, type MdsRefresh } from "./pqSecurityKeyLeg.js";
 
-export { crlFetchUrl, MDS_CRL_HOST, MDS_URL };
+export { crlFetchUrl, MDS_URL };
 export const MDS_EVERY_MS = 24 * 3_600_000;
 /** The pause after a failed try: an hour, then two, four, at most eight. */
 const retryMs = (failures: number): number => Math.min(8, 2 ** Math.max(0, failures - 1)) * 3_600_000;
