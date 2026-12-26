@@ -64,7 +64,7 @@ jobs:
               7a8defc9d29026726f606cd968664afa0ebc02958f458872969ed0b226409849  src/crypto/pqzoo/uov-is-pkc-skc-r3.wasm
     steps:
       - name: Harden the runner (block all but the listed hosts)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: block
           allowed-endpoints: >
