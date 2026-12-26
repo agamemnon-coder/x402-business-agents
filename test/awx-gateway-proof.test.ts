@@ -9,7 +9,7 @@ import type { PaymentProof } from "../src/airwallex/gatewayProof.js";
 import { unitsOf, UNPROVEN_PREFIX } from "../src/airwallex/gatewayProof.js";
 import { ALONE_DAY } from "../src/policy/withinLimit.js";
 import { AwxGatewayDesk } from "../worker/src/awxGateway.js";
-import { hashOf, ProofLedger, proofRefusal, replacementId, withOld } from "../worker/src/awxProof.js";
+import { hashOf, ProofLedger, proofRefusal, remote, replacementId, withOld, type ProofMemory } from "../worker/src/awxProof.js";
 import { sqlOf } from "./support/gatewayProof.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { createHash, generateKeyPairSync, sign as nodeSign } from "node:crypto";
@@ -214,5 +214,28 @@ describe("the desk that holds the key", () => {
     expect(await desk({ AWX_GATEWAY_PROOF: "on" }, sent).call(call(t))).toMatchObject({ ok: false, code: "gateway_unproven", refused: expect.stringContaining(UNPROVEN_PREFIX) });
     expect(sent).toEqual([]);
     expect(await desk({}, sent).call(call(t))).toMatchObject({ ok: true });
+  });
+});
+
+// 27 December 2026: a deploy runs two versions side by side, a Worker and its memory object either way round.
+describe("the gateway's memory while a deploy is under way", () => {
+  const desk = (env: Record<string, string>, mem: ProofMemory, sent: string[]) => new AwxGatewayDesk({ AWX_ACT_CLIENT_ID: "id", AWX_ACT_API_KEY: "key", AWX_GATEWAY_WRITE: "on", ...env }, { now: () => NOW.getTime(), hosts, memory: mem,
+    fetchImpl: (async (url: string) => { sent.push(url); return url.endsWith("/login") ? Response.json({ token: "t" }) : Response.json({ id: "tr_1" }); }) as unknown as typeof fetch });
+  const missing = (m: string) => async () => { throw new TypeError(`The RPC receiver does not implement the method "${m}".`); };
+  it("a new Worker asks the older object by its older name, and every rule holds there", async () => {
+    const t = terms(), m = memory(), sent: string[] = [], older = remote(() => ({ awxProof: missing("awxProof") as never, awxProofSeen: (a) => m.seen(a) }));
+    expect(await desk({}, older, sent).call({ ...call(t), proof: signed(t) })).toMatchObject({ ok: true });
+    const other = terms({ amount: "10.00" });
+    expect(await desk({}, older, sent).call({ ...call(other), proof: signed(other) })).toMatchObject({ ok: false, code: "gateway_unproven", refused: expect.stringMatching(/another approval/) });
+  });
+  it("a memory that fails closes no signed payment: it goes on where no proof is asked for yet, and is nobody's refusal where one is", async () => {
+    const t = terms(), broken = { ...memory(), seen: async () => { throw new Error("the object was reset"); } } as ProofMemory, sent: string[] = [];
+    const strict = await desk({ AWX_GATEWAY_PROOF: "on" }, broken, sent).call({ ...call(t), proof: signed(t) });
+    expect(strict).toMatchObject({ ok: false, status: 503, code: "gateway_memory_down" });
+    expect(JSON.stringify(strict)).not.toContain(UNPROVEN_PREFIX);
+    expect(sent).toEqual([]);
+    expect(await desk({}, broken, sent).call({ ...call(t), proof: signed(t) })).toMatchObject({ ok: true });
+    // What is wrong with the proof itself is refused all the same, with the memory gone.
+    expect(await desk({}, broken, sent).call({ ...call(t, { transfer_amount: "4850.01" }), proof: signed(t) })).toMatchObject({ ok: false, code: "gateway_unproven", refused: expect.stringMatching(/another amount/) });
   });
 });

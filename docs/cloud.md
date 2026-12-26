@@ -1398,8 +1398,8 @@ batch and its payments at Airwallex first. Without a signature it lets through a
 a company a day (a conversion: the same, on what it buys; a conversion on its own always needs the signature). Code
 asks the CFO above those amounts itself, whatever higher limit to pay alone the company signed
 (`src/policy/aloneCap.ts`), so the gateway never has to stop such a payment. It checks every kind of passkey Purser
-enrols: ES256, RS256 and ML-DSA. A proof that does not hold is always refused, and the payment is closed as not sent; a call with no proof at all is refused once kit11 has
-`AWX_GATEWAY_PROOF=on`, to be set when both Workers run this version. It also keeps rules of its own, apart from the engine's. A company's first keys count; a later
+enrols: ES256, RS256 and ML-DSA. A proof that does not hold is always refused, and the payment is closed as not sent (a memory that does not answer is no refusal: the payment is not closed for it); a call with no proof at all is refused once kit11 has
+`AWX_GATEWAY_PROOF=on`, to be set when both Workers run this version. It also keeps rules of its own, apart from the engine's. A company's keys count until its engine sent the first list of them; a later
 key counts from the moment a key that already counts signed for it (the engine sends that signature along), or once the
 gateway has known of it for as long as the engine makes a new key wait, so the owner of a lost phone is never shut out.
 And in one UTC day it moves at most 20,000.00 for a company and 200,000.00 in all, signed or not; the same request_id

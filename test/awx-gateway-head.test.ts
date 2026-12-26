@@ -185,6 +185,14 @@ describe("no lock-out", () => {
     c.env.awxGateway = { call: async () => ({ ok: false, status: 503, code: null, trace_id: null }), record: async () => 7, acceptRecord: async (a) => { asked.push(a); return a.kept === 7 ? null : "the gateway has seen checkpoint 7"; } };
     for (const who of [{ key: t.session }, { key: k.key }]) expect([401, 403]).toContain((await c.req("POST", path, { ...who, body })).status);
     expect((await c.req("GET", path, { key: k.key, headers: await stepUp() })).json).toEqual({ kept: 7 });
+    // A gateway that cannot say what it keeps: no act that waits its day, and none that is done at once either.
+    const good = c.env.awxGateway!;
+    c.env.awxGateway = { ...good, record: async () => { throw new Error("the object was reset"); } };
+    expect((await c.req("POST", path, { key: k.key, body, headers: await stepUp() })).status).toBe(503);
+    expect(asked).toEqual([]);
+    c.env.awxGateway = good;
+    // A company that is not there is not found; the gateway is not asked about it.
+    expect((await c.req("GET", path.replace(t.id, "t_nobody"), { key: k.key, headers: await stepUp() })).status).toBe(404);
     expect(asked).toEqual([]);
     const up = await stepUp();
     expect((await c.req("POST", path, { key: k.key, body: { ...body, kept: 6 }, headers: up })).status).toBe(409);

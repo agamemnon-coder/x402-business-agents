@@ -169,15 +169,14 @@ describe("the security version in the TPM (P07-008)", () => {
     cpSync(`${INITRD}/systemd-cryptsetup@.service.d`, join(mod, "systemd-cryptsetup@.service.d"), { recursive: true });
     if (missing.startsWith("module/")) rmSync(join(dir, missing));
     const r = spawnSync("bash", ["-c", `
-      moddir=${mod}; initdir=${init}; root=${process.cwd()}/appliance
-      inst_multiple() { for t in "$@"; do [ "$t" != "${missing}" ] || return 1; mkdir -p "$initdir/usr/bin"; : > "$initdir/usr/bin/$t"; done; }
-      inst_libdir_file() { [ "${missing}" != tcti ]; }
+      inst_multiple() { for t in "$@"; do [ "$t" != "$missing" ] || return 1; mkdir -p "$initdir/usr/bin"; : > "$initdir/usr/bin/$t"; done; }
+      inst_libdir_file() { [ "$missing" != tcti ]; }
       put() { [ -e "$1" ] || return 1; mkdir -p "$(dirname "$initdir$2")"; cp "$1" "$initdir$2"; }
       from() { case "$1" in /usr/libexec/*) echo "$root/mkosi.extra$1";; /usr/share/purser/workstation/security-version) echo "$root/security-version";; *) echo "$1";; esac; }
       inst_simple() { put "$(from "$1")" "\${2:-$1}"; }
       inst_script() { inst_simple "$@"; }
       . "$moddir/module-setup.sh"
-      check; echo "check $?"; echo "depends $(depends)"; install; echo installed`], { encoding: "utf8" });
+      check; echo "check $?"; echo "depends $(depends)"; install; echo installed`], { encoding: "utf8", env: { ...process.env, moddir: mod, initdir: init, root: join(process.cwd(), "appliance"), missing } });
     return { r, init, done: () => rmSync(dir, { recursive: true, force: true }) };
   };
 

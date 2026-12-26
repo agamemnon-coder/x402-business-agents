@@ -25,6 +25,8 @@ export interface ProofSignature {
 export interface RecordShown { newest: string; hand_overs: string[]; at: { n: number; id: string } | null }
 /** How a refusal for that record begins: the engine raises an alarm for it (cloud/src/engine/proofForGateway.ts). */
 export const RECORD_REFUSED = "the company's record is not where the gateway last saw it";
+/** How the refusal of a key begins that the gateway does not count yet. */
+export const KEY_NEW = "this passkey is new to the gateway";
 
 export interface PaymentProof {
   company: string;

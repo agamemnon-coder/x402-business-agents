@@ -5,7 +5,7 @@
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import type { GatewayRequest } from "../../../src/airwallex/gatewayRules.js";
 import type { GatewayPort } from "../../../src/airwallex/gateway.js";
-import { RECORD_REFUSED, type CompanyKey, type PaymentProof, type ProofSignature, type RecordShown } from "../../../src/airwallex/gatewayProof.js";
+import { KEY_NEW, RECORD_REFUSED, type CompanyKey, type PaymentProof, type ProofSignature, type RecordShown } from "../../../src/airwallex/gatewayProof.js";
 import { checkpointId, INTENT_SCHEMA, parseCheckpoint, type Checkpoint } from "../../../src/audit/checkpoint.js";
 import type { DB } from "../../../src/db/open.js";
 import { logEvent } from "../log.js";
@@ -62,7 +62,8 @@ const TOLD = "CREATE TABLE IF NOT EXISTS engine_gateway_keys (credential_id TEXT
 export async function tellKeys(db: DB, company: string, port: GatewayPort, always: boolean, now = new Date()): Promise<void> {
   try {
     db.exec(TOLD);
-    if (!always && !db.prepare("SELECT 1 FROM engine_gateway_keys LIMIT 1").get()) return;
+    // An engine put back to before its first call has told nobody by its own note; the gateway, which keeps its record, knows better.
+    if (!always && !db.prepare("SELECT 1 FROM engine_gateway_keys LIMIT 1").get() && (await port.record?.(company) ?? null) === null) return;
     const rows = db.prepare("SELECT credential_id, public_key FROM passkeys WHERE status = 'ACTIVE' AND credential_id NOT IN (SELECT credential_id FROM engine_gateway_keys) ORDER BY enrolled_at LIMIT 50").all() as { credential_id: string; public_key: string }[];
     if (!rows.length) return;
     const vouch = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'engine_passkey_vouches'").get() ? db.prepare("SELECT v.by, v.assertion_json, k.rp_id, k.origin FROM engine_passkey_vouches v JOIN passkeys k ON k.credential_id = v.by WHERE v.credential_id = ?") : null;
@@ -115,11 +116,14 @@ export const gatewayWithRecord = (port: GatewayPort | null | undefined, db: DB, 
   call: async (r) => {
     if (!r.proof) return port.call(r);
     if (r.proof.signature) await tellKeys(db, company, port, true);
+    let again = false;
     for (let attempt = 1; ; attempt++) {
       let kept: number | null | undefined;
       try { kept = await port.record?.(company); } catch (e) { if (!notThere(e)) throw e; }
       const record = kept === undefined ? null : recordToShow(db, kept);
       const a = await port.call(record ? { ...r, proof: { ...r.proof, record } } : r);
+      // The gateway holds other keys than this engine's note says (it was put back, or another gateway answers now): told anew, once.
+      if (!a.ok && !again && a.refused?.includes(KEY_NEW)) { again = true; db.exec("DELETE FROM engine_gateway_keys"); await tellKeys(db, company, port, true); continue; }
       if (a.ok || !a.refused?.includes(RECORD_REFUSED)) return a;
       if (a.refused.endsWith("asked for again") && attempt < 3) continue;
       await alarm(a.refused.slice(a.refused.indexOf(RECORD_REFUSED)).slice(0, 240)).catch((e: unknown) => logEvent("error", "gateway_record_alarm_failed", { tenant: company, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }));

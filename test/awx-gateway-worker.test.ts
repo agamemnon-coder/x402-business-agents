@@ -92,7 +92,7 @@ describe("what the site's gateway let through before the move", () => {
   });
   it("a memory that cannot be asked: nothing is sent", async () => {
     const t = bill(), w = worker({}, { known: async () => { throw new Error("no answer"); } });
-    expect(await w.gw.call({ ...transfer(t), proof: signed(t) })).toMatchObject({ ok: false, code: "gateway_unproven", refused: expect.stringMatching(/could not be asked/) });
+    expect(await w.gw.call({ ...transfer(t), proof: signed(t) })).toEqual({ ok: false, status: 503, code: "gateway_memory_down", trace_id: null });
     expect(w.sent).toEqual([]);
   });
 });

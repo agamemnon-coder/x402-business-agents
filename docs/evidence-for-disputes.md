@@ -18,6 +18,7 @@ reveals, `verify.ts` checks, `intent.ts` commits); the tests are `test/dispute-e
 
 ## The problem it is for
 
+How disputes are handled turns on proof: a dispute is answered with evidence, and a disputed agent payment has little of it.
 When an agent pays, three parties lack the same thing. The merchant carries the dispute and has no proof the account
 holder meant it. The issuer cannot see that the person behind the agent authorised the amount. And the AI company will
 not hand over the conversation, nor should the company: prompts hold supplier names, accounts and internal reasoning.

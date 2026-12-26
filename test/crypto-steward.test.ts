@@ -248,7 +248,7 @@ describe("the repository's own facts", () => {
   });
 
   it("a domain address is watched from the day it joined the check: never measured since, it is a finding; an older record stays as it was", () => {
-    const old = freshTls().filter((t) => !t.host.endsWith("purseragent.com")), joined = new Date("2026-12-26T00:00:00Z");
+    const old = freshTls().filter((t) => !["purseragent.com", "app.purseragent.com"].includes(t.host)), joined = new Date("2026-12-26T00:00:00Z");
     const never = (now: Date) => computeFindings(facts({ tls: old.map((t) => ({ ...t, at: ago(1, now) })) }, now), now).filter((x) => x.kind === "tls-unmeasured" && x.severity === "high").map((x) => x.subject).sort();
     expect(never(NOW)).toEqual([]);
     expect(never(joined)).toEqual(["app.purseragent.com", "purseragent.com"]);

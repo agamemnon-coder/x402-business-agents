@@ -1732,6 +1732,7 @@ export const ROUTES: Route[] = [
     return json(200, { repair_id: r.repair_id, plan: r.plan, taken_out: r.taken_out, put_right: r.put_right, left: r.left, fed: r.fed, error: r.error });
   } },
   { method: "GET", path: "/v1/admin/tenants/{id}/gateway-record", summary: "The newest checkpoint of this company's signed record that the bank gateway has seen: { kept }, its number, or null. A payment that shows an older record, or another one, is refused there.", need: "platform", run: async (c) => {
+    if (!(await c.env.sql.first("SELECT 1 FROM tenants WHERE id = ?", [c.params[0]!]))) return json(404, { error: "no such company" });
     let kept: number | null | undefined;
     try { kept = await c.env.awxGateway?.record?.(c.params[0]!); } catch { kept = undefined; }
     return kept === undefined ? json(503, { error: "the bank gateway did not answer", code: "gateway_unreachable" }) : json(200, { kept });
@@ -1741,7 +1742,9 @@ export const ROUTES: Route[] = [
     if (!(await c.env.sql.first("SELECT 1 FROM tenants WHERE id = ?", [c.params[0]!]))) return json(404, { error: "no such company" });
     // It loosens: the gateway takes an older record than the one it saw. So no admin does it alone (./platformActs.ts).
     const seen = await c.env.awxGateway?.record?.(c.params[0]!).catch(() => undefined);
-    const waits = seen === b.kept ? await actWaits(c, c.params[0]!, "POST /v1/admin/tenants/{id}/gateway-record", "payments_go_on", b, b.reason, { kept: seen }) : null;
+    if (seen === undefined) return json(503, { error: "the bank gateway did not answer: nothing was accepted", code: "gateway_unreachable" });
+    if (seen !== b.kept) return json(409, { error: seen === null ? "the gateway has seen no record of this company: there is nothing to accept" : `the gateway has seen checkpoint ${seen} of this company, not ${b.kept}: look again before you accept`, code: "gateway_record" });
+    const waits = await actWaits(c, c.params[0]!, "POST /v1/admin/tenants/{id}/gateway-record", "payments_go_on", b, b.reason, { kept: seen });
     if (waits) return waits;
     const r = await acceptGatewayRecord(c.env, { tenantId: c.params[0]!, by: `platform:${c.audit.admin ?? "admin"}`, reason: b.reason, kept: b.kept }, c.now);
     if (!r.ok) return json(r.status, { error: r.error, code: r.code });

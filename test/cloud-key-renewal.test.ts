@@ -1,7 +1,8 @@
 // The runner's key to Purser Cloud renews itself (X-PLAN-003, P04-017; src/cloudsync/keyRenewal.ts, src/lib/cloudKeyFile.ts,
 // cloud/src/keyRenewal.ts): before it ends, without a person; a lost answer locks nobody out; the old one opens nothing
 // afterwards; and a stolen key without the runner's own key, an owner's key or another company's key renews nothing.
-import { createHash, randomBytes } from "node:crypto";
+import { sha256Hex } from "../cloud/src/crypto.js";
+import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,7 +21,7 @@ let dir: string, file: string, c: TestCloud, t: TestTenant, lose: string | null;
 beforeEach(async () => { vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true }); dir = mkdtempSync(join(tmpdir(), "cloud-key-")); file = join(dir, "cloud.key"); c = testCloud(); vi.setSystemTime(c.clock.now); t = await c.tenant("northwind"); lose = null; });
 afterEach(() => { vi.useRealTimers(); c.close(); rmSync(dir, { recursive: true, force: true }); });
 const later = (days: number) => { c.clock.now = new Date(c.clock.now.getTime() + days * DAY); vi.setSystemTime(c.clock.now); };
-const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+const sha = sha256Hex;
 const secretOf = (key: string) => key.slice(key.indexOf("_", 4) + 1);
 
 /** A sync key of the company with a runner's own key pinned to it, and the runner's target over the cloud's own routes. */
@@ -56,7 +57,7 @@ describe("a runner's key to Purser Cloud", () => {
     expect(now.key).not.toBe(r.key);
     expect(now.key.startsWith(`pck_${r.id}_`)).toBe(true);
     expect([await works(r, now.key), await works(r, r.key)]).toEqual([true, false]);
-    expect(await row(r.id)).toEqual({ secret_sha256: sha(secretOf(now.key)), expires_at: new Date(c.clock.now.getTime() + 90 * DAY).toISOString() });
+    expect(await row(r.id)).toEqual({ secret_sha256: await sha(secretOf(now.key)), expires_at: new Date(c.clock.now.getTime() + 90 * DAY).toISOString() });
     // Never the secret itself, and nothing left waiting.
     expect(await c.env.sql.all("SELECT * FROM key_renewals")).toEqual([]);
     // Past the first key's own end it goes on, and is renewed again.
@@ -91,7 +92,7 @@ describe("who renews nothing", () => {
     const { cloudCall } = await import("../src/cloudsync/client.js");
     const tgt = { ...r.target, ...over } as CloudTarget;
     if ("channel" in over && over.channel === undefined) delete tgt.channel;
-    return (await cloudCall(tgt, "POST", "/v1/runner/key", { next_secret_sha256: sha("mine") })).status;
+    return (await cloudCall(tgt, "POST", "/v1/runner/key", { next_secret_sha256: await sha("mine") })).status;
   };
   it("a stolen key without the runner's own key, or with another one; a key with nothing pinned; one that may do more", async () => {
     const r = await runner(), before = await row(r.id);
@@ -100,18 +101,18 @@ describe("who renews nothing", () => {
     expect(await offer(await runner(["sync"], t, false))).toBeGreaterThanOrEqual(401);
     // Also where the company does not ask every sync for the runner's own proof: nothing is pinned, so nobody signed.
     await setSyncPqRequired(c.env.sql, t.id, false, "test", c.clock.now, "ev-optional");
-    const bare = await c.req("POST", "/v1/runner/key", { key: (await runner(["sync"], t, false)).key, body: { next_secret_sha256: sha("mine") }, headers: { "x-purser-pq-channel": "" } });
+    const bare = await c.req("POST", "/v1/runner/key", { key: (await runner(["sync"], t, false)).key, body: { next_secret_sha256: await sha("mine") }, headers: { "x-purser-pq-channel": "" } });
     expect([bare.status, bare.json.error]).toEqual([403, expect.stringMatching(/no runner key pinned/)]);
     expect(await offer(await runner(["sync", "admin"]))).toBe(403);
     expect(await c.env.sql.all("SELECT * FROM key_renewals").catch(() => [])).toEqual([]);
     expect(await row(r.id)).toEqual(before);
-    expect((await c.req("POST", "/v1/runner/key", { key: t.session, body: { next_secret_sha256: sha("mine") } })).status).toBeGreaterThanOrEqual(401);
+    expect((await c.req("POST", "/v1/runner/key", { key: t.session, body: { next_secret_sha256: await sha("mine") } })).status).toBeGreaterThanOrEqual(401);
   });
   it("one company's key cannot renew another's, and an offered secret opens only its own key", async () => {
     const other = await c.tenant("other"), a = await runner(), b = await runner(["sync"], other);
     const secret = randomBytes(32).toString("base64url");
     const { cloudCall } = await import("../src/cloudsync/client.js");
-    expect((await cloudCall(b.target, "POST", "/v1/runner/key", { next_secret_sha256: sha(secret) })).status).toBe(200);
+    expect((await cloudCall(b.target, "POST", "/v1/runner/key", { next_secret_sha256: await sha(secret) })).status).toBe(200);
     expect(await works(a, `pck_${a.id}_${secret}`)).toBe(false);
     expect(await works({ ...a, target: b.target }, `pck_${b.id}_${secret}`)).toBe(true);
     expect(await works(a, a.key)).toBe(true);
@@ -120,13 +121,13 @@ describe("who renews nothing", () => {
     const { cloudCall } = await import("../src/cloudsync/client.js");
     const secret = randomBytes(32).toString("base64url");
     const revoked = await runner(), old = await runner();
-    for (const r of [revoked, old]) expect((await cloudCall(r.target, "POST", "/v1/runner/key", { next_secret_sha256: sha(secret) })).status).toBe(200);
+    for (const r of [revoked, old]) expect((await cloudCall(r.target, "POST", "/v1/runner/key", { next_secret_sha256: await sha(secret) })).status).toBe(200);
     expect(await works(old, `pck_${old.id}_${randomBytes(32).toString("base64url")}`)).toBe(false);
     expect((await c.req("DELETE", `/v1/keys/${revoked.id}`, { key: t.session })).status).toBe(200);
     expect([await works(revoked, `pck_${revoked.id}_${secret}`), await works(revoked, revoked.key)]).toEqual([false, false]);
     later(91);
     expect(await works(old, `pck_${old.id}_${secret}`)).toBe(false);
-    expect((await row(old.id)).secret_sha256).toBe(sha(secretOf(old.key)));
+    expect((await row(old.id)).secret_sha256).toBe(await sha(secretOf(old.key)));
   });
 });
 

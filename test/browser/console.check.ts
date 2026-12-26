@@ -81,8 +81,9 @@ async function serve(env: CloudEnv, port: number) {
   await new Promise<void>((r) => s.listen(port, "127.0.0.1", () => r()));
   return s;
 }
+// The owner's session comes from Chromium, so this names Chromium too: from elsewhere a sensitive route asks for the passkey again (cloud/src/newPlace.ts).
 const caller = (origin: string) => async (method: string, path: string, key: string, body?: unknown) => {
-  const r = await fetch(`${origin}${path}`, { method, headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+  const r = await fetch(`${origin}${path}`, { method, headers: { authorization: `Bearer ${key}`, "content-type": "application/json", "user-agent": "Mozilla/5.0 Chrome/140.0.0.0 Safari/537.36" }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
   return { status: r.status, json: await r.json() as Record<string, unknown> };
 };
 // The cloud of the walk below runs no engine. Its clock can be moved forward (the step-up walk below).

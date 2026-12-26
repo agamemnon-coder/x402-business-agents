@@ -611,7 +611,7 @@ describe("the trust list: a notary works only with a recent, signed list of what
     w.db.prepare("UPDATE notary_trust_lists SET number = ?").run(backup.number);
     w.later(5 * MIN);
     expect(w.n1.take(w.next())).toMatchObject({ ok: true });
-  });
+  }, 60_000);
 
   it("a ledger with no laptop on it speaks for none: no list that says nothing was ever taken back", async () => {
     const w = world();

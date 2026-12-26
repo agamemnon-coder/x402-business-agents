@@ -44,6 +44,7 @@ function gateway(company = COMPANY) {
 describe("whose key counts at the gateway", () => {
   it("the company's first key at once; a second one nobody signed for only after the wait, however it is shown", async () => {
     const g = gateway(), cfo = new FakeAuthenticator(), stranger = new FakeAuthenticator();
+    expect(await g.learn(0, key(cfo))).toBeNull(); // as the engine does before its first signed call
     expect(await g.pay(0, cfo)).toBeNull();
     expect(await g.pay(1, stranger)).toMatch(/new to the gateway: it counts from 2026-12-28T/);
     // The wait runs from the first time the gateway saw it, and is no shorter for asking again.
@@ -67,6 +68,14 @@ describe("whose key counts at the gateway", () => {
     expect(await g.learn(5, key(third, vouchFor(third, cfo)))).toBeNull();
     expect(await g.pay(5, third)).toBeNull();
   });
+  // 27 December 2026: a new gateway beside an engine of the version before, which shows signatures and never sends a list.
+  it("until the company's first list was taken, a second approver's key counts as it is first seen; from then on a stranger waits", async () => {
+    const g = gateway(), cfo = new FakeAuthenticator(), second = new FakeAuthenticator(), stranger = new FakeAuthenticator();
+    expect(await g.pay(0, cfo)).toBeNull();
+    expect(await g.pay(1, second)).toBeNull();
+    expect(await g.learn(2, key(cfo), key(second))).toBeNull();
+    expect(await g.pay(3, stranger)).toMatch(/new to the gateway/);
+  });
   it("a lost phone: the new key counts by the time the engine lets it approve, 72 hours after it was made", async () => {
     const g = gateway(), lost = new FakeAuthenticator(), next = new FakeAuthenticator();
     await g.learn(0, key(lost));
@@ -85,6 +94,7 @@ describe("whose key counts at the gateway", () => {
     expect(await g.pay(1, c)).toMatch(/new to the gateway/);
     // The other company has keys of its own; ours, and ours vouching, is a stranger there.
     const other = new FakeAuthenticator();
+    expect(await learnKeys({ company: "t_other", keys: [key(other)] }, { memory: g.memory, now: new Date(T0 + HOUR), hosts })).toBeNull();
     expect(await g.pay(1, other, {}, "t_other")).toBeNull();
     expect(await g.pay(1, a, {}, "t_other")).toMatch(/new to the gateway/);
     expect(await g.learn(2, { ...key(c), credential_id: a.credentialId })).toMatch(/another public key/);
@@ -150,6 +160,30 @@ describe("the engine makes its keys known", () => {
     await tellKeys(db, COMPANY, port, false);
     expect(heard).toEqual([[cfo.credentialId], [`${second.credentialId} vouched`]]);
     expect(await g.pay(0, second)).toBeNull();
+  });
+  it("a gateway that knows less than the engine's note says is told anew, once, and the payment goes on", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const { db, add } = ledger(), cfo = new FakeAuthenticator(), second = new FakeAuthenticator(), stranger = new FakeAuthenticator(), here = gateway(), back = gateway();
+    add(cfo, 1); add(second, 2, cfo);
+    const port = (g: typeof here): GatewayPort => ({ keys: (a) => learnKeys(a, { memory: g.memory, now: new Date(T0 + HOUR), hosts }), record: async () => null,
+      call: async (r) => { const no = await proofRefusal(r, r.proof!, { memory: g.memory, now: new Date(T0 + HOUR), hosts, batchAtBank: async () => ({ items: [] }) }); return no ? { ok: false, status: 403, code: "gateway_unproven", trace_id: null, refused: no } : { ok: true, status: 200, json: {} }; } });
+    const pay = (g: typeof here, by: FakeAuthenticator, n: number) => gatewayWithRecord(port(g), db, COMPANY)!.call({ ...transfer(bill(n)), proof: signedProof(bill(n), by) });
+    expect(await pay(here, second, 1)).toMatchObject({ ok: true });
+    // The one it moved back to heard of the CFO only; the engine's note says that both were told.
+    expect(await back.learn(0, key(cfo))).toBeNull();
+    expect(await pay(back, second, 2)).toMatchObject({ ok: true });
+    // A key that is not this company's stays refused, however often it is told.
+    expect(await pay(back, stranger, 3)).toMatchObject({ ok: false, refused: expect.stringMatching(/new to the gateway/) });
+    vi.restoreAllMocks();
+  });
+  it("an engine put back to before its first call tells a new key at once when the gateway knows the company", async () => {
+    const { db, add } = ledger(), next = new FakeAuthenticator(), heard: number[] = [];
+    add(next, 1);
+    const port = (kept: number | null): GatewayPort => ({ call: async () => ({ ok: true, status: 200, json: {} }), keys: async (a) => { heard.push(a.keys.length); return null; }, record: async () => kept });
+    await tellKeys(db, COMPANY, port(null), false);
+    expect(heard).toEqual([]);
+    await tellKeys(db, COMPANY, port(12), false);
+    expect(heard).toEqual([1]);
   });
   it("a gateway that does not answer, or refuses the list, stops no call and is told again the next time", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined); vi.spyOn(console, "log").mockImplementation(() => undefined);

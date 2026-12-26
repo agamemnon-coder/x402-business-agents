@@ -9,7 +9,7 @@
 import { KIT_FROZEN_WORDS, kitFrozen } from "../../src/lib/platformFreeze.js";
 import { GATEWAY_SANDBOX_BASE, gatewayCheck, type GatewayAnswer, type GatewayRequest } from "../../src/airwallex/gatewayRules.js";
 import { UNPROVEN_PREFIX, type CompanyKey } from "../../src/airwallex/gatewayProof.js";
-import { learnKeys, proofRefusal, type BatchAtBank, type ProofMemory } from "./awxProof.js";
+import { learnKeys, MemoryDown, proofRefusal, type BatchAtBank, type ProofMemory } from "./awxProof.js";
 import { apiVersionHeader } from "../../src/airwallex/apiVersion.js";
 
 export interface GatewayEnv {
@@ -90,7 +90,14 @@ export class AwxGatewayDesk {
     }
     const memory = this.opts.memory;
     if (!memory) return this.env.AWX_GATEWAY_PROOF === "on" ? "the gateway's memory of proofs is not there" : null;
-    const no = await proofRefusal(r, r.proof, { memory, now: new Date(this.now()), batchAtBank: () => this.batchAtBank(r.path.split("/")[2]!), ...(this.opts.hosts ? { hosts: this.opts.hosts } : {}) });
+    let no: string | null;
+    try { no = await proofRefusal(r, r.proof, { memory, now: new Date(this.now()), batchAtBank: () => this.batchAtBank(r.path.split("/")[2]!), ...(this.opts.hosts ? { hosts: this.opts.hosts } : {}) }); } catch (e) {
+      if (!(e instanceof MemoryDown)) throw e;
+      // The signature and the terms were found good. Where a proof is not asked for yet, the payment goes on, as it would without a memory.
+      console.log(JSON.stringify({ event: "awx_gateway.memory_down", why: e.message }));
+      if (this.env.AWX_GATEWAY_PROOF === "on") throw e;
+      return null;
+    }
     if (no) console.log(JSON.stringify({ event: "awx_gateway.proof_refused", why: no }));
     return no;
   }
@@ -124,7 +131,9 @@ export class AwxGatewayDesk {
     const k = this.key();
     if (!k) return { ok: false, status: 503, code: "gateway_no_key", trace_id: null, refused: "the gateway holds no sandbox key" };
     if (checked.rule.kind === "money") {
-      const no = await this.unproven(r);
+      let no: string | null;
+      // Nothing was sent, and nothing was found wrong: no refusal of the payment. It is looked up by its request_id, as after a failed login.
+      try { no = await this.unproven(r); } catch { return { ok: false, status: 503, code: "gateway_memory_down", trace_id: null }; }
       if (no) return { ok: false, status: 403, code: "gateway_unproven", trace_id: null, refused: `${UNPROVEN_PREFIX}: ${no}` };
     }
     const url = new URL(GATEWAY_SANDBOX_BASE + r.path);

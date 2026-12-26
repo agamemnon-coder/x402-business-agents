@@ -10,7 +10,7 @@
 //   3  without a signature: no more than ALONE_MAX a payment and ALONE_DAY a company a day; the same for what a payment
 //      converts first, on the amount that is converted; a conversion on its own always needs the signature
 //   4  a request_id speaks for one approval of one company, and a passkey's id for one public key, for good
-//   5  whose key counts: a company's first keys do; a later one from the moment a key that counts signed for it, or once
+//   5  whose key counts: a company's keys do until its first list of them was taken; a later one from the moment a key that counts signed for it, or once
 //      the gateway has known of it for KEY_WAIT_MS (a lost phone: its owner's new key waits, and then counts)
 //   6  the company's signed record goes on from where the gateway last saw it (./awxHead.ts)
 //   7  no more than GATEWAY_COMPANY_DAY a company and GATEWAY_ALL_DAY in all a UTC day, signed or not, in this memory
@@ -18,7 +18,7 @@
 //
 // What it cannot see: which person holds a key. A company's first list of keys is taken as it comes (4 and 5 hold it from
 // then on), so this does not replace the engine's own check of who may approve.
-import { batchRefusal, callRefusal, GATEWAY_ALL_DAY, GATEWAY_COMPANY_DAY, KEY_WAIT_MS, unitsOf, RECORD_REFUSED, vouchText, type CompanyKey, type PaymentProof, type ProofSignature } from "../../src/airwallex/gatewayProof.js";
+import { batchRefusal, callRefusal, GATEWAY_ALL_DAY, GATEWAY_COMPANY_DAY, KEY_NEW, KEY_WAIT_MS, unitsOf, RECORD_REFUSED, vouchText, type CompanyKey, type PaymentProof, type ProofSignature } from "../../src/airwallex/gatewayProof.js";
 import { canonicalJson } from "../../src/lib/canonicalJson.js";
 import { approvalChallengeOf } from "../../src/lib/challengeDomain.js";
 import { minorUnits } from "../../src/lib/currencyExponent.js";
@@ -171,8 +171,12 @@ export const hundredths = (amount: unknown, currency: unknown): number => {
 
 export interface BatchAtBank { metadata?: { approval_sha256?: unknown } | null; items: unknown }
 
+/** The memory did not answer: it says nothing about the proof, which was found good up to there. */
+export class MemoryDown extends Error { constructor(why: string) { super(why); this.name = "MemoryDown"; } }
+
 /** Why the proof does not carry this call, or null. Never throws; anything that cannot be read is a refusal. */
 export async function proofRefusal(r: { path: string; body?: unknown }, proof: PaymentProof, o: { memory: Pick<ProofMemory, "seen">; now: Date; batchAtBank: () => Promise<BatchAtBank>; hosts?: readonly string[] }): Promise<string | null> {
+  let ask: SeenAsk;
   try {
     if (JSON.stringify(proof).length > PROOF_MAX) return "the proof is too large";
     if (!/^[A-Za-z0-9_-]{1,80}$/.test(proof.company)) return "the proof names no company";
@@ -214,10 +218,12 @@ export async function proofRefusal(r: { path: string; body?: unknown }, proof: P
     }
     const k = proof.signature?.key, record = proof.record ? await readRecord(proof.record) : undefined;
     if (record && "why" in record) return `${RECORD_REFUSED}: ${record.why}`;
-    return await o.memory.seen({ company: proof.company, request_id: requestId, approval, day: o.now.toISOString().slice(0, 10), alone_cents: alone, what: converts ? "conversion" : "transfer", at: o.now.getTime(), moves, ...(record ? { record } : {}), key: k ? { credential_id: k.credential_id, public_key: k.public_key } : null });
+    ask = { company: proof.company, request_id: requestId, approval, day: o.now.toISOString().slice(0, 10), alone_cents: alone, what: converts ? "conversion" : "transfer", at: o.now.getTime(), moves, ...(record ? { record } : {}), key: k ? { credential_id: k.credential_id, public_key: k.public_key } : null };
   } catch {
     return "the proof could not be read";
   }
+  // Apart from what is read above: a memory that fails is no fault of the payment, which would be closed for it and signed again.
+  try { return await o.memory.seen(ask); } catch (e) { throw new MemoryDown(e instanceof Error ? e.message.slice(0, 200) : "unknown"); }
 }
 
 /** The part of a Durable Object's SQLite the memory uses. */
@@ -304,9 +310,9 @@ export class ProofLedger {
     if (a.key) {
       const all = this.keysOf(a.company), k = all.find((x) => x.credential_id === a.key!.credential_id);
       if (k && k.public_key !== a.key.public_key) return "this passkey's id came with another public key before";
-      const from = k ? k.counts_from ?? 0 : all.length || this.listedAt(a.company) !== null ? a.at + KEY_WAIT_MS : a.at;
+      const from = k ? k.counts_from ?? 0 : this.listedAt(a.company) !== null ? a.at + KEY_WAIT_MS : a.at;
       if (!k) this.addKey(a.company, a.key, a.at, from);
-      if (from > a.at) return `this passkey is new to the gateway: it counts from ${new Date(from).toISOString()}, or once a passkey that counts signs for it`;
+      if (from > a.at) return `${KEY_NEW}: it counts from ${new Date(from).toISOString()}, or once a passkey that counts signs for it`;
     }
     if (!before && a.alone_cents > 0) {
       const used = Number(this.sql.exec("SELECT COALESCE(SUM(alone_cents), 0) AS n FROM awx_proof_calls WHERE company = ? AND day = ? AND what = ?", a.company, a.day, a.what).toArray()[0]!.n);
@@ -340,7 +346,7 @@ export function withOld(ledger: ProofLedger, old: OldMemory | undefined): ProofM
   };
   const day = (at: number) => new Date(at).toISOString().slice(0, 10);
   return {
-    seen: async (a) => await ask({ company: a.company, request_id: a.request_id, day: a.day }) ?? ledger.seen(a),
+    seen: async (a) => { const no = await ask({ company: a.company, request_id: a.request_id, day: a.day }); if (no) throw new Error(no); return ledger.seen(a); },
     counting: async (company, at) => { const no = await ask({ company, request_id: "", day: day(at) }); if (no) throw new Error(no); return ledger.counting(company, at); },
     learn: async (a) => await ask({ company: a.company, request_id: "", day: day(a.at) }) ?? ledger.learn(a),
     record: async (company, at) => { const no = await ask({ company, request_id: "", day: day(at) }); if (no) throw new Error(no); return ledger.headOf(company)?.n ?? null; },
@@ -349,9 +355,15 @@ export function withOld(ledger: ProofLedger, old: OldMemory | undefined): ProofM
 }
 
 /** The memory in a Durable Object, by RPC: the object keeps it as one, so two calls never pass each other. */
-export interface MemoryStub { awxProof<K extends keyof ProofMemory>(what: K, ...a: Parameters<ProofMemory[K]>): Promise<Awaited<ReturnType<ProofMemory[K]>>> }
+export interface MemoryStub {
+  /** The one question an object of the version before answers. */
+  awxProofSeen?(a: SeenAsk): Promise<string | null>;
+  awxProof<K extends keyof ProofMemory>(what: K, ...a: Parameters<ProofMemory[K]>): Promise<Awaited<ReturnType<ProofMemory[K]>>>;
+}
+/** Cloudflare's words for a method the object does not have: during a deploy a Worker and its object can be of two versions, either way round. */
+const notThere = (e: unknown): boolean => /does not implement/.test(e instanceof Error ? e.message : String(e));
 export const remote = (stub: () => MemoryStub): ProofMemory => ({
-  seen: async (a) => await stub().awxProof("seen", a),
+  seen: async (a) => { try { return await stub().awxProof("seen", a); } catch (e) { const s = stub(); if (!notThere(e) || !s.awxProofSeen) throw e; return s.awxProofSeen(a); } },
   counting: async (company, at) => await stub().awxProof("counting", company, at),
   learn: async (a) => await stub().awxProof("learn", a),
   record: async (company, at) => await stub().awxProof("record", company, at),

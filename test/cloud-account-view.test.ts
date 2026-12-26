@@ -43,7 +43,7 @@ beforeAll(async () => {
 afterAll(() => c.close());
 
 /** Every GET route a reader may ask, with ids the owner's own answers hold. */
-async function walk(key: string): Promise<{ asked: number; answered: number; hits: string[] }> {
+async function walk(key: string, only?: readonly (readonly [string, string])[]): Promise<{ asked: number; answered: number; hits: string[]; found: [string, string][] }> {
   const gets = ROUTES.filter((r) => r.method === "GET" && !["public", "platform"].includes(r.need));
   const ids = new Set<string>();
   const collect = (v: unknown, k = ""): void => {
@@ -51,22 +51,24 @@ async function walk(key: string): Promise<{ asked: number; answered: number; hit
     else if (v && typeof v === "object") for (const [kk, x] of Object.entries(v)) collect(x, kk);
     else if (typeof v === "string" && /(?:^|_)(?:id|sha256|invoice|proposal|payment|vendor)$/.test(k) && /^[A-Za-z0-9_.:-]{1,120}$/.test(v)) ids.add(v);
   };
-  for (const r of gets.filter((x) => !x.path.includes("{"))) collect((await c.req("GET", r.path, { key: t.session })).json);
+  if (!only) for (const r of gets.filter((x) => !x.path.includes("{"))) collect((await c.req("GET", r.path, { key: t.session })).json);
   const pool = [...ids].filter((x) => /^(AP|P)-|^[0-9a-f]{64}$/.test(x)).concat([...ids].filter((x) => !/^(AP|P)-|^[0-9a-f]{64}$/.test(x)).slice(0, 25)).slice(0, 45);
-  const hits: string[] = [];
+  const hits: string[] = [], found: [string, string][] = [];
   let asked = 0, answered = 0;
   for (const r of gets) {
-    for (const id of r.path.includes("{") ? pool : [""]) {
+    // A reader is asked for what the owner found, and for every route once more with an id that is nobody's.
+    for (const id of only ? [...only.filter(([p]) => p === r.path).map(([, id]) => id), "none"] : r.path.includes("{") ? pool : [""]) {
       const res = await c.fetch(`https://cloud.test${r.path.replace(/\{[^}]+\}/g, id)}`.replace("https://cloud.test", new URL(c.env.origin).origin), { headers: { authorization: `Bearer ${key}` } });
       asked++;
       if (res.status !== 200) continue;
       answered++;
+      found.push([r.path, id]);
       // The paper itself is the company's record: it stays as it came (accountView.ts says so).
       if (/pdf|octet-stream|zip|image|message\/rfc822/.test(res.headers.get("content-type") ?? "")) continue;
       for (const x of new Set(whole(await res.text()))) hits.push(`${r.path} ${id}: ${x}`);
     }
   }
-  return { asked, answered, hits };
+  return { asked, answered, hits, found };
 }
 
 describe("who reads a whole account number", () => {
@@ -81,8 +83,9 @@ describe("who reads a whole account number", () => {
   it("a walk over every read route with a viewer and with keys that only read finds no whole account; the owner's finds some", async () => {
     const mine = await walk(t.session);
     expect(mine.hits.length).toBeGreaterThan(0);
+    expect(mine.found.length).toBe(mine.answered);
     for (const [who, key] of Object.entries(readers)) {
-      const theirs = await walk(key);
+      const theirs = await walk(key, mine.found);
       expect(theirs.answered, who).toBeGreaterThan(20);
       expect(theirs.hits, who).toEqual([]);
     }
@@ -99,5 +102,10 @@ describe("who reads a whole account number", () => {
     // Who needs it gets the very same answer back.
     const same = answer();
     expect(await accountsFor(same, { ...viewer, role: "clerk" })).toBe(same);
+    // The deployment's own agent card goes out as it was signed; any other answer to a supplier's agent does not.
+    const agent = { kind: "key" as const, role: undefined, scopes: new Set<Scope>(["read"]) } as unknown as Caller, rpc = (result: object) => new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }), { headers: { "content-type": "application/json" } });
+    const card = { protocolVersion: "0.3.0", skills: [], "x-purser-counterparty": { supplier: "S" }, example: { iban: "DE89370400440532013000" } };
+    expect((await (await accountsFor(rpc(card), agent)).json() as { result: unknown }).result).toEqual(card);
+    expect((await (await accountsFor(rpc({ kind: "message", iban: "DE89370400440532013000" }), agent)).json() as { result: unknown }).result).toEqual({ kind: "message", iban: "…3000" });
   });
 });

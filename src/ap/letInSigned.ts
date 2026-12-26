@@ -26,6 +26,7 @@ import { holdAsked, standingClearance } from "./holdClearance.js";
 import { clearReasons, holdClearRefusal, ingestDocument, type InboxDeps, type IngestResult } from "./inbox.js";
 import { apInvoice, type ApInvoiceRow } from "./store.js";
 import type { HoldReason } from "../lib/holdClear.js";
+import { scriptJson } from "../lib/scriptJson.js";
 
 export const LET_IN_TAG = "purser/let-file-in/v1";
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -154,6 +155,8 @@ export async function carryOnSigned(db: DB, deps: InboxDeps, input: unknown, now
 
 /** One line for the console of the page the passkey belongs to (its own origin): it signs and prints what `--signed` takes. The page itself gains no way to do this. */
 export const signLine = (challenge: string, rpId: string): string => {
-  const c = JSON.stringify(challenge), rp = JSON.stringify(rpId);
+  // Both are this runner's own; a character that belongs in neither never becomes part of a line somebody pastes.
+  if (!/^[A-Za-z0-9_-]{20,100}$/.test(challenge) || !/^[a-z0-9.-]{1,253}$/.test(rpId)) throw new Error("the challenge or the passkey's address does not read");
+  const c = scriptJson(challenge), rp = scriptJson(rpId);
   return `copy(JSON.stringify((await navigator.credentials.get({publicKey:{challenge:Uint8Array.from(atob(${c}.replace(/-/g,"+").replace(/_/g,"/")),(x)=>x.charCodeAt(0)),rpId:${rp},userVerification:"required"}})).toJSON()))`;
 };

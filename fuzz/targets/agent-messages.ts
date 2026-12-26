@@ -37,7 +37,9 @@ function* broken(v: Record<string, unknown>): Generator<Record<string, unknown>>
 const OWN = [readSkill({}, A2A_SKILLS), readSkill({}, COUNTERPARTY_SKILLS), ...SKILL_LIST.flatMap((s) => [...broken(s.example)].map((x) => {
   const r = readSkill({ ...x, skill: s.name }, [s.name]);
   return "refused" in r ? r : null;
-}))].map((r) => JSON.stringify(r)).join("");
+}))].map((r) => JSON.stringify(r)).join("")
+  // And the names zod gives its reasons, which a refusal carries: sent back, they are nobody's words.
+  + "invalid_type too_big too_small invalid_format not_multiple_of unrecognized_keys invalid_union invalid_key invalid_element invalid_value custom";
 
 export async function fuzz(data: Buffer): Promise<void> {
   let r: Awaited<ReturnType<typeof readRpc<Buffer>>>;

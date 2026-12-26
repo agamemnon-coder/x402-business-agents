@@ -47,7 +47,9 @@ export async function everyoneCloud() {
     await ctx.route("**/*", async (route) => {
       const r = route.request();
       if (!r.url().startsWith(origin)) { other.push(r.url()); return route.abort(); }
-      const res = await c.fetch(r.url(), { method: r.method(), headers: r.headers(), ...(r.postDataBuffer() ? { body: new Uint8Array(r.postDataBuffer()!) } : {}) });
+      // The session was made without a browser: named here, it would count as moved to another one, which asks for the passkey again.
+      const { "user-agent": _, ...headers } = r.headers();
+      const res = await c.fetch(r.url(), { method: r.method(), headers, ...(r.postDataBuffer() ? { body: new Uint8Array(r.postDataBuffer()!) } : {}) });
       await route.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: Buffer.from(await res.arrayBuffer()) });
     });
     const p = await ctx.newPage();

@@ -18,6 +18,12 @@ export function readsWholeAccounts(c: Pick<Caller, "kind" | "role" | "scopes">):
 /** Letters and digits as an IBAN starts: an answer without them holds none, and is handed on as it is. */
 const MAY_HOLD = /[A-Za-z]{2}\d{2}/;
 
+/** This cloud's own agent card, asked for with a supplier's key (./a2aCounterparty.ts): it is signed as it stands, and the one account in it is the made-up one of the example that every card shows. */
+const isCard = (j: unknown): boolean => {
+  const card = (j as { result?: { protocolVersion?: unknown; skills?: unknown; "x-purser-counterparty"?: unknown } } | null)?.result;
+  return typeof card?.protocolVersion === "string" && Array.isArray(card.skills) && typeof card["x-purser-counterparty"] === "object";
+};
+
 /** The answer as this caller may read it. */
 export async function accountsFor(res: Response, c: Pick<Caller, "kind" | "role" | "scopes"> | null): Promise<Response> {
   if (!c || readsWholeAccounts(c) || !res.body) return res;
@@ -27,7 +33,7 @@ export async function accountsFor(res: Response, c: Pick<Caller, "kind" | "role"
   let out = text;
   if (MAY_HOLD.test(text)) {
     if (isJson) {
-      try { out = JSON.stringify(accountsMaskedJson(JSON.parse(text) as unknown)); } catch { out = accountsMasked(text); }
+      try { const j = JSON.parse(text) as unknown; if (!isCard(j)) out = JSON.stringify(accountsMaskedJson(j)); } catch { out = accountsMasked(text); }
     } else out = accountsMasked(text);
   }
   const headers = new Headers(res.headers);

@@ -364,6 +364,8 @@ export class RelayObject extends DurableObject<Env> {
   async awxProof<K extends keyof ProofMemory>(what: K, ...a: Parameters<ProofMemory[K]>): Promise<Awaited<ReturnType<ProofMemory[K]>>> {
     return await answer(withOld(this.proofLedger(), undefined), what, a) as Awaited<ReturnType<ProofMemory[K]>>;
   }
+  /** The same first question under its name of before 27 December 2026: a Worker of that version still asks it while a deploy is under way. */
+  async awxProofSeen(a: Parameters<ProofMemory["seen"]>[0]): Promise<string | null> { return this.awxProof("seen", a); }
   /** What that memory holds about one call, for the gateway's own Worker (./gatewayWorker.ts), by RPC from AwxProofMemory only. Read only. */
   async awxProofKnown(q: ProofQuestion): Promise<Carried> {
     return this.proofLedger().known(q);
