@@ -23,6 +23,11 @@ function texts(v: unknown, out: string[] = [], depth = 0): string[] {
   else if (v && typeof v === "object" && depth < 12) for (const x of Object.values(v)) texts(x, out, depth + 1);
   return out;
 }
+/** The plain names of the fields in a value: a refusal says which one is not known (cloud/src/a2aSkills.ts), so a value that stands in such a name was not repeated. */
+function plainNames(v: unknown, out: string[] = [], depth = 0): string[] {
+  if (v && typeof v === "object" && depth < 12) for (const [k, x] of Object.entries(v)) { if (/^[a-z][a-z_]{0,39}$/.test(k)) out.push(k); plainNames(x, out, depth + 1); }
+  return out;
+}
 /** A skill's own example with each field in turn left out, and each made a wrong kind of value. */
 function* broken(v: Record<string, unknown>): Generator<Record<string, unknown>> {
   for (const k of Object.keys(v)) {
@@ -59,8 +64,8 @@ export async function fuzz(data: Buffer): Promise<void> {
       const s = only("readSkill", [], () => readSkill(sent, here))!;
       if ("refused" in s) {
         read.refused++;
-        const said = JSON.stringify(s.refused);
-        const back = texts(sent).find((t) => t.length >= 8 && said.includes(JSON.stringify(t).slice(1, -1)) && !OWN.includes(JSON.stringify(t).slice(1, -1)));
+        const said = JSON.stringify(s.refused), known = OWN + plainNames(sent).join(" ");
+        const back = texts(sent).find((t) => t.length >= 8 && said.includes(JSON.stringify(t).slice(1, -1)) && !known.includes(JSON.stringify(t).slice(1, -1)));
         if (back !== undefined) throw new Finding(`a refusal repeats what was sent: ${JSON.stringify(back.slice(0, 80))}`);
         continue;
       }
