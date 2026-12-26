@@ -227,8 +227,8 @@ When the vault is a git repository (the Knowledge sync makes it one), the living
 
 ## Not done yet
 
-- **The money agents' decisions** are read from Purser Cloud through the read-only connector (Flow); a dedicated
-  read-only device key for Sentinel's scores is still to come.
+- **The money agents' decisions** are read from Purser Cloud with the laptop's own reading key (Flow, and the
+  Agents hub); it does not read Sentinel's scores.
 - **Neural embeddings.** The space and "close in meaning" use local hashed TF-IDF vectors; a neural embedding model running on the device would also catch paraphrase.
 - **The slider replays by date.** It shows the notes dated up to a point; what a note said then is in its versions (History), not on the picture.
 - **No sync between devices.** No end-to-end encrypted, post-quantum-hybrid sync (X-591-052).

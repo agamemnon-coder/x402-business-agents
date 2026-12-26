@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { airwallexFromEnv } from "../airwallex/adapter.js";
 import { payablesSink } from "../ap/books.js";
 import { autopilotPass, defaultOwner, drain, parkedItems, releaseLease, retryItem, type AutopilotDeps } from "../ap/autopilot.js";
+import { isolatePdfs } from "../ap/pdfReaderChoice.js";
 import { ClaudeReader } from "../claude/reader.js";
 import { openDb } from "../db/open.js";
 import { CONNECTOR_NAMES, type ConnectorName } from "../erp/connector.js";
@@ -30,6 +31,7 @@ const flag = (name: string) => { const i = args.indexOf(name); return i >= 0 ? a
 const all = (name: string) => args.flatMap((a, i) => (a === name && args[i + 1] ? [args[i + 1]!] : []));
 
 async function main(): Promise<number> {
+  isolatePdfs();
   const db = openDb();
   // Sentinel Guard hears the process's CSPRNG and post-quantum verifier alarms through this ledger's audit log.
   // The owner's alert channels (UPTIME_NTFY_URL and the others, src/ops/alarmNotice.ts): told at once when a critical

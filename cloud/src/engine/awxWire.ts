@@ -10,7 +10,8 @@ import { practiceRequest } from "../../../src/policy/practiceNow.js";
 import { AirwallexRest } from "../../../src/airwallex/adapter.js";
 import { AirwallexBatchRest } from "../../../src/airwallex/batchTransfers.js";
 import type { Airwallex } from "../../../src/airwallex/client.js";
-import { gatewayApi, type GatewayPort } from "../../../src/airwallex/gateway.js";
+import { gatewayApi, type GatewayPort, type GatewayRequest } from "../../../src/airwallex/gateway.js";
+import type { PaymentProof } from "../../../src/airwallex/gatewayProof.js";
 import { AirwallexPayeeNameRest, type PayeeNameVerifier } from "../../../src/airwallex/payeeName.js";
 import { RoutedRail, type ActGuard, type Rails3 } from "../../../src/airwallex/routedRail.js";
 import { ActVerifier, type ActStore } from "../../../src/engine/awxActions.js";
@@ -46,10 +47,11 @@ export function companyStop(db: DB, closed: () => Promise<string | null>, now: (
  * src/policy/emergencyStop.ts railStop, and whether the company is still open: companyStop below); a reason stops it, nothing sent.
  * `filed`: the files made for the company's own bank, kept outside its engine (./filedPayouts.ts); both routes ask it.
  * Its `over`: why no new file is made any more (a pilot past its last day), asked before each one.
+ * `proof`: the signed terms and the signature a money call shows the gateway (./proofForGateway.ts).
  */
-export function wireAirwallex(o: { bank: FakeAirwallex; store: ActStore; guard: ActGuard; port: GatewayPort | null; now?: () => Date; standIn?: { rail: Rails3; payees: PayeeNameVerifier }; stop?: (what: CreateKind, ref: string, bank: "simulated" | "airwallex") => string | null | Promise<string | null>; filed: FiledRegister }): { routed: RoutedRail; rails: Rails; verifier: () => PayeeNameVerifier } {
+export function wireAirwallex(o: { bank: FakeAirwallex; store: ActStore; guard: ActGuard; port: GatewayPort | null; now?: () => Date; standIn?: { rail: Rails3; payees: PayeeNameVerifier }; stop?: (what: CreateKind, ref: string, bank: "simulated" | "airwallex") => string | null | Promise<string | null>; filed: FiledRegister; proof?: (r: GatewayRequest) => PaymentProof | null }): { routed: RoutedRail; rails: Rails; verifier: () => PayeeNameVerifier } {
   const now = o.now ?? (() => new Date());
-  const api = gatewayApi(o.port ?? noGateway) as unknown as Airwallex;
+  const api = gatewayApi(o.port ?? noGateway, undefined, o.proof) as unknown as Airwallex;
   const rest = o.standIn?.rail ?? new AirwallexRest(api);
   const routed = new RoutedRail(rest, o.bank as unknown as ConstructorParameters<typeof RoutedRail>[1], o.store, o.guard, o.standIn ? undefined : new AirwallexBatchRest(api),
     (what, why) => o.store.note({ at: now().toISOString(), ref: "", what, bank: "simulated", label: `${what} on the simulated bank: ${why}` }), o.stop);

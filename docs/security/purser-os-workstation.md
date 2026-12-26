@@ -72,10 +72,10 @@ The vault is the best compromise on one laptop: much better than a user boundary
 | Choice | Why | Source (read 4 December 2026) |
 |---|---|---|
 | **bootc** for the image and its updates | The CLI and API "are now considered stable"; the image is an OCI container, built and signed like any other, and every update is an atomic new deployment with the previous one kept for rollback (`bootc rollback`) | [bootc.dev](https://bootc.dev/bootc/) ("Status") |
-| The base: **`quay.io/fedora/fedora-silverblue:45`, pinned by digest** (`sha256:7d43e131…` since 12 Dec 2026, when quay.io had pruned the first pin, `sha256:741d0e3a…`, version 45.20261204.0; the digest is in the Containerfile's `ARG BASE`) | Fedora's own GNOME desktop as a bootable container (SELinux enforcing, firewalld, Flatpak, rpm-ostree and bootc on board). These images "are unsigned" ([atomic-desktops/config](https://forge.fedoraproject.org/atomic-desktops/config)), so the base is pinned by its content digest, and Purser signs its own image | `docker buildx imagetools inspect`, 4 Dec 2026 |
+| The base: **`quay.io/fedora/fedora-silverblue:45`, as our own unchanged copy in `ghcr.io/agamemnon-coder/fedora-silverblue`, pinned by digest** (quay.io deletes each daily image within days; the digest is in the Containerfile's `ARG BASE`, its record in `base-pin.json`; how the copy is made: [purser-os-support.md](purser-os-support.md#our-own-copy-of-the-base)) | Fedora's own GNOME desktop as a bootable container (SELinux enforcing, firewalld, Flatpak, rpm-ostree and bootc on board). These images "are unsigned" ([atomic-desktops/config](https://forge.fedoraproject.org/atomic-desktops/config)), so the base is pinned by its content digest, and Purser signs its own image | `docker buildx imagetools inspect`, 4 Dec 2026 |
 | **Not** the Atomic Desktops bootc preview images | Built outside Fedora's infrastructure, "not signed by the Fedora production keys", and they "expire after one month" | [atomic-desktops/bootc-preview](https://forge.fedoraproject.org/atomic-desktops/bootc-preview) (27 Nov 2026) |
 | **Not yet** sealed images (composefs, UKI, systemd-boot) | The fully verified chain is what Purser OS has with mkosi; for bootc it needs the composefs backend, which is "required for sealed images" and still experimental; the sealed Atomic Desktop images are "test images", "not signed with the official keys from Fedora" | [bootc composefs backend](https://bootc.dev/bootc/experimental-composefs.html), [Fedora Magazine, 28 Apr 2026](https://fedoramagazine.org/sealed-atomic-desktops-test-images/) |
-| Updates: `purser-update-stage.timer` (every 6 hours, `bootc upgrade`, stage only) | Automatic and signed (containers-policy refuses any image for `ghcr.io/agamemnon-coder/purser-os-workstation` that is not signed with the owner's sigstore key), but never an unasked restart: bootc's own `bootc-fetch-apply-updates.timer` (which reboots) is masked. An image with a lower security version than the machine's, or none, is dropped right after staging (`purser-update-floor`), since a staged image starts at any restart; the floor is the booted image's own version, not a count in the TPM (`purser-svn` is not in this image); not yet seen on a real machine | `etc/containers/policy.json`, `usr/lib/systemd/system/purser-update-*` |
+| Updates: `purser-update-stage.timer` (every 6 hours, `bootc upgrade`, stage only) | Automatic and signed (containers-policy refuses any image for `ghcr.io/agamemnon-coder/purser-os-workstation` that is not signed with the owner's sigstore key), but never an unasked restart: bootc's own `bootc-fetch-apply-updates.timer` (which reboots) is masked. An image with a lower security version than the machine's, or none, is dropped right after staging (`purser-update-floor`), since a staged image starts at any restart; the floor is the higher of the booted image's own version and the one the TPM remembers (`purser-svn`: raised by `purser-boot-health` once an image proved healthy; wiping the disk does not lower it); an older image still on the disk can be started by hand from the boot menu; not yet seen on a real machine | `etc/containers/policy.json`, `usr/lib/systemd/system/purser-update-*` |
 | **GNOME** (not KDE) | Fedora's flagship, what Silverblue ships and tests; GDM and the GNOME Shell extension API are what the indicator and the login need; no reason strong enough to carry a second desktop | |
 
 Why not reuse the appliance's mkosi pipeline? It gives a verity-protected, signed `/usr` and signed UKIs (purser-os.md,
@@ -193,11 +193,11 @@ tag -s`, which `release.yml`'s gate then checks.
 
 | Piece | Where | What |
 |---|---|---|
-| Boot | the appliance's Plymouth theme `purser`, in the image's initramfs (rebuilt by dracut at image build) | The mark on navy, the disk PIN prompt in the same panel |
+| Boot, shutdown | the appliance's Plymouth theme `purser`, in the image's initramfs (rebuilt by dracut at image build) | The mark on the night colour (`#07121d`) with one teal ring, the disk PIN prompt in the same panel |
 | Login | GDM: `etc/dconf/db/gdm.d/00-purser` (logo, banner) | The Purser logo and banner on GNOME's login. The render shows the wallpaper behind it; GNOME's GDM background itself is the shell theme's (see "Limits") |
-| Lock | GNOME's lock screen over the timed wallpaper; notifications hidden on the lock screen (dconf, locked) | |
-| Wallpaper | `usr/share/backgrounds/purser/`: four stills of the trust globe at 00, 06, 12 and 18 UTC, cross-faded by GNOME's own timed background | The "live" variant at no cost: no process runs for it |
-| Look | dconf: dark, blue accent, Inter 11, JetBrains Mono 11; app icons (hicolor, scalable); the Ptyxis palette `purser` | |
+| Lock | GNOME's lock screen over the night globe, dark by day too; notifications hidden on the lock screen (dconf, locked) | |
+| Wallpaper | `usr/share/backgrounds/purser/`: the engraved globe on paper (`purser-globe-day.jpg`) and in ink (`purser-globe-night.jpg`), drawn by `branding/wallpaper.ts` from public outlines | GNOME shows the one that goes with the look (`picture-uri`, `picture-uri-dark`); the switch is "Day and night" below |
+| Look | dconf: dark, blue accent, Inter 11, JetBrains Mono 11; app icons drawn from one table (`branding/icons.ts`): the night tiles in hicolor and the `Purser` theme, the same apps on light tiles in `Purser-Day`, and the shell extension moves between the two when the look turns; the Ptyxis palette `purser` | |
 | Apps | `purser-app <app>`: a GTK 4 / libadwaita window with a WebKitGTK 6 view of purser-desk's page: an ephemeral session that reaches only 127.0.0.1:8470, no developer tools, every permission denied, outside links to Purser Browser (or the Cloud profile) | Security Center (Home with the globe, Guard, Defense, Updates, Keys, Activity), Status (the security panel, Uptime), Approvals, Purser Cloud, Ask Purser, Agents hub, Release centre, Knowledge, Socials, Settings, Welcome, Move from Windows, Audit log; since 5 December also Brain, Office (Docs, Sheets, Slides), Files, Passwords, Print, Pilot, VPS, Pulse, Forge, Net, Journal, Devices, Scan, Stack, Local AI, Task Manager, VPN and Meet: each with its `.desktop` entry (`rootfs/usr/share/applications/`), each listed with its files in [appliance/workstation/README.md](../../appliance/workstation/README.md) |
 | purser-desk | `desk.ts`, `live.ts`: the user's service on 127.0.0.1:8470 (only that user: `workstation.nft`) | The same Content Security Policy as the Purser OS shell, byte for byte; Host, Origin and header checks; zod on every body; the role checked again |
 | Indicator and companion | GNOME Shell extension `purser@purser.os` (`state.js`, `extension.js`) | The guard, the vault and the N1 link, approvals waiting (a badge), notifications for a new approval or incident. The companion: calm, alert, a note, a nudge or asleep; two frames swapped at its period (a few redraws a minute), still under reduced motion, off with one switch; a click opens Ask Purser. Green only on a live answer |
@@ -286,9 +286,89 @@ Written and tested here (the tests named), not yet seen on the ThinkPad's GNOME.
   colours (an owner's own `custom.cfg` kept) and the root file system's label; each step stands alone and it never
   fails the boot. Tests: `test/purser-os-ws-nofedora.test.ts`.
 - **GDM's accent** (`purser-gdm-background`, at the image build): GNOME's accent keywords in the shell theme
-  (`-st-accent-color`, `-st-accent-fg-color`) are replaced by Purser's blue and navy in every stylesheet of
+  (`-st-accent-color`, `-st-accent-fg-color`) are replaced by Purser's own accent and ink in every stylesheet of
   `gnome-shell-theme.gresource`, so the login, the lock screen, the top bar and Quick Settings carry no GNOME blue; the
   build fails if the resource moved or any accent keyword is left.
+
+### Is it safe, what is new, day and night (24 December)
+
+- **Is this laptop safe?** (Security Center, "Is it safe?"; `src/laptopSafe.ts`, `ui/safe.js`): one page with one
+  sentence, the one thing to do, and 18 protections as on, off, look or "could not read". The Cockpit's card shows the
+  same answer (`laptop.read`, drawn by the same module), so the two cannot differ. A value that did not come is never
+  counted as on. The BIOS is judged setting by setting (`biosVerdict`): without an answer about the supervisor password,
+  or about a setting the BIOS offers, the line says which one was not read; a setting this model does not offer is named
+  and stays out of the verdict. The kernel's hardening (`boot-health.json`), the audit service and the guard's last pass
+  each have a line. The lock counts the idle time and the delay after it; what the lid does is not read and not claimed.
+  "Nothing comes in" is only said for the firewall zone `purser`; another zone is named. The key is the one of the
+  person signed in: `pam_u2f` runs with `nouserok`, so another user without a key still gets in with a password. It
+  starts nothing; where the advice could lock someone out (Secure Boot, the BIOS, the key for unlocking) it names the
+  recovery key, the BIOS password or the second key first. "No system file changed" needs two answers, each with its
+  own date: AIDE over the settings (daily) and ostree over the system's own files (weekly). Until the weekly one has run
+  the line says "could not read"; older than two weeks it says "look" (`systemFiles`, also in the Security Center's row).
+- **An old guard answer is no answer** (`src/guardAge.ts`): the guard passes every minute, so "nothing found" older than
+  five minutes, without a date or from the future reads "not checked" in the status bar, on the opening screen, on the
+  lock screen and in the top bar, and the Cockpit and the scan say that the guard did not answer. An open finding stays
+  open until a later pass clears it: stopping the guard does not make its last alarm go away. The opening screen's line
+  is the title of "Is this laptop safe?" from the same `laptop.read`; green only for a yes that is not sample data.
+- **What is new, once** (`src/updates.ts` `whatsNew`, `whatsNewSeen`): after the first start of another image, the
+  Cockpit shows that image's own `release-notes.json` as text until "Got it"; the digest seen is kept in the person's
+  own state folder.
+- **Plain words** (`src/plainWords.ts`): Devices says how long the battery lasts at what it uses now, what it still
+  holds, and how long the last start took. The goal is **20 seconds from the kernel to the desktop's login**
+  (`BOOT_GOAL_MS`); the BIOS and the time spent on the disk PIN are named and not counted. The goal is a goal: the
+  laptop's own figure has not been measured yet.
+- **Day and night** (`src/dayNight.ts`, `purser daynight`, `purser-daynight.timer`, every ten minutes): light by day,
+  dark by night, by the sun in the time zone's own city (`zone.tab`; no location is asked for or sent), by two times, or
+  not at all. It sets GNOME's `color-scheme` only when day turns into night or back, so a look chosen by hand stays
+  until the next change. Way back: Settings, Display, "I choose myself", or
+  `systemctl --user disable --now purser-daynight.timer`.
+- **A rolled-back image is not staged again by itself** (`purser-update-may`, `notAgain`): when `purser-boot-health`
+  rolled an image back, its digest stays in `rolled_back`; the update timer and the Updates page's button skip that
+  digest, and any newer image is staged as before. A list that cannot be read stops nothing. Way back, when the
+  owner wants that very image after all: `run0 bootc upgrade` in the Terminal does not pass the guard, and the timer
+  leaves an image staged that way as it is, until the restart; or Updates, Roll back (PIN and key) starts it while it is
+  still the previous image. The Updates page says which version it is and when it failed. After the rollback bootc's
+  check answers "No changes in" while that image is the newest, because the laptop still holds it. So when a check that
+  has just run names nothing newer, the previous image is in `rolled_back` and its version is above the running one's,
+  it counts as that newest image: the timer stages nothing, the page refuses with the reason, and the status bar says
+  it was rolled back. A check that failed or is old holds nothing back; a newer image that bootc names is staged.
+- **A queued rollback goes first**: while bootc says `rollbackQueued`, the timer and the Updates page stage nothing and
+  say why. After the restart bootc no longer says so and updates go on; a bootc status that cannot be read holds nothing
+  back.
+- **Updates in the status bar and on the lock screen** (`updateState`): "ready for the next restart", "ready to
+  install", "none waiting" only after a check of the last seven days that found none, else "not checked". A check that
+  bootc did not answer, or whose words the script does not know, keeps the previous answer and its time
+  (`purser-update-check`): "nothing newer" is written only for bootc's "No changes in". An update that bootc announces
+  without a version is still an update: "a newer version".
+
+Tests: `test/purser-os-ws-laptop-safe.test.ts`, `-plain-words`, `-day-night`, `-updates`. Only the ThinkPad can confirm
+that GNOME changes the shell and the apps when `color-scheme` changes, the battery's figures, the time of a start, and
+what bootc, rpm-ostree and think-lmi really answer with a rollback queued, an image staged or a setting not offered.
+
+### What the desk is connected to, and what waits for the phone (25 December)
+
+- **Connections** (Settings; `src/connectorHealth.ts`): what Purser on this laptop does with each connection, what it
+  never does, and what keeps it to that: the key itself, or only Purser's own code (the page says which). Every request
+  that carries a key writes down when it last worked and how it last failed (times and kinds, no key, no answer). A
+  refused key, no answer or an answer that cannot be read makes the connection **stale** at once, however new the last
+  good one was; the status line names it on every page, and a count that came from it reads "not read".
+- **This laptop's reading key** (`cloud/src/auth.ts` `DEVICE_READ_PREFIX`; made in Purser Cloud, Connections, Connect
+  your AI, "For a Purser laptop", or `POST /v1/security/device-read-keys`): bound to one laptop, at most 90 days, made by
+  a signed-in owner with a fresh passkey. It reads at `POST /mcp`, a request's exact terms, its own last attestation and
+  the pilot's progress; every other route answers 403. A lost-laptop report revokes it. Before the desk uses a sealed key
+  it asks for the key's own tools, and refuses one that has a tool not marked read only (`src/cloudRead.ts`): a token
+  that may propose is not used here. An ordinary read-only connector token still works; it is not bound to the laptop,
+  and it reads neither the exact terms nor the attestation.
+- **What the money agents decided** (Agents hub), read every minute from Purser Cloud's own record. When a read fails the
+  last list stays, ringed and marked "Old" with when it was read.
+- **Approvals** shows a waiting payment with every field Face ID signs. This laptop reads the terms, writes them out in
+  the one canonical form and works out SHA-256 itself (`src/exactTerms.ts`); terms that do not add up are not shown. The
+  wait for the phone holds to the hash that was shown and stops when Purser Cloud holds other terms. Nothing here signs.
+- **Is it safe?** ends with what Purser Cloud last saw of this laptop (`src/attestationView.ts`): the engine's own verdict
+  on the security chip's quote, good only while it counts. A failed one, or a lost report, stands at the top of the page.
+
+Tests: `test/purser-os-connections.test.ts`, `-exact-terms`, `-attestation-view`, `test/cloud-device-read-key.test.ts`.
+Not seen on the ThinkPad yet: a real sealed key, and a real quote (the laptop's enrolment is the owner's step).
 
 ### Agents hub: the catalogue, and nothing else
 
@@ -326,8 +406,8 @@ an answer's citations are kept only when they name a note that was sent.
   to post. No scheduling, no automated posting, no likes, comments or follows, no scraping: there is no code for any.
 - **Release centre**: tags, releases and CI on main (a read-only token), notes drafted from the merged pull requests with
   `scripts/changelog.ts`'s own parser and groups, a local dry run of what `release.yml`'s gate and `publish.yml` check.
-- **Purser Cloud**: its public health, approvals waiting through its MCP server's read tools (a read-only connector
-  token), Sentinel's scores where the Cloud gives them to a device (see "Limits"); the console opens in the confined
+- **Purser Cloud**: its public health, approvals waiting through its MCP server's read tools (the laptop's
+  read-only key), Sentinel's scores where the Cloud gives them to a device (see "Limits"); the console opens in the confined
   profile, where sign-in is the owner's passkey.
 
 ## Egress: Purser's own programs
@@ -431,8 +511,8 @@ The Status app's first tab, one line per protection, each from what its own comm
 the default zone, `purser-ws-nft.service` active); **Secure Boot and the TPM as `bootctl status` reports them** (its
 "Secure Boot:" and "TPM2 Support:" lines); the kernel's lockdown mode (`/sys/kernel/security/lockdown`) and whether the
 image's kernel arguments are on the command line; updates (`rpm-ostree status`, `purser-update-stage.timer`, the last
-check); the vault (`status`); USBGuard, auditd, SELinux; file integrity; the tamper seal; and whether unlocking needs
-the key. Green only on a live, good answer; red when a protection is off or something changed; grey when nothing
+check); the vault (`status`); USBGuard, auditd, SELinux; file integrity; the tamper seal; whether unlocking needs
+the key; and this boot's health check and the kernel's hardening read back (purser-boot-health). Green only on a live, good answer; red when a protection is off or something changed; grey when nothing
 answered. (The Security Center's Updates tile read `bootc-fetch-apply-updates.timer`, which the image masks on purpose;
 it now reads `purser-update-stage.timer`, the one that runs.)
 
@@ -447,13 +527,117 @@ purser-os-hardening.md's open items, for what they remove at little cost.
 | **Sysctls**: the appliance's, each with its reason, minus two desktop exceptions (`ptrace_scope` 1, not 2, so the owner's debuggers run what they start; `io_uring_disabled` 1, not 2); **no core dumps** (a dump of Firecracker would hold the vault's memory) | `usr/lib/sysctl.d/90-purser-workstation.conf` | Kernel pointer leaks, unprivileged BPF and perf, kexec, ptrace between the desktop's own programs, TIOCSTI, userfaultfd | compatibility on the desktop |
 | **USBGuard's base policy**: keyboard + storage and keyboard + radio refused on any port; the laptop's internal (hardwired) devices; the Solo 2 (`1209:beee`) and Yubico's keys only while they show no keyboard, storage, network, audio, video or radio interface (a YubiKey's OTP keyboard must be off: `ykman config usb --disable OTP`); Espressif's `303a` never by vendor (every ESP32 board has it). Everything else, one device at a time, with `run0 purser-usb-enrol <n>`. First boot no longer allows every device present | `etc/usbguard/rules.d/10-purser-base.conf`, `usbguard-daemon.conf`, `purser-usb-enrol` | A malicious USB device plugged in or present at first boot | **that the X1's internal devices report "hardwired"**: check `usbguard list-devices` before rebooting into it; if the internal keyboard or touchpad were blocked, boot the previous deployment from the boot menu |
 | **auditd rules for the vault and the keys**: the vault's sealed seed and config disk and the programs that make them; **every ptrace attach and cross-process memory read** (the one way past the VM boundary on one kernel); the sealed credentials, the operator's PIN record, the unlock keys, the gate's state; USBGuard, PAM, the firewall's rules, the image policy, identities; modules, kexec and the clock; the rules locked until reboot (`-e 2`) | `etc/audit/rules.d/50-purser-workstation.rules`, `99-purser-finalize.rules`; `audit` in the image | Quiet tampering with the vault or the keys, and root reading the VM's memory unseen | the rules loading under Silverblue's auditd and their volume |
-| **The screen lock with the key**: locks after 10 minutes idle (5 locked the owner out every few minutes on the first ThinkPad), at once, and the user cannot turn it off (dconf locks); removing a security key locks (udev); login and unlock need a touch of the enrolled key (`pam_u2f` in GDM's `gdm-password`, added by the image build, which fails if GDM's file changes shape; `run0 purser-unlock-enrol <you>`; `nouserok` until a key is enrolled, which the panel shows) | `etc/dconf/db/local.d/`, `usr/lib/udev/rules.d/90-purser-lock-on-key-removal.rules`, `purser-unlock-enrol`, the Containerfile | A shoulder-surfed password opening a locked session; a laptop left unlocked | GNOME's unlock through `gdm-password` with the key, on the ThinkPad |
+| **The screen lock with the key**: locks after 10 minutes idle (5 locked the owner out every few minutes on the first ThinkPad), at once, and the user cannot turn it off (dconf locks); removing a security key locks (udev); login and unlock need a touch of the enrolled key (`pam_u2f` in GDM's `gdm-password`, added by the image build, which fails if GDM's file changes shape, if pam-u2f is older than 1.3.2, or if a list of keys is already in the image; set up in Settings, *Your key*, [YOUR-KEY.md](../../appliance/workstation/YOUR-KEY.md); `nouserok` until a key is enrolled, which the panel shows) | `etc/dconf/db/local.d/`, `usr/lib/udev/rules.d/90-purser-lock-on-key-removal.rules`, `purser-unlock-enrol`, the Containerfile | A shoulder-surfed password opening a locked session; a laptop left unlocked | GNOME's unlock through `gdm-password` with the key, on the ThinkPad |
 | **File integrity, with alerts in Status**: AIDE over `/etc`, the vault's, the gate's and the credentials' folders, daily, against the first boot's baseline; a change that only restores the image's own default (`/usr/etc`) is not an incident; `ostree fsck` over the image's objects, weekly. A change is red in the panel and the indicator, with a notification | `usr/lib/purser/workstation/aide.conf`, `src/integrity.ts`, `purser-integrity.{service,timer}`, `purser-integrity-fsck.{service,timer}` | A changed file the owner did not change | the first baseline's size and the daily run's time; AIDE's report format on Fedora 45 |
 | **The tamper seal** (purser-os-hardening.md section 15): the screws photographed with a nonce, PCRs 0, 2, 4, 7 recorded and checked at every boot | `purser-seal`, `purser-seal-check.service` (the appliance's own, copied into the image) | The laptop opened or its firmware changed while out of sight | the PCR values themselves |
 
 Honest limits: AIDE's database is root's, so it finds a change made without rewriting the database too, not a careful
 root attacker (ostree's object hashes protect the image itself better). `lockdown=integrity` does not stop root reading
 the vault's memory through ptrace: the audit records it, it does not prevent it. The workstation is still one kernel.
+
+## More hardening (the upgrade of 21 December 2026)
+
+Each is a file in the image and a test in `test/purser-os-ws-boot-health.test.ts` (ROADMAP.md 756, 794, 795, 943).
+
+| Control | File | What it closes | Not done: proven on the ThinkPad |
+|---|---|---|---|
+| **Kernel modules nothing here needs, unloadable**: `install <module> /bin/false` for the rare network protocols with known local root holes (DCCP, SCTP, RDS, TIPC, X.25, AX.25, CAN, ATM, IEEE 802.15.4, the HDLC line discipline), IP over a Thunderbolt cable, the in-kernel SMB server, old filesystems (cramfs, freevxfs, JFFS2, HFS, HFS+, GFS2), FireWire, the `vivid` test driver and the floppy. A plain `blacklist` stops only the alias; `install … /bin/false` also stops a load by name and as a dependency. Never Thunderbolt, Bluetooth, the camera, Wi-Fi, USB storage, NTFS, exFAT, FAT, UDF, squashfs, EROFS or FUSE (the test holds the list to that). The build fails without the file | `usr/lib/modprobe.d/90-purser-workstation.conf` | An unprivileged program pulling a rarely used, often vulnerable driver into the kernel by opening a socket or mounting an image (`module.sig_enforce` does not help: Fedora's own modules are signed) | that no device or app of the owner's needs one; to allow one again, copy the file to `/etc/modprobe.d/` under the same name and delete its line |
+| **Fewer set-uid programs**: the image build removes the set-uid and set-gid bits of `chage`, `chfn`, `chsh`, `gpasswd`, `newgrp`, `at`, `crontab`, `write`, `pam_timestamp_check`, `userhelper`, `usernetctl`, `mount.nfs`, `Xorg.wrap`, `ssh-keysign`, `qemu-bridge-helper`, the SPICE USB helper and the VMware wrapper, and fails if one keeps its bit. Kept: `passwd`, `su`, `sudo`, `pkexec`, `mount`, `umount`, `fusermount`, `unix_chkpwd`, the polkit and D-Bus helpers, `newuidmap`/`newgidmap` (toolbox), `grub2-set-bootflag`, `utempter`. The self-audit calls a stripped one found set-uid again unexpected | `usr/lib/purser/workstation/suid-strip.list`, the Containerfile, `src/selfAudit.ts` (`STRIPPED_SUID`) | A bug in a root-running program any user can start | GNOME Boxes' USB redirection (it used the SPICE helper; USBGuard decides USB anyway) |
+| **The health check after each boot, with rollback** (in the spirit of greenboot): three minutes after boot, as root, `purser-boot-health` checks that auditd, USBGuard, firewalld, `purser-gated.socket` and `purser-vault-broker.socket` are active (three tries, 40 s apart), and reads the kernel's hardening back: every sysctl of the image from `/proc/sys`, every `kargs.d` argument on `/proc/cmdline`, no blocked module in `/proc/modules`, the IOMMU live in `/sys/class/iommu`. An image that passes is known good on this machine (its digest kept). **Only a regression rolls back by itself**: a unit that ran on the last healthy boot and that the new image breaks (systemd tried and it failed, or the image lost the unit), on an image that never passed here, **once per image**, while the previous deployment is known good with the same or a higher security version and no newer update is staged; then `bootc rollback` **for the next restart: nothing restarts by itself**. Never on a unit the owner disabled or masked, one still starting, an image the owner starts again after one rollback (no ping-pong with the update timer), or with the owner's switch `/etc/purser/boot-health-report-only` (`run0 touch` it: report only). Every other case is said, never acted on (an image that passed before, a previous image never seen healthy, a lower security version that would reopen what the update fixed, no previous image): that rollback stays the owner's, behind the PIN and key. The tested way back from anything: the previous deployment in the boot menu. The answer is in `/var/lib/purser/boot-health.json`, two rows in the Status app (Boot health, Kernel hardening; grey when the answer is from another boot) and `purser health`, which names each weakened setting | `src/bootHealth.ts`, `bin/purser-boot-health.ts`, `purser-boot-health.{service,timer}`, `src/posture.ts`, `src/cli.ts` | An update that came up without its protections (the audit, USB control, the firewall, the gate) staying the default; a kernel setting, argument or module quietly changed from the image's (an `/etc/sysctl.d` file, `rpm-ostree kargs --delete`); the IOMMU not on | bootc's rollback from the unit on Fedora 45; the first automatic rollback comes from the second update on (the image before this one never recorded a known-good digest) |
+| **The BIOS's own locks, read** (purser-os-next.md #8): the supervisor password, the boot order lock, BIOS rollback prevention and the bottom-cover tamper switch, read as root at each boot through the kernel's think-lmi driver and never written. Red with no supervisor password, amber with a lock off, grey for a setting this BIOS does not offer (never green). Status, "BIOS settings"; `purser health` names each one open | `appliance/hardening/src/biosSettings.ts`, `src/bootHealth.ts` | Someone at the keyboard turning Secure Boot off, booting from a stick or flashing an older BIOS back, with no password to stop them | the setting names on the X1 Carbon Gen 12's BIOS (matched loosely) |
+
+## More hardening (25 December 2026)
+
+### SELinux domains of our own
+
+A bug in a program that reads the internet should not reach the rest of the laptop. Nine services now run in SELinux
+domains of their own (`appliance/workstation/selinux/purserws.te`):
+
+| Service | May | May not |
+|---|---|---|
+| The two HTTPS proxies (uptime, Turnstone) | Reach port 443 and DNS, write their own state | Any other port, any home, any key |
+| The uptime monitor | Reach loopback, ask the vault's status, keep its history | The internet by itself, any home |
+| The local model | Read the weights, answer on one loopback port | Change the weights, any home |
+| Fetching the weights | Reach port 443, write the weights | Any home |
+| Reading what a plugged-in key says | Use USB devices, answer one connection | The network, any home |
+| The two loopback relays | Pass one connection to a loopback port | Any file of the owner's |
+| Sending the guard's events (off by default) | Reach the owner's collector, keep its place in the log | Any home |
+
+- **The build decides.** Every service of the image is in `selinux/domains.json` with a domain or a written reason. The
+  image build compiles the module against the base's own policy and stops when a service has neither, when a domain
+  turned out unconfined or permissive, or when one may open a home or the password file
+  (`appliance/hardening/selinux/domains.ts`; test/purser-os-selinux-domains.test.ts).
+- **Never a lock-out.** None of the nine is needed to log in, to unlock the disk, to lock the screen or to stop an
+  agent. On a machine without the module they start as before, in systemd's sandbox. A domain that is too tight:
+  `run0 semanage permissive -a <domain>`.
+- **Checked, and not.** The module was compiled and linked with Fedora 45's own tools and policy, and what these
+  programs opened, ran and connected to in a traced run (not the model's server) is allowed by it. It has not been
+  booted on the laptop.
+
+### Which programs may start (fapolicyd)
+
+A file that a page, a message or a USB stick left behind should not start because someone clicked it. From Downloads,
+the temporary folders (`/tmp`, `/var/tmp`, `/dev/shm`, `/run/user`) and sticks, only a program the owner listed starts:
+
+```sh
+purser-programs list
+run0 purser-programs allow ~/Downloads/some-tool     # exactly this file, by its SHA-256
+run0 purser-programs home on                         # the same for the whole home, if you want that
+run0 purser-programs off                             # everything starts again
+```
+
+- **It cannot lock you out.** The first rule allows everything in `/usr`: the login, the lock screen, the disk, updates
+  and the way back. The image build stops when that rule is not first. When fapolicyd stops, the kernel lets every
+  program run again; after three failures in ten minutes it stays off. `purser.programs=off` in the boot menu starts
+  without it. IMA appraisal was not chosen for this reason: one wrong signature there and the machine does not start.
+- **A refusal is told.** The guard's `program-refused` finding names the file. It did not run, so nothing else happens.
+- **What it does not do.** It stops a start, not a read: `bash script.sh` or `python script.py` still works, because bash
+  and Python are the image's own. In Downloads it looks eight folders deep. The rest of the home is open unless you close it, since work made there (builds, tools)
+  would stop too. Root can turn it off.
+- **Checked.** Fedora 45's own fapolicyd (2.0.2) ran these rules here: a dropped file and a script were refused, a listed
+  file started, the same file with one line added was refused, and `/usr` kept working. Not yet on the laptop.
+
+### Radios only through the gate
+
+Wi-Fi, Bluetooth and mobile data come on after your PIN and key, and nothing running as you can turn one on by itself:
+`/dev/rfkill` is the gate's, and NetworkManager, which would do it as root for any program at the seat
+(`nmcli radio wifi on`), now refuses everyone but root (`52-purser-radios.rules`). If a radio comes on some other way,
+udev starts the guard's radio check at that moment and every radio goes off again, instead of at the next minute's
+pass. The switch in GNOME's own menu does nothing for the same reason; Purser's switches do. Was Wi-Fi off in GNOME before
+this update? NetworkManager remembers that: `run0 nmcli radio wifi on` once.
+
+### Drift, every minute
+
+AIDE looks at all of `/etc` once a day. In between, the guard now compares the files that carry a protection with the
+image's own copy (`/usr/etc`, which ostree keeps) at each pass: their content, mode and owner, and whether anyone put an
+override or a mask on a Purser or protection unit (`appliance/workstation/src/drift.ts`). There is no database an
+intruder could rewrite along with the file. A change is told once, stays visible in Status ("Protection settings"), and
+goes away when the file is right again.
+
+When a protection itself stops (the firewall, USBGuard, the audit, SELinux, the gate) and is still off at the next pass,
+the guard tells it and **every agent pauses**, at the latest when the gate answers again; you resume them with PIN and
+key. When the program list's daemon fails, that is told too, and no agent pauses for it. Nothing here locks the laptop. Root can
+still fool it: this finds a mistake or a careless intruder, not a careful one with root.
+
+### The guard's events: kept here, sent on only if you say so
+
+Each finding and each action of the guard is now a line in its own log (`/var/lib/purser/guard/events.jsonl`), and each
+line names the one before it, so a line that was changed or taken out shows. `purser-guard-events` prints the last ones
+and says whether the log is whole.
+
+**Nothing leaves the laptop unless you choose where to.** One command, with your password, names one collector of your
+own (OpenTelemetry's log format over TLS, the certificate checked); one stops it:
+
+```sh
+run0 purser-guard-events on logs.example.com:4318
+run0 purser-guard-events off
+```
+
+Without that choice the sender does not start, and a program running as you cannot make it. With it, the events the log
+still holds go out first, then every ten minutes the new ones: the time, which detector, how serious, the guard's one line, this laptop's name. Credentials are cut
+out; a file's name can be in that line. If the collector wants a token, seal it once as root under the name
+`purser-guard-token` (`systemd-creds encrypt`, into `/etc/credstore.encrypted`). An event that did not arrive is tried
+again; when the log fills up (512 KB) only its last 200 events stay ready to be sent. Checked against a collector here: it refused a certificate it did not know, then sent each event once.
 
 ## Post-quantum: SSH, VPN, TLS
 
@@ -542,8 +726,13 @@ WireGuard peer: the tests use a fake `wg`.
 - **No verified `/usr` on the desktop yet.** bootc's default backend (ostree) does not give dm-verity with a signed root
   hash; sealed images (composefs, UKI) are experimental. The vault's own image is read-only and measured; the desktop's
   integrity rests on the signed image and Secure Boot until sealed images are stable.
-- **SELinux is enforcing with Fedora's targeted policy**; Purser's own services are confined by systemd's sandbox and
-  their own users, not by a custom SELinux module (as on the appliance, purser-os.md "Confinement").
+- **Closing the lid suspends** (GNOME's default for a daily desktop), unlike the appliance, which powers off: while
+  suspended the disk key is in RAM, so a thief with a powered laptop and cold-boot or memory-attack skills has a
+  window. The screen is locked and unlocking needs the key; shutting down before travelling closes the window.
+- **SELinux is enforcing with Fedora's targeted policy**; nine of Purser's services have a domain of their own (above).
+  The others are confined by systemd's sandbox and their own users, each with its reason in
+  `appliance/workstation/selinux/domains.json`. The domains were compiled, linked and compared with traced runs, not yet
+  booted on the laptop.
 - **The security key belongs to the vault's prompt.** The desktop browser cannot use that key for other sites. A second
   key for daily use can be given to the desktop by its exact vendor, product and serial (a udev rule the owner adds).
 - **GDM's own background** is GNOME Shell's theme: the image build rebuilds its theme resource with the Purser globe
@@ -554,12 +743,12 @@ WireGuard peer: the tests use a fake `wg`.
 - **Face ID stays on the iPhone** (X-591-047, 12 Dec): `approvals.wait` shows a payment as Purser Cloud's queue has it
   and waits until it leaves the queue (`src/phoneWait.ts`); it pins the terms' hash, amount, currency and payee it showed
   and stops with `terms_changed` if they change, reads a Cloud that does not answer as `cloud_unreadable`, never as
-  approved, and never says "approved" itself (signed or cancelled, the Approvals app reads which). Tests:
-  `test/ws-phone-wait.test.ts`. The Approvals app's button for it is UI work not done here.
-- **Purser Cloud's side**: the money agents' decisions are read (X-591-119, 12 Dec) through the read-only Purser Cloud
-  connector already sealed as `purser-cloud` (its `agent_decisions` tool; it cannot approve, pay or write), parsed with
-  zod and drawn on the flow's money lane (`brain/flow.ts`, `test/brain-flow.test.ts`); Sentinel's scores still need a
-  read-only device key (purser-os-next.md #6); the vault's passkey must
+  approved, and never says "approved" itself (signed or cancelled, Purser Cloud says which). Tests:
+  `test/ws-phone-wait.test.ts`. The Approvals app shows the exact terms beside it (above, 25 December).
+- **Purser Cloud's side**: the money agents' decisions are read (X-591-119, 12 Dec) through the laptop's reading key,
+  sealed as `purser-cloud` (its `agent_decisions` tool; it cannot approve, pay or write), parsed with
+  zod and drawn on the flow's money lane (`brain/flow.ts`, `test/brain-flow.test.ts`); Sentinel's scores are not read with
+  it (purser-os-next.md #6); the vault's passkey must
   be enrolled in Purser Cloud as a post-quantum leg once (INSTALL.md W5); `purser-vault-nm` passes `get` only.
 - **N2 inside the vault is not wired yet.** The vault image starts `notary-n2` when its bundle is there and gives it the
   relayed link to N1; putting node-linux's N2 bundle and its sealed keys into the vault image (as the appliance's build

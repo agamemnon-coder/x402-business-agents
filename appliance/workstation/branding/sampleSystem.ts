@@ -5,7 +5,7 @@ import type { Run, SystemDeps } from "../src/systemSettings.js";
 import { SIGNIN_PATHS, signinKeys } from "../src/signin.js";
 
 /** The sample's login keys (pam_u2f's format): two made-up credentials for "owner", none of them a real key. */
-const SAMPLE_U2F = ["c2FtcGxlLWtleS1oYW5kbGUtcHJpbWFyeQ,c2FtcGxlLXB1YmxpYy1rZXktcHJpbWFyeQ,es256,+presence", "c2FtcGxlLWtleS1oYW5kbGUtc3BhcmU,c2FtcGxlLXB1YmxpYy1rZXktc3BhcmU,es256,+presence+pin"];
+export const SAMPLE_U2F = ["c2FtcGxlLWtleS1oYW5kbGUtcHJpbWFyeQ,c2FtcGxlLXB1YmxpYy1rZXktcHJpbWFyeQ,es256,+presence", "c2FtcGxlLWtleS1oYW5kbGUtc3BhcmU,c2FtcGxlLXB1YmxpYy1rZXktc3BhcmU,es256,+presence+pin"];
 
 /** One answer per read command, as the program prints it (tests parse these too). */
 export const SAMPLE_OUT = {
@@ -24,10 +24,10 @@ export const SAMPLE_OUT = {
   localectl: "System Locale: LANG=nl_NL.UTF-8\n    VC Keymap: us\n   X11 Layout: us\n  X11 Variant: altgr-intl\n",
   sources: "[('xkb', 'us+altgr-intl'), ('xkb', 'nl')]\n",
   fprintd: "found 1 devices\nDevice at /net/reactivated/Fprint/Device/0\nUsing device /net/reactivated/Fprint/Device/0\nFingerprints for user owner on Synaptics Sensors (press):\n - #0: right-index-finger\n",
-  bootc: JSON.stringify({ apiVersion: "org.containers.bootc/v1", kind: "BootcHost", status: { staged: null, booted: { image: { image: { image: "ghcr.io/agamemnon-coder/purser-os-workstation:stable", transport: "registry", signature: { ostreeRemote: "purser" } }, version: "45.20261218.0", timestamp: "2026-12-18T04:12:09Z", imageDigest: "sha256:5f1d7a0e4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e" } }, rollback: { image: { image: { image: "ghcr.io/agamemnon-coder/purser-os-workstation:stable", transport: "registry", signature: { ostreeRemote: "purser" } }, version: "45.20261211.0", timestamp: "2026-12-11T04:10:44Z", imageDigest: "sha256:0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b" } } } }),
+  bootc: JSON.stringify({ apiVersion: "org.containers.bootc/v1", kind: "BootcHost", status: { staged: null, booted: { image: { image: { image: "ghcr.io/agamemnon-coder/purser-os-workstation:stable", transport: "registry", signature: { ostreeRemote: "purser" } }, version: "45.20261203.0", timestamp: "2026-12-03T04:12:09Z", imageDigest: "sha256:5f1d7a0e4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e" } }, rollback: { image: { image: { image: "ghcr.io/agamemnon-coder/purser-os-workstation:stable", transport: "registry", signature: { ostreeRemote: "purser" } }, version: "45.20261126.0", timestamp: "2026-11-26T04:10:44Z", imageDigest: "sha256:0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b" } } } }),
   remotes: "flathub\thttps://dl.flathub.org/repo/\tverified\n",
   apps: "org.mozilla.Thunderbird\tThunderbird\t140.6.0esr\tflathub\norg.signal.Signal\tSignal\t7.82.0\tflathub\norg.libreoffice.LibreOffice\tLibreOffice\t25.8.4.2\tflathub\n",
-  osRelease: 'NAME="Purser OS Workstation"\nPRETTY_NAME="Purser OS Workstation 45"\nVERSION_ID=45\nIMAGE_VERSION="45.20261218.0"\nID=fedora\n',
+  osRelease: 'NAME="Purser OS Workstation"\nPRETTY_NAME="Purser OS Workstation 45"\nVERSION_ID=45\nIMAGE_VERSION="45.20261203.0"\nID=fedora\n',
 };
 
 const v = (type: string, data: unknown) => ({ type, data });
@@ -40,8 +40,8 @@ export function displayStateJson(mode: string, scale: number): string {
 }
 
 /** The sample machine's commands; `rfkill` is the sample backend's own radio state, so Radios and these pages agree. */
-export function sampleSystem(rfkill: () => string): SystemDeps {
-  const st = { wifiActive: true as boolean, saved: SAMPLE_OUT.wifiSaved, paired: SAMPLE_OUT.btPaired, connected: SAMPLE_OUT.btConnected, mode: "2880x1800@120.000", scale: 1.75, night: true, out: 45, outMuted: false, inMuted: true, sink: SAMPLE_OUT.defaultSink.trim(), profile: "balanced", clock: "24h", fingers: true, u2f: [...SAMPLE_U2F] };
+export function sampleSystem(rfkill: () => string, look: "day" | "night" = "day"): SystemDeps {
+  const st = { wifiActive: true as boolean, saved: SAMPLE_OUT.wifiSaved, paired: SAMPLE_OUT.btPaired, connected: SAMPLE_OUT.btConnected, mode: "2880x1800@120.000", scale: 1.75, night: true, dayNight: { mode: "sun", day: "07:00", night: "19:00" }, look: look as string, out: 45, outMuted: false, inMuted: true, sink: SAMPLE_OUT.defaultSink.trim(), profile: "balanced", clock: "24h", fingers: true, u2f: [...SAMPLE_U2F] };
   const ok = (stdout: string) => ({ status: 0, stdout, stderr: "" }), fail = (stderr: string) => ({ status: 1, stdout: "", stderr });
   const run: Run = (cmd, a) => {
     const k = `${cmd} ${a.join(" ")}`;
@@ -66,6 +66,10 @@ export function sampleSystem(rfkill: () => string): SystemDeps {
     if (cmd === "bluetoothctl" && a[0] === "discoverable") return ok("");
     if (cmd === "busctl" && a.includes("GetCurrentState")) return ok(displayStateJson(st.mode, st.scale));
     if (cmd === "busctl" && a.includes("ApplyMonitorsConfig")) { st.scale = Number(a[12]); st.mode = a[17]!; return ok(""); }
+    // `purser daynight` (src/dayNight.ts) on the sample's 4 Dec 2026, 15:08 in Amsterdam: night starts at 16:28.
+    if (cmd === "purser" && a[1] === "status") return ok(JSON.stringify({ ...st.dayNight, phase: "day", look: st.look, next: st.dayNight.mode === "off" ? null : Date.UTC(2026, 11, 4, 15, 28), city: "Amsterdam" }));
+    if (cmd === "purser" && a[1] === "set") { st.dayNight = { mode: a[2]!, day: a[3]!, night: a[4]! }; return ok("saved\n"); }
+    if (cmd === "gsettings" && a[0] === "set" && a[2] === "color-scheme") { st.look = a[3] === "prefer-dark" ? "night" : "day"; return ok(""); }
     if (cmd === "gsettings" && a[0] === "writable") return ok(/idle-delay|lock-delay|lock-enabled|disable-lock-screen|show-in-lock-screen/.test(a[2]!) ? "false\n" : "true\n");
     if (cmd === "gsettings" && a[0] === "get") {
       const g: Record<string, string> = { "night-light-enabled": String(st.night), "night-light-temperature": "uint32 2700", "text-scaling-factor": "1.0", "clock-format": `'${st.clock}'`, sources: SAMPLE_OUT.sources, "idle-delay": "uint32 300", "lock-delay": "uint32 0", "lock-enabled": "true", "disable-lock-screen": "false", "show-in-lock-screen": "false", "sleep-inactive-ac-timeout": "1800", "sleep-inactive-battery-timeout": "900" };

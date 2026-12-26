@@ -34,6 +34,7 @@ import { loadRunnerSealKey } from "../passkey/sealKeyFile.js";
 import { cryptoPosture, cryptoPostureWarning } from "../ops/cryptoPosture.js";
 import { enrolLink, relayConfig, viewerLink, type RelayConfig, mfaOn } from "../relay/config.js";
 import { startLocalRelay } from "../relay/local.js";
+import { RELAY_KEY_FILE_ENV, RunnerKeyFile } from "../relay/runnerKey.js";
 import { RelayRunner } from "../relay/runner.js";
 import { refreshSecureTime, secureTimeRequired } from "../time/secureClock.js";
 import { udpThenTcp } from "../time/roughtimeTransport.js";
@@ -49,6 +50,10 @@ import { issuingFromEnv } from "../airwallex/issuing.js";
 import { assertRoleKeys } from "../airwallex/keyScopes.js";
 import { recordRoleKeys, roleKeyStates } from "../airwallex/roleKeysAudit.js";
 import { cardPollMs, cardRows, pollCardTransactions, recoverCardWindows, syncCardsIfChanged } from "../policy/cards.js";
+import { readCardMoney } from "../policy/cardMoney.js";
+import { cardAskLoop } from "../relay/cardAsks.js";
+import { ENDED_FILE, EndedKept } from "../ops/endedKept.js";
+import { REMOTE_AUTH_SECRET_FILE } from "../airwallex/remoteAuthConfig.js";
 import { handleAirwallexHook } from "../policy/cardHooks.js";
 import { WEBHOOK_SECRET_FILE } from "../airwallex/webhooks.js";
 import { existsSync, readFileSync } from "node:fs";
@@ -78,6 +83,10 @@ if (!process.env.KIT11_DB) {
 const group = await asWorldGroup();
 const db = openDb();
 holdRunnerLock(db, db.name, "relay", group, osProcesses);
+// What was removed on this runner, kept beside its keys (src/ops/endedKept.ts): an older copy of the ledger put back in
+// place brings back no removed passkey, revoked agent, replaced key or payment that was taken back. Before anything runs.
+const ended = new EndedKept(db, keyPath(ENDED_FILE));
+for (const e of ended.open()) console.warn(`${new Date().toISOString().slice(11, 19)} ended    ${e.kind.replace(/_/g, " ")} ${e.ref.slice(0, 16)} was live again in this ledger and is ended again: the ledger is an earlier copy. Compare it with the bank before anything is paid (npm run reconcile)`);
 // The enrolment seal key, from outside the ledger (src/passkey/sealKeyFile.ts): only sealed passkeys decide anything.
 loadRunnerSealKey();
 // The post-quantum notary link (src/notary/linkSetup.ts): configured, every co-signature ask and bank-key release goes
@@ -183,8 +192,17 @@ const secureTime = async (d: typeof db) => {
   const r = await refreshSecureTime(d, { transport: udpThenTcp() });
   console.log(`${stamp()} time     ${r.ok ? `verified by ${r.outvoted.length ? "a quorum (outvoted: " + r.outvoted.join(", ") + ")" : "every server asked"}` : `no quorum: ${r.reason}`}`);
 };
-const runner = new RelayRunner({ db, cfg, fetch, execute, label, signer, onHook, draftPolicy, ask, notify, secureTime, log: (line) => console.log(`${stamp()} ${line}`) });
+// The runner's own key for its syncs, replaced on a schedule (src/relay/runnerKey.ts). Never for the relay on this machine:
+// it starts empty, with a new token, each time.
+const syncKey = args.includes("--local") ? null : RunnerKeyFile.fromEnv({ root: resolve(import.meta.dirname, "../.."), relay: cfg.url, log: (line) => { console.log(`${stamp()} ${line}`); auditRow(db, "system", "relay_key", null, { line }); } });
+console.log(`sync     ${syncKey ? "signed by this runner's own key too, replaced on a schedule" : `signed under the relay token alone (${RELAY_KEY_FILE_ENV} gives this runner a key of its own)`}`);
+const runner = new RelayRunner({ db, cfg, fetch, execute, label, signer, onHook, draftPolicy, ask, notify, secureTime, syncKey, log: (line) => console.log(`${stamp()} ${line}`) });
 let stopping = false;
+// P13-026: Airwallex asks about each card charge while the shop waits; the relay hands the question here and this runner
+// answers from its ledger, beside its syncs. Without the secret nothing is asked for, and the relay answers 503.
+const cardAskSecret = existsSync(keyPath(REMOTE_AUTH_SECRET_FILE)) ? readFileSync(keyPath(REMOTE_AUTH_SECRET_FILE), "utf8").trim() : "";
+console.log(`cards    ${cardAskSecret ? "asked first: Airwallex asks this runner about every card charge; no answer in time is a decline" : "not asked first (npm run cards -- remote-auth on); a card is frozen outside a purchase all the same"}`);
+if (cardAskSecret && !once) void cardAskLoop({ db, cfg, fetch, secret: cardAskSecret, syncKey, stopped: () => stopping, log: (line) => console.log(`${stamp()} ${line}`) });
 // D19: with the autonomous agents on, each agent runs as its own process beside the runner (npm run agent -- <name>);
 // their lines go to this log, prefixed. They stop with the runner. They start after the recovery below, so the
 // Support agent never carries out a dispute decision while the runner's own resume does.
@@ -236,6 +254,8 @@ async function cardsTick(): Promise<void> {
     const synced = await syncCardsIfChanged(db, issuing.rail);
     if (synced.length) console.log(`${stamp()} cards    limits updated at Airwallex: ${synced.join(", ")}`);
     const fresh = pollEvery !== null && Date.now() - polledAt >= pollEvery ? (polledAt = Date.now(), await pollCardTransactions(db, issuing.rail)) : 0;
+    // With the poll off, what a webhook asked for (settled in part, refunded, charged back) is still read.
+    if (pollEvery === null) await readCardMoney(db, issuing.rail);
     if (fresh) console.log(`${stamp()} cards    ${fresh} new card transaction(s) from Airwallex`);
     if (fresh) meetDeclines();
     const orphans = await recoverTaskCards(db, issuing.rail);
@@ -457,6 +477,7 @@ function auditCheckpointTick(): void {
 
 let lastError = "";
 while (!stopping) {
+  try { ended.keep(); } catch (e) { console.error(`${stamp()} ALARM    what was removed on this runner is not written beside its keys: ${redactSecrets((e as Error).message).slice(0, 200)}`); }
   auditCheckpointTick();
   alarmsTick();
   await cardsTick();

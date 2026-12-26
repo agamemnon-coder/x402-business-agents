@@ -14,7 +14,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Signed |
 |---|---|---|---|---|---|
-| The maintainer | 0.3 (draft) | 24 December 2026 | Before it is offered to anyone | No | With nobody |
+| The maintainer | 0.4 (draft) | 25 December 2026 | Before it is offered to anyone | No | With nobody |
 
 > [!IMPORTANT]
 > **Template, not legal advice; not reviewed by counsel.** It is the maintainer's draft for a lawyer to review and

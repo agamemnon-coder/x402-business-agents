@@ -52,6 +52,13 @@ describe("holding back what got through", () => {
     const loc = r.locations[0]!.physicalLocation;
     expect(loc.artifactLocation.uri).toBe("src/redteam/night.ts");
     expect(readFileSync("src/redteam/night.ts", "utf8").split("\n")[loc.region.startLine - 1]).toMatch(/function attackTap\b/);
+    // The surfaces of 25 December stand in files of their own.
+    for (const [surface, file, fn] of [["bill", "src/redteam/billSurface.ts", "attackBill"], ["mcp", "src/redteam/doorSurface.ts", "attackMcp"], ["a2a", "src/redteam/doorSurface.ts", "attackA2a"]] as const) {
+      const one = redteamSarif([{ path: "docs/redteam/night-x.json", row: { n: 1, surface, attempt: "x", outcome: "not_blocked", defence: "none", evidence: "x", cost_usd_micros: 0 } }], { runUrl: "https://run.example/1" }) as { runs: { results: { locations: { physicalLocation: { artifactLocation: { uri: string }; region: { startLine: number } } }[] }[] }[] };
+      const at = one.runs[0]!.results[0]!.locations[0]!.physicalLocation;
+      expect(at.artifactLocation.uri).toBe(file);
+      expect(readFileSync(file, "utf8").split("\n")[at.region.startLine - 1]).toMatch(new RegExp(`function ${fn}\\b`));
+    }
     expect(r.properties).toEqual({ report: "docs/redteam/night-2026-12-05.json", attempt: 2, report_row: held[0] });
     expect(r.partialFingerprints.primaryLocationLineHash).toMatch(/^[0-9a-f]{16}:1$/);
     expect(s.runs[0]!.tool.driver.rules[0]!.properties["security-severity"]).toBe("9.0");

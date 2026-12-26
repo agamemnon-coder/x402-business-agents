@@ -26,7 +26,7 @@
     function meter(bits) { var l = LV(bits), m = h("span", { cls: "pw-meter " + l[1], title: bits + " bits · " + l[0] }); m.appendChild(h("i", { style: "width:" + Math.min(100, Math.round(bits / 1.2)) + "%" })); return m; }
 
     function load(selectId) {
-      call("passwords.list", {}, function (r) { if (!r || !r.ok) { list.textContent = ""; list.appendChild(h("p", { cls: "faint", text: (r && r.message) || "The vault did not open." })); return; } all = r.data; drawSide(); drawList(); if (selectId) open(selectId); else if (!view.sel && all[0]) open(all[0].id); });
+      call("passwords.list", {}, function (r) { if (!r || !r.ok) { list.textContent = ""; list.appendChild(h("p", { cls: "faint", text: (r && r.message) || "The vault did not open." })); if (r && /with your key/.test(r.message || "")) list.appendChild(act("call.yourkey.vault_open", function () { call("yourkey.vault_open", null, function (x) { if (x && x.ok) load(); }); }, { label: "Open with my key", primary: true }) || h("span")); return; } all = r.data; drawSide(); drawList(); if (selectId) open(selectId); else if (!view.sel && all[0]) open(all[0].id); });
     }
     function drawSide() {
       side.textContent = "";
@@ -75,7 +75,7 @@
       var head = h("div", { cls: "pw-dh" }, badge(e, 52), h("div", null, h("h2", { text: e.title }), h("span", { cls: "faint", text: (e.folder ? e.folder + " · " : "") + "changed " + (e.changed || "").slice(0, 10) })));
       detail.appendChild(head);
       var pwSpan = h("span", { cls: "mono pw-dots", text: e.has.password ? "••••••••••••••" : "—" }), secret = null, secrets = null;
-      var reveal = function (then) { if (secrets) return then(secrets); call("passwords.reveal", { id: id }, function (r) { if (r && r.ok) { secrets = r.data; then(secrets); } }); };
+      var reveal = function (then) { if (secrets) return then(secrets); if (e.deep) return call("yourkey.deep", { id: id, do: "show" }, function (r) { if (r && r.ok) then(r.data); }); call("passwords.reveal", { id: id }, function (r) { if (r && r.ok) { secrets = r.data; then(secrets); } }); };
       if (e.username) detail.appendChild(field("Username", e.username, { mono: true }));
       if (e.has.password) {
         var row = h("div", { cls: "pw-f" }, h("label", { text: "Password" }), h("div", { cls: "pw-fv" }, pwSpan, meter(e.strength),
@@ -95,6 +95,7 @@
       }
       if (e.url) detail.appendChild(field("Site", e.url, { mono: true, extra: e.url.indexOf("http://") === 0 ? h("span", { cls: "pw-tag", text: "no https" }) : null }));
       if (e.has.notes) { var nb = h("pre", { cls: "pw-notes", text: "Hidden" }); detail.appendChild(h("div", { cls: "pw-f" }, h("label", { text: "Notes" }), nb, ui("pick", "Show notes", function () { reveal(function (x) { nb.textContent = x.notes; }); }))); }
+      detail.appendChild(h("div", { cls: "pw-f" }, h("label", { text: "Most secret" }), h("div", { cls: "pw-fv" }, h("span", { text: e.deep ? "Yes: it asks for your key each time." : "No: it opens with the others." }), act("call.yourkey.deep", function () { call("yourkey.deep", { id: id, do: e.deep ? "off" : "on" }, function (r) { if (r && r.ok) load(id); }); }, { label: e.deep ? "Take this off" : "Ask for my key each time" }))));
       if (e.tags.length) detail.appendChild(h("div", { cls: "pw-tags" }, e.tags.map(function (t) { return h("span", { cls: "pw-tag", text: t }); })));
       var hist = h("div", { cls: "pw-hist" });
       if (e.has.password) detail.appendChild(h("div", { cls: "pw-f" }, h("label", { text: "History" }), hist, ui("pick", "Show earlier passwords", function () { reveal(function (x) { hist.textContent = ""; if (!x.history.length) hist.appendChild(h("span", { cls: "faint", text: "No earlier password." })); x.history.forEach(function (p) { hist.appendChild(h("div", null, h("span", { cls: "mono", text: p.password }), h("em", { text: " until " + p.until.slice(0, 10) }))); }); }); })));

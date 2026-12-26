@@ -166,7 +166,7 @@ export async function reserveAnswer(sql: Sql, s: Switches, ip: string, now: Date
       micros,
       // Settled at what it cost, even past the reservation (the route stops a question before that can happen).
       async settle(actual: number) {
-        const used = Math.max(0, Math.ceil(actual));
+        const used = Number.isFinite(actual) ? Math.max(0, Math.ceil(actual)) : micros;
         await sql.batch([
           ...grow.map((scope) => ({ sql: "UPDATE try_spend SET micros = micros - ? WHERE scope = ? AND EXISTS (SELECT 1 FROM try_resv WHERE id = ? AND state = 'open')", params: [micros - used, scope, id] })),
           { sql: "UPDATE try_resv SET state = 'settled', micros = ? WHERE id = ? AND state = 'open'", params: [used, id] },

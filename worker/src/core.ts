@@ -32,12 +32,13 @@ import { tryRedirect } from "../../src/lib/tryRedirect.js";
 import type { MetalRecorded } from "./metalInspector.js";
 import type { AltaTxTarget } from "./altaTx.js";
 import { AWX_EVENTS_PATH, AwxEventFeed } from "./awxEvents.js";
+import { askedEvent, CARD_ASK_MAX_BYTES, CARD_ASK_PATH, CardAnswer, CardAsks, MAX_WAITING, RUNNER_CARD_PATH } from "./cardAsk.js";
 import { countsPageView, webAnalyticsToken, withWebAnalytics } from "./webAnalytics.js";
 import { appResponse, type AppFiles } from "./pwa.js";
 import { readSubscription, type PushSend } from "./webPush.js";
 import { pushPayloadRefusal } from "../../src/lib/pushPayload.js";
 import { alarmRules, cleanDetail, STRANGER_KINDS, STRANGER_NETWORK_ROWS_PER_HOUR, STRANGER_RESERVED_PER_HOUR, STRANGER_SHARED_PER_DAY, STRANGER_SHARED_PER_HOUR, truncatedIp, windowStart, type AlarmRule, type SecurityKind } from "../../src/lib/securityEvents.js";
-import { checkRelaySignature, RELAY_NONCE_TTL_MS, RELAY_SIG_HEADER } from "./relaySig.js";
+import { BY_TOKEN, checkRelaySignature, checkRunnerKeyProof, checkRunnerSignature, RELAY_NONCE_TTL_MS, RELAY_SIG_HEADER, RUNNER_KEY, RUNNER_SIG_HEADER, runnerKeyId } from "./relaySig.js";
 import { prefersMarkdown } from "../../src/lib/acceptMarkdown.js";
 
 /** A Durable Object's SQL values: text, numbers, null, and since 15 Dec 2026 a blob (the pilot desk's sample invoice). */
@@ -223,10 +224,12 @@ const HOOK_KEEP_MS = 24 * 60 * 60 * 1000;
 const SEC_LOG_KEEP_DAYS = 90;
 const SEC_LOG_ROWS_PER_MINUTE = 30;
 /** The relay's own addresses under /api/, besides a ticket's: any other is not found, and in the security log one fixed word. */
-const API_PATHS = ["/api/runner/sync", "/api/snapshot", "/api/approvals", "/api/assertions", "/api/policy", "/api/policy-text", "/api/ask", "/api/enrol/options", "/api/enrol", "/api/push/key", "/api/push/subscribe", "/api/push/unsubscribe"];
+const API_PATHS = ["/api/runner/sync", RUNNER_CARD_PATH, "/api/snapshot", "/api/approvals", "/api/assertions", "/api/policy", "/api/policy-text", "/api/ask", "/api/enrol/options", "/api/enrol", "/api/push/key", "/api/push/subscribe", "/api/push/unsubscribe"];
+/** Where Airwallex itself comes in, each with its own signature: a webhook, and a question about a card charge (./cardAsk.ts). */
+const HOOK_PATHS: readonly string[] = ["/hooks/airwallex", CARD_ASK_PATH];
 const SESSION_PATHS = ["/api/session/options", "/api/session"];
 /** A path as the security log keeps it: never longer than the relay's own. */
-const loggedPath = (path: string): string => /^\/api\/tickets\//.test(path) ? "/api/tickets/{id}" : [...API_PATHS, ...SESSION_PATHS, "/api/security", "/hooks/airwallex"].includes(path) ? path : "/api/{unknown}";
+const loggedPath = (path: string): string => /^\/api\/tickets\//.test(path) ? "/api/tickets/{id}" : [...API_PATHS, ...SESSION_PATHS, "/api/security", ...HOOK_PATHS].includes(path) ? path : "/api/{unknown}";
 /**
  * Set at the first signed sync (P11-034): from then on the bearer token is refused for the runner's sync. It is bound
  * to the relay token in force (its SHA-256): rotating RELAY_TOKEN is the owner's way back for a runner from before
@@ -234,6 +237,14 @@ const loggedPath = (path: string): string => /^\/api\/tickets\//.test(path) ? "/
  * (or one that does not parse) counts as set: fail closed.
  */
 const SIGNED_SYNC_SINCE = "signed_sync_since";
+/**
+ * The runner's own public key (X-PLAN-003; ./relaySig.ts): pinned at the first sync, signed under the token, that offers
+ * one; from then on a sync needs the token's MAC and this key's signature, and only this key introduces the next. Bound to
+ * the relay tokens it was used under, as SIGNED_SYNC_SINCE is: a RELAY_TOKEN never seen before lifts the pin, the owner's
+ * way back for a runner whose key file is gone. A value that does not read refuses every sync: fail closed.
+ */
+const RUNNER_KEY_PIN = "runner_key";
+interface RunnerPin { key: string; since: string; token_sha256s: string[] }
 
 /** The runner's alarm codes that are tamper alarms (src/passkey/failures.ts passkey_terms_tampered, a broken chain). */
 const TAMPER_CODE = /tamper|chain_broken|chain_invalid/;
@@ -686,6 +697,8 @@ interface StoredState {
     proposals: { proposal_id: string; terms_sha256: string; expires_at: string; kind?: string; canonical?: string }[];
     names: Record<string, string>;
     passkey: { rp_id: string; credentials: { id: string; label: string; enrolled_at: string; public_key?: PublicKeyXY; synced?: true }[]; device_bound?: true };
+    /** How far the runner's audit log was when it made this state. */
+    ledger_seq?: number;
   };
   enrolment: null | { window_id: string; challenge: string; user_id: string; user_name: string; code_mac: string; rp_id: string; expires_at: string; es256_only?: boolean };
 }
@@ -720,8 +733,9 @@ export class Relay {
    * push: Web Push to the CFO's phone (./webPush.ts), when the Worker has its VAPID secrets: the public key, and a sender
    * that holds the private key (the relay never does). Absent, the push routes answer 404 and nothing is sent.
    */
-  constructor(private readonly sql: Sql, private readonly opts: { relayToken: string; /** P04-022: the next token while it is being rotated in: a sync under either is taken. */ relayTokenNext?: string; webhookSecret?: string; now?: () => Date; mfa?: boolean; liveRun?: boolean; runnerExpected?: boolean; liveAgents?: () => Promise<LiveAgentsSpend | null>; securityAlarms?: string; push?: { publicKey: string; send: PushSend }; build?: { sha: string | null; built_at: string | null } }) {
+  constructor(private readonly sql: Sql, private readonly opts: { relayToken: string; /** P04-022: the next token while it is being rotated in: a sync under either is taken. */ relayTokenNext?: string; webhookSecret?: string; /** Airwallex's own shared secret for card questions (./cardAsk.ts); absent, each is answered 503 and Airwallex declines. */ cardAskSecret?: string; cardAskWaitMs?: number; now?: () => Date; mfa?: boolean; liveRun?: boolean; runnerExpected?: boolean; liveAgents?: () => Promise<LiveAgentsSpend | null>; securityAlarms?: string; push?: { publicKey: string; send: PushSend }; build?: { sha: string | null; built_at: string | null } }) {
     this.now = opts.now ?? (() => new Date());
+    this.asks = new CardAsks(opts.cardAskWaitMs);
     this.alarmRules = alarmRules(opts.securityAlarms);
     this.sql.exec("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)");
     this.sql.exec(`CREATE TABLE IF NOT EXISTS inbox (
@@ -963,7 +977,7 @@ export class Relay {
   async fetch(req: Request): Promise<Response> {
     const res = await this.route(req);
     const path = new URL(req.url).pathname;
-    if (!path.startsWith("/api/") && path !== "/hooks/airwallex") return res;
+    if (!path.startsWith("/api/") && !HOOK_PATHS.includes(path)) return res;
     const kind = this.securityKindOf(req, path, res);
     if (!kind) return res;
     const detail: Record<string, unknown> = { method: req.method };
@@ -976,7 +990,7 @@ export class Relay {
   private securityKindOf(req: Request, path: string, res: Response): SecurityKind | null {
     const passkeyRoute = path === "/api/session" || path === "/api/assertions" || path === "/api/policy" || path === "/api/enrol";
     if (this.tampered.has(req)) return "tamper.alarm";
-    if (res.status === 401) return path === "/hooks/airwallex" ? "webhook.signature_failure" : path === "/api/session" ? "passkey.failure" : "auth.failure";
+    if (res.status === 401) return HOOK_PATHS.includes(path) ? "webhook.signature_failure" : path === "/api/session" ? "passkey.failure" : "auth.failure";
     if (res.status === 403) return passkeyRoute && path !== "/api/enrol" ? "passkey.failure" : "access.denied";
     if (res.status === 429) return "rate.limited";
     if (res.status === 400 && passkeyRoute) return "passkey.failure";
@@ -995,6 +1009,7 @@ export class Relay {
     const known = [...API_PATHS, ...(this.opts.mfa ? SESSION_PATHS : [])];
 
     if (route("POST", "/api/runner/sync")) return this.sync(req);
+    if (route("POST", RUNNER_CARD_PATH)) return this.cardTurn(req);
     // Monitoring (B7), alarm codes only; no amounts, names or ids (the details stay behind the viewer key).
     // /health/live is the alarm, for an uptime monitor and the CFO: 503 while anything is wrong or the runner has stopped
     // syncing. /health is what anyone sees: the same while a live run is expected (the runner synced in the last 30
@@ -1029,11 +1044,12 @@ export class Relay {
     }
     // An address that keeps failing the viewer key or the webhook signature is refused before either is checked,
     // so guessing is slowed and shows up (HF1). The runner's route has its own token and is not counted.
-    if ((path === "/hooks/airwallex" || path.startsWith("/api/")) && this.failedTooOften(req)) {
+    if ((HOOK_PATHS.includes(path) || path.startsWith("/api/")) && this.failedTooOften(req)) {
       return error(429, "too many failed attempts from this address; wait ten minutes");
     }
     // Airwallex's webhooks: no viewer key (Airwallex has none), its own signature instead.
     if (path === "/hooks/airwallex") return req.method === "POST" ? this.hook(req) : error(405, "method not allowed");
+    if (path === CARD_ASK_PATH) return req.method === "POST" ? this.cardAsk(req) : error(405, "method not allowed");
     // Everything else under /api/ is the CFO's: the dashboard data, the pending terms, the phone's submissions.
     // Without the viewer key (from the link the runner prints) it answers nothing (security review M2).
     if (path.startsWith("/api/") && !(await this.viewerOk(req.headers.get("x-kit11-view") ?? ""))) {
@@ -1098,12 +1114,102 @@ export class Relay {
   /** After a good signature: bind signed-only to the current token and, during a rotation (P04-022), the next one too,
    *  so promoting the next token never reopens the bearer; rotating to a token never bound stays the owner's way back. */
   private async bindSignedOnly(now: number): Promise<void> {
-    const want = [await sha256Hex(this.opts.relayToken), ...(this.opts.relayTokenNext ? [await sha256Hex(this.opts.relayTokenNext)] : [])];
+    const want = await this.tokensNow();
     const bound = this.boundTokens();
     if (bound !== null && bound.length > 0 && want.every((h) => bound.includes(h))) return;
     let at = new Date(now).toISOString();
     if (await this.signedOnly()) try { const o = JSON.parse(this.get(SIGNED_SYNC_SINCE) ?? "null") as { at?: unknown } | null; if (typeof o?.at === "string") at = o.at; } catch { /* a fresh time */ }
     this.put(SIGNED_SYNC_SINCE, JSON.stringify({ at, token_sha256s: want }));
+  }
+
+  /**
+   * Why a request is not the runner's own, or when it signed it: its signature over this path and body, used once (./relaySig.ts),
+   * and, once a key of the runner's own is pinned, that key's signature over the same. Its syncs and its card answers alike.
+   */
+  private async runnerSigned(req: Request, pin: RunnerPin | null, path: string, text: string, now: number): Promise<{ why: string } | { why: null; ts: number }> {
+    const sig = req.headers.get(RELAY_SIG_HEADER);
+    this.sql.exec("DELETE FROM relay_nonces WHERE at < ?", now - RELAY_NONCE_TTL_MS);
+    const seen = (n: string) => this.sql.exec("SELECT 1 FROM relay_nonces WHERE nonce = ?", n).toArray().length > 0;
+    // P04-022: during a rotation the next token signs too; outside one, only the current token does.
+    let c = await checkRelaySignature(this.opts.relayToken, sig, "POST", path, text, now, seen);
+    if (!c.ok && this.opts.relayTokenNext && /does not match/.test(c.why)) c = await checkRelaySignature(this.opts.relayTokenNext, sig, "POST", path, text, now, seen);
+    if (!c.ok) return { why: c.why };
+    if (pin) {
+      const r = await checkRunnerSignature(pin.key, req.headers.get(RUNNER_SIG_HEADER), sig!, "POST", path, text);
+      if (!r.ok) return { why: r.why };
+    }
+    this.sql.exec("INSERT INTO relay_nonces (nonce, at) VALUES (?, ?)", c.nonce, now);
+    return { why: null, ts: c.ts };
+  }
+
+  private readonly asks: CardAsks;
+  /**
+   * Airwallex asks whether a card charge may go through (./cardAsk.ts): x-signature is HMAC-SHA256 of x-nonce in base64,
+   * and the nonce begins with the time. The runner checks both again, and that a nonce is used once.
+   */
+  private async cardAsk(req: Request): Promise<Response> {
+    const secret = this.opts.cardAskSecret;
+    if (!secret) return error(503, "card questions are not set up on this relay");
+    const text = await cappedText(req, CARD_ASK_MAX_BYTES);
+    if (text === null) return error(413, "question too large");
+    const nonce = req.headers.get("x-nonce") ?? "", signature = req.headers.get("x-signature") ?? "", ts = /^(\d{13})\.[\x21-\x7e]{8,200}$/.exec(nonce)?.[1];
+    const want = btoa((await hmacHex(secret, nonce)).replace(/../g, (h) => String.fromCharCode(parseInt(h, 16))));
+    if (!ts || !(Math.abs(this.now().getTime() - Number(ts)) <= HOOK_TOLERANCE_MS) || signature.length !== 44 || !(await sameSecret(signature, want))) {
+      this.countFailure(req);
+      return error(401, "bad or missing signature");
+    }
+    const event = askedEvent(text);
+    return event ? json(200, await this.asks.ask({ event_id: event, nonce, signature, body: text })) : error(400, "malformed question");
+  }
+
+  /** The runner's side of it: its answers, and the next questions. Signed as its sync is; a bearer token is refused. */
+  private async cardTurn(req: Request): Promise<Response> {
+    if (!isJsonType(req.headers.get("content-type"))) return error(415, UNSUPPORTED);
+    const body = await readJson(req, CARD_ASK_MAX_BYTES);
+    if (body === null) return error(413, "too large");
+    let pin: RunnerPin | null;
+    try { pin = await this.runnerPin(); } catch { return error(401, "the runner key this relay holds does not read: no answer is taken"); }
+    const { why } = await this.runnerSigned(req, pin, RUNNER_CARD_PATH, body?.text ?? "", this.now().getTime());
+    if (why) return error(401, `the signature is refused: ${why}`);
+    const answers = body !== undefined && isObject(body.value) && Array.isArray(body.value.answers) && body.value.answers.length <= MAX_WAITING ? body.value.answers.map((a) => CardAnswer.safeParse(a)) : null;
+    if (!answers || answers.some((a) => !a.success)) return error(400, "malformed answers");
+    return json(200, await this.asks.turn(answers.flatMap((a) => (a.success ? [a.data] : []))));
+  }
+
+  /** The tokens a binding is made to: the one in force and, during a rotation (P04-022), the next one. */
+  private async tokensNow(): Promise<string[]> {
+    return [await sha256Hex(this.opts.relayToken), ...(this.opts.relayTokenNext ? [await sha256Hex(this.opts.relayTokenNext)] : [])];
+  }
+
+  /** The runner key in force; null when none is, or when RELAY_TOKEN is one it was never used under. Throws when the value does not read. */
+  private async runnerPin(): Promise<RunnerPin | null> {
+    const v = this.get(RUNNER_KEY_PIN);
+    if (v === null) return null;
+    const o = JSON.parse(v) as RunnerPin;
+    if (!RUNNER_KEY.test(o.key) || typeof o.since !== "string" || !Array.isArray(o.token_sha256s)) throw new Error("not a runner key");
+    return o.token_sha256s.includes(await sha256Hex(this.opts.relayToken)) ? o : null;
+  }
+
+  /** After a good sync: a key it offers takes the pin's place when the offer is this one's, and the pin follows the tokens of now. */
+  private async takeRunnerKey(req: Request, pin: RunnerPin | null, offer: { key: string; proof: string; from: string } | null, now: Date): Promise<RunnerPin | null> {
+    const from = pin ? await runnerKeyId(pin.key) : BY_TOKEN;
+    const tokens = await this.tokensNow();
+    // An offer made for another state than this one (an answer that got lost, a token changed since) is left: the answer
+    // says which key is held, and the runner offers again from there.
+    const taken = offer && offer.from === from && offer.key !== pin?.key ? offer : null;
+    const keyId = taken ? await runnerKeyId(taken.key) : "";
+    const stored = this.get(RUNNER_KEY_PIN);
+    // From here to the write nothing waits: another sync that changed the key meanwhile is never overwritten.
+    const held = stored === null ? null : JSON.parse(stored) as RunnerPin;
+    if (pin ? held?.key !== pin.key : held?.token_sha256s.includes(tokens[0]!)) return held;
+    if (taken) {
+      const next: RunnerPin = { key: taken.key, since: now.toISOString(), token_sha256s: tokens };
+      this.put(RUNNER_KEY_PIN, JSON.stringify(next));
+      this.securityEvent("key.created", req, "POST /api/runner/sync", 200, { what: "runner_key", key_id: keyId, introduced_by: from, ...(pin ? {} : { after_a_new_relay_secret: held !== null }) });
+      return next;
+    }
+    if (pin && tokens.some((t) => !pin.token_sha256s.includes(t))) this.put(RUNNER_KEY_PIN, JSON.stringify({ ...pin, token_sha256s: tokens }));
+    return pin;
   }
 
   private async sync(req: Request): Promise<Response> {
@@ -1112,7 +1218,10 @@ export class Relay {
     // signed sync: from then on the bearer is refused for good (the runner was upgraded; a bearer now is a replayed or
     // stolen token, not an old runner). A signature that is present but wrong is refused, never retried as a bearer.
     const sig = req.headers.get(RELAY_SIG_HEADER);
+    let pin: RunnerPin | null;
+    try { pin = await this.runnerPin(); } catch { return error(401, "the runner key this relay holds does not read: no sync is taken"); }
     if (sig === null) {
+      if (pin) return error(401, "this relay takes syncs signed by the runner's own key only: the bearer token is refused");
       if (await this.signedOnly()) return error(401, "this relay takes signed syncs only (since the runner first signed one): the bearer token is refused");
       const auth = req.headers.get("authorization") ?? "";
       const given = auth.startsWith("Bearer ") ? auth.slice(7) : "";
@@ -1121,22 +1230,32 @@ export class Relay {
     if (!isJsonType(req.headers.get("content-type"))) return error(415, UNSUPPORTED);
     const body = await readJson(req, MAX_STATE_BYTES);
     if (body === null) return error(413, "state too large");
+    // A sync that was signed before the last one taken here (25 Dec 2026, P09-029): held up on the way, by the network or by
+    // somebody who sits on it. Its nonce is new, so the replay check lets it in.
+    let late = false;
     if (sig !== null) {
-      const now = this.now().getTime();
-      this.sql.exec("DELETE FROM relay_nonces WHERE at < ?", now - RELAY_NONCE_TTL_MS);
-      const seen = (n: string) => this.sql.exec("SELECT 1 FROM relay_nonces WHERE nonce = ?", n).toArray().length > 0;
-      // P04-022: during a rotation the next token signs too; outside one, only the current token does.
-      let c = await checkRelaySignature(this.opts.relayToken, sig, "POST", "/api/runner/sync", body?.text ?? "", now, seen);
-      if (!c.ok && this.opts.relayTokenNext && /does not match/.test(c.why)) c = await checkRelaySignature(this.opts.relayTokenNext, sig, "POST", "/api/runner/sync", body?.text ?? "", now, seen);
-      if (!c.ok) return error(401, `the sync's signature is refused: ${c.why}`);
-      this.sql.exec("INSERT INTO relay_nonces (nonce, at) VALUES (?, ?)", c.nonce, now);
+      const now = this.now().getTime(), c = await this.runnerSigned(req, pin, "/api/runner/sync", body?.text ?? "", now);
+      if (c.why !== null) return error(401, `the sync's signature is refused: ${c.why}`);
       await this.bindSignedOnly(now);
+      late = c.ts < Number(this.get("sync_ts") ?? 0);
+      if (!late) this.put("sync_ts", String(c.ts));
     }
     if (body === undefined || !isObject(body.value) || typeof body.value.state_hash !== "string") return error(400, "malformed sync");
-    const { state_hash, state, acks, hook_acks } = body.value;
+    const { state_hash, state, acks, hook_acks, runner_key } = body.value;
     const now = this.now();
-    if (state !== undefined) {
-      if (!isObject(state) || !isObject(state.snapshot) || !isObject(state.approvals)) return error(400, "malformed state");
+    // Only a signed sync introduces a key, and only one whose holder shows it has it.
+    let offer: { key: string; proof: string; from: string } | null = null;
+    if (runner_key !== undefined && sig !== null) {
+      if (!isObject(runner_key) || typeof runner_key.key !== "string" || typeof runner_key.proof !== "string" || typeof runner_key.from !== "string") return error(400, "malformed runner key");
+      offer = { key: runner_key.key, proof: runner_key.proof, from: runner_key.from };
+      if (!(await checkRunnerKeyProof(offer.from, offer.key, offer.proof))) return error(400, "the new runner key did not sign for itself: refused");
+    }
+    if (sig !== null) pin = await this.takeRunnerKey(req, pin, offer, now);
+    if (state !== undefined && (!isObject(state) || !isObject(state.snapshot) || !isObject(state.approvals))) return error(400, "malformed state");
+    // The state of a late sync takes nothing back: a passkey that was revoked, a payment that is done. It counts only when
+    // its ledger went on since (the runner's clock was set back): the answer below asks for the state again otherwise.
+    const stale = late && !(isObject(state) && isObject(state.approvals) && Number(state.approvals.ledger_seq) > Number(this.state()?.approvals.ledger_seq ?? 0));
+    if (isObject(state) && isObject(state.snapshot) && !stale) {
       // A tamper alarm the runner reports for the first time is a security event (once, not on every sync).
       const codes = (h: unknown): string[] => (isObject(h) && Array.isArray(h.alerts) ? h.alerts.map((a) => (isObject(a) && typeof a.code === "string" ? a.code : "")).filter((c) => TAMPER_CODE.test(c)) : []);
       const before = codes(this.state()?.snapshot.health);
@@ -1146,13 +1265,14 @@ export class Relay {
       // A proposal newly waiting for the CFO (above an agent's limit): tell the phones that asked. Never the terms.
       try { await this.pushNew(state as unknown as StoredState); } catch { /* a failed notice never fails the sync */ }
     }
-    this.put("synced_at", now.toISOString());
+    if (!stale) this.put("synced_at", now.toISOString()); // a late one says nothing of a runner that is there now
     this.pruneSecurityLog();
     if (Array.isArray(acks)) {
       for (const a of acks) {
         if (!isObject(a) || typeof a.ticket !== "string" || typeof a.status !== "string" || !ACK_STATUSES.has(a.status)) continue;
         const message = typeof a.message === "string" ? a.message.slice(0, 500) : null;
-        this.sql.exec("UPDATE inbox SET status = ?, message = ?, updated_at = ? WHERE ticket = ?", a.status, message, now.toISOString(), a.ticket);
+        // What was paid or stopped stays said: an earlier verdict that arrives after it does not take it back.
+        this.sql.exec("UPDATE inbox SET status = ?, message = ?, updated_at = ? WHERE ticket = ? AND NOT (status IN ('executed', 'failed') AND ? NOT IN ('executed', 'failed'))", a.status, message, now.toISOString(), a.ticket, a.status);
       }
     }
     // Answered tickets are kept an hour for the phone to read; unanswered ones are dropped after thirty minutes.
@@ -1163,7 +1283,9 @@ export class Relay {
     if (Array.isArray(hook_acks)) for (const id of hook_acks.slice(0, 200)) if (typeof id === "string") this.sql.exec("DELETE FROM hooks WHERE id = ?", id);
     this.sql.exec("DELETE FROM hooks WHERE received_at <= ?", new Date(now.getTime() - HOOK_KEEP_MS).toISOString());
     const hooks = this.sql.exec("SELECT id, ts, signature, body FROM hooks ORDER BY received_at, id LIMIT ?", HOOKS_PER_SYNC).toArray();
-    return json(200, { need_state: this.get("state_hash") !== state_hash, inbox, hooks });
+    return json(200, { need_state: this.get("state_hash") !== state_hash, inbox, hooks,
+      // Only to a runner that signs with a key of its own: which one this relay holds (null: none, so it offers one).
+      ...(req.headers.get(RUNNER_SIG_HEADER) !== null ? { runner_key: pin ? { key_id: await runnerKeyId(pin.key), since: pin.since } : null } : {}) });
   }
 
   /**

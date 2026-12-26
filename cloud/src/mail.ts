@@ -9,6 +9,8 @@ import { randomToken, sha256Hex } from "./crypto.js";
 import { logEvent } from "./log.js";
 import { senderAuthOf } from "./mailAuth.js";
 import { isGateRefusal, requireOwnInvoicesOpen } from "./pilotAgreement.js";
+import { tellEveryOwner, type OwnerNoticeEnv } from "./ownerNotice.js";
+import { mailRoom, type PlatformStorage, type StorageQuota } from "./storageQuota.js";
 import type { Blobs, Sql } from "./store.js";
 import { TenantDb, WriteConflict } from "./tenant.js";
 
@@ -39,7 +41,7 @@ export function slugOf(address: string, domain: string): string | null {
   return m[1]!.toLowerCase();
 }
 
-export async function receiveEmail(sql: Sql, blobs: Blobs, msg: InboundEmail, opts: { domain: string; now: Date; quota?: { messagesPerDay: number; bytesPerDay: number } }): Promise<{ queued: boolean; reason?: string; id?: string }> {
+export async function receiveEmail(sql: Sql, blobs: Blobs, msg: InboundEmail, opts: { domain: string; now: Date; quota?: { messagesPerDay: number; bytesPerDay: number }; storage?: { company?: StorageQuota; platform?: PlatformStorage }; /** How the owners are told by e-mail and webhook; without it their security events still say it. */ tell?: OwnerNoticeEnv }): Promise<{ queued: boolean; reason?: string; id?: string }> {
   const refuse = (reason: string) => { msg.setReject(reason); return { queued: false, reason }; };
   if (!opts.domain) return refuse("this address does not take mail");
   const slug = slugOf(msg.to, opts.domain);
@@ -98,6 +100,17 @@ export async function receiveEmail(sql: Sql, blobs: Blobs, msg: InboundEmail, op
   if (b > quota.bytesPerDay) {
     await giveBack();
     return refuse("this address's daily quota is used up; try again tomorrow");
+  }
+  // Kept mail counts toward the company's storage and every company's together (./storageQuota.ts): a daily quota alone
+  // let strangers fill the database in weeks. The sender hears only that it was not taken.
+  if (!(await mailRoom(sql, tenant.id, bytes.length, opts.now, opts.storage?.company, opts.storage?.platform))) {
+    await giveBack();
+    logEvent("error", "mail.no_room", { tenant: tenant.id, bytes: bytes.length }, opts.now);
+    // An invoice that bounces is one nobody here sees: the owners hear it, once a day.
+    try {
+      if ((await bump(sql, `mail-no-room:${tenant.id}`, day, 1)) === 1) await tellEveryOwner(opts.tell ?? { sql }, tenant.id, { kind: "mail.no_room", actor: "purser", hook: "security.mail_no_room", detail: {} }, opts.now);
+    } catch (e) { logEvent("error", "mail.no_room_untold", { tenant: tenant.id, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }, opts.now); }
+    return refuse("this address cannot take mail right now; try again later");
   }
   const key = mailBlobKey(tenant.id, sha);
   // The bytes first (same message, same key: a second delivery writes the same bytes), then the row. Two deliveries

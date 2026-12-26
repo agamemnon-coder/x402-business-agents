@@ -244,22 +244,27 @@ export async function bookedEntries(db: TenantDb, from: string | null, to: strin
 /** Bills on the list "needs a code" the page shows; the count is of all of them. */
 export const NEEDS_SHOWN = 100;
 
-/** GET /v1/books/codes: the company's codes, the ones of Purser's they stand for, and what still needs a code. */
-export async function codesView(db: TenantDb): Promise<unknown> {
-  const [tables, ledger] = await Promise.all([codeTables(db), ledgerOf(db)]);
-  const { needs, bills: ready } = await bookedBills(db, null, null, { tables, ledger });
+/**
+ * GET /v1/books/codes: the company's codes, the ones of Purser's they stand for, and what still needs a code. `only`: the
+ * codes and the choices alone, for the card on a bill's own page; the ledger and the bills are then not read at all.
+ */
+export async function codesView(db: TenantDb, only = false): Promise<unknown> {
+  const [tables, ledger] = await Promise.all([codeTables(db), only ? [] : ledgerOf(db)]);
   // Only what the books use, and the cost accounts a bill can go to: a short list to fill in, not a whole chart.
   const used = new Set(ledger.flatMap((e) => e.lines.map((l) => l.account)));
   const usedVat = new Set(ledger.flatMap((e) => e.lines.map((l) => l.vat_code)).filter((v): v is string => !!v));
   const accounts = Object.entries(ACCOUNT_NAMES).filter(([c]) => used.has(c) || /^[56]\d{3}$/.test(c)).sort(([a], [b]) => a.localeCompare(b));
   const { updated_at, ...own } = tables;
-  return {
+  const codes = {
     own, updated_at,
     ours: {
       account: accounts.map(([code, name]) => ({ code, name, cost: /^[56]\d{3}$/.test(code), used: used.has(code) })),
       cost_centre: Object.entries(COST_CENTRE_NAMES).map(([code, name]) => ({ code, name })),
       vat: Object.values(VAT_CODES).filter((v) => v.kind === "purchase" || usedVat.has(v.code)).map((v) => ({ code: v.code, name: v.label, rate: v.rate, used: usedVat.has(v.code), claimed: !v.notClaimed })),
     },
-    needs: needs.slice(0, NEEDS_SHOWN), needs_total: needs.length, ready: ready.length,
   };
+  if (only) return codes;
+  const { needs, bills: ready } = await bookedBills(db, null, null, { tables, ledger });
+  const booked = new Set([...standingAccruals(ledger).values()].flatMap((e) => e.lines.map((l) => l.own_account)).filter((a): a is string => !!a));
+  return { ...codes, booked: [...booked].sort(), needs: needs.slice(0, NEEDS_SHOWN), needs_total: needs.length, ready: ready.length };
 }

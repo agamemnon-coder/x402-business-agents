@@ -73,10 +73,10 @@ export const SYSTEM_UNITS: readonly string[] = [
   "purser-guard.timer", "purser-update-stage.timer", "purser-integrity.timer", "purser-integrity-fsck.timer",
   "purser-vault-seed.service", "purser-vault.service", "purser-firstboot.service", "purser-uptime.service",
   "purser-vpn-killswitch.service", "purser-seal-check.service", "purser-honey-plant.service", "purser-tpm-lockout.service",
-  "purser-efi-label.service", "purser-vault-prompt.service", "usbguard.service", "auditd.service",
+  "purser-efi-label.service", "purser-vault-prompt.service", "usbguard.service", "auditd.service", "purser-boot-health.timer",
 ];
 /** The desktop user's units (systemctl --global enable): the apps' socket and its service, the fetch proxy. */
-export const USER_UNITS: readonly string[] = ["purser-desk.socket", "purser-desk.service", "purser-fetch.socket", "purser-filemanager1.service"];
+export const USER_UNITS: readonly string[] = ["purser-desk.socket", "purser-desk.service", "purser-fetch.socket", "purser-filemanager1.service", "purser-daynight.timer"];
 export const USER_SOCKETS: readonly string[] = ["purser-desk.socket", "purser-fetch.socket"];
 /** The keys purser-desk imports (ImportCredential=), each sealed from Settings: only whether its file exists. */
 export const CREDENTIALS: readonly { id: string; label: string }[] = [
@@ -225,7 +225,7 @@ export async function runDoctor(p: Probe, o: { firstboot?: boolean } = {}): Prom
       : { id: "desktop.icons", group: "desktop", level: "ok", label: "Purser icon theme", detail: "Installed, with its cache." });
   if (!p.root && iconOk) {
     const g = p.run("gsettings", ["get", "org.gnome.desktop.interface", "icon-theme"]);
-    if (g.status === 0 && g.stdout.trim() !== "'Purser'") add({ id: "desktop.icons.chosen", group: "desktop", level: "warn", label: "Icon theme in use", detail: `${clip(g.stdout, 40)}, not Purser.`, fix: "gsettings reset org.gnome.desktop.interface icon-theme" });
+    if (g.status === 0 && !/^'Purser(-Day)?'$/.test(g.stdout.trim())) add({ id: "desktop.icons.chosen", group: "desktop", level: "warn", label: "Icon theme in use", detail: `${clip(g.stdout, 40)}, not Purser.`, fix: "gsettings reset org.gnome.desktop.interface icon-theme" });
   }
 
   // Security: USBGuard, the firewall zone, first boot, Purser's state folder.

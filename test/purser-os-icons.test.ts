@@ -7,8 +7,9 @@ import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFile
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { iconThemeFor } from "../appliance/workstation/rootfs/usr/share/gnome-shell/extensions/purser@purser.os/state.js";
 import { GRADIENT, PALETTE } from "../appliance/shell/src/brand.js";
-import { CATEGORY_TILES, categoryIcon, categoryIconName, FAMILY, GLYPHS, shellIcons, SYSTEM_APPS, SYSTEM_ICONS, systemIcon, THEME_INDEX } from "../appliance/workstation/branding/icons.js";
+import { appIcon, CATEGORY_TILES, categoryIcon, categoryIconName, dayIcons, FAMILY, FAMILY_DAY, GLYPHS, PURSER_APPS, shellIcons, SYSTEM_APPS, SYSTEM_ICONS, systemIcon, THEME_INDEX, THEME_INDEX_DAY } from "../appliance/workstation/branding/icons.js";
 
 const ROOT = "appliance/workstation/rootfs/usr/share";
 const APPS = join(ROOT, "applications");
@@ -31,10 +32,73 @@ describe("Purser OS's app icons", () => {
     }
   });
 
-  it("the image build refuses an app whose icon is missing and writes the icon cache", () => {
+  it("one app, one icon: every launcher has its own glyph, and every file is what the one table makes", () => {
+    expect(desktops.map((f) => iconOf(f)).sort()).toEqual(desktops.map((f) => f.replace(/\.desktop$/, "")).sort());
+    expect(readdirSync(ICONS).filter((f) => f.startsWith("os.purser.")).sort()).toEqual(Object.keys(PURSER_APPS).map((c) => `os.purser.${c}.svg`).sort());
+    for (const c of Object.keys(PURSER_APPS)) expect(readFileSync(join(ICONS, `os.purser.${c}.svg`), "utf8"), c).toBe(appIcon(c));
+    const drawn = Object.values(PURSER_APPS).map((a) => a.glyph.join("|"));
+    expect(new Set(drawn).size).toBe(drawn.length);
+  });
+
+  it("the image build refuses an app whose icon is missing, by night or by day, and writes the icon cache", () => {
     const cf = readFileSync("appliance/workstation/Containerfile", "utf8");
     expect(cf).toMatch(/names icon \$i, which is not in the image/);
     expect(cf).toContain("gtk-update-icon-cache --force --ignore-theme-index /usr/share/icons/hicolor");
+    expect(cf).toMatch(/\[ -f "\/usr\/share\/icons\/Purser-Day\/scalable\/apps\/\$i\.svg" \] \|\| \{ echo "\$f names icon \$i, which has no day tile" >&2; exit 1; \}/);
+    expect(cf).toContain("gtk-update-icon-cache --force /usr/share/icons/Purser-Day;");
+  });
+});
+
+// Light and dark (X-591-044): by day the same apps on light tiles, in a second theme with the same names; the shell's
+// extension moves between the two when the look turns. The apps' own pages draw the same tiles from the same colours.
+describe("the icon set by day", () => {
+  const DAY = join(ROOT, "icons/Purser-Day");
+  const lum = (hex: string) => { const n = (i: number) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * n(1) + 0.7152 * n(3) + 0.0722 * n(5); };
+  const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x! + 0.05) / (y! + 0.05); };
+
+  it("has every icon the night has, each what the generator makes, and takes the rest from Purser", () => {
+    const night = [...readdirSync(ICONS).filter((f) => f.startsWith("os.purser.")), ...readdirSync(join(ROOT, "icons/Purser/scalable/apps"))].sort();
+    expect(readdirSync(join(DAY, "scalable/apps")).sort()).toEqual(night);
+    const made = dayIcons();
+    for (const f of night) expect(readFileSync(join(DAY, "scalable/apps", f), "utf8"), f).toBe(made[f.replace(/\.svg$/, "")]);
+    expect(readFileSync(join(DAY, "index.theme"), "utf8")).toBe(THEME_INDEX_DAY);
+    expect(THEME_INDEX_DAY).toContain("Inherits=Purser,Adwaita,hicolor");
+  });
+
+  it("every glyph reads on its own tile, by day and by night (3 to 1, what a picture needs), and each tile is on its side of the light", () => {
+    for (const [look, fam] of [["day", FAMILY_DAY], ["night", FAMILY]] as const) for (const [name, f] of Object.entries(fam)) {
+      for (const g of f.glyph) for (const b of f.bg) expect(ratio(g, b), `${look} ${name}: ${g} on ${b}`).toBeGreaterThanOrEqual(3);
+      if (look === "day") for (const b of f.bg) expect(lum(b), name).toBeGreaterThan(0.5);
+    }
+    // A night tile left by day is what this refuses.
+    expect(lum(FAMILY.navy.bg[0])).toBeLessThan(0.5);
+  });
+
+  it("the look turns the icons with it, and leaves another project's icons alone", () => {
+    expect(iconThemeFor("prefer-dark", "Purser-Day")).toBe("Purser");
+    expect(iconThemeFor("prefer-light", "Purser")).toBe("Purser-Day");
+    expect(iconThemeFor("default", "Purser")).toBe("Purser-Day");
+    expect(iconThemeFor("prefer-dark", "Purser")).toBeNull();
+    expect(iconThemeFor("prefer-light", "Papirus")).toBeNull();
+    const ext = readFileSync(join(ROOT, "gnome-shell/extensions/purser@purser.os/extension.js"), "utf8");
+    expect(ext).toContain('connect("changed::color-scheme", () => this._syncIcons())');
+    expect(ext).toContain("this._look.disconnect(this._lookId)");
+  });
+
+  it("an app's page draws the same glyph in the same family's colours as the app grid", () => {
+    const js = readFileSync("appliance/workstation/ui/desk.js", "utf8"), css = readFileSync("appliance/workstation/ui/paper.css", "utf8");
+    const page: Record<string, string> = { SecurityCenter: "security", Knowledge: "kb", TaskManager: "taskman", Observability: "observe" };
+    const famOf = /var FAMILY_OF = \{(.*?)\};/s.exec(js)![1]!;
+    for (const [cls, a] of Object.entries(PURSER_APPS)) {
+      if (["Browser", "CloudBrowser", "Turnstone"].includes(cls)) continue; // programs of their own, no page of the desk
+      const id = page[cls] ?? cls.toLowerCase();
+      expect(JSON.parse(new RegExp(`^ {4}${id}: (\\[.*\\]),$`, "m").exec(js)![1]!), cls).toEqual(a.glyph);
+      expect(famOf, cls).toMatch(new RegExp(`\\b${id}: "${a.family}"`));
+    }
+    const [day, night] = css.slice(0, css.indexOf("/* Ground and type")).split("@media (prefers-color-scheme: dark)").filter((x) => x.includes(".fam-"));
+    for (const [part, fam] of [[day, FAMILY_DAY], [night, FAMILY]] as const) for (const [n, f] of Object.entries(fam)) {
+      expect(part).toContain(`.fam-${n} { --ic-b1: ${f.bg[0]}; --ic-b2: ${f.bg[1]}; --ic-e: ${f.edge}; --ic-g1: ${f.glyph[0]}; --ic-g2: ${f.glyph[1]}; }`);
+    }
   });
 });
 

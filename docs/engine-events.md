@@ -78,6 +78,9 @@ can be built and tested now against rows made by hand with these exact fields.
 | `ap.status` | `status` (the new one), `from`, `proposal_id` |
 | `ap.duplicate_document` | `invoice_id` |
 | `ap.read_again` | `try`, `of` (a PDF a busy isolate did not get to, read again by the alarm) |
+| `ap.booking_changed` | `posts_in` (a person changed how a bill is booked: the month it lands in; who, why and the lines stay in the audit log) |
+| `ap.booking_change_refused` | none (a person's change of a booking was refused and nothing changed; the bill may be unpaid) |
+| `ap.booking_refused` | none (an alarm: a paid payout is not what the CFO signed, so it is not booked as paid) |
 | `ap.check_again` | `try`, `of` (a held invoice whose PDF could not be opened when it was to be checked again, checked again by the alarm) |
 | `proposal.created` | `kind` |
 | `proposal.approved` | `method` |

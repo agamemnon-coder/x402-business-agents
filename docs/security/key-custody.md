@@ -15,8 +15,9 @@
 Purser signs two kinds of record meant to be checked for years: the audit checkpoints and the signed manifests of the
 audit pack and the compliance evidence, each hybrid Ed25519 + ML-DSA-65 ([post-quantum.md](post-quantum.md)). The
 runner's key is a PKCS#8 file (`PURSER_CHECKPOINT_KEY_FILE`); Purser Cloud's per-company keys are derived from one
-Worker secret (`PURSER_CLOUD_CHECKPOINT_KEY`); and the ML-DSA-65 key is derived from the Ed25519 seed in both
-(`src/audit/pq.ts`). Since 4 December 2026 the backups of those roots are split 2 of 3 with Shamir's Secret Sharing
+Worker secret (`PURSER_CLOUD_CHECKPOINT_KEY`), the ML-DSA-65 key from each Ed25519 seed (`src/audit/pq.ts`). On the
+runner the ML-DSA key is a secret of its own for every key made since 25 December 2026 (`src/audit/pqSeed.ts`): two
+files, to be kept in two places, and one of them signs nothing that verifies. Since 4 December 2026 the backups of those roots are split 2 of 3 with Shamir's Secret Sharing
 ([key-management.md](key-management.md#splitting-the-root-keys)), but each key is still **whole wherever it signs**.
 This page is what removes that: threshold signing for the classical key, a KMS or an HSM for the post-quantum one, and
 one interface that every custodian sits behind. Test money only; none of it is wired into the signing path yet
@@ -27,7 +28,7 @@ one interface that every custodian sits behind. Test money only; none of it is w
 | | Today (test money) | When real money flows |
 |---|---|---|
 | Runner's checkpoint key (Ed25519) | One PEM file, mode 0600, read by the runner; backup split 2 of 3 (`npm run key-split`) | A FROST 2-of-3 quorum (`npm run frost`): the key never exists whole after the dealer; or an Ed25519 key in AWS KMS (`ECC_NIST_EDWARDS25519`) or an HSM |
-| Its ML-DSA-65 half | Derived from the Ed25519 seed (HKDF-SHA-256) | Its own key, generated in AWS KMS (`ML_DSA_65`, FIPS 140-3 Level 3 HSMs), Cloud KMS (`PQ_SIGN_ML_DSA_65_EXTERNAL_MU`, software protection level) or a PKCS#11 v3.2 HSM (`CKM_ML_DSA`): no standardized threshold ML-DSA exists ([below](#the-post-quantum-half)) |
+| Its ML-DSA half | A second file, mode 0600, made from its own random bytes (`PURSER_CHECKPOINT_PQ_KEY_FILE`, since 25 Dec 2026); for a key made before, derived from the Ed25519 seed (HKDF-SHA-256) until its next rotation | Its own key, generated in AWS KMS (`ML_DSA_65`, FIPS 140-3 Level 3 HSMs), Cloud KMS (`PQ_SIGN_ML_DSA_65_EXTERNAL_MU`, software protection level) or a PKCS#11 v3.2 HSM (`CKM_ML_DSA`): no standardized threshold ML-DSA exists ([below](#the-post-quantum-half)) |
 | Purser Cloud's per-company keys | Derived in the Worker from one secret | A KMS key per company, or per tier of company, behind the same `Signer` ([below](#one-interface-five-custodians)) |
 | Who can sign | Whoever reads the file or the Worker secret | t custodians together (FROST), and whoever the KMS key policy lets call Sign, with every call logged by the KMS |
 
@@ -116,8 +117,8 @@ and off the money path. The options, as they stand:
    it signs inside one HSM or KMS, or option 2 with SLH-DSA keys. Cloud KMS offers `PQ_SIGN_SLH_DSA_SHA2_128S`.
 4. **Wait for NIST's process** and adopt a threshold ML-DSA or SLH-DSA once one is specified and analysed.
 
-**Splitting the checkpoint key with `--import` does not by itself remove the whole seed**: the ML-DSA-65 half is
-derived from that seed (`src/audit/pq.ts`). To end whole-key custody, the ML-DSA-65 key must move too (option 1 or 2),
+**Splitting the checkpoint key with `--import` does not by itself remove the whole seed** of a key made before 25
+December 2026: its ML-DSA-65 half is derived from that seed (`src/audit/pq.ts`). To end whole-key custody, the ML-DSA-65 key must move too (option 1 or 2),
 introduced by a key rotation the old key signs ([key-management.md](key-management.md#rotation)), after which the seed
 is destroyed.
 

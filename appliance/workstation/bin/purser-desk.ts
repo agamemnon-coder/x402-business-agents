@@ -16,6 +16,6 @@ const backend = liveBackend({ warm: true });
 // The bundle is checked at start and named on / and in GET /healthz, with which back ends listen (../src/health.ts).
 listenLocal(createDesk({ uiDir: process.env.PURSER_DESK_UI ?? "/usr/share/purser/desk", distDir: process.env.PURSER_DESK_DIST ?? "/usr/lib/purser/workstation", backends: () => probeBackends(), backend, port }), port);
 const runtime = process.env.XDG_RUNTIME_DIR;
-const tick = () => { if (runtime) void deskState(null).then((s) => writeAtomic(join(runtime, "purser", "state.json"), JSON.stringify(s), 0o600)).catch(() => undefined); };
+const tick = () => { if (runtime) void deskState().then((s) => writeAtomic(join(runtime, "purser", "state.json"), JSON.stringify(s), 0o600)).catch(() => undefined); };
 tick();
 setInterval(tick, 15_000);

@@ -21,6 +21,8 @@ import { checkSentence, COMPANY_SYSTEM, maskAccounts, sentenceGate } from "../cl
 import { ASK_MODEL, askBody, type AskModel, type AskRequest, type Block } from "../cloud/src/ask/model.js";
 import { COMPANY_TOOLS } from "../cloud/src/ask/tools.js";
 import { askPromptSha256 } from "../cloud/src/ask/audit.js";
+import { useCloudPqSecret } from "../cloud/src/pqSigning.js";
+import { makeSecurityCheckpoint } from "../cloud/src/securityCheckpoints.js";
 import { READ_TOOLS } from "../cloud/src/claude/mcp.js";
 import { EN, NL } from "./fakes/apInvoices.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
@@ -427,13 +429,37 @@ describe("X-PLAN-115: the model and the prompt in each answer's provenance", () 
   });
 
   it("X-PLAN-064: the answer's own SHA-256 is in its done event and in the company's record of it, so an answer shown later can be checked", async () => {
-    rounds([], ["Nothing waits."]);
+    rounds([], ["Nothing waits [1]."]);
     const a = await askCo("What waits for the CFO?");
-    expect(a.text).toBe("Nothing waits.");
+    expect(a.text).toBe("Nothing waits [1].");
     const row = (await events(A.id, "ask.answer")).at(-1)!;
     const recorded = JSON.parse(row.detail_json) as Record<string, unknown>;
     expect(recorded.answer_sha256).toBe(sha(a.text));
     expect(a.done).toMatchObject({ provenance: { answer_sha256: sha(a.text), record: row.id } });
+  });
+
+  it("X-PLAN-064: quoted words are checked against the record and its signed checkpoints: another word, another company, a changed row and a checkpoint that does not verify are told apart", async () => {
+    rounds([], ["Nothing waits for you today [1]."]);
+    const { text } = await askCo("What waits for the CFO?");
+    const check = async (words: string, key = A.session) => (await c.req("POST", "/v1/ask/company/check", { key, body: { text: words } })).json as Record<string, unknown>;
+    // Newer than the last signed checkpoint: on record, and said to be unsigned.
+    expect(await check(text)).toMatchObject({ on_record: true, answer_sha256: sha(text), model: ASK_MODEL, signed: null });
+    expect((await check(text)).unsigned_why).toMatch(/checkpoint/);
+    // One word another, or another company asking: not on record, and nothing is told of it.
+    for (const no of [await check(text.replace("Nothing", "Something")), await check(text, B.session)]) expect(Object.keys(no).sort()).toEqual(["answer_sha256", "on_record"]);
+    expect((await c.req("POST", "/v1/ask/company/check", { body: { text } })).status).toBe(401);
+    expect((await c.req("POST", "/v1/ask/company/check", { key: A.session, body: { text: "", tenant: B.id } })).status).toBe(400);
+    useCloudPqSecret("made-up checkpoint secret for this test only 0123456789");
+    try {
+      expect(await makeSecurityCheckpoint(c.env.sql, A.id, c.clock.now, { force: true })).toMatchObject({ made: true });
+      expect(await check(text)).toMatchObject({ on_record: true, signed: { checkpoint: 1 } });
+      // The row changed later (another model named): the hash is still found, and no checkpoint stands for it.
+      const row = (await events(A.id, "ask.answer")).at(-1)!;
+      await c.env.sql.run("UPDATE security_events SET detail_json = ? WHERE tenant_id = ? AND id = ?", [row.detail_json.replace(ASK_MODEL, "another-model"), A.id, row.id]);
+      expect(await check(text)).toMatchObject({ on_record: true, model: "another-model", signed: null, unsigned_why: expect.stringMatching(/do not verify/) });
+      await c.env.sql.run("UPDATE security_events SET detail_json = ? WHERE tenant_id = ? AND id = ?", [row.detail_json, A.id, row.id]);
+      expect(await check(text)).toMatchObject({ signed: { checkpoint: 1 } });
+    } finally { useCloudPqSecret(null); }
   });
 });
 

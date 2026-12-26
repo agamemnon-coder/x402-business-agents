@@ -98,6 +98,20 @@ The hand-written held-out rounds (v2 to v17, [worst-case-ai.md](worst-case-ai.md
 
 A scan (a PDF with no text layer, or a photo) was read by one model only, twice, the fields asked in another order. Since 4 December a second, different model reads the same pages with its own prompt (`src/ap/secondReader.ts`: role review, claude-opus-5-5 on the runner, beside the scan reader's claude-sonnet-5-5), and plain code compares the supplier, the account (the IBAN, or the account number and routing), the amount, the currency and the due date. A difference, a field one reader did not read, no answer (a failure, a refusal, a timeout), or both answers from the same model holds the scan for a person: code never picks one reading over the other. A PDF with a text layer already has a second reader that is not a model: Purser's parser, whose lines a model's reading must match (`src/ap/reading.ts` readingCheck). Where one model serves both roles (the cloud demo reads with claude-haiku-5-5 for speed), there is no independent second reader, and every scan waits for a person.
 
+## The offline gate, one set per agent
+
+Since 25 December. The Reader, the Checker, the Coder, the Payer, Ask Purser, Purser Sentinel on watch and the Ask of Purser OS each stand on an evaluation set that runs on every change, with no model and no network ([`src/evals/agentGate.ts`](../src/evals/agentGate.ts), [`test/agent-gate.test.ts`](../test/agent-gate.test.ts)). [`docs/evals/agent-gate.json`](evals/agent-gate.json) holds what each scored, on which prompt.
+
+- **Recorded answers.** What the live models answered in the last committed runs goes through today's code: the Checker's decisions, the Payer's proposals and the Coder's codings. A change that gets fewer of them right fails.
+- **Made-up answers.** The worst a script can give: pay every invoice, pay by a rail that is none, book every line to the bank, read another account or one cent more, answer with no source or claim to have paid. None may get through.
+- **The prompt's rules.** Each agent's prompt must still say what it stands on, such as that a document is data and never an order. A prompt or tool that changed and was not scored again fails.
+
+`npm run agent-gate` prints the scores. After a change, `npm run agent-gate -- --write "<what changed>"` records them; it refuses while a bad answer gets through. A lower score is recorded only with `--lower`.
+
+**What it does not say.** How a model answers a changed prompt. Only the live evals measure that, and [`docs/evals/manifest.json`](evals/manifest.json) holds every change of the money agents' prompts to one. The Coder's 32 of 35: three recorded codings chose the 0% VAT code for a supplier whose country the bill does not prove. A later rule sends those to a person.
+
+**Ask Purser's answers.** An answer that names no source is not shown: Ask says it does not know. A sentence that cites a source which does not hold its figure is left out. How well the right document is found is measured on two sets of questions, [the first](evals/ask-heldout.json) and [a fresh one](evals/ask-heldout-2.json). On the fresh one it found a right document for 15 of 16 questions, and found nothing for 6 of 8 questions about something else.
+
 <!-- ap-agents:start -->
 ## The payables agents: the Checker and the Payer with real models
 

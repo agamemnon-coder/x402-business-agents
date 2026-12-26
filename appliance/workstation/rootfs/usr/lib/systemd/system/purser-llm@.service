@@ -12,6 +12,8 @@ Conflicts=purser-llm-fetch@%i.service
 User=purser-llm
 Group=purser-llm
 ExecStartPre=/usr/bin/node /usr/lib/purser/workstation/purser-llm.mjs verify %i
+# P06-016: its own SELinux domain (selinux/purserws.te); the dash: without the module it starts as before.
+SELinuxContext=-system_u:system_r:purserws_llm_t:s0
 ExecStart=/usr/bin/llama-server --model /var/lib/purser-llm/models/%i.gguf --host 127.0.0.1 --port 8476 --ctx-size 8192 --no-webui
 # Active only once it answers: the proxy behind it waits for this.
 ExecStartPost=/bin/sh -c 'until curl -sf -o /dev/null http://127.0.0.1:8476/health; do sleep 1; done'

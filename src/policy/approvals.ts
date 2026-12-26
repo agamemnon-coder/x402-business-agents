@@ -1,7 +1,7 @@
 // Proposal -> approval -> execution (build plan 2.3). A person approves the hash of the exact terms;
 // the executor runs only if the stored terms still hash to what was approved, once.
 
-import { ALONE_CAP_HELD, aloneCapRefusal } from "./aloneCap.js";
+import { ALONE_CAP_HELD, aloneCapRefusal, gatewayAloneRefusal } from "./aloneCap.js";
 import { confirmationRefusal } from "./confirmationGate.js";
 import { approvalHashOf } from "../metal/ownersExecute.js";
 import type { Json } from "@metalntwx/metal-pay/mandates";
@@ -424,6 +424,9 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     if (decision === "not_within") {
       return no(`${String(currency)} ${String(amount)} is not within the ${args.limit.currency} ${args.limit.amount} the agent may pay alone`);
     }
+    // 25 Dec 2026: nor above what the bank gateway lets through without a signature (src/policy/aloneCap.ts).
+    const gate = practice ? null : gatewayAloneRefusal(db, p.proposal_id, String(amount), args.limit.currency, now);
+    if (gate) return no(`${p.proposal_id}: ${gate}`, "cap");
     const seen = earlierRead();
     if (fourEyes(db, p, undefined, now, { seen })) {
       const unusual = twoPeopleWhy(db, p, undefined, now, seen);

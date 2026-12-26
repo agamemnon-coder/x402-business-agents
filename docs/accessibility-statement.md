@@ -4,7 +4,7 @@
 
 # Accessibility statement
 
-**Purser aims for WCAG 2.2 level AA on its public pages, Purser Cloud and the approval page. This says what was measured on 24 December 2026, what does not meet it yet or is not known, and how to tell us.**
+**Purser aims for WCAG 2.2 level AA on its public pages, Purser Cloud and the approval page. This says what was measured on 24 and 25 December 2026, what does not meet it yet or is not known, and how to tell us.**
 
 [![Target: WCAG 2.2 AA](https://img.shields.io/badge/target-WCAG_2.2_AA-007f78?style=flat-square&labelColor=0b1c2c)](#the-target)&nbsp;[![Status: known gaps](https://img.shields.io/badge/status-known_gaps-46596a?style=flat-square&labelColor=0b1c2c)](#known-gaps)&nbsp;[![Audited by a third party: no](https://img.shields.io/badge/third--party_audit-none-46596a?style=flat-square&labelColor=0b1c2c)](#what-a-person-still-has-to-test)
 
@@ -16,7 +16,7 @@
 
 | Owner | Version | Written | Review by |
 |---|---|---|---|
-| The maintainer | 2.0 | 24 December 2026 (1.0: 30 November 2026) | When a check below changes, and at least on 24 June 2027 |
+| The maintainer | 2.1 | 25 December 2026 (2.0: 24 December, 1.0: 30 November 2026) | When a check below changes, and at least on 24 June 2027 |
 
 ## The target
 
@@ -27,7 +27,7 @@ or EN 301 549 applies to Purser as a business is not assessed here (not legal ad
 
 ## What was measured
 
-In Chromium, on test data, on 24 December 2026. The checks are in the repository and can be run again.
+In Chromium, on test data, on 24 December 2026; the last row on 25 December. The checks are in the repository and can be run again.
 
 | What | How | Where |
 |---|---|---|
@@ -36,6 +36,7 @@ In Chromium, on test data, on 24 December 2026. The checks are in the repository
 | Home, For companies, Answers, the Dutch page, the pilot form | At 320 px, with and without that text spacing: no sideways scroll. The pilot form keeps the focus inside, names what is missing and ties it to the field | [everyone-site.check.ts](../test/browser/everyone-site.check.ts) |
 | The payment signed on `/try/full` | The payee, the whole account number, the amount and "test money" are said with the button | the same |
 | axe-core 4.14.1, WCAG 2.0 to 2.2 A and AA | 42 page views of the public site: 0 serious or critical, 0 moderate or minor. Automatic rules find only part of the problems | [the record](evidence/accessibility-axe-2026-12-24.json), [how it runs](evidence/accessibility-axe.md) |
+| Home, `/try`, the demo, the pilot form, the questions in both languages; Purser Cloud's Home, Invoices, an invoice, Suppliers, Settings; the approval page. Light and dark | axe-core finds nothing at 1280 and 320 px. With Tab: every control reached in order, its focus seen at 3 to 1 and not behind a bar. Fields with an edge of 3 to 1. At 640 px (200%), 320 px (400%) and with the text alone at 200%: no sideways scroll, no text cut off (the crumbs in the portal's bar aside: the title says the same) | [wcag-aa.check.ts](../test/browser/wcag-aa.check.ts) |
 
 ## Help on the page
 
@@ -55,7 +56,8 @@ In Chromium, on test data, on 24 December 2026. The checks are in the repository
 | The payment's terms end after a set time (the page says when). They can't be extended; a new request has to be made and signed | 2.2.1 Timing Adjustable: a limit that protects the payment, but not judged by an outsider | signing |
 | Easy reading and Read it to me are not on the public site or on `/try/full` | none | the site |
 | A few labels are 12 px, such as the tabs at the foot of a phone's screen. They grow with the browser's zoom | none fails; hard to read | Purser Cloud |
-| The site is in English, with one page in Dutch | none | the site |
+| The site is in English, with a page about Purser and the questions in Dutch | none | the site |
+| On a phone the site's Home shows the demo above the text that stands before it in the page. In Chromium the keyboard follows what is seen; in a browser without `reading-flow` it follows the page | 2.4.3 Focus Order: each part still makes sense in that order | Home |
 | Not walked: every other page of the site, the pages for accountants and administrators, PDF exports, Firefox and Safari | not known | |
 
 What is not Purser's own (Airwallex's hosted pages, the film's player, the passkey window of the browser) is its maker's.

@@ -11,7 +11,7 @@ import { checkpointRefusal, resetCheckpointMemory } from "../src/audit/checkpoin
 import { openDb } from "../src/db/open.js";
 import { loadPq, pqVerify } from "../src/audit/pq.js";
 import { sqliteSql } from "../cloud/src/node.js";
-import { anchorSignatureValid, anchorSignerFrom, companyCheckpointKey, companyCheckpoints } from "../cloud/src/engine/checkpoints.js";
+import { anchorSignatureValid, anchorSignerFrom, companyCheckpointKey, companyCheckpoints, ROTATE_AFTER_DAYS } from "../cloud/src/engine/checkpoints.js";
 import { crc32c } from "../src/crypto/signer/gcpKms.js";
 import { googleKmsConfig, openGoogleKmsSigner } from "../src/crypto/signer/googleKmsSigner.js";
 import { serviceAccountAccessToken } from "../src/crypto/signer/googleServiceAccount.js";
@@ -113,6 +113,30 @@ describe("a checkpoint signed through the KMS", { timeout: 60_000 }, () => {
     // The next start trusts the KMS's anchor.
     resetCheckpointMemory();
     expect((await companyCheckpoints({ db: s.db, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, otherLedger: null, now: s.now, anchorSigner: kms })).on).toBe(true);
+  });
+
+  it("the yearly change of the company's own key goes on under the KMS's anchor, also when the KMS did not answer on that day", async () => {
+    await loadPq();
+    const w = world(), s = ledger(), kms = await anchorSignerFrom(w.env, w.access) as KmsSigner;
+    let day = 0;
+    const now = () => new Date(Date.parse("2026-12-10T10:00:00Z") + day * 864e5);
+    const start = (anchorSigner: KmsSigner) => { resetCheckpointMemory(); return companyCheckpoints({ db: s.db, sql: s.sql, tenantId: T, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: SECRET }, otherLedger: null, now, anchorSigner }); };
+    await start(kms);
+    const first = (await sigRow(s.sql))!;
+    day = ROTATE_AFTER_DAYS;
+    // The chain is handed over, its anchor is not signed: held, and nothing is paid.
+    await start({ ...kms, sign: async () => { throw new Error("the KMS does not answer"); } });
+    expect(checkpointRefusal(s.db, "payment", now())).toMatch(/did not sign/);
+    expect((await sigRow(s.sql))!.public_key).toBe(first.public_key);
+    day++;
+    expect((await start(kms)).on).toBe(true);
+    expect(checkpointRefusal(s.db, "payment", now())).toBeNull();
+    const row = (await sigRow(s.sql))!;
+    expect(row.signer).toBe(`gcp-kms:${VERSION}`);
+    expect(row.n).toBeGreaterThan(first.n);
+    expect(anchorSignatureValid(row, [{ publicKey: row.public_key, pqPublicKey: b64u(w.key.publicKey) }])).toBe(true);
+    expect(row.public_key).not.toBe(first.public_key);
+    expect((await start(kms)).on).toBe(true);
   });
 
   it("each request carries the exact digest: FIPS 204's mu over the message and context, its CRC32C, never the message", async () => {

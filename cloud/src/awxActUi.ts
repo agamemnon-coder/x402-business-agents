@@ -24,7 +24,7 @@ export const AWX_CSS = `
 `;
 
 export const AWX_JS = String.raw`
-// --- Airwallex actions (cloud/src/awxActUi.ts) ----------------------------------------------------------------------
+${/* --- Airwallex actions (cloud/src/awxActUi.ts) ---------------------------------------------------------------------- */""}
 const AWX_W={
   en:{h:'Airwallex',awx:'Airwallex sandbox · test money',sim:'Simulated bank · test money',not_yet:'Not planned yet.',
     payee:'Payee (beneficiary id)',payee_bank:'Payee at',twin:'Twin at the simulated bank',check:'Payee bank check',quote:'Quote (shortfall only)',rate:'Rate',valid:'Valid until',
@@ -52,11 +52,11 @@ const AWX_W={
     chip_title:'Alleen testgeld: betalingen lopen via de Airwallex-sandbox of de nagebootste bank binnen Purser. Er beweegt geen echt geld.',
     stand_awx:'Deze betaling loopt via de Airwallex-sandbox, met testgeld. Er wordt niets echts betaald.',
     stand_sim:'Deze betaling loopt via de nagebootste bank binnen Purser, met testgeld.'}};
-// When this company's Airwallex actions are on, the engine's fixed words about the stand-in bank no longer hold for
-// every payment: the footer, the chip and the "At work" lines say "the bank", and the Airwallex card says which one.
+${/* When this company's Airwallex actions are on, the engine's fixed words about the stand-in bank no longer hold for */""}
+${/* every payment: the footer, the chip and the "At work" lines say "the bank", and the Airwallex card says which one. */""}
 var AWX_ON=false;
 function awxLine(x){if(!AWX_ON||!x||typeof x.text!=='string')return x;return {...x,text:x.text.replace(/\bthe stand-in bank\b/g,'the bank').replace(/\bThe stand-in bank\b/g,'The bank').replace(/\bde nagebootste bank\b/g,'de bank').replace(/\bDe nagebootste bank\b/g,'De bank')}}
-// The footer and the chip's title, in Airwallex's words while this company's Airwallex actions are on.
+${/* The footer and the chip's title, in Airwallex's words while this company's Airwallex actions are on. */""}
 function awxWords(){if(!AWX_ON)return;try{const f=$('#foot');if(f&&ENG_ON)f.textContent=aw('foot');const c=$('.appbar .test');if(c&&ENG_ON)c.title=aw('chip_title')}catch(x){}}
 const aw=(k)=>((AWX_W[L.lang]||AWX_W.en)[k]??AWX_W.en[k]??k);
 const AWX={p:null,token:null};
@@ -68,7 +68,7 @@ const awxBadge=(bank)=>el('span',bank==='airwallex'?'badge-awx':'badge-sim',[ic(
 const awxCopy=(text)=>{const b=btn(aw('copy'),'mini','copy');b.onclick=async()=>{try{await navigator.clipboard.writeText(text);b.replaceChildren(ic('circle-check'),aw('copied'))}catch(x){}};return b};
 const awxId=(id)=>id?el('span','idrow',[el('code','mono',id),awxCopy(id)]):null;
 const AWX_DONE=['PAID','FAILED','CANCELLED','APPROVAL_REJECTED'];
-// One invoice's Airwallex record. Its status is followed while the transfer is on its way (every 4 s, at most 10 times).
+${/* One invoice's Airwallex record. Its status is followed while the transfer is on its way (every 4 s, at most 10 times). */""}
 function awxCard(id){
   const box=el('section','card panel awx');box.id='airwallex';
   let tries=0;
@@ -78,7 +78,7 @@ function awxCard(id){
     if(!v){box.replaceChildren(el('h2','',aw('h')),note(aw('guest')));return}
     const r=(v.invoices||[]).find((x)=>x.invoice_id===id);
     const kids=[el('h2','',[aw('h'),' ',r&&r.bank?awxBadge(r.bank):null])];
-    // Off, and nothing of this invoice ran there: there is nothing to show (22 Dec 2026, the pilot walk). A record it left stays readable.
+    ${/* Off, and nothing of this invoice ran there: there is nothing to show (22 Dec 2026, the pilot walk). A record it left stays readable. */""}
     if(!v.airwallex.on&&(!r||(!r.payee&&!r.transfer))){box.hidden=true;return}
     box.hidden=false;if(!r||(!r.payee&&!r.transfer)){kids.push(el('p','sub',aw('not_yet')));box.replaceChildren(...kids);return}
     const pairs=[];
@@ -97,12 +97,12 @@ function awxCard(id){
   }
   box.append(el('h2','',aw('h')),el('p','sub',t('loading')));tries=0;draw(true).then(()=>{tries=tries||0});
   return box}
-// Which bank this payment runs at, in the payment card (the fixed stand-in line until the record says otherwise).
+${/* Which bank this payment runs at, in the payment card (the fixed stand-in line until the record says otherwise). */""}
 function awxBankNote(id){
   const n=el('p','fine',t('cs.eng.stand_in'));n.id='pay-bank';
   awxView(true).then((v)=>{const r=v&&(v.invoices||[]).find((x)=>x.invoice_id===id);if(r&&r.bank==='airwallex')n.textContent=aw('stand_awx')},()=>undefined);
   return n}
-// A new supplier from an invoice waiting for one: the owner's own check, then the payee's bank, then the CFO's passkey.
+${/* A new supplier from an invoice waiting for one: the owner's own check, then the payee's bank, then the CFO's passkey. */""}
 function awxSupplier(i,show){
   const box=el('div','awx-form');const said=el('div','');said.setAttribute('role','status');
   const field=(label,name,max)=>{const inp=el('input','field');inp.name=name;inp.maxLength=max;inp.autocomplete='off';return [el('label','',[label,inp]),inp]};
@@ -114,38 +114,38 @@ function awxSupplier(i,show){
     catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{go.disabled=false}};
   box.append(el('h3','',aw('sup_h')),el('p','sub',aw('sup_lede')),lh,ls,lc,lp,el('div','acts',[go]),said);
   return box}
-// Sign a proposal with the approval passkey (the same ceremony as the payment card), then answer what the engine says.
+${/* Sign a proposal with the approval passkey (the same ceremony as the payment card), then answer what the engine says. */""}
 async function awxSign(p){
   const eng=await engineStatus();
-  // The signer's own approval key (each approver has their own; only the CFO, or an owner of a company with no CFO, approves).
+  ${/* The signer's own approval key (each approver has their own; only the CFO, or an owner of a company with no CFO, approves). */""}
   if(!(await me()).scopes.includes('approve'))throw new Error(t('cs.eng.cfo_approves'));
   const mine=eng&&eng.my_passkey;
   if(!mine)throw new Error(t('cs.eng.setup'));
-  // Through the browser's own payment dialog where it can (Secure Payment Confirmation, cloud/src/consoleSpc.ts), except
-  // for a key with a post-quantum worker leg (./pqHybridUi.ts): that one signs through WebAuthn with its PRF, and the
-  // body carries the leg's signature too (approvalBody), as on the payment card.
+  ${/* Through the browser's own payment dialog where it can (Secure Payment Confirmation, cloud/src/consoleSpc.ts), except */""}
+  ${/* for a key with a post-quantum worker leg (./pqHybridUi.ts): that one signs through WebAuthn with its PRF, and the */""}
+  ${/* body carries the leg's signature too (approvalBody), as on the payment card. */""}
   const allow=myAllow(eng,mine);
   await pqWraps();
   const legged=allow.some((a)=>!!pqLegOf(b64u(a.id)));
-  // What is on file for each supplier, read again (./everyone.ts signSay): a batch whose card was not drawn is not signed.
+  ${/* What is on file for each supplier, read again (./everyone.ts signSay): a batch whose card was not drawn is not signed. */""}
   const say=BATCH_SAY.get(p);if(!say)throw new Error(evw('undrawn'));
   const moved=await say.again();if(moved)throw new Error(moved);
   const c=await approvalCredential(p,allow,legged,pqExt());
   return engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:await approvalBody(c,p)})}
-// Why a press signed nothing: one at a time, so an earlier reason never stands beside a new one.
+${/* Why a press signed nothing: one at a time, so an earlier reason never stands beside a new one. */""}
 function pressSaid(box,text){for(const n of [...box.children])if(n.dataset.press)n.remove();if(text){const n=note(text,'bad');n.dataset.press='1';box.append(n)}}
-// What a person sees of a batch before the button (./batchCard.ts), from the engine's reading of the signed terms: what holds
-// for the whole of it, the totals, every line with its own warnings, and the SHA-256 that is signed. o.sign: the button, when
-// this person may sign; no button, and why, when a line cannot be shown or the batch cannot be signed. Each line shows the
-// supplier's account on file, and the button waits for it, as on the payment card.
+${/* What a person sees of a batch before the button (./batchCard.ts), from the engine's reading of the signed terms: what holds */""}
+${/* for the whole of it, the totals, every line with its own warnings, and the SHA-256 that is signed. o.sign: the button, when */""}
+${/* this person may sign; no button, and why, when a line cannot be shown or the batch cannot be signed. Each line shows the */""}
+${/* supplier's account on file, and the button waits for it, as on the payment card. */""}
 const BATCH_SAY=new WeakMap();
 function batchAbove(p,o){const no=noSign(p)||(p.copy_held?pmw('twin_btn'):null),card=batchView(p),was=earlierOn(p),out=was==='out';let say=null;if(o.over&&card)ranOut([p],()=>card.isConnected,o.over);
   if(!no&&!out&&o.sign){say=signSay(signTerms(p),o.sign,{id:'sign-say-'+p.id,again:()=>signTerms(p),frees:mayFree,slots:fileSlots([...card.querySelectorAll('.bt-line')])});BATCH_SAY.set(p,say)}
   return [p.read_by_ai?aiLine(t('av.ai')):null,...warningsOf(p).map((w)=>note(w,'warn')),p.second_key?note(keyWords(p,[]),'warn'):null,card,dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono']]),...(o.more||[]),
     say,no?note(no,'bad'):earlierNote(p,was),no||out?null:o.sign?el('div','acts',[o.sign]):o.wait||null].filter(Boolean)}
-// On Invoices: Pay all ready (one batch, one signature) and Money in (a deposit on the bank's simulation). Owners only.
+${/* On Invoices: Pay all ready (one batch, one signature) and Money in (a deposit on the bank's simulation). Owners only. */""}
 function awxBar(o){
-  // Hidden until Airwallex says it is on for this company: a card about a bank that is off only raises questions.
+  ${/* Hidden until Airwallex says it is on for this company: a card about a bank that is off only raises questions. */""}
   const bar=el('div','card panel awx');bar.hidden=true;const said=el('div','');said.setAttribute('role','status');
   const all=btn(aw('pay_all'),'primary','wallet');
   all.onclick=async()=>{if(all.disabled)return;all.disabled=true;said.replaceChildren();

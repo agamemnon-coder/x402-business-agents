@@ -9,7 +9,7 @@ import { T0_READBACK_PATH } from "../src/accounting/t0Readback.js";
 import { PROOF_SAMPLES, proofSamplePath } from "../src/proof/bundle.js";
 
 // /runs and the agent pages since 12 Nov (review DC-1: five run-log links on /runs answered 404).
-const PAGES = ["/", "/metal", "/metal/report", "/visa", "/security", "/docs", "/status", "/?recorded", "/demo", "/live", "/film", "/try", "/tasks", "/month", "/lab", "/runs", "/agents/sourcing", "/agents/support", "/agents/treasury"];
+const PAGES = ["/", "/metal", "/metal/report", "/visa", "/security", "/docs", "/status", "/?recorded", "/demo", "/live", "/film", "/try", "/tasks", "/month", "/lab", "/runs", "/agents/sourcing", "/agents/support", "/agents/treasury", "/nl", "/answers", "/answers/supplier-new-bank-account"];
 let server: Server;
 let base: string;
 

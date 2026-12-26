@@ -9,6 +9,7 @@
 //   refused. A refusal is drawn broken only when there is another fingerprint to show; without one it stays faint, so a
 //   refused payment never looks signed. The words beside it always say the state.
 
+import { scriptJson } from "../../src/lib/scriptJson.js";
 import { KEY_STEP_JS } from "./keyStep.js";
 
 export const PAYMENT_WORDS = {
@@ -34,7 +35,7 @@ export const PAYMENT_WORDS = {
     seal_ask: "Not signed yet", seal_signing: "Signing", seal_signed: "Signed", seal_refused: "Not signed. Nothing was sent.",
     seal_cosigned: "Signed by you. A second person signs next.", seal_second: "One person signed. A second person signs next.", seal_key: "Face ID is in. Your security key signs next.", seal_other_key: "Someone else's Face ID is in. Their security key signs next.", seal_unknown: "We do not know yet whether it is signed.",
     keys_both: "You sign with Face ID and your post-quantum key (ML-DSA-87) together.", keys_some: "You sign with Face ID, together with the post-quantum key on {n} of your {m} passkeys.", keys_one: "You sign with Face ID. Your post-quantum key is not on.",
-    keys_need: "Your company asks for Face ID and a post-quantum key. Yours is missing, so you cannot sign yet.", keys_on: "Turn it on", keys_did: "You signed with Face ID.", bar_set: "Set up", bar_read: "Read and sign",
+    keys_need: "Your company asks for Face ID and a post-quantum key. Yours is missing, so you cannot sign yet.", keys_large: "This is a large payment. You can sign it with two keys: Face ID and a post-quantum key (ML-DSA-87).", keys_need_large: "Above {above} your company asks for Face ID and a post-quantum key. Yours is missing, so you cannot sign yet.", keys_on: "Turn it on", keys_did: "You signed with Face ID.", bar_set: "Set up", bar_read: "Read and sign",
   },
   nl: {
     to: "{amount} aan {payee}", credit: "Creditnota van {amount} van {payee}", inv: "Factuur {no}", all: "Alle facturen",
@@ -58,15 +59,14 @@ export const PAYMENT_WORDS = {
     seal_ask: "Nog niet getekend", seal_signing: "Bezig met tekenen", seal_signed: "Getekend", seal_refused: "Niet getekend. Er is niets verzonden.",
     seal_cosigned: "Door jou getekend. Een tweede persoon tekent hierna.", seal_second: "Een persoon tekende. Een tweede persoon tekent hierna.", seal_key: "Je tekende met Face ID. Teken nu nog met je beveiligingssleutel.", seal_other_key: "Iemand anders tekende met Face ID. Die persoon moet nog tekenen met een beveiligingssleutel.", seal_unknown: "We weten nog niet of hij getekend is.",
     keys_both: "Je tekent met Face ID en je post-kwantumsleutel (ML-DSA-87) samen.", keys_some: "Je tekent met Face ID, samen met de post-kwantumsleutel op {n} van je {m} passkeys.", keys_one: "Je tekent met Face ID. Je post-kwantumsleutel staat niet aan.",
-    keys_need: "Je bedrijf vraagt om Face ID en een post-kwantumsleutel. Die van jou ontbreekt, dus je kunt nog niet tekenen.", keys_on: "Zet hem aan", keys_did: "Je tekende met Face ID.", bar_set: "Instellen", bar_read: "Lees en teken",
+    keys_need: "Je bedrijf vraagt om Face ID en een post-kwantumsleutel. Die van jou ontbreekt, dus je kunt nog niet tekenen.", keys_large: "Dit is een grote betaling. Je kunt met twee sleutels tekenen: Face ID en een post-kwantumsleutel (ML-DSA-87).", keys_need_large: "Boven {above} vraagt je bedrijf Face ID en een post-kwantumsleutel. Die van jou ontbreekt, dus je kunt nog niet tekenen.", keys_on: "Zet hem aan", keys_did: "Je tekende met Face ID.", bar_set: "Instellen", bar_read: "Lees en teken",
   },
 } as const;
 
-const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const PAYMENT_JS = KEY_STEP_JS + String.raw`
 // --- A payment's page (cloud/src/consolePayment.ts) -------------------------------------------------------------------
-const PP_W=` + json(PAYMENT_WORDS) + String.raw`;
+const PP_W=` + scriptJson(PAYMENT_WORDS) + String.raw`;
 const pmw=(k,v)=>{let s=PP_W[NL?'nl':'en'][k]??PP_W.en[k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
 /** Where a payment ran, from its own record (awxView's bank for this invoice): 'airwallex', 'simulated', or null when the
  *  record names none; then no bank is named. Never from whether Airwallex is on now. */
@@ -194,9 +194,9 @@ function paySeal(sha,keys){const art=el('div','ps-art'),say=el('b','ps-say','');
   box.to('ask');return box}
 /** Which keys sign this person's approval, from the engine's own list of their passkeys (GET /v1/engine my_passkeys: a
  *  kind of 'hybrid' is one with a post-quantum key bound to it). Null when they have no approval key yet. Pure but for its nodes. */
-function payKeysOf(eng){const ks=(eng&&eng.my_passkeys)||[],use=ks.some((k)=>!k.cooling_until)?ks.filter((k)=>!k.cooling_until):ks,on=use.filter((k)=>k.kind==='hybrid').length;
-  if(!use.length)return null;if(on===use.length)return {k:'both'};if(on)return {k:'some',n:on,m:use.length};return {k:eng.require_hybrid&&eng.require_hybrid.enforced?'need':'one',off:true}}
-function payKeys(eng){const s=payKeysOf(eng);if(!s)return null;const p=el('p','m ps-keys',pmw('keys_'+s.k,{n:s.n,m:s.m}));p.dataset.keys=s.k;
+function payKeysOf(eng,big){const ks=(eng&&eng.my_passkeys)||[],use=ks.some((k)=>!k.cooling_until)?ks.filter((k)=>!k.cooling_until):ks,on=use.filter((k)=>k.kind==='hybrid').length;
+  if(!use.length)return null;if(on===use.length)return {k:'both'};if(on)return {k:'some',n:on,m:use.length};return {k:eng.require_hybrid&&eng.require_hybrid.enforced?'need':big?(big.required?'need_large':'large'):'one',off:true,...(big?{above:big.above}:{})}}
+function payKeys(eng,big){const s=payKeysOf(eng,big);if(!s)return null;const p=el('p','m ps-keys',pmw('keys_'+s.k,{n:s.n,m:s.m,above:s.above&&ma('EUR',s.above)}));p.dataset.keys=s.k;
   if(s.off){const a=el('a','',pmw('keys_on'));a.href='#/settings?at=passkeys';p.append(' ',a)}return p}
 /** On a phone the button to sign is a scroll away: this bar holds the way to it in reach, with the amount and the payee. It
  *  signs nothing and opens no prompt: a tap brings the reader to the terms, and once those are in view to the card's own

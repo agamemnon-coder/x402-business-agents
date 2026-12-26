@@ -48,12 +48,17 @@ export const CLEARABLE_HOLDS: ReadonlySet<string> = new Set([
   "bic_unclear", "reference_wrong",
   // 24 Dec 2026: five more signs of fraud (src/ap/fraudChecks.ts). A look answers each; the payment then takes a signature.
   "rejected_renumbered", "offer_not_invoice", "credited_by_note", "account_denied_before", "old_invoice",
+  // 24 Dec 2026: the only VAT line names a fee and its rate fits ("Tax insurance 21%"): a person says whether it is VAT.
+  "vat_unclear",
   // And what a person corrected or typed (src/ap/correct.ts): each field as it was read and as it is now is in the words
   // that are signed, so another correction is another reason. Its payment never goes without the approver's signature.
   "corrected",
   // 24 Dec 2026: an invoice that only mentions a reminder, a credit note or a receipt (src/ap/classify.ts ruleSignals). One
   // that is so by its own name or by the model is `reminder`, `credit_note` or `receipt`, which no look ends.
   ...WORDS_MENTIONED,
+  // 24 Dec 2026: an invoice whose amounts were read and whose text is far longer than an invoice's (src/ap/textBounds.ts):
+  // the person read the rest themselves. One nobody could read is `no_text`: its amounts are typed first.
+  "not_read_in_full",
   // 24 Dec 2026: a paper filed as an invoice on its heading alone (src/ap/billWords.ts): "is this a bill?" is a person's to answer.
   "maybe_a_bill",
   // The payee at Airwallex was not the account on file, or was not readable (src/policy/payeeAtBank.ts): it is read again before any send.
@@ -62,6 +67,8 @@ export const CLEARABLE_HOLDS: ReadonlySet<string> = new Set([
   "bank_file_given_back",
   // Another supplier said on the phone that the account is not its own: a person who called this one may carry on, once it is on file.
   "account_denied",
+  // 25 Dec 2026: a file the malware scan could not check in full, that a person let in from the quarantine (src/ap/fileQuarantine.ts).
+  "released_file",
   "einvoice_long_line", "peppol_direct_debit", "peppol_not_a_bill", "peppol_not_a_transfer", "peppol_payee_not_seller", "peppol_rule", "peppol_several_accounts", "ksef_not_a_transfer", "ksef_rule", "ksef_several_accounts", "ksef_third_party",
 ]);
 /** On a cleared invoice (level "warn"): a person ended the hold, so its payment always takes the approver's signature. */

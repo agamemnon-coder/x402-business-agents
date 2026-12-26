@@ -94,7 +94,7 @@ elif ask_yes "Is the operator's FIDO2 security key (Solo 2, YubiKey or a Purser 
 else
     # No key yet (it is on its way): a PROVISIONAL second factor that fails closed. Loosening needs the PIN and a code
     # from the phone's authenticator; what needs the key itself (factory reset, firmware, a duress PIN) stays refused;
-    # approving a payment always needs the CFO's passkey. When the key comes: run0 purser-settingsd --enrol-key at this
+    # approving a payment always needs the CFO's passkey. When the key comes: run0 /usr/libexec/purser/purser-settingsd --enrol-key at this
     # console (the PIN and a code), which switches the TOTP fallback off for good (appliance/INSTALL.md, D3a).
     echo "PROVISIONAL second factor: scan the QR code with the iPhone's authenticator, then type the code it shows."
     /usr/libexec/purser/purser-settingsd --enrol-totp || die "could not set the provisional second factor"

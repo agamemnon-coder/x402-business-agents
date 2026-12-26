@@ -73,7 +73,7 @@ vec2 at(float t) {
 void main() {
   float t = (float(gl_VertexID >> 1) / seg - .25) * TAU; sd = float(gl_VertexID & 1) * 2. - 1.;
   vec2 q = at(t + .0015), p = at(t), n = normalize(q - p + 1e-9); n = vec2(-n.y, n.x); er = vec2(cos(t), -sin(t));
-  // The lines of a band lie round it like threads round a cord: at the side they turn away, and half of them pass behind.
+  ${/* The lines of a band lie round it like threads round a cord: at the side they turn away, and half of them pass behind. */""}
   vec4 A = md > .5 ? d : a, B = md > .5 ? e : b; float th = A.z * t + g.x, tw = cos(B.y * g.x / 2. + floor(A.w * .5) * t + B.z);
   zz = cos(th) * .5 + .5; tube = sin(th) * tw;
   hw = mix(wBlank, wCut * mix(.72, 1.30, zz), smoothstep(0., .42, w)); float full = hw * 1.7 + px;
@@ -119,7 +119,7 @@ float cover(vec2 uv, float l) {
   vec2 n = vec2(textureSize(tI, int(l))), q = uv * n - .5, i = floor(q), f = q - i, g = 1. - f, w0 = g * g * g, w1 = 4. - 6. * f * f + 3. * f * f * f, w3 = f * f * f, g0 = (w0 + w1) / 6., g1 = 1. - g0, h0 = (w1 / (w0 + w1) - .5 + i) / n, h1 = (w3 / 6. / g1 + 1.5 + i) / n;
   return (textureLod(tI, h0, l).a * g0.x + textureLod(tI, vec2(h1.x, h0.y), l).a * g1.x) * g0.y + (textureLod(tI, vec2(h0.x, h1.y), l).a * g0.x + textureLod(tI, h1, l).a * g1.x) * g1.y;
 }
-// A shadow has the paper's own tint, never a grey of its own.
+${/* A shadow has the paper's own tint, never a grey of its own. */""}
 vec3 shade() { return dark < .5 ? vec3(.33, .60, .66) : vec3(0., .008, .018); }
 vec3 pearl(float q, float up) { // porcelain by day, dark enamel at night
   return dark < .5 ? mix(vec3(.905, .935, .950), vec3(1.), clamp(.60 + .42 * q + up, 0., 1.)) : mix(vec3(.040, .080, .118), vec3(.098, .162, .215), clamp(.46 + .46 * q + up, 0., 1.));
@@ -132,18 +132,18 @@ vec4 sheet(vec3 rd, mat3 M, vec2 O, float s) {
   mat3 T = transpose(M); vec3 a = T * (vec3(0., 0., CAM) - vec3(O, 0.)), d = T * rd, L = normalize(T * Lw), H = normalize(L + T * vec3(0., 0., 1.)); vec2 p = a.xy - d.xy * (a.z / d.z), li = normalize(L.xy); float r = length(p);
   if (r > 1.42) return vec4(0.);
   float an = fract(atan(p.x, p.y) / 6.2831853), rip = s * (p.x - brk(p.y)), keep = s == 0. ? 1. : over(rip); vec4 col = vec4(0.);
-  // Its shadow: tight at the top, where it lies on the page, wide below, where it stands off it.
+  ${/* Its shadow: tight at the top, where it lies on the page, wide below, where it stands off it. */""}
   float lean = clamp(.5 - p.y * .42 + p.x * .10, 0., 1.), h = mix(.030, .115, lean); vec2 q = a.xy - d.xy * ((a.z + h) / d.z) + L.xy / L.z * h; float qs = s == 0. ? 1. : smoothstep(-.02 - h * .5, .02 + h * .5, s * (q.x - brk(q.y)));
   { vec2 uv = q / EXT * .5 + .5; float c1 = cover(uv, soft1), c2 = cover(uv, soft1 + 1.), k = clamp(mix(c1, c2, lean) * 1.25, 0., 1.); k = k * k * (2.2 - 1.2 * k); col = vec4(shade(), 1.) * k * qs * mix(.50, .28, lean) * mix(1., 1.8, dark); }
-  // What the pen has written, read from the two maps.
+  ${/* What the pen has written, read from the two maps. */""}
   vec2 uv = p / EXT * .5 + .5; vec4 n = textureLod(tN, uv, lod), ik = textureLod(tI, uv, lod); vec2 sl = (n.xy - .5 * n.a) / .45; vec3 N = normalize(vec3(sl, 1.)); float df = dot(N, L), sp = pow(max(dot(N, H), 0.), 34.), ia = ik.a, sw = swept(p, li);
   if (n.a > 0. || ia > 0.) {
-    // An empty ring: a hairline, let in a little, so that one side of it is in the light. It waits for the pen.
+    ${/* An empty ring: a hairline, let in a little, so that one side of it is in the light. It waits for the pen. */""}
     float blind = n.a * (1. - smoothstep(0., .3, ia)) * blank, e = dot(sl, li); vec3 b = dark < .5 ? mix(vec3(.37, .47, .54), vec3(1.), clamp(e * 1.3, 0., 1.)) : mix(vec3(.30, .41, .50), vec3(.70, .84, .92), clamp(e * 1.2, 0., 1.)); col = lay(vec4(b, 1.) * blind * mix(.66, .78, dark) * keep, col);
     vec3 k = ik.rgb / max(ia, .001);
     k *= dark < .5 ? .50 + .78 * df : .40 + .86 * df; k += (dark < .5 ? vec3(.62, .68, .74) : vec3(.55, .66, .74)) * sp * (.55 + .5 * n.z / max(n.a, .01)); k = mix(k, vec3(1.), clamp(sw * .5, 0., .8)); col = lay(vec4(k, 1.) * ia * keep, col);
   }
-  // The ring: a thin thread of enamel. It goes the way of the last pass (ahead: clockwise). It is not there before.
+  ${/* The ring: a thin thread of enamel. It goes the way of the last pass (ahead: clockwise). It is not there before. */""}
   float x = (r - RING) / RINGW; if (enam > 0. && abs(x) < 2.) { float dd = (enam - (ahead > .5 ? an : 1. - an)) * 6.2831853 * r, on = over(RINGW - abs(r - RING)) * over(dd - x * x * .004) * keep, up = dot(p / r, li); vec3 k = (s > 0. ? mix(teal, badC, step(an, asked)) : teal) * (.86 - .34 * x * up); k += (dark < .5 ? .55 : .5) * gauss((x - up * .4) / .3) * (.25 + .75 * max(up, 0.) + sw); col = lay(vec4(k, 1.) * on, col); }
   if (crack > 0. && s == 0.) { float y = (1.1 - p.y) / 2.2, on = smoothstep(0., .03, crack * 1.04 - y); col *= 1. - on * (1. - smoothstep(.001, .0045, abs(p.x - brk(p.y)))); } // the crack: a hair of nothing
   return col;
@@ -197,23 +197,23 @@ vec4 shot(vec2 f, out float place) {
 
   place = ro.z - rd.z * dot(ro.xy, rd.xy) / dot(rd.xy, rd.xy); // how far along the axis this ray passes
 
-  // ---- The nib: one bent sheet ----
-  // At each guess the sheet is a leaning round bar, which a ray meets exactly; three guesses are enough.
+  ${/* ---- The nib: one bent sheet ---- */""}
+  ${/* At each guess the sheet is a leaning round bar, which a ray meets exactly; three guesses are enough. */""}
   float t = (1.8 - ro.y) / rd.y, hs = 0., sq = 1., rim = 0.; vec3 q = ro + rd * t; float flex = .55 * press;
   for (int i = 0; i < 4; i++) { float z = clamp(q.z, 0., 32.), s = 1. - z / 32., Rc = mix(7.2, 5.0, ss(2., 19., z)); hs = 3.7 * 1.65 / 32. * pow(s, .65);
     float hh = 3.7 * (1. - pow(s, 1.65)) - flex * z / 32. * s * 3., A0 = ro.y - hh - hs * (ro.z - z) + Rc, A1 = rd.y - hs * rd.z, a = A1 * A1 + rd.x * rd.x, b = A0 * A1 + ro.x * rd.x, D = b * b - a * (A0 * A0 + ro.x * ro.x - Rc * Rc);
     rim = Rc - abs(A0 * rd.x - A1 * ro.x) / sqrt(a); t = (-b - sqrt(max(D, 0.))) / a; q = ro + rd * t; sq = max(A0 + A1 * t, .02); }
   float z = q.z, ax = abs(q.x);
-  // under it, the black feed that brings the ink
+  ${/* under it, the black feed that brings the ink */""}
   { float tf = (-.7 + .06 * z - ro.y) / rd.y; vec3 g = ro + rd * tf; float w = 3.0 * ss(4., 15., g.z) * step(0., g.z), a = clamp((w - abs(g.x)) / px + .5, 0., 1.) * ss(4., 5.5, g.z) * step(g.z, 30.);
     float fin = .5 + .5 * sin(g.z * 5.2); vec3 k = mix(vec3(.030, .050, .070), vec3(.11, .15, .18), fin * .5 * ss(.3, .9, abs(g.x) / max(w, .1))); col = vec4(k, 1.) * a; }
   if (z > -.6 && z < 30.5 ) {
     float w = nibW(z), ed = w - ax, slope = clamp((nibW(z + .2) - nibW(z - .2)) / .4, -2.5, 2.5), a = clamp(ed / (px * sqrt(1. + slope * slope)) + .5, 0., 1.) * clamp(rim / px + .5, 0., 1.) * step(1.4, sq) * step(-.05, z + px * .5);
     if (a > 0.) {
       float sx = sign(q.x), bev = 1. - ss(0., .42, ed); vec3 n = normalize(vec3(q.x / sq, 1., -hs)); n = normalize(n + vec3(sx * .75, -.1, -slope * .55) * bev);
-      // The border line the engraver draws inside the edge; within it the steel is satin, outside it is polished.
+      ${/* The border line the engraver draws inside the edge; within it the steel is satin, outside it is polished. */""}
       float inner = ed - (.66 + .10 * z / 18.) ; float in2 = ss(-.5, .5, inner / max(px, .10)), line = (1. - ss(.0, max(px * .75, .075), abs(inner))) * ss(2.6, 4.4, z);
-      // the slit, the breather hole, the quill
+      ${/* the slit, the breather hole, the quill */""}
       float sw = .055 + .20 * press * (1. - z / 16.5) * ss(0., 1.5, z), slit = clamp((sw - ax) / px + .5, 0., 1.) * min(1., .35 + sw * 2. / px) * step(z, 16.6);
       float hd = length(vec2(q.x, (z - 16.7) * .92)), hole = clamp((.92 - hd) / px + .5, 0., 1.), rimH = (1. - ss(.92, 1.42, hd)) * (1. - hole);
       vec2 uq = vec2(.5 - q.x / 7.6, (z - 21.9) / 7.6 + .5); vec4 k4 = vec4(0.); float qu = 0.;
@@ -221,7 +221,7 @@ vec4 shot(vec2 f, out float place) {
       if (rimH > 0.) n = normalize(n - vec3(q.x, 0., (z - 16.7)) / max(hd, .1) * rimH * .8);
       n = normalize(n + vec3(-sx * line * .5 + (ax < .5 ? sx * -.35 * (1. - ss(.05, .30, ax)) * step(z, 16.) : 0.), 0., 0.));
       vec3 r = reflect(rd, n), wr = F * r, wl = F * L; float ndh = max(dot(n, H), 0.);
-      // Along the sheet runs the same window as in the barrel: broad on the satin, sharp on the polish, and never off the nib.
+      ${/* Along the sheet runs the same window as in the barrel: broad on the satin, sharp on the polish, and never off the nib. */""}
       float at = atan(n.x, n.y) - clamp(atan(H.x, H.y), -.62, .62), sg = sign(H.x);
       vec3 pol = room(wr, wl, .02), sat = room(wr, wl, .34);
       sat = mix(sat, vec3(dot(sat, vec3(.3, .5, .2))), .3) * mix(vec3(.73, .785, .81), vec3(.54, .61, .66), dark) + pow(ndh, 18.) * mix(.22, .24, dark); // the second tone
@@ -233,7 +233,7 @@ vec4 shot(vec2 f, out float place) {
     }
   }
 
-  // ---- The turned body ----
+  ${/* ---- The turned body ---- */""}
   { float A = rd.x * rd.x + rd.y * rd.y, B = dot(ro.xy, rd.xy), C = dot(ro.xy, ro.xy), D = B * B - A * (C - 38.), md = 1e3, th = -1.;
     if (D > 0.) { float s = (-B - sqrt(D)) / A, e2 = (-B + sqrt(D)) / A, best = s; 
       for (int i = 0; i < 26; i++) { vec3 g = ro + rd * s; float v = body(vec2(length(g.xy), g.z)); if (v < md) { md = v; best = s; } if (v < px * .12) { th = s; break; } s += v; if (s > e2) break; }
@@ -241,7 +241,7 @@ vec4 shot(vec2 f, out float place) {
       if (a > 0.) { vec3 g = ro + rd * best; float rr = max(length(g.xy), 1e-3), zz = g.z, h = .03; vec2 gr = vec2(body(vec2(rr + h, max(zz, 28.2))) - body(vec2(rr - h, max(zz, 28.2))), body(vec2(rr, max(zz, 28.2) + h)) - body(vec2(rr, max(zz, 28.2) - h)));
         if (zz > 51.) zz = 51. + (zz - 51.) * shrt; vec2 rn = g.xy / rr; vec3 n = normalize(vec3(rn * gr.x, gr.y)); a *= clamp((zz - 28.) / pz + 1., 0., 1.);
         float nv = max(dot(n, V), 0.), fr = pow(1. - nv, 4.); vec3 r = reflect(rd, n), wr = F * r, wn = F * n, wl = F * L;
-        // Lacquer: nearly black ink with depth, and one long window in it. The window is found across the barrel, so it runs its whole length.
+        ${/* Lacquer: nearly black ink with depth, and one long window in it. The window is found across the barrel, so it runs its whole length. */""}
         vec2 hx = normalize(H.xy); float dl = atan(hx.x * rn.y - hx.y * rn.x, dot(hx, rn)) + .10, along = zz > 50.6 ? ss(51.6, 55.5, zz) * (1. - ss(120., 137., zz)) : ss(30.6, 32.6, zz) * (1. - ss(44., 46.2, zz)), ww = zz > 50.6 ? .20 : .15, ap = px / rr * 1.1;
         float win = box(dl, ww * mix(.55, 1., along), max(ap, .035)) * along; win *= .62 + .38 * ss(-ww, ww, dl); float sheen = gauss((dl + .05) / .62) * .5;
         float df = .5 + .5 * dot(n, L); vec3 ink = mix(mix(vec3(.012, .034, .058), vec3(.050, .128, .190), df * df * df), mix(vec3(.010, .022, .034), vec3(.040, .084, .120), df * df * df), dark);
@@ -302,7 +302,7 @@ const Pen = (() => {
     const A = program(gl, [sh.penVs, sh.shadeFs], true), B = program(gl, [sh.penVs, sh.penFs], true), vao = gl.createVertexArray(), tex = gl.createTexture();
     { const n = 256, k = document.createElement("canvas"); k.width = k.height = n; const g = k.getContext("2d"); g.fillStyle = "#000"; g.fillRect(0, 0, n, n); g.translate(n / 2, n / 2); g.scale(1, -1); g.rotate(-Math.PI / 4); g.scale(n / 27, n / 27); g.translate(-11.7, -12.3); g.strokeStyle = "#fff"; g.lineWidth = 1.45; g.lineCap = g.lineJoin = "round"; for (const d of quill) g.stroke(new Path2D(d));
       gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, k); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, w, gl.CLAMP_TO_EDGE); }
-    // Scratch, made once. F: the pen's own axes in the picture (side, up, along), as columns; q: a quad's four corners.
+    ${/* Scratch, made once. F: the pen's own axes in the picture (side, up, along), as columns; q: a quad's four corners. */""}
     const F = new Float32Array(9), P0 = new Float32Array(3), lampP = new Float32Array(3), ax = new Float32Array(3), tip = new Float32Array(3), q = new Float32Array(8), box = new Float64Array(4), at = new Float64Array(2);
     const put = (j, M, x, y, z) => { F[j] = M[0] * x + M[3] * y + M[6] * z; F[j + 1] = M[1] * x + M[4] * y + M[7] * z; F[j + 2] = M[2] * x + M[5] * y + M[8] * z; };
     const grow = (x, y, g) => { if (x - g < box[0]) box[0] = x - g; if (y - g < box[1]) box[1] = y - g; if (x + g > box[2]) box[2] = x + g; if (y + g > box[3]) box[3] = y + g; };
@@ -313,17 +313,17 @@ const Pen = (() => {
     const draw = (v, s) => {
       if (s.on <= .002) return; const shrt = s.shrt, LONG = 51 + (LEN - 51) / shrt, mm = s.size / LEN, ce = Math.cos(s.lean), M = v.M, l = v.light;
       const a0 = ax[0] = Math.cos(s.turn) * ce, a1 = ax[1] = Math.sin(s.turn) * ce, a2 = ax[2] = Math.sin(s.lean); tip[0] = s.x; tip[1] = s.y; tip[2] = s.h + .0005;
-      // up (the face of the nib, toward the eye) and side; then the roll about the axis
+      ${/* up (the face of the nib, toward the eye) and side; then the roll about the axis */""}
       const ul = Math.hypot(a0 * a2, a1 * a2, 1 - a2 * a2) || 1, u0 = -a0 * a2 / ul, u1 = -a1 * a2 / ul, u2 = (1 - a2 * a2) / ul, s0 = u1 * a2 - u2 * a1, s1 = u2 * a0 - u0 * a2, s2 = u0 * a1 - u1 * a0, cr = Math.cos(s.roll), sr = Math.sin(s.roll);
       put(0, M, s0 * cr + u0 * sr, s1 * cr + u1 * sr, s2 * cr + u2 * sr); put(3, M, u0 * cr - s0 * sr, u1 * cr - s1 * sr, u2 * cr - s2 * sr); put(6, M, a0, a1, a2);
       for (let i = 0; i < 3; i++) { P0[i] = M[i] * tip[0] + M[3 + i] * tip[1] + M[6 + i] * tip[2]; lampP[i] = (M[i * 3] * l[0] + M[i * 3 + 1] * l[1] + M[i * 3 + 2] * l[2]) * (i < 2 ? .66 : 1.1); } // a little higher than the seal sees it: a short shadow under a pen at work
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(vao);
-      // The shadow: the box round where the point, the ring and the tail fall.
+      ${/* The shadow: the box round where the point, the ring and the tail fall. */""}
       gl.useProgram(A.p); common(A, v, s, mm, shrt); box[0] = box[1] = 1e9; box[2] = box[3] = -1e9;
       for (let i = 0; i < 3; i++) { const d = (i === 0 ? 0 : i === 1 ? 50 : LONG) * mm, x = tip[0] + a0 * d, y = tip[1] + a1 * d, z = tip[2] + a2 * d, k = z / Math.max(lampP[2] - z, .2), X = x - (lampP[0] - x) * k, Y = y - (lampP[1] - y) * k, kk = v.cam / (v.cam - M[2] * X - M[5] * Y) * v.R; grow(v.cx + (M[0] * X + M[3] * Y) * kk, v.cy + (M[1] * X + M[4] * Y) * kk, (d * .30 + .05) * v.R); }
       see(v, 0); grow(at[0], at[1], 0); see(v, LONG * mm); grow(at[0], at[1], 0); const x0 = clamp(box[0], 0, v.W), y0 = clamp(box[1], 0, v.H), x1 = clamp(box[2], 0, v.W), y1 = clamp(box[3], 0, v.H);
       q[0] = q[4] = x0; q[1] = q[3] = y0; q[2] = q[6] = x1; q[5] = q[7] = y1; gl.uniform2fv(A.u("q"), q); gl.uniformMatrix3fv(A.u("M"), false, M); gl.uniform3fv(A.u("tip"), tip); gl.uniform3fv(A.u("ax"), ax); gl.uniform3fv(A.u("lampP"), lampP); gl.uniform1f(A.u("hub"), v.hub); gl.uniform1f(A.u("len"), LONG); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      // The pen: a slim box along it.
+      ${/* The pen: a slim box along it. */""}
       gl.useProgram(B.p); common(B, v, s, mm, shrt); see(v, -1.5 * mm); const bx = at[0], by = at[1]; see(v, (LONG + 3) * mm); const ex = at[0], ey = at[1], dl = Math.hypot(ex - bx, ey - by) || 1, dx = (ex - bx) / dl, dy = (ey - by) / dl, w = 8.4 * mm * v.R * 1.15 + 2, o = 6 * mm * v.R;
       q[0] = bx - dx * o - dy * w; q[1] = by - dy * o + dx * w; q[2] = bx - dx * o + dy * w; q[3] = by - dy * o - dx * w; q[4] = ex + dx * o - dy * w; q[5] = ey + dy * o + dx * w; q[6] = ex + dx * o + dy * w; q[7] = ey + dy * o - dx * w;
       gl.uniform2fv(B.u("q"), q); gl.uniformMatrix3fv(B.u("F"), false, F); gl.uniform3fv(B.u("P0"), P0); gl.uniform3fv(B.u("lamp"), l); gl.uniform1f(B.u("press"), s.press); gl.uniform1f(B.u("shrt"), shrt); gl.uniform1f(B.u("mark"), s.mark);
@@ -335,7 +335,7 @@ const Pen = (() => {
   /* ---- The hand. Seconds in, pose out: the same second gives the same pose. path(pass, u, out) gives the circle of a pass
      at u of its turn. The passkey's lines run clockwise from the top, the second key's run back, so the wrist unwinds. one: one signature, one pass. ---- */
   const T = { near: .46, set: .56, down: .68, one: 2.36, hop: 2.62, two: 4.18, gone: 4.78 };
-  // Along a pass: it starts and stops softly and keeps one even pace between.
+  ${/* Along a pass: it starts and stops softly and keeps one even pace between. */""}
   const SOFT = .16, run = (a, b, t) => { const v = clamp((t - a) / (b - a), 0, 1), k = 2 * SOFT * (1 - SOFT); return v < SOFT ? v * v / k : v > 1 - SOFT ? 1 - (1 - v) ** 2 / k : (v - SOFT / 2) / (1 - SOFT); };
   const deg = Math.PI / 180, WIDE = [-12, -24, -42, -86, -128], SMALL = [-14, -20, -36, -94, -130]; // where the tail stands at each quarter of the turn: always outward, never across the words
   const spline = (K, u) => { const x = clamp(u, 0, 1) * 4, i = Math.min(3, Math.floor(x)), f = x - i, a = K[i ? i - 1 : 0], b = K[i], c = K[i + 1], d = K[i < 3 ? i + 2 : 4]; return (b + .5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)))) * deg; };
@@ -397,7 +397,7 @@ const Plate = (() => {
     const P1 = program(gl, [sh.cutVs, sh.cutFs], true), P2 = program(gl, [sh.quadVs, sh.litFs], true), P3 = program(gl, [sh.quadVs, sh.clearFs], true), pen = Pen.make(gl, program, sh, quill), empty = gl.createVertexArray(), vao = gl.createVertexArray(), buf = gl.createBuffer(), fb = gl.createFramebuffer(), hubTex = gl.createTexture();
     gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf); for (let i = 0; i < 5; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 80, i * 16); gl.vertexAttribDivisor(i, 1); }
     let size = 0, map0 = null, map1 = null, hubKey = "", count = 0, seg = 720;
-    // What the map holds now; whole: it must be drawn again from nothing.
+    ${/* What the map holds now; whole: it must be drawn again from nothing. */""}
     const was = { a: -9, b: -9, mix: -9, dark: -1, R: 0, hole: 0, whole: true }, M0 = new Float32Array(9), M1 = new Float32Array(9), MM = new Float32Array(9), REST = turn(new Float32Array(9), TILT[0], TILT[1]), light = new Float32Array(3), view = { W: 0, H: 0, R: 0, cx: 0, cy: 0, cam: G.CAM, dark: 0, hub: 0, M: M0, light };
     /** Another payment, or the engine's own hash once it has written the terms. */
     const terms = (sha, asked, sig) => { const r = rowsOf(sha, asked, sig); count = r.count; gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, r.rows, gl.STATIC_DRAW); was.whole = true; };
@@ -446,7 +446,7 @@ const Plate = (() => {
     return { gl, terms, draw, ready: () => P1.ready() && P2.ready() && P3.ready() && pen.ready() };
   };
 
-  // ---- Time: a state and its own clock in, one pose out. The same moment gives the same pose, so a still is the same picture as the moment it shows. ----
+  ${/* ---- Time: a state and its own clock in, one pose out. The same moment gives the same pose, so a still is the same picture as the moment it shows. ---- */""}
   /* Signing, in seconds: the pen's own times (Pen.T), then the light goes once over the finished work (WIPE), then the word (WORD).
      Refusing: the right half is drawn again to the terms that were asked (MIX); the seal cracks (CRACK) and parts (SPLIT): only then the word. */
   const T = { WIPE: 4.22, WIPED: 5.02, WORD: 4.92, DONE: 5.30 }, B = { MIX0: .18, MIX1: 1.05, CRACK: .98, SPLIT: 1.30, SETTLED: 3.6 }, REST = 11, AGAIN = 1.3, FULL = 1.3;
@@ -461,7 +461,7 @@ const Plate = (() => {
     if (state === "signing") {
       const P = Pen.T, p = Pen.motion(s.pen, t, path, hand, one), on = ss(P.set, P.down + .3, t), end = ss(P.two - .2, P.two + .2, t), u = p.back ? 1 - p.u : p.u; s.wet = true; s.cutA = p.cutA; s.cutB = one ? p.cutA : p.cutB; const last = clamp(one ? p.cutA : p.cutB, 0, 1);
       s.enam = last > 0 ? last * 1.004 : 0; s.inked = ss(P.two + .05, P.two + .45, t);
-      // It gives a degree under the point, follows it round, and comes to rest. The lamp stays.
+      ${/* It gives a degree under the point, follows it round, and comes to rest. The lamp stays. */""}
       const a = (u - .25) * TAU, w = on * (1 - end) * .022, set = Math.max(0, t - P.down), bite = Math.exp(-7 * set) * Math.sin(20 * set) * .008, off = Math.max(0, t - P.two), back = Math.exp(-3.2 * off) * Math.sin(8.5 * off) * .012;
       s.tiltX += -Math.sin(a) * w - back - bite; s.tiltY += Math.cos(a) * w + back * .7; const v = (t - T.WIPE) / (T.WIPED - T.WIPE); s.wipe = v > 0 && v < 1 ? v : -1; return s;
     }
@@ -506,7 +506,7 @@ const JOIN_JS = String.raw`  // ---- On the page: it takes its place among the p
       if (swap) { swap += dt; if (swap >= .2) load(); if (swap >= .45) swap = 0; } else if (hole !== g.hole) load();
       if (!colours) colours = Plate.look(PurserSeal.kit.inks()); g.dpr = kit.ratio();
       Plate.pose(p, state, clock, idle, again, path, hand, which() !== "ab"); p.ahead = which() === "a" ? 1 : 0; if (swap) p.blank = swap < .2 ? 1 - swap / .2 : (swap - .2) / .25;
-      // The pointer takes the light with it, and the seal a degree. The words stay where they are.
+      ${/* The pointer takes the light with it, and the seal a degree. The words stay where they are. */""}
       const swing = kit.follow(eye, kit.pointer.x, -kit.pointer.y, dt), far = Math.hypot(eye[0], eye[1]); if (far > .001) { const pull = state === "signing" ? .25 : 1, d = ((Math.atan2(eye[1], eye[0]) - p.az) % TAU + TAU * 1.5) % TAU - TAU / 2; p.az += Math.max(-.9, Math.min(.9, d)) * Math.min(1, far * 1.2) * .7 * pull; p.tiltX += eye[1] * .040 * pull; p.tiltY += eye[0] * .050 * pull; }
       D.draw(p, g, colours); if (!live) { live = true; root.dataset.live = "1"; }
       return swing || closing || swap > 0 || state === "signing" || state === "waiting" && idle < Plate.REST || state === "refused" && clock < Plate.B.SETTLED;

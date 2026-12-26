@@ -100,7 +100,7 @@ function flowOf(name,box){
   if(name==='approve')return [3,3,-1];
   // A refusal: the passkey's step is done (the approval stands), the bank's is where it stopped (review, 15 Nov).
   if(name==='pay'){if(box.querySelector('.refusal'))return [4,-1,4];return [3,3,-1]}
-  if(name==='books'){if(box.querySelector('.paidstamp'))return [6,-1,-1];return [4,-1,4]}
+  if(name==='books'){if(box.querySelector('.paidstamp.partly'))return [5,-1,-1];if(box.querySelector('.paidstamp'))return [6,-1,-1];return [4,-1,4]}
   return null;
 }
 function flow(name,box){
@@ -180,7 +180,7 @@ async function charts(box){
 
 // Watch the page: each new screen, and what a screen adds (the checks' answer, the paid stamp, a refusal).
 const root=document.getElementById('main');let q=false;
-function look(){q=false;const box=root&&root.querySelector(':scope > .screen');if(!box)return;const name=[...box.classList].find((c)=>c!=='screen');
+function look(){q=false;const box=root&&root.querySelector(':scope > .screen');if(!box||box.dataset.flow==='off')return;const name=[...box.classList].find((c)=>c!=='screen');
   flow(name,box);if(name==='company')charts(box)}
 if(root)new MutationObserver(()=>{if(!q){q=true;queueMicrotask(look)}}).observe(root,{childList:true,subtree:true});
 `;

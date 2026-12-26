@@ -13,7 +13,8 @@ in the repository, so a branch that edits a screen edits it where it always did.
 | `/assets/portal/look.<hash>.css` | the rules the shell and more than its late screens need | first, once |
 | `/assets/portal/shell-<language>.<hash>.js` | the frame, the menu, sign-in, the session, every signing, the words of one language | first, once |
 | `/assets/portal/<screen>.<hash>.js` | one screen, what only it uses, its css rules and its words | when it is opened, or pointed at |
-| `/assets/portal/<hash>.png` | a picture of more than 1,000 characters | where it is shown |
+| `/assets/portal/dutch.<hash>.js` | the server's own sentences in Dutch ([consoleNl.ts](../cloud/src/consoleNl.ts), `NL_PATTERNS`) | on a Dutch page only, as the shell starts; an answer waits for it four seconds at most, then shows as it came |
+| `/assets/portal/<hash>.png` | a picture of more than 400 characters | where it is shown |
 
 A file's name holds its hash: a stored copy is good for a year, and a change has another address. The browser runs a file
 only when its SHA-384 is the one in the page, and Trusted Types allow only the addresses on the page's list.

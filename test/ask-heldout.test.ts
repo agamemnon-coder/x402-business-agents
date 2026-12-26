@@ -6,9 +6,10 @@ import { describe, expect, it } from "vitest";
 import { HeldOut, scoreHeldOut } from "../cloud/src/ask/eval.js";
 import { ASK_PACK } from "../cloud/src/ask/pack.gen.js";
 
-const set = HeldOut.parse(JSON.parse(readFileSync("docs/evals/ask-heldout.json", "utf8")));
+const FILES = ["docs/evals/ask-heldout.json", "docs/evals/ask-heldout-2.json"];
 
-describe("Ask Purser's held-out evaluation", () => {
+describe.each(FILES)("Ask Purser's held-out evaluation, %s", (file) => {
+  const set = HeldOut.parse(JSON.parse(readFileSync(file, "utf8")));
   it("every gold document is in the pack (a renamed doc fails here, not silently as a miss)", () => {
     const docs = new Set(ASK_PACK.map((c) => c.doc));
     for (const a of set.answerable) expect(a.docs.filter((d) => docs.has(d)), a.q).not.toEqual([]);

@@ -9,6 +9,7 @@
 // - Who signs may download the file; it is labelled a test file, and the page says not to upload it to a real bank.
 // - The company's own account goes in once, a test IBAN only, and comes back as its last four digits.
 
+import { scriptJson } from "../../src/lib/scriptJson.js";
 import { OWN_BANK_WORDS, UNMATCHED_WORDS } from "../../src/lib/ownBankWords.js";
 
 export const OWN_BANK_PAGE_WORDS = {
@@ -68,11 +69,10 @@ export const OWN_BANK_PAGE_WORDS = {
   },
 } as const;
 
-const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const OWN_BANK_JS = String.raw`
 // --- Paying from the company's own bank (cloud/src/consoleOwnBank.ts) ----------------------------------------------------
-const OB_W=` + json(OWN_BANK_PAGE_WORDS) + String.raw`,OB_S=` + json(OWN_BANK_WORDS) + String.raw`,OB_U=` + json(UNMATCHED_WORDS) + String.raw`;
+const OB_W=` + scriptJson(OWN_BANK_PAGE_WORDS) + String.raw`,OB_S=` + scriptJson(OWN_BANK_WORDS) + String.raw`,OB_U=` + scriptJson(UNMATCHED_WORDS) + String.raw`;
 const obw=(k,v)=>{let s=OB_W[NL?'nl':'en'][k]??OB_W.en[k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
 const OB_KIND='bank_file_payment';
 /** Where a file stands, in the engine's one sentence for it (src/lib/ownBankWords.ts). Never "paid". Pure. */
@@ -137,8 +137,8 @@ function obFile(o,p){
         try{const r=(await engineCall('/v1/engine/bank-statements',{method:'POST',xml:await x.text()})).statement;
           const x1=await fresh(),now=x1&&x1.own_bank,maybe=!!x1&&(x1.unmatched_lines||[]).length>0;if(now)draw(now);if(o.strays)o.strays.fill(x1&&x1.unmatched_lines);
           said.replaceChildren(note(obw(r.again?'s_again':(r.lines||[]).some((l)=>l.proposal_id===p.id)?'s_read':maybe?'s_maybe':'s_none'),r.again?'info':'ok'));
-          // The console's list reads the cloud's copy: the engine feeds it, then the page's head follows.
-          await engineCall('/v1/engine/sync',{method:'POST'}).catch((e)=>{if(e instanceof Expired)throw e});await o.moved()}
+          // The console's list reads the cloud's copy: an owner's page has the engine feed it, a CFO's import did; then the page's head follows.
+          if((ME&&ME.scopes||[]).includes('admin'))await engineCall('/v1/engine/sync',{method:'POST'}).catch((e)=>{if(e instanceof Expired)throw e});await o.moved()}
         catch(e){if(!(e instanceof Expired)){const c=/^([a-z0-9_]+): /.exec(e.message||'');said.replaceChildren(note(obw(c&&OB_W.en['e_'+c[1]]?'e_'+c[1]:'e_other'),'bad'),...(c&&!OB_W.en['e_'+c[1]]?[el('p','fine',e.message.slice(c[0].length))]:[]))}}
         finally{if(b.isConnected){b.disabled=false;b.replaceChildren(...kept)}}};
       kids.push(el('div','acts',[b,f]))}

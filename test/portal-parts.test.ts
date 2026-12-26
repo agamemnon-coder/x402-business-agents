@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { createContext, Script } from "node:vm";
 import ts from "typescript";
 import { consoleCsp, consolePage, consoleResponse } from "../cloud/src/console.js";
+import { NL_EXACT, NL_JS, NL_PATTERNS } from "../cloud/src/consoleNl.js";
 import { UNUSED_WORDS } from "../cloud/src/parts/unusedWords.js";
 import { UNUSED_CLASSES } from "../cloud/src/parts/unusedCss.js";
 import { itemsOf, splitCss } from "../cloud/src/parts/css.js";
@@ -124,7 +125,7 @@ describe("what can be late", () => {
     // Only a view itself, or a page of its own (REC_PAGES.x = function…), may name one: a whole card of the shell's placed on its page, or a session opened a step further.
     const named = Object.fromEntries(late.map((b) => [b.names.join() || b.text.split("=")[0]!, [...b.words].filter((w) => asks.has(w)).sort()] as const).filter(([, w]) => w.length));
     // 25 Dec 2026: Agent passports and Call-backs load late; each names its one signature, which is here.
-    expect(named).toEqual({ startView: ["enrolPasskey", "hasPasskeys", "signIn"], callbacksView: ["passkeyFor"], passportsView: ["agpSignAsk", "agpSignPassport"], securityView: ["stopCard"], settingsView: ["securityCard", "stepUp"],
+    expect(named).toEqual({ startView: ["enrolPasskey", "hasPasskeys", "signIn"], callbacksView: ["passkeyFor"], passportsView: ["agpSignAsk", "agpSignPassport"], securityView: ["stopCard"], settingsView: ["securityCard", "stepUp"], laptopsView: ["lpLock"],
       "REC_PAGES.access": ["signAccess", "stepUp"], "REC_PAGES.monthly": ["stepUp"], "REC_PAGES.data": ["stepUp"] });
     // The same found in a script of its own: the wrapper goes to the shell, a view that signs stays there whole.
     const own = splitScript(`function route(){return [aView,bView]}\nroute();\nfunction approvalCredential(){return navigator.credentials.get({})}\nfunction wrap(){return approvalCredential()}\nfunction send(){return api('/x/approve')}\nfunction aView(){return [wrap(),send(),'${"a".repeat(3000)}']}\nfunction bView(){return approvalCredential()}`);
@@ -233,9 +234,36 @@ describe("the document", () => {
     expect(doc).not.toContain("async function route(");
     expect(doc).not.toMatch(/<style/);
   });
+  it("a Dutch page brings the server's sentences in a file of their own, whole; what the page puts in Dutch as it starts needs none of them", async () => {
+    expect(doc).toContain(p.dutch.path);
+    expect(doc).toContain(p.dutch.sri);
+    const got: unknown[] = [], ctx = { nlSentences: (x: unknown[]) => got.push(x), partIn: (...x: unknown[]) => got.push(x[0]) };
+    new Script(text(p.dutch)).runInNewContext(ctx);
+    expect(JSON.parse(JSON.stringify(got))).toEqual([JSON.parse(JSON.stringify(NL_PATTERNS)), "dutch"]);
+    // The engine's own words the shell puts in Dutch as it starts (nxOwn at the top level) read the same without the patterns.
+    const consts = p.split.blocks.filter((b) => /^const \w+=nxOwn\(/.test(b.text));
+    expect(consts.length).toBeGreaterThan(1);
+    const own = (L: object) => new Script(`const NL=true,L=${JSON.stringify(L)};${NL_JS};${consts.map((b) => b.text).join("\n")}\nJSON.stringify([${consts.flatMap((b) => b.names).join()}])`).runInNewContext({}) as string;
+    expect(own({ x: NL_EXACT }).length).toBeGreaterThan(1_000);
+    expect(own({ x: NL_EXACT })).toBe(own({ x: NL_EXACT, p: NL_PATTERNS }));
+  });
+  it("an answer is put in Dutch once that file is in; when it does not come the answer goes on, in English", async () => {
+    const world = (partOne: unknown, nl = true) => new Script(`const NL=${nl},L={x:{}};${NL_JS};({nx,nlReady,nlSentences})`).runInNewContext({ partOne, setTimeout: (f: () => void) => setTimeout(f, 5) }) as { nx: (s: string) => string; nlReady: () => Promise<void>; nlSentences: (x: unknown) => void };
+    let asked = 0;
+    const good = world(async () => { asked++; good.nlSentences(NL_PATTERNS); });
+    await good.nlReady(); await good.nlReady();
+    expect([asked, good.nx("too many requests; wait a minute")]).toEqual([1, "Te veel aanvragen. Wacht een minuut"]);
+    for (const lost of [() => Promise.reject(new Error("lost")), () => new Promise(() => {})]) {
+      const w = world(lost);
+      await w.nlReady();
+      expect(w.nx("too many requests; wait a minute")).toBe("too many requests; wait a minute");
+    }
+    await world(() => { throw new Error("an English page asks for nothing"); }, false).nlReady();
+    expect(p.split.by.get("api")!.text).toMatch(/if\(NL\)await nlReady\(\);\s*if\(NL&&j/);
+  });
   it("lets the policy pass the exact addresses of the parts and what the one page allowed, nothing else", () => {
     const list = JSON.parse(/return (\[[^\]]*\])\.indexOf\(u\)/.exec(doc)![1]!) as string[];
-    expect(new Set(list)).toEqual(new Set([...one.urls, ...[p.shell, ...p.late.values()].flatMap((f) => [f.en.path, f.nl.path])]));
+    expect(new Set(list)).toEqual(new Set([...one.urls, ...[p.shell, ...p.late.values()].flatMap((f) => [f.en.path, f.nl.path]), p.dutch.path]));
     expect(consoleCsp("n")).toContain("require-trusted-types-for 'script'");
     expect(consoleCsp("n")).toContain("script-src 'nonce-n' 'self'");
   });

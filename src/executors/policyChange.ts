@@ -17,7 +17,7 @@ import { publish, type AgentName } from "../autonomy/bus.js";
 import { personName } from "../lib/personName.js";
 import { approvalMethod, learnedRefusal, type LearnedTerms } from "../learning/guard.js";
 import { SECURE_TIME_REQUIRED, secureTimes, secureTimeUnavailable } from "../time/secureClock.js";
-import { BROWSER_CONFIRMED_KEY, browserConfirmedRefusal } from "../policy/browserConfirmed.js";
+import { BROWSER_CONFIRMED_KEY, browserConfirmedRefusal, pqRuleWithBrowserConfirmedRefusal } from "../policy/browserConfirmed.js";
 import { ALARM_PAUSE_KEY, alarmLiftRefusal, liftAlarmPause } from "../policy/alarmPause.js";
 import { liftTerms, stopKeysLifted, stopLiftRefusal } from "../policy/emergencyStop.js";
 import { newWait, policyWaitRefusal, waitExpiry, waitingChanges, type AskedWait } from "../policy/loosenWait.js";
@@ -82,6 +82,8 @@ export function checkChanges(db: DB, changes: PolicyChange[], now = new Date()):
     const none = c.key === DEVICE_BOUND_KEY ? deviceBoundSwitchRefusal(db, c.to, now) : null;
     if (none) throw new Error(none);
   }
+  const apart = pqRuleWithBrowserConfirmedRefusal(db, changes);
+  if (apart) throw new Error(apart);
 }
 
 /**

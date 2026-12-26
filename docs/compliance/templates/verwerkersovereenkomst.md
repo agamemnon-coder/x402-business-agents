@@ -14,7 +14,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Signed |
 |---|---|---|---|---|---|
-| The maintainer | 1.2 | 25 December 2026 | 26 May 2027, with the English text | No | With nobody |
+| The maintainer | 1.3 | 25 December 2026 | 26 May 2027, with the English text | No | With nobody |
 
 > [!IMPORTANT]
 > **Testgeld / sandbox. Sjabloon, geen juridisch advies; niet beoordeeld door een advocaat (Reviewed by counsel: No).**

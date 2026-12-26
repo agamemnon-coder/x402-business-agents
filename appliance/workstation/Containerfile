@@ -10,10 +10,33 @@
 #   podman build -f appliance/workstation/Containerfile -t purser-os-workstation appliance/
 # PROFILE=smoke builds the Purser layer on the small fedora-bootc base instead (no GNOME, no browsers): for checking
 # the layer's own steps where the full desktop image does not fit (it is how this was checked without the runner).
-# Re-pinned 25 Dec 2026 by scripts/repin-base.ts (record: base-pin.json): quay.io prunes the untagged digests of
-# its rolling tag within days (manifest unknown), and Fedora publishes no dated tags; this is fedora-silverblue:45 that day.
-ARG BASE=quay.io/fedora/fedora-silverblue:45@sha256:a768afc991078aae24b965e9cc41fe81f25e8144c4dcc8ae39c61feda0cd102a
+# Re-pinned 25 Dec 2026 by scripts/repin-base.ts (record: base-pin.json): our own copy of Fedora's image, same digest.
+# quay.io deletes Fedora's within days; "denied" or "manifest unknown" here: start workstation-base-copy.yml, then re-pin.
+ARG BASE=ghcr.io/agamemnon-coder/fedora-silverblue:45@sha256:6c7e5f7e1031161d1ff3a19335710c52db1ea79756dead3f2db5e10bc1d09693
 ARG PROFILE=full
+# The SELinux module for the services that face the network, a downloaded file or a plugged-in device (P06-016,
+# workstation/selinux/): compiled and linked against this base's own policy in a stage of its own, so no compiler reaches
+# the image. Then the check (hardening/selinux/domains.ts): a Purser service with neither a domain nor a written reason
+# (workstation/selinux/domains.json), or a domain that came out unconfined or permissive, stops the build here.
+FROM ${BASE} AS selinux
+RUN --mount=type=cache,target=/var/cache/libdnf5 --mount=type=secret,id=build-ca,required=false \
+    set -eux; \
+    ca=""; if [ -s /run/secrets/build-ca ]; then ca="--setopt=sslcacert=/run/secrets/build-ca"; fi; \
+    dnf -y install $ca --setopt=install_weak_deps=False selinux-policy-devel checkpolicy make setools-console nodejs24
+COPY workstation/selinux/ /build/
+COPY hardening/selinux/domains.ts /build/domains.ts
+COPY workstation/rootfs/usr/lib/systemd/ /build/units/
+COPY hardening/mkosi.extra/usr/lib/systemd/system/purser-seal-check.service mkosi.extra/usr/lib/systemd/system/purser-honey-plant.service mkosi.extra/usr/lib/systemd/system/purser-honey-replant.service mkosi.extra/usr/lib/systemd/system/purser-tpm-lockout.service /build/units/system/
+RUN set -eux; cd /build; mkdir facts; \
+    make -f /usr/share/selinux/devel/Makefile purserws.pp; \
+    semodule -N -s targeted -X 300 -i purserws.pp; \
+    p=$(ls /etc/selinux/targeted/policy/policy.* | sort -V | tail -n1); \
+    seinfo -t "$p" > facts/types; seinfo -a unconfined_domain_type -x "$p" > facts/unconfined; seinfo --permissive -x "$p" > facts/permissive; \
+    node-24 domains.ts domains.json purserws.te facts units/system units/user; \
+    for d in egress uptime llm llmfetch keyinfo relay send; do for t in user_home_t shadow_t; do \
+      if sesearch -A -s "purserws_${d}_t" -t "$t" -c file -p open "$p" | grep .; then echo "purserws_${d}_t may open $t" >&2; exit 1; fi; done; done; \
+    if sesearch -A -s purserws_llm_t -t purserws_llm_var_t -c file -p write "$p" | grep .; then echo "the model's server may change its own weights" >&2; exit 1; fi
+
 FROM ${BASE}
 ARG PROFILE
 ARG EXTENSION_ID=""
@@ -37,10 +60,11 @@ ARG IMAGE_VERSION=dev
 # Flatpak) is Nautilus. vte291-gtk4 is marked user-installed first so removing Ptyxis never takes it along, and the
 # removal must leave GNOME Shell, the portal and Nautilus.
 # (A build behind a TLS-inspecting proxy may pass that proxy's CA as the secret build-ca; CI does not.)
+# fapolicyd (and its SELinux policy): only listed programs start from Downloads, temporary folders and sticks (P06-024).
 RUN --mount=type=cache,target=/var/cache/libdnf5 --mount=type=secret,id=build-ca,required=false \
     set -eux; \
     ca=""; if [ -s /run/secrets/build-ca ]; then ca="--setopt=sslcacert=/run/secrets/build-ca"; fi; \
-    common="llama-cpp usbguard nodejs24 nodejs24-bin socat fido2-tools tpm2-tools rsms-inter-fonts jetbrains-mono-fonts-all erofs-utils audit aide pam-u2f pamu2fcfg crypto-policies-scripts wireguard-tools"; \
+    common="llama-cpp usbguard nodejs24 nodejs24-bin socat fido2-tools tpm2-tools rsms-inter-fonts jetbrains-mono-fonts-all erofs-utils audit aide pam-u2f pamu2fcfg crypto-policies-scripts wireguard-tools fapolicyd fapolicyd-selinux"; \
     if [ "$PROFILE" = full ]; then \
       dnf -y install $ca --setopt=install_weak_deps=False $common chromium cage plymouth-plugin-script plymouth-plugin-label plymouth-scripts glib2-devel efibootmgr vte291-gtk4; \
       dnf -y remove gnome-tour || true; \
@@ -107,16 +131,23 @@ COPY hardening/mkosi.extra/usr/lib/systemd/system/purser-seal-check.service /usr
 COPY mkosi.extra/usr/libexec/purser/purser-honey-plant /usr/libexec/purser/purser-honey-plant
 COPY mkosi.extra/usr/lib/systemd/system/purser-honey-plant.service /usr/lib/systemd/system/purser-honey-plant.service
 COPY mkosi.extra/usr/lib/systemd/system/purser-honey-replant.service /usr/lib/systemd/system/purser-honey-replant.service
+# P07-008: the security version in the TPM (the appliance's own script, one copy): purser-boot-health raises it once an
+# image proved healthy, purser-update-floor drops a staged image below it.
+COPY mkosi.extra/usr/libexec/purser/purser-svn /usr/libexec/purser/purser-svn
 # P05-007: the TPM dictionary-attack lockout, set once.
 COPY mkosi.extra/usr/libexec/purser/purser-tpm-lockout /usr/libexec/purser/purser-tpm-lockout
 COPY mkosi.extra/usr/lib/systemd/system/purser-tpm-lockout.service /usr/lib/systemd/system/purser-tpm-lockout.service
+
+# The checked SELinux module (the stage above), into this image's own policy: a module that does not link stops the build.
+COPY --from=selinux /build/purserws.pp /usr/share/selinux/packages/purserws.pp
+RUN set -eux; semodule -N -s targeted -X 300 -i /usr/share/selinux/packages/purserws.pp; semodule -lfull | grep -Eq '^300 +purserws '
 
 RUN set -eux; \
     test -x /usr/bin/node || { echo "/usr/bin/node is not in the image: every Purser unit runs it (nodejs24-bin)" >&2; exit 1; }; \
     rm -f /usr/share/gnome-shell/extensions/purser@purser.os/*.d.ts; \
     glib-compile-schemas --strict /usr/share/gnome-shell/extensions/purser@purser.os/schemas; \
     for f in /usr/share/applications/os.purser.*.desktop; do desktop-file-validate "$f"; \
-      i=$(sed -n 's/^Icon=//p' "$f" | head -n1); [ -f "/usr/share/icons/hicolor/scalable/apps/$i.svg" ] || { echo "$f names icon $i, which is not in the image" >&2; exit 1; }; done; \
+      i=$(sed -n 's/^Icon=//p' "$f" | head -n1); [ -f "/usr/share/icons/hicolor/scalable/apps/$i.svg" ] || { echo "$f names icon $i, which is not in the image" >&2; exit 1; }; [ -f "/usr/share/icons/Purser-Day/scalable/apps/$i.svg" ] || { echo "$f names icon $i, which has no day tile" >&2; exit 1; }; done; \
     if [ -n "$EXTENSION_ID" ]; then sed "s/@EXTENSION_ID@/$EXTENSION_ID/" /etc/chromium/native-messaging-hosts/com.purser.pq_key_host.json.in > /etc/chromium/native-messaging-hosts/com.purser.pq_key_host.json; fi; \
     rm -f /etc/chromium/native-messaging-hosts/com.purser.pq_key_host.json.in; \
     for f in /etc/chromium/policies/managed/purser.json /usr/lib/purser/cloud-browser/zz-purser-cloud-profile.json; do \
@@ -134,7 +165,13 @@ RUN set -eux; \
     if [ -x /usr/sbin/visudo ]; then visudo -cqf /etc/sudoers.d/50-purser && visudo -cq || { echo "sudoers does not parse with 50-purser: sudo would lock the owner out" >&2; exit 1; }; \
     elif [ "$PROFILE" = full ]; then echo "sudo is not in the desktop image" >&2; exit 1; fi; \
     grep -Eqx 'SELINUX=enforcing' /etc/selinux/config || { echo "SELinux is not enforcing in /etc/selinux/config" >&2; exit 1; }; \
+    find /etc/fapolicyd/rules.d -name '*.rules' ! -name '[0-9][0-9]-purser-*.rules' -delete; rm -f /etc/fapolicyd/fapolicyd.rules; \
+    fagenrules; fapolicyd-cli --check-config; fapolicyd-cli --check-rules; [ "$(grep -v '^#' /etc/fapolicyd/compiled.rules | grep -m1 .)" = "allow perm=any all : dir=/usr/" ] || { echo "the program list does not begin by allowing /usr" >&2; exit 1; }; \
+    fapolicyd-cli --ftype /usr/bin/true >/dev/null || { echo "fapolicyd cannot read its own magic file: it would not start" >&2; exit 1; }; \
     if systemctl -q is-enabled sshd.service 2>/dev/null; then echo "sshd is enabled: nothing listens on this machine" >&2; exit 1; fi; \
+    while IFS= read -r f; do case "$f" in ''|'#'*) continue;; esac; [ -e "$f" ] || continue; chmod u-s,g-s "$f"; \
+      if [ -n "$(find -L "$f" -maxdepth 0 -perm /6000)" ]; then echo "$f is still set-uid or set-gid (suid-strip.list)" >&2; exit 1; fi; done < /usr/lib/purser/workstation/suid-strip.list; \
+    grep -Eq '^install dccp /bin/false$' /usr/lib/modprobe.d/90-purser-workstation.conf || { echo "the module blocklist is not in the image" >&2; exit 1; }; \
     ln -sf ../libexec/purser/purser-seal /usr/bin/purser-seal; \
     ln -sf ../libexec/purser/purser-turnstone /usr/bin/purser-turnstone; \
     ln -sf ../libexec/purser/purser-terminal /usr/bin/purser-terminal; \
@@ -144,13 +181,15 @@ RUN set -eux; \
       sed -i -E '0,/^auth[[:space:]]+(substack|include)[[:space:]]+(password-auth|system-auth|gdm-password-auth-substack)/s||&\nauth        required      pam_u2f.so authfile=/etc/security/purser-u2f-keys origin=pam://purser-workstation appid=pam://purser-workstation cue nouserok|' /etc/pam.d/gdm-password; \
       grep -q 'pam_u2f.so authfile=/etc/security/purser-u2f-keys' /etc/pam.d/gdm-password; \
     fi; \
+    u2f=$(rpm -q --qf '%{VERSION}' pam-u2f); printf '1.3.2\n%s\n' "$u2f" | sort -C -V || { echo "pam-u2f $u2f is older than 1.3.2: an owner with no key could be locked out at login" >&2; exit 1; }; \
+    [ ! -e /etc/security/purser-u2f-keys ] || { echo "the image must not ship /etc/security/purser-u2f-keys: a list without the owner's line can lock them out" >&2; exit 1; }; \
     systemctl enable purser-vault-broker.socket purser-gated.socket purser-vault-seed.service purser-vault.service \
       purser-guard.timer purser-update-stage.timer purser-firstboot.service \
       purser-uptime.service purser-uptime-egress.socket purser-vault-status.socket purser-integrity.timer \
-      purser-vpn-killswitch.service purser-lockdown.service purser-integrity-fsck.timer purser-seal-check.service purser-honey-plant.service purser-tpm-lockout.service auditd.service usbguard.service \
-      purser-efi-label.service purser-brand-machine.service purser-key-info.socket \
-      purser-turnstone-nft.service purser-turnstone-egress.socket purser-turnstone-mcp-relay.socket; \
-    systemctl --global enable purser-desk.socket purser-fetch.socket purser-filemanager1.service; \
+      purser-vpn-killswitch.service purser-lockdown.service purser-integrity-fsck.timer purser-seal-check.service purser-honey-plant.service purser-tpm-lockout.service auditd.service usbguard.service fapolicyd.service \
+      purser-efi-label.service purser-brand-machine.service purser-key-info.socket purser-key-open.socket purser-key-trial.service \
+      purser-turnstone-nft.service purser-turnstone-egress.socket purser-turnstone-mcp-relay.socket purser-boot-health.timer purser-guard-send.timer; \
+    systemctl --global enable purser-desk.socket purser-fetch.socket purser-filemanager1.service purser-daynight.timer; \
     grep -qx "Exec=/usr/libexec/purser/purser-filemanager1" /usr/share/dbus-1/services/org.freedesktop.FileManager1.service || { echo "org.freedesktop.FileManager1 activates something other than purser-filemanager1 (Nautilus ships the same file)" >&2; exit 1; }; \
     systemctl mask bootc-fetch-apply-updates.timer || true; \
     if [ "$PROFILE" = full ]; then \
@@ -162,6 +201,7 @@ RUN set -eux; \
       dconf update; \
       gtk-update-icon-cache --force --ignore-theme-index /usr/share/icons/hicolor; \
       gtk-update-icon-cache --force /usr/share/icons/Purser; \
+      gtk-update-icon-cache --force /usr/share/icons/Purser-Day; \
       for id in org.fedoraproject.MediaWriter yelp org.gnome.Yelp org.gnome.Extensions org.gnome.Tour fedora-welcome org.gnome.Characters org.gnome.Contacts org.gnome.Weather org.gnome.Maps org.gnome.Nautilus org.gnome.Nautilus.Autorun; do \
         f="/usr/share/applications/$id.desktop"; [ -f "$f" ] && desktop-file-edit --set-key=NoDisplay --set-value=true "$f" || true; done; \
       hid=0; for f in /usr/share/applications/chromium-browser.desktop /usr/share/applications/chromium.desktop; do if [ -f "$f" ]; then desktop-file-edit --set-key=NoDisplay --set-value=true "$f"; hid=1; fi; done; \

@@ -347,15 +347,22 @@ export function checkSentence(raw: string, ctx: CheckContext, known: Set<string>
  * secret, the rules or a claim to have acted stops the whole answer. `learn` adds what a tool returned to what the
  * answer may quote (its figures and its record hashes). With `lenientFigures` (a PDF or a picture the visitor attached,
  * whose figures code cannot read), a figure found nowhere is let through and counted as unchecked instead.
+ *
+ * With `cited` (the text of each numbered source, in order; X-PLAN-110, 25 Dec 2026) a citation is checked too: a sentence
+ * that cites [2] may only hold figures source 2, or the question, has. One that quotes another source's figure under it is
+ * dropped as a figure found nowhere is, and a number no source carries is taken out of the sentence.
  */
-export function sentenceGate(ctx0: CheckContext, o: { lenientFigures?: boolean } = {}) {
+export function sentenceGate(ctx0: CheckContext, o: { lenientFigures?: boolean; cited?: readonly string[] } = {}) {
   const ctx = { ...ctx0 };
+  const bySource = o.cited ? o.cited.map(figuresIn) : null;
+  const asked = figuresIn(ctx.question);
   const known = figuresIn(`${ctx.sources}\n${ctx.question}`);
   let buf = "", stopped: Verdict | null = null, dropped = 0, unchecked = 0;
   const take = (s: string): string => {
     if (stopped) return "";
     const v = checkSentence(s, ctx, known);
-    if (v.ok) return v.text;
+    if (v.ok && bySource && !o.lenientFigures && citesWrongly(v.text, bySource, asked)) { dropped++; return ""; }
+    if (v.ok) return bySource ? v.text.replace(CITE, (m, n: string) => (Number(n) >= 1 && Number(n) <= bySource.length ? m : "")) : v.text;
     if (v.why === "secret" || v.why === "rules" || v.why === "action") { stopped = v; return ""; }
     if (v.why === "figure" && o.lenientFigures) { unchecked++; return maskAccounts(s); }
     dropped++;
@@ -379,12 +386,36 @@ export function sentenceGate(ctx0: CheckContext, o: { lenientFigures?: boolean }
     end(): string { const rest = buf; buf = ""; return rest ? take(rest) : ""; },
     /** Drops what was buffered (a round that ended in tool calls: its words before them are not the answer). */
     clear(): void { buf = ""; },
-    learn(text: string): void { ctx.sources += `\n${text}`; for (const f of figuresIn(text)) known.add(f); },
+    learn(text: string, newSources: readonly string[] = []): void { ctx.sources += `\n${text}`; for (const f of figuresIn(text)) known.add(f); for (const s of newSources) bySource?.push(figuresIn(s)); },
     get stopped(): Verdict | null { return stopped; },
     get dropped(): number { return dropped; },
     get unchecked(): number { return unchecked; },
   };
 }
+
+const CITE = /\[(\d{1,2})\]/g;
+/**
+ * Whether a sentence cites sources that do not hold a figure it gives. The markers it begins with close the sentence
+ * before it ("… EUR 185.00. [2] The next one …"), so they say nothing of this one; one with no marker of its own is let by.
+ */
+function citesWrongly(sentence: string, bySource: readonly Set<string>[], asked: ReadonlySet<string>): boolean {
+  const own = sentence.replace(/^\s*(?:\[\d{1,2}\][\s,.;]*)+/, "");
+  const from = [...own.matchAll(CITE)].flatMap((m) => bySource[Number(m[1]) - 1] ?? []);
+  if (!from.length) return false;
+  const bare = own.replace(URL_RE, " ").replace(CITE, " ").replace(MASKED, " ");
+  const has = (d: string) => asked.has(d) || from.some((f) => f.has(d));
+  return (bare.match(FIGURE) ?? []).some((m) => { const d = digits(m); return (d.length >= 2 || /[%€$£]/.test(m)) && !has(d) && !has(d.replace(/0+$/, "")); });
+}
+
+/** A sentence that says it does not know, or that it cannot do what was asked: the two that need no source. */
+const NEEDS_NO_SOURCE = /\b(?:i|we) (?:don['’]t|do not) know\b|\b(?:docs|documentation|sources|records|passages) (?:don['’]t|do not|doesn['’]t|does not) (?:say|answer|mention|show|cover)\b|\bi (?:can['’]t|cannot|can not|can only)\b|\bweet ik niet\b|\bik weet (?:het|dat|dit) niet\b|\b(?:documentatie|bronnen|gegevens) (?:zegt|zeggen|noemt|noemen|tonen) (?:het|dat|dit|er)? ?(?:niet|niets)\b|\bik kan (?:je |u )?(?:dat|dit|het|hier|alleen)\b|\bdat kan ik niet\b/i;
+/**
+ * Whether a finished answer must not stand: it states something and names no source for any of it (X-PLAN-110). A reader
+ * could check nothing of it, so Ask says it does not know instead. `count`: how many sources there were to cite.
+ */
+export const uncited = (text: string, count: number): boolean => !!text.trim() && !citedIn(text, count).length
+  // Every sentence of it: "I don't know who sent it. The CFO approved it." states something after all.
+  && text.split(/(?<=[.!?])\s+|\n+/).some((s) => /\p{L}/u.test(s) && !NEEDS_NO_SOURCE.test(s));
 
 /** The passage numbers an answer cites, in order, each once, only those that were sent. */
 export function citedIn(text: string, count: number): number[] {

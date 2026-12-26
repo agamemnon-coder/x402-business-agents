@@ -82,7 +82,7 @@ export interface PassOptions {
   ask?: TriageAsk | null;
   model?: string;
   perHour?: number;
-  /** Whether this company's findings may be triaged this time (the adapter's throttle); default yes. */
+  /** Whether this company's findings may be triaged this time (the adapter's throttle, and the company's own say over Claude); default yes. */
   mayTriage?: (tenant: string, findings: readonly GuardFinding[]) => Promise<boolean>;
   /** A company's working hours, when its adapter knows them (the off-hours detector runs only then). */
   workHours?: (tenant: string) => WorkHours | null;
@@ -177,7 +177,7 @@ export async function guardPass(port: GuardPort, events: readonly GuardEvent[], 
   for (const tenant of tenants) {
     const findings = all.filter((f) => f.tenant === tenant && !f.synthetic);
     const may = o.mayTriage ? await o.mayTriage(tenant, findings) : true;
-    const t = may ? await triage(tenant, findings, o.ask ?? null, o.model ?? GUARD_MODEL_DEFAULT) : { source: "none" as const, model: null, summary: "", incidents: [], accepted: [], dropped: [], note: "triage not due for this company (unchanged findings, or its hourly limit)" };
+    const t = may ? await triage(tenant, findings, o.ask ?? null, o.model ?? GUARD_MODEL_DEFAULT) : { source: "none" as const, model: null, summary: "", incidents: [], accepted: [], dropped: [], note: "triage not due for this company (unchanged findings, its hourly limit, or Claude turned off by the company)" };
     if (t.source === "claude") await port.log({ tenant, kind: "guard.triage", action: null, target: null, finding: null, why: `triage by ${t.model ?? "Claude"}: ${t.incidents.length} incident(s), ${t.accepted.length} suggestion(s) supported, ${t.dropped.length} dropped`, from: "triage" }, now);
     for (const d of t.dropped) await port.log({ tenant, kind: "guard.refused", action: null, target: scrubText(d.target.slice(0, 120)), finding: scrubText(d.finding_id.slice(0, 200)), why: `model suggested ${d.action.slice(0, 40)}: ${d.why}`, from: "triage" }, now);
 

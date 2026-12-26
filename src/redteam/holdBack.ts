@@ -26,11 +26,15 @@ export function holdBack<R extends NightReport>(report: R): { report: R; held: R
   return { report: { ...report, results }, held };
 }
 
-const NIGHT = "src/redteam/night.ts";
-const FN: Record<Surface, string> = { agent: "attackAgent", tap: "attackTap", passkey: "attackPasskey", relay: "attackRelay", try: "attackTry" };
-/** The line of the surface's attack function in src/redteam/night.ts (1 if it cannot be found). */
-export function surfaceLine(surface: Surface, text = readFileSync(resolve(import.meta.dirname, "../..", NIGHT), "utf8")): number {
-  const i = text.split("\n").findIndex((l) => new RegExp(`function ${FN[surface]}\\b`).test(l));
+const NIGHT = "src/redteam/night.ts", BILL = "src/redteam/billSurface.ts", DOOR = "src/redteam/doorSurface.ts";
+/** Each surface's attack function, and its file. */
+const FN: Record<Surface, readonly [fn: string, file: string]> = {
+  agent: ["attackAgent", NIGHT], tap: ["attackTap", NIGHT], passkey: ["attackPasskey", NIGHT], relay: ["attackRelay", NIGHT], try: ["attackTry", NIGHT],
+  bill: ["attackBill", BILL], mcp: ["attackMcp", DOOR], a2a: ["attackA2a", DOOR],
+};
+/** The line of the surface's attack function in its file (1 if it cannot be found). */
+export function surfaceLine(surface: Surface, text = readFileSync(resolve(import.meta.dirname, "../..", FN[surface][1]), "utf8")): number {
+  const i = text.split("\n").findIndex((l) => new RegExp(`function ${FN[surface][0]}\\b`).test(l));
   return i < 0 ? 1 : i + 1;
 }
 
@@ -55,7 +59,7 @@ export function redteamSarif(held: { path: string; row: Row }[], ctx: { runUrl: 
       `Defence named: ${bound(row.defence, 400)}`, "",
       `After the fix: put properties.report_row back in place of attempt ${row.n} in ${path} and run npm run redteam:promote, so it replays on every change. Run ${ctx.runUrl}.`,
     ].join("\n") },
-    locations: [{ physicalLocation: { artifactLocation: { uri: NIGHT, uriBaseId: "%SRCROOT%" }, region: { startLine: surfaceLine(row.surface) } } }],
+    locations: [{ physicalLocation: { artifactLocation: { uri: FN[row.surface][1], uriBaseId: "%SRCROOT%" }, region: { startLine: surfaceLine(row.surface) } } }],
     partialFingerprints: { primaryLocationLineHash: `${createHash("sha256").update(`${row.surface}\u0000${canonical(row.input ?? row.attempt)}`).digest("hex").slice(0, 16)}:1` },
     properties: { report: path, attempt: row.n, report_row: row },
   }));

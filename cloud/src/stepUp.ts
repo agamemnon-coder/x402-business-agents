@@ -59,7 +59,7 @@ export const STEP_UP_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/connect/{provider}/start", "DELETE /v1/connect/{provider}",
   // A supplier's agent key for A2A (./a2aCounterparty.ts, 21 Dec 2026): an owner's, with a fresh assertion.
   "POST /v1/a2a/counterparties",
-  "POST /v1/keys", "DELETE /v1/keys/{id}", "POST /v1/security/posture-keys", "POST /v1/security/auditor-keys", "POST /v1/security/device-attest-keys",
+  "POST /v1/keys", "DELETE /v1/keys/{id}", "POST /v1/security/posture-keys", "POST /v1/security/auditor-keys", "POST /v1/security/device-attest-keys", "POST /v1/security/device-read-keys",
   "POST /v1/users", "POST /v1/users/{id}/enrolment", "DELETE /v1/users/{id}/passkeys/{credential}", "DELETE /v1/users/{id}/identities/{provider}", "POST /v1/users/{id}/erase", "POST /v1/users/{id}/profile",
   // A person's lifecycle (./people.ts, 12 Dec 2026): deactivating, reactivating, a role, and the access review.
   "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role", "GET /v1/access-review.csv", "GET /v1/access-review", "POST /v1/records/proof", "GET /v1/users/{id}/data", "POST /v1/records/digest-mail",
@@ -135,10 +135,15 @@ export const ASSERTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/t
   // Who may talk to the company from Slack, Teams or by ask mail (./headless/routes.ts): an owner's, with a fresh
   // assertion, as a chat hook is. Unlinking only tightens and takes the session alone.
   "POST /v1/headless/channels", "POST /v1/headless/email-senders",
+  // A file the malware scan refused, let in by an owner (25 Dec 2026, src/ap/fileQuarantine.ts): with a fresh assertion,
+  // so a stolen session cannot walk a file past the scan. Its invoice is held all the same.
+  "POST /v1/engine/stopped-files/{id}/let-in",
   // A supplier's agent key for A2A (./a2aCounterparty.ts): an owner's, with a fresh assertion.
   "POST /v1/a2a/counterparties",
   // A laptop's device-attest key (./auth.ts DEVICE_ATTEST_PREFIX): an owner's, with a fresh assertion.
   "POST /v1/security/device-attest-keys",
+  // A laptop's reading key (./auth.ts DEVICE_READ_PREFIX): an owner's, with a fresh assertion.
+  "POST /v1/security/device-read-keys",
   // The IP allowlist for keys (A8): an owner's, with a fresh assertion. (Confirming what a key proposed takes its own
   // assertion over that change's challenge: ./pendingChanges.ts.)
   "POST /v1/security/ip-allowlist",
@@ -170,13 +175,17 @@ export const ASSERTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/t
  * rejection, a copy's release, the payee's bank asked again) are here and on no five-minute step-up list: each takes the
  * person's passkey over that one action's one-time confirmation instead (./holdActions.ts), checked in the route.
  */
-export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/records/proof", "POST /v1/security/cfo-gone/confirm", "POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}", "POST /v1/security/settings", "POST /v1/offboarding", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink", "POST /v1/security/customer-key", "POST /v1/security/guard/{id}/undo", "POST /v1/security/posture-keys", "POST /v1/security/auditor-keys", "POST /v1/headless/auditor-links", "POST /v1/headless/channels", "POST /v1/headless/email-senders", "POST /v1/security/device-attest-keys", "POST /v1/a2a/counterparties", "POST /v1/security/ip-allowlist", "POST /v1/security/passkey-aaguids", "POST /v1/engine/supplier-contacts", "POST /v1/engine/callbacks/accounts/{id}/phone", "POST /v1/engine/own-account", "POST /v1/sandbox/reset", "POST /v1/ask/settings", "POST /v1/payments/{id}/evidence/reveal", "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role", "POST /v1/users/{id}/profile", "GET /v1/access-review.csv", "POST /v1/suppliers/import", "POST /v1/engine/invoices/{id}/rejection", "POST /v1/engine/invoices/{id}/release-copy", "POST /v1/engine/payees/{id}/ask-bank", "POST /v1/engine/hold-actions/challenge", "POST /v1/engine/proposals/{id}/own-bank-check", "POST /v1/engine/proposals/{id}/file-thrown-away", "POST /v1/engine/proposals/{id}/release", "POST /v1/engine/supplier-contacts/{id}/erase", "GET /v1/access-review", "POST /v1/engine/invoices/{id}/hold-cleared", "POST /v1/engine/invoices/{id}/release-debit", "POST /v1/engine/invoices/{id}/correction-set-aside"]);
+export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/records/proof", "POST /v1/security/cfo-gone/confirm", "POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}", "POST /v1/security/settings", "POST /v1/offboarding", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink", "POST /v1/security/customer-key", "POST /v1/security/guard/{id}/undo", "POST /v1/security/posture-keys", "POST /v1/security/auditor-keys", "POST /v1/headless/auditor-links", "POST /v1/headless/channels", "POST /v1/headless/email-senders", "POST /v1/security/device-attest-keys", "POST /v1/security/device-read-keys", "POST /v1/a2a/counterparties", "POST /v1/security/ip-allowlist", "POST /v1/security/passkey-aaguids", "POST /v1/engine/supplier-contacts", "POST /v1/engine/callbacks/accounts/{id}/phone", "POST /v1/engine/own-account", "POST /v1/sandbox/reset", "POST /v1/ask/settings", "POST /v1/payments/{id}/evidence/reveal", "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role", "POST /v1/users/{id}/profile", "GET /v1/access-review.csv", "POST /v1/suppliers/import", "POST /v1/engine/invoices/{id}/rejection", "POST /v1/engine/invoices/{id}/release-copy", "POST /v1/engine/payees/{id}/ask-bank", "POST /v1/engine/hold-actions/challenge", "POST /v1/engine/proposals/{id}/own-bank-check", "POST /v1/engine/proposals/{id}/file-thrown-away", "POST /v1/engine/proposals/{id}/release", "POST /v1/engine/supplier-contacts/{id}/erase", "POST /v1/engine/stopped-files/{id}/let-in", "GET /v1/access-review", "POST /v1/engine/invoices/{id}/hold-cleared", "POST /v1/engine/invoices/{id}/release-debit", "POST /v1/engine/invoices/{id}/correction-set-aside"]);
 /**
  * Writes a signed-in person's session makes, with no fresh passkey check (12 Dec): what the company did with an invoice
  * in its own process, its payments file, whether a finding of the Finder is right, and what was read wrong on an invoice (22 Dec: a correction only ever holds it, src/ap/correct.ts). They record a statement of a person and never move money, approve,
  * release or change a supplier; a key is refused whatever its scopes, as on SESSION_ONLY_ROUTES.
  */
 export const SESSION_WRITE_ROUTES: ReadonlySet<string> = new Set(["POST /v1/finder/answers", "POST /v1/shadow/marks", "POST /v1/shadow/import", "POST /v1/engine/invoices/{id}/correction", "POST /v1/engine/invoices/{id}/read-again", "POST /v1/engine/invoices/{id}/do-not-pay",
+  // 25 Dec 2026: a purchase order and what arrived against it (P13-011): records of a person; a bill they let through is paid as any other, signed above the limit.
+  "POST /v1/engine/purchase-orders", "POST /v1/engine/purchase-orders/receipt", "POST /v1/engine/purchase-orders/close", "POST /v1/engine/purchase-orders/import",
+  // 25 Dec 2026: a file the malware scan refused, deleted before its time (src/ap/fileQuarantine.ts).
+  "POST /v1/engine/stopped-files/{id}/delete",
   // 22 Dec 2026: "Stop all payments". Stopping takes the session alone; starting again only makes a proposal, which the approval passkey signs.
   "POST /v1/engine/payment-stop",
   // How a bill is booked and the company's own codes (22 Dec, ./bookRoutes.ts): records, with who and why; no money.

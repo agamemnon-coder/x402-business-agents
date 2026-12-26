@@ -49,6 +49,7 @@ import { companyKeyLog, keyLogging } from "../keylog/setup.js";
 import { reapplyKeptRevocations, revocationMirroring } from "../keylog/revocations.js";
 import { frozenForRows, reapplyKeptFreezes } from "./freezesKept.js";
 import { reapplyKeptStops, stopMirroring } from "./stopsKept.js";
+import { endMirroring, reapplyKeptEnds } from "./approvalsKept.js";
 import { keyLogAnswer } from "../../../src/keylog/log.js";
 import { canaryReporting } from "./canaryAlarm.js";
 import { cloudSanctionsList, withSanctionsList } from "./sanctionsLoad.js";
@@ -66,6 +67,7 @@ import { companyStop, wireAirwallex } from "./awxWire.js";
 import { logEvent } from "../log.js";
 import { acceptedOnly, companyKeyKept } from "./companyKeyKept.js";
 import { filedRegister } from "./filedPayouts.js";
+import { proofForGateway } from "./proofForGateway.js";
 import { closedWords } from "./closedCompany.js";
 import { pilotOver } from "../pilotWindow.js";
 import { askedBefore, otherDeciders } from "../deciders.js";
@@ -73,6 +75,7 @@ import { withLiveFx, type LiveFxSource } from "./liveFx.js";
 import { sandboxPayout, simulatePayout, withAlonePayout, type PayoutSource } from "./livePayout.js";
 import { on, readSwitches } from "../try/switches.js";
 import { halted } from "../../../src/policy/rules.js";
+import { useGatewayAloneCap } from "../../../src/policy/aloneCap.js";
 import { notaryGenesisFor } from "../../../src/notary/policyChain.js";
 import { isTestIban } from "../../../src/config/testIbans.js";
 import { companyMode } from "../pilot.js";
@@ -254,7 +257,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   const accepted = acceptedOnly(otherLedger);
   const register = filedRegister(sql, tenantId, { db, accepted });
   if (!await otherLedger()) await register.refill().catch((e: unknown) => logEvent("error", "filed_payouts_refill_failed", { tenant: tenantId, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }));
-  const awx = wireAirwallex({ bank: rail, store: actStore, guard, port: env.AWX_GATEWAY ?? null, stop: companyStop(db, async () => await closedWords(sql, tenantId) ?? await over() ?? await otherLedger()), filed: { ...register, over, otherLedger } });
+  const awx = wireAirwallex({ bank: rail, store: actStore, guard, port: env.AWX_GATEWAY ?? null, proof: proofForGateway(db, tenantId), stop: companyStop(db, async () => await closedWords(sql, tenantId) ?? await over() ?? await otherLedger()), filed: { ...register, over, otherLedger } });
+  // Above what the gateway lets through without a signature the CFO signs, whatever the limit to pay alone.
+  useGatewayAloneCap(db, () => awx.routed.current === "airwallex");
   // The policy the company starts with, decided in one place (src/policy/companyDefaults.ts companyDefaultsFor): the
   // demo's own values for a /try test company; for a real one Purser Cloud's secure defaults (among them the call-back
   // on, X-PLAN-062), or a test run's own values where ENGINE_TEST_DEFAULTS is on.
@@ -262,8 +267,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // A sandbox company (../pilot.ts): test IBANs only, also on what is uploaded or mailed. Read when the engine opens;
   // a company never leaves the sandbox, so what was read stays true.
   const sandbox = (await companyMode(sql, tenantId))?.sandbox ? { sandbox: { ibanAllowed: isTestIban } } : {};
+  const onDisk = async (): Promise<void> => { await ctx.storage.sync?.(); };
   const host = new EngineHost({
-    ...sandbox,
+    ...sandbox, keep: onDisk,
     // Which bank a payment is planned at, and whose its payee is: only the simulated one of both counts as practice.
     planBank: (payee: string) => (awx.routed.current === "simulated" && awx.routed.bankOfId("ben", payee) === "simulated" ? "simulated" : "airwallex"),
     others: (person: string | null) => otherDeciders(sql, tenantId, person, new Date()),
@@ -291,6 +297,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   const keptRevocations = await reapplyKeptRevocations({ db, sql, tenantId, host, notice, otherLedger });
   // A person's stop set after the point this object was restored to stands again before it acts (./stopsKept.ts).
   const keptStops = await reapplyKeptStops({ db, sql, tenantId, otherLedger });
+  // And a signed payment taken back after that point goes back again (./approvalsKept.ts).
+  const keptEnds = await reapplyKeptEnds({ db, sql, tenantId, otherLedger });
   // And so does every payee Sentinel Guard froze (./freezesKept.ts).
   await reapplyKeptFreezes({ db, sql, tenantId, otherLedger });
   // The treasury's test money, once in the object's life (the Node engine seeds at its start, which is once in its life too).
@@ -359,8 +367,13 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     notaryRevoke: async (revocations, lost) => host.notaryRevoke(revocations, lost),
     notaryDevice: async (a) => host.notaryDevice(a),
     notaryReenrolRequest: async (a) => host.notaryReenrolRequest(a),
+    notaryReenrolments: async () => host.notaryReenrolments(),
+    notaryReenrolTold: async (id) => host.notaryReenrolTold(id),
+    notaryReenrolProve: async (a) => host.notaryReenrolProve(a),
     notaryReenrolConfirm: async (a) => host.notaryReenrolConfirm(a),
     notaryReenrolCancel: async (a) => host.notaryReenrolCancel(a),
+    notaryEvidence: async (device) => host.notaryEvidence(device),
+    notaryWithdraw: async (a) => host.notaryWithdraw(a),
     notaryAttestNonce: async (device) => host.notaryAttestNonce(device),
     notaryDeviceView: async () => host.notaryDeviceView(),
     notaryAttest: async (a) => host.notaryAttest(a),
@@ -382,8 +395,13 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     rejectionFrees: async (id) => host.rejectionFrees(id),
     releaseCopyMatch: async (a) => host.releaseCopyMatch(a),
     // The clerk who corrects an invoice may not start a sync: the read model is fed here, so the page shows it at once.
+    purchaseOrders: async () => host.purchaseOrders(),
+    recordOrder: async (a) => { const r = await host.recordOrder(a); if (r.ok) await kept(host.sync()); return r; },
     correctInvoice: async (a) => { const r = await host.correctInvoice(a); if (r.ok) await kept(host.sync()); return r; },
     readInvoiceAgain: async (a) => { const r = await host.readInvoiceAgain(a); if (r.ok && r.read) await kept(host.sync()); return r; },
+    stoppedFiles: async () => host.stoppedFiles(),
+    deleteStoppedFile: async (a) => host.deleteStoppedFile(a),
+    letFileIn: async (a) => { const r = await host.letFileIn(a); if (r.ok) await kept(host.sync()); return r; },
     askPayeeBank: async (a) => host.askPayeeBank(a),
     payees: async () => host.payees(),
     payeeOnFile: async (id) => host.payeeOnFile(id),
@@ -469,7 +487,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     resume: async () => kept(acts.resume()),
     settleLeft: async () => { await kept(acts.settleLeft()); },
     // The PDFs a busy isolate did not get to (22 Dec 2026), then where the payments stand and the read model, as after an upload.
-    readAgain: async () => { if (await host.readAgain({ keep: async () => { await ctx.storage.sync?.(); } })) await kept(host.sync()); },
+    readAgain: async () => { if (await host.readAgain({ keep: onDisk })) await kept(host.sync()); },
     reconcile: async () => ({ adopted: (await acts.reconcile()).adopted.filter((a) => a.outcome === "adopted").length }),
   }, checkpoints), { db, sql, tenantId, state });
   // With checkpoints on, after each action the latest checkpoint it wrote is kept in D1 too. After each action, a canary
@@ -480,7 +498,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // And each with the company's file key fetched before it, and what did not open told after it (./fileKey.ts).
   await companyFiles.leave();
   const screened = withEngineFiles(withSanctionsList(restart, sanctions), companyFiles);
-  return { api: withEngineFiles(withSanctionsList(canaryReporting(revocationMirroring(stopMirroring(keyLogging(anchoring(api, checkpoints), keyLog), { sql, tenantId, at: () => ({ db, stops: keptStops.known }) }), { db: () => db, sql, tenantId, known: () => keptRevocations.known, held: () => keptRevocations.held }), { db, sql, tenantId, state }), sanctions), companyFiles), resume: screened.resume, pending: () => host.resumable(), reconcile: screened.reconcile, reconcilable: () => acts.reconcilable(), settleLeft: screened.settleLeft, unsettled: () => host.unsettled(), readAgain: screened.readAgain, readAgainAt: () => host.readAgainAt() };
+  return { api: withEngineFiles(withSanctionsList(canaryReporting(endMirroring(revocationMirroring(stopMirroring(keyLogging(anchoring(api, checkpoints), keyLog), { sql, tenantId, at: () => ({ db, stops: keptStops.known }) }), { db: () => db, sql, tenantId, known: () => keptRevocations.known, held: () => keptRevocations.held }), { sql, tenantId, at: () => ({ db, ended: keptEnds.known }) }), { db, sql, tenantId, state }), sanctions), companyFiles), resume: screened.resume, pending: () => host.resumable(), reconcile: screened.reconcile, reconcilable: () => acts.reconcilable(), settleLeft: screened.settleLeft, unsettled: () => host.unsettled(), readAgain: screened.readAgain, readAgainAt: () => host.readAgainAt() };
 }
 
 /** Claude under the caps when the Worker says so (ENGINE_CLAUDE "on"); otherwise nothing, and the parser reads. */

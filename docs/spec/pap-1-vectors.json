@@ -47,6 +47,8 @@
     "keyRotation": "purser.key-rotation/v1",
     "keyRotationHead": "purser.key-rotation.head/v1",
     "notaryLink": "purser.notary-link/v1",
+    "agentsNight": "purser.agents-night/v1",
+    "headLog": "purser.head-log/v1",
     "transparencyStatement": "purser.transparency-statement.hybrid/v1",
     "disputeEvidence": "purser.dispute-evidence/v1",
     "paymentDossier": "purser.payment-dossier/v1"

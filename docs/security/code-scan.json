@@ -1,11 +1,11 @@
 {
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
-  "network": 240,
-  "process": 150,
-  "file-write": 490,
+  "network": 242,
+  "process": 151,
+  "file-write": 501,
   "dynamic-code": 17,
-  "time-literal": 56,
+  "time-literal": 58,
   "opaque-blob": 0,
   "credential": 9
  },
@@ -245,8 +245,8 @@
    "file-write": 1
   },
   "src/cli/cards.ts": {
-   "process": 2,
-   "file-write": 1
+   "process": 3,
+   "file-write": 2
   },
   "src/cli/chainSoak.ts": {
    "process": 2,
@@ -331,6 +331,9 @@
   "src/cli/filmUth.ts": {
    "process": 6,
    "file-write": 4
+  },
+  "src/cli/findings.ts": {
+   "file-write": 1
   },
   "src/cli/fourEyes.ts": {
    "file-write": 1
@@ -517,6 +520,9 @@
   "src/cli/sealedFiles.ts": {
    "file-write": 1
   },
+  "src/cli/sealingKey.ts": {
+   "file-write": 1
+  },
   "src/cli/secrets.ts": {
    "file-write": 1
   },
@@ -569,7 +575,7 @@
    "file-write": 2
   },
   "src/cli/verifyAudit.ts": {
-   "file-write": 2
+   "file-write": 3
   },
   "src/cli/vicReadback.ts": {
    "file-write": 2
@@ -615,6 +621,9 @@
    "file-write": 1
   },
   "src/codeTransparency/live.ts": {
+   "network": 1
+  },
+  "src/codeTransparency/liveScript.ts": {
    "network": 1
   },
   "src/codeTransparency/sign.ts": {
@@ -700,6 +709,10 @@
   "src/evals/agentFacts.ts": {
    "network": 2,
    "time-literal": 25
+  },
+  "src/evals/agentGate.ts": {
+   "file-write": 3,
+   "time-literal": 1
   },
   "src/evals/apAgentCases.ts": {
    "dynamic-code": 1
@@ -863,6 +876,9 @@
   "src/ops/deletionDrill.ts": {
    "file-write": 2
   },
+  "src/ops/endedKept.ts": {
+   "file-write": 2
+  },
   "src/ops/gateDeps.ts": {
    "process": 2
   },
@@ -951,6 +967,9 @@
   "src/redteam/agenticAttacks.ts": {
    "time-literal": 2
   },
+  "src/redteam/billSurface.ts": {
+   "time-literal": 1
+  },
   "src/redteam/corpus.ts": {
    "file-write": 1
   },
@@ -977,11 +996,17 @@
   "src/relay/awxLiveOffline.ts": {
    "network": 2
   },
+  "src/relay/cardAsks.ts": {
+   "network": 1
+  },
   "src/relay/local.ts": {
    "network": 8
   },
   "src/relay/runner.ts": {
    "network": 1
+  },
+  "src/relay/runnerKey.ts": {
+   "file-write": 1
   },
   "src/relay/sign.ts": {
    "file-write": 1
@@ -1041,7 +1066,7 @@
    "network": 1
   },
   "src/witness/keys.ts": {
-   "file-write": 1
+   "file-write": 2
   },
   "src/witness/publish.ts": {
    "file-write": 6

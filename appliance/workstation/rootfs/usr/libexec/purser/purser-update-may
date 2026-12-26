@@ -3,9 +3,56 @@
 # Updates page (src/updates.ts): stage only on AC power or with every system battery at or above
 # PURSER_UPDATE_BATTERY_MIN percent (50), and never while a program holds the camera (a call). Exit 0: go ahead;
 # exit 1: skip this time (systemd treats it as a condition, not a failure), with the reason in the journal.
-# PURSER_SYSROOT is for the tests only (a fake /sys and /proc).
+# Nor does it stage again an image the boot health check rolled back (purser-boot-health: rolled_back in
+# /var/lib/purser/boot-health.json), when the last check named that image's digest: the owner would get the same broken
+# image back on the next restart. A check that named no digest stages as before; the owner can always install it by hand.
+# When there is such an image, the registry is asked first (purser-update-check): an answer from hours ago may name
+# another image than the one bootc would pull now.
+# bootc's check names no digest while the rolled-back image is still the newest ("No changes in": it is on this machine
+# as the previous image). So when the check has just said "nothing newer", the previous image was rolled back and its
+# version is above the running one's, nothing is staged either. Only a fresh answer does that: without one the staging
+# goes on, and --staged below takes the image out again if it was that one. A newer image is staged as always.
+# Two more cases stage nothing until the next restart, asked of bootc itself first (`bootc status --json`): a rollback
+# that is queued (it goes first; a newer image staged over it could leave this machine without its known-good image), and
+# a rolled-back image that is staged already (the owner's `run0 bootc upgrade`: his choice stays). Neither can hold
+# updates back for good: after the restart bootc names neither. An answer that cannot be read holds nothing back.
+# `purser-update-may --staged` runs after the staging: it reads the digest bootc really staged, also when the check named
+# none, and takes a rolled-back image out again (rpm-ostree cleanup --pending; the running and the previous image stay),
+# never while a rollback is queued: that is a pending deployment too.
+# The way back for the owner, when he wants that very image after all: `run0 bootc upgrade` in a terminal does not pass
+# through this script, and Updates, Roll back (PIN and key) starts it while it is still the previous image.
+# PURSER_SYSROOT is for the tests only (a fake /sys, /proc, /var/lib/purser and the programs under usr).
 set -uo pipefail
 root=${PURSER_SYSROOT:-}
+state="$root/var/lib/purser"
+rolled=$(sed -n 's/.*"rolled_back":\[\([^]]*\)\].*/\1/p' "$state/boot-health.json" 2>/dev/null | grep -o '"digest":"sha256:[0-9a-f]\{64\}"')
+was_rolled_back() { [ -n "$1" ] && printf '%s\n' "$rolled" | grep -qxF "\"digest\":\"$1\""; }
+# bootc's own answer: "yes" when a rollback is queued, the digest of what is staged, and the digest of the previous image
+# when its version is above the running one's ("-" for none).
+read -r queued now newest < <("$root/usr/bin/bootc" status --json 2>/dev/null | /usr/bin/env node -e 'let b="";process.stdin.on("data",(c)=>(b+=c)).on("end",()=>{let q="no",d="-",p="-";const v=(e)=>{const t=e?.image?.version??"";return/^v?\d{1,9}(\.\d{1,9}){0,5}$/.test(t)?t.replace(/^v/,"").split(".").map(Number):null},dg=(e)=>{const x=e?.image?.imageDigest;return/^sha256:[0-9a-f]{64}$/.test(x??"")?x:"-"};try{const s=JSON.parse(b).status;if(s.rollbackQueued===true)q="yes";d=dg(s.staged);const r=v(s.rollback),k=v(s.booted);if(r&&k)for(let i=0;i<6;i++){const n=(r[i]??0)-(k[i]??0);if(n){if(n>0)p=dg(s.rollback);break}}}catch{}console.log(q,d,p)})' 2>/dev/null)
+if [ "${1:-}" = --staged ]; then
+    [ -n "$rolled" ] || exit 0
+    [ "${queued:-no}" = no ] || exit 0
+    got=${now:-}
+    was_rolled_back "$got" || exit 0
+    if "$root/usr/bin/rpm-ostree" cleanup --pending >/dev/null 2>&1; then echo "purser-update-may: ${got:0:19}… was rolled back on this machine: taken out again, it does not start at the next restart"
+    else echo "purser-update-may: ${got:0:19}… was rolled back on this machine and could not be taken out again: it starts at the next restart, and the previous image stays the way back"; fi
+    exit 0
+fi
+if [ "${queued:-no}" = yes ]; then echo "purser-update-may: this machine goes back to the previous version at the next restart: nothing is staged before it, updates go on after it"; exit 1; fi
+if was_rolled_back "${now:-}"; then
+    echo "purser-update-may: ${now:0:19}… was rolled back on this machine and is staged again (by hand, or a staging that could not be undone): it stays until the next restart, updates go on after it"; exit 1
+fi
+before=$(cat "$state/update-check.json" 2>/dev/null)
+if [ -n "$rolled" ] && [ -x "$root/usr/libexec/purser/purser-update-check" ]; then timeout 120 "$root/usr/libexec/purser/purser-update-check" >/dev/null 2>&1 || true; fi
+want=$(grep -o '"digest":"sha256:[0-9a-f]\{64\}"' "$state/update-check.json" 2>/dev/null | head -n1 | grep -o 'sha256:[0-9a-f]\{64\}')
+if was_rolled_back "$want"; then
+    echo "purser-update-may: ${want:0:19}… was rolled back on this machine after it failed its health check: not staging it again"; exit 1
+fi
+after=$(cat "$state/update-check.json" 2>/dev/null)
+if was_rolled_back "${newest:-}" && [ "$after" != "$before" ] && grep -q '"newer":false' <<<"$after"; then
+    echo "purser-update-may: the newest image was rolled back on this machine after it failed its health check (${newest:0:19}…): not staging it again, a newer one is staged as always"; exit 1
+fi
 min=${PURSER_UPDATE_BATTERY_MIN:-50}
 [[ "$min" =~ ^[0-9]{1,3}$ ]] || min=50
 ps="$root/sys/class/power_supply"

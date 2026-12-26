@@ -11,12 +11,15 @@
 //   npm run verify-audit -- checkpoint [--accept-tail]
 //       one checkpoint now; --accept-tail also covers money rows another process wrote and never checkpointed (after a
 //       crash), once a person has looked at them
-//   npm run verify-audit -- rotate --new-key <pem file>
-//       a checkpoint signed with the current key that introduces the new one, then one signed with the new one. Stop the
-//       runner first; then set PURSER_CHECKPOINT_KEY_FILE to the new file and start it again
-//   npm run verify-audit -- keygen --out <file>    a new Ed25519 key (PKCS#8 PEM, mode 0600), never inside this repo;
-//       prints its public key and the ML-DSA-65 public key derived from it (30 Nov: checkpoints are hybrid, Ed25519 +
-//       ML-DSA-65; pin both, --trust <ed25519 key>,<ml-dsa-65 key>), and writes both beside it as <file>.pub.json
+//   npm run verify-audit -- rotate --new-key <pem file> --new-pq-key <seed file>
+//       a checkpoint signed with the current keys that introduces the new ones, then one signed with those. Stop the
+//       runner first; then set PURSER_CHECKPOINT_KEY_FILE and PURSER_CHECKPOINT_PQ_KEY_FILE to the new files and start it
+//       again. Without --new-pq-key the ML-DSA key is derived from the new Ed25519 key; refused on a chain whose ML-DSA
+//       key is already a secret of its own
+//   npm run verify-audit -- keygen --out <file> [--pq-out <file>]    two new keys made apart, never inside this repo,
+//       mode 0600: an Ed25519 key (PKCS#8 PEM) and an ML-DSA seed (<file>.ml-dsa, or where --pq-out says: another disk or
+//       another person's keeping). Prints the public halves (checkpoints are hybrid, Ed25519 + ML-DSA; pin both,
+//       --trust <ed25519 key>,<ml-dsa key>), and writes them beside the first as <file>.pub.json
 //
 // Each checkpoint is labelled by how it was signed: Ed25519 only (written before hybrid signatures) or hybrid; a hybrid
 // one passes only when both signatures verify (docs/security/post-quantum.md). So is each money row's intent (hybrid
@@ -30,8 +33,9 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { verifyCheckpointedLedger, keyIdOf, normalisePublicKey, rawPublicKey } from "../audit/checkpoint.js";
 import { checkpointSigner, checkpointStore, CHECKPOINT_ENV, trustedKeys, writeCheckpoint } from "../audit/checkpointer.js";
-import { HYBRID_SCHEME, HYBRID_SCHEME_87, HYBRID_SCHEMES, mlDsaKeyLevel, pqKeyIdOf, pqSignerFor, schemeWords } from "../audit/pq.js";
+import { HYBRID_SCHEME, HYBRID_SCHEME_87, HYBRID_SCHEMES, mlDsaFromOwnSeed, mlDsaKeyLevel, pqKeyIdOf, schemeWords } from "../audit/pq.js";
 import { newChainLevel } from "../audit/checkpointer.js";
+import { newPqSeedText, parsePqSeed } from "../audit/pqSeed.js";
 import type { AuditRowStored } from "../audit/log.js";
 import { openDb } from "../db/open.js";
 
@@ -55,17 +59,24 @@ function signerOrFail() {
 if (command === "keygen") {
   const out = opt("--out");
   if (!out) fail("keygen needs --out <file>, outside this repository");
-  const rel = relative(process.cwd(), resolve(out));
-  if (!rel.startsWith("..") && !rel.startsWith("/")) fail(`${out} is inside this repository; a key never goes here. Put it with the runner's other keys.`);
-  if (existsSync(out)) fail(`${out} exists; it is not overwritten`);
+  const pqOut = opt("--pq-out") ?? `${out}.ml-dsa`;
+  if (resolve(pqOut) === resolve(out)) fail("--pq-out is the Ed25519 key's file: the two keys go in two files");
+  for (const f of [out, pqOut]) {
+    const rel = relative(process.cwd(), resolve(f));
+    if (!rel.startsWith("..") && !rel.startsWith("/")) fail(`${f} is inside this repository; a key never goes here. Put it with the runner's other keys.`);
+    if (existsSync(f)) fail(`${f} exists; it is not overwritten`);
+  }
   const { privateKey } = generateKeyPairSync("ed25519");
   writeFileSync(out, privateKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600, flag: "wx" });
   const pub = rawPublicKey(privateKey);
   // 4 Dec: a new chain's suite is the crypto-agility list's first hybrid one (ML-DSA-87 now); a chain keeps its own.
   const level = newChainLevel();
-  const pq = pqSignerFor(privateKey, level);
+  // 25 Dec: the ML-DSA key is made on its own, from random bytes that share nothing with the Ed25519 key.
+  const seedText = newPqSeedText();
+  writeFileSync(pqOut, seedText, { mode: 0o600, flag: "wx" });
+  const pq = mlDsaFromOwnSeed(parsePqSeed(seedText, pqOut, privateKey), level);
   writeFileSync(`${out}.pub.json`, `${JSON.stringify({ sig_scheme: HYBRID_SCHEMES[level], ed25519: { key_id: keyIdOf(pub), public_key: pub }, [`ml_dsa_${level}`]: { key_id: pq.keyId, public_key: pq.publicKey } }, null, 2)}\n`, { flag: "wx" });
-  console.log(`key      ${out} (mode 0600)\npublic   ${pub}\nkey id   ${keyIdOf(pub)}\nML-DSA-${level} key id ${pq.keyId} (derived from it; public key in ${out}.pub.json)\nPin both public keys where auditors can see them (--trust <ed25519>,<ml-dsa-${level}>); set ${CHECKPOINT_ENV.keyFile}=${out} on the runner.`);
+  console.log(`key      ${out} (mode 0600)\npublic   ${pub}\nkey id   ${keyIdOf(pub)}\nML-DSA-${level} key id ${pq.keyId} (made apart, ${pqOut}, mode 0600; public key in ${out}.pub.json)\nPin both public keys where auditors can see them (--trust <ed25519>,<ml-dsa-${level}>); set ${CHECKPOINT_ENV.keyFile}=${out} and ${CHECKPOINT_ENV.pqKeyFile}=${pqOut} on the runner. Keep a copy of each in two different places: both are needed to sign.`);
   process.exit(0);
 }
 
@@ -73,18 +84,20 @@ const db = openDb();
 
 if (command === "init" || command === "checkpoint" || command === "rotate") {
   const signer = signerOrFail();
-  let rotateTo;
+  let rotateTo, rotateToPqSeed;
   if (command === "rotate") {
     const file = opt("--new-key");
     if (!file) fail("rotate needs --new-key <pem file>");
     try { rotateTo = createPrivateKey(readFileSync(file, "utf8")); } catch { fail(`${file} is not a PEM private key`); }
     if (rotateTo.asymmetricKeyType !== "ed25519") fail(`${file} is not an Ed25519 key`);
     if (rawPublicKey(rotateTo) === signer.publicKey) fail("the new key is the current key");
+    const pqFile = opt("--new-pq-key");
+    if (pqFile) try { rotateToPqSeed = parsePqSeed(readFileSync(pqFile, "utf8"), "--new-pq-key", rotateTo); } catch (e) { fail((e as Error).message); }
   }
-  const r = writeCheckpoint(db, { init: command === "init", acceptTail: args.includes("--accept-tail"), rotateTo });
+  const r = writeCheckpoint(db, { init: command === "init", acceptTail: args.includes("--accept-tail"), rotateTo, rotateToPqSeed });
   if (!r.ok) fail(`REFUSED  ${r.reason}`, 1);
   for (const c of r.checkpoints) console.log(`ok    checkpoint ${c.n}: ${c.entries} rows, head ${c.head.slice(0, 16)}…, key ${c.key_id}${c.pq_public_key ? ` + ML-DSA-${mlDsaKeyLevel(c.pq_public_key) ?? "?"} ${pqKeyIdOf(c.pq_public_key)}` : ""}${c.rotate_to ? `, introduces key ${c.rotate_to.key_id}` : ""}`);
-  if (rotateTo) console.log(`Now set ${CHECKPOINT_ENV.keyFile} to ${opt("--new-key")} and start the runner again; key ${signer.keyId} signs nothing more.`);
+  if (rotateTo) console.log(`Now set ${CHECKPOINT_ENV.keyFile} to ${opt("--new-key")}${opt("--new-pq-key") ? ` and ${CHECKPOINT_ENV.pqKeyFile} to ${opt("--new-pq-key")}` : ""} and start the runner again; key ${signer.keyId} signs nothing more.`);
   process.exit(0);
 }
 

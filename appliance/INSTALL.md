@@ -154,7 +154,7 @@ unsigned image and this part shrinks to the signing.
    then shows a QR code: scan it with the iPhone's authenticator (Settings, Passwords, or any TOTP app) and type the
    6-digit code. Until a key is enrolled, Settings takes the **PIN and a fresh code** for anything that loosens; what
    needs the key itself (factory reset, firmware, a duress PIN) stays refused, and home shows "PROVISIONAL: no security
-   key" in amber. When the key arrives, log in on tty2 at the laptop (Ctrl+Alt+F2) and run `run0 purser-settingsd
+   key" in amber. When the key arrives, log in on tty2 at the laptop (Ctrl+Alt+F2) and run `run0 /usr/libexec/purser/purser-settingsd
    --enrol-key` there: type the word it shows back at the prompt, then the PIN and a current code on tty2, and touch the key. The TOTP fallback is then switched off for good
    and the change is in the settings audit. Run first boot again if it stopped: it skips what is done (the recovery
    key, a FIDO2 disk key, the enrolled Settings key).
@@ -278,6 +278,7 @@ the appliance on its own machine.
 | Step | Where | What | Done when |
 |---|---|---|---|
 | Look first | any machine with a clone | `npm ci`, then `npm run os:preview`: the apps on a sample machine at `http://127.0.0.1:8470/`, offline, made-up data ([workstation/OFFLINE.md](workstation/OFFLINE.md)) | the apps open in your browser |
+| W1a | GitHub | our own copy of the Fedora base: the `Purser OS base copy` workflow, the package made public once, the re-pin merged | `npx tsx appliance/workstation/scripts/repin-base.ts --check` says `current` |
 | W1 | the build machine, then GitHub | the image's signing key; the public half committed; the `workstation-image` workflow run with `publish: true` | `ghcr.io/agamemnon-coder/purser-os-workstation:latest` exists, signed |
 | W0, W2 | Windows, then the installer | BitLocker's recovery key kept off the laptop; Windows shrunk; Fedora Silverblue 45 installed into the free space, encrypted | the boot menu offers both systems |
 | W3 | the new Silverblue | the key and the signature policy on `/etc`; `bootc switch --enforce-container-sigpolicy` | `bootc status` shows the image, signed |
@@ -297,6 +298,12 @@ on a machine with KVM and mkosi; an image built with it in `vault/out/` (the com
 -protectors -get C:`) and keep it off this laptop; back up; export the Wi-Fi networks you want to keep onto a USB stick
 (`netsh wlan export profile key=clear folder=E:\`), copy Edge's or Chrome's `Bookmarks` file there if you like. In the
 firmware (F1): Secure Boot on, Intel VT-x and VT-d on, Kernel DMA Protection on, the TPM on, a Supervisor password.
+
+**W1a. Our own copy of the base.** Fedora deletes each daily image within days, so the build uses a copy in this
+repository's registry. On `main`: Actions, `Purser OS base copy`, Run workflow (only the repository's owner can). The
+first time, make the package `fedora-silverblue` public (Packages, Package settings, Change visibility). Then, on a
+branch, `npx tsx appliance/workstation/scripts/repin-base.ts --write` and a pull request. Without the copy the image
+build stops at its first step and says which of these is missing. Again whenever Fedora has something newer.
 
 **W1. The image's signing key (once, on the build machine, not the ThinkPad).** Make a sigstore key pair with
 `podman`/`skopeo generate-sigstore-key --output-prefix purser-ws` (keep the private key and its passphrase offline),
@@ -320,7 +327,7 @@ and `appliance/workstation/rootfs/etc/containers/registries.d/purser.yaml` to `/
 on the image carries the policy and the key itself; `bootc status` shows it as signed.
 
 **W3a. A preview before the security key arrives.** The image boots and logs in with the password alone until a key is
-enrolled: the screen lock's key requirement starts only with `purser-unlock-enrol` (W7a), and until then the Security
+enrolled: the screen lock's key requirement starts only in Settings, *Your key* (W7a), and until then the Security
 panel says it is not on. Everything that needs the PIN and the key (outward actions, an export of the passwords, a
 payment's approval) stays refused until the key is there; nothing is loosened for the preview. For a quicker unlock in
 the meantime, a ThinkPad's fingerprint reader works with Fedora's own `fprintd` (`fprintd-enroll`, then Settings,
@@ -353,8 +360,8 @@ summary. Everything is copied from a
 read-only mount; nothing on Windows changes. Import the bookmarks in Purser Browser (Bookmarks and lists, Import
 bookmarks and settings, Bookmarks HTML file, `~/Windows/bookmarks.html`).
 
-**W7a. The upgrade's protections (5 December 2026).** As root, once: `purser-unlock-enrol <you>` (touch the key: login
-and unlock then need it; enrol a spare the same way), `purser-seal new` (photograph the bottom cover's screws with the
+**W7a. The upgrade's protections (5 December 2026).** In Settings, *Your key*: your recovery key on
+paper, then a normal FIDO2 key and a spare for login and unlock ([YOUR-KEY.md](workstation/YOUR-KEY.md)). As root, once: `purser-seal new` (photograph the bottom cover's screws with the
 printed nonce, docs/security/purser-os-hardening.md section 15), and, if first boot ran before this image,
 `purser-integrity init`. A USB device you use (a stick, a dock's keyboard) is blocked until `purser-usb-enrol` lists
 it and `purser-usb-enrol <n>` enrols it; a YubiKey needs its OTP keyboard off (`ykman config usb --disable OTP`).
@@ -366,6 +373,7 @@ menu to come back). Then open **Status**: every line green or saying why, the up
 (Enforcing), `firewall-cmd --get-default-zone` (purser), `usbguard list-devices`, `systemctl --failed`. Test the trusted
 path: from Approvals, send a test approval; VT 9 shows your three words; press Esc. Test an outward action: Release
 centre, "Run publish.yml as a dry run": the secure screen asks your PIN and key; the audit log shows it.
+The whole test, in order and with the way back at each line: [docs/purser-os-laptop-test.md](../docs/purser-os-laptop-test.md).
 
 **W9. The full switch (after a month of dual-boot).** When nothing is left on Windows: back up `~/Purser` and `~/Windows`,
 then reinstall Silverblue 45 on the whole disk (this erases Windows and its BitLocker volume; the recovery key is then

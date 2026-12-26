@@ -4,6 +4,7 @@
 // run the page's own translator (NL_JS) on the activity feed's and the records' templates, and check the chart's account
 // names, the payment's rationale and Ask Purser's panel in Dutch. The browser walk (test/browser/console.check.ts,
 // dutchPass) checks the pages themselves.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ROSTER } from "../cloud/src/agentRoster.js";
 import { ASK_PAGE_COPY, ASK_SKILLS, askPage } from "../cloud/src/ask/page.js";
@@ -222,5 +223,47 @@ describe("Ask Purser's panel in Dutch", () => {
     for (const k of ["juryHead", "juryLine", "placeholder", "privacy", "forPage", "newChat", "close"] as const) { expect(html).toContain(ASK_PAGE_COPY_NL[k]); expect(html).not.toContain(`>${ASK_PAGE_COPY[k]}<`); }
     expect(html).toContain('data-q="Which invoices wait for the CFO&#39;s Face ID?"');
     expect(askPage("n", { embed: true })).toContain('<html lang="en">');
+  });
+});
+
+describe("the refusals of a company's first week (24 Dec 2026)", () => {
+  // Each: the file that says it, a piece of its source (so a changed sentence fails here), the sentence, its Dutch.
+  const ROWS: [string, string, string, string][] = [
+    ["cloud/src/accessReviewSign.ts", "the list changed since it was shown (someone was added, removed or given another role, or a key, a link or a place where data goes changed, or Claude was turned on or off): look at it again, then sign", "the list changed since it was shown (someone was added, removed or given another role, or a key, a link or a place where data goes changed, or Claude was turned on or off): look at it again, then sign", "de lijst is veranderd sinds je hem opende (iemand is toegevoegd, verwijderd of kreeg een andere rol, of er veranderde een sleutel, een link of een plek waar gegevens heen gaan, of Claude werd aan- of uitgezet): kijk opnieuw en teken dan"],
+    ["cloud/src/accessReviewSign.ts", "the passkey's signature is not over this list (", "the passkey's signature is not over this list (challenge mismatch)", "De handtekening van je passkey hoort niet bij deze lijst. Open de lijst opnieuw en teken dan"],
+    ["src/payouts/ownBank.ts", "so no bank file is planned from it: a person checks which one is right", "Purser's payment records hold an earlier version of this invoice (another amount, day, account or document), so no bank file is planned from it: a person checks which one is right", "in Pursers betaalgegevens staat een eerdere versie van deze factuur (een ander bedrag, een andere dag, een andere rekening of een ander document), dus er komt geen bankbestand: een mens controleert welke klopt"],
+    ["src/ap/inbox.ts", "is not a PDF: only PDF invoices, photos of invoices (JPEG or PNG), Peppol UBL invoices (XML), or e-mails (.eml) with one attached, are taken in; nothing was filed", "rekening.docx is not a PDF: only PDF invoices, photos of invoices (JPEG or PNG), Peppol UBL invoices (XML), or e-mails (.eml) with one attached, are taken in; nothing was filed", "rekening.docx is geen pdf. Purser neemt pdf's, foto's (JPEG of PNG), Peppol-facturen (XML) en e-mails (.eml) met een bijlage aan. Er is niets ingediend"],
+    ["src/ap/inbox.ts", "MB; nothing was filed`", "scan.pdf is larger than 15 MB; nothing was filed", "scan.pdf is groter dan 15 MB. Er is niets ingediend"],
+    ["cloud/src/engine/routes.ts", "the document is larger than ${", "the document is larger than 15 MB", "Het bestand is groter dan 15 MB. Er is niets ingediend"],
+    ["src/ap/scan.ts", "a page needs; nothing was filed", "the image is 9000 by 6000 pixels: wider or taller than the 8000 a page needs; nothing was filed", "De foto is 9000 bij 6000 pixels. Dat is te groot: hooguit 8000 breed en hoog. Er is niets ingediend"],
+    ["src/ap/scan.ts", "HEIC/AVIF photos are not taken in yet: ", "HEIC/AVIF photos are not taken in yet: export the photo as JPEG (on an iPhone: Settings, Camera, Formats, Most Compatible) or send a PDF; nothing was filed", "Purser leest nog geen HEIC- of AVIF-foto's. Bewaar de foto als JPEG, of stuur een pdf. Er is niets ingediend"],
+    ["src/ap/correct.ts", "is not one amount: type it with two decimals, for example 1234.56", "the total \"12\" is not one amount: type it with two decimals, for example 1234.56", "Dit is geen bedrag: \"12\". Typ het met twee decimalen, bijvoorbeeld 1234,56"],
+    ["src/ap/correct.ts", "is empty`", "the supplier is empty", "Vul de leverancier in"],
+    ["src/ap/correct.ts", "has a minus: only a credit note takes one", "the VAT has a minus: only a credit note takes one", "Er staat een min voor de btw. Dat kan alleen bij een creditnota"],
+    ["src/ap/correct.ts", "is no calendar date (year-month-day)", "the due date \"31-12\" is no calendar date (year-month-day)", "Dit is geen datum: \"31-12\". Typ jaar-maand-dag, bijvoorbeeld 2026-12-31"],
+    ["src/ap/correct.ts", "the account is no IBAN: its length or its check digits are wrong", "the account is no IBAN: its length or its check digits are wrong", "Dit is geen geldig IBAN. Controleer het nummer"],
+    ["src/ap/correct.ts", "too: Purser could not read it", "type the total too: Purser could not read it", "Typ ook het totaal: Purser kon dat niet lezen"],
+    ["src/ap/correct.ts", "nothing was changed: these are the values as they stand", "nothing was changed: these are the values as they stand", "Er is niets veranderd: dit zijn de waarden zoals ze al waren"],
+    ["cloud/src/people.ts", "the company must keep an owner who can sign in: add or reactivate another owner (with a passkey) first", "the company must keep an owner who can sign in: add or reactivate another owner (with a passkey) first", "Er moet een eigenaar overblijven die kan inloggen. Voeg eerst een andere eigenaar met een passkey toe"],
+    ["cloud/src/people.ts", "this is the company's last CFO: a role change would let an owner approve at once; erase them (an owner then approves 72 hours later), or add another CFO who signs in first", "this is the company's last CFO: a role change would let an owner approve at once; erase them (an owner then approves 72 hours later), or add another CFO who signs in first", "Dit is de laatste CFO van het bedrijf. Voeg eerst een andere CFO toe die inlogt"],
+    ["src/payouts/ownBank.ts", "the invoice shows no valid IBAN, so no bank file can be made for ${inv.vendor}", "the invoice shows no valid IBAN, so no bank file can be made for The Paid Card Co", "Op de factuur staat geen geldig IBAN, dus er kan geen bankbestand komen voor The Paid Card Co"],
+    ["cloud/src/app.ts", "too many requests; wait a minute", "too many requests; wait a minute", "Te veel aanvragen. Wacht een minuut"],
+    ["cloud/src/storageQuota.ts", "this company's file storage is full (${", "this company's file storage is full (20000 files, 2048 MB at most); nothing was stored", "De opslag van dit bedrijf is vol (hooguit 20000 bestanden, 2048 MB). Er is niets bewaard"],
+    ["cloud/src/storageQuota.ts", "Purser cannot store more files right now; nothing was stored. Purser is told of it. Try again later.", "Purser cannot store more files right now; nothing was stored. Purser is told of it. Try again later.", "Purser kan nu geen bestanden meer bewaren. Er is niets bewaard. Purser heeft hier een melding van. Probeer het later opnieuw."],
+    // Never that nothing was saved: after an internal error the server does not know it.
+    ["cloud/src/app.ts", "internal error (reference ${ref})", "internal error (reference ab12cd)", "Er ging iets mis bij Purser (code ab12cd). Blijft het gebeuren, geef deze code dan door"],
+    ["cloud/src/app.ts", "another change for this company landed at the same time; nothing of this request was written: send it again", "another change for this company landed at the same time; nothing of this request was written: send it again", "Er kwam net een andere wijziging tussendoor. Er is niets bewaard. Probeer het opnieuw"],
+  ];
+  it("each sentence stands in its source as tested, and reads in Dutch, before any general pattern takes it", () => {
+    for (const [file, piece, en, nl] of ROWS) {
+      expect(readFileSync(file, "utf8"), file).toContain(piece);
+      expect(english(en), en).toBe(nl);
+    }
+  });
+  it("every sentence a refused correction can say has its Dutch (src/ap/correct.ts made)", () => {
+    const src = readFileSync("src/ap/correct.ts", "utf8").match(/function made[\s\S]*?\n}\n/)![0];
+    const said = [...src.matchAll(/new Error\((["`])([\s\S]*?)\1\)/g)].map((m) => m[2]!.replace("${what}", "the supplier").replace(/\$\{NAMES\[k\]\}/, m[2]!.includes("calendar") ? "the due date" : "the total").replace(/\$\{JSON[^}]*\}/, "\"x\""));
+    expect(said.length).toBeGreaterThan(9);
+    for (const s of said) expect(english(s), s).not.toBe(s);
   });
 });

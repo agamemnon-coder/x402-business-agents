@@ -6,6 +6,7 @@
 // enrol their passkey in the cloud itself, with an enrolment an owner starts (docs/cloud.md).
 // The API key comes from the environment (PURSER_CLOUD_KEY), never from code, git or a log.
 
+import { createHash } from "node:crypto";
 import type { DB } from "../db/open.js";
 import { readDoc } from "../ap/docStore.js";
 import { BANK_FILE_STATUS, ownBankWords } from "../lib/ownBankWords.js";
@@ -35,6 +36,8 @@ export interface CloudTarget {
   fetch?: Fetch;
   /** The runner's hybrid key (PURSER_CLOUD_CHANNEL_SEED): signs each sync request (cloud/src/syncChannel.ts). */
   channel?: ChannelSigner;
+  /** How long one request may take, its answer read whole (REQUEST_TIMEOUT_MS). */
+  timeoutMs?: number;
   /** Or its seed (64 hex, src/lib/cloudTokens.ts cloudTargetFromEnv): the key is derived from it on first use. */
   channelSeed?: string;
 }
@@ -55,7 +58,14 @@ async function proofOf(t: CloudTarget, method: string, path: string, body: strin
 
 export interface CloudState { audit: { seq: number; hash: string | null }; ledger: { entry_id: number; hash: string | null }; documents: string[] }
 
-async function call(t: CloudTarget, method: string, path: string, body?: unknown): Promise<Response> {
+/** For the answer; a body gets its own time on top, so 20 MB of documents pushed, or a big e-mail fetched, over a slow line (50 kB/s) still arrives. */
+export const REQUEST_TIMEOUT_MS = 120_000;
+const BODY_BYTES_PER_MS = 50;
+/** An e-mail is 25 MB at most (cloud/src/mail.ts); a list that says more gets no more time than this. */
+const MAIL_BYTES_MOST = 32 * 1024 * 1024;
+
+/** `expects`: how many bytes the answer is known to hold. */
+async function call(t: CloudTarget, method: string, path: string, body?: unknown, expects = 0): Promise<Response> {
   const f = t.fetch ?? ((i, init) => fetch(i, init));
   const text = body !== undefined ? JSON.stringify(body) : null;
   // Every route this client calls is a sync route (cloud/src/syncChannel.ts PQ_SYNC_ROUTES: the push, the state, the
@@ -65,6 +75,8 @@ async function call(t: CloudTarget, method: string, path: string, body?: unknown
   const res = await f(`${t.url.replace(/\/$/, "")}${path}`, {
     method,
     headers,
+    // A Purser Cloud that takes the request and never answers would hold the runner for good (25 Dec 2026, P09-029).
+    signal: AbortSignal.timeout((t.timeoutMs ?? REQUEST_TIMEOUT_MS) + Math.ceil(((text?.length ?? 0) + expects) / BODY_BYTES_PER_MS)),
     ...(text !== null ? { body: text } : {}),
   });
   return res;
@@ -78,13 +90,15 @@ class CloudRefused extends Error {
 async function ok(res: Response, what: string): Promise<unknown> {
   if (!res.ok) {
     const said = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
-    throw new CloudRefused(`Purser Cloud refused ${what}: ${res.status} ${said.error ?? ""}`.trim(), res.status === 403 && typeof said.code === "string" ? said.code : null);
+    throw new CloudRefused(`Purser Cloud refused ${what}: ${res.status} ${said.error ?? ""}`.trim(), (res.status === 403 || said.code === "storage_full") && typeof said.code === "string" ? said.code : null);
   }
   return res.json();
 }
 
 /** Purser Cloud takes in no new invoice of this company's yet (cloud/src/pilotAgreement.ts): it stands until a person records something there. */
 const ownInvoicesClosed = (e: unknown): e is CloudRefused => e instanceof CloudRefused && isGateCode(e.code);
+/** No room for its files: the company's own quota (413), or every company's together (503; cloud/src/storageQuota.ts), which others may have filled. */
+const noRoom = (e: unknown): e is CloudRefused => e instanceof CloudRefused && e.code === "storage_full";
 
 const has = (db: DB, table: string) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
 
@@ -168,7 +182,7 @@ export function batchesFor(db: DB, state: CloudState, opts: { now?: Date; maxDoc
 /**
  * Pushes everything new (with the authority map, the compliance summary and the money loop, when the caller gives their
  * builders); returns what the cloud applied, batch by batch. While the cloud takes in no new invoice of this company's
- * (docs/pilot/agreement-gate.md), its refusal ends the data only: the health report and the account binding, without which
+ * (docs/pilot/agreement-gate.md), or has no room for its files, its refusal ends the data only: the health report and the account binding, without which
  * nothing already signed can be paid after an hour, still go, and then the refusal is thrown.
  */
 export async function pushToCloud(db: DB, t: CloudTarget, now = new Date(), authority?: AuthorityOf, compliance?: ComplianceOf, moneyLoop?: MoneyLoopOf): Promise<unknown[]> {
@@ -181,7 +195,7 @@ export async function pushToCloud(db: DB, t: CloudTarget, now = new Date(), auth
   let closed: CloudRefused | null = null;
   for (const b of batchesFor(db, state, { now, authority, compliance, moneyLoop })) {
     try { results.push(await ok(await call(t, "POST", "/v1/sync", b), "a push")); } catch (e) {
-      if (!ownInvoicesClosed(e)) throw e;
+      if (!ownInvoicesClosed(e) && !noRoom(e)) throw e;
       closed = e;
       break;
     }
@@ -212,26 +226,33 @@ export async function refreshBinding(db: DB, t: CloudTarget, now = new Date()): 
 /** Files the e-mail the cloud received for this company through the inbox, and marks each one done or refused. */
 export async function pullMail(db: DB, deps: InboxDeps, t: CloudTarget): Promise<{ id: string; status: "done" | "refused"; note?: string }[]> {
   // Every page of the queue (the list is paginated): mail filed here leaves the queue, so the next run starts afresh.
-  const items: { id: string }[] = [];
+  const items: { id: string; size?: unknown }[] = [];
   for (let cursor: string | null = null, pages = 0; pages < 50; pages++) {
     // URLSearchParams encodes the query as the WHATWG URL parser leaves it (a ' as %27, where encodeURIComponent keeps it),
     // so the path and query the runner signs are the bytes Purser Cloud reads (4 Dec review, d).
     const query = new URLSearchParams({ limit: "200", ...(cursor ? { cursor } : {}) });
-    const page = (await ok(await call(t, "GET", `/v1/mail?${query.toString()}`), "the mail list")) as { items: { id: string }[]; next_cursor?: string | null };
+    const page = (await ok(await call(t, "GET", `/v1/mail?${query.toString()}`), "the mail list")) as { items: typeof items; next_cursor?: string | null };
     items.push(...page.items);
     cursor = page.next_cursor ?? null;
     if (!cursor) break;
   }
   const out: { id: string; status: "done" | "refused"; note?: string }[] = [];
   for (const m of items) {
-    const raw = await call(t, "GET", `/v1/mail/${encodeURIComponent(m.id)}/raw`);
+    const raw = await call(t, "GET", `/v1/mail/${encodeURIComponent(m.id)}/raw`, undefined, Math.min(MAIL_BYTES_MOST, Math.max(0, Number(m.size) || 0)));
     if (!raw.ok) continue;
+    // Read whole before anything is decided: a connection that breaks half way is not a message without an invoice (25 Dec
+    // 2026, P09-029; it was marked refused, and the invoice in it was never filed). It stays in the queue for the next run.
+    let bytes: Buffer;
+    try { bytes = Buffer.from(await raw.arrayBuffer()); } catch { continue; }
+    // The message's id is the start of its SHA-256 (cloud/src/mail.ts): bytes that do not make it are not that message.
+    const id = /^m_([0-9a-f]{24})$/.exec(m.id);
+    if (id && !createHash("sha256").update(bytes).digest("hex").startsWith(id[1]!)) continue;
     let status: "done" | "refused" = "done";
     let note: string | undefined;
     try {
       // Mail the cloud received came through Cloudflare Email Routing, which writes its SPF, DKIM and DMARC results into
       // every message: one without them is held for a person, as the cloud's own engine holds it (src/lib/mailAuth.ts).
-      const results = await ingestEmail(db, deps, Buffer.from(await raw.arrayBuffer()), { cloud_mail: m.id }, "email", { mailAuth: { ...mailAuthOptions(), required: true } });
+      const results = await ingestEmail(db, deps, bytes, { cloud_mail: m.id }, "email", { mailAuth: { ...mailAuthOptions(), required: true } });
       note = results.length ? `${results.length} attachment(s) filed` : "no PDF attached";
     } catch (e) {
       // The virus check does not answer: the mail stays in the queue, for the next run.

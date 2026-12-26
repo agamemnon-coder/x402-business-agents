@@ -16,7 +16,10 @@ import { CSP, SECURITY_HEADERS } from "../../shell/src/server.js";
 import { markSvg } from "../../shell/src/brand.js";
 import { globeScript } from "../../../src/ui/globe.js";
 import { netScript } from "../../../src/ui/netGlobe.js";
+import { SEAL_JS } from "../../../src/ui/seal.js";
+import { flatten } from "../../../cloud/src/consoleLook.js";
 import { type Action, actionById, actionsFor, CALL_IDS, type CallId } from "./actions.js";
+import { shortcutsView } from "./shortcuts.js";
 import { checkPrograms, checkUi, type BundleCheck } from "./bundleCheck.js";
 import { type Backend, healthz, imageVersion } from "./health.js";
 import type { Role } from "./config.js";
@@ -58,14 +61,20 @@ export interface DeskBackend {
   sample?: boolean;
 }
 
-const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml" };
+const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
+/** Mona Sans (SIL OFL 1.1), the site's face: the image's system copy, or the repository's in a checkout. Served as
+ *  /mona-sans.woff2 for paper.css's @font-face (the CSP allows same-origin fonts only). */
+export const FONT_FILES = ["/usr/share/fonts/mona-sans/MonaSans.woff2", join(import.meta.dirname, "../../../src/ui/mona-sans.woff2")];
 
 /** The files purser-desk serves: these, and nothing else. */
 export function loadDeskAssets(uiDir: string, globeJs?: Buffer): Map<string, { type: string; body: Buffer }> {
   const m = new Map<string, { type: string; body: Buffer }>();
-  for (const f of ["index.html", "perf.js", "motion.css", "desk.js", "desk.css", "graph.js", "gestures.js", "brain-graph.js", "brain-flow.js", "brain-space.js", "brain.js", "office.js", "files.js", "vps.js", "print.js", "brain-command.js", "pilot.js", "cockpit.js", "cockpit.css", "passwords.js", "pulse.js", "forge.js", "net.js", "journal.js", "devices.js", "key.js", "pqc.js", "sentinel.js", "redteam.js", "scan.js", "stack.js", "ai.js", "agents-board.js", "taskman.js", "vpn.js", "meet.js", "system.js", "look.js", "look.css", "observe.js", "observe.css", "askpurser.js", "ask.css", "terminal.js", "hq.js", "paydemo.js"]) { let body: Buffer; try { body = readFileSync(join(uiDir, f)); } catch { continue; /* named by checkUi (./bundleCheck.ts) on / and in /healthz, not a crash at start */ } m.set(f === "index.html" ? "/" : `/${f}`, { type: TYPES[f.slice(f.lastIndexOf("."))]!, body }); }
+  for (const f of ["index.html", "perf.js", "motion.css", "desk.js", "desk.css", "graph.js", "gestures.js", "brain-graph.js", "brain-flow.js", "brain-space.js", "brain.js", "office.js", "files.js", "vps.js", "print.js", "brain-command.js", "pilot.js", "cockpit.js", "safe.js", "cockpit.css", "passwords.js", "pulse.js", "forge.js", "net.js", "journal.js", "devices.js", "key.js", "pqc.js", "sentinel.js", "redteam.js", "scan.js", "stack.js", "ai.js", "agents-board.js", "taskman.js", "vpn.js", "meet.js", "system.js", "your-key.js", "your-key.css", "look.js", "look.css", "observe.js", "observe.css", "askpurser.js", "ask.css", "terminal.js", "hq.js", "paydemo.js", "paper.css"]) { let body: Buffer; try { body = readFileSync(join(uiDir, f)); } catch { continue; /* named by checkUi (./bundleCheck.ts) on / and in /healthz, not a crash at start */ } m.set(f === "index.html" ? "/" : `/${f}`, { type: TYPES[f.slice(f.lastIndexOf("."))]!, body: f.endsWith(".css") && f !== "paper.css" ? Buffer.from(flatten(body.toString("utf8"))) : body }); }
   m.set("/mark.svg", { type: TYPES[".svg"]!, body: Buffer.from(markSvg(30)) });
+  for (const f of FONT_FILES) { try { m.set("/mona-sans.woff2", { type: TYPES[".woff2"]!, body: readFileSync(f) }); break; } catch { /* the next; without one, the page's font list falls back */ } }
   if (globeJs) m.set("/globe.js", { type: TYPES[".js"]!, body: globeJs });
+  // The seal (src/ui/seal.ts, the site's and the portal's one module): drawn from the SHA-256 of a payment's exact terms.
+  m.set("/seal.js", { type: TYPES[".js"]!, body: Buffer.from(SEAL_JS) });
   return m;
 }
 
@@ -121,7 +130,7 @@ export function createDesk(o: { uiDir: string; backend: DeskBackend; port?: numb
     const site = req.headers["sec-fetch-site"];
     if (req.headers["x-purser-desk"] !== "1" || (site !== undefined && site !== "same-origin")) return json(res, 403, { ok: false, code: "not_this_page", message: "Only Purser's own apps ask." });
     const role = o.backend.role();
-    if (req.method === "GET" && url.pathname === "/api/actions") return json(res, 200, { ok: true, data: { role, sample: !!o.backend.sample, actions: actionsFor(role) } });
+    if (req.method === "GET" && url.pathname === "/api/actions") return json(res, 200, { ok: true, data: { role, sample: !!o.backend.sample, actions: actionsFor(role), shortcuts: shortcutsView() } });
     if (req.method === "GET" && url.pathname.startsWith("/api/read/")) {
       const what = url.pathname.slice("/api/read/".length) as ReadId;
       if (!(READS as readonly string[]).includes(what)) return json(res, 404, { ok: false, code: "not_found", message: "Nothing to read there." });

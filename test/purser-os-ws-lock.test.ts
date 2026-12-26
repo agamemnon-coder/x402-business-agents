@@ -6,7 +6,7 @@
 //   - the status line says no approvals, counts, names or versions to whoever stands at the laptop;
 //   - the top bar's security indicator is Lockdown Mode on, off, or not checked (never "off" without a live answer);
 //   - no GNOME blue: purser-gdm-background replaces GNOME's accent in the shell's own theme resource (refused when any
-//     is left), and the extension's stylesheet carries Purser blue for every accent the shell draws;
+//     is left), and the extension's stylesheet carries Purser teal for every accent the shell draws;
 //   - nothing is weakened: a fingerprint only unlocks the screen (GNOME's prompt), never approves; no face unlock.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -26,7 +26,7 @@ const dconf = read(`${ROOT}/etc/dconf/db/local.d/00-purser`);
 const meta = JSON.parse(read(`${EXT}/metadata.json`)) as Record<string, unknown>;
 
 const NOW = Date.parse("2026-12-20T10:00:00Z");
-const live = (o: Record<string, unknown> = {}) => ({ at: new Date(NOW - 5_000).toISOString(), guard: { state: "ok", incidents: 0 }, vault: { state: "ready" }, n1: "authenticated", approvals: { waiting: 0 }, ...o });
+const live = (o: Record<string, unknown> = {}) => ({ at: new Date(NOW - 5_000).toISOString(), guard: { state: "ok", incidents: 0 }, vault: { state: "ready" }, n1: "authenticated", approvals: { waiting: 0 }, update: { state: "current", due: false }, ...o });
 
 /** The body of a method of the default export class (from its name to the next method at the same indentation). */
 function method(name: string): string {
@@ -88,6 +88,12 @@ describe("the lock screen's status line (state.js lockStatus)", () => {
     expect(v.text).toBe("Guard: OK  ·  Vault: Ready  ·  Updates: None waiting");
     expect(v.lockdown).toBe(false);
   });
+  it("updates: a staged one waits for the restart, and no check is 'Not checked', never 'None waiting'", () => {
+    const u = (update: unknown) => lockStatus(live({ update }), NOW).items[2];
+    expect(u({ state: "staged", due: true, version: "45.212" })).toMatchObject({ value: "Ready for the next restart", level: "warn" });
+    expect(u({ state: "rolled_back", due: false, version: "45.212" })).toMatchObject({ value: "None waiting", level: "ok" });
+    for (const x of [{ state: "not_checked", due: false }, { due: false }, {}, null, { state: "fine", due: false }]) expect(u(x), JSON.stringify(x)).toMatchObject({ value: "Not checked", level: "off" });
+  });
   it("says no counts, approvals, names or versions to whoever stands at a locked laptop", () => {
     const v = lockStatus(live({ guard: { state: "incident", incidents: 7 }, approvals: { waiting: 12 }, update: { due: true, version: "2026.12.20" }, uptime: { down: [{ id: "cloud", label: "Purser Cloud" }] } }), NOW);
     expect(v.items.find((i) => i.id === "guard")).toMatchObject({ value: "Needs attention", level: "bad" });
@@ -137,9 +143,9 @@ describe("the top bar's security indicator (state.js lockdownView)", () => {
 });
 
 describe("the Purser look: lock screen, notifications, Quick Settings, top bar", () => {
-  it("the lock screen's clock and date in Purser type on the login horizon (purser-login.jpg kept)", () => {
-    expect(css).toMatch(/\.unlock-dialog-clock \.unlock-dialog-clock-time \{ font-family: "Inter", sans-serif; font-size: 84pt; font-weight: 700; letter-spacing: -0\.035em; color: #f3f6fc; font-feature-settings: "tnum";/);
-    expect(css).toMatch(/\.unlock-dialog-clock \.unlock-dialog-clock-date \{ font-family: "Inter", sans-serif;[^}]*color: #a3aec4;/);
+  it("the lock screen's clock and date in Purser type (Mona Sans, then Inter) on the login horizon (purser-login.jpg kept)", () => {
+    expect(css).toMatch(/\.unlock-dialog-clock \.unlock-dialog-clock-time \{ font-family: "Mona Sans", "Inter", sans-serif; font-size: 88pt; font-weight: 640; letter-spacing: -0\.03em; color: #eef4f6; font-feature-settings: "tnum";/);
+    expect(css).toMatch(/\.unlock-dialog-clock \.unlock-dialog-clock-date \{ font-family: "Mona Sans", "Inter", sans-serif;[^}]*color: #a5b8c5;/);
     expect(dconf).toContain("[org/gnome/desktop/screensaver]\npicture-uri='file:///usr/share/backgrounds/purser/purser-login.jpg'");
     expect(gdm).toContain('img="/usr/share/backgrounds/purser/purser-login.jpg"');
     for (const sel of [".purser-lock-frame {", ".purser-lock-status {", ".purser-lock-dot.ok", ".purser-lock-dot.bad", ".purser-lock-chip.lockdown"]) expect(css, sel).toContain(sel);
@@ -147,31 +153,31 @@ describe("the Purser look: lock screen, notifications, Quick Settings, top bar",
   it("notifications: navy glass, white titles, Purser buttons (GNOME 49's selectors)", () => {
     for (const sel of [".message .message-header .message-source-title", ".message .message-close-button", ".notification-banner {", ".notification-button, .message-list-clear-button {", ".message:lower-in-stack", ".unlock-dialog-notifications-container .message"]) expect(css, sel).toContain(sel);
   });
-  it("Quick Settings: GNOME 49's menu button and header in Purser blue; the Purser tile stays (green when all holds)", () => {
-    expect(css).toContain(".quick-toggle-has-menu .quick-toggle-menu-button:checked { background-color: #5a95f0; color: #05070d; }");
-    expect(css).toContain(".quick-toggle-menu .header .icon.active { background-color: #6ea8ff; color: #05070d; }");
-    expect(css).toContain(".quick-toggle:checked, .quick-menu-toggle .quick-toggle:checked { background-color: #6ea8ff; color: #05070d; }");
-    expect(css).toContain(".purser-quick:checked .quick-toggle, .quick-toggle.purser-quick:checked { background-color: #34d399; color: #05070d; }");
+  it("Quick Settings: GNOME 49's menu button and header in Purser teal; the Purser tile stays (teal when all holds)", () => {
+    expect(css).toContain(".quick-toggle-has-menu .quick-toggle-menu-button:checked { background-color: #3fd0bf; color: #07121d; }");
+    expect(css).toContain(".quick-toggle-menu .header .icon.active { background-color: #3fd0bf; color: #07121d; }");
+    expect(css).toContain(".quick-toggle:checked, .quick-menu-toggle .quick-toggle:checked { background-color: #3fd0bf; color: #07121d; }");
+    expect(css).toContain(".purser-quick:checked .quick-toggle, .quick-toggle.purser-quick:checked { background-color: #3fd0bf; color: #07121d; }");
     expect(ext).toMatch(/tile\.add_style_class_name\("purser-quick"\)/);
   });
   it("the top bar: near-black with a hairline in the session, see-through on the lock and login screens", () => {
-    expect(css).toMatch(/#panel \{ background-color: rgba\(5, 7, 13, 0\.92\); border-bottom: 1px solid/);
+    expect(css).toMatch(/#panel \{ background-color: rgba\(7, 18, 29, 0\.92\); border-bottom: 1px solid/);
     expect(css).toContain("#panel.unlock-screen, #panel.login-screen { background-color: transparent; border-bottom-color: transparent; }");
   });
-  it("no GNOME blue in the extension: its accent and blues are not used; every accent the shell draws is Purser blue", () => {
+  it("no GNOME blue in the extension: its accent and blues are not used; every accent the shell draws is Purser teal", () => {
     const rules = css.replace(/\/\*[\s\S]*?\*\//g, "");
     expect(rules).not.toMatch(/-st-accent|#3584e4|#1c71d8|#62a0ea|#1a5fb4|#99c1f1|@accent_color/i);
     for (const sel of [".toggle-switch:checked {", ".check-box:checked StIcon {", ".slider {", ".button:default, .button.default {", ".calendar .calendar-day.calendar-today {", ".candidate-box:selected {", "StEntry {"]) {
       const rule = rules.slice(rules.indexOf(sel), rules.indexOf("}", rules.indexOf(sel)));
-      expect(rule, sel).toMatch(/#6ea8ff/);
+      expect(rule, sel).toMatch(/#3fd0bf/);
     }
   });
 });
 
 describe("the login screen (purser-gdm-background)", () => {
   it("styles the login and the lock screen in the same rebuilt theme, with the bar and Quick Settings to match", () => {
-    for (const s of [".login-dialog .login-dialog-prompt-entry", ".login-dialog .login-dialog-button.default", ".unlock-dialog-clock .unlock-dialog-clock-time", "#panel.login-screen, #panel.unlock-screen { background-color: transparent; }", ".quick-toggle:checked { background-color: #6ea8ff; color: #05070d; }", ".login-dialog .login-dialog-user-list-item:logged-in .user-icon { border-color: #6ea8ff; }"]) expect(gdm, s).toContain(s);
-    expect(gdm).toContain("sed -i -e 's/-st-accent-fg-color/#05070d/g' -e 's/-st-accent-color/#6ea8ff/g' \"$out\"");
+    for (const s of [".login-dialog .login-dialog-prompt-entry", ".login-dialog .login-dialog-button.default", ".unlock-dialog-clock .unlock-dialog-clock-time", "#panel.login-screen, #panel.unlock-screen { background-color: transparent; }", ".quick-toggle:checked { background-color: #3fd0bf; color: #07121d; }", ".login-dialog .login-dialog-user-list-item:logged-in .user-icon { border-color: #3fd0bf; }"]) expect(gdm, s).toContain(s);
+    expect(gdm).toContain("sed -i -e 's/-st-accent-fg-color/#07121d/g' -e 's/-st-accent-color/#3fd0bf/g' \"$out\"");
     expect(spawnSync("bash", ["-n", `${ROOT}/usr/libexec/purser/purser-gdm-background`]).status).toBe(0);
   });
 
@@ -195,7 +201,7 @@ describe("the login screen (purser-gdm-background)", () => {
     const extract = (f: string) => spawnSync("gresource", ["extract", res, `/org/gnome/shell/theme/${f}`], { encoding: "utf8" }).stdout;
     return { r, extract, unchanged: () => readFileSync(res).equals(before) };
   }
-  it.skipIf(!hasGlib)("replaces GNOME's accent with Purser blue in every stylesheet of the theme, functions included", () => {
+  it.skipIf(!hasGlib)("replaces GNOME's accent with Purser teal in every stylesheet of the theme, functions included", () => {
     const { r, extract } = run(".quick-toggle:checked { background-color: -st-accent-color; color: -st-accent-fg-color; }\n.x { background-color: st-transparentize(-st-accent-color, 0.7); }\n");
     expect(r.status, r.stderr).toBe(0);
     for (const f of ["gnome-shell-dark.css", "gnome-shell-light.css"]) {
@@ -203,7 +209,7 @@ describe("the login screen (purser-gdm-background)", () => {
       expect(out, f).not.toContain("-st-accent");
       expect(out, f).toContain("Purser OS: the lock screen, the same type as the login");
     }
-    expect(extract("gnome-shell-dark.css")).toContain(".quick-toggle:checked { background-color: #6ea8ff; color: #05070d; }\n.x { background-color: st-transparentize(#6ea8ff, 0.7); }");
+    expect(extract("gnome-shell-dark.css")).toContain(".quick-toggle:checked { background-color: #3fd0bf; color: #07121d; }\n.x { background-color: st-transparentize(#3fd0bf, 0.7); }");
   });
   it.skipIf(!hasGlib)("refuses, and leaves GNOME's resource as it was, when any GNOME accent would be left (a new keyword)", () => {
     const root = run(".y { color: -st-accent-bg-color; }\n");

@@ -59,7 +59,7 @@ describe("GET /v1/agents", () => {
 });
 
 describe("GET /v1/tokenisation", () => {
-  it("shows the invoice token's mint, finance and settle steps from the run record, with its label and explorer links", async () => {
+  it("shows the invoice token's mint, finance and settle steps from the run record, with its label, each transaction as its hash", async () => {
     const r = (await get("/v1/tokenisation")).json;
     const tok = r.invoice_token;
     // 14 Nov: the record says "Metal testnet"; the console names the network Alta (Metal renamed itself).
@@ -68,7 +68,7 @@ describe("GET /v1/tokenisation", () => {
     const recorded = new Set((TOKENIZE as unknown as { transactions: { hash: string }[] }).transactions.map((x) => x.hash));
     for (const s of tok.steps as J[]) for (const x of s.txs as J[]) {
       expect(recorded.has(x.hash)).toBe(true);
-      expect(x.explorer).toBe(`https://testnet.metalntwx.com/tx/${x.hash}`);
+      expect(x.explorer).toBeUndefined();
     }
     expect(tok.contract).toBe((TOKENIZE as unknown as { contract: string }).contract);
     expect(tok.record).toMatch(/docs\/runs\/2026-11-12-tokenize\.json$/);

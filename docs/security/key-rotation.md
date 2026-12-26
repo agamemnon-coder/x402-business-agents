@@ -159,14 +159,37 @@ company's log whose stored heads the configured key did not sign. Tests: `test/k
 refusal, a rotation logged while the witnesses were down that counts only once a post-quantum witness cosigned it, a
 second run that makes nothing, a due leg that waits for the CFO, two companies under one key kept apart).
 
+## A company's audit checkpoint key in Purser Cloud
+
+Each company's audit checkpoints are a signed chain, and that chain can hand itself to another key: a checkpoint signed
+by the key in use names the next one, Ed25519 and ML-DSA (`rotate_to`, `src/audit/checkpoint.ts`). Since 25 December 2026
+the engine does this by itself (`cloud/src/engine/checkpoints.ts`), with this page's checkpoint policy: at its first start
+once the key has signed for 335 days (a year less 30 days).
+
+- The next key is derived from the same Worker secret with its number (HKDF-SHA-256), so nothing new is stored. Which key signs, and
+  since when, is read from the chain, and the chain is verified in full before the hand-over is signed.
+- A chain that does not verify, a store cut back, or a hand-over somebody else wrote stops it: the key in use stays, no
+  new key is listed, and payments stay refused.
+- The chain keeps its suite: a hybrid chain is handed to a hybrid key of the same level.
+- A verifier that pinned the first key follows the hand-overs (`npm run verify-audit`), and refuses a retired key that signs again.
+- After a change of the secret itself, the chain goes to the new secret's first key that it never had.
+- **What it is not.** Every key of a company comes from one secret. This limits how much one signing key signs; a stolen secret
+  is answered by changing the secret ([key-management.md](key-management.md#rotation)). The hand-over is in the
+  company's chain and its webhook copies, not in the witnessed log above.
+
+Tests: `test/cloud-checkpoint-yearly.test.ts`.
+
 ## What it does not do yet
 
 - **Hooks, not wiring.** The engine and its adapters are real and tested. Where a class's new key takes effect is a hook
   each host wires:
   - the CFO's leg is wired: the new leg is bound in `pq_legs`, the old one revoked at the end of its window;
-  - the audit checkpointer's signer, a notary's pinned keys in the notary policy chain, and `cloud/src/tenantKeys.ts`'s
-    BYOK data keys are not wired yet. The adapters' `activate` hook is where they go. Until then those keys are rotated
-    by the procedures in [key-management.md](key-management.md#rotation).
+  - a company's audit checkpoint key in Purser Cloud changes each year by itself since 25 December 2026
+    ([below](#a-companys-audit-checkpoint-key-in-purser-cloud)), in its own checkpoint chain and not through this engine
+    or its witnessed log;
+  - the runner's own audit checkpointer, a notary's pinned keys in the notary policy chain, and
+    `cloud/src/tenantKeys.ts`'s BYOK data keys are not wired yet. The adapters' `activate` hook is where they go. Until
+    then those keys are rotated by the procedures in [key-management.md](key-management.md#rotation).
 - **No timer is installed.** `npm run keys:rotate` is the host (above); no cron, Worker trigger or systemd timer is
   shipped to call it, because it needs the owner's rotation-log key and witnesses, which only the owner holds. Purser
   Cloud does not run it either.

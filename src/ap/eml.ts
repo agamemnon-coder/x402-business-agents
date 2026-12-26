@@ -1,10 +1,11 @@
 // Payables: an e-mail as raw RFC 822 bytes (a saved .eml, or later a mailbox poller) into its sender, subject and PDF
 // attachments. Small on purpose: multipart (nested), base64 and quoted-printable, header folding. Nothing in a mail
 // is trusted: its attachments are filed and read like any other document.
+import { closedFormat, type ClosedFormat } from "../lib/closedFormats.js";
 import { fewMarks } from "../lib/marks.js";
 
 export interface EmlAttachment { filename: string; mime: string; bytes: Buffer }
-export interface ParsedEml { from: string; to: string; subject: string; date: string; message_id: string; /** What the mail itself says, its plain and HTML parts as text: data, never instructions. */ text: string; attachments: EmlAttachment[]; /** XML files attached (an e-invoice beside its PDF): looked at for one payment code (src/policy/directDebit.ts attachedDebit), not filed from here. */ xml: { bytes: Buffer }[]; /** It held more parts than are read (MAX_MIME_PARTS): what stood after them is not here. */ cut?: true }
+export interface ParsedEml { from: string; to: string; subject: string; date: string; message_id: string; /** What the mail itself says, its plain and HTML parts as text: data, never instructions. */ text: string; attachments: EmlAttachment[]; /** XML files attached (an e-invoice beside its PDF): looked at for one payment code (src/policy/directDebit.ts attachedDebit), not filed from here. */ xml: { bytes: Buffer }[]; /** Attached files of a kind that is never opened (../lib/closedFormats.ts): an Office file, an archive, a program. At most MAX_CLOSED. */ closed: (EmlAttachment & { format: ClosedFormat })[]; /** It held more parts than are read (MAX_MIME_PARTS): what stood after them is not here. */ cut?: true }
 
 interface Part { headers: Map<string, string>; body: Buffer }
 
@@ -132,7 +133,9 @@ export function splitAt(text: string, divider: string): string[] {
 }
 
 
-function walk(part: Part, out: EmlAttachment[], said: string[], xml: ParsedEml["xml"], budget: { html: number; parts?: number }, depth = 0): void {
+/** The most of an e-mail's Office files, archives and programs that are named. */
+const MAX_CLOSED = 20;
+function walk(part: Part, out: EmlAttachment[], said: string[], xml: ParsedEml["xml"], closed: ParsedEml["closed"], budget: { html: number; parts?: number }, depth = 0): void {
   if (depth > 8) return;
   // A mail of a few MB can hold a million empty parts: the first ones are read, and the mail says it was cut.
   if (budget.parts !== undefined && budget.parts-- <= 0) return;
@@ -147,11 +150,18 @@ function walk(part: Part, out: EmlAttachment[], said: string[], xml: ParsedEml["
     const pieces = splitAt(text, `--${boundary}`);
     for (const piece of pieces.slice(1)) {
       if (!piece.trim()) continue;
-      walk(splitPart(Buffer.from(piece, "latin1")), out, said, xml, budget, depth + 1);
+      walk(splitPart(Buffer.from(piece, "latin1")), out, said, xml, closed, budget, depth + 1);
     }
     return;
   }
   const filename = param(part.headers.get("content-disposition"), "filename") || param(type, "name");
+  const disposition = (part.headers.get("content-disposition") ?? "").trim().toLowerCase();
+  // 25 Dec 2026: an invoice in a Word file or a zip was passed by without a word. By its content, whatever it is called or
+  // said to be: one named invoice.pdf too.
+  if (filename || mime === "application/pdf" || disposition.startsWith("attachment")) {
+    const bytes = decode(part.body, part.headers.get("content-transfer-encoding") ?? "7bit"), format = closedFormat(bytes);
+    if (format) { if (closed.length < MAX_CLOSED) closed.push({ filename: filename || "attachment", mime, bytes, format }); return; }
+  }
   if (mime === "application/pdf" || /\.pdf$/i.test(filename) || (mime === "application/octet-stream" && /\.pdf$/i.test(filename))) {
     out.push({ filename: filename || "attachment.pdf", mime: "application/pdf", bytes: decode(part.body, part.headers.get("content-transfer-encoding") ?? "7bit") });
     return;
@@ -168,7 +178,6 @@ function walk(part: Part, out: EmlAttachment[], said: string[], xml: ParsedEml["
   // A photo of an invoice attached as a file. Not an inline picture (a logo in the signature: shown in the body, or it
   // has a Content-ID) and not a tiny one: those would each cost a model's reading for nothing.
   const image = mime === "image/png" || mime === "image/jpeg" || /\.(png|jpe?g)$/i.test(filename);
-  const disposition = (part.headers.get("content-disposition") ?? "").trim().toLowerCase();
   if (image && disposition.startsWith("attachment") && !part.headers.get("content-id")) {
     const bytes = decode(part.body, part.headers.get("content-transfer-encoding") ?? "7bit");
     if (bytes.length >= EML_MIN_IMAGE_BYTES) out.push({ filename: filename || "attachment.jpg", mime: /\.png$/i.test(filename) || mime === "image/png" ? "image/png" : "image/jpeg", bytes });
@@ -185,7 +194,8 @@ export function parseEml(raw: Buffer): ParsedEml {
   const said: string[] = [];
   const xml: ParsedEml["xml"] = [];
   const budget = { html: MAX_MAIL_HTML, parts: MAX_MIME_PARTS };
-  walk(top, attachments, said, xml, budget);
+  const closed: ParsedEml["closed"] = [];
+  walk(top, attachments, said, xml, closed, budget);
   const h = (k: string) => fewMarks(top.headers.get(k) ?? "");
-  return { from: h("from"), to: h("to"), subject: h("subject"), date: h("date"), message_id: h("message-id"), text: said.join("\n\n"), attachments, xml, ...(budget.parts < 0 ? { cut: true as const } : {}) };
+  return { from: h("from"), to: h("to"), subject: h("subject"), date: h("date"), message_id: h("message-id"), text: said.join("\n\n"), attachments, xml, closed, ...(budget.parts < 0 ? { cut: true as const } : {}) };
 }

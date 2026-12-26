@@ -14,7 +14,8 @@ import { cancelWindowOf, cooldownRefusal, dueAfterWindow } from "../policy/coold
 import type { RelayConfig } from "./config.js";
 import { buildRelayState, stateHash } from "./state.js";
 import type { RelayedHook } from "../policy/cardHooks.js";
-import { RELAY_SIG_HEADER, signRelayRequest } from "../../worker/src/relaySig.js";
+import { RELAY_SIG_HEADER, RUNNER_SIG_HEADER, signRelayRequest, signRunnerRequest } from "../../worker/src/relaySig.js";
+import type { RunnerKeyFile } from "./runnerKey.js";
 
 export interface Ack {
   ticket: string;
@@ -58,6 +59,8 @@ export interface RunnerDeps {
    * fresh quorum.
    */
   secureTime?: (db: DB) => Promise<unknown>;
+  /** The runner's own key for its syncs (./runnerKey.ts), when the owner gave it a place. Without it: the token alone. */
+  syncKey?: RunnerKeyFile | null;
 }
 
 export class RelayRunner {
@@ -83,19 +86,17 @@ export class RelayRunner {
     const push = hash !== this.lastPushed;
     const acks = this.acks.splice(0);
     const hookAcks = this.hookAcks.splice(0);
-    let body: { need_state: boolean; inbox: InboxItem[]; hooks?: RelayedHook[] };
+    let body: { need_state: boolean; inbox: InboxItem[]; hooks?: RelayedHook[]; runner_key?: { key_id: string } | null };
     try {
+      const own = this.deps.syncKey ? await this.deps.syncKey.forSync(this.now()) : null;
       // The signature is randomised, so the state hash above leaves it out: an idle runner still pushes nothing.
       const sent = push && this.deps.signer ? { ...state, approvals: signApprovals(state.approvals, this.deps.signer) } : state;
       // P11-034: signed, so the relay token itself never travels (worker/src/relaySig.ts).
-      const payload = JSON.stringify({ state_hash: hash, ...(push ? { state: sent } : {}), acks, hook_acks: hookAcks });
-      const res = await this.deps.fetch(`${cfg.url}/api/runner/sync`, {
-        method: "POST",
-        headers: { [RELAY_SIG_HEADER]: await signRelayRequest(cfg.token, "POST", "/api/runner/sync", payload, this.now().getTime()), "content-type": "application/json" },
-        body: payload,
-        signal: AbortSignal.timeout(20_000),
-      });
-      if (!res.ok) throw new Error(`the relay answered ${res.status}${res.status === 401 ? " (wrong relay token: redeploy with npm run relay:deploy)" : ""}`);
+      const content = { state_hash: hash, ...(push ? { state: sent } : {}), acks, hook_acks: hookAcks };
+      let res = await this.send({ ...content, ...(own?.offer ? { runner_key: own.offer } : {}) }, own?.signer);
+      // The relay may have taken the next key while its answer got lost: then only that one is good.
+      if (res.status === 401 && own?.other) res = await this.send(content, own.other);
+      if (!res.ok) throw new Error(`the relay answered ${res.status}${res.status === 401 ? ` (wrong relay token: redeploy with npm run relay:deploy${own ? "; or another runner key than the relay holds: docs/security/key-management.md, Rotation" : ""})` : ""}`);
       body = (await res.json()) as typeof body;
     } catch (e) {
       // Nothing was delivered: keep the verdicts for the next sync.
@@ -103,6 +104,8 @@ export class RelayRunner {
       this.hookAcks.unshift(...hookAcks);
       throw e;
     }
+    // The sync itself went through: a key file that cannot be written now never costs the verdicts or the inbox.
+    if (this.deps.syncKey) try { await this.deps.syncKey.heard(body.runner_key); } catch (e) { this.deps.log(`relay key not written: ${redactSecrets((e as Error).message).slice(0, 200)}`); }
     // A relay that lost its copy (or never had it) gets the whole state on the next sync.
     this.lastPushed = body.need_state ? null : hash;
     if (this.deps.notify) {
@@ -121,6 +124,19 @@ export class RelayRunner {
       }
     }
     return { pushed: push, inbox: body.inbox.length };
+  }
+
+  /** One request to the relay, signed under the token and, with a key of the runner's own, by that key too. */
+  private async send(content: object, key?: { pub: string; sign: (text: string) => Uint8Array }): Promise<Response> {
+    const { cfg } = this.deps;
+    const payload = JSON.stringify(content), path = "/api/runner/sync";
+    const sig = await signRelayRequest(cfg.token, "POST", path, payload, this.now().getTime());
+    return this.deps.fetch(`${cfg.url}${path}`, {
+      method: "POST",
+      headers: { [RELAY_SIG_HEADER]: sig, ...(key ? { [RUNNER_SIG_HEADER]: await signRunnerRequest(key, sig, "POST", path, payload) } : {}), "content-type": "application/json" },
+      body: payload,
+      signal: AbortSignal.timeout(20_000),
+    });
   }
 
   /** Waits for every executor that is still running (tests, and a clean shutdown). */

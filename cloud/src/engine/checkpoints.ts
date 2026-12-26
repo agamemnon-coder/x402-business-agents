@@ -20,6 +20,11 @@
 //               engine starts and written after each action that moved it: a store that no longer reaches it is refused.
 //   rotation    PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS, the old secret: while the chain's active key is the old one, the
 //               engine's start signs a checkpoint that hands the chain to the new key (as npm run verify-audit -- rotate).
+//   each year  (25 Dec; docs/security/key-rotation.md) by itself: at the first start after the key has signed for
+//               ROTATE_AFTER_DAYS, the same kind of checkpoint hands the chain to the company's next key, derived from the
+//               same secret with its number (keyOfYear). Which key signs, and since when, is read from the chain itself,
+//               so nothing about it is stored elsewhere. It limits what one signing key signs; it is no answer to a
+//               stolen secret, from which every one of them derives: that is the rotation above.
 //   a first one A company with no anchor and no checkpoint gets its first over the ledger as it stands, once its hash
 //               chain verifies (switching the secret on, or a new company): trust on first use, so a row forged before
 //               that is signed with the rest. An anchor the owner sets to n 0 in D1 starts
@@ -68,6 +73,7 @@ import { parseKmsPins, type KmsPins, type KmsSigner } from "../../../src/crypto/
 import KMS_PINS from "../../../docs/security/kms-public-keys.json" with { type: "json" };
 import { CheckpointConfigError, checkpointRefusal, signerForChain, useHostedCheckpoints, withPq, writeCheckpoint, type CheckpointSigner, type CheckpointStore } from "../../../src/audit/checkpointer.js";
 import type { DB } from "../../../src/db/open.js";
+import { DAY_MS, POLICIES } from "../../../src/crypto/rotation/policy.js";
 import { alarmRules } from "../../../src/lib/securityEvents.js";
 import { logEvent } from "../log.js";
 import { queueEvidence } from "../evidenceSink.js";
@@ -161,14 +167,69 @@ async function listKey(sql: Sql, tenantId: string, s: CheckpointSigner, now: Dat
  * setting, never its value), or without the ML-DSA-65 code.
  */
 export function companyCheckpointKey(secret: string, tenantId: string, name: string = CHECKPOINT_SECRET): CheckpointSigner {
+  return withPq(edKeyOf(secret, tenantId, name, 0));
+}
+
+/** The company's Ed25519 half alone: its first key (0), or the one of a later year. */
+function edKeyOf(secret: string, tenantId: string, name: string, year: number): Omit<CheckpointSigner, "pq"> {
   const text = secret.trim();
   if (text.length < MIN_SECRET || !/^[A-Za-z0-9+/=_-]+$/.test(text)) {
     throw new CheckpointConfigError(`${name} is not a checkpoint secret: it must be at least ${MIN_SECRET} characters of base64 or hex (openssl rand -base64 32)`);
   }
-  const seed = Buffer.from(hkdfSync("sha256", Buffer.from(text, "utf8"), SALT, tenantId, 32));
+  const seed = Buffer.from(hkdfSync("sha256", Buffer.from(text, "utf8"), SALT, year === 0 ? tenantId : `year/${year}/${tenantId}`, 32));
   const key = createPrivateKey({ key: Buffer.concat([PKCS8_ED25519, seed]), format: "der", type: "pkcs8" });
   const publicKey = rawPublicKey(key);
-  return withPq({ key, publicKey, keyId: keyIdOf(publicKey) });
+  return { key, publicKey, keyId: keyIdOf(publicKey) };
+}
+
+/** A checkpoint key signs this long, then hands the chain to the next (the rotation policy's year less its lead). */
+export const ROTATE_AFTER_DAYS = POLICIES.checkpoint.maxAgeDays - POLICIES.checkpoint.leadDays;
+/** How many of a company's keys are looked through for the one that signs: a year each. */
+const MAX_YEARS = 64;
+
+/** Which keys the company's chain is under: the one that signs from now on, and the one that hands it over (or did last). */
+interface ChainKeys { signer: Omit<CheckpointSigner, "pq">; previous: Omit<CheckpointSigner, "pq"> | null; /** The change of the year is due: `previous` signs still and hands over to `signer`. */ yearly: boolean }
+
+/**
+ * From the stored chain, whose lines are only a pointer here: a key is taken only when this deployment's secrets derive
+ * it, and the chain is verified in full under it before anything is signed (checkpointRefusal). A key a chain retired
+ * never signs in it again.
+ */
+function keysOfChain(db: DB, tenantId: string, secrets: { now: string; before: string | null }, now: Date): ChainKeys {
+  const line = (where: string, order: string) => {
+    const l = (db.prepare(`SELECT line FROM engine_audit_checkpoints WHERE line NOT LIKE '%"${INTENT_SCHEMA}"%' ${where} ORDER BY seq ${order} LIMIT 1`).get() as { line: string } | undefined)?.line;
+    const c = l === undefined ? null : parseCheckpoint(l);
+    return c && typeof c === "object" && c.v !== INTENT_SCHEMA ? c as Checkpoint : null;
+  };
+  const handOvers = (db.prepare("SELECT line FROM engine_audit_checkpoints WHERE line LIKE '%\"rotate_to\"%' ORDER BY seq").all() as { line: string }[])
+    .map((x) => parseCheckpoint(x.line)).filter((c): c is Checkpoint => typeof c === "object" && c.v !== INTENT_SCHEMA && !!(c as Checkpoint).rotate_to);
+  const retired = new Set(handOvers.map((c) => c.public_key));
+  const find = (publicKey: string) => {
+    for (const [secret, name] of [[secrets.now, CHECKPOINT_SECRET], ...(secrets.before ? [[secrets.before, CHECKPOINT_SECRET_PREVIOUS]] : [])] as [string, string][]) {
+      for (let year = 0; year < MAX_YEARS; year++) {
+        const key = edKeyOf(secret, tenantId, name, year);
+        if (key.publicKey === publicKey) return { key, year, current: secret === secrets.now };
+      }
+    }
+    return null;
+  };
+  const from = (year: number) => {
+    for (let y = year; y < MAX_YEARS; y++) { const k = edKeyOf(secrets.now, tenantId, CHECKPOINT_SECRET, y); if (!retired.has(k.publicKey)) return k; }
+    throw new CheckpointConfigError(`this company's chain has used every key ${CHECKPOINT_SECRET} gives it: set a new secret, with this one as ${CHECKPOINT_SECRET_PREVIOUS}`);
+  };
+  const first = () => ({ signer: edKeyOf(secrets.now, tenantId, CHECKPOINT_SECRET, 0), previous: secrets.before ? edKeyOf(secrets.before, tenantId, CHECKPOINT_SECRET_PREVIOUS, 0) : null, yearly: false });
+  const last = line("", "DESC");
+  if (!last) return first();
+  const active = find(last.rotate_to?.public_key ?? last.public_key);
+  // No key of this deployment signs this chain: as before, the check of it says so and refuses.
+  if (!active) return first();
+  // Under the secret before: it hands over to the new secret's first key.
+  if (!active.current) return { signer: from(0), previous: active.key, yearly: false };
+  const handed = handOvers.at(-1);
+  const since = Date.parse((handed ?? line("", "ASC"))?.ts ?? "");
+  if (now.getTime() - since >= ROTATE_AFTER_DAYS * DAY_MS) return { signer: from(active.year + 1), previous: active.key, yearly: true };
+  // The key before still verifies the anchor it signed last, when the hand-over stopped before the new one was kept.
+  return { signer: active.key, previous: (handed ? find(handed.public_key)?.key : undefined) ?? (secrets.before ? edKeyOf(secrets.before, tenantId, CHECKPOINT_SECRET_PREVIOUS, 0) : null), yearly: false };
 }
 
 /** The checkpoints as lines of a table in the ledger's own SQLite, written through the ledger's handle (so inside its transactions). */
@@ -284,11 +345,15 @@ export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string
   }
   let signer: CheckpointSigner;
   let previous: CheckpointSigner | null;
+  let yearly: boolean;
   // The ML-DSA-65 code, here and only here: evaluated once per isolate, when a company's checkpoints are set up.
   await loadPq();
   try {
-    signer = companyCheckpointKey(a.secrets.PURSER_CLOUD_CHECKPOINT_KEY, tenantId);
-    previous = a.secrets.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS ? companyCheckpointKey(a.secrets.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS, tenantId, CHECKPOINT_SECRET_PREVIOUS) : null;
+    db.exec(STORE_TABLE);
+    const keys = keysOfChain(db, tenantId, { now: a.secrets.PURSER_CLOUD_CHECKPOINT_KEY, before: a.secrets.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS || null }, now());
+    signer = withPq(keys.signer);
+    previous = keys.previous ? withPq(keys.previous) : null;
+    yearly = keys.yearly;
   } catch (e) {
     useHostedCheckpoints(db, { signer: null, error: (e as Error).message });
     return OFF;
@@ -316,7 +381,8 @@ export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string
     useHostedCheckpoints(db, { signer: null, error: (e as Error).message });
     return OFF;
   }
-  await listKey(sql, tenantId, signer, now());
+  // The key of the next year is listed once the chain is under it (below): refused, it never signs.
+  if (!yearly) await listKey(sql, tenantId, signer, now());
   if (previous) await listKey(sql, tenantId, previous, now());
 
   // The anchor's signer (L1, B4) and the keys an anchor in D1 is trusted under: the company's checkpoint key (and the
@@ -325,10 +391,11 @@ export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string
   const trustedAnchors: TrustedAnchor[] = [];
   // An anchor signer outside this Worker (a KMS): when it does not sign, the ledger is held (fail closed), never signed locally.
   const external = !!a.anchorSigner;
+  const anchorSignerFor = (s: CheckpointSigner, kms: KmsSigner | null): AnchorSigner => (kms ? kmsPqAnchorSigner(s, kms) : (a.anchorSigner as AnchorSigner | null | undefined) ?? softwareAnchorSigner(s));
   try {
     const own = softwareAnchorSigner(signer);
     const kms = a.anchorSigner && isKmsSigner(a.anchorSigner) ? a.anchorSigner : null;
-    anchorSigner = kms ? kmsPqAnchorSigner(signer, kms) : (a.anchorSigner as AnchorSigner | null | undefined) ?? own;
+    anchorSigner = anchorSignerFor(signer, kms);
     trustedAnchors.push({ publicKey: own.publicKey, pqPublicKey: own.pqPublicKey }, { publicKey: anchorSigner.publicKey, pqPublicKey: anchorSigner.pqPublicKey });
     if (previous) {
       const p = softwareAnchorSigner(previous);
@@ -415,11 +482,19 @@ export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string
       use(previous, [previous.publicKey]);
       const refused = checkpointRefusal(db, "checkpoint key rotation", now());
       const rotated = refused ? null : writeCheckpoint(db, { rotateTo: signer.key, now: now() });
-      if (!rotated?.ok) logEvent("error", "engine_checkpoint_rotation_refused", { tenant: tenantId, reason: refused ?? rotated?.reason ?? "" });
-      else logEvent("info", "engine_checkpoint_key_rotated", { tenant: tenantId, from: previous.keyId, to: signer.keyId });
+      if (!rotated?.ok) {
+        logEvent("error", "engine_checkpoint_rotation_refused", { tenant: tenantId, yearly, reason: refused ?? rotated?.reason ?? "" });
+        // The yearly change did not happen: the key that signs goes on, and it is tried again at the next start.
+        if (yearly) { signer = previous; anchorSigner = anchorSignerFor(signer, a.anchorSigner && isKmsSigner(a.anchorSigner) ? a.anchorSigner : null); }
+      } else {
+        logEvent("info", "engine_checkpoint_key_rotated", { tenant: tenantId, from: previous.keyId, to: signer.keyId, yearly });
+        // In the company's own security log too: which key signs its audit log from now on, and why it changed.
+        await recordSecurityEvent(sql, { kind: "key.created", tenant: tenantId, actor: "purser", detail: { what: "audit_checkpoint_key", key_id: signer.keyId, introduced_by: previous.keyId, why: yearly ? "a year of use" : "the secret was changed" } }, now());
+      }
       use(signer, [signer.publicKey]);
     }
   }
+  if (yearly) await listKey(sql, tenantId, signer, now());
 
   /** Set while an external anchor signer has not signed the latest checkpoint's anchor: the ledger refuses (fail closed). */
   let held = false;

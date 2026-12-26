@@ -43,6 +43,7 @@ import { lastChecked } from "./checkerAgent.js";
 import { readDoc } from "./docStore.js";
 import { PAY_LATER, paymentCase, payerGate, runPayer, type EarlyPayer } from "./payerAgent.js";
 import { documentText } from "./docText.js";
+import { NOT_READ_IN_FULL, notReadInFull, TextNotInFull } from "./textBounds.js";
 import type { Asker } from "./read.js";
 import { writeReviewNote } from "./review.js";
 import { ledgerInvoiceNo } from "./ledgerKey.js";
@@ -148,7 +149,15 @@ async function preparePayment(db: DB, id: string, now: Date, from?: "own_bank"):
   if (!payableCurrency(inv.currency)) throw new Error(`${id} is in ${inv.currency}; Purser does not pay that currency (pays EUR only in two-decimal currencies SWIFT carries), so a person pays it`);
   const doc = db.prepare("SELECT path FROM ap_documents WHERE sha256 = ?").get(inv.doc_sha256) as { path: string } | undefined;
   if (!doc) throw new Error(`${id}: its document is missing`);
-  const text = (await documentText(readDoc(db, doc.path), db)).text;
+  // Its text is far longer than what Purser reads (./textBounds.ts): it has none here, or an e-invoice's without its notes.
+  let long: string | null = null;
+  const text = await documentText(readDoc(db, doc.path), db).then((d) => { long = d.long ?? null; return d.text; }, (e: unknown) => { if (!(e instanceof TextNotInFull)) throw e; long = e.why; return ""; });
+  // Then only one a person typed, or one of which they said with their passkey that they read the rest, is paid.
+  if (long && !correctionOf(db, id)?.unread && !inv.findings.some((f) => f.code === NOT_READ_IN_FULL && f.cleared)) {
+    const finding = notReadInFull(long);
+    setStatus(db, id, "needs_review", "system", { findings: [...inv.findings.filter((f) => f.code !== NOT_READ_IN_FULL), finding], reason: "its text was not read in full" }, now);
+    throw new Error(`${id}: ${finding.detail}`);
+  }
   // A scan has only its transcription; one that is kept encrypted and does not open throws here, and nothing is filed.
   const printed = text || (scanTranscription(db, id) ?? "");
   // 22 Dec 2026: the document is read once more for the words that say the supplier collects it itself, so a bill checked
@@ -183,6 +192,8 @@ async function preparePayment(db: DB, id: string, now: Date, from?: "own_bank"):
     ? { total_line: `typed by a person: ${money}`, currency: inv.currency, reason: transferReason(inv.gl_account) }
     : fixed && (fixed.changed.includes("total") || fixed.changed.includes("currency"))
     ? { total_line: `changed by a person to ${money}; the document: ${own || "no total line"}`.slice(0, 120), currency: inv.currency, reason: transferReason(inv.gl_account) }
+    : long && !text
+    ? { total_line: `a person read the document; not read in full: ${money}`, currency: inv.currency, reason: transferReason(inv.gl_account) }
     : scan
     ? { total_line: scanTotalLine(inv, scan), currency: inv.currency, reason: transferReason(inv.gl_account) }
     : { total_line: totalLine(text), currency: totalLineCurrency(text), reason: transferReason(inv.gl_account) };

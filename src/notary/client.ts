@@ -17,7 +17,7 @@ import { loadNotaryPq, verifyCosignature } from "./cosignature.js";
 import { cosignatureSha256, countedQuorum, NOTARIZED_KINDS, NOTARY_TABLES, notaryNeed, notaryRefusal, notaryRequirement, partnerNeed, policyRefusal, storedPartnerCosignatures, tierOf, type NotarySetting } from "./guard.js";
 import { countedPartnerOperators, partnerRequest, verifyPartnerCosignature } from "./partners.js";
 import { legAssertionsFor } from "../passkey/pqLeg.js";
-import { pqRequired } from "../passkey/pqLegGuard.js";
+import { pqAskedFor } from "../passkey/pqLegGuard.js";
 
 /** The notarize request's wire version (notary/src/notarize.ts NOTARIZE_V): a notary that predates it refuses, cleanly. */
 export const NOTARIZE_V = "purser.notarize/v2";
@@ -156,7 +156,7 @@ export async function askNotaries(db: DB, proposalId: string, o: { transport?: N
   const passkeySigs = (db.prepare("SELECT assertion_json FROM passkey_assertions WHERE proposal_id = ? AND terms_sha256 = ? AND outcome = 'APPROVED' ORDER BY verified_at").all(proposalId, sha) as { assertion_json: string }[])
     .map((r) => JSON.parse(r.assertion_json) as { id?: unknown });
   const assertions: unknown[] = [...passkeySigs, ...legAssertionsFor(db, proposalId, sha, passkeySigs.map((a) => String(a.id)))];
-  const hybridRequired = pqRequired(db);
+  const hybridRequired = pqAskedFor(db, proposalId, now());
   const body = JSON.stringify({ v: NOTARIZE_V, company: s.company, terms: canonicalTerms(terms), terms_sha256: sha, request_id: rid, assertions, hybrid_required: hybridRequired });
   // The link when the environment configures it, installed here if no entry point did; never plaintext instead.
   let send: NotaryTransport;

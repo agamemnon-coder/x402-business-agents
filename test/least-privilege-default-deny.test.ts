@@ -50,7 +50,9 @@ describe("toolRefusal: default deny", () => {
     expect(HELPER_AGENT_TOOLS.controller.split(" ").sort()).toEqual(keys(controllerInputs));
     expect(HELPER_AGENT_TOOLS.books.split(" ").sort()).toEqual(keys(booksInputs));
     // The two advisory briefings hand their answer over with one tool, and nothing else.
-    expect([HELPER_AGENT_TOOLS["crypto-steward"], HELPER_AGENT_TOOLS["purser-sentinel"]]).toEqual(["submit_briefing", "submit_briefing"]);
+    expect(HELPER_AGENT_TOOLS["crypto-steward"]).toBe("submit_briefing");
+    // The Sentinel's briefing has that one too; on watch it opens what its own round computed (test/sentinel-watch.test.ts holds what its code hands it).
+    expect(HELPER_AGENT_TOOLS["purser-sentinel"].split(" ")).toEqual(["submit_briefing", "open_finding", "open_layer", "past_proposals", "recent_changes", "submit_proposals"]);
   });
 
   it("in the agent loop: an unknown agent handed a payment tool by code gets nothing run", async () => {

@@ -23,6 +23,8 @@ export interface VatCode {
    * net line then holds the cost with its VAT, and `vat_cents` says how much of it is VAT. Only a person sets such a code.
    */
   notClaimed?: boolean;
+  /** Any rate: the VAT is the bill's own and is never worked out from `rate` (which is 0 here). */
+  anyRate?: boolean;
 }
 
 export const VAT_CODES: Record<string, VatCode> = {
@@ -45,12 +47,15 @@ export const VAT_CODES: Record<string, VatCode> = {
   // A supplier registered for VAT in Germany that charged German VAT (13 Nov): that VAT is Germany's, not on the Dutch
   // return (5b does not take it). It sits on its own row of the overview, so the line is coded, never guessed into 5b.
   PF_DE19: { code: "PF_DE19", label: "Foreign VAT (DE 19%), not reclaimable in the Dutch return", kind: "purchase", rate: 19, rubric: null, foreign: "DE" },
+  // VAT of any other country, at whatever rate it has (24 Dec 2026). Only a person sets it, on the bill's own amounts.
+  PF: { code: "PF", label: "VAT of another country, not reclaimable in the Dutch return", kind: "purchase", rate: 0, rubric: null, foreign: "other", anyRate: true },
 };
 
 /** The VAT on a net amount, rounded half away from zero to whole cents. */
 export function vatOn(netCents: number, code: string): number {
   const c = VAT_CODES[code];
   if (!c) throw new Error(`unknown VAT code ${code}`);
+  if (c.anyRate) throw new Error(`VAT code ${code} has no rate of its own`);
   const raw = (Math.abs(netCents) * c.rate) / 100;
   return Math.sign(netCents) * Math.round(raw);
 }

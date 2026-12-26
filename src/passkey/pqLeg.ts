@@ -36,7 +36,7 @@ import { passkeyById, spkiSha256OfCose, type EnrolmentWindow, type PasskeyRow } 
 import { coseAlgName, isAkpKey } from "./mlDsa.js";
 import { pqLegWithBrowserConfirmedRefusal } from "../policy/browserConfirmed.js";
 import { appEnclaveRefusal } from "./appEnclaveCheck.js";
-import { APP_ENCLAVE_AAGUID, carriesPrfOutput, PURSER_KEY_CARDPUTER_AAGUID, PURSER_KEY_EMULATOR_AAGUID, PURSER_KEY_SOLO2_AAGUID, pqRequired, PQ_PRF_WORKER_AAGUID, PRF_OUTPUT_SENT, PURSER_PQ_AAGUIDS, uvMethodOf, uvRefusal, type PqLegRow } from "./pqLegGuard.js";
+import { APP_ENCLAVE_AAGUID, carriesPrfOutput, PURSER_KEY_CARDPUTER_AAGUID, PURSER_KEY_EMULATOR_AAGUID, PURSER_KEY_SOLO2_AAGUID, pqAsked, pqLargeAbove, pqRequired, PQ_PRF_WORKER_AAGUID, PRF_OUTPUT_SENT, PURSER_PQ_AAGUIDS, uvMethodOf, uvRefusal, type PqLegRow } from "./pqLegGuard.js";
 import { assertionSha256, verifyApprovalSignature, verifyEnrolmentResponse } from "./webauthn.js";
 import type { MdsBlob } from "./mds.js";
 import { attestationCheck, legAttestationRequired, recordAttestation, securityKeyLegLabel } from "./pqSecurityKeyLeg.js";
@@ -55,7 +55,7 @@ export const PQ_LEG_LABEL = "post-quantum passkey (ML-DSA-65, Purser PQ Authenti
 /** A credential whose key the native PQ key host holds sealed in the TPM (pq-authenticator/src/core/keyHost.ts KEY_HOST_AAGUID). */
 export const PQ_KEY_HOST_AAGUID = PURSER_PQ_AAGUIDS[1]!;
 export const PQ_KEY_HOST_LABEL = "post-quantum passkey (ML-DSA-65, hardware-sealed (TPM), Purser PQ key host)";
-export { hybridPolicyOf, pqRequired, PQ_PRF_WORKER_AAGUID, type PqLegRow } from "./pqLegGuard.js";
+export { hybridPolicyOf, pqAsked, pqLargeOffer, pqRequired, PQ_PRF_WORKER_AAGUID, type PqLegRow } from "./pqLegGuard.js";
 /** What the console calls the default kind of leg (4 Dec): an ML-DSA key in the console's own worker, unlocked by the passkey's PRF. */
 export const PQ_PRF_LEG_LABEL = "hybrid post-quantum approval (passkey + ML-DSA-87, unlocked by the passkey's PRF)";
 /** What the console calls a passkey with no leg. */
@@ -329,7 +329,7 @@ export async function completeLegBinding(
   let recovered: string | null = null;
   // 4 Dec review (M1): once the company requires the leg, a leg binds without a vouch only as its first ever; after
   // that, with every leg gone or lost, only through a recovery (two people, a cooling-off: ./pqLegRecovery.ts).
-  const required = pqRequired(db);
+  const required = pqRequired(db) || pqLargeAbove(db) !== null;
   if (active.length || required) {
     const id = credentialIdOf(a.vouch);
     const by = id ? active.find((l) => l.credential_id === id) : undefined;
@@ -426,18 +426,21 @@ const credentialIdOf = (c: unknown): string | null => (c && typeof c === "object
  * At an approval: when the company requires the leg, the hardware key `keyId` must have an active leg, and `pq` must be
  * that leg's signature over the same terms (its user verified as the company accepts). Answers what to store, or why not.
  * Nothing is written here: recordPqAssertion stores it once the hardware key's approval is in. `again`: checked once
- * more at the pay step (the counter it carries was recorded at the approval).
+ * more at the pay step (the counter it carries was recorded at the approval). `proposal`: what is approved, so a payment
+ * above approval.pq_large_eur is asked for the leg where the company does not require it on every approval.
  */
-export async function checkPqLeg(db: DB, a: { keyId: string | null; termsSha256: string; pq: unknown; again?: boolean }): Promise<{ ok: true; leg: PqLegRow | null; counter: number } | { ok: false; reason: string }> {
-  if (!pqRequired(db)) {
+export async function checkPqLeg(db: DB, a: { keyId: string | null; termsSha256: string; pq: unknown; again?: boolean; proposal?: { kind: string; terms_json: string } | null; now?: Date }): Promise<{ ok: true; leg: PqLegRow | null; counter: number } | { ok: false; reason: string }> {
+  const asked = pqAsked(db, a.proposal ?? null, a.now);
+  const why = asked === "large" ? `a payment above EUR ${pqLargeAbove(db)} (or a change of that rule) needs the post-quantum signature beside the passkey` : null;
+  if (asked === null) {
     if (a.pq === undefined || a.pq === null) return { ok: true, leg: null, counter: 0 };
     // Not required (the company's policy is off), but this passkey has a leg and it signed: checked as when required.
     if (!(a.keyId && activeLegOf(db, a.keyId))) return { ok: false, reason: "a post-quantum signature was sent, but no post-quantum key is bound to this passkey" };
   }
   if (a.keyId && legById(db, a.keyId)) return { ok: false, reason: "the post-quantum key alone approves nothing: it signs beside your passkey (Face ID), never instead of it" };
   const leg = a.keyId ? activeLegOf(db, a.keyId) : null;
-  if (!leg) return { ok: false, reason: "this company requires the post-quantum signature beside the passkey, and this passkey has no post-quantum key bound: bind one with the Purser PQ Authenticator" };
-  if (a.pq === undefined || a.pq === null) return { ok: false, reason: "this company requires two signatures over the terms: your passkey's and your post-quantum key's (Purser PQ Authenticator); the post-quantum one is missing" };
+  if (!leg) return { ok: false, reason: `${why ?? "this company requires the post-quantum signature beside the passkey"}, and this passkey has no post-quantum key bound: bind one with the Purser PQ Authenticator` };
+  if (a.pq === undefined || a.pq === null) return { ok: false, reason: why ? `${why}, and the post-quantum one is missing` : "this company requires two signatures over the terms: your passkey's and your post-quantum key's (Purser PQ Authenticator); the post-quantum one is missing" };
   if (credentialIdOf(a.pq) !== leg.credential_id) return { ok: false, reason: "the post-quantum signature is not by the key bound to this passkey" };
   // `again`: the signature stored at the approval, sent once more to pay (its counter is already recorded).
   const v = await verified(a.pq as AuthenticationResponseJSON, a.termsSha256, pinned(leg), a.again ? 0 : leg.counter);

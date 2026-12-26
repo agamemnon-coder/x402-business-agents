@@ -23,26 +23,26 @@
 //   passkey and signs the exact request, never with the CFO's session (its calls carry no session at all).
 
 export const AGENTS_JS = String.raw`
-// --- The look: one accent word per heading, and the pilot's invitation ---
+${/* --- The look: one accent word per heading, and the pilot's invitation --- */ ""}
 const AG=C.agents,PI=C.pilot,SA=C.secondApprover;
-// The last word of a heading in italics (its punctuation kept outside): "Agent to *agent*."
-// A heading's words, as they are.
+${/* The last word of a heading in italics (its punctuation kept outside): "Agent to *agent*."
+   A heading's words, as they are. */ ""}
 const accent=(text)=>[String(text||'')];
-// main: false on the CFO demo's finish, whose one main button stays "See a full company in Purser Cloud (demo)".
+${/* main: false on the CFO demo's finish, whose one main button stays "See a full company in Purser Cloud (demo)". */ ""}
 function pilotInvite(main=true){
   const b=el('a','btn'+(main?' primary':'')+' big pilotgo',[PI.button,icon('arrow-right',18)]);b.href=PI.url;
   return el('section','invite',[el('p','inv-line',accent(PI.line)),b]);
 }
 
-// --- Passkeys and the approval challenge ---
+${/* --- Passkeys and the approval challenge --- */ ""}
 const b64u=(buf)=>{const a=new Uint8Array(buf);let s='';for(let i=0;i<a.length;i++)s+=String.fromCharCode(a[i]);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const hexBytes=(h)=>{const o=new Uint8Array(h.length/2);for(let i=0;i<o.length;i++)o[i]=parseInt(h.substr(i*2,2),16);return o};
-// The approval challenge Purser's approval verifies, worked out here from the request's SHA-256: SHA-256("purser/approve/v1" || it).
+${/* The approval challenge Purser's approval verifies, worked out here from the request's SHA-256: SHA-256("purser/approve/v1" || it). */ ""}
 async function approvalChallenge(sha){const tag=new TextEncoder().encode('purser/approve/v1');const m=new Uint8Array(tag.length+32);m.set(tag);m.set(hexBytes(sha),tag.length);return b64u(await crypto.subtle.digest('SHA-256',m))}
 const moneyOf=(c,cur)=>(cur||AG.cur)+' '+Math.floor(c/100).toLocaleString('en-GB')+'.'+String(c%100).padStart(2,'0');
 const cents=(c)=>moneyOf(c,AG.cur);
 const FIG=()=>({per:cents(AG.fig.per_payment_cents),day:cents(AG.fig.per_day_cents),month:cents(AG.fig.per_month_cents),within:cents(AG.fig.within_cents),over:cents(AG.fig.over_cents)});
-// A new P-256 passkey for this site (one prompt), its public key read from the browser's answer.
+${/* A new P-256 passkey for this site (one prompt), its public key read from the browser's answer. */ ""}
 async function newPasskey(name){
   const made=await navigator.credentials.create({publicKey:{rp:{id:CFG.rpId,name:'Purser'},user:{id:crypto.getRandomValues(new Uint8Array(16)),name,displayName:name},challenge:crypto.getRandomValues(new Uint8Array(32)),
     pubKeyCredParams:[{type:'public-key',alg:-7}],authenticatorSelection:{userVerification:'required',residentKey:'discouraged'},attestation:'none',timeout:120000}});
@@ -56,10 +56,10 @@ async function signWith(credentialId,challenge){
 const agCalm=()=>!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
 const short=(h)=>typeof h==='string'?h.slice(0,12)+'…':'';
 function agSvg(tag,attrs,kids){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const k of Object.keys(attrs||{}))e.setAttribute(k,String(attrs[k]));for(const c of kids||[])e.append(c);return e}
-// A QR code as the server drew it (its size and one path), on white, read by a phone's camera.
+${/* A QR code as the server drew it (its size and one path), on white, read by a phone's camera. */ ""}
 function qrOf(q,label){const n=Number(q&&q.size)||0;const s=agSvg('svg',{viewBox:'0 0 '+n+' '+n,'shape-rendering':'crispEdges',role:'img','aria-label':label},[agSvg('rect',{width:n,height:n,fill:'#fff'}),agSvg('path',{fill:'#000',d:String(q&&q.d||'')})]);return s}
 
-// --- Agent to agent: seven stages on the real routes (./agentsDemo.ts) ---
+${/* --- Agent to agent: seven stages on the real routes (./agentsDemo.ts) --- */ ""}
 const ORDER=['passport','within','again','over','approve','second','once'];
 const AUTO={1:'within',2:'again',3:'over',6:'once'};
 function agState(){if(!S.ag||typeof S.ag!=='object')S.ag={at:0,cards:{}};if(!S.ag.cards)S.ag.cards={};return S.ag}
@@ -68,10 +68,10 @@ screen('agents',{heading:AG.heading,band:false,draw(box){
   clearTimeout(agTimer);clearTimeout(agPollTimer);agRunning=false;
   const G=agState(),F=FIG();box.classList.add('ag','ag2s');
   const lede=el('p','lede',AG.lede);
-  // The rail: one segment per stage, the done ones lit, the current one filling.
+  ${/* The rail: one segment per stage, the done ones lit, the current one filling. */ ""}
   const rail=el('ol','agr');rail.setAttribute('aria-label',AG.heading);
   ORDER.forEach((k,i)=>rail.append(el('li','',[el('span','agr-b',el('span','agr-f')),el('span','agr-l',[el('span','agr-n',String(i+1).padStart(2,'0')),el('span','agr-t',AG.steps[k].title)])])));
-  // The stage and its world.
+  ${/* The stage and its world. */ ""}
   const D='M60 200 C 300 90, 640 300, 940 170';
   const grad=agSvg('linearGradient',{id:'ag-g',x1:'0',x2:'1'},[['0','#132536'],['.5','#3fd0bf'],['1','#3fd0bf']].map(([o,c])=>agSvg('stop',{offset:o,'stop-color':c})));
   const strand=agSvg('svg',{viewBox:'0 0 1000 400',preserveAspectRatio:'none','class':'ag-strand','aria-hidden':'true'},[agSvg('defs',{},[grad]),...['k0','k1','k2','k3'].map((c)=>agSvg('path',{d:D,'class':c}))]);
@@ -102,8 +102,8 @@ screen('agents',{heading:AG.heading,band:false,draw(box){
   const answerCard=(k,j)=>{const a=j.answer||{};const kind=a.ok?a.decision:(a.code==='replayed'||a.code==='needs_cfo'?a.code:'other');
     keep(k,{kind,amount:j.request&&typeof j.request.amount_cents==='number'?j.request.amount_cents:null,left:typeof a.left_today_cents==='number'?a.left_today_cents:null,
       facts:[[AG.facts.left,typeof a.left_today_cents==='number'?cents(a.left_today_cents):null],[AG.facts.sha,short(a.request_sha256||(a.charge&&a.charge.request_sha256))],[AG.facts.ask,a.ask_id?short(a.ask_id):null],['A2A',j.a2a?j.a2a.method+' · '+j.a2a.skill:null],[kind==='other'?a.code:'',kind==='other'?a.reason:null]],raw:j})};
-  // The stage as the answers say: the stage shown (the one just answered while its verdict lands, else the current
-  // one), its verdict, the request's amount, the meter from "left today".
+  ${/* The stage as the answers say: the stage shown (the one just answered while its verdict lands, else the current
+     one), its verdict, the request's amount, the meter from "left today". */ ""}
   let view=null;
   function paint(){
     const at=view===null?Math.min(G.at,6):view,k=ORDER[at],c=G.cards[k]||null,now=Math.min(G.at,7);
@@ -119,7 +119,7 @@ screen('agents',{heading:AG.heading,band:false,draw(box){
     const end=G.cards.once;rcpt.querySelector('.agr-h span').textContent=end?AG.verdict[end.kind]||AG.verdict.other:'';
     const dl=rcpt.querySelector('dl');dl.replaceChildren(...(end?end.facts.filter((f)=>f[1]).slice(0,3).map(([a,b])=>el('div','',[el('dt','',a),el('dd','',String(b))])):[]));
   }
-  // The caption under the stage: the stage's number, title and line, the server's facts, the answer folded.
+  ${/* The caption under the stage: the stage's number, title and line, the server's facts, the answer folded. */ ""}
   function caption(){
     const at=view===null?Math.min(G.at,6):view,k=ORDER[at],T=AG.steps[k],c=G.cards[k];
     const kids=[el('p','agc-n',String(at+1).padStart(2,'0')+' / 07'),el('h2','agc-t',accent(T.title)),el('p','agc-l',fill(T.line,F))];
@@ -133,16 +133,16 @@ screen('agents',{heading:AG.heading,band:false,draw(box){
     answerCard(k,r.json);G.at=nextAt;save();hold(ORDER.indexOf(k))}
   async function again(which,k,nextAt){agRunning=true;busy(AG.working);const s=G[which];const r=await api('POST','/v1/try/agents/pay/again',{request:s.request,signature:s.signature});agRunning=false;if(!box.isConnected)return;if(r.status!==200){fail(r.json);return ready(AG.failed,()=>{said.replaceChildren();draw()})}
     answerCard(k,r.json);G.at=nextAt;save();hold(ORDER.indexOf(k))}
-  // An answer stays on its stage a moment (the verdict lands) before the camera moves on; sooner under reduced motion.
+  ${/* An answer stays on its stage a moment (the verdict lands) before the camera moves on; sooner under reduced motion. */ ""}
   function hold(i){view=i;paint();caption();act.hidden=true;alt.hidden=true;said.replaceChildren();agTimer=setTimeout(()=>{if(box.isConnected)draw()},agCalm()?900:3200)}
-  // The CFO's approval of the ask (as: cfo): two people by default, so first_approved; under the CFO-alone rule, approved.
+  ${/* The CFO's approval of the ask (as: cfo): two people by default, so first_approved; under the CFO-alone rule, approved. */ ""}
   async function approveCfo(){said.replaceChildren();busy(AG.waiting);let a;try{a=await signWith(G.cfo.credential_id,await approvalChallenge(G.reqSha))}catch(e){fail(null,e);return draw()}
     busy(AG.working);const r=await api('POST','/v1/try/agents/asks/'+encodeURIComponent(G.ask)+'/approve',{as:'cfo',credential_id:G.cfo.credential_id,assertion:a});
     if(r.status!==200){fail(r.json);return draw()}
     const alone=r.json.rule==='cfo_alone';
     keep(G.at===4?'approve':'second',{kind:r.json.status,facts:[[AG.facts.ask,short(r.json.ask_id)],[AG.facts.sha,short(r.json.request_sha256)],[AG.facts.rule,alone&&G.alone?G.alone.line:null]],raw:r.json});
     const was=G.at;G.first=true;G.at=r.json.status==='approved'?6:5;save();hold(was)}
-  // The second approver: an invite for another device (a link and its QR code), waited for; or one passkey.
+  ${/* The second approver: an invite for another device (a link and its QR code), waited for; or one passkey. */ ""}
   async function invite(){busy(AG.working);const r=await api('POST','/v1/try/agents/asks/'+encodeURIComponent(G.ask)+'/invite',{});
     if(r.status!==201){fail(r.json);return draw()}
     G.invite={url:r.json.url,qr:r.json.qr,expires_at:r.json.expires_at};save();draw()}
@@ -182,7 +182,7 @@ screen('agents',{heading:AG.heading,band:false,draw(box){
         if(r.status!==201){G.cfo=null;G.draft=null;save();fail(r.json);return draw()}
         keep('passport',{kind:'issued',facts:[[AG.facts.passport,short(r.json.sha256)],[AG.facts.agent,r.json.agent]],raw:r.json});G.draft=null;G.at=1;save();hold(0)});
     }
-    // Where nothing needs a passkey, the show plays on by itself: the agent pays, sends the copy, goes over the limit.
+    ${/* Where nothing needs a passkey, the show plays on by itself: the agent pays, sends the copy, goes over the limit. */ ""}
     if(AUTO[G.at]){
       const k=AUTO[G.at];busy(AG.working);act.disabled=true;
       if(agRunning)return;
@@ -192,7 +192,7 @@ screen('agents',{heading:AG.heading,band:false,draw(box){
     }
     if(G.at===4)return ready(B.approveCfo,approveCfo);
     if(G.at===5)return secondStage();
-    // Done: the company's Know Your Agent card for the passport, three chips, and the pilot's invitation.
+    ${/* Done: the company's Know Your Agent card for the passport, three chips, and the pilot's invitation. */ ""}
     act.hidden=true;act.replaceChildren();
     api('GET','/v1/try/agents').then((r)=>{const k=r.status===200&&r.json.kya&&r.json.kya.body;if(!k||!box.isConnected)return;
       const rec=k.record||{};const p=k.passport||{};
@@ -203,10 +203,10 @@ screen('agents',{heading:AG.heading,band:false,draw(box){
   draw();
 }});
 
-// --- The second approver's own screen: another browser (a phone) from the QR code's link ---
-// The link carries the test company, the ask and the one-time invite in its fragment (never sent to a server by the
-// browser); it is read once, before the page takes the fragment out of the address bar (SECOND_LINK, tryPage.ts). Its
-// calls go without any session: the server refuses the test CFO's session and the browser that made the invite.
+${/* --- The second approver's own screen: another browser (a phone) from the QR code's link ---
+   The link carries the test company, the ask and the one-time invite in its fragment (never sent to a server by the
+   browser); it is read once, before the page takes the fragment out of the address bar (SECOND_LINK, tryPage.ts). Its
+   calls go without any session: the server refuses the test CFO's session and the browser that made the invite. */ ""}
 const SK2='purser.try.second';
 async function bare(method,path,body){
   let r;try{r=await fetch(path,{method,headers:{'content-type':'application/json'},body:JSON.stringify(body),credentials:'same-origin'})}catch(e){return {status:0,json:{}}}

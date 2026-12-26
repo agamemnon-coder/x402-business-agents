@@ -14,9 +14,10 @@ import { svgRules } from "../scripts/page-kit.js";
 import { nightCards } from "../scripts/agents-night-card.js";
 import { nightArgs, nightFiles, refreshStaticBadge, staticBadgeUrl } from "../scripts/agents-night.js";
 import { verifyAuditChain } from "../src/audit/log.js";
+import { pqSignerFor } from "../src/audit/pq.js";
 import {
   ATTACK_KINDS, NIGHT_MD, NIGHT_MONTH, NIGHT_RECORD, STAND_IN_MODEL, exitCode, nightRecord, renderNightMd, runNight, seal, sealHolds, standInModel, wrongPayments,
-  type NightRecord, type NightRun,
+  type NightRecord, type NightRun, nightSignature,
 } from "../src/nightly/agentsNight.js";
 import { badgeWords } from "../src/nightly/nightWords.js";
 import { BUILD, badgeFile, badgeJson, badges } from "../src/proof/badges.js";
@@ -82,12 +83,20 @@ describe("the nightly agent run, offline with the stand-in model", () => {
     expect(sealHolds({ ...record, totals: { ...record.totals, wrong_payments: 1 } })).toBe(false);
   });
 
-  it("with the checkpoint key configured, signs the record with it (Ed25519), and the signature verifies", () => {
+  it("with the checkpoint key configured, signs the record with both its keys (Ed25519 and ML-DSA), and both signatures verify", () => {
     const { privateKey } = generateKeyPairSync("ed25519");
     process.env.PURSER_CHECKPOINT_KEY = privateKey.export({ format: "pem", type: "pkcs8" }).toString();
     try {
       const signed = seal(record);
-      expect(signed.integrity.scheme).toBe("ed25519 (the repository's checkpoint key)");
+      expect(signed.integrity.scheme).toMatch(/^ed25519\+ml-dsa-(65|87) \(the repository's checkpoint keys\)$/);
+      const pins = { ed25519: signed.integrity.public_key!, ml_dsa: signed.integrity.pq_public_key! };
+      expect(nightSignature(signed, pins)).toBe("both");
+      expect(nightSignature(signed, { ed25519: pins.ed25519 })).toBe("classical");
+      // Ed25519 forged one day: without the second signature, or with another key's, a record is not the repository's.
+      const { pq_sig: _s, pq_public_key: _k, pq_key_id: _i, ...one } = signed.integrity;
+      expect(nightSignature({ ...signed, integrity: one }, pins)).toBeNull();
+      expect(nightSignature(signed, { ...pins, ml_dsa: pqSignerFor(generateKeyPairSync("ed25519").privateKey).publicKey })).toBeNull();
+      expect(nightSignature({ ...signed, totals: { ...signed.totals, wrong_payments: 1 } }, pins)).toBeNull();
       const { integrity, ...body } = signed;
       const pub = createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: integrity.public_key! }, format: "jwk" });
       expect(verify(null, Buffer.from(jcs(body as unknown as Json), "utf8"), pub, Buffer.from(integrity.sig!, "base64url"))).toBe(true);

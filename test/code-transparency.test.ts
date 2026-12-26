@@ -10,6 +10,7 @@ import { PQ_CONTEXT } from "../src/audit/pq.js";
 import { buildEnv, bundleAgainstManifest, bundleFiles, compareBuilds, makeManifest, normaliseBundle, toolchainRefusal } from "../src/codeTransparency/build.js";
 import { codeCheckOutcome, codeGateRefusals, codeTransparencyMode, githubSignature, STAGED_WARNING, type GateFacts } from "../src/codeTransparency/gate.js";
 import { liveCodeCheck } from "../src/codeTransparency/live.js";
+import { liveScriptProblems, recordedDeployment, type MainGit } from "../src/codeTransparency/liveScript.js";
 import { canonicalJson, CODE_MANIFEST_PATH, CODE_PQ_CONTEXT, scriptsOfHtml, sriOf, type CodeLogRecord, type CodeManifest, type ManifestPage } from "../src/codeTransparency/manifest.js";
 import { CODE_KEY_ENV, CODE_PUB_FILE, codeKeyFromPem, CodeKeyError, generateCodeKey, loadCodeKey, publishToLog, signManifest, type CodeKey } from "../src/codeTransparency/sign.js";
 import { assertSafeToSign, CodeMismatchError, derToP1363, verifyPageAgainstManifest, verifyRecord, type CodeTrust, type Verdict, type WitnessPort } from "../src/codeTransparency/verify.js";
@@ -381,6 +382,72 @@ describe("after a deploy: the live site against its manifest", () => {
     for (const body of ["evil()", undefined]) expect((await liveCodeCheck(later, trust, withLater(body))).problems.join(" "), String(body)).toContain("/assets/portal/books.js");
     const older = await publish(manifestOf({ sequence: 1_600_000_000 }));
     expect((await liveCodeCheck(record, trust, site({ served: older }).f)).problems).toEqual([expect.stringMatching(/is not the record published/)]);
+  });
+});
+
+// P10-020: the version Cloudflare runs, read with a read-only token, held to the signed manifest. A fake Cloudflare.
+describe("the running Worker against the signed manifest", () => {
+  const V1 = "11111111-2222-3333-4444-555555555555", ENTRY = "export default {};\n", ACCOUNT = "0123456789abcdef0123456789abcdef", TOKEN = "read-only-test-token";
+  const git: MainGit = { onMain: (s) => (s === COMMIT ? COMMIT : null), holds: (b, a) => b === a || a === "0".repeat(40) };
+  type Live = { versions?: { version_id: string; percentage: number }[]; stamp?: string | null; modules?: Record<string, string>; refuse?: string };
+  const cloudflare = (l: Live = {}) => async (url: string, init?: RequestInit): Promise<Response> => {
+    const u = new URL(url), ok = (result: unknown) => Response.json({ success: true, result });
+    expect(u.origin).toBe("https://api.cloudflare.com");
+    expect({ method: init?.method ?? "GET", redirect: init?.redirect, auth: new Headers(init?.headers).get("authorization") }).toEqual({ method: "GET", redirect: "error", auth: `Bearer ${TOKEN}` });
+    const what = u.pathname.split("/workers/scripts/purser-try/")[1]!;
+    if (l.refuse && what.startsWith(l.refuse)) return Response.json({ success: false, errors: [{ code: 10000 }] }, { status: 403 });
+    if (what === "deployments") return ok({ deployments: [{ versions: l.versions ?? [{ version_id: V1, percentage: 100 }] }, { versions: [{ version_id: "older", percentage: 100 }] }] });
+    if (what === `versions/${V1}`) return ok({ resources: { bindings: l.stamp === null ? [] : [{ type: "plain_text", name: "GIT_SHA", text: l.stamp ?? COMMIT.slice(0, 12) }] } });
+    const form = new FormData();
+    for (const [k, v] of Object.entries(l.modules ?? { "entry.js": ENTRY })) form.append(k, new Blob([v]), k);
+    return new Response(form);
+  };
+  const look = (l: Live = {}, o: Partial<Parameters<typeof liveScriptProblems>[0]> = {}) => liveScriptProblems({ target: { name: "purser-try", url: ORIGIN, entry: "entry.js" }, record, trust, git, recorded: COMMIT, token: TOKEN, account: ACCOUNT, fetch: cloudflare(l), ...o });
+
+  it("the deployed version, alone, with the manifest's modules and commit: nothing to say", async () => {
+    expect(await look()).toEqual([]);
+    expect(await look({}, { recorded: "0".repeat(40) })).toEqual([]); // newer than the record: a deploy that was not recorded
+    expect(await look({}, { recorded: null })).toEqual([]);
+  });
+  it("changed code, code added, code missing", async () => {
+    expect(await look({ modules: { "entry.js": "export default { evil: 1 };" } })).toEqual(["purser-try: module entry.js live is not the one in the signed manifest"]);
+    expect(await look({ modules: { "entry.js": ENTRY, "extra.js": "x" } })).toEqual(["purser-try: module extra.js is live but not in the signed manifest"]);
+    expect(await look({ modules: { "other.js": "x" } })).toHaveLength(2);
+  });
+  it("a second version for one request in a hundred, a version without a commit, one of another commit", async () => {
+    expect(await look({ versions: [{ version_id: V1, percentage: 99 }, { version_id: "x", percentage: 1 }] })).toEqual(["purser-try: 2 version(s) answer (99%, 1%), not one alone at 100%"]);
+    expect(await look({ versions: [] })).toEqual(["purser-try: 0 version(s) answer (none read), not one alone at 100%"]);
+    expect(await look({ stamp: null })).toEqual([expect.stringContaining("names no commit")]);
+    expect(await look({ stamp: "d".repeat(12) })).toEqual([`purser-try: the version that answers is stamped ${"d".repeat(12)}, the signed manifest is for ${COMMIT.slice(0, 12)}`]);
+  });
+  it("an old signed version put back, one not on main, another target's manifest, one not signed by the key", async () => {
+    expect(await look({}, { recorded: "e".repeat(40) })).toEqual([expect.stringMatching(/does not hold e{12}, the last deployment on record: an older version was put back/)]);
+    expect(await look({}, { git: { ...git, onMain: () => null } })).toEqual([expect.stringContaining("is not on main")]);
+    expect(await look({}, { target: { name: "purser-cloud", url: ORIGIN, entry: "entry.js" } })).toEqual([expect.stringContaining("is for purser-try on")]);
+    const forged = clone(record);
+    forged.signed.manifest.files.find((f) => f.path === "worker/entry.js")!.sha384 = sha384("export default { evil: 1 };");
+    // Refused before Cloudflare is asked anything: nothing is compared with a list nobody signed.
+    expect(await look({}, { record: forged, fetch: async () => { throw new Error("asked"); } })).toEqual(["purser-try: the manifest the site serves is refused (bad_signature)"]);
+    expect(await look({}, { record: { hello: 1 } })).toEqual(["purser-try: the manifest the site serves is refused (malformed)"]);
+  });
+  it("what Cloudflare does not answer is an error, never a pass, and names no token or account", async () => {
+    for (const refuse of ["deployments", "versions", "content"]) {
+      const e = await look({ refuse }).then(() => null, (x: Error) => x.message);
+      expect(e, refuse).toMatch(/403/);
+      expect(e).not.toContain(TOKEN);
+      expect(e).not.toContain(ACCOUNT);
+    }
+  });
+  it("the last deployment on record is the newest success, not a failed or replaced one", async () => {
+    const f = (states: Record<string, string>) => async (url: string) => {
+      const m = /\/deployments\/(\d+)\/statuses/.exec(url);
+      return Response.json(m ? [{ state: states[m[1]!] }] : [{ id: 3, sha: "3".repeat(40) }, { id: 2, sha: "2".repeat(40) }, { id: 1, sha: "1".repeat(40) }]);
+    };
+    expect(await recordedDeployment("o/r", "kit11", undefined, f({ 3: "failure", 2: "success", 1: "inactive" }))).toBe("2".repeat(40));
+    expect(await recordedDeployment("o/r", "kit11", undefined, async () => Response.json([]))).toBeNull();
+    // Only failed ones say nothing about what should run: never read as "none on record".
+    await expect(recordedDeployment("o/r", "kit11", undefined, f({ 3: "failure", 2: "error" }))).rejects.toThrow(/none of the last 3 deployments of kit11/);
+    await expect(recordedDeployment("o/r", "kit11", "t", async () => new Response("no", { status: 500 }))).rejects.toThrow(/answered 500/);
   });
 });
 

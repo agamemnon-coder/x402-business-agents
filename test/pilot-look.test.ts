@@ -2,6 +2,7 @@
 // colours, typeface, header and footer, one seal module, and no word on the note that the trial cannot keep.
 import { describe, expect, it } from "vitest";
 import { COPY, PILOT_CSS, pilotPage, reportPage } from "../cloud/src/try/pilotFivePage.js";
+import { tryPage } from "../cloud/src/tryPage.js";
 import { FOOTER_NAV_CSS } from "../src/ui/footerNav.js";
 import { SEAL_JS } from "../src/ui/seal.js";
 import { SITE_TOKENS } from "../src/ui/siteLook.js";
@@ -31,7 +32,9 @@ describe("the trial looks like the rest of the site", () => {
     expect(html).not.toMatch(/<script[^>]*\ssrc=/);
   });
   it("draws every seal with the one module, so the same terms are the same seal everywhere", () => {
-    for (const html of Object.values(pages)) expect(html).toContain(SEAL_JS);
+    // 24 Dec 2026: and the full demo's own path, whose slip ends as this note.
+    const slip = (l: "en" | "nl") => tryPage("n", { origin: "https://try.example.invalid", rpId: "try.example.invalid" }, undefined, undefined, l);
+    for (const html of [...Object.values(pages), slip("en"), slip("nl")]) expect(html).toContain(SEAL_JS);
   });
   it("the note does not send a reader to a proof file: the trial gives none", () => {
     expect(report).toContain(`"check":${JSON.stringify(COPY.noteCheck)}`);

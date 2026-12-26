@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:7942a15c-4337-5f5c-9797-5392ecd43f6a",
+  "serialNumber": "urn:uuid:5b4fdd4a-54e8-5845-97dd-53ff179a659c",
   "version": 1,
   "metadata": {
     "component": {
@@ -129,6 +129,9 @@
             "location": "src/approve/pqchannel/ratchet.ts"
           },
           {
+            "location": "src/attest/biosEvidence.ts"
+          },
+          {
             "location": "src/attest/deviceAttestation.ts"
           },
           {
@@ -136,6 +139,12 @@
           },
           {
             "location": "src/attest/notary.ts"
+          },
+          {
+            "location": "src/attest/recoveryEvidence.ts"
+          },
+          {
+            "location": "src/attest/releaseKey.ts"
           },
           {
             "location": "src/attest/sevSnp.ts"
@@ -187,6 +196,9 @@
           },
           {
             "location": "src/cli/transparency.ts"
+          },
+          {
+            "location": "src/cloudsync/client.ts"
           },
           {
             "location": "src/codeTransparency/build.ts"
@@ -417,6 +429,9 @@
             "location": "src/notary/conformance.ts"
           },
           {
+            "location": "src/notary/deviceFeed.ts"
+          },
+          {
             "location": "src/notary/enrolment.ts"
           },
           {
@@ -513,6 +528,9 @@
             "location": "src/policy/rego.ts"
           },
           {
+            "location": "src/policy/remoteAuth.ts"
+          },
+          {
             "location": "src/policy/secondChannel.ts"
           },
           {
@@ -586,6 +604,9 @@
           },
           {
             "location": "src/redteam/corpus.ts"
+          },
+          {
+            "location": "src/redteam/doorSurface.ts"
           },
           {
             "location": "src/redteam/holdBack.ts"
@@ -846,6 +867,9 @@
             "location": "cloud/src/securityLog.ts"
           },
           {
+            "location": "cloud/src/securitySettingsView.ts"
+          },
+          {
             "location": "cloud/src/tenantDek.ts"
           },
           {
@@ -862,6 +886,9 @@
           },
           {
             "location": "cloud/src/walletPass.ts"
+          },
+          {
+            "location": "worker/src/awxProof.ts"
           },
           {
             "location": "worker/src/cfErrors.ts"
@@ -1426,6 +1453,9 @@
             "location": "src/policy/payeeCooling.ts"
           },
           {
+            "location": "src/policy/remoteAuth.ts"
+          },
+          {
             "location": "src/relay/state.ts"
           },
           {
@@ -1959,6 +1989,9 @@
             "location": "src/negotiate/offers.ts"
           },
           {
+            "location": "src/nightly/agentsNight.ts"
+          },
+          {
             "location": "src/notary/cosignature.ts"
           },
           {
@@ -1978,6 +2011,9 @@
           },
           {
             "location": "src/proof/verifyIndependent.ts"
+          },
+          {
+            "location": "src/relay/runnerKey.ts"
           },
           {
             "location": "src/time/roughtime.ts"
@@ -2020,6 +2056,9 @@
           },
           {
             "location": "cloud/src/tenant.ts"
+          },
+          {
+            "location": "worker/src/relaySig.ts"
           },
           {
             "location": "worker/src/webBotAuth.ts"
@@ -3478,6 +3517,9 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "src/attest/releaseKey.ts"
+          },
+          {
             "location": "src/attest/sevSnp.ts"
           },
           {
@@ -3524,6 +3566,9 @@
           },
           {
             "location": "cloud/src/walletPass.ts"
+          },
+          {
+            "location": "worker/src/awxProof.ts"
           },
           {
             "location": "worker/src/inboxSession.ts"
@@ -4018,6 +4063,9 @@
             "location": "src/attest/tpm2.ts"
           },
           {
+            "location": "src/audit/pqSeed.ts"
+          },
+          {
             "location": "src/audit/seal.ts"
           },
           {
@@ -4058,6 +4106,9 @@
           },
           {
             "location": "src/cli/reliability.ts"
+          },
+          {
+            "location": "src/cli/sealingKey.ts"
           },
           {
             "location": "src/crypto/frost/frost.ts"
@@ -4115,6 +4166,9 @@
           },
           {
             "location": "src/erp/moneybird.ts"
+          },
+          {
+            "location": "src/evals/askAnswers.ts"
           },
           {
             "location": "src/evals/heldout/seal.ts"
@@ -4256,6 +4310,9 @@
           },
           {
             "location": "src/redteam/authenticator.ts"
+          },
+          {
+            "location": "src/redteam/doorSurface.ts"
           },
           {
             "location": "src/redteam/night.ts"
@@ -4424,6 +4481,9 @@
           },
           {
             "location": "cloud/src/try/negotiatePage.ts"
+          },
+          {
+            "location": "cloud/src/try/oneSlip.ts"
           },
           {
             "location": "cloud/src/try/pilotFive.ts"

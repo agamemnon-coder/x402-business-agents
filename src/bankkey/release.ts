@@ -36,7 +36,7 @@ import { approvalSignatureRefusal } from "../policy/signedApproval.js";
 import { hybridProblem, loadNotaryPq } from "../notary/cosignature.js";
 import { notaryTransportOf, type NotaryTransport } from "../notary/client.js";
 import { legAssertionsFor } from "../passkey/pqLeg.js";
-import { pqRequired } from "../passkey/pqLegGuard.js";
+import { pqAskedFor } from "../passkey/pqLegGuard.js";
 import { notaryRequirement } from "../notary/guard.js";
 import { leafHashOf, rootOf } from "../keylog/merkle.js";
 import { secureRandomBytes } from "../crypto/random.js";
@@ -178,7 +178,7 @@ export async function releaseBankKey(db: DB, proposalId: string, o: { executor: 
   const passkeySigs = (db.prepare("SELECT assertion_json FROM passkey_assertions WHERE proposal_id = ? AND terms_sha256 = ? AND outcome = 'APPROVED' ORDER BY verified_at").all(proposalId, sha) as { assertion_json: string }[])
     .map((r) => JSON.parse(r.assertion_json) as { id?: unknown });
   const assertions: unknown[] = [...passkeySigs, ...legAssertionsFor(db, proposalId, sha, passkeySigs.map((a) => String(a.id)))];
-  const hybridRequired = pqRequired(db);
+  const hybridRequired = pqAskedFor(db, proposalId, now());
   let cosignatures: unknown[] = [];
   try { cosignatures = (db.prepare("SELECT cosignature_json FROM notary_cosignatures WHERE proposal_id = ? AND terms_sha256 = ? AND request_id = ?").all(proposalId, sha, rid) as { cosignature_json: string }[]).map((r) => JSON.parse(r.cosignature_json) as unknown); } catch { /* none */ }
 

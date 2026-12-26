@@ -2,7 +2,13 @@
 // that holds nothing yet, in this database or a fresh one. Both hash chains are checked before anything is written and
 // every document is checked against its SHA-256. Secrets do not travel: API keys, enrolments and the webhook's secret
 // are not in an export, so the restored company's owners make new keys and set the webhook again.
+//
+// Nor does it give anybody back an access that ended after the backup (P07-023, 25 Dec 2026; ./accessKept.ts). Where
+// the company the backup is of still stands in this database, its people, passkeys and links of now decide. Where it
+// does not, the operator says who is still with the company (`stillHere`, asked of the company itself); without that the
+// import is refused. Everybody else stands deactivated until an owner decides.
 
+import { ACCESS_KINDS, ACCESS_READS, endAgainSql, type AccessRow } from "./accessKept.js";
 import { auditRowHash, continues, GENESIS, ledgerEntryHash, type AuditRowIn, type LedgerEntryIn } from "./chains.js";
 import { sha256Hex } from "./crypto.js";
 import type { Blobs, Sql, SqlValue } from "./store.js";
@@ -18,9 +24,9 @@ export class RestoreRefused extends Error {}
  * not restored, nonces are spent, and the new company already holds its own setting; or (pending_changes,
  * key_ip_allowlist, 5 Dec) a change a key proposed names keys and people that were not restored, and the new company's
  * owners set its own network for keys; or (passkey_aaguid_policy, 12 Dec) the new company's owners choose the models
- * of authenticator they enrol approval keys from.
+ * of authenticator they enrol approval keys from, and (security_choices, 25 Dec) how long their sessions and e-mail last.
  */
-const NOT_RESTORED = new Set<Table>(["api_keys", "enrolments", "webhooks", "alert_targets", "awx_accounts", "exports", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_keys", "sync_channel_nonces", "sync_channel_settings", "pending_changes", "key_ip_allowlist", "passkey_aaguid_policy", "pilot_program", "pilot_releases", "claude_reads", "time_told", "pilot_next", "pilot_answers", "finder_answers", "sandbox_generated", "agent_passports", "agent_spend_nonces", "agent_spend_days", "agent_spend_months", "agent_spend_asks", "agent_delegations", "agent_status_entries", "try_second_invites", "try_ask_rules", "headless_asks", "headless_channel_links", "headless_email_senders", "headless_quarantine", "headless_delegations", "headless_delegation_proofs", "headless_auditor_links", "headless_push_subs", "headless_kyb", "a2a_tasks", "breach_notices", "engine_events", "a2a_corrections"]);
+const NOT_RESTORED = new Set<Table>(["api_keys", "enrolments", "webhooks", "alert_targets", "awx_accounts", "exports", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_keys", "sync_channel_nonces", "sync_channel_settings", "pending_changes", "key_ip_allowlist", "passkey_aaguid_policy", "security_choices", "pilot_program", "pilot_releases", "claude_reads", "time_told", "pilot_next", "pilot_answers", "finder_answers", "sandbox_generated", "agent_passports", "agent_spend_nonces", "agent_spend_days", "agent_spend_months", "agent_spend_asks", "agent_delegations", "agent_status_entries", "try_second_invites", "try_ask_rules", "headless_asks", "headless_channel_links", "headless_email_senders", "headless_quarantine", "headless_delegations", "headless_delegation_proofs", "headless_auditor_links", "headless_push_subs", "headless_kyb", "a2a_tasks", "breach_notices", "engine_events", "a2a_corrections"]);
 /** The bookkeeping tables: the target must hold none of these yet. */
 const BOOKS: Table[] = ["vendors", "invoices", "payments", "transactions", "documents", "ledger_entries", "audit_rows"];
 
@@ -52,12 +58,40 @@ export function joinStagedExport(manifest: { format: string; tenant: unknown; pa
   return out;
 }
 
-export async function importTenant(sql: Sql, blobs: Blobs, data: Record<string, unknown>, docs: Record<string, Uint8Array>, target: { tenantId: string; now: Date }): Promise<{ rows: number; documents: number }> {
+const ACCESS_TABLES = [...new Set([...ACCESS_KINDS.map((k) => ACCESS_READS[k].table as string), "people_access", "sessions"])];
+const accessTables = async (sql: Sql): Promise<Set<string>> =>
+  new Set((await sql.all<{ name: string }>(`SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (${ACCESS_TABLES.map(() => "?").join(", ")})`, ACCESS_TABLES)).map((r) => r.name));
+
+/** Who and what may get in once the backup is in: what the new company has already, and what still counted of the old one. */
+async function accessNow(sql: Sql, data: Record<string, unknown>, target: { tenantId: string; stillHere?: { people: readonly string[]; passkeys?: readonly string[] } }): Promise<AccessRow[]> {
+  const tables = await accessTables(sql), read = async (tenant: string): Promise<AccessRow[]> => {
+    const rows: AccessRow[] = [];
+    for (const kind of ACCESS_KINDS) if (kind !== "operator_passkey" && tables.has(ACCESS_READS[kind].table)) for (const r of await sql.all<{ ref: string; v: string }>(`SELECT ref, v FROM (${ACCESS_READS[kind].sql}) WHERE t = ?`, [tenant])) rows.push({ kind, t: target.tenantId, ref: r.ref, v: r.v });
+    return rows;
+  };
+  const own = await read(target.tenantId), have = new Set(own.map((r) => `${r.kind} ${r.ref}`));
+  const from = (data.tenant as { id?: unknown } | null | undefined)?.id;
+  const stands = typeof from === "string" && from !== target.tenantId && (await sql.first("SELECT 1 AS x FROM tenants WHERE id = ? AND closed_at IS NULL", [from])) !== null;
+  let old: AccessRow[];
+  if (stands) old = await read(from);
+  else {
+    if (!target.stillHere) throw new RestoreRefused("the company this backup is of does not stand open in this database, so nobody can tell who left it since: ask the company, and give the people who are still with it; nothing was restored");
+    const people = new Set(target.stillHere.people), keys = target.stillHere.passkeys ? new Set(target.stillHere.passkeys) : null;
+    old = [
+      ...((data.users ?? []) as { id: string; role: string }[]).filter((u) => people.has(u.id)).map((u) => ({ kind: "person" as const, t: target.tenantId, ref: u.id, v: u.role })),
+      ...((data.credentials ?? []) as { credential_id: string; user_id: string }[]).filter((k) => people.has(k.user_id) && (!keys || keys.has(k.credential_id))).map((k) => ({ kind: "passkey" as const, t: target.tenantId, ref: k.credential_id, v: k.user_id })),
+    ];
+  }
+  return [...own, ...old.filter((r) => !have.has(`${r.kind} ${r.ref}`))];
+}
+
+export async function importTenant(sql: Sql, blobs: Blobs, data: Record<string, unknown>, docs: Record<string, Uint8Array>, target: { tenantId: string; now: Date; stillHere?: { people: readonly string[]; passkeys?: readonly string[] } }): Promise<{ rows: number; documents: number }> {
   if (data.format !== "purser-cloud-export/v2") throw new RestoreRefused(`not a Purser Cloud export (format ${JSON.stringify(data.format)})`);
   const broken = await verifyChains(data);
   if (broken) throw new RestoreRefused(`the backup's ${broken}; nothing was restored`);
   const db = new TenantDb(sql, target.tenantId);
   for (const t of BOOKS) if ((await db.count(t)) > 0) throw new RestoreRefused("this company already holds data; restore into a new, empty company");
+  const access = await accessNow(sql, data, target);
   // Every document is there and is what its hash says, before a single row is written.
   const documents = (data.documents ?? []) as { sha256: string }[];
   for (const d of documents) {
@@ -66,7 +100,7 @@ export async function importTenant(sql: Sql, blobs: Blobs, data: Record<string, 
     if ((await sha256Hex(bytes)) !== d.sha256) throw new RestoreRefused(`document ${d.sha256}: its bytes do not match its hash`);
   }
   const haveUsers = new Set((await db.select<{ id: string }>("users")).map((u) => u.id));
-  const stmts = [];
+  const stmts: { sql: string; params: SqlValue[] }[] = [], keys: typeof stmts = [];
   for (const table of TENANT_TABLES) {
     if (NOT_RESTORED.has(table)) continue;
     for (const raw of (data[table] ?? []) as Record<string, SqlValue>[]) {
@@ -77,12 +111,15 @@ export async function importTenant(sql: Sql, blobs: Blobs, data: Record<string, 
       // Raw mail is not in an export; its row is kept (what came in and what was done with it) and points at the new
       // company's place, where nothing is stored: mail still queued at the time of the backup must be sent again.
       if (table === "inbound_mail" && typeof row.blob_key === "string") row.blob_key = row.blob_key.replace(/^t\/[^/]+\//, `t/${target.tenantId}/`);
-      stmts.push(db.insert(table, row));
+      (table === "credentials" ? keys : stmts).push(db.insert(table, row));
     }
   }
   for (const d of documents) await blobs.put(docBlobKey(target.tenantId, d.sha256), docs[d.sha256]!, { kind: "document" });
   // In parts (D1 limits a batch's size); each part is a transaction. A failure part-way leaves a company that is
   // not empty, so a second attempt is refused: restore again into a new company.
   for (let i = 0; i < stmts.length; i += 50) await db.apply(stmts.slice(i, i + 50));
-  return { rows: stmts.length, documents: documents.length };
+  // The passkeys last, in one transaction with what ends the old ones: a restore cut off before it lets nobody in.
+  const ends = endAgainSql(access, { at: target.now.toISOString(), tables: await accessTables(sql), only: target.tenantId }).map((s) => ({ sql: s }));
+  await sql.batch([...keys, ...ends]);
+  return { rows: stmts.length + keys.length, documents: documents.length };
 }

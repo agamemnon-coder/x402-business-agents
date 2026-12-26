@@ -13,6 +13,8 @@ import "../policy/taskMandates.js";
 import "../policy/agentIdentity.js";
 // AP2 mandate chains (src/ap2/ledger.ts): the execution guard's check and the filing hook register themselves.
 import "../ap2/ledger.js";
+// What a card charge really cost, read from Airwallex's own events: the reader registers itself (src/airwallex/cardReader.ts).
+import "../airwallex/cardEvents.js";
 // AI provenance (docs/security/ai-provenance.md): the recorder registers itself on src/provenance/aiHook.ts.
 import "../provenance/ai.js";
 

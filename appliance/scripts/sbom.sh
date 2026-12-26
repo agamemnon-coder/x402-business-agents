@@ -53,5 +53,7 @@ jq --arg version "$base" --arg rp "$ROSENPASS_TAG" --arg rpc "$ROSENPASS_COMMIT"
          purl: "pkg:github/firecracker-microvm/firecracker@\($fc)"},
         {type: "application", name: "@anthropic-ai/claude-code", version: $cc,
          purl: "pkg:npm/%40anthropic-ai/claude-code@\($cc)", description: "inside the research sandbox VM image only"}
-       ] else . end' "$tmp/rpms.cdx.json" >"$out/$base.cdx.json"
+       ] else . end' "$tmp/rpms.cdx.json" >"$tmp/full.cdx.json"
+# The same image gives the same bytes, so a second builder's bill can be compared (sbom-normalize.jq).
+jq -f "$APPLIANCE_DIR/scripts/sbom-normalize.jq" "$tmp/full.cdx.json" >"$out/$base.cdx.json"
 note "SBOM: $out/$base.cdx.json ($(jq '.components | length' "$out/$base.cdx.json") components)"

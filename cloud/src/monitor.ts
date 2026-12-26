@@ -3,6 +3,7 @@
 // signed with HMAC-SHA256, retried three times, capped per hour and turned off after twenty failures in a row. The
 // signing secret is sealed at rest (30 Nov; ./sealedFields.ts): D1 holds it encrypted, bound to the company.
 
+import { dlpJson } from "../../src/lib/dlp.js";
 import { z } from "zod";
 import { WEBHOOK_PQ_HEADER, webhookPqHeader } from "../../src/crypto/compositeSig.js";
 import { dropActivation, pendingUntil, startActivation, TARGET_ACTIVATION_HOURS } from "./activation.js";
@@ -183,7 +184,7 @@ async function deliver(sql: Sql, tenantId: string, event: { type: string; alert?
     logEvent("warn", "webhook.capped", { tenant: tenantId, type: event.type });
     return false;
   }
-  const body = JSON.stringify({ id: `evt_${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`, type: event.type, created_at: now.toISOString(), ...(event.alert ? { alert: event.alert } : {}), ...(event.data ? { data: event.data } : {}) });
+  const body = JSON.stringify({ id: `evt_${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`, type: event.type, created_at: now.toISOString(), ...(event.alert ? { alert: dlpJson("message", event.alert) } : {}), ...(event.data ? { data: dlpJson("message", event.data) } : {}) });
   const t = Math.floor(now.getTime() / 1000);
   // Beside the HMAC (12 Dec 2026; docs/security/post-quantum.md): ML-DSA-65 by the company's webhook key (./pqSigning.ts)
   // over the same `${t}.${body}`, published at GET /v1/pq/keys. A receiver may check either; without the signing secret

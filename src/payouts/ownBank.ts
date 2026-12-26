@@ -181,13 +181,26 @@ export interface OwnBankState {
   throw_sha256?: string;
 }
 
-interface LineRow { entry_key: string; outcome: ReconOutcome; amount_cents: number; currency: string; booking_date: string | null; detail: string; recorded_at: string; answer: BankAnswer | null; cleared_at: string | null }
+interface LineRow { entry_key: string; outcome: ReconOutcome; entry_status: string; credit_debit: string; reversal: number; expected_amount_cents: number | null; amount_cents: number; currency: string; booking_date: string | null; detail: string; recorded_at: string; answer: BankAnswer | null; cleared_at: string | null }
 /** Every statement line on record for this payment, with what an owner answered about it: "paid" once said counts for good. */
 const linesOf = (db: DB, proposalId: string): LineRow[] =>
-  db.prepare(`SELECT e.entry_key, e.outcome, e.amount_cents, e.currency, e.booking_date, e.detail, e.recorded_at, c.answer, c.cleared_at FROM bank_statement_entries e
+  db.prepare(`SELECT e.entry_key, e.outcome, e.entry_status, e.credit_debit, e.reversal, e.expected_amount_cents, e.amount_cents, e.currency, e.booking_date, e.detail, e.recorded_at, c.answer, c.cleared_at FROM bank_statement_entries e
       LEFT JOIN bank_statement_clears c ON c.entry_key = e.entry_key AND (c.answer = 'paid' OR NOT EXISTS (SELECT 1 FROM bank_statement_clears p WHERE p.entry_key = e.entry_key AND p.answer = 'paid'))
       WHERE e.proposal_id = ? ORDER BY e.rowid`).all(proposalId) as LineRow[];
 const asks = (l: LineRow) => l.answer === null && RECON_FLAGS.has(l.outcome);
+
+/**
+ * What the bank booked of this payment in part and did not send back, in cents; 0 when it booked none or all of it. The
+ * money is gone whatever an owner answers about the line, so while it stands the file is never handed out again and the
+ * bill is not given back: the whole would be paid on top of the part. Only the bank's own line that returns it ends that.
+ */
+export function partPaidCents(db: DB, proposalId: string): number {
+  const sum = (ls: LineRow[]) => ls.reduce((n, l) => n + l.amount_cents, 0);
+  const lines = linesOf(db, proposalId).filter((l) => l.entry_status === "BOOK" && ["amount_mismatch", "duplicate_booking", "returned", "return_reversed"].includes(l.outcome));
+  // What left: a booked part, and a return the bank took back again (return_reversed).
+  const out = lines.filter((l) => l.credit_debit === "DBIT" && (l.reversal === 1 || (l.expected_amount_cents !== null && l.amount_cents < l.expected_amount_cents)));
+  return out.some((l) => l.reversal === 0) ? Math.max(0, sum(out) - sum(lines.filter((l) => l.credit_debit === "CRDT"))) : 0;
+}
 
 /** Read from the statement lines recorded for this payment; null when no file was made. An unanswered flag wins: a person reads it first. */
 export function ownBankState(db: DB, proposalId: string): OwnBankState | null {
@@ -208,7 +221,7 @@ export function ownBankState(db: DB, proposalId: string): OwnBankState | null {
   if (booked && !after(denied, booked)) return say("booked", booked);
   if (paid) return say("confirmed");
   if (pending && !booked && !after(denied, pending)) return say("pending", pending);
-  if (booked || pending) return say("unpaid");
+  if (booked || pending || partPaidCents(db, proposalId) > 0) return say("unpaid");
   if (givenBack(db, proposalId)) return say("given_back");
   // A file that may never go out again has its own way out (givesBack); any other one can be thrown away.
   const stopped = fileStopped(db, proposalId) !== null, may = stopped ? null : fileToThrow(db, proposalId);
@@ -241,7 +254,7 @@ export function fileStopped(db: DB, proposalId: string): string | null {
  */
 export const givesBack = (db: DB, proposalId: string): boolean =>
   !!db.prepare("SELECT 1 FROM bank_files b JOIN transfers t ON t.request_id = b.request_id WHERE b.proposal_id = ? AND t.status = 'FILED'").get(proposalId)
-  && linesOf(db, proposalId).every((l) => l.answer === "not_paid") && fileStopped(db, proposalId) !== null;
+  && partPaidCents(db, proposalId) === 0 && linesOf(db, proposalId).every((l) => l.answer === "not_paid") && fileStopped(db, proposalId) !== null;
 
 /** The audit row of a check an owner cleared. */
 export const CHECK_CLEARED_EVENT = "bank_statement.check_cleared";
@@ -262,7 +275,7 @@ export function openFlags(db: DB, proposalId: string, answer: BankAnswer): Flagg
 }
 
 /** Whether "the bank did not pay it" about the lines that ask now would hand the file out again: no other line keeps it closed. */
-export const reopens = (db: DB, proposalId: string): boolean => linesOf(db, proposalId).every((l) => asks(l) || l.answer === "not_paid");
+export const reopens = (db: DB, proposalId: string): boolean => partPaidCents(db, proposalId) === 0 && linesOf(db, proposalId).every((l) => asks(l) || l.answer === "not_paid");
 
 /**
  * An owner asked the bank about the flagged lines: it paid the bill, or it did not. Who may ask is the route's to check (a
@@ -346,6 +359,8 @@ export function fileReadRefusal(db: DB, proposalId: string, now = new Date()): s
   const lines = linesOf(db, proposalId);
   if (lines.some(asks)) return "your bank's statement shows something else than was signed: the file is not handed out until an owner has checked it";
   if (lines.some((l) => l.answer === "paid")) return "an owner recorded that your bank paid this: the file is not handed out again, so it is not paid twice";
+  const part = partPaidCents(db, proposalId);
+  if (part > 0) return `your bank booked part of this payment (EUR ${fromCents(part)}): the file is not handed out again, so nothing is paid on top of it. A person settles the rest with the supplier`;
   return lines.some((l) => l.answer === null) ? "your bank's statement already shows this payment: the file is not handed out again, so it is not paid twice" : null;
 }
 

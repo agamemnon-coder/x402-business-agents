@@ -80,7 +80,7 @@ export async function readDocument(db: DB, reader: Asker, text: string, docSha: 
   if (!text.trim()) return { reading: own, readBy: "parser" };
   const instruction = apInstruction(EXPENSE_ACCOUNTS), document = text.slice(0, MODEL_TEXT_LIMIT);
   const read = await reader.ask(
-    { task: `ap.read:${docSha.slice(0, 16)}`, role: "act", actor: "treasury", schema: ApReadingSchema, instruction, document },
+    { task: `ap.read:${docSha.slice(0, 16)}`, role: "act", actor: "treasury", schema: ApReadingSchema, instruction, document, accounts: "keep" },
     () => own,
   );
   if (read.source !== "claude") {
@@ -104,7 +104,7 @@ export async function readDocument(db: DB, reader: Asker, text: string, docSha: 
   // refusal, or no answer (no budget left, the call failed), leaves the parser's reading, as before.
   audit(db, "treasury", "ap.reading_escalated", docSha, { reason: why, model: read.model });
   const again = await reader.ask(
-    { task: `ap.reread:${docSha.slice(0, 16)}`, role: "review", actor: "treasury", schema: ApReadingSchema, instruction, document },
+    { task: `ap.reread:${docSha.slice(0, 16)}`, role: "review", actor: "treasury", schema: ApReadingSchema, instruction, document, accounts: "keep" },
     () => own,
   );
   if (again.source !== "claude") {

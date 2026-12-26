@@ -27,6 +27,11 @@ export const FILE_REFUSED = {
     en: "There is something else hidden in this file, so Purser does not take it and nothing was filed. Ask the supplier for a plain PDF.",
     nl: "In dit bestand zit iets anders verstopt. Purser neemt het niet aan, dus er is niets ingelezen. Vraag de leverancier om een gewone pdf.",
   },
+  // An e-mail's attachment of a kind Purser never opens (./closedFormats.ts, 25 Dec 2026).
+  format: {
+    en: "Purser does not open Word files, spreadsheets, archives or programs, so nothing was filed. Ask the supplier for a PDF.",
+    nl: "Purser opent geen Word-bestanden, spreadsheets, archieven of programma's, dus er is niets ingelezen. Vraag de leverancier om een pdf.",
+  },
   away: {
     en: "The virus check does not work right now, so nothing was filed. Try again later.",
     nl: "De viruscontrole werkt nu niet, dus er is niets ingelezen. Probeer het later opnieuw.",
@@ -37,11 +42,12 @@ export type FileRefusal = keyof typeof FILE_REFUSED;
 /** Which refusal the scan's own finding (./fileScan.ts, ../ap/avScanner.ts) is. One not known here is still a refusal. */
 export function refusalOf(finding: string): FileRefusal {
   if (/^a PDF with a file attached inside it/.test(finding)) return "inside";
+  if (/^an attachment Purser never opens/.test(finding)) return "format";
   if (/active content/.test(finding)) return "active";
   if (/encrypted PDF/.test(finding)) return "locked";
   if (/EICAR|^the virus scanner found/.test(finding)) return "virus";
   if (/^PURSER_AV_URL|virus scanner/.test(finding)) return "away";
-  return /^(an image|XML)/.test(finding) ? "hidden" : "unchecked";
+  return /^(an image|XML|a PDF that is also)/.test(finding) ? "hidden" : "unchecked";
 }
 
 /**

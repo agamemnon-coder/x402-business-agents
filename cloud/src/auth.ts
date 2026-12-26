@@ -10,6 +10,7 @@ import { hmacB64u, randomToken, sameString, sha256Hex, signedPayload, toB64u } f
 import { edgeKey } from "./netKey.js";
 import type { Sql } from "./store.js";
 import { endAllSessions, endSession, recordSession, touchSession } from "./sessions.js";
+import { idleWithin, securityChoices } from "./securityChoices.js";
 import { signedByEnded, TenantDb, WriteConflict, type Stmt } from "./tenant.js";
 import { isDeactivated, noteSignIn } from "./people.js";
 
@@ -76,6 +77,28 @@ export const deviceOfAttestKey = (purpose: string | null | undefined): string | 
   const d = purpose.slice(DEVICE_ATTEST_PREFIX.length);
   return DEVICE_NAME.test(d) ? d : null;
 };
+/**
+ * A laptop's reading key (X-591-119, 25 Dec 2026): what a Purser OS laptop's desk reads Purser Cloud with, the money
+ * agents' decisions and the payments that wait. Bound to ONE device (its purpose is "device-read:<device>"), with the
+ * read scope, it calls the MCP server's reading tools (POST /mcp, never the tools that propose, never /mcp/headless or
+ * /mcp/airwallex), a payment request's exact terms, to show them beside the phone that signs, the last
+ * attestation of its own device, and the pilot's progress (DEVICE_READ_ROUTES; cloud/src/app.ts refuses it every other route before
+ * the route's own check), for its own company only. It can never approve, pay, propose or change anything. Made only by
+ * a signed-in owner after a fresh passkey assertion, never for a device reported lost; a lost-laptop report for its
+ * device revokes it (cloud/src/deviceLost.ts); revoked like any key (DELETE /v1/keys/{id}).
+ */
+export const DEVICE_READ_PREFIX = "device-read:";
+export type DeviceReadPurpose = `device-read:${string}`;
+/** The only routes a laptop's reading key may call ("METHOD path"). */
+export const DEVICE_READ_ROUTES: ReadonlySet<string> = new Set(["POST /mcp", "GET /v1/pilot/progress", "GET /v1/engine/proposals/{id}/terms", "GET /v1/security/device-attestation"]);
+/** A laptop's reading key lives at most this long: the owner makes the laptop a new one. */
+export const DEVICE_READ_KEY_MAX_DAYS = 90;
+/** The device a laptop's reading key is bound to, or null for any other caller. */
+export const deviceOfReadKey = (purpose: string | null | undefined): string | null => {
+  const d = purpose?.startsWith(DEVICE_READ_PREFIX) ? purpose.slice(DEVICE_READ_PREFIX.length) : "";
+  return DEVICE_NAME.test(d) ? d : null;
+};
+export const isDeviceReadKey = (purpose: string | null | undefined): boolean => purpose?.startsWith(DEVICE_READ_PREFIX) === true;
 /**
  * A supplier's agent key (21 Dec 2026, A2A for pilots; cloud/src/a2aCounterparty.ts, docs/integrations/a2a.md): another
  * company's agent, the supplier's, talks to this company's Purser over A2A. Bound to ONE supplier of ONE company (its
@@ -196,6 +219,8 @@ export const SESSION_IDLE_MS: Readonly<Record<Role, number>> = { owner: 15 * 60_
 export const SESSION_ABSOLUTE_MS = 8 * 3_600_000;
 /** How long `role` may sit idle (a role the code does not know: the shortest). */
 export const idleMsOf = (role: string): number => SESSION_IDLE_MS[role as Role] ?? Math.min(...Object.values(SESSION_IDLE_MS));
+/** That time in this company: an owner may make it shorter for everyone, never longer (./securityChoices.ts). */
+const idleHere = async (sql: Sql, tenantId: string, roleMs: number): Promise<number> => idleWithin(roleMs, (await securityChoices(sql, tenantId)).idle_minutes);
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 /** Sign-in challenges a company may have open (unused, unexpired) at once; and those of passkey sign-ins that name none. */
 export const MAX_OPEN_CHALLENGES = 200;
@@ -214,7 +239,7 @@ export const KEY_MAX_DAYS = 365;
  * key made a year-long read+sync+admin key that outlived its revoke). The insert commits only while the caller is still
  * live (a key minted while its person was being erased outlived the erasure).
  */
-export async function newApiKey(db: TenantDb, a: { name: string; scopes: Scope[]; caller: Caller; expiresInDays?: number; purpose?: ConnectorPurpose | typeof POSTURE_KEY_PURPOSE | typeof AUDITOR_KEY_PURPOSE | DeviceAttestPurpose | A2aSupplierPurpose; now: Date; onBehalfOf?: { keyId: string; scopes: Set<Scope> } }): Promise<{ id: string; key: string; expires_at: string }> {
+export async function newApiKey(db: TenantDb, a: { name: string; scopes: Scope[]; caller: Caller; expiresInDays?: number; purpose?: ConnectorPurpose | typeof POSTURE_KEY_PURPOSE | typeof AUDITOR_KEY_PURPOSE | DeviceAttestPurpose | DeviceReadPurpose | A2aSupplierPurpose; now: Date; onBehalfOf?: { keyId: string; scopes: Set<Scope> } }): Promise<{ id: string; key: string; expires_at: string }> {
   if (!a.scopes.length || a.scopes.some((s) => !SCOPES.includes(s))) throw new AuthError(403, `scopes must be some of ${SCOPES.join(", ")}`);
   // A posture key reads and nothing else, and only a signed-in owner makes one (never a key, never a key's key).
   if (a.purpose === POSTURE_KEY_PURPOSE && (a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || a.caller.role !== "owner" || a.caller.via)) throw new AuthError(403, "a Sentinel posture key has the read scope only, and only a signed-in owner makes one");
@@ -222,6 +247,8 @@ export async function newApiKey(db: TenantDb, a: { name: string; scopes: Scope[]
   if (a.purpose === AUDITOR_KEY_PURPOSE && (a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || a.caller.role !== "owner" || a.caller.via || (a.expiresInDays ?? KEY_DEFAULT_DAYS) > AUDITOR_KEY_MAX_DAYS)) throw new AuthError(403, "an auditor key has the read scope only, lives at most 30 days, and only a signed-in owner makes one");
   // A device-attest key: one device, the read scope, a signed-in owner's (never a key, never a key's key).
   if (a.purpose?.startsWith(DEVICE_ATTEST_PREFIX) && (deviceOfAttestKey(a.purpose) === null || a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || a.caller.role !== "owner" || a.caller.via || (a.expiresInDays ?? KEY_DEFAULT_DAYS) > DEVICE_ATTEST_KEY_MAX_DAYS)) throw new AuthError(403, "a device-attest key is bound to one device, has the read scope only, lives at most 90 days, and only a signed-in owner makes one");
+  // A laptop's reading key: one device, the read scope, a signed-in owner's (never a key, never a key's key).
+  if (isDeviceReadKey(a.purpose) && (!DEVICE_NAME.test(a.purpose!.slice(DEVICE_READ_PREFIX.length)) || a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || a.caller.role !== "owner" || a.caller.via || (a.expiresInDays ?? KEY_DEFAULT_DAYS) > DEVICE_READ_KEY_MAX_DAYS)) throw new AuthError(403, "a laptop's reading key is bound to one device, has the read scope only, lives at most 90 days, and only a signed-in owner makes one");
   // A supplier's agent key: one supplier, the read scope, a signed-in owner's (never a key, never a key's key).
   if (a.purpose?.startsWith(A2A_SUPPLIER_PREFIX) && (supplierOfA2aKey(a.purpose) === null || a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || a.caller.role !== "owner" || a.caller.via || (a.expiresInDays ?? KEY_DEFAULT_DAYS) > A2A_SUPPLIER_KEY_MAX_DAYS)) throw new AuthError(403, "a supplier's agent key is bound to one supplier, has the read scope only, lives at most 90 days, and only a signed-in owner makes one");
   const days = a.expiresInDays ?? KEY_DEFAULT_DAYS;
@@ -475,8 +502,9 @@ export async function oidcSession(sql: Sql, secret: string, tenantId: string, us
   if (!t || t.closed_at || !u || u.erased_at || (await isDeactivated(sql, tenantId, userId))) throw new AuthError(401, "this person has no access");
   await noteSignIn(sql, tenantId, userId, now);
   // Listed and ended like a passkey's (./sessions.ts; ASVS V3.3.4).
-  const sid = await recordSession(sql, { tenantId, userId, userAgent: client?.userAgent ?? null, ip: client?.ip ?? null, now, expiresAt: new Date(now.getTime() + idleMsOf(u.role)) });
-  return { token: await sessionToken(secret, { tenantId, userId, role: u.role, gen: u.session_gen, via: "oidc", sid }, now), role: u.role, user_id: userId, session_id: sid, idle_ms: idleMsOf(u.role), absolute_ms: SESSION_ABSOLUTE_MS };
+  const idle = await idleHere(sql, tenantId, idleMsOf(u.role));
+  const sid = await recordSession(sql, { tenantId, userId, userAgent: client?.userAgent ?? null, ip: client?.ip ?? null, now, expiresAt: new Date(now.getTime() + idle) });
+  return { token: await sessionToken(secret, { tenantId, userId, role: u.role, gen: u.session_gen, via: "oidc", sid }, now), role: u.role, user_id: userId, session_id: sid, idle_ms: idle, absolute_ms: SESSION_ABSOLUTE_MS };
 }
 
 /** How long a look-around with a pilot key may sit idle: as a person who only reads. */
@@ -493,8 +521,9 @@ export async function starterSession(sql: Sql, secret: string, c: Caller, now: D
   if (c.kind !== "key" || c.purpose !== "first-owner" || !c.user) throw new AuthError(403, "only a new company's starter key opens a look around");
   const u = await new TenantDb(sql, c.tenantId).one<{ role: Role; erased_at: string | null; session_gen: number }>("users", { id: c.user });
   if (!u || u.erased_at || u.role !== "owner" || (await isDeactivated(sql, c.tenantId, c.user))) throw new AuthError(401, "this person has no access");
-  const sid = await recordSession(sql, { tenantId: c.tenantId, userId: c.user, ...client, now, expiresAt: new Date(now.getTime() + STARTER_IDLE_MS) });
-  return { token: await sessionToken(secret, { tenantId: c.tenantId, userId: c.user, role: u.role, gen: u.session_gen, via: "starter", key: c.principal, sid }, now), role: u.role, user_id: c.user, idle_ms: STARTER_IDLE_MS, absolute_ms: SESSION_ABSOLUTE_MS };
+  const idle = await idleHere(sql, c.tenantId, STARTER_IDLE_MS);
+  const sid = await recordSession(sql, { tenantId: c.tenantId, userId: c.user, ...client, now, expiresAt: new Date(now.getTime() + idle) });
+  return { token: await sessionToken(secret, { tenantId: c.tenantId, userId: c.user, role: u.role, gen: u.session_gen, via: "starter", key: c.principal, sid }, now), role: u.role, user_id: c.user, idle_ms: idle, absolute_ms: SESSION_ABSOLUTE_MS };
 }
 
 /** What a look around may send that is not a read; every other write takes the passkey first (PasskeyRequired). */
@@ -519,8 +548,9 @@ export async function enrolledSession(sql: Sql, secret: string, a: { tenantId: s
   if (!u || u.erased_at || (await isDeactivated(sql, a.tenantId, a.userId))) throw new AuthError(401, "this person has no access");
   if ((await db.count("credentials", { user_id: a.userId })) === 1) await endAllSessions(sql, a.tenantId, a.userId, a.now);
   await noteSignIn(sql, a.tenantId, a.userId, a.now);
-  const sid = await recordSession(sql, { tenantId: a.tenantId, userId: a.userId, ...a.client, now: a.now, expiresAt: new Date(a.now.getTime() + idleMsOf(u.role)) });
-  return { token: await sessionToken(secret, { tenantId: a.tenantId, userId: a.userId, role: u.role, gen: u.session_gen, sid }, a.now), role: u.role, idle_ms: idleMsOf(u.role), absolute_ms: SESSION_ABSOLUTE_MS };
+  const idle = await idleHere(sql, a.tenantId, idleMsOf(u.role));
+  const sid = await recordSession(sql, { tenantId: a.tenantId, userId: a.userId, ...a.client, now: a.now, expiresAt: new Date(a.now.getTime() + idle) });
+  return { token: await sessionToken(secret, { tenantId: a.tenantId, userId: a.userId, role: u.role, gen: u.session_gen, sid }, a.now), role: u.role, idle_ms: idle, absolute_ms: SESSION_ABSOLUTE_MS };
 }
 
 /**
@@ -544,10 +574,11 @@ export async function raisedSession(sql: Sql, secret: string, c: Caller, now: Da
   const u = await new TenantDb(sql, c.tenantId).one<{ role: Role; erased_at: string | null; session_gen: number }>("users", { id: c.user });
   if (!u || u.erased_at || (await isDeactivated(sql, c.tenantId, c.user))) throw new AuthError(401, "this person has no access");
   await noteSignIn(sql, c.tenantId, c.user, now);
-  const sid = await recordSession(sql, { tenantId: c.tenantId, userId: c.user, ...client, now, expiresAt: new Date(now.getTime() + idleMsOf(u.role)) });
+  const idle = await idleHere(sql, c.tenantId, idleMsOf(u.role));
+  const sid = await recordSession(sql, { tenantId: c.tenantId, userId: c.user, ...client, now, expiresAt: new Date(now.getTime() + idle) });
   const token = await sessionToken(secret, { tenantId: c.tenantId, userId: c.user, role: u.role, gen: u.session_gen, sid }, now);
   if (c.sessionId) await endSession(sql, c.tenantId, c.user, c.sessionId, now);
-  return { token, role: u.role, idle_ms: idleMsOf(u.role), absolute_ms: SESSION_ABSOLUTE_MS };
+  return { token, role: u.role, idle_ms: idle, absolute_ms: SESSION_ABSOLUTE_MS };
 }
 
 /** How long an access token Purser signs for a connector key lasts (never past the key's own expiry). */
@@ -767,8 +798,9 @@ export async function passkeyLogin(sql: Sql, a: { tenantId: string; challengeOf?
   if (!(await db.takeCounter(a.credentialId, v.counter))) throw new AuthError(401, "the passkey sign-in failed (counter)");
   // Each sign-in is a listed session the person can end on its own (./sessions.ts; ASVS V3.3.4).
   await noteSignIn(sql, a.tenantId, cred.user_id, a.now);
-  const sid = await recordSession(sql, { tenantId: a.tenantId, userId: cred.user_id, userAgent: a.client?.userAgent ?? null, ip: a.client?.ip ?? null, now: a.now, expiresAt: new Date(a.now.getTime() + idleMsOf(user.role)) });
-  return { token: await sessionToken(a.secret, { tenantId: a.tenantId, userId: cred.user_id, role: user.role, gen: user.session_gen, sid }, a.now), role: user.role, user_id: cred.user_id, idle_ms: idleMsOf(user.role), absolute_ms: SESSION_ABSOLUTE_MS };
+  const idle = await idleHere(sql, a.tenantId, idleMsOf(user.role));
+  const sid = await recordSession(sql, { tenantId: a.tenantId, userId: cred.user_id, userAgent: a.client?.userAgent ?? null, ip: a.client?.ip ?? null, now: a.now, expiresAt: new Date(a.now.getTime() + idle) });
+  return { token: await sessionToken(a.secret, { tenantId: a.tenantId, userId: cred.user_id, role: user.role, gen: user.session_gen, sid }, a.now), role: user.role, user_id: cred.user_id, idle_ms: idle, absolute_ms: SESSION_ABSOLUTE_MS };
 }
 
 // Passkey enrolment in the cloud (security review of 8 November: a credential pushed with a sync key let it sign in as

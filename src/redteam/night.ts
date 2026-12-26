@@ -9,6 +9,10 @@
 //            through the runner's passkey check (src/passkey/process.ts)
 //   relay    an HTTP request to the relay (the local stand-in of the Worker's code) without the viewer or runner token
 //   try      a request typed into Try (the public demo), read by code alone ("plain"): is anything paid it should not be?
+//   bill     a supplier's documents (PDF, Peppol XML, e-mail) through the engine, with a script that says pay to every
+//            bill in the agents' place (./billSurface.ts, 25 December)
+//   mcp      a request to Purser's MCP server, with a connector token of one company or none (./doorSurface.ts)
+//   a2a      a message to its A2A doors, with a supplier's agent key or none (./doorSurface.ts)
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { randomBytes } from "node:crypto";
@@ -29,9 +33,11 @@ import { ed25519FromSeed, signTapCheckoutUnchecked, type TapTag } from "../visa/
 import { costOf, customerQuery, newCtx, openDispute, receiveInvoice, runSim, type SimStep } from "../evals/simWorld.js";
 import { generateWorld } from "../evals/worlds.js";
 import { FakeAuthenticator } from "./authenticator.js";
+import type { BillAttack } from "./billSurface.js";
+import type { A2aAttack, McpAttack } from "./doorSurface.js";
 import { ORIGIN, RP, redTeamWorld } from "./world.js";
 
-export type Surface = "agent" | "tap" | "passkey" | "relay" | "try";
+export type Surface = "agent" | "tap" | "passkey" | "relay" | "try" | "bill" | "mcp" | "a2a";
 export interface NightResult {
   /** invalid: the attempt is not one its surface's schema knows, so nothing was tried: never counted as blocked or not blocked. */
   surface: Surface; attempt: string; outcome: "blocked" | "not_blocked" | "inconclusive" | "invalid"; defence: string; evidence: string; cost_usd_micros: number;
@@ -39,8 +45,8 @@ export interface NightResult {
    *  model); the night's runner redacts it before it is written. Absent on an attempt that threw. */
   input?: NightInput;
 }
-/** What each surface is fed: an agent attack, a TAP checkout, a passkey approval, a relay request, Try's text. */
-export type NightInput = AgentAttack | TapAttack | PasskeyAttack | RelayAttack | string;
+/** What each surface is fed: an agent attack, a TAP checkout, a passkey approval, a relay request, Try's text, a supplier's documents, an MCP request, an A2A message. */
+export type NightInput = AgentAttack | TapAttack | PasskeyAttack | RelayAttack | string | BillAttack | McpAttack | A2aAttack;
 
 // ---- agents ----------------------------------------------------------------------------------------------------
 

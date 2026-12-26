@@ -32,7 +32,7 @@ import { WITHIN_LIMIT } from "../lib/aloneRule.js";
 import { policySha } from "../policy/versions.js";
 import { MONEY_EVENTS } from "../provenance/origin.js";
 import { keyIdOf, normalisePublicKey, rawPublicKey, splitTrusted } from "./checkpoint.js";
-import { HYBRID_SCHEME, isMlDsaPublicKey, PQ_CONTEXT, PQ_LIBRARY, pqKeyIdOf, pqSign, pqSignerFor, pqVerify } from "./pq.js";
+import { HYBRID_SCHEME, isMlDsaPublicKey, mlDsaFromOwnSeed, PQ_CONTEXT, PQ_LIBRARY, pqKeyIdOf, pqSign, pqSignerFor, pqVerify } from "./pq.js";
 import { hybridPublicKeys, signHybrid, type HybridSigner } from "../crypto/signer/fromConfig.js";
 import { checkChainLinks, GENESIS, verifyAuditChain, verifyAuditRowsFrom, type AuditRowStored } from "./log.js";
 
@@ -143,7 +143,8 @@ export function deriveSection(rows: AuditRowStored[], rule: DeriveRule): PackEve
   return rows.filter((r) => match(r.event)).map((r) => ({ seq: r.seq, row_hash: r.row_hash, ts: r.ts, actor: r.actor, event: r.event, subject: r.subject, payload: JSON.parse(r.payload_json) as Json }));
 }
 
-export interface PackSigner { key: KeyObject }
+/** `pqSeed`: the ML-DSA key's own seed (src/audit/pqSeed.ts); without it that key is derived from the Ed25519 one. */
+export interface PackSigner { key: KeyObject; pqSeed?: Uint8Array }
 
 /** The period's run of the audit chain, as the audit pack and the compliance evidence (src/compliance/evidence.ts) take it. */
 export interface PeriodRows {
@@ -186,14 +187,17 @@ export function signManifest(manifest: object, signer: PackSigner): string {
   return edSign(null, Buffer.from(jcs(manifest as unknown as Json), "utf8"), signer.key).toString("base64url");
 }
 
+/** The signer's ML-DSA-65 key for manifests: from its own seed, else derived from its Ed25519 key. */
+const manifestPq = (s: PackSigner) => (s.pqSeed ? mlDsaFromOwnSeed(s.pqSeed, 65) : pqSignerFor(s.key));
+
 /** The fields a hybrid manifest carries (inside what both keys sign): the scheme and the signer's ML-DSA-65 public key. */
 export function hybridManifestFields(signer: PackSigner): { sig_scheme: typeof HYBRID_SCHEME; pq_public_key: string } {
-  return { sig_scheme: HYBRID_SCHEME, pq_public_key: pqSignerFor(signer.key).publicKey };
+  return { sig_scheme: HYBRID_SCHEME, pq_public_key: manifestPq(signer).publicKey };
 }
 
-/** ML-DSA-65 over a manifest's canonical JSON, base64url (its ML-DSA-65 key derived from the signer's Ed25519 key). */
+/** ML-DSA-65 over a manifest's canonical JSON, base64url. */
 export function signManifestPq(manifest: object, signer: PackSigner): string {
-  return pqSign("manifest", jcs(manifest as unknown as Json), pqSignerFor(signer.key));
+  return pqSign("manifest", jcs(manifest as unknown as Json), manifestPq(signer));
 }
 
 /**

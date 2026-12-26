@@ -10,12 +10,18 @@
 // The script goes into the console at __UI__ (cloud/src/console.ts) after ./consoleShadow.ts, whose shared parts it
 // uses (vxw, vxMoney, vxLink, vxCsv, vxWriter), and the console's helpers: el, head, title, view, api, fld, note,
 // stateBox, day, riseIn, Expired, NL.
+//
+// Why the script below is as it is (written here, so it is not sent to every browser):
+// With an engine: which of them are payees on file, each with its own page (payeeView), and what its bank last said.
+// All three are asked at once: nothing is waited for while a read stands alone, or its failure is nobody's.
+// The account in words: what is on file, and in ink what a person has to look at.
+// The search asks the route (it reads every supplier, not only the 200 listed), a quarter second after the last key.
 
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const SUPPLIERS_WORDS = {
   en: {
-    h: "Suppliers", lede: "Who sends you invoices: how many, how much per currency, the last one, and whether the supplier is on file.",
+    orders: "Purchase orders", h: "Suppliers", lede: "Who sends you invoices: how many, how much per currency, the last one, and whether the supplier is on file.",
     search: "Search suppliers", ph: "Search suppliers", t_all: "All", on_file: "On file", on_file_l4: "On file, ••{l4}", t_held: "Held", one: "1 invoice", many: "{n} invoices", account: "Account", payments: "Payments", plus: "+{n}", none_t: "None right now.", not_all: "Not every invoice could be read here. The Invoices page has them all.",
     supplier: "Supplier", totals: "Total", held: "{n} held", paid: "{n} paid", not_on_file: "Not on file", on_your_list: "On your list, not on file yet",
     unreadable: "{n} without a readable total", none_h: "No suppliers yet", none: "Suppliers appear here as their invoices arrive, are put on file, or you bring your list.",
@@ -27,7 +33,7 @@ export const SUPPLIERS_WORDS = {
     imp_file: "Supplier list (CSV)", imp_go: "Import suppliers", imp_done: "{added} added, {unchanged} already on the list: {listed} on your list.",
   },
   nl: {
-    h: "Leveranciers", lede: "Wie je facturen stuurt: hoeveel, hoeveel per valuta, de laatste, en of de leverancier bekend is.",
+    orders: "Inkooporders", h: "Leveranciers", lede: "Wie je facturen stuurt: hoeveel, hoeveel per valuta, de laatste, en of de leverancier bekend is.",
     search: "Zoek leveranciers", ph: "Zoek leveranciers", t_all: "Alle", on_file: "Bekend", on_file_l4: "Bekend, ••{l4}", t_held: "Tegengehouden", one: "1 factuur", many: "{n} facturen", account: "Rekening", payments: "Betalingen", plus: "+{n}", none_t: "Nu geen.", not_all: "Niet elke factuur kon hier gelezen worden. Op de pagina Facturen staan ze allemaal.",
     supplier: "Leverancier", totals: "Totaal", held: "{n} tegengehouden", paid: "{n} betaald", not_on_file: "Niet bekend", on_your_list: "Op je lijst, nog niet bekend",
     unreadable: "{n} zonder leesbaar totaal", none_h: "Nog geen leveranciers", none: "Leveranciers verschijnen hier zodra hun facturen binnenkomen, ze worden vastgelegd, of je je lijst aanlevert.",
@@ -69,20 +75,18 @@ async function payeeView(id){
     payeeBankCard(p,{on:P.on,owner:who.kind==='session'&&who.role==='owner'&&!who.demo,moved:()=>route()}),el('h2','fr-h',suw('p_inv')),...inv].filter(Boolean))}
 async function suppliersView(){
   const live=running();title(suw('h'));
-  // With an engine: which of them are payees on file, each with its own page (payeeView), and what its bank last said.
-  // All three are asked at once: nothing is waited for while a read stands alone, or its failure is nobody's.
   const [first,pays,R]=await Promise.all([api('/v1/suppliers/summary'),engineStatus().then((on)=>on?api('/v1/engine/payees').catch((e)=>{if(e instanceof Expired)throw e;return null}):null),threadData().catch((e)=>{if(e instanceof Expired)throw e;return null})]);
   const payee=new Map(((pays&&pays.items)||[]).map((p)=>[p.name.trim().toLowerCase(),p]));const who=await me().catch(()=>null);if(!live())return;
   // The pilot's first step: the company's own list, imported by a signed-in person (owner or AP clerk).
   const imp=vxWriter(who)?el('details','fr-more su-imp',[el('summary','',[ic('chevron-right'),suw('imp_h')]),el('p','',suw('imp_lede')),el('p','',suw('imp_rule')),
     vxCsv(suw('imp_file'),suw('imp_go'),'/v1/suppliers/import',(r)=>suw('imp_done',r),suppliersView)]):null;
   if(imp&&!first.items.length)imp.open=true;
-  if(!first.items.length){view().replaceChildren(el('div','vx',[head(suw('h'),suw('lede')),stateBox('info','users',suw('none_h'),suw('none'),[]),imp]));return}
+  const po=CFG.engine&&!who?.demo?el('a','btn',suw('orders')):null;if(po)po.href='#/orders';
+  if(!first.items.length){view().replaceChildren(el('div','vx',[head(suw('h'),suw('lede')),stateBox('info','users',suw('none_h'),suw('none'),[]),imp,po]));return}
   const q=el('input','field');q.type='search';q.placeholder=suw('ph');q.autocomplete='off';q.maxLength=80;
   const said=el('div','');said.setAttribute('role','status');
   const tabs=el('div','fr-tabs'),body=el('tbody',''),more=el('p','sub');let kind='all',D=first,term='';
   const KINDS=[['all','t_all',()=>true],['file','on_file',(s)=>s.on_file],['held','t_held',(s)=>s.held>0]],tab=[];
-  // The account in words: what is on file, and in ink what a person has to look at.
   const acct=(s)=>{const p=payee.get(suKey(s.name)),l=s.listed,bad=p&&p.no_match?suw('bank_no'):l&&l.account==='differs'?suw('acct_differs',{l4:l.iban_last4,by:l.listed_by,at:day(l.listed_at)}):'';
     const state=s.on_file?(p?suw('on_file_l4',{l4:p.iban_last4}):suw('on_file')):suw(s.status==='on_your_list'?'on_your_list':'not_on_file');
     const td=el('td','fr-acd'+(s.on_file&&!bad&&s.status!=='blocked'?' ok':''),el('div','fr-ac',[s.on_file?el('span','',state):el('b','',state),bad?el('b','',bad):l&&l.account==='matches'?el('span','',suw('acct_matches',{l4:l.iban_last4,by:l.listed_by,at:day(l.listed_at)})):null]));return td};
@@ -95,14 +99,13 @@ async function suppliersView(){
       const tot=el('td','r num',[...s.totals.map((t)=>el('span','fr-tot',vxMoney(t.currency,t.cents))),s.unreadable_totals?el('span','sub',suw('unreadable',{n:s.unreadable_totals})):null,s.totals.length||s.unreadable_totals?null:'–']);if(s.totals.length)tot.dataset.sort=String(s.totals[0].cents);
       return el('tr','',[name,acct(s),seals(s),tot])}))};
   for(const [k,w,f] of KINDS){const n=el('span','',''),b=el('button','',[suw(w),n]);b.type='button';b.onclick=()=>{kind=k;draw()};tabs.append(b);tab.push({k,f,b,n})}
-  // The search asks the route (it reads every supplier, not only the 200 listed), a quarter second after the last key.
   let timer=0,asked=0;
   q.oninput=()=>{clearTimeout(timer);timer=setTimeout(async()=>{const t=q.value.trim().slice(0,80),n=++asked;
     try{const got=t?await api('/v1/suppliers/summary?q='+encodeURIComponent(t)):first;if(n===asked){said.replaceChildren();D=got;term=t;draw()}}
     catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}},250)};
   const table=el('table','table fr-table',[el('thead','',el('tr','',[el('th','',suw('supplier')),el('th','',suw('account')),el('th','',suw('payments')),el('th','r',suw('totals'))])),body]);
   draw();q.setAttribute('aria-label',suw('search'));
-  view().replaceChildren(...[el('div','fr-top',[el('h1','',suw('h')),el('div','fr-find',q)]),tabs,said,table,more,imp].filter(Boolean));
+  view().replaceChildren(...[el('div','fr-top',[el('h1','',suw('h')),el('div','fr-find',q)]),tabs,said,table,more,imp,po].filter(Boolean));
   riseIn();
 }
 `;

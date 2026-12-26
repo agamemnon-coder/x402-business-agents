@@ -11,7 +11,22 @@
 #   PurserKeyLifecycle.tla (the key's whole life with theft, cooling-off and emergency recovery, P19-015) and
 #   PurserAdversaries.tla (a malicious agent, a compromised browser, a ledger rollback, P19-004): each bound must hold,
 #     and each removed rule (formal/KeyLifeBug_*.cfg, formal/AdvBug_*.cfg) and dropped assumption (KeyLifeExp_*,
-#     AdvExp_*) must be caught.
+#     AdvExp_*) must be caught. The vectors TLC prints for formal/KeyLifeVectors.tla must be the committed
+#     formal/vectors/key-life.json (test/formal-key-life-conformance.test.ts replays them against the engine).
+#   PurserNotaryQuorum.tla and PurserHeadWitnesses.tla (a notary or a log witness stolen, revoked, or contradicting another,
+#     P19-005): each bound must hold, each removed rule (formal/NotaryBug_*.cfg, HeadBug_*.cfg) and dropped assumption
+#     (NotaryExp_*, HeadExp_*) must be caught, and the vectors TLC prints for formal/WitnessVectors.tla must be the committed
+#     formal/vectors/witness-guard.json (test/formal-witness-conformance.test.ts replays them against the code).
+#   PurserPolicyLayers.tla (the CFO's policy, enforced by the engine and again by the bank gateway, P19-016): its two bounds
+#     (formal/PolicyLayers.cfg, PolicyLayersTaken.cfg: an engine that was taken over) must hold, each removed rule
+#     (formal/PolicyBug_*.cfg) and the dropped assumption (PolicyExp_*) must be caught, and the vectors TLC prints for
+#     formal/PolicyVectors.tla must be the committed formal/vectors/policy.json (test/formal-policy-conformance.test.ts asks
+#     the engine, the OPA policy, the API and the gateway).
+#   PurserHybridSeal.tla (the hybrid sealing's combiner, X-Wing alone and with a second family) and PurserLegBinding.tla (a
+#     post-quantum leg bound to a passkey against a quantum adversary), P03-034: the bounds (formal/HybridSeal.cfg,
+#     HybridSealTwoFamilies.cfg, LegBinding.cfg) must hold, each weakened rule (formal/SealBug_*.cfg, BindBug_*.cfg) and
+#     dropped assumption (SealExp_*, BindExp_*) must be caught, and the vectors TLC prints for formal/HybridVectors.tla must
+#     be the committed formal/vectors/hybrid.json (test/formal-hybrid-conformance.test.ts replays them against the code).
 #   PurserApproval.tla (approval and execution with hybrid passkeys, notaries, key transparency, payee cooling-off)
 #     3. Each mutation (formal/ApprovalMut_*.cfg: one control removed) and each dropped assumption
 #        (formal/ApprovalExp_*.cfg) must be caught: TLC must report the named violation.
@@ -26,7 +41,7 @@
 # Usage: scripts/formal.sh                    1 to 5
 #        scripts/formal.sh --bugs             the planted bugs and the approval mutations only
 #        scripts/formal.sh --approval-bounds  6 only
-#        scripts/formal.sh --write-vectors    5 and the key vectors, writing formal/vectors/approval-guard.json and key-recovery.json
+#        scripts/formal.sh --write-vectors    5 and the other vectors, writing formal/vectors/*.json
 #        FORMAL_LOGS=<dir>                    keep every TLC log there (scripts/formal-record.ts reads them)
 set -euo pipefail
 
@@ -117,6 +132,14 @@ if [ "$MODE" = "--write-vectors" ]; then
   (cd "$HERE" && npx tsx scripts/formal-vectors.ts "$LOGS/ApprovalVectors.log" --write)
   tlc KeyVectors.cfg KeyVectors.tla "$LOGS/KeyVectors.log"
   (cd "$HERE" && npx tsx scripts/formal-vectors.ts "$LOGS/KeyVectors.log" --write --model key)
+  tlc WitnessVectors.cfg WitnessVectors.tla "$LOGS/WitnessVectors.log"
+  (cd "$HERE" && npx tsx scripts/formal-vectors.ts "$LOGS/WitnessVectors.log" --write --model witness)
+  tlc KeyLifeVectors.cfg KeyLifeVectors.tla "$LOGS/KeyLifeVectors.log"
+  (cd "$HERE" && npx tsx scripts/formal-vectors.ts "$LOGS/KeyLifeVectors.log" --write --model keylife)
+  tlc PolicyVectors.cfg PolicyVectors.tla "$LOGS/PolicyVectors.log"
+  (cd "$HERE" && npx tsx scripts/formal-vectors.ts "$LOGS/PolicyVectors.log" --write --model policy)
+  tlc HybridVectors.cfg HybridVectors.tla "$LOGS/HybridVectors.log"
+  (cd "$HERE" && npx tsx scripts/formal-vectors.ts "$LOGS/HybridVectors.log" --write --model hybrid)
   exit 0
 fi
 
@@ -145,11 +168,14 @@ for pair in "owners_not_watching:Invariant NoAttackerKey is violated" \
   caught "KeyExp_${pair%%:*}.cfg" PurserKeyRotation.tla "${pair#*:}"
 done
 # The key's whole life (PurserKeyLifecycle.tla, P19-015) and the three further adversaries (PurserAdversaries.tla, P19-004).
-for pair in "KeyLifeBug_no_cooling:Invariant NoAttackerKeyApproves is violated" \
+for pair in "KeyLifeBug_no_cooling:Invariant NoThiefKeyApproves is violated" \
             "KeyLifeBug_no_revoke_check:Invariant NoRevokedApproval is violated" \
             "KeyLifeBug_unrevoke:Action property RevokedStaysRevoked is violated" \
-            "KeyLifeBug_one_admin:Invariant NoAttackerKeyApproves is violated" \
-            "KeyLifeExp_owner_not_watching:Invariant NoAttackerKeyApproves is violated"; do
+            "KeyLifeBug_one_admin:Invariant NoThiefKeyApproves is violated" \
+            "KeyLifeBug_recovery_keeps_old:Invariant RecoveryEndsTheft is violated" \
+            "KeyLifeBug_remove_last:Action property NobodyLocksThemselvesOut is violated" \
+            "KeyLifeExp_owner_not_watching:Invariant NoThiefKeyApproves is violated" \
+            "KeyLifeExp_sole_owner:Invariant NoThiefKeyApproves is violated"; do
   caught "${pair%%:*}.cfg" PurserKeyLifecycle.tla "${pair#*:}"
 done
 for pair in "AdvBug_agent_word:Invariant OnlyIntendedAboveLimit is violated" \
@@ -168,6 +194,48 @@ for pair in "BudgetBug_own_agent_only:Invariant NeverOverALimit is violated" \
             "BudgetBug_recover_releases_all:Invariant NothingUncounted is violated"; do
   caught "${pair%%:*}.cfg" PurserBudget.tla "${pair#*:}"
 done
+# A notary or a log witness stolen, revoked, or contradicting another (P19-005).
+for pair in "NotaryBug_count_revoked:Invariant NoRevokedNotaryCounts is violated" \
+            "NotaryBug_restore_forgets:Invariant NoRevokedNotaryCounts is violated" \
+            "NotaryBug_any_terms:Invariant HonestNotaryBehindPayment is violated" \
+            "NotaryBug_signs_twice:Invariant HonestNeverContradicts is violated" \
+            "NotaryExp_two_stolen:Invariant HonestNotaryBehindPayment is violated"; do
+  caught "${pair%%:*}.cfg" PurserNotaryQuorum.tla "${pair#*:}"
+done
+for pair in "HeadBug_own_clock:Invariant TheftVouchesForNothingNew is violated" \
+            "HeadBug_revoked_counts:Invariant TheftVouchesForNothingNew is violated" \
+            "HeadBug_witness_forgets:Invariant NoTwoHeadsVouched is violated" \
+            "HeadBug_revoke_drops_past:Invariant HonestPastStands is violated" \
+            "HeadBug_twin_ignored:Invariant ContradictionIsConflict is violated" \
+            "HeadExp_revoked_too_late:Invariant TheftVouchesForNothingNew is violated" \
+            "HeadExp_quorum_one:Invariant NoTwoHeadsVouched is violated" \
+            "HeadExp_quorum_two_of_three:Invariant NoTwoHeadsVouched is violated"; do
+  caught "${pair%%:*}.cfg" PurserHeadWitnesses.tla "${pair#*:}"
+done
+# The CFO's policy, enforced by the engine and again by the bank gateway (P19-016).
+for pair in "PolicyBug_engine_no_ceiling:Invariant NothingApprovedIsStuck is violated" \
+            "PolicyBug_gateway_trusts:Invariant UnsignedStaysUnderTheCeiling is violated" \
+            "PolicyBug_not_the_terms:Invariant SignedIsWhatTheCfoSigned is violated" \
+            "PolicyBug_request_reused:Invariant OneApprovalPerBill is violated" \
+            "PolicyExp_engine_taken:Invariant UnsignedIsWithinTheLimit is violated"; do
+  caught "${pair%%:*}.cfg" PurserPolicyLayers.tla "${pair#*:}"
+done
+# The two hybrids: the sealing's combiner, and the enrolment of a post-quantum leg (P03-034).
+for pair in "SealBug_first_leg_only:Invariant SecretWhileOneLegStands is violated" \
+            "SealBug_or_combiner:Invariant SecretWhileOneLegStands is violated" \
+            "SealBug_x_not_bound:Invariant KeyBindsTheEnvelope is violated" \
+            "SealBug_second_not_bound:Invariant SecretWhileOneLegStands is violated" \
+            "SealExp_mlkem_twin:Invariant KeyBindsTheEnvelope is violated"; do
+  caught "${pair%%:*}.cfg" PurserHybridSeal.tla "${pair#*:}"
+done
+for pair in "BindBug_passkey_alone:Invariant NoThiefApproval is violated" \
+            "BindBug_any_vouch:Invariant NoThiefLeg is violated" \
+            "BindBug_open_when_gone:Invariant NoThiefLeg is violated" \
+            "BindExp_first_leg_late:Invariant NoThiefLeg is violated" \
+            "BindExp_owners_not_watching:Invariant NoThiefLeg is violated" \
+            "BindExp_insider:Invariant NoThiefLeg is violated"; do
+  caught "${pair%%:*}.cfg" PurserLegBinding.tla "${pair#*:}"
+done
 
 if [ "$MODE" != "--bugs" ]; then
   log="$LOGS/PurserPayment.log"
@@ -183,10 +251,25 @@ if [ "$MODE" != "--bugs" ]; then
   holds PurserKeyLifecycle.cfg PurserKeyLifecycle.tla
   holds PurserAdversaries.cfg PurserAdversaries.tla
   holds Budget.cfg PurserBudget.tla
+  holds NotaryQuorum.cfg PurserNotaryQuorum.tla
+  holds HeadWitnesses.cfg PurserHeadWitnesses.tla
+  holds PolicyLayers.cfg PurserPolicyLayers.tla
+  holds PolicyLayersTaken.cfg PurserPolicyLayers.tla
+  holds HybridSeal.cfg PurserHybridSeal.tla
+  holds HybridSealTwoFamilies.cfg PurserHybridSeal.tla
+  holds LegBinding.cfg PurserLegBinding.tla
   holds PurserKeyRotationUnwatched.cfg PurserKeyRotation.tla
   tlc ApprovalVectors.cfg ApprovalVectors.tla "$LOGS/ApprovalVectors.log" || fail=1
   (cd "$HERE" && npx tsx scripts/formal-vectors.ts "$LOGS/ApprovalVectors.log") || fail=1
   tlc KeyVectors.cfg KeyVectors.tla "$LOGS/KeyVectors.log" || fail=1
   (cd "$HERE" && npx tsx scripts/formal-vectors.ts "$LOGS/KeyVectors.log" --model key) || fail=1
+  tlc WitnessVectors.cfg WitnessVectors.tla "$LOGS/WitnessVectors.log" || fail=1
+  (cd "$HERE" && npx tsx scripts/formal-vectors.ts "$LOGS/WitnessVectors.log" --model witness) || fail=1
+  tlc KeyLifeVectors.cfg KeyLifeVectors.tla "$LOGS/KeyLifeVectors.log" || fail=1
+  (cd "$HERE" && npx tsx scripts/formal-vectors.ts "$LOGS/KeyLifeVectors.log" --model keylife) || fail=1
+  tlc PolicyVectors.cfg PolicyVectors.tla "$LOGS/PolicyVectors.log" || fail=1
+  (cd "$HERE" && npx tsx scripts/formal-vectors.ts "$LOGS/PolicyVectors.log" --model policy) || fail=1
+  tlc HybridVectors.cfg HybridVectors.tla "$LOGS/HybridVectors.log" || fail=1
+  (cd "$HERE" && npx tsx scripts/formal-vectors.ts "$LOGS/HybridVectors.log" --model hybrid) || fail=1
 fi
 exit $fail

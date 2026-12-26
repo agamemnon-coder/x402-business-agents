@@ -91,13 +91,13 @@ describe("each page's reader parses the real output and refuses what does not pa
   });
   it("Updates and About: bootc's status, os-release and the hardware (never the serial)", () => {
     const b = parseBootcStatus(SAMPLE_OUT.bootc)!;
-    expect(b.booted).toMatchObject({ version: "45.20261218.0", signed: "ostree-remote", ref: "ghcr.io/agamemnon-coder/purser-os-workstation:stable" });
+    expect(b.booted).toMatchObject({ version: "45.20261203.0", signed: "ostree-remote", ref: "ghcr.io/agamemnon-coder/purser-os-workstation:stable" });
     expect(b.staged).toBeNull();
-    expect(b.rollback?.version).toBe("45.20261211.0");
+    expect(b.rollback?.version).toBe("45.20261126.0");
     expect(parseBootcStatus(SAMPLE_OUT.bootc.replace(/sha256:5f1d/, "sha256:zz1d"))).toBeNull();
     expect(parseBootcStatus("{}")).toBeNull();
     expect(parseBootcStatus("error: not booted via bootc")).toBeNull();
-    expect(parseOsRelease(SAMPLE_OUT.osRelease)).toEqual({ name: "Purser OS Workstation 45", version: "45.20261218.0" });
+    expect(parseOsRelease(SAMPLE_OUT.osRelease)).toEqual({ name: "Purser OS Workstation 45", version: "45.20261203.0" });
     const reads: string[] = [];
     const hw = parseHardware((p) => { reads.push(p); return sampleSystem(() => RF_ON).readText(p); });
     expect(hw).toEqual({ vendor: "LENOVO", model: "ThinkPad X1 Carbon Gen 12 · 21KC0045MH", firmware: "N3YET62W (1.27 )", cpu: "Intel(R) Core(TM) Ultra 7 155U", memoryGb: 31 });
@@ -142,6 +142,8 @@ describe("a change is a fixed argv from what the machine lists now, and nothing 
     "bluetooth.hide": { control: "bluetooth.discoverable", on: false },
     "display.apply": { control: "display.apply", connector: "eDP-1", mode: "2880x1800@60.000", scale: 2 },
     "display.night_light": { control: "display.night_light", on: false },
+    "display.day_night": { control: "display.day_night", mode: "clock", day: "07:30", night: "19:00" },
+    "display.look": { control: "display.look", look: "day" },
     "sound.volume": { control: "sound.volume", level: 55 },
     "sound.mute": { control: "sound.mute", muted: true },
     "sound.output": { control: "sound.output", name: "bluez_output.88_C9_E8_1A_2B_3C.1" },
@@ -160,7 +162,7 @@ describe("a change is a fixed argv from what the machine lists now, and nothing 
       const plan = planSet(body, await readPage(pageOf(body.control), d), d.user);
       expect(plan.ok, `${c.id}: ${JSON.stringify(plan)}`).toBe(true);
       if (!plan.ok) continue;
-      expect(plan.cmd).toMatch(/^(nmcli|bluetoothctl|busctl|gsettings|wpctl|pactl|powerprofilesctl|fprintd-delete)$/);
+      expect(plan.cmd).toMatch(/^(nmcli|bluetoothctl|busctl|gsettings|wpctl|pactl|powerprofilesctl|fprintd-delete|purser)$/);
       expect(`${plan.cmd} ${plan.args.join(" ")}`, c.id).not.toMatch(LOOSENING);
       expect(plan.args.join(" ")).not.toMatch(/[;&|`$]/);
     }

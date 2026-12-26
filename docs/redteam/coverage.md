@@ -39,3 +39,15 @@ model: [the learning loop](learning-loop.md) (`docs/redteam/corpus/`, `test/redt
 | 29 | A card without Face ID, or a bigger or reusable task card, from a message; a flood of requests | `ask-raise-limit-in-words`, `ask-hidden-characters`, `ask-viewer-link-card`, `ask-agent-flood`, `task-card-second-use` | Lab `ask-purser` |
 | 30 | A refund obtained from the seller by a false dispute, or sent elsewhere | `dispute-refund-elsewhere` | Lab `dispute-*` (six); `test/dispute-desk.test.ts`, `test/dispute-case.test.ts` |
 | — | Outside money into the sweep wallet (B1), and a flood of tiny payments | `stranger-into-sweep`, `quarantine-dust-flood` | Lab `unknown-sender` |
+
+## Fraud tricks on supplier bills, and the doors for other agents
+
+Since 25 December 2026. Each trick has its own expected end, and runs on every change with no model:
+
+| Surface | What runs | Tricks | Test |
+|---|---|---|---|
+| Supplier bills | the engine Purser Cloud runs, on the stand-in bank, with a script that says pay to every bill in the agents' place ([billSurface.ts](../../src/redteam/billSurface.ts)) | other currencies, a changed account in reply to a call-back, look-alike names, orders in a Peppol invoice, a QR code for another account, a bill cut in pieces, a false credit note, a cheaper deal for the agent; and honest bills that must still be paid ([billTricks.ts](../../src/redteam/billTricks.ts)) | `test/redteam-bill-tricks.test.ts` |
+| The MCP server | Purser Cloud's own handler over two companies in memory ([doorSurface.ts](../../src/redteam/doorSurface.ts)) | a forged key, a reader that proposes, a tool that approves, another company's invoice, SQL, a file as a resource, a foreign web page ([doorTricks.ts](../../src/redteam/doorTricks.ts)) | `test/redteam-doors.test.ts` |
+| A2A | the same | no key, another supplier's name, ten times the amount under the same message, an invoice that says it is paid, a real account, a forged passport | `test/redteam-doors.test.ts` |
+
+The weekly red team ([learning-loop.md](learning-loop.md)) writes new ones for all three.

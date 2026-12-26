@@ -10,6 +10,8 @@ export interface DocStore {
   put(sha256: string, bytes: Uint8Array): string;
   /** The bytes kept at a path put() returned. */
   get(path: string): Buffer;
+  /** Removes the bytes kept at a path: only for a file in quarantine, never for a filed document (./fileQuarantine.ts asks first). */
+  drop?(path: string): void;
 }
 
 const stores = new WeakMap<object, DocStore>();

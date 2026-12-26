@@ -4,6 +4,8 @@
 #
 #   purser-recovery-record factory-reset   on the factory-reset boot (purser-recovery-record.service)
 #   purser-recovery-record check           on every boot (purser-recovery-check.service)
+#   purser-recovery-record count           the number the TPM counted (0: none), for the attestation (purser-attest
+#                                          quote --recovery): from there it reaches the owners in Purser Cloud
 #
 # A factory reset wipes the state partition, and with it every log on the machine. So the record lives where the wipe
 # does not reach: the TPM's NV counter 0x1500100 (a TPM counter only goes up; defined anew, it starts at the highest
@@ -32,6 +34,11 @@ factory-reset)
     printf '%s %s version=%s count=%s\n' "${PURSER_NOW:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}" "$reason" "${version:-unknown}" "$n" >> "$RECORD"
     sync -f "$RECORD" 2>/dev/null || true
     ;;
+count)
+    tpm2_nvreadpublic >/dev/null 2>&1 || { echo "UNKNOWN  the TPM did not answer" >&2; exit 3; }
+    if ! tpm2_nvreadpublic "$INDEX" >/dev/null 2>&1; then echo 0; exit 0; fi
+    echo $((16#$(count)))
+    ;;
 check)
     # The TPM must answer at all: a TPM out of reach is unknown (exit 3), never "nothing counted".
     tpm2_nvreadpublic >/dev/null 2>&1 || { echo "UNKNOWN  the TPM did not answer"; exit 3; }
@@ -46,7 +53,7 @@ check)
     echo "ok    $n recovery event(s), each in the record"
     ;;
 *)
-    echo "usage: purser-recovery-record factory-reset | check" >&2
+    echo "usage: purser-recovery-record factory-reset | check | count" >&2
     exit 2
     ;;
 esac

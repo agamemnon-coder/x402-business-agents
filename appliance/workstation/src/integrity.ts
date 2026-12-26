@@ -55,6 +55,16 @@ export const IntegrityState = z.strictObject({
 });
 export type IntegrityState = z.infer<typeof IntegrityState>;
 
+/** The system's own files (/usr) are hashed again once a week (purser-integrity-fsck.timer), never by the daily AIDE
+ *  run: the two have their own dates, and one says nothing about the other. "unread" until the first run. */
+export const FSCK_OLD_MS = 14 * 86_400_000;
+export function systemFiles(o: IntegrityState["ostree"], nowMs: number): "good" | "old" | "bad" | "unread" {
+  if (o.ok === false) return "bad";
+  const at = o.at === null ? NaN : Date.parse(o.at);
+  if (o.ok === null || !Number.isFinite(at) || at - nowMs > 60_000) return "unread";
+  return nowMs - at > FSCK_OLD_MS ? "old" : "good";
+}
+
 /** The state after a run: "changed" for any unexpected path or a failed ostree fsck; "error" when AIDE failed. */
 export function summarise(o: { at: string; aideCode: number | null; aideOut: string; same: (p: string) => boolean; ostree: IntegrityState["ostree"]; baseline: boolean }): IntegrityState {
   if (!o.baseline) return { schema: "purser.integrity/v1", at: o.at, state: "no_baseline", aide: { added: [], removed: [], changed: [], expected: 0 }, ostree: o.ostree };

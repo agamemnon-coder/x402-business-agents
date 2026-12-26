@@ -24,7 +24,11 @@
 // it pays. docs/integrations/peppol.md says what receiving takes.
 
 import { inLines } from "./eInvoiceText.js";
-import { debitCode } from "../policy/directDebit.js";
+import { pastBounds } from "./textBounds.js";
+import { debitCode, directDebitClaim } from "../policy/directDebit.js";
+import { bankChangeLine } from "../policy/fraudCore.js";
+import { findInjections } from "../policy/injection.js";
+import { paidClaim } from "../policy/paidClaim.js";
 import type { Finding } from "./checkerCore.js";
 import { ibanValid, type ApReading } from "./reading.js";
 import { attr, child, kids, parseXmlStrict, XmlRefused, type XmlElement, type XmlLimits } from "./xmlStrict.js";
@@ -115,6 +119,10 @@ export interface PeppolResult {
   reading: ApReading;
   /** The invoice as plain text, for the checks that read words. */
   text: string;
+  /** The same without what a supplier may write at length: its notes and terms, and the words of its lines (src/ap/docText.ts). */
+  brief: string;
+  /** The text is past the bounds of what the checks read (./textBounds.ts), measured before a long line was given in shorter ones. */
+  past?: string;
   /** What the inbox files with it: each broken rule, and Purser's own payment flags, held for a person. */
   findings: Finding[];
   /** Set when a payment means code says the supplier collects it by direct debit: what says so (src/policy/directDebit.ts). */
@@ -274,6 +282,14 @@ export function receivePeppol(bytes: Uint8Array | string, opts: { filed?: boolea
     }
   };
   collect(root);
+  // 25 Dec 2026 (red team, src/redteam/billTricks.ts): the XML has places for words that no person is shown and no check
+  // read: the reason of a charge, an attachment's description, a contact's name. A sentence there that one of the screens
+  // knows (another account, already paid, a line aimed at a machine) is read as a note, and so holds the bill; so is one
+  // longer than any such place holds. An attached file's own bytes are no words.
+  const shownThere = new Set<XmlElement>([...terms, ...words]), aside: string[] = [];
+  const screen = (x: string) => { if (x.length > 20_000) aside.push(x); else if ((x.match(/\p{L}{2,}/gu) ?? []).length >= 4 && (findInjections(x).length || bankChangeLine(x) || paidClaim(x) || directDebitClaim(x)) && !aside.includes(x)) aside.push(x); };
+  const look = (el: XmlElement) => { for (const c of el.children) { if (!shownThere.has(c)) { if (!c.children.length && c.local !== "EmbeddedDocumentBinaryObject") screen(t(c)); for (const a of c.attrs) screen(a.value.trim()); } look(c); } };
+  look(root);
   const invoice: PeppolInvoice = {
     kind: isCredit || typeCode === "381" ? "credit_note" : "invoice", typeCode,
     id: t(child(root, cbc, "ID")), issueDate: t(child(root, cbc, "IssueDate")),
@@ -288,7 +304,7 @@ export function receivePeppol(bytes: Uint8Array | string, opts: { filed?: boolea
     payee: payeeName || child(root, cac, "PayeeParty") ? { name: payeeName || t(at(root, C("PayeeParty"), C("PartyLegalEntity"), B("RegistrationName"))) } : null,
     payments,
     terms: terms.map(t).filter(Boolean).join("\n"),
-    notes: words.map(t).filter(Boolean), itemNotes: words.filter((x) => beside.has(x)).map(t).filter(Boolean),
+    notes: [...words.map(t).filter(Boolean), ...aside], itemNotes: words.filter((x) => beside.has(x)).map(t).filter(Boolean),
     orderReference: t(at(root, C("OrderReference"), B("ID"))), ...(credits ? { credits } : {}),
     lines,
     totals: {
@@ -413,8 +429,8 @@ export function receivePeppol(bytes: Uint8Array | string, opts: { filed?: boolea
   // The supplier collects it (UNTDID 4461 codes 49 and 59): kept with the document, and one of the inbox's own findings
   // (direct_debit, src/policy/debitHold.ts), so a person can release it as they can the same words on a PDF.
   const collects = payments.map((p) => debitCode(p.code)).find((x) => x !== null) ?? null;
-  const read = inLines(renderText(invoice));
-  return { invoice, violations: v, reading, text: read.text, findings: [...findings, ...read.findings], ...(collects ? { collects } : {}) };
+  const drawn = renderText(invoice), past = pastBounds(drawn), read = inLines(drawn);
+  return { invoice, violations: v, reading, text: read.text, ...(past ? { past } : {}), brief: renderText({ ...invoice, notes: [], terms: "", lines: [] }), findings: [...findings, ...read.findings], ...(collects ? { collects } : {}) };
 }
 
 /** The fields Purser's checks take, from their UBL places. */

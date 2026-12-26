@@ -22,7 +22,7 @@
 
 import { isEnvelope } from "./envelope.js";
 import { logEvent } from "./log.js";
-import { aadOf, SealError, sealedKeyId, sealKeyring, unsealWith, type SealKeyring, type SealPurpose } from "./sealed.js";
+import { aadOf, plannedKeyring, SealError, sealedKeyId, unsealWith, type SealKeyring, type SealPurpose } from "./sealed.js";
 import type { Sql } from "./store.js";
 import { activeDekId, dekIdOf, destroyRetiredDeks, isDekSealed, openPlatform, openUnderDek, rewrapDeks, rotateAgedDeks, sealUnderDek } from "./tenantDek.js";
 import { CustomerKeyUnavailable, enforceCustomerKey, hasCustomerKey, openForTenant, sealForTenant, tenantKeySql } from "./tenantKeys.js";
@@ -38,33 +38,39 @@ export class FieldKeyMissing extends Error {
   constructor(message: string) { super(message); this.name = "FieldKeyMissing"; }
 }
 
-let configured: { current: string | null; previous: string | null } | undefined;
+interface Texts { current: string | null; previous: string | null; next: string | null; nextId: string | null }
+let configured: Texts | undefined;
 
 /**
  * The sealing keys for this isolate: the Worker sets them from OAUTH_TOKEN_KEY and OAUTH_TOKEN_KEY_PREVIOUS on each
  * start (null: none). Undefined falls back to the environment variables of those names (Node: tests, local runs).
  */
-export function useFieldKey(b64: string | null | undefined, previous: string | null = null): void {
-  configured = b64 === undefined ? undefined : { current: b64, previous };
+export function useFieldKey(b64: string | null | undefined, previous: string | null = null, planned: { next: string | null; nextId: string | null } = { next: null, nextId: null }): void {
+  configured = b64 === undefined ? undefined : { current: b64, previous, ...planned };
 }
 
-function keyTexts(): { current: string | null; previous: string | null } {
-  if (configured !== undefined) return { current: configured.current || null, previous: configured.previous || null };
+function keyTexts(): Texts {
+  if (configured !== undefined) return { current: configured.current || null, previous: configured.previous || null, next: configured.next || null, nextId: configured.nextId || null };
   const env = typeof process !== "undefined" ? process.env : undefined;
-  return { current: env?.OAUTH_TOKEN_KEY || null, previous: env?.OAUTH_TOKEN_KEY_PREVIOUS || null };
+  return { current: env?.OAUTH_TOKEN_KEY || null, previous: env?.OAUTH_TOKEN_KEY_PREVIOUS || null, next: env?.OAUTH_TOKEN_KEY_NEXT || null, nextId: env?.OAUTH_TOKEN_KEY_NEXT_ID || null };
 }
 
-const imported = new Map<string, SealKeyring>();
+const imported = new Map<string, Awaited<ReturnType<typeof plannedKeyring>>>();
 /** The keyring, or null when no key is set; a set key that is not 32 bytes of base64 throws (./sealed.ts). */
 export async function fieldKeyring(): Promise<SealKeyring | null> {
-  const { current, previous } = keyTexts();
+  return (await fieldKeys())?.ring ?? null;
+}
+/** The keyring with why a next key that is set is not used (./sealed.ts plannedKeyring). Without the current key: null, whatever else is set. */
+export async function fieldKeys(): Promise<Awaited<ReturnType<typeof plannedKeyring>> | null> {
+  const { current, previous, next, nextId } = keyTexts();
   if (!current) return null;
-  const cacheKey = `${current}|${previous ?? ""}`;
+  const cacheKey = `${current}|${previous ?? ""}|${next ?? ""}|${nextId ?? ""}`;
   const had = imported.get(cacheKey);
   if (had) return had;
-  const ring = await sealKeyring(current, previous);
-  imported.set(cacheKey, ring);
-  return ring;
+  const keys = await plannedKeyring({ current, previous, next, nextId });
+  if (keys.refused) logEvent("error", "sealing_key_next_not_used", { setting: "OAUTH_TOKEN_KEY_NEXT", why: keys.refused });
+  imported.set(cacheKey, keys);
+  return keys;
 }
 
 /** What a sealed value is bound to: one table and its column, one company, one row. */

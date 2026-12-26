@@ -28,7 +28,7 @@ import { aaguidListProblem } from "./deviceBoundWords.js";
 import { STRUCTURING_HOURS_CHOICES, STRUCTURING_HOURS_DEFAULT, STRUCTURING_KEY } from "./structuringRule.js";
 import { MANDATE_CHAIN_CHOICES, MANDATE_CHAIN_KEY } from "../ap2/setting.js";
 import { MEASURED_ENGINE_KEY } from "./measuredEngineRule.js";
-import { PQ_PIN_FALLBACK_KEY, PQ_REQUIRED_KEY } from "./pqPolicyRule.js";
+import { PQ_LARGE_KEY, PQ_PIN_FALLBACK_KEY, PQ_REQUIRED_KEY } from "./pqPolicyRule.js";
 import { BANK_KEY_QUORUM_CHOICES, BANK_KEY_QUORUM_DEFAULT, BANK_KEY_QUORUM_KEY } from "../bankkey/rule.js";
 import { ANOMALY_MODEL_KEY, CALLBACK_KEY, FRAUD_DEFENSE_DEFAULTS, ON_OFF, VOP_KEY, VOP_NOT_POSSIBLE_CHOICES, VOP_NOT_POSSIBLE_KEY } from "./fraudDefenseRule.js";
 import { COOLING_HOURS_CHOICES, COOLING_HOURS_KEY, COOLING_SMALL_KEY, MICRO_VERIFY_KEY, SECOND_CHANNEL_KEY, SECURE_TIME_MAX_AGE, SECURE_TIME_MAX_AGE_CHOICES, SECURE_TIME_REQUIRED } from "./paymentControlsRule.js";
@@ -45,7 +45,7 @@ export type PolicyKey = "approval.airi_alone" | "approval.airi_alone_per_day" | 
   | "ap.alone_hour_eur" | "ap.alone_day_eur" | "ap.alone_hour_count" | typeof PAYEE_CHECK_AGE_KEY | typeof STRUCTURING_KEY
   | `guard.${string}`
   | typeof SECURE_TIME_REQUIRED | typeof SECURE_TIME_MAX_AGE | typeof SECOND_CHANNEL_KEY | typeof COOLING_HOURS_KEY | typeof COOLING_SMALL_KEY | typeof MICRO_VERIFY_KEY | typeof FRAUD_INTEL_KEY
-  | typeof MANDATE_CHAIN_KEY | typeof MEASURED_ENGINE_KEY | typeof PQ_REQUIRED_KEY | typeof PQ_PIN_FALLBACK_KEY | typeof BANK_KEY_QUORUM_KEY
+  | typeof MANDATE_CHAIN_KEY | typeof MEASURED_ENGINE_KEY | typeof PQ_REQUIRED_KEY | typeof PQ_LARGE_KEY | typeof PQ_PIN_FALLBACK_KEY | typeof BANK_KEY_QUORUM_KEY
   | typeof CALLBACK_KEY | typeof VOP_KEY | typeof VOP_NOT_POSSIBLE_KEY | typeof ANOMALY_MODEL_KEY | typeof ALARM_PAUSE_KEY | typeof PERSON_STOP_KEY
   | typeof PAYOUT_COUNTRIES_KEY | typeof PAYOUT_CURRENCIES_KEY | typeof PAYOUT_METHODS_KEY
   | typeof SANCTIONS_THRESHOLD_KEY | typeof SANCTIONS_MAX_AGE_KEY | typeof SANCTIONS_STALE_HOLD_KEY;
@@ -264,6 +264,7 @@ export const PAYMENT_CONTROL_RULES: Rule[] = [
   { key: MICRO_VERIFY_KEY, label: "A new or changed payee account also needs the one-cent verification code confirmed", unit: "", kind: "choice", choices: ["off", "on"], fallback: "off" },
   // The post-quantum approval (src/passkey/pqLegGuard.ts, 4 Dec review M1 and L1): set only by a CFO-signed change.
   { key: PQ_REQUIRED_KEY, label: "Every passkey approval also needs its post-quantum key's signature over the same terms (hybrid approval), from the company's first post-quantum key", unit: "", kind: "choice", choices: ["off", "on"], fallback: "off" },
+  { key: PQ_LARGE_KEY, label: "Payments above this also need the post-quantum key's signature over the same terms, from the company's first post-quantum key", unit: "EUR", kind: "optional_money", min: 0, max: MAX_FLOOR, fallback: "" },
   { key: PQ_PIN_FALLBACK_KEY, label: "A post-quantum key unlocked with a PIN (weaker than the passkey's PRF) counts", unit: "", kind: "choice", choices: ["off", "on"], fallback: "off" },
   // AP2 (src/ap2/setting.ts, docs/security/agent-attestation.md): every payment needs a verifying mandate chain.
   { key: MANDATE_CHAIN_KEY, label: "Every payment needs a verifying AP2 mandate chain: the agent's attested capability, its intent, the checkout and payment mandates, the CFO's passkey", unit: "", kind: "choice", choices: [...MANDATE_CHAIN_CHOICES], fallback: "off" },

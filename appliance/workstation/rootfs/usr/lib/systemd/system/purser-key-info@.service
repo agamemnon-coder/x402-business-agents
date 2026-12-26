@@ -4,6 +4,8 @@
 [Unit]
 Description=Purser Key info: getInfo from the keys plugged in
 [Service]
+# P06-016: its own SELinux domain (selinux/purserws.te); the dash: without the module it starts as before.
+SELinuxContext=-system_u:system_r:purserws_keyinfo_t:s0
 ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-key-info.mjs
 StandardInput=socket
 StandardOutput=socket

@@ -141,7 +141,8 @@ describe("provisional, working", () => {
     expect(PROVISIONAL_BANNER).toBe("PROVISIONAL: no security key");
     const ui = readFileSync(join(process.cwd(), "appliance/shell/ui/app.js"), "utf8");
     expect(ui).toMatch(/st\.second_factor === "provisional" \? h\("div", \{ class: "note warn"/);
-    expect(ui).toMatch(/b\.totp = code\.value/);
+    // The code, as the PIN, is typed on the secure screen, never in the page (P06-026, purser-os-secure-screen.test.ts).
+    expect(ui).not.toMatch(/b\.totp|b\.pin/); expect(ui).toMatch(/totp \? t\("codeStep"\)/);
   });
   it("enrolling the first key at the console switches the TOTP fallback off for good, in the hash-chained audit", () => {
     const m = device();

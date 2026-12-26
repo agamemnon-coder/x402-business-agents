@@ -32,6 +32,7 @@ import type { VaultSink } from "../vault/sink.js";
 import { suppliersOnFile } from "./bank.js";
 import { accrualEntries, accrualPushed, bookable, paymentEntries, pushOnce, reversalEntries, SINK_TOOK, type BookkeepingSink } from "./books.js";
 import { apAgentsOn, ensureCoded } from "./coderAgent.js";
+import { purgeQuarantine } from "./fileQuarantine.js";
 import { bookAccrual, ingestDocument, MAX_DOCUMENT_BYTES, recheck, type InboxDeps, type IngestResult, type Source } from "./inbox.js";
 import { payApInvoice, syncPayments } from "./pay.js";
 import { apInvoice, apInvoices, type ApInvoiceRow } from "./store.js";
@@ -357,6 +358,7 @@ async function takeIn(ctx: Ctx): Promise<number> {
 /** Documents filed but never read: a process stopped between filing one and storing its invoice. */
 async function readUnread(ctx: Ctx): Promise<number> {
   let moved = 0;
+  purgeQuarantine(ctx.db, ctx.deps.inbox.dir, ctx.now());
   const grace = ctx.deps.orphanGraceMs ?? ORPHAN_GRACE_MS;
   const rows = ctx.db.prepare(`SELECT d.sha256, d.path, d.filename, d.source, d.meta_json, d.received_at FROM ap_documents d
     WHERE NOT EXISTS (SELECT 1 FROM ap_invoices i WHERE i.doc_sha256 = d.sha256) ORDER BY d.received_at, d.sha256`).all() as

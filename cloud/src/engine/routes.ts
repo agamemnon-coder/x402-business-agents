@@ -16,7 +16,8 @@ import { approvalsWait, AuthError, companyHasCfo, deviceOfAttestKey, hasScope, o
 import { continuityOf, vetoRefusal } from "../continuity.js";
 import { vouchingCfos, vouchRefusal, type VouchKey } from "../keyVouch.js";
 import { cancelRecoveriesOf } from "../recovery.js";
-import { freshPasskey, StepUpRequired } from "../stepUp.js";
+import { noSecond, type NoSecond } from "../deciders.js";
+import { freshPasskey, stepUpPasskey, StepUpRequired } from "../stepUp.js";
 import { boundText, clearCheckOther, throwFileOther, HoldChallengeBody, HoldProof, startHoldAction, takeHoldAction, ownAccountText, type HoldStatement } from "../holdActions.js";
 import { BadRequest } from "../read.js";
 import { withEarlier, withUnsettled } from "../billState.js";
@@ -25,7 +26,7 @@ import { randomToken } from "../crypto.js";
 import { inboxRefusal } from "./inboxRefusal.js";
 import type { TenantDb } from "../tenant.js";
 import type { Sql } from "../store.js";
-import { reserveStorage, type StorageQuota } from "../storageQuota.js";
+import { reserveStorage, type PlatformStorage, type StorageQuota } from "../storageQuota.js";
 import { companyMode, money, pilotPrecheck, reserveIntake } from "../pilot.js";
 import { pilotWindow } from "../pilotWindow.js";
 import { ownInvoicesRefusal, requireOwnInvoicesOpen } from "../pilotAgreement.js";
@@ -33,7 +34,7 @@ import { AaguidRefused, requirePasskeyAaguid } from "../passkeyAaguid.js";
 import { CorrectionSchema } from "../../../src/lib/correctionFields.js";
 import { BANK_ANSWERS } from "../../../src/lib/ownBankWords.js";
 import { correctionBy, correctionHold, correctionViews, CORRECTION_UNREADABLE, endCorrection, notApproved, notProposed, setAsideNow, setAsideOnlyWords, setAsideWords, type SetAside } from "../a2aCorrections.js";
-import type { ProposalView } from "../../../src/engine/host.js";
+import type { OrderRecord, ProposalView } from "../../../src/engine/host.js";
 import type { GateProposal } from "../guard.js";
 import { askBankWords, clearCheckWords, clearHoldWords, giveBackWords, ownAccountWords, rejectionWords, releaseDebitWords, releaseWords, throwFileWords } from "../../../src/lib/holdWords.js";
 import { ownAccountProblem } from "../../../src/lib/sepaAccount.js";
@@ -45,7 +46,7 @@ import { shadowHtml, shadowMarkdown } from "../../../src/shadow/report.js";
 
 /** What a handler needs of the request's context (cloud/src/app.ts Ctx is one). */
 export interface EngineCtx {
-  env: { engine?: (tenantId: string) => EngineApi; rpId: string; origin: string; approvalKeyCoolingHours?: number; production?: boolean; sql?: Sql; storageQuota?: StorageQuota; sessionSecret?: string };
+  env: { engine?: (tenantId: string) => EngineApi; rpId: string; origin: string; approvalKeyCoolingHours?: number; production?: boolean; sql?: Sql; storageQuota?: StorageQuota; platformStorage?: PlatformStorage; sessionSecret?: string };
   req: Request;
   url: URL;
   params: string[];
@@ -81,6 +82,8 @@ export interface EngineKit<C extends EngineCtx> {
    */
   legalHold(c: C): Promise<{ reason: string } | null>;
   /** The same, answering whether the owners' security event was written: a route that must not go on untold fails closed without it. */
+  /** An approval key signed and the engine took it (cloud/src/keyUse.ts): counted, and every owner told when it is unusual. Never throws. */
+  approvalKeyUsed?(c: C, u: { keyId: string; person: string; proposal: string }): Promise<void>;
   toldOwners?(c: C, kind: string, detail: Record<string, string | null>): Promise<boolean>;
   /**
    * Sentinel Guard's restrictions (cloud/src/guard.ts guardGate): a hold, a frozen payee, a paused paying agent or a
@@ -150,6 +153,10 @@ const PqLegRecoveryConfirm = z.object({ assertion: Credential }).strict();
 const RECOVERY_ID = /^R-[0-9a-f]{16}$/;
 /** The attestation feed (src/notary/deviceFeed.ts): the engine checks the policy and the evidence itself, strictly. */
 const NotaryDeviceRegister = z.object({ key_id: z.string().regex(/^[0-9a-f]{16,64}$/), policy: z.record(z.string(), z.unknown()) }).strict();
+/** A lost laptop's re-enrolment: the pin, and the TPM's EK and new AK (base64), so the engine makes the credential itself. */
+const NotaryDeviceReenrol = NotaryDeviceRegister.extend({ ek_public: z.string().regex(/^[A-Za-z0-9+/]+={0,2}$/).max(2048), ak_public: z.string().regex(/^[A-Za-z0-9+/]+={0,2}$/).max(2048) }).strict();
+const WithdrawBody = z.object({ value: z.string().regex(/^[0-9a-f]{64}$/), reason: z.string().trim().min(3).max(300) }).strict();
+const ReenrolProof = z.object({ answer: z.string().regex(/^[0-9a-f]{64}$/) }).strict();
 const REENROL_ID = /^r[A-Za-z0-9_-]{22}$/;
 const NotaryAttest = z.object({ nonce: z.string().regex(/^[A-Za-z0-9_-]{43}$/), evidence: z.record(z.string(), z.unknown()) }).strict();
 const DEVICE = /^[a-z0-9-]{1,64}$/;
@@ -212,6 +219,12 @@ const CallbackOutcomeBody = z.object({
 const InvoiceRejection = z.object({ reason: z.string().trim().min(3).max(300), ...HoldProof }).strict();
 /** Why a hold is not a person's to end, for the page: the code names what ends it instead. */
 class HoldRefused extends Error { constructor(readonly status: 404 | 409, readonly code: string, reason: string) { super(reason); } }
+/** A purchase order as typed: each a line of text; the engine checks the number, the amount and the currency (src/ap/purchaseOrders.ts). */
+const PoText = z.string().trim().min(1).max(200).regex(/^[^\p{Cc}]*$/u, "one line");
+const PoNew = z.object({ po_no: PoText, vendor: PoText, currency: PoText, amount: PoText }).strict();
+const PoReceipt = z.object({ po_no: PoText, amount: PoText }).strict();
+const PoClose = z.object({ po_no: PoText }).strict();
+const PoList = z.object({ csv: z.string().min(1).max(200_000) }).strict();
 const DoNotPay = z.object({ reason: z.string().trim().min(3).max(300) }).strict();
 const HoldCleared = z.object({ note: z.string().trim().min(10).max(300), ...HoldProof }).strict();
 /** The latest notice that says the supplier collects, as the page showed it (src/engine/host.ts InvoiceView.debit_hold). */
@@ -223,6 +236,7 @@ const BankAgain = z.object({ iban: z.string().trim().min(15).max(42), ...HoldPro
 
 /** No body, or an empty one. */
 const Nothing = z.object({}).strict();
+const LetIn = z.object({ note: z.string().trim().min(10).max(300) }).strict();
 /** The company's own account for bank files (src/payouts/ownBank.ts): the engine takes a published test IBAN only. */
 const OwnAccount = z.object({ name: z.string().trim().min(1).max(140).regex(/^[^\p{Cc}]*$/u, "one line"), iban: z.string().trim().min(15).max(42), bic: z.string().trim().min(8).max(11), ...HoldProof }).strict();
 /** An owner checked a flagged bank statement line with the bank (src/payouts/ownBank.ts clearOwnBankCheck). */
@@ -241,7 +255,8 @@ export const ENGINE_BODIES: Record<string, z.ZodType> = {
   "POST /v1/engine/emergency-stop": EmergencyStop, "POST /v1/engine/payment-stop": PaymentStop, "POST /v1/engine/policy/cooldown": Cooldown, "POST /v1/engine/policy/security": SecurityChangeBody,
   "POST /v1/engine/own-account": OwnAccount, "POST /v1/engine/proposals/{id}/own-bank-check": CheckCleared, "POST /v1/engine/proposals/{id}/file-thrown-away": FileThrown, "POST /v1/engine/invoices/{id}/pay": PayFrom,
   "POST /v1/engine/supplier-contacts": ContactAdd, "POST /v1/engine/callbacks/open": CallbackOpen, "POST /v1/engine/callbacks/accounts/{id}/phone": CallbackPhone, "POST /v1/engine/callbacks/{id}/outcome": CallbackOutcomeBody, "POST /v1/engine/bill-calls/{id}/note": BillCallBody, "POST /v1/engine/bill-calls/{id}/withdraw": BillCallWithdraw,
-  "POST /v1/engine/invoices/{id}/correction": CorrectionSchema, "POST /v1/engine/invoices/{id}/read-again": Nothing,
+  "POST /v1/engine/purchase-orders": PoNew, "POST /v1/engine/purchase-orders/receipt": PoReceipt, "POST /v1/engine/purchase-orders/close": PoClose, "POST /v1/engine/purchase-orders/import": PoList,
+  "POST /v1/engine/invoices/{id}/correction": CorrectionSchema, "POST /v1/engine/invoices/{id}/read-again": Nothing, "POST /v1/engine/stopped-files/{id}/let-in": LetIn, "POST /v1/engine/stopped-files/{id}/delete": Nothing,
   "POST /v1/engine/hold-actions/challenge": HoldChallengeBody, "POST /v1/engine/invoices/{id}/rejection": InvoiceRejection, "POST /v1/engine/invoices/{id}/release-copy": CopyRelease, "POST /v1/engine/invoices/{id}/do-not-pay": DoNotPay, "POST /v1/engine/invoices/{id}/hold-cleared": HoldCleared, "POST /v1/engine/invoices/{id}/correction-set-aside": SetAsideBody, "POST /v1/engine/invoices/{id}/release-debit": DebitRelease, "POST /v1/engine/payees/{id}/ask-bank": BankAgain,
 };
 
@@ -394,8 +409,8 @@ async function deviceOwner(c: EngineCtx): Promise<string> {
 }
 
 /**
- * A lost laptop's re-enrolment (P07-020): an owner asks or cancels; the second person who confirms is an owner or the
- * CFO. Each signed in with their own passkey (not a Google, Microsoft, GitHub or Apple sign-in) and after a fresh assertion.
+ * A lost laptop's re-enrolment (P07-020): an owner asks, sends the laptop's answer or cancels; an owner or the CFO
+ * confirms. Each signed in with their own passkey (not a Google, Microsoft, GitHub or Apple sign-in) and after a fresh assertion.
  */
 async function reenrolPerson(c: EngineCtx, roles: readonly string[]): Promise<{ person: string; name: string }> {
   const who = c.caller!;
@@ -405,6 +420,16 @@ async function reenrolPerson(c: EngineCtx, roles: readonly string[]): Promise<{ 
   if (!c.env.sessionSecret || !(await freshPasskey(c.env.sessionSecret, c.req, who, c.now, { signIn: false }))) throw new StepUpRequired();
   return { person: who.user, name: await displayName(c, who.user) };
 }
+
+/** Why this person is no second person for a re-enrolment (../deciders.ts), or null. */
+const notSecond = (c: EngineCtx, r: { requested_by: string; requested_name: string; requested_at: string }, passkey: { id: string } | "any"): Promise<NoSecond | null> =>
+  noSecond(c.env.sql!, c.caller!.tenantId, { person: c.caller!.user!, passkey, asker: r.requested_by, then: [r.requested_name], asked: new Date(r.requested_at) });
+const REENROL_NOT_SECOND: Record<NoSecond, string> = {
+  own_change: "you asked for this yourself, or under another account with your name: a lost laptop is re-enrolled by two different people",
+  too_new: "a second person decided here, with this same passkey and under this same name, for a day before it was asked for; you did not yet. You can cancel it if you are an owner",
+  asker_renamed: "whoever asked got another name here less than a day before, or since: nobody can confirm it for them. Cancel it and ask again",
+  asker_new: "whoever asked, or their passkey, was here for less than a day: nobody can confirm it for them. Cancel it and ask again a day later",
+};
 
 /** A signed-in owner after a fresh passkey assertion, never a key: who reveals what an agent was asked (an intent commitment opened). */
 async function revealOwner(c: EngineCtx): Promise<string> {
@@ -555,7 +580,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       // A pilot's monthly invoice quota (../pilot.ts): counted before it is filed, given back for a duplicate or a refusal.
       const intake = c.env.sql ? await reserveIntake(c.env.sql, c.caller!.tenantId, "upload", c.now) : null;
       // The file counts toward the company's storage quota (../storageQuota.ts; ASVS V12.1.3); a duplicate or a refusal gives it back.
-      const release = c.env.sql ? await reserveStorage(c.env.sql, c.caller!.tenantId, bytes.length, 1, new Date(), c.env.storageQuota).catch(async (x: unknown) => {
+      const release = c.env.sql ? await reserveStorage(c.env.sql, c.caller!.tenantId, bytes.length, 1, new Date(), c.env.storageQuota, c.env.platformStorage).catch(async (x: unknown) => {
         if (intake) await intake().catch(() => undefined);
         throw x;
       }) : null;
@@ -597,6 +622,20 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       if (!contact) return json(409, { error: "no phone number of this supplier was on file before this invoice came, so this call cannot be recorded as made to one. A number from the invoice or its e-mail may be the fraudster's. An owner puts the supplier's number on file under Suppliers; write what you did in a note", code: "no_number_on_file" });
       return json(201, { work: await recordWork(c.db!, c.caller!, inv.id, "callback_confirmed", contact, c.now), approves: false, note: CALLBACK_NOTE });
     }) },
+    // P13-011 (25 Dec 2026, src/ap/purchaseOrders.ts): the three-way match. An invoice that names an open purchase order of
+    // its supplier may ask what was received against it, less what other invoices asked; more waits for a person.
+    { method: "GET", path: "/v1/engine/purchase-orders", summary: "The company's purchase orders: { orders: [{ po_no, vendor, currency, ordered, received, invoiced, status (OPEN or CLOSED), invoices, by, at }], total }, open ones first, the newest 500.", need: "read", run: on(async (_c, e) => json(200, await e.purchaseOrders())) },
+    ...([
+      ["", PoNew, "add", "Record a purchase order: { po_no, vendor, currency, amount }. From then on an invoice of that supplier must name one of its open orders."],
+      ["/receipt", PoReceipt, "receive", "Record what arrived against an open order: { po_no, amount }, never more than was ordered."],
+      ["/close", PoClose, "close", "Close an order: { po_no }."],
+      ["/import", PoList, "import", "Bring orders as a CSV: { csv } (at most 200 KB; columns po_no, vendor, currency, amount and received), whole or not at all."],
+    ] as const).map(([path, schema, what, summary]) => ({ method: "POST" as const, path: `/v1/engine/purchase-orders${path}`, summary: `${summary} A session only (an owner or the AP clerk). Pays and approves nothing; the supplier's open bills are checked again. Answers { checked_again: [{ id, status }] }; 409 with the reason.`, need: "ap" as const, run: on(async (c, e) => {
+      const user = workPerson(c.caller!), b = await kit.body(c, schema as z.ZodType<Record<string, string>>, 210_000);
+      const out = await e.recordOrder({ ...b, do: what, person: await displayName(c, user) } as OrderRecord);
+      if (!out.ok) return err(409, out.reason);
+      return json(200, { checked_again: out.checked_again, ...(what === "import" ? { added: out.added, received: out.received } : {}) });
+    }) })),
     // 22 Dec 2026 (src/ap/correct.ts): a person corrects what was read, or types what could not be read. It pays, approves
     // and releases nothing: every check runs again and the invoice is held for a person.
     { method: "POST", path: "/v1/engine/invoices/{id}/correction", summary: "Correct what was read from an invoice, or type what could not be read (a session only; the ap scope: an owner or the AP clerk; never a key, an agent or a model): any of { vendor, invoice_no, issue_date, due_date (YYYY-MM-DD), currency, subtotal, tax, total, iban, bic, reference, credit_note: true, credits_invoice_no }, each as text; what is left out stays as it was read. What was read is kept beside it with who and when, every check runs again, and the invoice is held until an owner carries on over exactly those fields with their passkey (/hold-cleared); its payment then always takes the CFO's own signature. Another account counts as a changed account. Answers { invoice }. 409 when it waits for a signature, was paid, rejected or sent for payment, or when a value is not one.", need: "ap", run: on(async (c, e) => {
@@ -612,6 +651,29 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       const out = await e.readInvoiceAgain({ person: await displayName(c, user), user, invoice_id: c.params[0]!, own_closed: closed !== null });
       if (closed && !out.ok && out.own_closed) throw closed;
       return out.ok ? json(200, { read: out.read, invoice: out.invoice }) : err(409, out.reason);
+    }) },
+    // 25 Dec 2026: the files the malware scan refused, kept apart and encrypted (src/ap/fileQuarantine.ts). Their bytes are never answered.
+    { method: "GET", path: "/v1/engine/stopped-files", summary: "The files the malware scan refused, newest first (the ap scope: an owner or the AP clerk), kept apart and never read: { items: [{ id, filename, from, reason (inside, locked, active, unchecked, virus, hidden or away), bytes, received_at, status (HELD, DELETED, RELEASED, KEPT, EXPIRED), deleted_on, may_let_in, decided_by, decided_at, note, invoice_id }] }. A file's bytes are never answered.", need: "ap", run: on(async (_c, e) => json(200, { items: await e.stoppedFiles() })) },
+    { method: "POST", path: "/v1/engine/stopped-files/{id}/let-in", summary: "Let one refused file in (a signed-in owner with a fresh passkey assertion: x-purser-step-up; never a key, an agent or a model): { note } of 10 to 300 characters, why. Only a file that could not be checked in full (may_let_in); never a virus, one that does things by itself or one that is two files at once. It is read and checked as any upload, and its invoice is always held for a person. Answers { invoice }; 409 with the reason when it is not let in.", need: "admin", run: on(async (c, e) => {
+      const user = holdOwner(c, "lets a stopped file in"), b = await kit.body(c, LetIn, 2_000);
+      const file = (await e.stoppedFiles()).find((f) => f.id === c.params[0]);
+      if (!file) return err(404, "no such file");
+      const person = await displayName(c, user);
+      // Counted as an upload is: the pilot's monthly quota and the storage, given back when nothing new was filed.
+      const intake = c.env.sql ? await reserveIntake(c.env.sql, c.caller!.tenantId, "upload", c.now) : null;
+      const release = c.env.sql ? await reserveStorage(c.env.sql, c.caller!.tenantId, file.bytes, 1, new Date(), c.env.storageQuota).catch(async (x: unknown) => { if (intake) await intake().catch(() => undefined); throw x; }) : null;
+      const back = async (): Promise<void> => { if (release) await release().catch(() => undefined); if (intake) await intake().catch(() => undefined); };
+      try {
+        const out = await e.letFileIn({ person, id: file.id, note: b.note });
+        if (!out.ok || !out.new) await back();
+        return out.ok ? json(200, { invoice: out.invoice }) : err(409, out.reason);
+      } catch (x) { await back(); throw x; }
+    }) },
+    { method: "POST", path: "/v1/engine/stopped-files/{id}/delete", summary: "Delete a refused file now (a session only; the ap scope), instead of when its time ends: {}. Its row stays: what was refused, when, and who deleted it. 409 when it was decided already.", need: "ap", run: on(async (c, e) => {
+      const user = workPerson(c.caller!);
+      await kit.body(c, Nothing, 200);
+      const out = await e.deleteStoppedFile({ person: await displayName(c, user), id: c.params[0]! });
+      return out.ok ? json(200, { deleted: true }) : err(/^no quarantined file/.test(out.reason) ? 404 : 409, out.reason);
     }) },
     // Paying from the company's own bank (src/payouts/ownBank.ts, docs/integrations/bank-file.md): the account its files
     // are paid from. The number goes in once and never comes back out here: a reader sees the last four digits.
@@ -1075,23 +1137,52 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       await kit.tellOwners?.(c, "notary.device_registered", { person: user, device: out.device, key: out.key_id.slice(0, 16) });
       return json(200, { device: out.device, key_id: out.key_id, policy_id: out.policy_id });
     }) },
-    { method: "POST", path: "/v1/engine/notary/devices/reenrolments", summary: "Ask to re-enrol a laptop reported lost (src/notary/deviceFeed.ts requestReenrolment, P07-020; a signed-in owner after a fresh passkey assertion, x-purser-step-up; never a key): { key_id, policy }, the laptop's new purser.device-attestation-policy/v1 after its TPM was cleared: a new device name, a new AK, the same TPM (its EK Name, ek_name). Nothing is pinned yet: a second, different person (another account and another name), an owner or the CFO, confirms within a day (POST .../reenrolments/{id}/confirm). The lost laptop's own name and its old AK are refused for good. Every owner is told. Answers { reenrolment_id, device, lost_device, expires_at }; 403 for a caller who is not an owner, 409 with the reason.", need: "admin", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/notary/devices/reenrolments", summary: "Ask to re-enrol a laptop reported lost (src/notary/deviceFeed.ts requestReenrolment, P07-020; a signed-in owner after a fresh passkey assertion, x-purser-step-up; never a key): { key_id, policy, ek_public, ak_public }, the laptop's new purser.device-attestation-policy/v1 after its TPM was cleared (a new device name, a new AK, the same TPM: its EK Name, ek_name) and the TPM's EK and AK themselves (purser-attest enrol). Nothing is pinned yet: the laptop first answers the credential (purser-attest activate; POST .../reenrolments/{id}/proof), then a second, different person, an owner or the CFO, confirms (POST .../reenrolments/{id}/confirm), or the one who asked alone from alone_from, 72 hours after every owner was told. The lost laptop's own name and its old AK are refused for good. Answers { reenrolment_id, device, lost_device, expires_at, credential, alone_from (null when the owners could not be told: then only a second person) }; 403 for a caller who is not an owner, 409 with the reason.", need: "admin", run: on(async (c, e) => {
       const by = await reenrolPerson(c, ["owner"]);
-      const b = await kit.body(c, NotaryDeviceRegister, 64_000);
-      const out = await e.notaryReenrolRequest({ key_id: b.key_id, policy: b.policy, by });
+      const b = await kit.body(c, NotaryDeviceReenrol, 64_000);
+      const out = await e.notaryReenrolRequest({ key_id: b.key_id, policy: b.policy, ek_public: b.ek_public, ak_public: b.ak_public, by });
       if (!out.ok) return err(409, out.reason);
-      await kit.tellOwners?.(c, "notary.device_reenrol_requested", { person: by.person, device: out.device, lost_device: out.lost_device, reenrolment: out.reenrolment_id, confirm_by: out.expires_at });
-      return json(200, { reenrolment_id: out.reenrolment_id, device: out.device, lost_device: out.lost_device, expires_at: out.expires_at });
+      // The wait of one person alone begins only when the notice every owner reads was written.
+      const told = await kit.toldOwners?.(c, "notary.device_reenrol_requested", { person: by.person, device: out.device, lost_device: out.lost_device, reenrolment: out.reenrolment_id, confirm_by: out.expires_at });
+      const wait = told ? await e.notaryReenrolTold(out.reenrolment_id) : null;
+      return json(200, { reenrolment_id: out.reenrolment_id, device: out.device, lost_device: out.lost_device, expires_at: out.expires_at, credential: out.credential, alone_from: wait?.ok ? wait.alone_from : null });
     }) },
-    { method: "POST", path: "/v1/engine/notary/devices/reenrolments/{id}/confirm", summary: "Confirm a lost laptop's re-enrolment (P07-020): the second person, an owner or the CFO, signed in with their own passkey after a fresh assertion (x-purser-step-up), never the person who asked (another account under the same name is the same person). Every rule of pinning is checked again, then the policy and its notary key are pinned, once. Every owner is told. Answers { device, key_id, policy_id, lost_device }; 403 for a caller who may not, 404 for a malformed id, 409 with the reason (unknown, expired, confirmed or cancelled; the same person).", need: "read", run: on(async (c, e) => {
+    { method: "GET", path: "/v1/engine/notary/devices/reenrolments", summary: "The lost laptops someone asked to let back in and that wait now (P07-020): { reenrolments: [{ id, device, lost_device, requested_by, requested_name, requested_at, expires_at, proved (the laptop answered with the lost laptop's own TPM), alone_from (from when the one who asked may confirm alone, or null), mine, can_confirm, why_not }] }. A signed-in owner or CFO, with their passkey; 403 for everyone else.", need: "read", run: on(async (c, e) => {
+      const who = c.caller!;
+      if (who.kind !== "session" || !who.user || who.via || !["owner", "cfo"].includes(who.role ?? "")) return err(403, "only an owner or the CFO, signed in with their own passkey, sees which lost laptops wait to be let back in");
+      const list = [];
+      for (const r of await e.notaryReenrolments()) {
+        const mine = r.requested_by === who.user;
+        const why = !r.proved ? "not_proved" : mine ? (r.alone_from && c.now.toISOString() >= r.alone_from ? null : "wait") : await notSecond(c, r, "any");
+        list.push({ ...r, mine, can_confirm: why === null, why_not: why });
+      }
+      return json(200, { reenrolments: list });
+    }) },
+    { method: "POST", path: "/v1/engine/notary/devices/reenrolments/{id}/proof", summary: "The laptop's answer to the credential of its re-enrolment (P07-020; a signed-in owner after a fresh passkey assertion): { answer }, the 64 hex characters purser-attest activate printed on that laptop. Only the lost laptop's own TPM opens the credential, and only for the new AK, so a copied EK or another laptop's AK stops here. Nobody can confirm before it. Answers { device, lost_device, proved_at }; 404 for a malformed id, 409 with the reason.", need: "admin", run: on(async (c, e) => {
+      const by = await reenrolPerson(c, ["owner"]);
+      const id = c.params[0] ?? "";
+      if (!REENROL_ID.test(id)) return err(404, "no such re-enrolment");
+      const b = await kit.body(c, ReenrolProof, 1_000);
+      const out = await e.notaryReenrolProve({ reenrolment_id: id, answer: b.answer, by });
+      return out.ok ? json(200, { device: out.device, lost_device: out.lost_device, proved_at: out.proved_at }) : err(409, out.reason);
+    }) },
+    { method: "POST", path: "/v1/engine/notary/devices/reenrolments/{id}/confirm", summary: "Confirm a lost laptop's re-enrolment (P07-020): a second person, an owner or the CFO, signed in with their own passkey after a fresh assertion (x-purser-step-up), never the person who asked (another account under the same name is the same person) nor an account or passkey that decides here for less than a day; or the person who asked, alone, from alone_from. The laptop has answered the credential first. Every rule of pinning is checked again, then the policy and its notary key are pinned, once. Every owner is told. Answers { device, key_id, policy_id, lost_device }; 403 for a caller who may not, 404 for a malformed id, 409 with the reason (unknown, expired, confirmed or cancelled; the same person too early; not proved).", need: "read", run: on(async (c, e) => {
       const by = await reenrolPerson(c, ["owner", "cfo"]);
       const id = c.params[0] ?? "";
       if (!REENROL_ID.test(id)) return err(404, "no such re-enrolment");
+      const row = (await e.notaryReenrolments()).find((r) => r.id === id);
+      if (!row) return err(409, "no such re-enrolment waiting (unknown, confirmed, cancelled or expired)");
+      // A second person is one who already decided here (../deciders.ts): not an account or a passkey the asker just made.
+      if (row.requested_by !== by.person) {
+        const passkey = await stepUpPasskey(c.env.sessionSecret!, c.req, c.caller!, c.now);
+        const no = passkey ? await notSecond(c, row, { id: passkey }) : "too_new";
+        if (no) return err(409, REENROL_NOT_SECOND[no]);
+      }
       // The company's current owners, not erased (this company's rows only): the one who asked must still be one.
       const owners = (await c.db!.select<{ id: string; role: string; erased_at: string | null }>("users", { role: "owner" })).filter((u) => u.role === "owner" && !u.erased_at).map((u) => u.id);
       const out = await e.notaryReenrolConfirm({ reenrolment_id: id, by, owners });
       if (!out.ok) return err(409, out.reason);
-      await kit.tellOwners?.(c, "notary.device_reenrolled", { person: by.person, device: out.device, lost_device: out.lost_device, key: out.key_id.slice(0, 16), requested_by: out.requested_by, reenrolment: id });
+      await kit.tellOwners?.(c, "notary.device_reenrolled", { person: by.person, device: out.device, lost_device: out.lost_device, key: out.key_id.slice(0, 16), requested_by: out.requested_by, reenrolment: id, ...(out.alone ? { how: "one person, after the wait" } : {}) });
       return json(200, { device: out.device, key_id: out.key_id, policy_id: out.policy_id, lost_device: out.lost_device });
     }) },
     { method: "POST", path: "/v1/engine/notary/devices/reenrolments/{id}/cancel", summary: "Cancel a lost laptop's re-enrolment that waits (a signed-in owner after a fresh passkey assertion): an owner saw one they did not ask for. Every owner is told. Answers { cancelled }; 403 for a caller who is not an owner, 404 for a malformed id, 409 when it is not waiting.", need: "admin", run: on(async (c, e) => {
@@ -1104,12 +1195,25 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       return json(200, out);
     }) },
     { method: "GET", path: "/v1/engine/notary/devices", summary: "The remote attestation view (X-591-053; src/notary/deviceFeed.ts deviceAttestationView): every Purser OS laptop whose attestation policy is pinned, with its policy id, its notary key ids, the engine's own last verdict on its TPM quote (ok, when, the max age, the reason it failed), whether its N2 co-signature counts now and, if not, why; { devices }. Read only; a verdict is the engine's own check, never the laptop's word. An owner (signed in or by an admin key) only: which laptops co-sign, and when they fail, is the owner's to see.", need: "admin", run: on(async (_c, e) => json(200, { devices: await e.notaryDeviceView() })) },
-    { method: "POST", path: "/v1/engine/notary/devices/{device}/nonce", summary: "A one-time nonce for a registered laptop's next TPM quote (src/notary/deviceFeed.ts): 32 bytes, base64url, valid five minutes, at most eight open. The laptop's purser-attest quotes over it and hands the evidence to POST .../attest. Only that laptop's own device-attest key (POST /v1/security/device-attest-keys) calls it: an admin key, a session or another device's key is refused (403). Answers { nonce, expires_at }; 409 for a device with no policy pinned or one reported lost (any lost-laptop report, whatever keys it names).", need: "read", run: on(async (c, e) => {
+    { method: "GET", path: "/v1/engine/notary/devices/{device}/evidence", summary: "What the engine judged last for a laptop, whole (P05-009): { schema: purser.laptop-evidence/v1, device, at, nonce, policy, withdrawn, verdict, evidence }, for someone who should not have to take Purser's word: scripts/verify-laptop-evidence.py checks the same bytes with code of its own and no network. An owner (signed in or by an admin key) only; 404 when the laptop never attested or its evidence was too large to keep.", need: "admin", run: on(async (c, e) => {
+      const device = c.params[0] ?? "";
+      const kept = DEVICE.test(device) ? await e.notaryEvidence(device) : null;
+      return kept ? json(200, kept) : err(404, "no evidence kept for this laptop");
+    }) },
+    { method: "POST", path: "/v1/engine/notary/measurements/withdrawn", summary: "Take back what a laptop may run (P05-033; a signed-in owner after a fresh passkey assertion, x-purser-step-up; never a key): { value, reason }, value the SHA-256 of a release (its PCR 11 policy digest), of a firmware PCR or of a boot application. From then on no laptop that measured it attests, whatever its pinned policy or the release key says, and one whose last passing quote had it stops counting at once. Never undone: the laptop is updated. Every owner is told. Answers { value, stopped: [device] }.", need: "admin", run: on(async (c, e) => {
+      const user = await deviceOwner(c);
+      const b = await kit.body(c, WithdrawBody, 2_000);
+      const out = await e.notaryWithdraw({ value: b.value, reason: b.reason, by: user });
+      if (!out.ok) return err(409, out.reason);
+      await kit.tellOwners?.(c, "notary.measurement_withdrawn", { person: user, value: out.value, reason: b.reason, stopped: out.stopped.join(" ") || null });
+      return json(200, { value: out.value, stopped: out.stopped });
+    }) },
+    { method: "POST", path: "/v1/engine/notary/devices/{device}/nonce", summary: "A one-time nonce for a registered laptop's next TPM quote (src/notary/deviceFeed.ts): 32 bytes, base64url, valid five minutes, at most eight open. The laptop's purser-attest quotes over it and hands the evidence to POST .../attest. Only that laptop's own device-attest key (POST /v1/security/device-attest-keys) calls it: an admin key, a session or another device's key is refused (403). Answers { nonce, expires_at, bios, recovery, boot_log, release, pcrs }: what this engine takes with the quote (the BIOS settings and the recovery record inside it, the boot event log, the release key's signature over PCR 11) and the PCRs the pinned policy names; 409 for a device with no policy pinned or one reported lost (any lost-laptop report, whatever keys it names).", need: "read", run: on(async (c, e) => {
       const device = c.params[0] ?? "";
       if (!DEVICE.test(device)) return err(404, "no such device");
       if (deviceOfAttestKey(c.caller!.purpose) !== device) return err(403, ATTEST_KEY_ONLY);
       const out = await e.notaryAttestNonce(device);
-      return out.ok ? json(200, { nonce: out.nonce, expires_at: out.expires_at }) : err(409, out.reason);
+      return out.ok ? json(200, { nonce: out.nonce, expires_at: out.expires_at, bios: out.bios, recovery: out.recovery, boot_log: out.boot_log, release: out.release, pcrs: out.pcrs }) : err(409, out.reason);
     }) },
     { method: "POST", path: "/v1/engine/notary/devices/{device}/attest", summary: "A registered laptop's TPM quote over the engine's nonce: { nonce, evidence } (purser-attest's evidence: AK public area, the quote, its signature, the PCR values, optionally the IMA list). The engine checks it against the pinned policy (attestDevice) and records the verdict the payment guard reads: passing, the laptop's notary key counts until the policy's max age; failing, it does not count. The nonce is used once, whatever the quote says. Only that laptop's own device-attest key calls it: an admin key, a session or another device's key is refused (403). Answers { ok: true, at, max_age_seconds } or { ok: false, reason }; 409 for a used, expired or unknown nonce, or a device reported lost (nothing is recorded).", need: "read", run: on(async (c, e) => {
       const device = c.params[0] ?? "";
@@ -1117,7 +1221,14 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       if (deviceOfAttestKey(c.caller!.purpose) !== device) return err(403, ATTEST_KEY_ONLY);
       const b = await kit.body(c, NotaryAttest, 5_000_000);
       const out = await e.notaryAttest({ device, nonce: b.nonce, evidence: b.evidence });
-      if (out.ok) return json(200, { ok: true, at: out.at, max_age_seconds: out.max_age_seconds });
+      if (out.ok) {
+        // P07-009: every exception to the laptop's trust checks reaches the owners, once. Those without a line are one
+        // message: a TPM's new counter starts at the highest it ever held, so the first can stand for thirty.
+        const bare = out.recoveries.filter((r) => r.reason === "no_line"), first = bare[0]?.count, last = bare.at(-1)?.count;
+        if (bare.length) await kit.tellOwners?.(c, "notary.device_recovered", { device, what: "no_line", happened_at: null, version: null, count: first === last ? String(first) : `${first} to ${last}` });
+        for (const r of out.recoveries.filter((x) => x.reason !== "no_line")) await kit.tellOwners?.(c, "notary.device_recovered", { device, what: r.reason, happened_at: r.at, version: r.version, count: String(r.count) });
+        return json(200, { ok: true, at: out.at, max_age_seconds: out.max_age_seconds });
+      }
       return /no open nonce|no attestation policy|was reported lost/.test(out.reason) ? err(409, out.reason) : json(200, { ok: false, reason: out.reason });
     }) },
     { method: "POST", path: "/v1/engine/passkey/pq/recovery", summary: "Ask to recover a lost post-quantum key (src/passkey/pqLegRecovery.ts; a signed-in owner after a fresh passkey assertion, x-purser-step-up; never a key): { partner, reason }, the approval passkey whose post-quantum key was lost. Answers { recovery_id, challenge, confirm_by }: two different people (another account and another display name: the same account or the same name is one person) confirm it within a day, each with their own approval passkey over the challenge (POST /v1/engine/passkey/pq/recovery/{id}/confirm); it then cools off 72 hours, any owner can cancel it, and after that the passkey's next post-quantum key binds without a vouch (POST /v1/engine/passkey/pq/finish), once. The company's hybrid requirement never lifts. Every owner is told. 403 for a caller who is not an owner, 409 with the reason.", need: "admin", run: on(async (c, e) => {
@@ -1250,6 +1361,8 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       // 30 Nov (layer 4): the confirmation of what was signed goes to the company's alert targets, not in the answer only.
       // With the CFO's cancel window set (cooldown_until), a confirmation that reached no one holds the payment (item 2).
       if (out.confirmation && kit.confirmed) await kit.confirmed(c, out.confirmation, out.cooldown_until ?? null).catch(() => undefined);
+      // The signature verified: this key was used, counted once the confirmation above is out. Not in a visitor's test company, whose passkey lives an hour.
+      if (!c.caller!.tenantId.startsWith("t_try_") && out.status !== "refused" && typeof b.credential.id === "string") await kit.approvalKeyUsed?.(c, { keyId: b.credential.id.slice(0, 200), person: user, proposal: c.params[0]! });
       if (stopBefore !== null) {
         const after = await e.status();
         const now = after.emergency_stop ?? null;
@@ -1293,7 +1406,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       const paid = due ? await e.retry(c.params[0]!) : null;
       return json(200, { released: c.params[0]!, status: paid ? paid.status : "waits_in_window", settled: paid?.settled ?? null, ...(out.cooldown_until ? { cooldown_until: out.cooldown_until } : {}) });
     }) },
-    { method: "GET", path: "/v1/engine/policy/security", summary: "The company's Security settings area (X-PLAN-098, X-PLAN-099): its limits per agent, card and payee, four eyes, cooling-off, the post-quantum leg, the call-back and the second person for a loosening, each an existing CFO policy key with its label, unit, bounds and value as it stands. { groups: [{ id, settings: [{ key, label, unit, kind, choices?, min?, max?, value }] }], second_person_eur }.", need: "read", run: on(async (_c, e) => json(200, await e.securitySettings())) },
+    { method: "GET", path: "/v1/engine/policy/security", summary: "The company's Security settings area (X-PLAN-098, X-PLAN-099): its limits per agent, card and payee, four eyes, cooling-off, the post-quantum leg, the call-back, the second person for a loosening, the name check at the payee's bank and an unusual amount, and (only for a company that has co-signers) the bank key that opens only with them, each an existing CFO policy key with its label, unit, bounds and value as it stands. { groups: [{ id, settings: [{ key, label, unit, kind, choices?, min?, max?, value }] }], second_person_eur, cosigners: { count, currency, tiers: [{ above, sign }], stands } | null }.", need: "read", run: on(async (_c, e) => json(200, await e.securitySettings())) },
     { method: "POST", path: "/v1/engine/policy/security", summary: "Change the Security settings (a signed-in person with a fresh passkey check; never a key): { changes: [{ key, to }] } of the area's keys only. What tightens applies at once and is audited (policy.changed, tightened_at_once). The limit an agent pays alone (ap.alone_eur) counts only once signed: any change of it is a policy change for the CFO's passkey. What loosens needs a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count) and then goes as a policy change the CFO signs with the passkey over its exact terms; above approval.policy_sod_eur a second person signs too, and whoever asked never approves it. Every change is told to every owner. Answers { applied, proposed, proposal }; 403 step_up_required for a loosening without the fresh assertion (nothing changed), 409 with the reason when refused.", need: "admin", run: on(async (c, e) => {
       const user = signedIn(c);
       const b = await kit.body(c, SecurityChangeBody, 8_000);
@@ -1404,6 +1517,8 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       // Who imports it, on every audit row: the signed-in person, or the key (an admin key keeps its own id).
       const out = await e.importBankStatement(xml, who.kind === "session" ? { kind: "session", id: who.user ?? who.principal } : { kind: "key", id: who.principal }, closed !== null);
       if (closed && !out.ok && out.code === "no_bank_file") throw closed;
+      // Read. Who may not ask for a sync (the CFO) gets it here, as after an upload; its failure never unsays the import.
+      if (out.ok && !who.scopes.has("admin")) await e.sync().catch(() => undefined);
       return out.ok ? json(200, { statement: out.import }) : err(400, `${out.code}: ${out.reason}`);
     }) },
     { method: "GET", path: "/v1/payments/{id}/evidence", summary: "One agent payment's (a proposal's id, its invoice's or its transfer's) or agent card purchase's (its transaction id) dispute evidence pack, purser.dispute-evidence/v1 (docs/evidence-for-disputes.md): the mandate (the CFO's passkey signature over the exact terms with their hash and WebAuthn assertion, or the policy limit in force), what the agent did (payee, amount as a decimal string, currency, time, rail, request id), the checks code ran with their verdicts and row hashes, the intent commitment of each agent run behind it (never the prompt), and the audit-chain position; signed with the company's audit key, Ed25519 and ML-DSA. Answers { evidence }; check it offline with npm run verify-evidence. The company's own payments only (another company's answers 404); 409 when no key can sign it, when the approval on record does not stand (its signature, or the limit it was paid within), when the ledger does not match its latest signed audit checkpoint, or when its signed terms hold an unsalted hash of the payee's account (a bank file payment), which no pack carries. Read only. Test money only.", need: "read", run: on(async (c, e) => {

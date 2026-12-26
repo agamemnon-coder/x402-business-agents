@@ -7,7 +7,7 @@
 // replaced, or a key moved to another device; or if anyone but a signed-in owner with a fresh passkey pins one.
 // The quote is the one recorded from swtpm (test/fixtures/tpm2/), so its nonce is put on record as the engine's.
 import { mkdtempSync, readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { policyPcrDigest, parsePublic } from "../src/attest/tpm2.js";
 import type { DevicePolicy } from "../src/attest/deviceAttestation.js";
 import { openDb } from "../src/db/open.js";
@@ -20,7 +20,9 @@ import { loadOrCreateKeys, type NotaryKeys } from "../notary/src/keys.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pinOf } from "./support/notaryWorld.js";
-import { addPerson, stepUpHeaders, testCloud } from "./support/cloud.js";
+import { addPasskey, addPerson, aDayOn, signIn, stepUpHeaders, testCloud } from "./support/cloud.js";
+import { softEk, softTpm } from "./support/softTpm.js";
+import { REENROL_ALONE_MS, REENROL_TTL_MS } from "../src/notary/deviceFeed.js";
 
 const fx = (f: string) => readFileSync(new URL(`fixtures/tpm2/${f}`, import.meta.url));
 const NONCE = Buffer.from(fx("nonce.hex").toString().trim(), "hex").toString("base64url");
@@ -38,6 +40,13 @@ const evidence = () => ({
   ak_public: fx("ak.pub").toString("base64"), attest: fx("attest.bin").toString("base64"), signature: fx("sig.bin").toString("base64"),
   pcrs: Object.fromEntries([0, 2, 7, 11].map((p, i) => [String(p), fx("pcrs.bin").subarray(i * 32, (i + 1) * 32).toString("hex")])),
 });
+/** The laptop that is lost and comes back: one chip (its EK), and the new attestation key (AK) it made after its TPM was cleared. */
+const CHIP = softEk(), NEW_AK = softTpm();
+const backAs = (device: string, ak = NEW_AK, ek = CHIP) => ({ key_id: "cd".repeat(8), policy: policy({ device, ak_name: ak.akName, ek_name: ek.ekName }), ek_public: ek.ekPublic.toString("base64"), ak_public: ak.akPublic.toString("base64") });
+const answerOf = (credential: string, ak = NEW_AK, ek = CHIP) => ek.activate(Buffer.from(credential, "base64"), ak.akName);
+/** The hosted engine runs on the real clock (cloud/src/engine/node.ts): here that clock is the test cloud's. */
+const oneClock = (now: Date) => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(now); };
+afterEach(() => { vi.useRealTimers(); });
 const tmp = () => mkdtempSync(join(tmpdir(), "purser-feed-"));
 
 /** A company's engine on an in-memory ledger, its clock in the test's hands; N1 and N2's keys and their co-signatures. */
@@ -166,14 +175,14 @@ describe("the attestation feed: the engine's own record the payment guard reads"
 
   it("re-enrols a lost laptop's TPM (a new AK, a new name) only when a second, different person confirms (P07-020)", async () => {
     const e = engine();
-    await e.host.notaryDevice({ key_id: e.n2key, policy: policy() });
+    await e.host.notaryDevice({ key_id: e.n2key, policy: policy({ ek_name: CHIP.ekName }) });
     await e.host.notaryRevoke([], { device: DEVICE, revoked_at: NOW.toISOString(), report_sha256: "e".repeat(64) });
-    const back = { key_id: "cd".repeat(8), policy: policy({ device: "purser-n6-thinkpad", ak_name: `000b${"5".repeat(64)}` }) };
+    const back = backAs("purser-n6-thinkpad"), oldAk = { ak_public: fx("ak.pub").toString("base64") };
     const ann = { person: "u-ann", name: "Ann" }, bob = { person: "u-bob", name: "Bob" };
     // What two people cannot lift: the lost laptop's name, its old AK; and a TPM that is no lost laptop's is pinned the usual way.
-    expect(await e.host.notaryReenrolRequest({ key_id: "cd".repeat(8), policy: policy(), by: ann })).toMatchObject({ ok: false, reason: expect.stringMatching(/not enrolled again under its name/) });
-    expect(await e.host.notaryReenrolRequest({ key_id: "cd".repeat(8), policy: policy({ device: "purser-n6-thinkpad" }), by: ann })).toMatchObject({ ok: false, reason: expect.stringMatching(/TPM attestation key is purser-n2-thinkpad's/) });
-    expect(await e.host.notaryReenrolRequest({ key_id: "cd".repeat(8), policy: policy({ device: "purser-n6-thinkpad", ak_name: `000b${"5".repeat(64)}`, ek_name: `000b${"8".repeat(64)}` }), by: ann })).toMatchObject({ ok: false, reason: expect.stringMatching(/no lost laptop's/) });
+    expect(await e.host.notaryReenrolRequest({ ...back, policy: policy({ ek_name: CHIP.ekName }), ...oldAk, by: ann })).toMatchObject({ ok: false, reason: expect.stringMatching(/not enrolled again under its name/) });
+    expect(await e.host.notaryReenrolRequest({ ...back, policy: policy({ device: "purser-n6-thinkpad", ek_name: CHIP.ekName }), ...oldAk, by: ann })).toMatchObject({ ok: false, reason: expect.stringMatching(/TPM attestation key is purser-n2-thinkpad's/) });
+    expect(await e.host.notaryReenrolRequest({ ...backAs("purser-n6-thinkpad", NEW_AK, softEk()), by: ann })).toMatchObject({ ok: false, reason: expect.stringMatching(/no lost laptop's/) });
     const asked = await e.host.notaryReenrolRequest({ ...back, by: ann });
     if (!asked.ok) throw new Error(asked.reason);
     expect(asked).toMatchObject({ device: "purser-n6-thinkpad", lost_device: DEVICE });
@@ -182,10 +191,10 @@ describe("the attestation feed: the engine's own record the payment guard reads"
     // The same person (the same account, or another account under the same name) cannot confirm.
     expect(await e.host.notaryReenrolConfirm({ reenrolment_id: asked.reenrolment_id, by: ann, owners: OWNERS })).toMatchObject({ ok: false, reason: expect.stringMatching(/two different people/) });
     expect(await e.host.notaryReenrolConfirm({ reenrolment_id: asked.reenrolment_id, by: { person: "u-ann-2", name: " ann " }, owners: OWNERS })).toMatchObject({ ok: false, reason: expect.stringMatching(/two different people/) });
-    // After a day it has expired.
-    e.clock.now = new Date(NOW.getTime() + 24 * 3_600_000 + 1);
+    // After its time it has expired.
+    e.clock.now = new Date(NOW.getTime() + REENROL_TTL_MS + 1);
     expect(await e.host.notaryReenrolConfirm({ reenrolment_id: asked.reenrolment_id, by: bob, owners: OWNERS })).toMatchObject({ ok: false, reason: expect.stringMatching(/no such re-enrolment waiting/) });
-    // From here on a day later: the expired one no longer waits, so another may be asked.
+    // From here on later: the expired one no longer waits, so another may be asked.
     // Cancelled by an owner: never confirmed.
     const again = await e.host.notaryReenrolRequest({ ...back, by: ann });
     if (!again.ok) throw new Error(again.reason);
@@ -194,11 +203,12 @@ describe("the attestation feed: the engine's own record the payment guard reads"
     // A second person confirms: pinned once; a second confirmation does nothing.
     const third = await e.host.notaryReenrolRequest({ ...back, by: ann });
     if (!third.ok) throw new Error(third.reason);
+    expect(await e.host.notaryReenrolProve({ reenrolment_id: third.reenrolment_id, answer: answerOf(third.credential)!, by: ann })).toMatchObject({ ok: true, lost_device: DEVICE });
     expect(await e.host.notaryReenrolConfirm({ reenrolment_id: third.reenrolment_id, by: bob, owners: OWNERS })).toMatchObject({ ok: true, device: "purser-n6-thinkpad", key_id: "cd".repeat(8), lost_device: DEVICE, requested_by: "u-ann", confirmed_by: "u-bob" });
     expect(await e.host.notaryReenrolConfirm({ reenrolment_id: third.reenrolment_id, by: { person: "u-cat", name: "Cat" }, owners: OWNERS })).toMatchObject({ ok: false, reason: expect.stringMatching(/no such re-enrolment waiting/) });
     expect(await e.host.notaryAttestNonce("purser-n6-thinkpad")).toMatchObject({ ok: true });
     expect(e.db.prepare("SELECT event FROM audit_log WHERE event LIKE 'notary.device_reenrol%' ORDER BY seq").all()).toEqual([
-      { event: "notary.device_reenrol_requested" }, { event: "notary.device_reenrol_requested" }, { event: "notary.device_reenrol_cancelled" }, { event: "notary.device_reenrol_requested" }, { event: "notary.device_reenrolled" },
+      { event: "notary.device_reenrol_requested" }, { event: "notary.device_reenrol_requested" }, { event: "notary.device_reenrol_cancelled" }, { event: "notary.device_reenrol_requested" }, { event: "notary.device_reenrol_tpm_proved" }, { event: "notary.device_reenrolled" },
     ]);
     // A malformed id is refused before anything is read.
     expect(await e.host.notaryReenrolConfirm({ reenrolment_id: "x'; DROP TABLE notary_reenrolments; --", by: bob, owners: OWNERS })).toMatchObject({ ok: false });
@@ -206,10 +216,11 @@ describe("the attestation feed: the engine's own record the payment guard reads"
 
   it("re-checks every pinning rule when the second person confirms: a key pinned elsewhere in the meantime is refused (P07-020)", async () => {
     const e = engine();
-    await e.host.notaryDevice({ key_id: e.n2key, policy: policy() });
+    await e.host.notaryDevice({ key_id: e.n2key, policy: policy({ ek_name: CHIP.ekName }) });
     await e.host.notaryRevoke([], { device: DEVICE, revoked_at: NOW.toISOString(), report_sha256: "e".repeat(64) });
-    const asked = await e.host.notaryReenrolRequest({ key_id: "cd".repeat(8), policy: policy({ device: "purser-n6-thinkpad", ak_name: `000b${"5".repeat(64)}` }), by: { person: "u-ann", name: "Ann" } });
+    const asked = await e.host.notaryReenrolRequest({ ...backAs("purser-n6-thinkpad"), by: { person: "u-ann", name: "Ann" } });
     if (!asked.ok) throw new Error(asked.reason);
+    await e.host.notaryReenrolProve({ reenrolment_id: asked.reenrolment_id, answer: answerOf(asked.credential)!, by: { person: "u-ann", name: "Ann" } });
     expect(await e.host.notaryDevice({ key_id: "cd".repeat(8), policy: policy({ device: "purser-n8-thinkpad", ak_name: `000b${"9".repeat(64)}`, ek_name: `000b${"a".repeat(64)}` }) })).toMatchObject({ ok: true });
     expect(await e.host.notaryReenrolConfirm({ reenrolment_id: asked.reenrolment_id, by: { person: "u-bob", name: "Bob" }, owners: OWNERS })).toMatchObject({ ok: false, reason: expect.stringMatching(/already pinned to purser-n8-thinkpad/) });
     // Nothing half-done: the re-enrolment still waits, and nothing was pinned for the device.
@@ -313,12 +324,12 @@ describe("the routes: an owner with a fresh passkey pins a laptop; a key cannot"
     try {
       c.clock.now = new Date(NOW);
       const north = await c.tenant("north");
-      const pinned = await c.req("POST", "/v1/engine/notary/devices", { key: north.session, headers: await stepUpHeaders(c, north.session, north.ownerPasskey), body: { key_id: "ab".repeat(8), policy: policy() } });
+      const pinned = await c.req("POST", "/v1/engine/notary/devices", { key: north.session, headers: await stepUpHeaders(c, north.session, north.ownerPasskey), body: { key_id: "ab".repeat(8), policy: policy({ ek_name: CHIP.ekName }) } });
       expect(pinned.status, JSON.stringify(pinned.json)).toBe(200);
       await c.env.engine!(north.id).notaryRevoke([], { device: DEVICE, revoked_at: NOW.toISOString(), report_sha256: "e".repeat(64) });
-      const body = { key_id: "cd".repeat(8), policy: policy({ device: "purser-n6-thinkpad", ak_name: `000b${"5".repeat(64)}` }) };
+      const body = backAs("purser-n6-thinkpad");
       // One owner alone: the usual pin is refused.
-      const alone = await c.req("POST", "/v1/engine/notary/devices", { key: north.session, headers: await stepUpHeaders(c, north.session, north.ownerPasskey), body });
+      const alone = await c.req("POST", "/v1/engine/notary/devices", { key: north.session, headers: await stepUpHeaders(c, north.session, north.ownerPasskey), body: { key_id: body.key_id, policy: body.policy } });
       expect(alone.status).toBe(409);
       expect(alone.json.error).toMatch(/two people/);
       // Asking: an owner with a fresh passkey only.
@@ -327,12 +338,29 @@ describe("the routes: an owner with a fresh passkey pins a laptop; a key cannot"
       expect(noStep.status).not.toBe(200);
       const cfo = await addPerson(c, "north", north.session, "cfo", "Carla CFO");
       const viewer = await addPerson(c, "north", north.session, "viewer", "Vic Viewer");
+      await aDayOn(c, "north", north, cfo, viewer); oneClock(c.clock.now); // a second person is one who decided here for a day already
       expect((await c.req("POST", "/v1/engine/notary/devices/reenrolments", { key: cfo.session, headers: await stepUpHeaders(c, cfo.session, cfo.passkey), body })).status).toBe(403);
       const asked = await c.req("POST", "/v1/engine/notary/devices/reenrolments", { key: north.session, headers: await stepUpHeaders(c, north.session, north.ownerPasskey), body });
       expect(asked.status, JSON.stringify(asked.json)).toBe(200);
       expect(asked.json).toMatchObject({ device: "purser-n6-thinkpad", lost_device: DEVICE });
       const id = asked.json.reenrolment_id as string;
-      const confirm = `/v1/engine/notary/devices/reenrolments/${id}/confirm`;
+      const confirm = `/v1/engine/notary/devices/reenrolments/${id}/confirm`, proof = `/v1/engine/notary/devices/reenrolments/${id}/proof`;
+      // Every owner was told, so the wait of the one who asked runs; the laptop has not answered yet, so nobody confirms.
+      expect(asked.json.alone_from).toBe(new Date(c.clock.now.getTime() + REENROL_ALONE_MS).toISOString());
+      const early = await c.req("POST", confirm, { key: cfo.session, headers: await stepUpHeaders(c, cfo.session, cfo.passkey) });
+      expect([early.status, early.json.error]).toEqual([409, expect.stringMatching(/has not shown yet that it is the same TPM/)]);
+      const answer = answerOf(asked.json.credential as string)!;
+      expect((await c.req("POST", proof, { key: north.key, body: { answer } })).status).toBe(403);
+      expect((await c.req("POST", proof, { key: cfo.session, headers: await stepUpHeaders(c, cfo.session, cfo.passkey), body: { answer } })).status).toBe(403);
+      expect((await c.req("POST", proof, { key: north.session, headers: await stepUpHeaders(c, north.session, north.ownerPasskey), body: { answer: "0".repeat(64) } })).status).toBe(409);
+      const proved = await c.req("POST", proof, { key: north.session, headers: await stepUpHeaders(c, north.session, north.ownerPasskey), body: { answer } });
+      expect(proved.status, JSON.stringify(proved.json)).toBe(200);
+      // What each sees: the CFO may confirm, the one who asked waits; a viewer and a key see nothing.
+      const seen = async (key: string) => (await c.req("GET", "/v1/engine/notary/devices/reenrolments", { key })).json.reenrolments as { can_confirm: boolean; why_not: string | null; mine: boolean }[];
+      expect(await seen(cfo.session)).toEqual([expect.objectContaining({ id, lost_device: DEVICE, proved: true, mine: false, can_confirm: true, why_not: null })]);
+      expect(await seen(north.session)).toEqual([expect.objectContaining({ mine: true, can_confirm: false, why_not: "wait" })]);
+      expect((await c.req("GET", "/v1/engine/notary/devices/reenrolments", { key: viewer.session })).status).toBe(403);
+      expect((await c.req("GET", "/v1/engine/notary/devices/reenrolments", { key: north.key })).status).toBe(403);
       // The asker cannot confirm; a viewer cannot; the CFO without a fresh passkey cannot; a malformed id is 404.
       const self = await c.req("POST", confirm, { key: north.session, headers: await stepUpHeaders(c, north.session, north.ownerPasskey) });
       expect(self.status).toBe(409);
@@ -353,19 +381,132 @@ describe("the routes: an owner with a fresh passkey pins a laptop; a key cannot"
 
   it("refuses (money-path review): one TPM pinned as two devices, two waiting re-enrolments of one laptop, an asker no longer an owner", async () => {
     const e = engine();
-    await e.host.notaryDevice({ key_id: e.n2key, policy: policy() });
+    await e.host.notaryDevice({ key_id: e.n2key, policy: policy({ ek_name: CHIP.ekName }) });
     // The same EK under another name while the first laptop is not lost: one laptop is one device.
-    expect(await e.host.notaryDevice({ key_id: "cd".repeat(8), policy: policy({ device: "purser-n6-thinkpad", ak_name: `000b${"5".repeat(64)}` }) })).toMatchObject({ ok: false, reason: expect.stringMatching(/already pinned as purser-n2-thinkpad/) });
+    expect(await e.host.notaryDevice({ key_id: "cd".repeat(8), policy: policy({ device: "purser-n6-thinkpad", ak_name: `000b${"5".repeat(64)}`, ek_name: CHIP.ekName }) })).toMatchObject({ ok: false, reason: expect.stringMatching(/already pinned as purser-n2-thinkpad/) });
     await e.host.notaryRevoke([], { device: DEVICE, revoked_at: NOW.toISOString(), report_sha256: "e".repeat(64) });
     const ann = { person: "u-ann", name: "Ann" }, bob = { person: "u-bob", name: "Bob" };
-    const asked = await e.host.notaryReenrolRequest({ key_id: "cd".repeat(8), policy: policy({ device: "purser-n6-thinkpad", ak_name: `000b${"5".repeat(64)}` }), by: ann });
+    const asked = await e.host.notaryReenrolRequest({ ...backAs("purser-n6-thinkpad"), by: ann });
     if (!asked.ok) throw new Error(asked.reason);
+    await e.host.notaryReenrolProve({ reenrolment_id: asked.reenrolment_id, answer: answerOf(asked.credential)!, by: ann });
     // A second re-enrolment of the same lost laptop, another policy: refused while the first waits.
-    expect(await e.host.notaryReenrolRequest({ key_id: "ef".repeat(8), policy: policy({ device: "purser-n7-thinkpad", ak_name: `000b${"7".repeat(64)}` }), by: ann })).toMatchObject({ ok: false, reason: expect.stringMatching(/waiting already/) });
+    expect(await e.host.notaryReenrolRequest({ ...backAs("purser-n7-thinkpad", softTpm()), key_id: "ef".repeat(8), by: ann })).toMatchObject({ ok: false, reason: expect.stringMatching(/waiting already/) });
     // The asker removed as owner since: refused, nothing pinned; without the owners' list neither.
     expect(await e.host.notaryReenrolConfirm({ reenrolment_id: asked.reenrolment_id, by: bob, owners: ["u-bob"] })).toMatchObject({ ok: false, reason: expect.stringMatching(/no longer an owner/) });
     expect(await e.host.notaryReenrolConfirm({ reenrolment_id: asked.reenrolment_id, by: bob, owners: [] })).toMatchObject({ ok: false });
     expect(e.db.prepare("SELECT device FROM notary_device_policies WHERE device = 'purser-n6-thinkpad'").all()).toEqual([]);
     expect(await e.host.notaryReenrolConfirm({ reenrolment_id: asked.reenrolment_id, by: bob, owners: ["u-ann", "u-bob"] })).toMatchObject({ ok: true });
+  });
+
+  it("refuses (P07-020): another TPM. A made-up EK or AK, a copied EK whose TPM is not there, an AK of another TPM: nobody can confirm", async () => {
+    const e = engine(), ann = { person: "u-ann", name: "Ann" }, bob = { person: "u-bob", name: "Bob" };
+    await e.host.notaryDevice({ key_id: e.n2key, policy: policy({ ek_name: CHIP.ekName }) });
+    await e.host.notaryRevoke([], { device: DEVICE, revoked_at: NOW.toISOString(), report_sha256: "e".repeat(64) });
+    const back = backAs("purser-n6-thinkpad"), other = softEk(), theirs = softTpm();
+    // The keys sent are not the ones the policy names.
+    expect(await e.host.notaryReenrolRequest({ ...back, ek_public: other.ekPublic.toString("base64"), by: ann })).toMatchObject({ ok: false, reason: expect.stringMatching(/this is another TPM/) });
+    expect(await e.host.notaryReenrolRequest({ ...back, ak_public: theirs.akPublic.toString("base64"), by: ann })).toMatchObject({ ok: false, reason: expect.stringMatching(/the AK sent is not/) });
+    // An AK that is no restricted signing key of a TPM (here: the EK itself) is none.
+    expect(await e.host.notaryReenrolRequest({ ...back, policy: { ...back.policy, ak_name: CHIP.ekName }, ak_public: back.ek_public, by: ann })).toMatchObject({ ok: false, reason: expect.stringMatching(/not a restricted signing key/) });
+    // The EK is public, so anyone can send it: another TPM does not open the credential, and the right one not for another AK.
+    const asked = await e.host.notaryReenrolRequest({ ...back, by: ann });
+    if (!asked.ok) throw new Error(asked.reason);
+    expect(answerOf(asked.credential, NEW_AK, other)).toBeNull();
+    expect(answerOf(asked.credential, theirs)).toBeNull();
+    for (const answer of ["0".repeat(64), "f".repeat(63), ""]) expect(await e.host.notaryReenrolProve({ reenrolment_id: asked.reenrolment_id, answer, by: ann })).toMatchObject({ ok: false });
+    // Without the answer neither two people nor the wait let it in.
+    await e.host.notaryReenrolTold(asked.reenrolment_id);
+    expect(await e.host.notaryReenrolConfirm({ reenrolment_id: asked.reenrolment_id, by: bob, owners: OWNERS })).toMatchObject({ ok: false, reason: expect.stringMatching(/not shown yet that it is the same TPM/) });
+    e.clock.now = new Date(NOW.getTime() + REENROL_ALONE_MS);
+    expect(await e.host.notaryReenrolConfirm({ reenrolment_id: asked.reenrolment_id, by: ann, owners: OWNERS })).toMatchObject({ ok: false, reason: expect.stringMatching(/not shown yet that it is the same TPM/) });
+    // The answer of an earlier request is not the answer of this one.
+    await e.host.notaryReenrolCancel({ reenrolment_id: asked.reenrolment_id, by: ann });
+    const again = await e.host.notaryReenrolRequest({ ...back, by: ann });
+    if (!again.ok) throw new Error(again.reason);
+    expect(await e.host.notaryReenrolProve({ reenrolment_id: again.reenrolment_id, answer: answerOf(asked.credential)!, by: ann })).toMatchObject({ ok: false, reason: expect.stringMatching(/not that of the lost laptop's TPM/) });
+    expect(e.db.prepare("SELECT device FROM notary_device_policies WHERE device = 'purser-n6-thinkpad'").all()).toEqual([]);
+    // Only the secret's hash is kept.
+    expect(JSON.stringify(e.db.prepare("SELECT * FROM notary_reenrolments").all())).not.toContain(answerOf(again.credential)!);
+  });
+
+  it("one person alone (P07-020): only after three days, counted from when every owner was told; not told, never", async () => {
+    const e = engine(), ann = { person: "u-ann", name: "Ann" };
+    await e.host.notaryDevice({ key_id: e.n2key, policy: policy({ ek_name: CHIP.ekName }) });
+    await e.host.notaryRevoke([], { device: DEVICE, revoked_at: NOW.toISOString(), report_sha256: "e".repeat(64) });
+    const ask = async () => { const r = await e.host.notaryReenrolRequest({ ...backAs("purser-n6-thinkpad"), by: ann }); if (!r.ok) throw new Error(r.reason); await e.host.notaryReenrolProve({ reenrolment_id: r.reenrolment_id, answer: answerOf(r.credential)!, by: ann }); return r.reenrolment_id; };
+    const alone = (id: string, by = ann) => e.host.notaryReenrolConfirm({ reenrolment_id: id, by, owners: OWNERS });
+    const at = (ms: number) => { e.clock.now = new Date(NOW.getTime() + ms); };
+    // The owners could not be told: waiting does not help.
+    const untold = await ask();
+    at(REENROL_ALONE_MS + 1);
+    expect(await alone(untold)).toMatchObject({ ok: false, reason: expect.stringMatching(/two different people, and the owners were not told/) });
+    await e.host.notaryReenrolCancel({ reenrolment_id: untold, by: ann });
+    // Told an hour after it was asked: the three days begin then, and telling again does not move them.
+    at(0);
+    const id = await ask();
+    at(3_600_000);
+    const told = await e.host.notaryReenrolTold(id);
+    expect(told).toEqual({ ok: true, alone_from: new Date(NOW.getTime() + 3_600_000 + REENROL_ALONE_MS).toISOString() });
+    at(7_200_000);
+    expect(await e.host.notaryReenrolTold(id)).toEqual(told);
+    at(3_600_000 + REENROL_ALONE_MS - 1);
+    expect(await alone(id)).toMatchObject({ ok: false, reason: expect.stringMatching(/cannot confirm yet/) });
+    // Another account under the same name is no second person, and not the one who asked either.
+    at(3_600_000 + REENROL_ALONE_MS);
+    expect(await alone(id, { person: "u-ann-2", name: "ANN" })).toMatchObject({ ok: false, reason: expect.stringMatching(/under another account/) });
+    // No longer an owner: refused, also after the wait.
+    expect(await e.host.notaryReenrolConfirm({ reenrolment_id: id, by: ann, owners: ["u-bob"] })).toMatchObject({ ok: false, reason: expect.stringMatching(/no longer an owner/) });
+    expect(await alone(id)).toMatchObject({ ok: true, device: "purser-n6-thinkpad", lost_device: DEVICE, alone: true });
+    expect(JSON.parse((e.db.prepare("SELECT payload_json FROM audit_log WHERE event = 'notary.device_reenrolled'").get() as { payload_json: string }).payload_json)).toMatchObject({ requested_by: "u-ann", confirmed_by: "u-ann", alone: true });
+    // And one an owner stopped is never let in, however long it waits.
+    expect(await e.host.notaryReenrolments()).toEqual([]);
+  });
+
+  it("a re-enrolment asked before the TPM had to answer (an older ledger's row) is never confirmed", async () => {
+    const e = engine();
+    await e.host.notaryDevice({ key_id: e.n2key, policy: policy({ ek_name: CHIP.ekName }) });
+    await e.host.notaryRevoke([], { device: DEVICE, revoked_at: NOW.toISOString(), report_sha256: "e".repeat(64) });
+    e.db.exec("CREATE TABLE notary_reenrolments (id TEXT PRIMARY KEY, device TEXT NOT NULL, key_id TEXT NOT NULL, policy_json TEXT NOT NULL, lost_device TEXT NOT NULL, requested_by TEXT NOT NULL, requested_name TEXT NOT NULL, requested_at TEXT NOT NULL, expires_at TEXT NOT NULL, confirmed_by TEXT, confirmed_at TEXT, cancelled_by TEXT, cancelled_at TEXT)");
+    const id = `r${"A".repeat(22)}`, b = backAs("purser-n6-thinkpad");
+    e.db.prepare("INSERT INTO notary_reenrolments (id, device, key_id, policy_json, lost_device, requested_by, requested_name, requested_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(id, b.policy.device, b.key_id, JSON.stringify(b.policy), DEVICE, "u-ann", "Ann", NOW.toISOString(), new Date(NOW.getTime() + 3_600_000).toISOString());
+    expect(await e.host.notaryReenrolConfirm({ reenrolment_id: id, by: { person: "u-bob", name: "Bob" }, owners: OWNERS })).toMatchObject({ ok: false, reason: expect.stringMatching(/not shown yet/) });
+    expect(await e.host.notaryReenrolProve({ reenrolment_id: id, answer: "0".repeat(64), by: { person: "u-ann", name: "Ann" } })).toMatchObject({ ok: false });
+  });
+
+  it("refuses (P07-020): a second person who is new. An account or a passkey the asker made just before confirms nothing; alone it is three days, and every owner and CFO was told", async () => {
+    const c = testCloud({ engine: true });
+    try {
+      c.clock.now = new Date(NOW);
+      const north = await c.tenant("north");
+      const bea = await addPerson(c, "north", north.session, "owner", "Bea Owner");
+      const up = async (p: { session: string; passkey: Parameters<typeof stepUpHeaders>[2] }) => ({ key: p.session, headers: await stepUpHeaders(c, p.session, p.passkey) });
+      const own = () => ({ session: north.session, passkey: north.ownerPasskey });
+      expect((await c.req("POST", "/v1/engine/notary/devices", { ...(await up(own())), body: { key_id: "ab".repeat(8), policy: policy({ ek_name: CHIP.ekName }) } })).status).toBe(200);
+      await c.env.engine!(north.id).notaryRevoke([], { device: DEVICE, revoked_at: NOW.toISOString(), report_sha256: "e".repeat(64) });
+      await aDayOn(c, "north", north, bea);
+      oneClock(c.clock.now);
+      const fresh = await addPerson(c, "north", north.session, "cfo", "Finn Fresh");
+      const put = await addPasskey(c, "north", north.session, bea.id); // the asker's own passkey, in Bea's account
+      const asked = await c.req("POST", "/v1/engine/notary/devices/reenrolments", { ...(await up(own())), body: backAs("purser-n6-thinkpad") });
+      expect(asked.status, JSON.stringify(asked.json)).toBe(200);
+      const at = `/v1/engine/notary/devices/reenrolments/${asked.json.reenrolment_id as string}`;
+      expect((await c.req("POST", `${at}/proof`, { ...(await up(own())), body: { answer: answerOf(asked.json.credential as string)! } })).status).toBe(200);
+      for (const p of [fresh, { session: await signIn(c, "north", put), passkey: put }]) {
+        const r = await c.req("POST", `${at}/confirm`, await up(p));
+        expect([r.status, r.json.error]).toEqual([409, expect.stringMatching(/for a day before it was asked for/)]);
+      }
+      // Told: the owners and the CFO, by the event every owner reads.
+      const events = (await c.req("GET", "/v1/security/events?limit=50", { key: north.session })).json.items as { kind: string; detail: { owners_told?: string } }[];
+      const told = events.find((x) => x.kind === "notary.device_reenrol_requested")!;
+      for (const id of [bea.id, fresh.id]) expect(told.detail.owners_told).toContain(id);
+      // Alone: refused before the time, taken after it.
+      expect((await c.req("POST", `${at}/confirm`, await up(own()))).json.error).toMatch(/cannot confirm yet/);
+      c.clock.now = new Date(asked.json.alone_from as string);
+      oneClock(c.clock.now);
+      north.session = await signIn(c, "north", north.ownerPasskey);
+      const ok = await c.req("POST", `${at}/confirm`, await up(own()));
+      expect(ok.status, JSON.stringify(ok.json)).toBe(200);
+      expect(ok.json).toMatchObject({ device: "purser-n6-thinkpad", lost_device: DEVICE });
+    } finally { c.close(); }
   });
 });

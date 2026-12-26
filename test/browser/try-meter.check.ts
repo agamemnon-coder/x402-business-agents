@@ -183,7 +183,8 @@ async function walk(width: number, live: boolean): Promise<void> {
     await page.evaluate(`for (const el of document.querySelectorAll(".shot-hidden")) { el.classList.remove("shot-hidden"); el.style.removeProperty("visibility"); }`);
     if (opts.drawer) await page.locator(".pv-rail-h").click().catch(() => undefined);
   };
-  await gotoLoaded(page, `${ORIGIN}/try/full`);
+  // 24 Dec 2026: the frame this walks (the rail, the step bar) is recording mode's now; plain /try/full is the one slip (test/browser/one-slip.check.ts).
+  await gotoLoaded(page, `${ORIGIN}/try/full?present=1`);
   await page.waitForTimeout(600);
   await shot("0-start");
   await click(/Start: Pay an invoice/);

@@ -492,8 +492,8 @@
    "id": "P02-024",
    "title": "Rotation, expiry, revocation, compromise recovery and crypto migration",
    "status": "partial",
-   "evidence": "docs/security/key-rotation.md; src/crypto/rotation/engine.ts; test/key-rotation.test.ts; cloud/src/keyExpiry.ts",
-   "gap": "The page lists what it does not do yet; rotation is not wired for every key and none has run in production.",
+   "evidence": "docs/security/key-rotation.md; src/crypto/rotation/engine.ts; cloud/src/engine/checkpoints.ts (a company's checkpoint key changes by itself after 335 days); cloud/src/keyExpiry.ts; test/key-rotation.test.ts; test/cloud-checkpoint-yearly.test.ts",
+   "gap": "Not by itself: a notary's pinned keys (people sign that), the runner's own checkpointer and a kept bring-your-own data key. No rotation has run in production.",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -642,8 +642,8 @@
    "id": "P03-012",
    "title": "Independent key generation and custody per leg where trust independence is needed",
    "status": "partial",
-   "evidence": "src/anchor/rootSeal.ts (three independent legs); docs/security/key-custody.md; src/crypto/signer/awsKms.ts",
-   "gap": "Anchor seal legs are independent; the runner checkpoint ML-DSA key is derived from its Ed25519 seed and KMS legs are not wired.",
+   "evidence": "src/anchor/rootSeal.ts (three independent legs); src/audit/pqSeed.ts; src/audit/checkpointer.ts; docs/security/key-custody.md; docs/runbook.md; src/crypto/signer/awsKms.ts; test/audit-checkpoint-own-pq-key.test.ts",
+   "gap": "The runner's checkpoint can have an ML-DSA key made apart from its Ed25519 key; an older chain keeps the derived one until it is rotated. Purser Cloud still derives both of a company's keys from one secret, and the KMS legs are not wired.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -672,8 +672,8 @@
    "id": "P03-015",
    "title": "Bind algorithm suite and negotiation transcript against downgrade and algorithm confusion",
    "status": "partial",
-   "evidence": "src/config/cryptoAgility.ts; formal/ApprovalMut_no_downgrade_check.cfg; src/crypto/agentIdentitySuite.ts",
-   "gap": "Suite is bound in approvals and models; TLS negotiation is the library's, no transcript binding for it.",
+   "evidence": "src/config/cryptoAgility.ts; formal/ApprovalMut_no_downgrade_check.cfg; src/crypto/agentIdentitySuite.ts; src/crypto/pqChannelRequest.ts",
+   "gap": "The suite is bound in approvals and models, and our own channels to the notaries sign the TLS exporter with both keys; TLS to a partner or ending at Cloudflare gives no transcript to bind.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -862,8 +862,8 @@
    "id": "P03-034",
    "title": "Formal verification of hybrid combiner, enrollment, transaction binding and anti-downgrade",
    "status": "partial",
-   "evidence": "formal/tamarin/pap1.spthy; formal/ApprovalQuantum.cfg; docs/evidence/formal-approval-model.json",
-   "gap": "Transaction binding and downgrade are model-checked; the X-Wing combiner and enrollment are not formally verified here.",
+   "evidence": "formal/HybridGuard.tla; formal/PurserHybridSeal.tla; formal/PurserLegBinding.tla; formal/vectors/hybrid.json; formal/tamarin/pap1.spthy; docs/evidence/formal-model.md; test/formal-hybrid-conformance.test.ts",
+   "gap": "The combiner, enrolment, binding and downgrade are model-checked and their vectors replayed against the code; this is a symbolic model, not a computational proof of X-Wing, ML-KEM or SHA-3.",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -1062,8 +1062,8 @@
    "id": "P04-017",
    "title": "Secret vault, dynamic credentials and short-lived access tokens",
    "status": "partial",
-   "evidence": "src/policy/agentTokens.ts (agent tokens); docs/security/key-management.md#inventory; docs/security/asvs-l2.md (V2.10.1)",
-   "gap": "Secrets live in Worker secrets and env vars; RELAY_TOKEN and the sync key are long-lived; no vault or dynamic credentials.",
+   "evidence": "src/policy/agentTokens.ts (agent tokens); src/relay/runnerKey.ts; worker/src/relaySig.ts; docs/security/key-management.md#inventory; docs/security/asvs-l2.md (V2.10.1); test/relay-runner-key.test.ts",
+   "gap": "No vault and no dynamic partner credentials: secrets live in Worker secrets and environment variables. The relay token alone is no longer enough once the runner has a key of its own.",
    "owner": "code",
    "priority": "P1",
    "effort": "L"
@@ -1112,8 +1112,8 @@
    "id": "P04-022",
    "title": "Service-account credential rotation without downtime",
    "status": "partial",
-   "evidence": "cloud/src/sealed.ts (old key still read); test/cloud-seal-rotation.test.ts; docs/security/asvs-l2.md (V2.10.1); RELAY_TOKEN rotates without downtime (11 Dec 2026): the relay takes a sync under RELAY_TOKEN or RELAY_TOKEN_NEXT during the overlap (worker/src/core.ts, test/relay-signed-sync.test.ts), steps in docs/security/key-management.md",
-   "gap": "Rotation of the relay token is a manual overlap, not automated; other service credentials have no overlap.",
+   "evidence": "cloud/src/sealingChange.ts; src/cli/sealingKey.ts; cloud/src/sealed.ts; cloud/src/tenantDek.ts; docs/security/key-management.md; worker/src/core.ts (RELAY_TOKEN_NEXT); test/cloud-sealing-change.test.ts; test/cloud-seal-rotation.test.ts; test/relay-signed-sync.test.ts",
+   "gap": "The two sealing keys and the relay token change without downtime, each started and ended by hand; other service credentials have no overlap.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -1132,8 +1132,8 @@
    "id": "P04-024",
    "title": "Key access logs, alerts and independent audit trail",
    "status": "partial",
-   "evidence": "src/keylog/; docs/security/key-transparency.md; src/lib/securityEvents.ts; cloud/src/keyLogView.ts",
-   "gap": "Approving keys are in a hash-chained log; KMS access logs, alerts on key use and a live witness do not exist.",
+   "evidence": "src/keylog/; cloud/src/keyUse.ts; GET /v1/security/key-use; cloud/src/ownerNotice.ts; docs/security/key-transparency.md; src/lib/securityEvents.ts; cloud/src/keyLogView.ts; test/cloud-key-use.test.ts",
+   "gap": "Uses of approval keys and of the key that opens a company's data are counted, and owners hear of an unusual one. A cloud KMS's own logs are not read, other passkey signatures and approvals on the runner are not counted, and there is no live outside witness.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -1271,9 +1271,9 @@
   {
    "id": "P05-009",
    "title": "Measured Boot with event-log verification, nonce-bound TPM quotes and independent verifier",
-   "status": "partial",
-   "evidence": "src/attest/tpm2.ts; src/notary/deviceFeed.ts; test/attest-tpm2.test.ts; test/notary-attestation-feed.test.ts",
-   "gap": "Nonce-bound quote verification is tested with fixtures; full event-log replay and an independent verifier are missing.",
+   "status": "done",
+   "evidence": "src/attest/eventLog.ts and src/attest/deviceAttestation.ts on the engine's own feed (src/notary/deviceFeed.ts); scripts/verify-laptop-evidence.py, a second checker that shares no code with the engine; test/laptop-measured-boot.test.ts gives both the same good and bad evidence; test/attest-tpm2.test.ts",
+   "gap": "Nobody outside Purser runs the second checker as a service. N1's own link check asks for no boot log. The laptop's real boot log has not been read.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -1392,9 +1392,9 @@
    "id": "P05-021",
    "title": "Cold-boot, suspend/hibernate, RAM exposure and power-state security review",
    "status": "partial",
-   "evidence": "docs/security/purser-os-hardening.md#3 (auto reboot after 18 h); appliance/mkosi.extra/usr/lib/systemd/logind.conf.d/50-purser.conf; docs/security/purser-os-next.md (#2); appliance/mkosi.extra/usr/lib/systemd/logind.conf.d/50-purser.conf (lid powers off by default); appliance/shell/src/settings.ts defaults",
-   "gap": "Lid-close powers off by default and hibernate is off; no cold-boot test on hardware.",
-   "owner": "code",
+   "evidence": "docs/security/purser-os-hardening.md#9 (state by state); appliance/mkosi.extra/usr/lib/systemd/sleep.conf.d/50-purser.conf (no hibernation of any kind); appliance/mkosi.extra/usr/libexec/purser/purser-ram-wipe (asks the firmware on every boot to wipe RAM at the next start); appliance/mkosi.extra/usr/lib/systemd/logind.conf.d/50-purser.conf; test/purser-os-power-states.test.ts",
+   "gap": "The review and the settings are done. Not tested on hardware: whether the firmware honours the wipe, and a cold-boot attempt.",
+   "owner": "owner",
    "priority": "P2",
    "effort": "S"
   },
@@ -1512,8 +1512,8 @@
    "id": "P05-033",
    "title": "Remote attestation freshness, reference measurements, device revocation, verifier independence",
    "status": "partial",
-   "evidence": "src/notary/deviceFeed.ts; src/attest/deviceAttestation.ts; cloud/src/deviceLost.ts; test/notary-attestation-feed.test.ts; AMD CRL now required (ASK/ASVK revoked refused)",
-   "gap": "Verifier is Purser's own engine (not independent); EK binding for re-enrolment open.",
+   "evidence": "src/notary/deviceFeed.ts (a nonce once, five minutes; measurements withdrawn at once; a lost device refused for good); src/attest/releaseKey.ts (a new release needs no new pin); src/attest/deviceAttestation.ts; cloud/src/deviceLost.ts; test/laptop-measured-boot.test.ts; test/notary-attestation-feed.test.ts",
+   "gap": "The checker that decides is Purser's own engine; the independent one checks afterwards. N1 does not hear of a withdrawal.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -1722,8 +1722,8 @@
    "id": "P06-016",
    "title": "SELinux enforcing or AppArmor enforcement; avoid conflicting policies",
    "status": "partial",
-   "evidence": "appliance/hardening/selinux/purser.te; appliance/mkosi.conf.d/53-selinux.conf; docs/security/purser-os.md (systemd sandbox, not SELinux)",
-   "gap": "A policy source exists but enforcing mode is not shipped or tested; settingsd runs as root under systemd's sandbox only.",
+   "evidence": "appliance/workstation/selinux/purserws.te, appliance/workstation/selinux/domains.json (nine Workstation services in a domain of their own, every other one with a written reason); appliance/hardening/selinux/domains.ts stops the image build for an unconfined or permissive domain; test/purser-os-selinux-domains.test.ts",
+   "gap": "Not booted on a kernel with SELinux yet. The appliance's own module is not entered by its services.",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -1802,8 +1802,8 @@
    "id": "P06-024",
    "title": "App allowlisting and executable provenance enforcement",
    "status": "partial",
-   "evidence": "appliance/mkosi.conf (usr=signed verity); appliance/hardening/src/flatpakPerms.ts",
-   "gap": "Only signed /usr runs by construction; no fapolicyd or IMA allowlist for /var or user-writable paths.",
+   "evidence": "appliance/workstation/rootfs/etc/fapolicyd/rules.d/10-purser-system.rules and the rules beside it; appliance/workstation/rootfs/usr/bin/purser-programs; appliance/mkosi.conf (usr=signed verity); test/purser-os-program-list.test.ts",
+   "gap": "Not run on the laptop. A script given to bash or python still runs, Downloads is covered eight folders deep, and the rest of the home is open unless the owner closes it. The appliance has its signed /usr only.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -1821,9 +1821,9 @@
   {
    "id": "P06-026",
    "title": "Separate admin and approver profiles; locked-down kiosk mode",
-   "status": "partial",
-   "evidence": "appliance/shell/src/admin.ts (roles); appliance/mkosi.profiles/remote-admin; test/purser-os-shell.test.ts (kiosk side doors)",
-   "gap": "Kiosk and roles exist; the settings PIN travels through the web shell (next-list #5).",
+   "status": "done",
+   "evidence": "appliance/shell/src/secureScreen.ts (the PIN on a console of its own, tty8); appliance/shell/src/settingsd.ts and appliance/shell/src/server.ts refuse a request that carries a PIN or a code; appliance/shell/src/admin.ts (roles); test/purser-os-secure-screen.test.ts; test/purser-os-shell.test.ts",
+   "gap": "The switch of the display has not been seen on the laptop. A kiosk that was taken over can still draw a page that asks for a PIN; the page says it never does.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -1851,9 +1851,9 @@
   {
    "id": "P06-029",
    "title": "Secure SSH admin where needed; hardware-backed credentials and short-lived certificates",
-   "status": "partial",
-   "evidence": "appliance/mkosi.profiles/remote-admin; docs/security/post-quantum.md#admin-ssh; test/ssh-pq.test.ts",
-   "gap": "PQ-hybrid KEX and keys-only admin profile; no hardware-backed or short-lived SSH certificates.",
+   "status": "done",
+   "evidence": "appliance/mkosi.profiles/remote-admin (certificates of a security key only, eight hours at most); appliance/scripts/ssh-certificate.sh; ops/go-live/ssh/n1-sshd_config; docs/security/post-quantum.md#admin-ssh; test/purser-os-ssh-certificates.test.ts; test/ssh-pq.test.ts",
+   "gap": "No login with real FIDO2 keys yet. N1 still takes a security key without a certificate. The owner makes the CA key.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -1862,8 +1862,8 @@
    "id": "P06-030",
    "title": "Runtime integrity monitoring and security event collection",
    "status": "partial",
-   "evidence": "appliance/mkosi.extra/usr/lib/systemd/system/purser-guard.service; src/sentinel/; appliance/mkosi.extra/usr/lib/purser/audit/purser.rules",
-   "gap": "Guard and auditd rules exist, tested in a container only; no live pipeline of events off the device.",
+   "evidence": "appliance/workstation/src/guardEvents.ts (a chained log of findings and actions); appliance/workstation/bin/purser-guard-events.ts; appliance/workstation/rootfs/usr/lib/systemd/system/purser-guard-send.timer (off until the owner names a host); test/purser-os-guard-events.test.ts",
+   "gap": "The Workstation only; the appliance's guard writes no such log. No collector is set up. The chain has no key, so root can rewrite the whole log.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -2002,9 +2002,9 @@
    "id": "P06-044",
    "title": "OS SBOM, CBOM, image digest, build provenance and signed configuration",
    "status": "partial",
-   "evidence": "appliance/scripts/sbom.sh; appliance/SUPPLY-CHAIN.md; appliance/scripts/sign-release.sh; .github/workflows/purser-os-rebuild.yml; scripts/os-cbom.ts writes docs/security/os-cbom.json (every key and algorithm of the OS, each checked against the appliance file that sets it; classical ones say why), test/os-cbom.test.ts",
-   "gap": "SBOM, SHA256SUMS, attestation flow and OS CBOM exist; no image has been released with provenance.",
-   "owner": "code",
+   "evidence": "appliance/scripts/build.sh and appliance/scripts/sbom-normalize.jq (SBOM and CBOM beside the image, both in SHA256SUMS); appliance/scripts/sign-release.sh refuses an incomplete set; appliance/hardening/src/rebuild.ts; .github/workflows/purser-os-rebuild.yml; .github/workflows/workstation-image.yml; docs/security/os-cbom.json; test/purser-os-attested-set.test.ts; test/os-cbom.test.ts",
+   "gap": "No image has been released with these attestations yet, and the normalised SBOM has not been compared between two real builds.",
+   "owner": "owner",
    "priority": "P2",
    "effort": "S"
   },
@@ -2081,9 +2081,9 @@
   {
    "id": "P07-006",
    "title": "TUF-style protection against rollback, freeze, mix-and-match and compromised mirrors",
-   "status": "partial",
-   "evidence": "appliance/hardening/src/tuf.ts; appliance/mkosi.extra/usr/libexec/purser/purser-update-verify; test/purser-os-hardening.test.ts",
-   "gap": "Expiring timestamp (31 days) and version floor are built; no snapshot/targets roles, so mix-and-match is not covered.",
+   "status": "done",
+   "evidence": "appliance/hardening/src/tuf.ts (signRepository, checkRepository: timestamp, then snapshot, then targets, then SHA256SUMS, then the files); appliance/mkosi.extra/usr/libexec/purser/purser-update and appliance/mkosi.extra/usr/libexec/purser/purser-update-verify; test/purser-os-tuf-roles.test.ts (refusals included); test/purser-os-hardening.test.ts",
+   "gap": "Built and tested as code. It takes effect once the owner makes the timestamp key and signs a release; all three files are then signed again at least every 31 days.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -2102,8 +2102,8 @@
    "id": "P07-008",
    "title": "Security-version monotonicity and anti-rollback state outside mutable disk",
    "status": "partial",
-   "evidence": "appliance/mkosi.extra/usr/lib/systemd/system/purser-version-floor.service; docs/security/appliance.md#known-limits; appliance/security-version and SECURITY_VERSION in os-release; appliance/mkosi.extra/usr/libexec/purser/purser-svn raises the TPM NV counter 0x1500101 when a boot is blessed (purser-version-floor.service) and purser-health-check fails an image below it (test/purser-os-svn.test.ts); the guard checks it every minute (security-version finding, critical)",
-   "gap": "The security version is kept in a TPM NV counter and checked before a boot is blessed; an old UKI that was blessed before carries the old check and still unseals (no TPM2_PolicyNV in the seal policy); not run on hardware yet.",
+   "evidence": "appliance/mkosi.extra/usr/libexec/purser/purser-svn (TPM NV index 0x1500102 of type bits; raise, check, allows, held, gate); appliance/hardening/mkosi.initrd.extra/usr/lib/systemd/system/purser-svn-gate.service in the initrd, before the disk opens; appliance/mkosi.extra/usr/libexec/purser/purser-update-verify; the rescue stick refuses a rollback the gate would turn off; appliance/security-version; test/purser-os-svn.test.ts (with a software TPM where one is installed); test/purser-rescue-record.test.ts",
+   "gap": "Not run on the laptop's TPM or in a real boot. The workstation has no gate before its disk opens, so an older image still on it can be started by hand. Root on the running system can remove the TPM index. The number is raised by hand in each security release.",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -2111,9 +2111,9 @@
   {
    "id": "P07-009",
    "title": "Explicit recovery exception protocol with audit trail; never silently bypass trust checks",
-   "status": "partial",
-   "evidence": "docs/security/purser-os-hardening.md#11; appliance/hardening/rescue/build-rescue.sh; appliance/mkosi.uki-profiles/90-factory-reset.conf; appliance/mkosi.extra/usr/libexec/purser/purser-recovery-record with purser-recovery-record.service and purser-recovery-check.service (a factory reset is counted in a TPM NV counter and written to a record on the ESP; every boot checks each count has its line), test/purser-os-recovery-record.test.ts; the rescue USB's rollback and re-enrol count in the same TPM counter and write the same record, and stop when the TPM does not count (test/purser-rescue-record.test.ts); the guard checks the record every minute and a missing line is a critical finding: alert and lock now, drop the link on the PIN and key (appliance/shell/src/guard.ts, test/purser-os-guard-recovery.test.ts)",
-   "gap": "Factory reset, rescue rollback and re-enrol are counted, recorded and watched by the guard; the record is not signed or sent off the machine.",
+   "status": "done",
+   "evidence": "appliance/mkosi.extra/usr/libexec/purser/purser-recovery-record (factory reset, rescue rollback and re-enrol counted in the TPM); src/attest/recoveryEvidence.ts (the count and the lines go out bound into the TPM's quote; the engine keeps each once and tells every owner); docs/security/purser-os-hardening.md#11; test/laptop-measured-boot.test.ts; test/purser-os-recovery-record.test.ts; test/purser-rescue-record.test.ts; test/purser-os-guard-recovery.test.ts",
+   "gap": "The real TPM is not confirmed. A laptop with an older image sends no record; the API says so, the page does not.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -2172,8 +2172,8 @@
    "id": "P07-015",
    "title": "Automatic security patches with safe maintenance window and health gates",
    "status": "partial",
-   "evidence": "appliance/mkosi.extra/usr/lib/systemd/system/purser-update-check.timer; appliance/mkosi.extra/usr/libexec/purser/purser-health-check",
-   "gap": "Updates are checked on a timer and installed on request; no automatic install, maintenance window or gate.",
+   "evidence": "appliance/hardening/src/autoUpdate.ts; appliance/hardening/mkosi.extra/usr/lib/systemd/system/purser-update-auto.timer (off until the owner allows it with PIN and key); mains power, the owner's hours, a locked screen, three failed boots fall back; test/purser-os-auto-update.test.ts",
+   "gap": "Never run on a machine, and it installs nothing before a release carries every signature the Updates screen checks. Three failed downloads in a row stop that version until a person looks. The workstation stages updates by itself and has no restart window.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -2221,9 +2221,9 @@
   {
    "id": "P07-020",
    "title": "Lost/stolen device lockdown and re-enrollment with dual authorization",
-   "status": "partial",
-   "evidence": "cloud/src/deviceLost.ts; src/notary/revocation.ts; test/notary-attestation-feed.test.ts; docs/security/purser-os-hardening.md#10; deviceFeed refuses a lost laptop re-enrolling under any name with the same AK",
-   "gap": "Dual authorisation, the Cloud/phone page and EK binding (a new AK on the same TPM) are open.",
+   "status": "done",
+   "evidence": "cloud/src/consoleLaptops.ts (Laptops: one passkey locks a laptop out); cloud/src/deviceLost.ts; src/notary/deviceFeed.ts (a lost one comes back only when its own TPM opens the engine's credential, and with a second person, or the asker alone 72 hours after everyone was told); test/notary-attestation-feed.test.ts; test/cloud-laptops-page.test.ts; test/laptop-measured-boot.test.ts",
+   "gap": "The first enrolment still takes the EK Name the owner posts; checking it against the TPM maker's root needs the real laptop. Asking to let a laptop back in goes through the API.",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -2252,8 +2252,8 @@
    "id": "P07-023",
    "title": "Rollback of application data without rollback of payment idempotency/revocation state",
    "status": "partial",
-   "evidence": "src/payouts/requestId.ts; docs/ops/backup-and-restore.md (restore drill: no payout sent twice); docs/evidence/backup-drill.json; docs/zero-trust/report.json (backup-from-before-the-plan)",
-   "gap": "Request ids from key and bill make a replay safe at the bank; revocation state after a restore and an old-plan backup are open risks. A Cloud restore brings back passkeys, so one removed after the backup signs in again; not restoring them would leave the company without a CFO who can sign in, and its owner approving alone (auth.ts companyHasCfo), so it needs a design first.",
+   "evidence": "src/payouts/requestId.ts; cloud/src/accessKept.ts; cloud/scripts/d1TimeTravel.ts; cloud/src/restore.ts; cloud/src/engine/approvalsKept.ts; src/ops/endedKept.ts; docs/ops/backup-and-restore.md; docs/evidence/backup-drill.json; test/cloud-access-after-restore.test.ts; test/ended-kept.test.ts; test/cloud-restore.test.ts",
+   "gap": "The restore command, a company import and a runner's start end again what was ended after the copy: access, revoked keys and signed payments that were taken back. Undoing a restore also ends the access given since. Not yet rehearsed on a real account, and a runner machine lost with its keys folder starts from its copy alone.",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -3022,8 +3022,8 @@
    "id": "P09-029",
    "title": "Network outage, partition, latency and replay resilience drills",
    "status": "partial",
-   "evidence": "test/chaos-partners.test.ts; test/chaos-kill.test.ts; docs/security/gamedays.md; docs/evidence/chaos-money.md",
-   "gap": "Partner outage, kill and replay drilled against fakes; no network-layer partition or latency drill against real Cloudflare or Airwallex.",
+   "evidence": "test/partition.test.ts (the runner, the relay, Purser Cloud and the gateway over a wire that loses, repeats, delays, breaks or never answers); src/cloudsync/client.ts; worker/src/core.ts; src/airwallex/gateway.ts; test/chaos-partners.test.ts; test/chaos-kill.test.ts; docs/security/gamedays.md; docs/evidence/chaos-money.md",
+   "gap": "Drilled with stand-ins in one process; no cut between real data centres, nor against the real Cloudflare or Airwallex.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -3072,8 +3072,8 @@
    "id": "P10-005",
    "title": "Cloud configuration drift and security posture monitoring",
    "status": "partial",
-   "evidence": "scripts/config-integrity.ts; docs/security/config-integrity.json; docs/security/owner-accounts.md (API-checkable settings)",
-   "gap": "Repo file hashes checked; no scheduled comparison of live Cloudflare settings against the repo.",
+   "evidence": "src/ops/cloudDrift.ts; src/ops/cloudSettings.ts; scripts/cloud-drift.ts; .github/workflows/live-watch.yml; scripts/config-integrity.ts; docs/runbook.md; test/cloud-drift.test.ts",
+   "gap": "What runs at Cloudflare is compared with what was shipped; no daily comparison is on record yet, and firewall, access and redirect rules are looked at by hand.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -3093,7 +3093,7 @@
    "title": "No shared privileged long-lived platform tokens in tenant runners",
    "status": "partial",
    "evidence": "src/airwallex/binding.ts; docs/go-live.md (platform on-behalf-of: Open); test/airwallex-key-scopes.test.ts",
-   "gap": "In this build the tenant's runner holds Purser's platform key; needs a Purser-held service that signs bindings.",
+   "gap": "In Purser Cloud no engine holds the platform's key (worker/src/awxGateway.ts). A company that runs its own runner as a platform account still holds the platform's key there; needs a Purser-held service that signs bindings.",
    "owner": "code",
    "priority": "P1",
    "effort": "L"
@@ -3102,8 +3102,8 @@
    "id": "P10-008",
    "title": "Dedicated payment execution service and restricted rail credentials",
    "status": "partial",
-   "evidence": "src/policy/approvals.ts beginExecution; test/airwallex-key-scopes.test.ts; test/airwallex-role-keys-audit.test.ts; worker/src/index.ts (AwxGateway)",
-   "gap": "Execution guard and role-scoped keys exist but run inside the runner; no isolated execution service in Cloud holding the rail credentials.",
+   "evidence": "worker/src/awxGateway.ts (the only holder of the key; Purser Cloud reaches it over a service binding); worker/src/awxProof.ts and src/airwallex/gatewayProof.ts (its own check of the signed terms and the passkey signature); cloud/src/engine/proofForGateway.ts; test/awx-gateway-proof.test.ts; test/cloud-awx-act.test.ts; src/policy/approvals.ts beginExecution; test/airwallex-key-scopes.test.ts; test/airwallex-role-keys-audit.test.ts; worker/src/index.ts (AwxGateway)",
+   "gap": "In Purser Cloud the engine holds no bank key: the gateway does, and checks each payout's signed terms and signature itself. Still open: a call without a proof is refused only once AWX_GATEWAY_PROOF is on, the gateway shares a Worker with the website, and a company's own runner holds its own keys.",
    "owner": "code",
    "priority": "P1",
    "effort": "L"
@@ -3222,8 +3222,8 @@
    "id": "P10-020",
    "title": "Deployment artifact digest, provenance and signed config verification",
    "status": "partial",
-   "evidence": "scripts/deploy.ts (commit stamp, live health check); .github/workflows/release.yml; docs/evidence/release-v1.2.0.json",
-   "gap": "Release tarball is attested; the deployed Worker bundle's digest is not compared with a provenance record.",
+   "evidence": "src/codeTransparency/liveScript.ts; scripts/cloud-drift.ts; .github/workflows/live-watch.yml; docs/security/code-transparency.md; .github/workflows/release.yml; docs/evidence/release-v1.2.0.json; test/code-transparency.test.ts",
+   "gap": "The code that compares every running module's SHA-384 with the signed, logged manifest is there; no such run is on record yet.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -3231,9 +3231,9 @@
   {
    "id": "P10-021",
    "title": "Canary deploy, staged promotion, health gates and rollback controls",
-   "status": "open_code",
-   "evidence": "scripts/deploy.ts rollbackTargets and rollBack: a kit11 that fails the post-deploy check goes back at once to the version that served before, by its id, and is looked at again; --no-rollback leaves it; purser-try and purser-cloud only go forward while an older version cannot read encrypted files; docs/runbook.md deploy step 3; test/deploy-rollback.test.ts, test/deploy-safe.test.ts",
-   "gap": "Automatic rollback of the site and the runbook are done; a gradual (percentage) rollout is built and refused for every target now (scripts/deploy.ts canaryRefusal).",
+   "status": "partial",
+   "evidence": "scripts/deploy.ts (checkFirst: a new version is checked at 0 percent of visitors, then promoted or left; rollbackTargets, rollBack); .github/workflows/deploy.yml (check_first); docs/runbook.md deploy step 3; test/deploy-canary.test.ts; test/deploy-rollback.test.ts; test/deploy-safe.test.ts",
+   "gap": "The check before a visitor sees a version is built and off by default, not yet used on a deploy; a percentage of real visitors stays refused for every target.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -3611,9 +3611,9 @@
   {
    "id": "P11-026",
    "title": "Malicious PDF, image, office, archive handling in isolated worker",
-   "status": "partial",
-   "evidence": "src/ap/pdfText.ts (worker thread, memory/time limits); cloud/src/console.ts (sandboxed frame); test/ap-scan.test.ts",
-   "gap": "Parsing runs in a worker thread, not a separate process or container; office/archive formats are refused, not sandboxed.",
+   "status": "done",
+   "evidence": "src/ap/pdfText.ts; src/ap/pdfReaderChoice.ts and src/ap/pdfTextProcess.ts (a process of its own: no environment, no writing, no other program); src/lib/closedFormats.ts (Office files and archives are never opened, and each is named to the sender); src/lib/fileScan.ts; cloud/src/console.ts (sandboxed frame); test/closed-formats.test.ts; test/pdf-process-reader.test.ts; test/file-scan.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -3642,8 +3642,8 @@
    "id": "P11-029",
    "title": "Malware scanning and safe quarantine workflow",
    "status": "partial",
-   "evidence": "src/lib/fileScan.ts; test/file-scan.test.ts",
-   "gap": "Pattern scan of untrusted files before storing; no AV engine and no quarantine queue for a person to review.",
+   "evidence": "src/ap/fileQuarantine.ts; src/engine/host.ts (stoppedFiles, letFileIn, deleteStoppedFile); cloud/src/engine/routes.ts (/v1/engine/stopped-files); cloud/src/consoleStopped.ts; src/lib/fileScan.ts; test/stopped-files.test.ts; test/ap-file-quarantine.test.ts; test/file-scan.test.ts",
+   "gap": "In Purser Cloud a person sees each stopped file and an owner lets a safe one in with their passkey, and it is held all the same; the scan there reads patterns, with no signature antivirus engine (a runner can ask one through PURSER_AV_URL). The runner's command line deletes or keeps a file and does not let one in.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -3951,9 +3951,9 @@
   {
    "id": "P12-008",
    "title": "Multimodal prompt injection via screenshots, PDFs, OCR, QR codes, images",
-   "status": "partial",
-   "evidence": "docs/security/ai-redteam.md (what is not done); src/agentSeparation/redteam.ts; src/evals/heldout",
-   "gap": "PDF text/metadata mutations covered; image/OCR scans, QR codes and screenshots are not generated by the red team.",
+   "status": "done",
+   "evidence": "src/ap/scan.ts (droppedLines, codes and photo data left out); src/agentSeparation/mutations.ts; test/picture-injection.test.ts; test/aidefense-redteam.test.ts; docs/security/ai-redteam.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -3972,8 +3972,8 @@
    "id": "P12-010",
    "title": "MCP server identity, provenance, permission review and revocation",
    "status": "partial",
-   "evidence": "docs/mcp-firewall.md; server.json; .github/workflows/mcp-publish.yml; src/mcpFirewall/firewall.ts; the firewall pins each upstream's server name and version (mcp_firewall_server_pins) and quarantines every tool of another server at the same address until the owner accepts it (acceptServerChange), test/mcp-firewall-server-pin.test.ts",
-   "gap": "The upstream server's name, version and tool definitions are pinned; the name is self-declared (no signed server identity), and no periodic permission review is recorded.",
+   "evidence": "docs/mcp-firewall.md; server.json; .github/workflows/mcp-publish.yml; src/mcpFirewall/firewall.ts; the firewall pins each upstream's server name and version (mcp_firewall_server_pins) and quarantines every tool of another server at the same address until the owner accepts it (acceptServerChange), test/mcp-firewall-server-pin.test.ts; src/mcpFirewall/review.ts; test/mcp-firewall-review.test.ts",
+   "gap": "The upstream server's name, version and tools are pinned, and each upstream has a recorded review every 90 days (overdue blocks money and payee calls) and a revoke; the name is self-declared: no signed server identity is checked, and MCP has none yet.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -4022,8 +4022,8 @@
    "id": "P12-015",
    "title": "Agent sandbox, filesystem/network constraints, CPU/token/time quotas",
    "status": "partial",
-   "evidence": "src/agents/loop.ts (turns, tokens); test/appliance-sandbox.test.ts; docs/security/agent-identity.md (Not done)",
-   "gap": "Token and time ceilings exist; internal agents run in the runner process, with no OS-level filesystem or network sandbox per agent.",
+   "evidence": "src/agents/loop.ts (turns, tokens); test/appliance-sandbox.test.ts; docs/security/agent-identity.md (Not done); test/least-privilege-default-deny.test.ts",
+   "gap": "Ceilings on turns, tokens, time and cost, and a list of tools per agent with default deny (src/policy/principals.ts); internal agents run in the runner's process, with no file system, network or CPU sandbox per agent.",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -4161,9 +4161,9 @@
   {
    "id": "P12-029",
    "title": "Data-loss prevention for financial/PII information in prompts",
-   "status": "partial",
-   "evidence": "src/lib/redact.ts; src/claude/reader.ts; docs/security/SECURITY-MAPPING.md (residual risk); src/lib/modelMinimise.ts: every model call site minimises its prompt (keys redacted, IBANs to their last four, cards, e-mail addresses and phone numbers replaced), held by test/model-minimise.test.ts",
-   "gap": "Every model call is minimised except the invoice readers (the runner's and /try's), which keep the account they read because checking it against the one on file is their task.",
+   "status": "done",
+   "evidence": "src/lib/redact.ts; src/lib/cards.ts; src/lib/modelMinimise.ts at every model call, the invoice readers included (src/claude/reader.ts, src/ap/read.ts, src/claude/tools.ts); src/ap/scan.ts (withoutPhotoData); docs/security/SECURITY-MAPPING.md (residual risk); test/model-minimise.test.ts; test/adversarial-v18.test.ts; test/picture-injection.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -4471,9 +4471,9 @@
   {
    "id": "P13-011",
    "title": "Supplier identity and invoice authenticity checks; PO/receipt match where applicable",
-   "status": "partial",
-   "evidence": "src/policy/fraud.ts; src/lib/mailAuth.ts; test/ap-mail-auth.test.ts; src/claude/invoiceReading.ts readingCheck; src/ap/purchaseOrders.ts (three-way match); src/ap/checks.ts expectedFor; src/cli/po.ts (npm run po); test/purchase-orders.test.ts; docs/security/fraud-defense.md#5",
-   "gap": "Purchase orders and goods receipts are matched (three-way) on the runner; not yet in Purser Cloud, and orders are entered by hand (no ERP import).",
+   "status": "done",
+   "evidence": "src/ap/purchaseOrders.ts; src/ap/checks.ts; src/engine/host.ts (recordOrder); cloud/src/consoleOrders.ts; cloud/src/engine/routes.ts (/v1/engine/purchase-orders); src/cli/po.ts; src/policy/fraud.ts; src/lib/mailAuth.ts; test/cloud-purchase-orders.test.ts; test/purchase-orders.test.ts; test/purchase-orders-import.test.ts; test/ap-mail-auth.test.ts; docs/security/fraud-defense.md#5",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -4622,8 +4622,8 @@
    "id": "P13-026",
    "title": "Real-time remote authorization where rail supports it; fail-safe timeout decision",
    "status": "partial",
-   "evidence": "src/policy/cardHooks.ts; src/airwallex/cardHeadroom.ts; test/card-freeze-default.test.ts",
-   "gap": "Default-frozen cards substitute for a real-time authorization decision; no remote authorization callback with a fail-safe timeout.",
+   "evidence": "worker/src/cardAsk.ts; worker/src/core.ts; src/relay/cardAsks.ts; src/policy/remoteAuth.ts; src/airwallex/remoteAuthConfig.ts; docs/cards-and-clearing.md; test/card-asks.test.ts; test/card-remote-auth.test.ts",
+   "gap": "Built against Airwallex's documented request, with a decline when no answer comes within two seconds; not used live, since Airwallex enables it per account. While it is on, task cards and cards Purser did not issue are declined.",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -4662,8 +4662,8 @@
    "id": "P13-030",
    "title": "Provider credentials isolated in restricted execution service; no arbitrary agent access",
    "status": "partial",
-   "evidence": "test/airwallex-key-scopes.test.ts; test/airwallex-role-keys-audit.test.ts; src/redteam/airwallex.ts",
-   "gap": "Role-scoped keys held by the runner, not in an isolated service; platform key sits in the tenant runner (go-live: Open).",
+   "evidence": "worker/src/awxGateway.ts (the only holder of the key; Purser Cloud reaches it over a service binding); worker/src/awxProof.ts and src/airwallex/gatewayProof.ts (its own check of the signed terms and the passkey signature); cloud/src/engine/proofForGateway.ts; test/awx-gateway-proof.test.ts; test/cloud-awx-act.test.ts; test/airwallex-key-scopes.test.ts; test/airwallex-role-keys-audit.test.ts; src/redteam/airwallex.ts",
+   "gap": "In Purser Cloud the engine holds no bank key: the gateway does, and checks each payout's signed terms and signature itself. Still open: a call without a proof is refused only once AWX_GATEWAY_PROOF is on, the gateway shares a Worker with the website, and a company's own runner holds its own keys.",
    "owner": "code",
    "priority": "P1",
    "effort": "L"
@@ -4701,9 +4701,9 @@
   {
    "id": "P13-034",
    "title": "Late failure, reversal, partial settlement, refund and chargeback state handling",
-   "status": "partial",
-   "evidence": "src/payouts/follow.ts; test/late-failure.test.ts; test/payout-returned.test.ts; test/executors-refunds.test.ts",
-   "gap": "Late failure, return and refund covered; partial settlement and card chargeback states not evidenced.",
+   "status": "done",
+   "evidence": "src/airwallex/cardEvents.ts; src/policy/cardMoney.ts; src/policy/cards.ts; src/payouts/ownBank.ts (partPaidCents); src/payouts/follow.ts; test/card-money.test.ts; test/camt053.test.ts; test/late-warnings.test.ts; test/late-failure.test.ts; test/payout-returned.test.ts; test/executors-refunds.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -5282,8 +5282,8 @@
    "id": "P15-011",
    "title": "Data Loss Prevention and outbound sharing restrictions",
    "status": "partial",
-   "evidence": "cloud/src/egress.ts (outbound allow rule); src/mcpFirewall/; .github/workflows/ci.yml (Harden-Runner egress)",
-   "gap": "Outbound address rules and MCP firewall exist; no general DLP over exports, alert payloads or model prompts beyond key redaction.",
+   "evidence": "src/lib/dlp.ts; src/lib/cards.ts; cloud/src/alerts.ts, chatHooks.ts, monitor.ts, app.ts, pilotEnd.ts, exports.ts; cloud/src/egress.ts; src/mcpFirewall/; test/dlp-outbound.test.ts; test/dlp.test.ts",
+   "gap": "Exports, alerts, chat hooks and the outside monitor pass one rule; records covered by a hash leave as recorded, and the owner is told which columns hold a card number or a credential (not yet on GET /v1/export). The site Worker is not in the list of outbound places.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -6431,9 +6431,9 @@
   {
    "id": "P18-022",
    "title": "Resource exhaustion and denial-of-wallet tests",
-   "status": "partial",
-   "evidence": "test/api-budget.test.ts; cloud/src/storageQuota.ts; test/try-turnstile.test.ts; fuzz/targets/pdf-budget.ts",
-   "gap": "Budgets, quotas and Turnstile exist; no test suite that drives model-spend or storage exhaustion end to end.",
+   "status": "done",
+   "evidence": "test/denial-of-wallet.test.ts; src/lib/promptSize.ts; cloud/src/engine/spend.ts; cloud/src/storageQuota.ts; cloud/src/mail.ts; docs/security.md; test/api-budget.test.ts; test/try-turnstile.test.ts; fuzz/targets/pdf-budget.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -6631,9 +6631,9 @@
   {
    "id": "P19-005",
    "title": "Model notary quorum, conflicting statements, witness revocation and split-view",
-   "status": "partial",
-   "evidence": "formal/PurserApproval.tla (S3 quorum, Forks flipType/hideRevoke/injectKey); ApprovalMut_count_rows.cfg",
-   "gap": "Quorum and log forks modelled; witness revocation and conflicting witness statements are not.",
+   "status": "done",
+   "evidence": "formal/WitnessGuard.tla; formal/PurserNotaryQuorum.tla; formal/PurserHeadWitnesses.tla; formal/vectors/witness-guard.json; cloud/src/keylog/revocations.ts; docs/evidence/formal-model.md; test/formal-witness-conformance.test.ts; test/cloud-device-revocations-kept.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -6731,9 +6731,9 @@
   {
    "id": "P19-015",
    "title": "Formalize key state machine and lifecycle, including compromise and emergency recovery",
-   "status": "partial",
-   "evidence": "src/keylog/; docs/security/key-management.md; docs/security/key-rotation.md; test/engine-key-life.test.ts",
-   "gap": "Key log is modelled inside the approval model; lifecycle, compromise and emergency recovery lack their own formal state machine.",
+   "status": "done",
+   "evidence": "formal/KeyLifeGuard.tla; formal/PurserKeyLifecycle.tla; formal/vectors/key-life.json; docs/evidence/formal-model.md; docs/security/key-management.md; docs/security/key-rotation.md; test/formal-key-life-conformance.test.ts; test/engine-key-life.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -6742,8 +6742,8 @@
    "id": "P19-016",
    "title": "Verify security policy equivalence across engine, OPA, API and bank-side controls",
    "status": "partial",
-   "evidence": "policy/purser.rego; docs/policy-opa.md (equivalence test); src/policy/rules.ts",
-   "gap": "Engine and OPA equivalence tested; API layer and bank-side (Airwallex/Alta) controls not compared.",
+   "evidence": "formal/PolicyGuard.tla; formal/PurserPolicyLayers.tla; src/policy/withinLimit.ts (one ceiling, read by worker/src/awxProof.ts and src/policy/aloneCap.ts); policy/purser.rego; docs/policy-opa.md; test/formal-policy-conformance.test.ts; test/cloud-awx-act.test.ts",
+   "gap": "The engine, OPA, the API and the bank's gateway answer the same cases; Airwallex's and Alta's own controls are not modelled or compared.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -6861,9 +6861,9 @@
   {
    "id": "P20-008",
    "title": "File integrity monitoring, OS configuration drift and attestation monitoring",
-   "status": "partial",
-   "evidence": "scripts/config-integrity.ts; docs/security/config-integrity.json; src/attest/ (tpm2, sev-snp, tdx); docs/security/appliance.md",
-   "gap": "Config integrity record and attestation verifiers exist; no continuous drift monitor on owner machines.",
+   "status": "done",
+   "evidence": "appliance/workstation/src/drift.ts (each guard pass compares the protection files with the image's own); appliance/workstation/bin/purser-integrity.ts; scripts/config-integrity.ts; src/attest/deviceAttestation.ts; test/purser-os-ws-drift.test.ts",
+   "gap": "Not run on the laptop yet. Root can fool it. It watches a fixed list of files; AIDE covers the rest of /etc once a day.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -7151,9 +7151,9 @@
   {
    "id": "P20-037",
    "title": "Vulnerability management and tracked remediation evidence",
-   "status": "partial",
-   "evidence": ".github/workflows/osv-scanner.yml; docs/security/vex/purser.openvex.json; docs/audit/security-sweep-2026-11-15.md; docs/security/policies/vulnerability-management.md",
-   "gap": "Scanners run and the times to fix are written; no register shows when each finding was found, judged and closed.",
+   "status": "done",
+   "evidence": "docs/security/findings.json; docs/security/findings.md; src/ops/findingRegister.ts; src/cli/findings.ts; docs/security/policies/vulnerability-management.md; .github/workflows/osv-scanner.yml; docs/security/vex/purser.openvex.json; test/finding-register.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -8891,9 +8891,9 @@
   {
    "id": "X-PLAN-001",
    "title": "ASVS V1.2.4: step-up on the remaining paths (local runner pages, recovery)",
-   "status": "partial",
-   "evidence": "cloud/src/stepUp.ts; test/cloud-access-hardening.test.ts",
-   "gap": "Cloud step-up is on by default; the local runner approvals pages and recovery paths still lack it, and asvs-l2.md still lists V1.2.4 as Fail.",
+   "status": "done",
+   "evidence": "cloud/src/stepUp.ts; src/servers/approvals.ts (can only reject); src/servers/payables.ts (a code from the terminal); cloud/src/recovery.ts (two admins); docs/security/asvs-l2.md V1.2.4; test/payables-route-refusals.test.ts; test/cloud-recovery-two-admins.test.ts; test/cloud-access-hardening.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -8911,9 +8911,9 @@
   {
    "id": "X-PLAN-003",
    "title": "ASVS V2.10.1: short-lived signed service tokens instead of RELAY_TOKEN, auto-rotated sync key",
-   "status": "open_code",
-   "evidence": "src/relay/config.ts; docs/security/asvs-l2.md (V2.10.1 row)",
-   "gap": "RELAY_TOKEN and the 90-day sync key are still static bearer secrets; no request signing with a runner-bound key and no automatic rotation.",
+   "status": "partial",
+   "evidence": "src/relay/runnerKey.ts; src/relay/runner.ts; src/relay/cardAsks.ts; worker/src/relaySig.ts; worker/src/core.ts (runnerSigned, runnerPin, takeRunnerKey); docs/security/key-management.md; test/relay-runner-key.test.ts; test/card-asks.test.ts; test/relay-signed-sync.test.ts",
+   "gap": "The runner can sign its syncs and card answers with a key of its own that replaces itself every seven days, and the relay then takes none without it; it is off until the owner gives the key a place. RELAY_TOKEN is still required and static, and the runner's 90-day key to Purser Cloud does not change by itself.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -9522,8 +9522,8 @@
    "id": "X-PLAN-064",
    "title": "Signed provenance of each model answer",
    "status": "partial",
-   "evidence": "docs/security/ai-provenance.md; test/ai-provenance.test.ts; cloud/src/ask/routes.ts and audit.ts (answer_sha256 in the ask.answer record and the done event); test/ask-company.test.ts; docs/security/ai-provenance.md",
-   "gap": "Ask Purser answers carry the SHA-256 of the words shown, recorded in the company's security events; Purser OS answers do not yet.",
+   "evidence": "cloud/src/ask/check.ts (POST /v1/ask/company/check: whether quoted words are an answer on this company's record, and which signed checkpoint covers it); cloud/src/ask/routes.ts and audit.ts; appliance/workstation/src/answerProvenance.ts; docs/security/ai-provenance.md; test/ask-company.test.ts; test/ai-provenance.test.ts",
+   "gap": "An answer is covered by a signature from the daily checkpoint on, not when it is given; answers on the public page leave no record; the check has no screen.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -9531,9 +9531,9 @@
   {
    "id": "X-PLAN-065",
    "title": "A wider red team (relay, MCP, OS)",
-   "status": "partial",
-   "evidence": "src/redteam/night.ts (agents, TAP, passkey, the relay Worker, Try); test/purser-os-desk-redteam.test.ts: the OS desk under 17 attacks from a web page on the same machine (DNS rebinding, cross-site and same-site requests, foreign and missing Origin, a form post, malformed and oversized bodies, unknown and over-strict calls, role escalation, path traversal), each refused with no backend call; it found one bug, fixed here: an oversized body got no answer and left the reader waiting (now 413)",
-   "gap": "The MCP server is not yet a surface of the model-driven night (its read-only and untrusted-text defences are held by test/cloud-mcp-readonly.test.ts and test/cloud-mcp-untrusted.test.ts).",
+   "status": "done",
+   "evidence": "src/redteam/night.ts; src/redteam/billSurface.ts and billTricks.ts (supplier bills); src/redteam/doorSurface.ts and doorTricks.ts (the MCP server and agent to agent); the relay; src/ap/mailWords.ts and src/ap/askedOtherwise.ts (what it found, closed); test/redteam-bill-tricks.test.ts; test/redteam-doors.test.ts; test/redteam-hold-back.test.ts; test/purser-os-desk-redteam.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -9881,9 +9881,9 @@
   {
    "id": "X-PLAN-100",
    "title": "Security settings: access (step-up, propose-only keys, IP allowlist, sessions, named admins, SSO)",
-   "status": "partial",
-   "evidence": "cloud/src/stepUp.ts; cloud/src/sessions.ts; cloud/src/app.ts (/v1/security/ip-allowlist)",
-   "gap": "Step-up, key proposals, IP allowlist, session list and OIDC exist; session length is fixed at 15 minutes and platform admins are not on passkeys.",
+   "status": "done",
+   "evidence": "cloud/src/securitySettingsView.ts; cloud/src/securityChoices.ts; cloud/src/stepUp.ts; cloud/src/sessions.ts; cloud/src/looseningWait.ts; cloud/src/app.ts (/v1/security/settings, /v1/security/ip-allowlist); cloud/src/adminPasskeys.ts; test/security-choices.test.ts; test/browser/security-settings.check.ts; test/cloud-admin-passkeys.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -9891,9 +9891,9 @@
   {
    "id": "X-PLAN-101",
    "title": "Security settings: fraud (new-payee, changed-IBAN, VoP, anomaly thresholds, out-of-band)",
-   "status": "partial",
-   "evidence": "src/policy/fraudDefenseRule.ts; src/policy/callbackVerify.ts",
-   "gap": "Rules exist on the runner; not exposed as per-company Cloud settings with passkey-gated changes.",
+   "status": "done",
+   "evidence": "src/policy/securitySettings.ts; cloud/src/securitySettingsView.ts; src/policy/fraudDefenseRule.ts; src/policy/callbackVerify.ts; test/cloud-security-settings.test.ts; test/browser/security-settings.check.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -9902,8 +9902,8 @@
    "id": "X-PLAN-102",
    "title": "Security settings: notaries and evidence (co-signers, witness, key transparency, sink, webhook)",
    "status": "partial",
-   "evidence": "cloud/src/evidenceSink.ts; docs/security/partner-notaries.md",
-   "gap": "Evidence sink and webhook are configurable; notary, witness and transparency choices are not per-company settings.",
+   "evidence": "cloud/src/securitySettingsView.ts; src/policy/securitySettings.ts (co-signers, bank_key.quorum); cloud/src/evidenceSink.ts; docs/security/partner-notaries.md; test/cloud-security-settings.test.ts; test/bank-key-quorum.test.ts",
+   "gap": "The company's own copy and its co-signers are on the page; an outside witness cannot be chosen yet, co-signers are added with Purser, and a bank key sealed to them cannot be put on record in Purser Cloud.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -9911,9 +9911,9 @@
   {
    "id": "X-PLAN-103",
    "title": "Security settings: monitoring (alert channels, log sink, uptime/SLO view, Sentinel scores per company)",
-   "status": "partial",
-   "evidence": "cloud/src/alerts.ts; cloud/src/logShip.ts; cloud/src/securitySignals.ts",
-   "gap": "Alert targets and a runtime Sentinel layer exist; log sink is platform-wide and there is no per-company uptime or SLO view.",
+   "status": "done",
+   "evidence": "cloud/src/securitySettingsView.ts; cloud/src/alerts.ts; cloud/src/evidenceSink.ts; cloud/src/securitySignals.ts; GET /v1/engine/slo; test/cloud-security-settings.test.ts; test/cloud-engine-slo.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -9922,8 +9922,8 @@
    "id": "X-PLAN-104",
    "title": "Security settings: data (region, retention, export, erasure, backups and restore)",
    "status": "partial",
-   "evidence": "cloud/src/restore.ts; cloud/src/exports.ts; cloud/src/privacy.ts",
-   "gap": "Export, erasure and restore code exist; no per-company region or retention setting and restore is not a user-facing action.",
+   "evidence": "cloud/src/securityChoices.ts; cloud/src/mailEnds.ts; cloud/src/yourData.ts; cloud/src/securitySettingsView.ts; cloud/src/restore.ts; cloud/src/exports.ts; cloud/src/privacy.ts; test/security-choices.test.ts; test/cloud-restore.test.ts",
+   "gap": "How long an e-mail without an invoice stays, and a check of a downloaded copy, are the owner's; there is no choice of region, and restoring stays Purser's work on purpose.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -9982,8 +9982,8 @@
    "id": "X-PLAN-110",
    "title": "Ask Purser better answers: embeddings, cited claims, I don't know, held-out eval",
    "status": "partial",
-   "evidence": "cloud/src/ask/core.ts; test/ask-citations-order.test.ts",
-   "gap": "Keyword retrieval with citations; no embeddings and no held-out eval scored per change.",
+   "evidence": "cloud/src/ask/core.ts; docs/evals/ask-heldout.json; docs/evals/ask-heldout-2.json; docs/evals/ask-answers.json; test/ask-heldout.test.ts; test/ask-citations-order.test.ts",
+   "gap": "Two held-out sets are scored on every change, and an answer that names no source becomes \"I don't know\". No embeddings: retrieval is by keyword. A citation is checked for its figures only.",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -10252,8 +10252,8 @@
    "id": "X-591-020",
    "title": "An evaluation set per agent, scored on each change before it goes live",
    "status": "partial",
-   "evidence": "docs/agent-evals.md; .github/workflows/heldout-weekly.yml",
-   "gap": "Money-path agents have evals; Ask, OS agents and the brain have none gating changes.",
+   "evidence": "src/evals/agentGate.ts; docs/evals/agent-gate.json; test/agent-gate.test.ts; docs/agent-evals.md; .github/workflows/heldout-weekly.yml",
+   "gap": "Eight agents are scored on every change with no model: it measures the code around the model, not how a model answers a changed prompt. Only the money agents are held to a live eval; the other advisory agents (Crypto Steward, Guard's triage, Sentinel's analyst and advisor) have no set.",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -10491,9 +10491,9 @@
   {
    "id": "X-591-044",
    "title": "One icon set for every OS app, light and dark, icon cache in the image, test for a missing icon",
-   "status": "partial",
-   "evidence": "appliance/workstation/rootfs/usr/share/icons/hicolor/scalable/apps/",
-   "gap": "13 app icons exist, none for CloudBrowser or Brain, no dark variants, no icon-cache step, no test failing on a missing icon.",
+   "status": "done",
+   "evidence": "appliance/workstation/branding/icons.ts (one table draws every app's icon, night and day); appliance/workstation/rootfs/usr/share/icons/Purser-Day; appliance/workstation/Containerfile (an app without either icon stops the build; both caches are written); test/purser-os-icons.test.ts",
+   "gap": "The change between day and night icons has not been seen on the laptop.",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -10521,9 +10521,9 @@
   {
    "id": "X-591-047",
    "title": "iPhone Face ID stays the CFO's approval device; OS shows the approval and waits",
-   "status": "partial",
-   "evidence": "appliance/workstation/src/vault.ts; docs/phone-approval.md",
-   "gap": "Phone approval exists in Cloud; a flow in the OS that shows the terms and waits for the phone passkey is not shown in the repo.",
+   "status": "done",
+   "evidence": "appliance/workstation/src/exactTerms.ts (the laptop works out the hash of the terms itself); appliance/workstation/src/phoneWait.ts; docs/phone-approval.md; test/purser-os-exact-terms.test.ts; test/ws-phone-wait.test.ts",
+   "gap": "Not done with a real phone beside the laptop yet. Terms of a payment from the company's own bank are on the phone only.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -10581,9 +10581,9 @@
   {
    "id": "X-591-053",
    "title": "A/B updates with automatic rollback, signed images, remote attestation view",
-   "status": "partial",
-   "evidence": "appliance/mkosi.extra/usr/libexec/purser/purser-update; purser-health-check; purser-update-verify",
-   "gap": "Update, rollback and verification exist; no remote attestation view.",
+   "status": "done",
+   "evidence": "appliance/workstation/src/attestationView.ts with appliance/workstation/ui/safe.js (Purser Cloud's last verdict on this laptop); appliance/mkosi.extra/usr/libexec/purser/purser-update; appliance/mkosi.extra/usr/libexec/purser/purser-health-check; appliance/mkosi.extra/usr/libexec/purser/purser-update-verify; test/purser-os-attestation-view.test.ts; test/purser-os.test.ts",
+   "gap": "Shows the last verdict, no history. A real quote needs the laptop's enrolment.",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -10681,9 +10681,9 @@
   {
    "id": "X-591-063",
    "title": "Connector tokens sealed in the vault, each connector's scope shown in Settings",
-   "status": "partial",
-   "evidence": "appliance/workstation/src/claude.ts (sealSecret)",
-   "gap": "Tokens are TPM-sealed; Settings does not show connector scopes.",
+   "status": "done",
+   "evidence": "appliance/workstation/src/connectorHealth.ts (RIGHTS: what each connection may do, never does, and what keeps it to that); appliance/workstation/ui/desk.js (Settings, Connections); test/purser-os-connections.test.ts",
+   "gap": "The rights are Purser's own statement; only Purser Cloud's key is asked what it can do.",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -10741,9 +10741,9 @@
   {
    "id": "X-591-069",
    "title": "A failed or revoked connector shows as stale, never silently wrong",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "No connector framework yet to carry a staleness state.",
+   "status": "done",
+   "evidence": "appliance/workstation/src/connectorHealth.ts (a refused key, no answer or an unreadable one is stale at once); appliance/workstation/src/live.ts; appliance/workstation/src/cloudRead.ts; test/purser-os-connections.test.ts",
+   "gap": "Keys the gate holds show 'Held by the gate' without a health state.",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -11081,9 +11081,9 @@
   {
    "id": "X-591-103",
    "title": "Accessibility to WCAG 2.2 AA on the redesigned dashboard, approval and settings",
-   "status": "partial",
-   "evidence": "docs/accessibility.md; .github/workflows/accessibility.yml",
-   "gap": "A target and an automated axe workflow exist; AA conformance of the redesigned pages is not shown.",
+   "status": "done",
+   "evidence": "test/browser/wcag-aa.check.ts; test/browser/support/wcag.ts; docs/accessibility-statement.md; docs/accessibility.md; .github/workflows/accessibility.yml; cloud/src/consoleLook.ts; cloud/src/try/oneSlip.ts; test/console-look.test.ts; test/one-slip-says.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -11092,8 +11092,8 @@
    "id": "X-591-104",
    "title": "Sentinel as a working AI agent via the Claude API: watches, explains, proposes on its own",
    "status": "partial",
-   "evidence": "src/sentinel/advisor.ts; src/sentinel/briefing.ts; src/sentinel/runtime.ts",
-   "gap": "Sentinel scores and briefs from records; no agent loop that runs on its own via the API, with tools, an eval set it is held to and a feedback record.",
+   "evidence": "src/sentinel/watch.ts; src/cli/sentinelWatch.ts; src/sentinel/advisor.ts; src/sentinel/briefing.ts; test/sentinel-watch.test.ts",
+   "gap": "A loop with four read-only tools, its own caps, an eval set and a feedback record; a person starts it, it works on the command line in English only, and no live run is on record.",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -11241,9 +11241,9 @@
   {
    "id": "X-591-119",
    "title": "The money agents' own decisions (Reader, Checker, Coder, Payer) live on the workstation, read from Purser Cloud's audit log with a read-only device key",
-   "status": "open_code",
-   "evidence": "appliance/workstation/src/brain/flow.ts (cloud.decisions says not readable); docs/security/purser-os-workstation.md",
-   "gap": "The workstation holds no read-only device key for Purser Cloud yet, so the flow shows the pipeline, its gates and this machine's own records, not the Cloud's decisions.",
+   "status": "done",
+   "evidence": "cloud/src/auth.ts (DEVICE_READ_PREFIX: read only, one laptop, at most 90 days); cloud/src/deviceLost.ts (a lost report ends it); appliance/workstation/src/cloudRead.ts; appliance/workstation/ui/agents-board.js; test/cloud-device-read-key.test.ts (every other route refused, another company refused)",
+   "gap": "Not run with a real sealed key on the laptop yet.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -11391,9 +11391,9 @@
   {
    "id": "X-591-134",
    "title": "Radios turned on only through the gate: a program running as the owner cannot unblock a radio itself (/dev/rfkill without the session's uaccess, a guard detector on rfkill changes)",
-   "status": "partial",
-   "evidence": "appliance/shell/src/guard.ts (radio-unblocked, block_radios), appliance/workstation/bin/purser-gated.ts (radio-grant), appliance/workstation/rootfs/usr/lib/udev/rules.d/70-purser-rfkill.rules, test/purser-os-guard-radios.test.ts",
-   "gap": "A radio turned on outside the gate is found and every radio turned off at the next guard pass (each minute), with an alert; a program running as the owner can still keep one on for up to that minute. The gate itself now has /dev/rfkill (its group and DeviceAllow), which it lacked.",
+   "status": "done",
+   "evidence": "appliance/workstation/rootfs/usr/lib/udev/rules.d/72-purser-rfkill.rules; appliance/workstation/rootfs/usr/share/polkit-1/rules.d/52-purser-radios.rules; appliance/workstation/rootfs/usr/lib/udev/rules.d/91-purser-radio-watch.rules (the guard looks at once, not at the next minute); appliance/shell/src/guard.ts (a grant counts for its own radio); test/purser-os-guard-radios.test.ts",
+   "gap": "Not seen on the laptop yet.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"

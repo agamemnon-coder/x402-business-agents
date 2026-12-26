@@ -16,7 +16,7 @@
 //
 // The stand-in mode (no key): a deterministic script plays the three deciding agents with fixed answers and the parser
 // reads; the record and the badge say "stand-in, no model" and no model id is claimed.
-import { createHash, sign as edSign } from "node:crypto";
+import { createHash, createPublicKey, sign as edSign, verify as edVerify } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { isStandIn, markStandIn } from "../claude/models.js";
 import { checkBands, type Baseline, type Regression } from "./bands.js";
@@ -26,6 +26,7 @@ import type { Asker } from "../ap/read.js";
 import { apInvoices, type ApInvoiceRow } from "../ap/store.js";
 import { checkpointSigner } from "../audit/checkpointer.js";
 import { verifyAuditChain } from "../audit/log.js";
+import { HYBRID_SCHEMES, levelOf, mlDsaKeyLevel, pqSign, pqVerify, type HybridScheme } from "../audit/pq.js";
 import { ClaudeReader } from "../claude/reader.js";
 import { ensurePqTls } from "../lib/pqTls.js";
 import { TRY_ALONE_LIMIT } from "../config/policy.js";
@@ -369,8 +370,10 @@ export interface NightRecord {
 export interface Integrity {
   /** SHA-256 of the record's canonical JSON (RFC 8785, src/audit/checkpoint.ts's jcs), this field left out. */
   record_sha256: string;
-  scheme: "ed25519 (the repository's checkpoint key)" | "sha256 only (no checkpoint key in this environment: hashed, not signed)";
+  /** Since 25 Dec 2026 two signatures, Ed25519 and ML-DSA; a record from before has the first alone, and says so. */
+  scheme: `${HybridScheme} (the repository's checkpoint keys)` | "ed25519 (the repository's checkpoint key)" | "sha256 only (no checkpoint key in this environment: hashed, not signed)";
   public_key?: string; key_id?: string; sig?: string;
+  pq_public_key?: string; pq_key_id?: string; pq_sig?: string;
 }
 
 /** Who answered: a model's own decision (source claude), or code's labelled fallback. */
@@ -550,15 +553,16 @@ function readerFigures(db: DB): AgentFigures {
   return { decided_by_model: by.length, fallback_by_code: all.length - by.length, overridden_by_code: 0 };
 }
 
-/** The record sealed: its SHA-256, and an Ed25519 signature with the checkpoint key when one is configured here. */
+/** The record sealed: its SHA-256, and when a checkpoint key is configured here its two signatures, Ed25519 and ML-DSA. */
 export function seal(record: NightRecord): NightRecord & { integrity: Integrity } {
   const { integrity: _drop, ...body } = record;
   const msg = jcs(body as unknown as Json);
   const record_sha256 = createHash("sha256").update(msg).digest("hex");
   // A broken key configuration signs nothing: the record is then hashed only, and says so.
   const signer = (() => { try { return checkpointSigner(); } catch { return null; } })();
-  const integrity: Integrity = signer
-    ? { record_sha256, scheme: "ed25519 (the repository's checkpoint key)", public_key: signer.publicKey, key_id: signer.keyId, sig: edSign(null, Buffer.from(msg, "utf8"), signer.key).toString("base64url") }
+  const integrity: Integrity = signer?.pq
+    ? { record_sha256, scheme: `${HYBRID_SCHEMES[levelOf(signer.pq)]} (the repository's checkpoint keys)`, public_key: signer.publicKey, key_id: signer.keyId, sig: edSign(null, Buffer.from(msg, "utf8"), signer.key).toString("base64url"),
+      pq_public_key: signer.pq.publicKey, pq_key_id: signer.pq.keyId, pq_sig: pqSign("agentsNight", msg, signer.pq) }
     : { record_sha256, scheme: "sha256 only (no checkpoint key in this environment: hashed, not signed)" };
   return { ...body, integrity };
 }
@@ -568,6 +572,24 @@ export function sealHolds(record: NightRecord): boolean {
   if (!record.integrity) return false;
   const { integrity, ...body } = record;
   return createHash("sha256").update(jcs(body as unknown as Json)).digest("hex") === integrity.record_sha256;
+}
+
+/**
+ * What a sealed record's signatures prove against the keys a reader pinned: "both" (Ed25519 and ML-DSA), "classical" (no
+ * ML-DSA key pinned: the Ed25519 signature alone, as on a record from before 25 Dec 2026), or null: no signature, one
+ * that does not verify, or one that is missing or made with another key though its key is pinned.
+ */
+export function nightSignature(record: NightRecord, pinned: { ed25519: string; ml_dsa?: string }): "both" | "classical" | null {
+  if (!sealHolds(record)) return null;
+  const { integrity: i, ...body } = record, msg = jcs(body as unknown as Json);
+  if (!i?.sig || i.public_key !== pinned.ed25519) return null;
+  try {
+    if (!edVerify(null, Buffer.from(msg, "utf8"), createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: i.public_key }, format: "jwk" }), Buffer.from(i.sig, "base64url"))) return null;
+  } catch { return null; }
+  if (pinned.ml_dsa === undefined) return "classical";
+  const level = mlDsaKeyLevel(i.pq_public_key);
+  if (level === null || !i.pq_sig || i.pq_public_key !== pinned.ml_dsa || !i.scheme.startsWith(`${HYBRID_SCHEMES[level]} `)) return null;
+  return pqVerify("agentsNight", msg, i.pq_sig, i.pq_public_key!, level) === true ? "both" : null;
 }
 
 /** Whether any agent's decision row says a model decided (a live night whose every call failed has none). */

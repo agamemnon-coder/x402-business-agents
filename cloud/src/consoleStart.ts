@@ -62,7 +62,7 @@ function limitTile(icon,label){const v=el('b','lt-v'),bar=el('i','');const track
   const box=el('div','lt',[el('span','lt-l',[ic(icon),label]),v,track]);
   return {el:box,set(words,part){v.textContent=words;const p=part==null?0:Math.max(0,Math.min(1,part));track.hidden=part==null;bar.style.width=(p>0?Math.max(2,p*100):0)+'%';box.classList.toggle('near',p>=.75&&!box.classList.contains('left'))}}}
 /** The practice invoices that came in: those to look at first, each with where it goes. */
-function cameIn(filed){
+function filedRows(filed){
   const got=filed.filter((f)=>f.invoice),rows=[...got.filter((f)=>f.invoice.payable),...got.filter((f)=>!f.invoice.payable)];
   const row=(f)=>{const ok=f.invoice.payable,a=el('a','row-s ci',[tdMark(ok?'circle-check':'triangle-alert',ok?'':'bad'),el('div','',[el('b','',f.supplier),el('span','m',ok?f.invoice_no:heldWhy({status:f.invoice.status,findings:f.invoice.findings.map((code)=>({code}))}))]),el('span','st',stw(ok?'free':'held'))]);a.href='#/invoices/'+encodeURIComponent(f.invoice.id);return a};
   if(!rows.length)return null;

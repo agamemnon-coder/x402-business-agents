@@ -24,6 +24,12 @@ export const CARD_EVENTS = [
   "issuing.card_transaction_event.success", "issuing.card_transaction_event.failed", "issuing.transaction.succeeded", "issuing.transaction.failed",
 ];
 
+/** A dispute with a merchant about a card charge: each only asks for the dispute to be read (src/policy/cardMoney.ts). */
+export const DISPUTE_EVENTS = [
+  "issuing.transaction_dispute.submitted", "issuing.transaction_dispute.accepted", "issuing.transaction_dispute.modified", "issuing.transaction_dispute.won",
+  "issuing.transaction_dispute.lost", "issuing.transaction_dispute.rejected", "issuing.transaction_dispute.cancelled", "issuing.transaction_dispute.expired",
+];
+
 export async function listWebhooks(api: Airwallex): Promise<Webhook[]> {
   const out: Webhook[] = [];
   for (let page = 0; page < 10; page++) {

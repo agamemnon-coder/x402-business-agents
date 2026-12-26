@@ -7,7 +7,9 @@ import { linkInvoiceToOrder } from "./purchaseOrders.js";
 import { avScan } from "./avScanner.js";
 import { scanRefusal as fileRefusal } from "../lib/fileRefusal.js";
 import { scanUntrusted } from "../lib/fileScan.js";
-import { quarantineFile } from "./fileQuarantine.js";
+import { quarantineFile, RELEASABLE } from "./fileQuarantine.js";
+import { refusalOf } from "../lib/fileRefusal.js";
+import { CLOSED_FORMATS, closedFormat, closedWords } from "../lib/closedFormats.js";
 import type Anthropic from "@anthropic-ai/sdk";
 import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -15,6 +17,9 @@ import { join } from "node:path";
 import type { Json } from "@metalntwx/metal-pay/mandates";
 import { collectsMeta, collectsOf, debitHeld, holdsAnother, keepCollects, latestNotice, noteCollects, paymentsHeldBy, type Held } from "../policy/debitHold.js";
 import { notePrinted, printedIn, printedMeta, type PrintedIn } from "../policy/printedContacts.js";
+import { addMailWarning, mailFindings, mailWarning, mailWarningMeta, mailWarningOf, type MailWarning } from "./mailWords.js";
+import { ibanSha } from "../lib/ibanSha.js";
+import { discountMeta, noteDiscount } from "./printedDiscount.js";
 import { attachedDebit, debitDetail, DIRECT_DEBIT, directDebitClaim, type Collects } from "../policy/directDebit.js";
 import { openCloneHolds, placeCloneHold, releaseCloneHolds, type CloneHold } from "../policy/cloneHold.js";
 import { relinkLost } from "./lostLink.js";
@@ -40,7 +45,7 @@ import { CHECKER_HOLD, CHECKER_REJECT, decidedBefore, endedNote, enforceAgain, r
 import { codeFindings, WAITS_FOR_READER, WORDS_FINDINGS, type InvoiceCase } from "./checkerCore.js";
 import { FROM_LEDGER } from "./fraudChecks.js";
 import { creditedBills } from "./fraudFacts.js";
-import { invoiceCase, sameSupplierCopies, statusOf, type CheckContext } from "./checks.js";
+import { invoiceCase, orderFinding, sameSupplierCopies, statusOf, type CheckContext } from "./checks.js";
 import { docStoreOf, readDoc } from "./docStore.js";
 import { billWordsFinding, BY_BILL_WORDS, plainlyABill } from "./billWords.js";
 import { classifyDocument, ruleSignals, type DocKind, type RuleSignals } from "./classify.js";
@@ -53,6 +58,7 @@ import { asHeld, clearedBy, contentSha256, dropClearance, forgetChangedPairs, ho
 import { needsNote, writeReviewNote } from "./review.js";
 import { cleanText, parseApFallback } from "./reading.js";
 import { sameInvoiceNo } from "../lib/invoiceKey.js";
+import { fromCents } from "../lib/money.js";
 import { parseEml } from "./eml.js";
 import { mailAuthOptions, mailAuthRecord, type MailAuthOptions } from "../lib/mailAuth.js";
 import { checkWaits, keepCheckAgain, keepNotRead, nextRead, notReadYet, READ_AGAIN_MS } from "./notRead.js";
@@ -60,8 +66,9 @@ import { correctionOf, storeCorrection, firstRead, typedWithThisAccount, withCor
 import type { CorrectionFields } from "../lib/correctionFields.js";
 import { creditedInvoiceNo } from "./creditNo.js";
 import { isPdf, pdfText, type PdfRead, PdfNotRead } from "./pdfText.js";
+import { cutOffSays, weighHidden } from "./cutOff.js";
 import type { HiddenText } from "./pdfHidden.js";
-import { documentText } from "./docText.js";
+import { documentText, einvoiceText } from "./docText.js";
 import { looksLikeXml } from "./peppol.js";
 import { receiveStructured, type StructuredResult } from "./structured.js";
 import { AI_HOLD_CODE, aiHoldFinding, EXPENSE_ACCOUNTS, readDocument, type Asker } from "./read.js";
@@ -70,6 +77,8 @@ import type { ApReading } from "./reading.js";
 import type { ApStatus, Finding } from "./store.js";
 import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from "./store.js";
 import { fewMarks } from "../lib/marks.js";
+import { LONG_LINE } from "./eInvoiceText.js";
+import { NOT_IN_FULL, NOT_READ_IN_FULL, notReadInFull, pastBounds, TextNotInFull } from "./textBounds.js";
 
 /** The months an invoice prints that it bills for, as stored with it (ap_invoices.period); null when none. */
 const periodOf = (text: string | null | undefined): string | null => {
@@ -104,8 +113,12 @@ export interface InboxDeps {
    * absent: KIT11_AP_AGENTS decides, as on the runner.
    */
   agents?: boolean;
+  /** Whether the bytes of a file the malware scan refused are kept for a person (./fileQuarantine.ts); false where nobody can look at one (a visitor's test company). Absent: kept. */
+  keepsRefused?: false;
   /** An invoice whose PDF was not got to is read again by the caller (the cloud engine's alarm), so it says when. */
   readsAgain?: boolean;
+  /** Puts what the ledger holds now on disk, where that is a step of its own (the cloud engine); absent: a write is kept as it is made. */
+  keep?: () => Promise<void>;
   /** The invoice's number, held for it while it is read (src/engine/host.ts, documents read beside each other). Absent: the next free one. */
   newId?: () => string;
 }
@@ -140,12 +153,12 @@ function enforced(ran: CheckerOutcome, fresh: CodeChecks): { out: CheckerOutcome
 
 /** The most read of a mail's From line and of its Subject: anyone can write megabytes in either. */
 const MAX_MAIL_LINE = 2_000;
-/** What a mail says: its words, the line in them that says the supplier collects its bill, and the numbers and addresses it prints. */
-export interface MailSays { words: string; claim: string | null; printed: PrintedIn }
+/** What a mail says: its words, the line in them that says the supplier collects its bill, the numbers and addresses it prints, and what in it a person must look at (./mailWords.ts). */
+export interface MailSays { words: string; claim: string | null; printed: PrintedIn; warning: MailWarning | null }
 /** Reads a mail's own words, once for all the documents it brings (24 Dec 2026: read again for each of 20 attachments, one e-mail held the engine up for minutes). */
 export function mailSays(from: string, subject: string, text: string): MailSays {
   const words = `${from.slice(0, MAX_MAIL_LINE)}\n\n${subject.slice(0, MAX_MAIL_LINE)}\n\n${text}`;
-  return { words, claim: directDebitClaim(words), printed: printedIn(words) };
+  return { words, claim: directDebitClaim(words), printed: printedIn(words), warning: mailWarning(words) };
 }
 
 export interface IncomingDocument {
@@ -200,16 +213,20 @@ function notAnInvoice(kind: DocKind | "unread"): { findings: Finding[] } {
  * invoice for a person (security review item 6). No `sender_auth` (an upload, a folder, the runner's mailbox): no finding.
  */
 /**
- * Text in the PDF that a person does not see on the page (src/ap/pdfHidden.ts): in the colour behind it, without
- * opacity, in invisible mode, too small to read, or under a shape. It is left out of what is read, and the invoice is
+ * Text in the PDF that a person does not see on the page (src/ap/pdfHidden.ts; words cut off by a cell's edge that say
+ * nothing of the payment are no finding, ./cutOff.ts, only on the record as ap.hidden_text): in the colour behind it, without
+ * opacity, in invisible mode, too small to read, under a shape, outside its clip path and so on. It is left out of what is read, and the invoice is
  * held for a person, who sees here what the page hid. The words are the document's: shown as data, cleaned and capped.
+ * `says`: what the checks find with the words that were cut off back in their lines (./cutOff.ts cutOffSays).
  */
-export function hiddenFinding(hidden: readonly HiddenText[] | undefined): Finding | null {
-  if (!hidden?.length) return null;
-  const how: Record<HiddenText["why"], string> = { no_contrast: "in the colour of the page behind it", transparent: "drawn without opacity", invisible: "in invisible mode", tiny: "too small to read", covered: "under a shape drawn over it" };
+export function hiddenFinding(hidden: readonly HiddenText[] | undefined, says: readonly Finding[] = []): Finding | null {
+  hidden = weighHidden(hidden, says).held;
+  if (!hidden.length) return null;
+  const how: Record<HiddenText["why"], string> = { no_contrast: "in the colour of the page behind it", transparent: "drawn without opacity", invisible: "in invisible mode", tiny: "too small to read", covered: "under a shape drawn over it", clipped: "outside the part of the page it is drawn in", switched_off: "on a layer that is switched off", piled: "its letters on top of each other" };
   const shown = hidden.slice(0, 3).map((h) => `"${cleanText(h.text, 80)}" (page ${h.page}, ${how[h.why]})`).join("; ");
   const more = hidden.length - Math.min(3, hidden.length);
-  return { code: "hidden_text", level: "review", detail: `the PDF holds text a person does not see on the page: ${shown}${more ? `, and ${more} more` : ""}. It was not read as part of the invoice; a person checks why it is there before anything is paid` };
+  const held = says.filter((f) => f.level !== "warn"), found = held.length ? `. With the words that were cut off: ${held.map((f) => cleanText(f.detail, 260)).join("; ")}` : "";
+  return { code: "hidden_text", level: "review", detail: `the PDF holds text a person does not see on the page: ${shown}${more ? `, and ${more} more` : ""}${found}. It was not read as part of the invoice; a person checks why it is there before anything is paid` };
 }
 
 /**
@@ -227,7 +244,17 @@ export function layeredFinding(layered: boolean | undefined): Finding | null {
  * pays it alone (src/ap/checkerCore.ts codeRequires) and the CFO compares the terms with the page.
  */
 export function uncheckedFinding(unchecked: boolean | undefined): Finding | null {
-  return unchecked ? { code: "text_not_checked", level: "warn", detail: "the PDF's text could not be checked for words a person does not see on the page (a drawing the check does not follow, or a line too long to read as one). The agent never pays it alone; the CFO compares the payee, the account and the amount with the page" } : null;
+  return unchecked ? { code: "text_not_checked", level: "warn", detail: "the PDF's text could not be checked for words a person does not see on the page (how it is drawn does not say whether a person sees it all, or a line of it is too long to read as one). The agent never pays it alone; the CFO compares the payee, the account and the amount with the page" } : null;
+}
+
+/**
+ * A file the malware scan could not check in full, let in by a person (./fileQuarantine.ts, 25 Dec 2026). `finding`: what
+ * the scan said, kept with the document (meta quarantine_finding); its invoice is held, on every check, until an owner's
+ * passkey ends exactly that (./holdClearance.ts), and is never paid alone.
+ */
+export function releasedFinding(meta: Record<string, string> | undefined): Finding | null {
+  if (!meta?.quarantine_finding) return null;
+  return { code: "released_file", level: "review", detail: `the file check stopped this file (${cleanText(meta.quarantine_finding, 200)}) and ${cleanText(meta.quarantine_by ?? "a person", 80)} let it in (${cleanText(meta.quarantine_note ?? "", 300)}): compare the payee, the account and the amount with the supplier's own words before anything is paid` };
 }
 
 export function senderFinding(senderAuth: string | undefined): Finding | null {
@@ -249,25 +276,78 @@ export const MAX_EMAIL_ATTACHMENTS = 20;
  * (why, and when the next try is). No longer waiting when it was read: nothing changes. `person`: a person asked for it
  * (the page's "Read again"): any document nobody could read or typed yet, also one that was opened and held no text; when
  * it still cannot be read, the invoice stays as it is.
+ * `letIn`: a file the malware scan could not check in full, that a signed-in person let in from the quarantine
+ * (./fileQuarantine.ts toRelease): who, and why. Only such a refusal is passed, never another one, and its invoice is held
+ * for a person (releasedFinding), whatever the other checks say.
  */
-export interface IngestOptions { resumeUnread?: boolean; readAgain?: { tries: number; timedOut: number; person?: true } }
+export interface IngestOptions { resumeUnread?: boolean; readAgain?: { tries: number; timedOut: number; person?: true }; letIn?: { by: string; note: string } }
 
 /** Whether an invoice is a document nobody could read and nobody typed: what a person may have read again, or type. */
 export const unreadYet = (db: DB, inv: ApInvoiceRow | null): boolean => inv?.status === "needs_review" && inv.doc_kind === "unread" && !inv.proposal_id && !correctionOf(db, inv.id);
 
+/** A finding's words for a document whose text is past what the checks read (./textBounds.ts), and of which nothing else was read. */
+const notInFull = (why: string): string => `needs a person: ${NOT_IN_FULL} (${why})`;
+
+/**
+ * The checks stopped on an e-invoice, whose fields were read from its XML all the same: they are checked without its words
+ * on every later check too, and a person reads those (24 Dec 2026).
+ */
+const stoppedOn = (why: string): Finding => ({ code: NOT_READ_IN_FULL, level: "review", detail: `${why}. The amounts were read; a person reads the whole document before anything is paid` });
+/**
+ * What the words of a document were held for when they were still read, where they are past the bounds now: found by no
+ * check any more, so each stays as it was, beside not_read_in_full.
+ */
+const FROM_WORDS: ReadonlySet<string> = new Set(["ambiguous_total", "totals_mismatch", "vat_unclear", "bank_change_language", "bic_unclear", "possible_fraud", "paid_claim", "instructions_in_document", "pressure_language", "possible_split", "text_not_read", "hidden_text", "text_under_picture", "text_not_checked", DIRECT_DEBIT]);
+
 const envOf = (): Record<string, string | undefined> => (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {};
+
+/**
+ * What an invoice says with the words its page cut off back in it, and not without them (./cutOff.ts). Asked of the checks as if
+ * no person had released any words: whoever did read what the page shows.
+ */
+const saidWhole = (db: DB, r: ApReading, text: string, whole: string, ctx: CheckContext, byRules: boolean): Finding[] => {
+  const c = invoiceCase(db, r, whole, ctx), names = [r.vendor, c.company.name, ...c.suppliers.map((s) => s.name)].filter(Boolean);
+  return cutOffSays(text, whole, (t) => codeFindings({ ...invoiceCase(db, r, t, ctx), released: null, releasedDebit: null }), { about: FROM_WORDS, byRules, names });
+};
+
+/** What was kept with a filed document (ap_documents.meta_json); empty when there is none. */
+function keptMeta(db: DB, bytes: Uint8Array | null, sha = createHash("sha256").update(bytes!).digest("hex")): Record<string, string> {
+  const d = db.prepare("SELECT meta_json FROM ap_documents WHERE sha256 = ?").get(sha) as { meta_json: string } | undefined;
+  return d ? JSON.parse(d.meta_json) as Record<string, string> : {};
+}
 
 /** What ingestDocument stores of an invoice, in the order it gives them. */
 const INVOICE_COLUMNS = ["id", "doc_sha256", "doc_kind", "classified_by", "vendor", "invoice_no", "issue_date", "due_date", "currency", "subtotal", "tax", "total", "iban_last4", "bic", "reading_json", "read_by",
   "gl_account", "gl_rule", "cost_centre", "status", "findings_json", "received_at", "updated_at", "period", "lines", "own_issue_date", "credits_no"] as const;
 
+/** How often a document filed without an invoice is read again before it is held as it is: what stopped it would stop it again. */
+const RESUMES_MAX = 2;
+
+/**
+ * Files a document and checks it. 24 Dec 2026: a check that throws after the document was filed no longer loses it (it was
+ * filed without an invoice, and the same file sent again was only a copy): it is filed held for a person, with no check run on it again.
+ */
 export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocument, depth = 0, opts: IngestOptions = {}): Promise<IngestResult> {
+  const at: { filed?: string } = {};
+  try {
+    return await ingestOnce(db, deps, doc, depth, opts, at);
+  } catch (e) {
+    // Not stopped by its text: kept encrypted and it does not open now (it is read later), or its invoice is on file already.
+    if (!at.filed || e instanceof DocUnopenable || db.prepare("SELECT 1 FROM ap_invoices WHERE doc_sha256 = ?").get(at.filed)) throw e;
+    return ingestOnce(db, deps, doc, depth, { ...opts, resumeUnread: true }, {}, `the checks stopped on it: ${(e as Error).message.slice(0, 120)}`);
+  }
+}
+
+async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth: number, opts: IngestOptions, at: { filed?: string }, stopped?: string): Promise<IngestResult> {
   if (doc.bytes.length > MAX_DOCUMENT_BYTES) throw new Error(`${doc.filename} is larger than ${MAX_DOCUMENT_BYTES / 1024 / 1024} MB; nothing was filed`);
   if (isEml(doc)) {
     // An e-mail is opened once: an e-mail inside it is not opened again (red team G).
     if (depth > 0) throw new Error(`${doc.filename} is an e-mail inside an e-mail; it is not opened (forward its PDF instead); nothing was filed`);
     return { kind: "email", results: await ingestEmail(db, deps, doc.bytes, { ...doc.meta, file: doc.filename }, doc.source === "email" ? "email" : doc.source) };
   }
+  // P11-026: an Office file, an archive, a program or a web page is named by its content and never opened.
+  const never = closedFormat(doc.bytes);
+  if (never) throw new Error(`${doc.filename} ${closedWords(never)}; nothing was filed`);
   // A Peppol UBL invoice or credit note (src/ap/peppol.ts): read strictly from its XML, its business rules checked; one
   // that cannot be read as UBL is refused before anything is filed.
   // v1.7.0: or a KSeF FA(2) invoice (src/ap/ksef.ts), read the same way by code (src/ap/structured.ts picks by the root).
@@ -286,14 +366,22 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   // ASVS V12.4.2: scanned for malicious content before anything is stored (src/lib/fileScan.ts), and by a signature
   // scanner too when PURSER_AV_URL names one (src/ap/avScanner.ts); a finding refuses the file, nothing is filed.
   // P11-029: a refused file is kept apart for a person to review (src/ap/fileQuarantine.ts), never filed or read.
+  // One a person let in before is a document on file: the same bytes again are its duplicate, not a new finding.
+  let past: string | null = null;
+  const letIn = opts.letIn ?? (keptMeta(db, doc.bytes).quarantine_finding ? { by: "", note: "" } : null);
   for (const v of [await scanUntrusted(doc.bytes, peppol ? "xml" : photo ? "image" : "pdf"), await avScan(doc.bytes, deps.avEnv ?? envOf())]) {
-    if (!v.ok) {
-      const q = quarantineFile(db, deps.dir, { bytes: doc.bytes, filename: doc.filename, source: doc.source, sender: doc.meta?.from ?? null, finding: v.finding }, (deps.now ?? (() => new Date()))());
+    if (!v.ok && letIn && RELEASABLE.has(refusalOf(v.finding))) past = v.finding;
+    else if (!v.ok) {
+      const { mime, meta: about, message: of, collects: by, mail } = doc;
+      const q = quarantineFile(db, deps.dir, { bytes: doc.bytes, filename: doc.filename, source: doc.source, sender: doc.meta?.from ?? null, finding: v.finding, rowOnly: deps.keepsRefused === false,
+        // What its mail said goes with it, so letting it in forgets no reason to hold it; of the mail's own words only what stands in for a missing id.
+        carry: { ...(mime ? { mime } : {}), ...(about ? { meta: about } : {}), ...(of ? { message: of } : {}), ...(by ? { collects: by } : {}), ...(mail ? { mail: { ...mail, words: of ? "" : mail.words.slice(0, MAX_MAIL_LINE) } } : {}) } }, (deps.now ?? (() => new Date()))());
       throw new Error(`${doc.filename} was refused by the malware scan: ${v.finding} (kept apart for review as ${q}); nothing was filed`);
     }
   }
   const bytes = photo ? await imageToPdf(doc.bytes, photo) : doc.bytes;
-  const meta = photo ? { ...doc.meta, original_type: photo.type, original_bytes: String(doc.bytes.length) } : doc.meta;
+  const meta = photo ? { ...doc.meta, original_type: photo.type, original_bytes: String(doc.bytes.length) }
+    : past && opts.letIn ? { ...doc.meta, quarantine_finding: past, quarantine_by: opts.letIn.by, quarantine_note: opts.letIn.note } : doc.meta;
   const now = (deps.now ?? (() => new Date()))();
   const sha = createHash("sha256").update(bytes).digest("hex");
 
@@ -317,7 +405,17 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
       // The same PDF again, in a mail that says the supplier collects it: the bill on file is held now.
       notePrinted(db, sha, [doc.mail?.printed ?? ""]);
       for (const c of told) { if (inv) await supplierCollects(db, deps, inv.id, sha, c, message, now); else noteCollects(db, sha, c, message, now); }
+      await mailWarns(db, deps, inv?.id, sha, doc.mail?.warning, now);
       return { kind: "duplicate_document", sha256: sha, invoice_id: inv?.id ?? null };
+    } else if (!stopped) {
+      // Its first reading ended before an invoice was stored (the process stopped, or ran out of its time).
+      const before = (db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'ap.read_resumed' AND subject = ?").get(sha) as { n: number }).n;
+      if (before >= RESUMES_MAX) stopped = `the checks did not finish on it, ${before + 1} times`;
+      else {
+        audit(db, "system", "ap.read_resumed", sha, { filename: doc.filename.slice(0, 200), source: doc.source }, now);
+        // On disk before the document is opened: a reading that takes the process with it still counts as one.
+        await deps.keep?.();
+      }
     }
   }
 
@@ -334,25 +432,40 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
     }
   }
 
+  at.filed = sha;
   let text = "";
   let hidden: HiddenText[] = [];
+  let whole: string | undefined;
   let layered = false;
   let unchecked = false;
   let noText: string | undefined;
+  /** Set where the amounts are read and the rest of the words is not. */
+  let partly: Finding | null = null;
   let notRead: Finding["not_read"];
   let scan: ScanResult | null = null;
-  try {
+  if (stopped) noText = `needs a person: ${stopped}`;
+  else try {
     // A Peppol invoice's words are its rendering (the XML itself is kept as filed).
-    const read: PdfRead = peppol ? { text: fewMarks(peppol.text), pages: 1 } : await pdfText(bytes, { ledger: db });
+    const own = peppol ? einvoiceText(peppol) : null;
+    const read: PdfRead = own ? { text: fewMarks(own.text), pages: 1 } : await pdfText(bytes, { ledger: db });
+    if (own?.long) partly = notReadInFull(own.long);
     text = read.text;
     hidden = read.hidden ?? [];
+    whole = read.whole;
     layered = read.layered === true;
     unchecked = read.unchecked === true && !!text;
-    if (!text) {
+    // Far longer than an invoice's text (./textBounds.ts): not cut and not read, held for a person.
+    const past = read.past ?? pastBounds(text);
+    if (past) {
+      noText = notInFull(past);
+      text = "";
+    } else if (!text && !peppol) {
       // A scan (or a photo): read by a model as pages, twice, within the limits; otherwise it waits for a person.
       const why = scanRefusal(db, deps.reader, bytes, read.pages, now);
       scan = why ? null : await readScan(db, deps.reader, bytes, sha, read.pages, EXPENSE_ACCOUNTS, now);
       if (!scan) noText = `needs a person: there is no text in this PDF (a scan)${why ? `; ${why}` : ", and no model reading of it came back"}`;
+      const long = scan && pastBounds(scan.transcription ?? "");
+      if (long) { scan = null; noText = notInFull(long); }
     }
   } catch (e) {
     if (e instanceof PdfNotRead) {
@@ -377,16 +490,22 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   if (!known && db.prepare("SELECT 1 FROM ap_documents WHERE sha256 = ?").get(sha)) {
     const inv = db.prepare("SELECT id FROM ap_invoices WHERE doc_sha256 = ?").get(sha) as { id: string } | undefined;
     audit(db, "system", "ap.duplicate_document", sha, { filename: doc.filename, source: doc.source, invoice_id: inv?.id ?? null }, now);
+    // Its own mail may say the supplier collects it: kept for the first one's checks, or the bill it stored is held now.
+    notePrinted(db, sha, [doc.mail?.printed ?? ""]);
+    for (const c of told) { if (inv) await supplierCollects(db, deps, inv.id, sha, c, message, now); else noteCollects(db, sha, c, message, now); }
+    await mailWarns(db, deps, inv?.id, sha, doc.mail?.warning, now);
     return { kind: "duplicate_document", sha256: sha, invoice_id: inv?.id ?? null };
   }
   if (!known) {
     db.prepare("INSERT INTO ap_documents (sha256, filename, mime, bytes, path, source, meta_json, text_chars, received_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(sha, doc.filename.slice(0, 200), peppol ? "application/xml" : "application/pdf", bytes.length, path, doc.source, JSON.stringify({ ...meta, ...(peppol ? { format: peppol.format } : {}), ...collectsMeta(collects), ...printedMeta([text, doc.mail?.printed ?? ""]) }), text.length, now.toISOString());
+      .run(sha, doc.filename.slice(0, 200), peppol ? "application/xml" : "application/pdf", bytes.length, path, doc.source, JSON.stringify({ ...meta, ...(peppol ? { format: peppol.format } : {}), ...collectsMeta(collects), ...printedMeta([text, doc.mail?.printed ?? ""]), ...mailWarningMeta(doc.mail?.warning), ...discountMeta(text) }), text.length, now.toISOString());
   } else {
     // A later check reads the text only when there is any (recheck).
     db.prepare("UPDATE ap_documents SET text_chars = ? WHERE sha256 = ?").run(text.length, sha);
     if (code) keepCollects(db, sha, { from: "einvoice", says: code });
     notePrinted(db, sha, [text, doc.mail?.printed ?? ""]);
+    addMailWarning(db, sha, doc.mail?.warning, now);
+    noteDiscount(db, sha, text);
   }
   // On record as this mail's notice, so the same mail read again is not a new one (src/policy/debitHold.ts).
   for (const c of told) noteCollects(db, sha, c, message, now);
@@ -428,34 +547,42 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   if (canary) tripCanary(db, { agent: "reader", where: readCanary ? `reader_output (${readBy.slice(0, 40)})` : "document", documentSha256: sha, hit: canary, subject: sha }, now);
   // Text hidden on the page (src/ap/pdfHidden.ts): on record with its own words as data, and a hold below.
   if (hidden.length) audit(db, "system", "ap.hidden_text", sha, { document_sha256: sha, filename: doc.filename.slice(0, 200), runs: hidden.slice(0, 10).map((h) => ({ page: h.page, why: h.why, excerpt: cleanText(h.text, 120) })) }, now);
-  const ctx: CheckContext = { docSha: sha, now, ...(peppol ? { itemNotes: peppol.invoice.itemNotes } : {}), ...(noText ? { noText } : {}), ...(scan ? { scan: true as const } : {}), ...(deps.companyName ? { companyName: deps.companyName } : {}), ...(again ? { selfId: again, arrivesNow: true } : {}) };
+  const ctx: CheckContext = { docSha: sha, now, ...(peppol ? { itemNotes: peppol.invoice.itemNotes } : {}), ...(noText ? { noText } : {}), ...(scan ? { scan: true as const } : {}), ...(partly ? { notInFull: true as const } : {}), ...(deps.companyName ? { companyName: deps.companyName } : {}), ...(again ? { selfId: again, arrivesNow: true } : {}) };
   // The model's label or the keyword rules: either one saying credit note or reminder is enough (red team round 2: a
   // model that calls a "Gutschrift" or a reminder an invoice does not make it payable).
   const rules: RuleSignals = readFully ? ruleSignals(checkText) : { credit_note: null, reminder: null, receipt: null };
+  const says = whole && readFully && !noText ? saidWhole(db, reading, checkText, whole, ctx, cls.by === "rules") : [];
   /** Code's own checks on what was read (src/ap/checks.ts), with what the inbox knows of the document itself. */
   const codeChecks = (): CodeChecks => {
     const c = readFully || noText ? invoiceCase(db, reading, checkText, ctx) : null;
-    const findings = c ? codeFindings(c).map((f): Finding => (notRead && f.code === "no_text" ? { ...f, not_read: notRead } : f)) : [...notAnInvoice(cls.kind).findings];
+    const findings = c ? codeFindings(c).map((f): Finding => (f.code !== "no_text" ? f : notRead ? { ...f, not_read: notRead } : peppol && stopped ? stoppedOn(f.detail) : f)) : [...notAnInvoice(cls.kind).findings];
+    // P13-011: more than was received against its purchase order, or an order that is not clear, waits for a person.
+    const order = c && cls.kind === "invoice" ? orderFinding(c) : null;
+    if (order) findings.push(order);
+    if (partly) findings.push(partly);
     if (aiHold && readFully) findings.push(aiHoldFinding(aiHold, "aiHoldFields" in got ? got.aiHoldFields : undefined));
     const maybe = billWordsFinding(cls.by);
     if (maybe) findings.push(maybe);
     if (scan && readFully) findings.push(scanFinding(scan));
     const sent = senderFinding(meta?.sender_auth);
     if (sent) findings.push(sent);
-    const unseen = hiddenFinding(hidden);
+    const letThrough = releasedFinding(again || known ? keptMeta(db, bytes) : meta);
+    if (letThrough) findings.push(letThrough);
+    const unseen = hiddenFinding(hidden, says);
     if (unseen) findings.push(unseen);
     const under = layeredFinding(layered);
     if (under) findings.push(under);
-    const blind = uncheckedFinding(unchecked);
+    const blind = uncheckedFinding(unchecked || weighHidden(hidden, says).doubt);
     if (blind) findings.push(blind);
     // A Peppol invoice's broken business rules and Purser's payment flags (a payee who is not the seller, two accounts, a
     // direct debit) each hold it for a person.
-    if (peppol) for (const f of peppol.findings) if (!findings.some((x) => x.code === f.code && x.detail === f.detail)) findings.push(f);
+    if (peppol) for (const f of peppol.findings) if (!(partly && f.code === LONG_LINE) && !findings.some((x) => x.code === f.code && x.detail === f.detail)) findings.push(f);
     if ((cls.kind === "credit_note" || rules.credit_note === "title") && !findings.some((x) => x.code === "credit_note")) {
       findings.push({ code: "credit_note", level: "review", detail: `a credit note${cls.kind === "credit_note" ? "" : " by its own words (whatever the model's label)"}: nothing is paid; a person sets it against this supplier's next invoice` });
     }
     if (cls.kind === "reminder" || rules.reminder === "title") findings.push(reminderFinding(findings));
-    if (cls.kind === "invoice") findings.push(...mentions(rules, cls.by === "rules").filter((m) => !findings.some((x) => x.code === m.of)).map((m) => m.finding));
+    if (cls.kind === "invoice" && rules.receipt === "title") findings.push(OWN_RECEIPT);
+    if (cls.kind === "invoice") findings.push(...mentions(rules, cls.by === "rules", reading.currency).filter((m) => !findings.some((x) => x.code === m.of)).map((m) => m.finding));
     // A canary an agent carried while deciding on this document (src/agents/loop.ts) blocks it too, as one in it does.
     if (!findings.some((x) => x.code === CANARY_FINDING) && canaryTrippedFor(db, sha)) {
       findings.unshift({ code: CANARY_FINDING, level: "block", detail: "an agent carried a canary account (one no real supplier has) while deciding on this document: nothing from it is paid, a person looks" });
@@ -471,11 +598,11 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   const earlyId = again ?? newId();
   // Only when code's own checks would let it be booked: the Checker can make an outcome stricter, never looser, so an
   // invoice code holds is never coded early (and costs nothing).
-  const first = agentsFor(deps) && !canary && cls.kind === "invoice" ? codeChecks() : null;
+  const first = agentsFor(deps) && !canary && !stopped && cls.kind === "invoice" ? codeChecks() : null;
   const early = first && bookable({ status: statusOf(first.findings), findings: first.findings, total: reading.total }) ? startCoder(db, {
     id: earlyId, reading, vendor: reading.vendor, gl_account: gl.account, gl_rule: gl.rule, cost_centre: AP_COST_CENTRE, received_at: now.toISOString(),
   } as ApInvoiceRow, checkText, { client: deps.coder, now: deps.now }) : null;
-  const ran = agentsFor(deps) && !canary ? await askChecker(db, deps, sha, first ?? codeChecks(), undefined, again && !noText ? "reading" : undefined) : null;
+  const ran = agentsFor(deps) && !canary && !stopped ? await askChecker(db, deps, sha, first ?? codeChecks(), undefined, again && !noText ? "reading" : undefined) : null;
   const checked = codeChecks();
   const agent = ran ? enforced(ran, checked) : null;
   // Read again: what Claude said against it unread stands until Claude itself answers on its text (standingWords).
@@ -484,6 +611,13 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   const status = said ? statusOf(findings) : agent ? agent.status : statusOf(findings);
   // Rejected, or decided otherwise, while it was read again: it stays as the person left it.
   if (again && !waits(apInvoice(db, again))) return { kind: "duplicate_document", sha256: sha, invoice_id: again };
+  // Read again beside its first reading, which stored it meanwhile: one document never gets two invoices.
+  const stored = again ? undefined : (db.prepare("SELECT id FROM ap_invoices WHERE doc_sha256 = ?").get(sha) as { id: string } | undefined);
+  if (stored) {
+    // That one may have been checked before the notice this one brought was on record: it is, so only the hold is left.
+    if (told.length) await holdCollected(db, deps, stored.id, told.at(-1)!, now);
+    return { kind: "duplicate_document", sha256: sha, invoice_id: stored.id };
+  }
   const id = again ?? (apInvoice(db, earlyId) ? newId() : earlyId);
   // A credit note by any sign (the model's label, its own words, or a total written negative, in brackets or with CR)
   // is stored as one (red team round 4: a negative total kept the "invoice" kind and counted as money owed).
@@ -494,7 +628,7 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   db.prepare(`INSERT INTO ap_invoices (${INVOICE_COLUMNS.join(", ")}) VALUES (${INVOICE_COLUMNS.map(() => "?").join(", ")})${again ? ` ON CONFLICT (id) DO UPDATE SET ${INVOICE_COLUMNS.filter((k) => k !== "id" && k !== "received_at").map((k) => `${k} = excluded.${k}`).join(", ")}` : ""}`)
     .run(id, sha, kind, cls.by, reading.vendor, reading.invoice_no, reading.issue_date, reading.due_date, reading.currency, reading.subtotal, reading.tax, reading.total,
       reading.iban.slice(-4), reading.bic, JSON.stringify(reading), readBy, gl.account, gl.rule, AP_COST_CENTRE, status, JSON.stringify(findings), now.toISOString(), now.toISOString(),
-      periodOf(checkText), checkText ? JSON.stringify(itemLines(checkText)) : null, checkText ? parseApFallback(checkText).issue_date : null,
+      periodOf(checkText), checkText && !partly ? JSON.stringify(itemLines(checkText)) : null, checkText ? parseApFallback(checkText).issue_date : null,
       kind === "credit_note" ? cleanText(peppol?.invoice.credits ?? creditedInvoiceNo(checkText), 80) || null : null);
   // P13-011: an invoice naming one open purchase order of its supplier draws on what was received, once. In the same
   // synchronous step as the last checks above (no await between them), so two invoices arriving together cannot both
@@ -545,22 +679,31 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
  * goes to a person (red team D). Asked again on every check: the invoice it matched may be gone.
  */
 function reminderFinding(findings: readonly Finding[]): Finding {
-  return findings.some((x) => x.code === "duplicate" || x.code === "possible_duplicate")
+  // Only beside a finding that blocks: a pair that may be the same is a person's to clear, and the reminder still stands.
+  return findings.some((x) => (x.code === "duplicate" || x.code === "possible_duplicate") && x.level === "block")
     ? { code: "reminder", level: "warn", detail: "a payment reminder for an invoice on file: it is never paid twice" }
-    : { code: "reminder", level: "review", detail: "a payment reminder that matches no invoice on file: a person finds the invoice it is about; a reminder is never paid on its own" };
+    : { code: "reminder", level: "review", detail: "a payment reminder: a person finds the invoice it is about; a reminder is never paid on its own" };
 }
+
+/** A receipt by its own name, whatever the model's label: what it asks for was paid, and no look makes it payable. */
+const OWN_RECEIPT: Finding = { code: "receipt", level: "review", detail: "a receipt by its own words (whatever the model's label), for a payment already made: nothing to pay; a person files it" };
+
+/** What the document says came in of the total. Its amount only where every such line says one; the page reads it out of these words (src/ui/i18n.ts finding). */
+const receivedDetail = (cents: number | null, currency: string): string =>
+  `the document says that ${cents !== null && currency ? `${currency} ${fromCents(cents)}` : "a payment"} already came in: a person checks that the total is still the whole amount to pay, because Purser pays the total`;
 
 /**
  * 24 Dec 2026: an invoice that only mentions a reminder, a credit note or a receipt ("bij te late betaling sturen wij een
  * herinnering"). It is not one by its own name nor by the model, so a person reads it, and their passkey can end the hold
  * (src/lib/holdClear.ts). `byRules`: no model labelled it, so the mention of a receipt counts too; "payable on receipt" is
- * ordinary, and with a model's label only a receipt by its own name is held. `of`: the finding that already says more.
+ * ordinary. A payment that came in ("Betaling ontvangen € 50,00") counts always, with its amount: Purser would pay the printed
+ * total, so a person checks what is still owed. `currency`: the invoice's own. `of`: the finding that already says more.
  */
-function mentions(s: RuleSignals, byRules: boolean): { of: string; finding: Finding }[] {
+function mentions(s: RuleSignals, byRules: boolean, currency: string): { of: string; finding: Finding }[] {
   return [
     ...(s.credit_note === "mention" ? [{ of: "credit_note", finding: { code: "credit_words", level: "review" as const, detail: "the document mentions a credit note: a person checks that this is an invoice before anything is paid" } }] : []),
     ...(s.reminder === "mention" ? [{ of: "reminder", finding: { code: "reminder_words", level: "review" as const, detail: "the document mentions a reminder: a person checks that this is the invoice itself before anything is paid" } }] : []),
-    ...(s.receipt === "title" || (byRules && s.receipt) ? [{ of: "receipt", finding: { code: "receipt_words", level: "review" as const, detail: "the document mentions a receipt: a person checks that this invoice is still to be paid" } }] : []),
+    ...((byRules || s.received) && s.receipt === "mention" ? [{ of: "receipt", finding: { code: "receipt_words", level: "review" as const, detail: s.received ? receivedDetail(s.received.cents, currency) : "the document mentions a receipt: a person checks that this invoice is still to be paid" } }] : []),
   ];
 }
 
@@ -591,7 +734,11 @@ export function withDebit(db: DB, inv: ApInvoiceRow, held?: readonly Held[]): Fi
  * (src/policy/debitHold.ts) and its finding says why; once its payment went out it is left alone, on record for a person.
  */
 async function supplierCollects(db: DB, deps: InboxDeps, id: string, docSha: string, c: Collects, message: string, now: Date): Promise<void> {
-  if (!noteCollects(db, docSha, c, message, now)) return;
+  if (noteCollects(db, docSha, c, message, now)) await holdCollected(db, deps, id, c, now);
+}
+
+/** Holds the bill of a notice that is on record, where it is now. */
+async function holdCollected(db: DB, deps: InboxDeps, id: string, c: Collects, now: Date): Promise<void> {
   const inv = apInvoice(db, id);
   if (!inv || !debitHeld(db, id)) return;
   if (inv.status === "paid" || (inv.status === "waiting_cfo" && !nothingSent(db, inv))) {
@@ -602,6 +749,20 @@ async function supplierCollects(db: DB, deps: InboxDeps, id: string, docSha: str
   if (inv.status === "waiting_cfo") {
     setStatus(db, id, inv.status, "system", { findings: [...inv.findings.filter((f) => f.code !== DIRECT_DEBIT), { code: DIRECT_DEBIT, level: "review", detail: `${debitDetail(c)}; a person reads it before anything is paid` }] }, now);
   } else await recheck(db, deps, [id]);
+}
+
+/**
+ * The same bill again, in a mail that names another account or speaks to a machine (./mailWords.ts): on record with the
+ * document, and the bill goes back to a person where nothing was filed for it yet. One that waits for the CFO shows it
+ * beside what they sign, and is not held; one already paid is only on record.
+ */
+async function mailWarns(db: DB, deps: InboxDeps, id: string | undefined, docSha: string, w: MailWarning | null | undefined, now: Date): Promise<void> {
+  if (!addMailWarning(db, docSha, w, now) || !id) return;
+  const inv = apInvoice(db, id);
+  if (!inv || inv.status === "paid" || inv.status === "rejected") return;
+  if (inv.status !== "waiting_cfo") { await recheck(db, deps, [id]); return; }
+  const says = mailFindings(mailWarningOf(db, docSha)!, inv.reading.iban ? ibanSha(inv.reading.iban) : null).map((m): Finding => ({ ...m, level: "review" }));
+  if (says.length) setStatus(db, id, inv.status, "system", { findings: [...inv.findings.filter((f) => !says.some((m) => m.code === f.code && m.detail === f.detail)), ...says] }, now);
 }
 
 /** Whether nothing of this invoice's payment went out: no proposal, or one that never began (never EXECUTING, EXECUTED, FAILED). */
@@ -615,7 +776,7 @@ export function nothingSent(db: DB, inv: ApInvoiceRow): boolean {
  * Checks these invoices again, leaving out one whose payment went out (third review F6): an invoice waiting for a person
  * after its payout failed once sent never goes back to ready through a clone's release or rejection.
  */
-function recheckUnsent(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "claude" | "coder" | "agents"> & { reader?: Asker }, ids: readonly string[], opts: { byAlarm?: true } = {}): Promise<ApInvoiceRow[]> {
+export function recheckUnsent(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "claude" | "coder" | "agents"> & { reader?: Asker }, ids: readonly string[], opts: { byAlarm?: true } = {}): Promise<ApInvoiceRow[]> {
   const unsent = [...new Set(ids)].filter((x) => { const i = apInvoice(db, x); return !!i && nothingSent(db, i); });
   return unsent.length ? recheck(db, deps, unsent, opts) : Promise.resolve([]);
 }
@@ -665,7 +826,8 @@ export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Re
       results.push(await ingestDocument(db, deps, {
         bytes: a.bytes, filename: a.filename, mime: a.mime, source, mail: says, ...(mail.message_id ? { message: mail.message_id } : {}), ...(code ? { collects: { from: "einvoice" as const, says: code } } : {}),
         meta: { ...auth, ...meta, from: mail.from.slice(0, 200), subject: mail.subject.slice(0, 200), date: mail.date.slice(0, 80), ...(mail.message_id ? { message_id: mail.message_id.slice(0, 200) } : {}) },
-      }, 1));
+        // The same mail tried again after its first try was stopped: what it had filed gets its invoice now.
+      }, 1, { resumeUnread: true }));
     } catch (e) {
       // The place it is kept in has no key now (22 Dec 2026): not a refusal of the attachment, the whole e-mail is taken again later.
       if (e instanceof DocUnopenable) throw e;
@@ -674,6 +836,8 @@ export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Re
       audit(db, "system", "ap.attachment_refused", null, { filename: a.filename.slice(0, 200), reason: (e as Error).message.slice(0, 300), from: sender });
     }
   }
+  // An invoice in a Word file or a zip is not opened, and not lost without a word: kept apart, for a person to see.
+  for (const a of mail.closed) quarantineFile(db, deps.dir, { bytes: a.bytes, filename: a.filename, source, sender: mail.from, finding: `an attachment Purser never opens: ${CLOSED_FORMATS[a.format].en}`, rowOnly: deps.keepsRefused === false }, (deps.now ?? (() => new Date()))());
   if (results.length === 0) audit(db, "system", "ap.email_without_pdf", null, { from: sender, subject: mail.subject.slice(0, 200) });
   if (stopped && (stopped.away || results.length === 0)) throw stopped.error;
   return results;
@@ -717,18 +881,31 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     if (!["invoice", "credit_note", "reminder"].includes(inv.doc_kind)) continue;
     // The bank held a transfer for this bill that is not on record: a second look at the document does not make it payable.
     if (links && familyConflict(db, [inv.id], undefined, links)) { out.push(inv); continue; }
-    const doc = db.prepare("SELECT path, text_chars FROM ap_documents WHERE sha256 = ?").get(inv.doc_sha256) as { path: string; text_chars: number };
+    const doc = db.prepare("SELECT path, text_chars, mime FROM ap_documents WHERE sha256 = ?").get(inv.doc_sha256) as { path: string; text_chars: number; mime: string };
     let text: string;
     let peppol: Pick<StructuredResult, "findings" | "collects" | "invoice"> | null = null;
     let hidden: HiddenText[] = [];
-    let layered = false, unchecked = false;
-    try { const d: Awaited<ReturnType<typeof documentText>> = doc.text_chars ? await documentText(readDoc(db, doc.path), db) : { text: "", peppol: null }; text = d.text; peppol = d.peppol; hidden = d.hidden ?? []; layered = d.layered === true; unchecked = d.unchecked === true && !!d.text; } catch (e) {
+    let layered = false, unchecked = false, whole: string | undefined;
+    /** The amounts were read and the rest of the words is not: why. `gone`: none of its words are read any more. */
+    let partly: Finding | null = null, gone = false;
+    try {
+      // An e-invoice's fields and what its rules say are in its XML, also where none of its words were kept as read.
+      const xml = doc.mime === "application/xml";
+      const d: Awaited<ReturnType<typeof documentText>> = doc.text_chars || xml ? await documentText(readDoc(db, doc.path), db) : { text: "", peppol: null };
+      text = d.text; peppol = d.peppol; hidden = d.hidden ?? []; layered = d.layered === true; unchecked = d.unchecked === true && !!d.text; whole = d.whole;
+      if (d.long) partly = notReadInFull(d.long);
+      // The checks stopped on its words when it came in: they are not run on them again.
+      else if (xml && !doc.text_chars) { text = ""; partly = asHeld(inv.findings).find((f) => f.code === NOT_READ_IN_FULL) ?? stoppedOn("needs a person: the checks did not finish on it"); }
+    } catch (e) {
       // Kept encrypted and it does not open (22 Dec 2026): not checked on an empty text; what it was held for stays, and paying it is refused (src/ap/pay.ts).
       // It may open again later, so what the ledger alone knows against it holds it now (24 Dec 2026, recheckUnread).
       if (e instanceof DocUnopenable) { out.push(await recheckUnread(db, inv, now, { wasRead: false, byAlarm: false })); continue; }
       text = "";
+      // Past what the checks read: held, also where an earlier check without the bounds had found it ready. What was read
+      // of it then is checked as always, and a person reads the rest.
+      if (e instanceof TextNotInFull) { partly = notReadInFull(e.why); gone = true; }
       // Nor is a corrected one whose text was read before and is not now: what only its own words say would be over.
-      if (correctionOf(db, inv.id)) { out.push(await recheckUnread(db, inv, now, { wasRead: false, byAlarm: false })); continue; }
+      else if (correctionOf(db, inv.id)) { out.push(await recheckUnread(db, inv, now, { wasRead: false, byAlarm: false })); continue; }
     }
     // While its document was read it may have been filed for payment, paid or rejected: then it is left as it is.
     const meanwhile = apInvoice(db, inv.id);
@@ -738,17 +915,19 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     try { if (scanned) scanned.transcription = readTranscription(db, scanned); } catch (e) { if (e instanceof DocUnopenable) { out.push(await recheckUnread(db, inv, now, { wasRead: false, byAlarm: false })); continue; } throw e; }
     // A document nobody could read, typed by a person (src/ap/correct.ts), is checked on what was typed.
     const fixed = correctionOf(db, inv.id);
-    if (!text && !scanned && !fixed) { out.push(await recheckUnread(db, inv, now, { wasRead: !!doc.text_chars, byAlarm: opts.byAlarm === true })); continue; }
+    if (!text && !scanned && !fixed && !partly) { out.push(await recheckUnread(db, inv, now, { wasRead: !!doc.text_chars, byAlarm: opts.byAlarm === true })); continue; }
     // One filed before the e-invoice's code was kept with its document (22 Dec 2026).
     if (peppol?.collects) keepCollects(db, inv.doc_sha256, { from: "einvoice", says: peppol.collects });
+    if (text) noteDiscount(db, inv.doc_sha256, text);
     // What a person cleared (./holdClearance.ts) is a hold again before this check, and a note after it if it still fits.
     let before = asHeld(inv.findings), clearance = standingClearance(db, inv);
     const content = contentSha256(inv);
     forgetChangedPairs(db, inv, content);
     // A scan is checked on its transcription (red team 6); one read before transcriptions has none and needs a person.
     const codeChecks = (): CodeChecks => {
-      const on = scanned ? scanned.transcription ?? "" : text, about = { docSha: inv.doc_sha256, now, selfId: inv.id, copyOf: sameSupplierCopies(inv.findings), ...(peppol ? { itemNotes: peppol.invoice.itemNotes } : {}) };
+      const on = scanned ? scanned.transcription ?? "" : text, about = { docSha: inv.doc_sha256, now, selfId: inv.id, copyOf: sameSupplierCopies(inv.findings), ...(partly ? { notInFull: true as const } : {}), ...(peppol ? { itemNotes: peppol.invoice.itemNotes } : {}) };
       const c = invoiceCase(db, inv.reading, on, about);
+      const says = whole && text ? saidWhole(db, inv.reading, text, whole, about, inv.classified_by === "rules") : [];
       // Corrected by a person: held for one, and what the first reading was held for as a copy or another account stays.
       const findings = fixed ? withCorrection(db, inv, fixed, codeFindings(c), firstRead(fixed).flatMap((r) => codeFindings(invoiceCase(db, r, on, { ...about, asFirstRead: true }))), typedWithThisAccount(fixed).flatMap((r) => codeFindings(invoiceCase(db, r, on, { ...about, asFirstRead: true })))) : [...codeFindings(c)];
       // A document a canary was found in (src/policy/canary.ts) stays blocked on every check.
@@ -756,11 +935,18 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
         findings.unshift({ code: CANARY_FINDING, level: "block", detail: "a canary account (one no real supplier has) was found in this document or carried by an agent deciding on it: nothing from it is paid, a person looks" });
       }
       // A Peppol invoice keeps its rule findings on every check (src/ap/peppol.ts).
-      if (peppol) for (const f of peppol.findings) if (!findings.some((x) => x.code === f.code && x.detail === f.detail)) findings.push(f);
+      if (peppol) for (const f of peppol.findings) if (!(partly && f.code === LONG_LINE) && !findings.some((x) => x.code === f.code && x.detail === f.detail)) findings.push(f);
+      const order = inv.doc_kind === "invoice" ? orderFinding(c) : null;
+      if (order && !findings.some((x) => x.code === order.code)) findings.push(order);
+      if (partly) findings.push(partly);
+      if (gone) for (const f of before) if (FROM_WORDS.has(f.code) && !findings.some((x) => x.code === f.code && (x.detail === f.detail || f.code === DIRECT_DEBIT))) findings.push(f);
       if (scanned) findings.push(scanFindingAgain({ agreed: scanned.agreed === 1 && !!scanned.transcription, differ: JSON.parse(scanned.differ_json) as string[], readings: scanned.readings }, before));
       // Who sent it does not change on a second look: an unverified sender stays a hold.
       const sent = before.find((x) => x.code === "sender_unverified");
       if (sent) findings.push(sent);
+      // Nor that a person let in a file the scan could not check.
+      const letThrough = releasedFinding(keptMeta(db, null, inv.doc_sha256));
+      if (letThrough) findings.push(letThrough);
       // Nor what Airwallex had for the payee when a payment of it was stopped (src/policy/payeeAtBank.ts): a person looks.
       // Nor that an owner gave its own-bank file back (src/ap/pay.ts): a second look by code never makes that payable again.
       // That no supplier's account could be read holds only as long as that lasts: it says nothing of this supplier.
@@ -781,11 +967,11 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       const maybe = billWordsFinding(inv.classified_by);
       if (maybe) findings.push(maybe);
       // Text hidden on the page is in the document itself: found again on every check.
-      const unseen = hiddenFinding(hidden);
+      const unseen = hiddenFinding(hidden, says);
       if (unseen) findings.push(unseen);
       const under = layeredFinding(layered);
       if (under) findings.push(under);
-      const blind = uncheckedFinding(unchecked);
+      const blind = uncheckedFinding(unchecked || weighHidden(hidden, says).doubt);
       if (blind) findings.push(blind);
       // What its words mention does not change either: held again on every check, until a person ends that (withClearance).
       for (const held of before.filter((x) => (WORDS_MENTIONED as readonly string[]).includes(x.code))) findings.push(held);
@@ -793,13 +979,19 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       // so a real payment reminder became ready to pay, and its payment was filed).
       const credit = before.find((x) => x.code === "credit_note");
       if (credit && !findings.some((x) => x.code === "credit_note")) findings.push(credit);
+      const receipt = before.find((x) => x.code === "receipt");
+      if (receipt && !findings.some((x) => x.code === "receipt")) findings.push(receipt);
       if ((inv.doc_kind === "reminder" || before.some((x) => x.code === "reminder")) && !findings.some((x) => x.code === "reminder")) findings.push(reminderFinding(findings));
+      // One filed before a line that says a payment came in was read (24 Dec 2026): held by it from now on.
+      const came = text && inv.doc_kind === "invoice" ? ruleSignals(text) : null;
+      if (came?.received && !findings.some((x) => x.code === "receipt" || x.code === "receipt_words")) findings.push(...(came.receipt === "title" ? [OWN_RECEIPT] : mentions({ ...came, reminder: null, credit_note: null }, false, inv.reading.currency).map((m) => m.finding)));
       // A scan's words are in its transcription: one filed before a rule existed is held by it from now on.
       if (scanned?.transcription) {
         const signals = ruleSignals(scanned.transcription);
         if (signals.credit_note === "title" && !findings.some((x) => x.code === "credit_note")) findings.push({ code: "credit_note", level: "review", detail: "a credit note by its own words on the page: nothing is paid; a person sets it against this supplier's next invoice" });
         if (signals.reminder === "title" && !findings.some((x) => x.code === "reminder")) findings.push({ code: "reminder", level: "review", detail: "a payment reminder by its own words on the page: a reminder is never paid on its own" });
-        if (inv.doc_kind === "invoice") for (const m of mentions(signals, false)) if (!findings.some((x) => x.code === m.of || x.code === m.finding.code)) findings.push(m.finding);
+        if (signals.receipt === "title" && !findings.some((x) => x.code === "receipt")) findings.push(OWN_RECEIPT);
+        if (inv.doc_kind === "invoice") for (const m of mentions(signals, false, inv.reading.currency)) if (!findings.some((x) => x.code === m.of || x.code === m.finding.code)) findings.push(m.finding);
       }
       // A sandbox company's invoice with a real account stays blocked on every check (src/engine/host.ts puts the block there
       // as it is filed): a second look never makes it payable.

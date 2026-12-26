@@ -2,13 +2,14 @@
 <!DOCTYPE wallpapers SYSTEM "gnome-wp-list.dtd">
 <wallpapers>
   <wallpaper deleted="false">
-    <name>Purser trust globe (follows the sun)</name>
-    <filename>/usr/share/backgrounds/purser/purser-globe.xml</filename>
+    <name>Purser globe (day and night)</name>
+    <filename>/usr/share/backgrounds/purser/purser-globe-day.jpg</filename>
+    <filename-dark>/usr/share/backgrounds/purser/purser-globe-night.jpg</filename-dark>
     <options>zoom</options>
   </wallpaper>
   <wallpaper deleted="false">
-    <name>Purser trust globe (night)</name>
-    <filename>/usr/share/backgrounds/purser/purser-globe-night.jpg</filename>
+    <name>Purser globe (follows the clock)</name>
+    <filename>/usr/share/backgrounds/purser/purser-globe.xml</filename>
     <options>zoom</options>
   </wallpaper>
 </wallpapers>

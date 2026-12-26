@@ -3,6 +3,7 @@
 // npm run witness -- verify  --store <dir> --source <ref> --checkpoints <file> --trust <public key>... [--witnesses <file>] [--network test]
 // npm run witness -- verify  --store <dir> --source <ref> --tree-head <size>:<root hex> [--witnesses <file>]
 // npm run witness -- log-key --out <file outside the repo>
+// npm run witness -- log-pq-key --out <file outside the repo>
 // npm run witness -- log-vkey
 // npm run witness -- list-sign --chain <file> --doc <version.json> --key <Ed25519 PEM file>...
 // (src/witness/; docs/security/long-term-evidence.md, docs/security/witness-vps.md.)
@@ -11,15 +12,18 @@
 // PURSER_TRANSPARENCY_KEY or PURSER_TRANSPARENCY_KEY_FILE), to an RFC 3161 TSA beside it (PURSER_WITNESS_TSA_URL;
 // Rekor v2 gives no time of its own), to the OpenTimestamps calendars, and to the named witnesses of witnesses.json
 // ([{"label": "vps-windows", "url": "https://<host>/witness", "vkey": "<its vkey>"}], every key pinned) through the
-// head log (its key: PURSER_HEAD_LOG_KEY or PURSER_HEAD_LOG_KEY_FILE). sources.json: [{"ref": "<company>",
+// head log (its keys: PURSER_HEAD_LOG_KEY or PURSER_HEAD_LOG_KEY_FILE, and since 25 Dec 2026 a second one, ML-DSA-87:
+// PURSER_HEAD_LOG_PQ_KEY or PURSER_HEAD_LOG_PQ_KEY_FILE; once a head has both signatures every later one must). sources.json: [{"ref": "<company>",
 // "checkpoints": "<file>", "trusted": ["<checkpoint public key>"]}, {"ref": "key-transparency", "tree_head":
 // {"size": <n>, "root": "<hex>"}}]. A witness that is not configured is left out and named; a run no witness took
 // keeps nothing and exits 1.
 // upgrade: each batch's OpenTimestamps proof asked of its calendars again, and the Bitcoin headers it names fetched.
 // verify: offline. Exit 0 when every head is witnessed, 1 on a conflict, 3 when heads are not witnessed yet. Pins:
 // Rekor's and Purser's committed keys, PURSER_TSA_CERTS (SHA-256 of TSA certificates; unset: the TSA's trust is not
-// checked, and said so), PURSER_HEAD_LOG_VKEY and the witness list's vkeys.
+// checked, and said so), PURSER_HEAD_LOG_VKEY and the witness list's vkeys; PURSER_HEAD_LOG_PQ_VKEY, the log's ML-DSA-87
+// key, asked of every head from tree size PURSER_HEAD_LOG_PQ_FROM (1 when not set) on. Older heads verify as before.
 // log-key: a new head-log key; prints its vkey (public), for each witness's WITNESS_LOG_VKEYS.
+// log-pq-key: the log's second key, ML-DSA-87; prints its vkey, for PURSER_HEAD_LOG_PQ_VKEY.
 // The witnesses file (P14-009, src/witness/membership.ts): a chain of signed versions, checked from PURSER_WITNESS_GENESIS
 // (the SHA-256 of version 1); each later version signed by the keys the one before pinned, a witness leaving only by a
 // revocation, whose cosignatures count only before it and only on a batch an independent time (Rekor, TSA) dates
@@ -32,11 +36,11 @@ import { basename, resolve } from "node:path";
 import { requestTimestamp } from "../eidas/tsa.js";
 import { httpRekor, keyId, REKOR_URL } from "../transparency/rekor.js";
 import { loadSigner, readPurserKey, rekorTrust } from "../transparency/transparency.js";
-import { DEFAULT_ORIGIN, generateLogKey, loadLogKey, logVkey } from "../witness/keys.js";
+import { DEFAULT_ORIGIN, generateLogKey, generateLogPqKey, loadLogKey, loadLogPqKey, logVkey } from "../witness/keys.js";
 import { DEFAULT_CALENDAR_WHITELIST, DEFAULT_CALENDARS, fetchHeaders, httpCalendar, parseDetached, serializeDetached, upgrade } from "../witness/ots.js";
 import { loadWitnesses, signWitnessList, verifyWitnessChain, witnessChainSchema, witnessListDocSchema, witnessListHash, type LoadedWitnesses } from "../witness/membership.js";
 import { publishHeads, readWitnessList, WitnessStore, type CompanyInput, type PublishDeps, type TreeHeadInput } from "../witness/publish.js";
-import { formatVkey, httpWitness, parseVkey } from "../witness/tlog.js";
+import { formatVkey, httpWitness, logPqVkey, parseVkey, SIG_TYPE } from "../witness/tlog.js";
 import { verifyTreeHead, verifyWitnessedChain, type WitnessTrust, type WitnessVerifyResult } from "../witness/verify.js";
 
 const root = resolve(import.meta.dirname, "../..");
@@ -55,10 +59,21 @@ const witnesses = (): LoadedWitnesses => {
   console.log(w.unsigned ? "witnesses unsigned plain list (no PURSER_WITNESS_GENESIS pinned)" : `witnesses signed list version ${w.version}, quorum ${w.quorum}, ${w.revoked.length} revoked`);
   return w;
 };
-const usage = () => { console.error("usage: npm run witness -- publish --store <dir> --sources <file> [--witnesses <file>] | upgrade --store <dir> | verify --store <dir> --source <ref> (--checkpoints <file> --trust <key>... | --tree-head <size>:<root>) | log-key --out <file> | log-vkey | list-sign --chain <file> --doc <file> --key <pem>..."); process.exit(2); };
+const usage = () => { console.error("usage: npm run witness -- publish --store <dir> --sources <file> [--witnesses <file>] | upgrade --store <dir> | verify --store <dir> --source <ref> (--checkpoints <file> --trust <key>... | --tree-head <size>:<root>) | log-key --out <file> | log-pq-key --out <file> | log-vkey | list-sign --chain <file> --doc <file> --key <pem>..."); process.exit(2); };
 const fail = (e: unknown, code = 2): never => { console.error((e as Error).message.split("\n")[0]); process.exit(code); };
 
 const storeDir = opt("--store");
+/** The log's second key as the verifier pins it, or nothing: a value that is no such key stops the check. */
+function logPqTrust() {
+  const v = env.PURSER_HEAD_LOG_PQ_VKEY, from = env.PURSER_HEAD_LOG_PQ_FROM ?? "1";
+  if (!v) return {};
+  if (!/^[1-9]\d{0,8}$/.test(from)) return fail(new Error("PURSER_HEAD_LOG_PQ_FROM is a tree size"));
+  try {
+    const vkey = parseVkey(v);
+    if (vkey.type === SIG_TYPE.other) return { logPq: { vkey, from: Number(from) } };
+  } catch { /* said below */ }
+  return fail(new Error("PURSER_HEAD_LOG_PQ_VKEY is no ML-DSA-87 vkey (npm run witness -- log-vkey prints it second)"));
+}
 
 if (cmd === "publish") {
   if (!storeDir || !opt("--sources")) usage();
@@ -87,7 +102,9 @@ if (cmd === "publish") {
   if (!named.length) left.push("cosigning witnesses (no --witnesses list)");
   else {
     try {
-      deps.headLog = { state: store.headLog(origin), key: loadLogKey(root), witnesses: named.map((w) => ({ client: httpWitness(w.vkey.name, w.url), vkey: w.vkey })) };
+      const key = loadLogKey(root), pq = loadLogPqKey(root, key);
+      if (!pq) left.push("the head log's second, post-quantum signature (no PURSER_HEAD_LOG_PQ_KEY or _FILE)");
+      deps.headLog = { state: store.headLog(origin), key, ...(pq ? { pq } : {}), witnesses: named.map((w) => ({ client: httpWitness(w.vkey.name, w.url), vkey: w.vkey })) };
     } catch (e) { left.push(`cosigning witnesses (${(e as Error).message})`); }
   }
   for (const l of left) console.log(`left out  ${l}`);
@@ -128,7 +145,7 @@ if (cmd === "publish") {
   let loaded = noWitnesses;
   try { loaded = witnesses(); } catch (e) { fail(e); }
   const named = loaded.witnesses;
-  if (env.PURSER_HEAD_LOG_VKEY && named.length) trust.headLog = { log: parseVkey(env.PURSER_HEAD_LOG_VKEY), witnesses: named.map((w) => w.vkey), quorum: loaded.quorum, revoked: loaded.revoked.map((r) => ({ vkey: r.vkey, from: r.from, reason: r.reason })) };
+  if (env.PURSER_HEAD_LOG_VKEY && named.length) trust.headLog = { log: parseVkey(env.PURSER_HEAD_LOG_VKEY), ...logPqTrust(), witnesses: named.map((w) => w.vkey), quorum: loaded.quorum, revoked: loaded.revoked.map((r) => ({ vkey: r.vkey, from: r.from, reason: r.reason })) };
   const base = { salt: store.salt(ref!), receipts: store.receipts(ref!), batches: (d: string) => store.batch(d), trust };
   let r: WitnessVerifyResult;
   if (th) {
@@ -145,8 +162,15 @@ if (cmd === "publish") {
   const out = opt("--out");
   if (!out) usage();
   try { console.log(`wrote the head-log key to ${resolve(out!)} (mode 0600). Its vkey (public; each witness's WITNESS_LOG_VKEYS, and PURSER_HEAD_LOG_VKEY for verifiers):\n${generateLogKey(root, out!, origin)}`); } catch (e) { fail(e); }
+} else if (cmd === "log-pq-key") {
+  const out = opt("--out");
+  if (!out) usage();
+  try { console.log(`wrote the head log's second key to ${resolve(out!)} (mode 0600; ML-DSA-87, made apart from the first). Its vkey (public; PURSER_HEAD_LOG_PQ_VKEY for verifiers):\n${generateLogPqKey(root, out!, origin)}`); } catch (e) { fail(e); }
 } else if (cmd === "log-vkey") {
-  try { console.log(formatVkey(logVkey(origin, loadLogKey(root)))); } catch (e) { fail(e); }
+  try {
+    const key = loadLogKey(root), pq = loadLogPqKey(root, key);
+    console.log([formatVkey(logVkey(origin, key)), ...(pq ? [formatVkey(logPqVkey(origin, pq))] : [])].join("\n"));
+  } catch (e) { fail(e); }
 } else if (cmd === "list-sign") {
   // The owner's tool: one more version of the witness list, signed by the keys given (each an Ed25519 private key PEM,
   // named as the version before pins it: the file's name without .pem), appended to the chain file.

@@ -34,15 +34,35 @@ and one reason. The request has no field for an amount, a payee or a status, and
 
 - **The old booking stays.** The ledger takes the old entry back with a new one and posts the change as another
   (`ap-accrual|<bill>@v2`). `ap_booking_changes` keeps who, when, why, and the lines before and after; it takes no
-  update and no delete. The audit log gets `ap.booking_changed`, and a refusal gets `ap.booking_refused`.
+  update and no delete. The audit log gets `ap.booking_changed`, and a refusal gets
+  `ap.booking_change_refused` (`ap.booking_refused` is something else: a paid payout that is not what the CFO signed).
 - **A closed month stays closed.** Its entries are not touched; the change is posted in the first open month, and the form
   says so before it is saved.
-- **The VAT must be the bill's.** A code of 21% on a bill that charges 9% is refused. For 9% and 21% on one line there is
-  one choice that splits it into two lines; the split follows from the net and the VAT, to the cent, or is refused.
+- **The VAT must be the bill's.** A code of 21% on a bill that charges 9% is refused. A line that holds two kinds is split
+  into two lines: 9% and 21% together, or one rate and a part without VAT (a tourist tax, a deposit, a tip). The net and the
+  VAT of the bill stay to the cent, or the split is refused. Beside a part without VAT, the taxed amount is the VAT divided by
+  its rate, so it can differ from the bill by a few cents; the form shows both amounts first.
+- **A wrong split is undone.** "Start again from the bill" goes back to Purser's own booking of the bill and changes it from
+  there (`from_bill`). The wrong booking stays readable like any other. If the booking that stands is not Dutch VAT, going back
+  to a Dutch code asks for the same word as any other change (below).
 - **A corrected bill is booked afresh.** When a person later corrects an amount, the currency, the supplier or the kind of
   document, the changed booking no longer stands and Purser's own booking takes its place; the change stays readable. A
   corrected number or date leaves the booking as it is.
 - **Nothing is released.** No payment check reads the booking, so a change cannot free or stop a payment.
+
+## VAT of another country
+
+VAT that another country charged is not in the Dutch return. Purser looks at the supplier's VAT id, never at the rate alone:
+Belgium charges 21% too, and nearly any foreign rate can be written as a mix of 9% and 21%.
+
+- **A VAT id from abroad**: the VAT stands on account 1515, never on 1510 or in box 5b. The line is never split into Dutch
+  rates. Its code is `PF`, VAT of another country, at whatever rate the bill has; German 19% has its own, `PF_DE19`.
+- **Dutch VAT from a supplier abroad** exists. 21% or 9% is accepted then, but only when the person ticks that this bill
+  charges Dutch VAT (`dutch_vat`). The audit log keeps that.
+- **No VAT id read**: the form asks the same before it takes a Dutch code. What Purser books by itself on such a bill is
+  not asked: without a VAT id, a bill at exactly 21% or 9% is still booked as Dutch VAT, as before. Look at those yourself.
+
+In the files `PF` stands as the code, with no rate, and the plain file says `abroad`.
 
 ## VAT that may not be claimed back
 
@@ -77,6 +97,11 @@ Twinfield takes this as CSV; any file import with ledger codes for Moneybird or 
 
 ## Limits
 
+- A line with 9%, 21% and a part without VAT all at once cannot be split: the net and the VAT do not say where the parts end.
+  Nor is a line of a supplier with a VAT id from abroad: two Dutch rates, or one Dutch rate and a part without VAT (French VAT
+  id, 110.00 with 9.00 Dutch VAT). Purser then takes only VAT of another country, and that is not what such a bill charges.
+  Book these bills by hand in your package; they stay on the list "Needs a code" and out of the files.
+- Foreign VAT is booked to be reclaimed from that country. There is no code yet that makes it part of the cost.
 - A supplier's next bill follows the account a person chose in Purser's chart, not yet your own account beneath it, nor
   `P21N` or `P9N`: those are chosen per bill.
 - Credit notes are in the journals, not in the bills files, and their booking is not changed here.

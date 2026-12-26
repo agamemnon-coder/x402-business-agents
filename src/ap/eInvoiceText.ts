@@ -9,6 +9,8 @@
 import type { Finding } from "./checkerCore.js";
 
 const LINE = 1_000;
+/** The finding for such a line. Far longer still (./textBounds.ts), its words are not read at all: the inbox says that instead (not_read_in_full). */
+export const LONG_LINE = "einvoice_long_line";
 
 const shorter = (text: string): string => text.replace(/[^\S\r\n]{200,}/g, " ").replace(/(?:\r?\n[^\S\r\n]{0,200}){4,}/g, "\n\n");
 
@@ -34,5 +36,5 @@ export function cutLines(text: string): { text: string; longest: number } {
 /** An e-invoice's text in such lines, and the finding that holds it for a person when a longer one was cut. */
 export function inLines(text: string): { text: string; findings: Finding[] } {
   const { text: lines, longest } = cutLines(shorter(text));
-  return { text: lines, findings: longest ? [{ code: "einvoice_long_line", level: "review", detail: `the e-invoice holds a line of ${longest} characters, too long for Purser's checks to read as one: a person reads all its notes, for a changed account or a request about the payment, before it is paid` }] : [] };
+  return { text: lines, findings: longest ? [{ code: LONG_LINE, level: "review", detail: `the e-invoice holds a line of ${longest} characters, too long for Purser's checks to read as one: a person reads all its notes, for a changed account or a request about the payment, before it is paid` }] : [] };
 }

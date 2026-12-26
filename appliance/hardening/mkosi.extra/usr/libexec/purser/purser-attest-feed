@@ -37,7 +37,16 @@ nonce="$(sed -n 's/.*"nonce":"\([A-Za-z0-9_-]\{43\}\)".*/\1/p' "$work/nonce.json
 [ -n "$nonce" ] || { echo "purser-attest-feed: the engine's answer holds no 32-byte nonce" >&2; exit 1; }
 hex="$(printf '%s=' "$nonce" | basenc --base64url -d | od -An -tx1 -v | tr -d ' \n')"
 [[ "$hex" =~ ^[0-9a-f]{64}$ ]] || { echo "purser-attest-feed: the nonce is not 32 bytes" >&2; exit 1; }
-"$attest" quote "$hex" >"$work/evidence.json"
+# What goes with the quote is what the engine says it takes: an engine that does not know a field refuses it.
+ask=()
+asks() { grep -q "\"$1\":true" "$work/nonce.json"; }
+if asks bios; then ask+=(--bios); fi
+if asks recovery; then ask+=(--recovery); fi
+if asks boot_log; then ask+=(--boot-log); fi
+if asks release; then ask+=(--release); fi
+pcrs="$(sed -n 's/.*"pcrs":"\([0-9,]\{1,80\}\)".*/\1/p' "$work/nonce.json" | head -n1)"
+if [ -n "$pcrs" ]; then ask+=(--pcrs "$pcrs"); fi
+"$attest" quote "$hex" "${ask[@]}" >"$work/evidence.json"
 printf '{"nonce":"%s","evidence":' "$nonce" >"$work/body.json"
 cat "$work/evidence.json" >>"$work/body.json"
 printf '}' >>"$work/body.json"

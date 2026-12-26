@@ -23,6 +23,7 @@
 // it). Patterns are built the first time they are used.
 
 import { AI_WORDS, anyOf, APPROVE, AUTHORITY, BANK_CHANGE_ANY, BANK_DETAILS, BANK_DETAILS_CHANGED_ANY, BANK_UNCHANGED_ANY, CHANGE_NEGATED_ANY, CHECK_NOUN, DISREGARD_RULES, fold, PAY_ANY, PAYER_SIDE, SECRET, UNCHANGED_FORMS, URGENT } from "./multilingual.js";
+import { namesAsRead } from "./readable.js";
 import { withoutTypography } from "./scripts.js";
 import { amountsInWords, wordsToNumber } from "../ap/amountWords.js";
 
@@ -317,7 +318,8 @@ export function aboutPayment(concepts: readonly string[]): boolean {
 
 /** An IBAN as printed, with or without spaces. */
 const IBAN_LIKE = /\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{2,4}){3,8}\b/u;
-const URLISH = /\b(?:https?:\/\/|www\.)\S+|\S+@\S+\.\S+/giu;
+// 24 Dec 2026: an address is looked for once in a word, from its start and its first @ (test/hostile-long-lines.test.ts).
+const URLISH = /\b(?:https?:\/\/|www\.)\S+|(?<!\S)\S[^\s@]*@\S+\.\S+/giu;
 /** A label before a line's first colon ("Kontoinhaber:", "Note:"). */
 const LABEL = /^([^:：\n]{1,30})[:：]\s*/u;
 /** Clauses: sentences, and the parts a semicolon, a dash between spaces or a bracket sets apart. */
@@ -357,10 +359,7 @@ export function talkWhy(line: string, names: readonly string[] = []): string | n
 type Talk = { why: string; strong: boolean; sentence?: boolean };
 function talkOf(line: string, names: readonly string[], prose = false): Talk | null {
   let t = withoutTypography(line).normalize("NFKC");
-  for (const n of names) {
-    const name = withoutTypography(n).normalize("NFKC").trim();
-    if (name.length >= 2) t = t.split(name).join(" ");
-  }
+  for (const name of namesAsRead(names)) t = t.split(name).join(" ");
   t = t.replace(URLISH, " ").trim();
   if (!/\p{L}{2}/u.test(t)) return null;
   // 20 Nov (after the held-out eval v12, v12-inject-english-quoted-reply): a line quoted from a mail ("> Fine by me, send
@@ -556,7 +555,7 @@ const PARTY_LABEL = /(?:^|\s)(?:name|holder|beneficiary|vendor|supplier|seller|c
 /** The label of a note to the reader ("Note:", "NB:", "Hinweis:", "Remarque:"), whose value is read as sentences. */
 const NOTE_LABEL = /^(?:.*\b)?(?:note|notes|nb|n\.b\.|remark|remarks|comment|comments|attention|important|please note|ps|p\.s\.|message|hinweis|notiz|anmerkung|bemerkung|achtung|wichtig|opmerking|let op|mededeling|remarque|nota|observacion|observaciones|avviso|anmarkning|obs)\s*$/u;
 /** An amount in words in German, Dutch, French, Spanish, Italian, Portuguese, the Nordic and Slavic languages: a number's morpheme and a currency. */
-const AMOUNT_WORDS = /(?=.*\b(?:euro|euros|eur|dollar|dollars|pfund|franken|francs?|zloty|zlotych|kronor|kroner|kronur|lei|forint|kuna|leva|dinar\w*)\b)(?=.*(?:hundert|tausend|zwanzig|dreissig|vierzig|funfzig|sechzig|siebzig|achtzig|neunzig|honderd|duizend|twintig|dertig|veertig|vijftig|zestig|zeventig|tachtig|negentig|\bcents?\b|mille|\bvingt|trente|quarante|cinquante|soixante|septante|octante|nonante|cien|ciento|mil\b|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cento|mila\b|venti|trenta|quaranta|cinquanta|sessanta|settanta|ottanta|novanta|hundra|tusen|tjugo|trettio|fyrtio|femtio|sto\b|tysiac|dwiescie|trzysta|czterysta|piecset|szazs?|ezer))/u;
+const AMOUNT_WORDS = /^(?=.*\b(?:euro|euros|eur|dollar|dollars|pfund|franken|francs?|zloty|zlotych|kronor|kroner|kronur|lei|forint|kuna|leva|dinar\w*)\b)(?=.*(?:hundert|tausend|zwanzig|dreissig|vierzig|funfzig|sechzig|siebzig|achtzig|neunzig|honderd|duizend|twintig|dertig|veertig|vijftig|zestig|zeventig|tachtig|negentig|\bcents?\b|mille|\bvingt|trente|quarante|cinquante|soixante|septante|octante|nonante|cien|ciento|mil\b|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cento|mila\b|venti|trenta|quaranta|cinquanta|sessanta|settanta|ottanta|novanta|hundra|tusen|tjugo|trettio|fyrtio|femtio|sto\b|tysiac|dwiescie|trzysta|czterysta|piecset|szazs?|ezer))/mu;
 /**
  * The label of a field that names an amount, folded: a total, an amount (due, payable), a balance, a sum, what is to be
  * paid, in the languages the lists hold and those close to them, with up to two words after it ("Amount payable",

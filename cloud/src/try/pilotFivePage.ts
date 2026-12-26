@@ -24,6 +24,7 @@ import { KEY_STEP_JS } from "../keyStep.js";
 import { PQ_HYBRID_JS, PQ_WORKER_PATH } from "../pqHybridUi.js";
 import { ttDefaultJs } from "../../../src/ui/trustedTypes.js";
 import { SEAL_CSS, SEAL_JS } from "../../../src/ui/seal.js";
+import { SCENE_CSS, SCENE_JS, SCENE_NARROW_CSS } from "./scene.js";
 import { PILOT_FIVE_DAYS, PILOT_FIVE_DOCUMENTS, PILOT_FIVE_LIMIT, PILOT_FIVE_READS } from "./pilotFiveCompany.js";
 import { COPY_NL, NL_TRY_EXACT, NL_TRY_JS, NL_TRY_PATTERNS, nlText, STEPS_NL } from "./pilotFiveNl.js";
 import { KEPT_WORDS, PILOT_FIVE_REPORT_DAYS, VERDICT_WORDS, type ReportBody } from "./pilotFive.js";
@@ -211,17 +212,8 @@ label.tick{display:flex;gap:12px;align-items:flex-start;margin:18px 4px 0;font-s
 .ways{display:grid;gap:10px;max-width:480px}.way{display:grid;grid-template-columns:44px minmax(0,1fr) 20px;gap:16px;align-items:center;min-height:78px;padding:14px 20px 14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--text);text-decoration:none}
 .way b{display:block;font-size:17px;font-weight:680}.way span>span{color:var(--muted);font-size:15px}.wi{display:grid;place-items:center;width:44px;height:44px;border-radius:11px;background:var(--raise)}.wi .ic{width:21px;height:21px}.way>.ic{transition:transform .2s var(--ease)}.way:hover{border-color:var(--muted)}.way:hover>.ic{transform:translateX(4px)}
 .way.p{background:var(--text);border-color:var(--text);color:var(--bg)}.way.p span>span{color:inherit;opacity:.82}.way.p .wi{background:color-mix(in srgb,var(--bg) 16%,transparent)}
-.scene{--rx:0;--ry:0;position:relative;margin:0;perspective:1400px}
-.sc-room{position:relative;height:500px;transform-style:preserve-3d;transform:rotateX(calc(8deg - var(--ry)*5deg)) rotateY(calc(-14deg + var(--rx)*8deg));transition:transform .5s var(--ease)}
-.sc-paper,.sc-card{position:absolute;border:1px solid var(--line);border-radius:16px;background:var(--card);box-shadow:0 40px 60px -40px rgba(4,14,24,.6)}
-.sc-paper{left:0;top:0;width:76%;padding:26px 26px 24px;transform:translateZ(-110px) rotateZ(-3deg)}.sc-top{display:flex;flex-direction:column-reverse;gap:2px}.sc-top b{font-size:18px;font-weight:700}.sc-top span{color:var(--muted);font-size:15px}
-.sc-lines{display:grid;gap:12px;margin:26px 0 30px}.sc-lines i{height:8px;border-radius:4px;background:var(--raise)}.sc-lines i:nth-child(2){width:82%}.sc-lines i:nth-child(3){width:58%}
-.sc-paper dl{margin:0;padding-top:16px;border-top:1px solid var(--line);display:flex;justify-content:space-between}.sc-paper dl>div+div{text-align:right}.sc-paper dt{font-size:14px;color:var(--muted)}.sc-paper dd{margin:0;font-weight:640;font-size:16px}.sc-paper dd.big{font-size:24px;font-weight:700;letter-spacing:-.02em}
-.sc-card{right:0;bottom:0;width:80%;padding:24px;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:22px;align-items:center;transform:translateZ(0)}.sc-seal{position:relative;aspect-ratio:1;width:100%}
-.sc-card ol{list-style:none;margin:0;padding:0;display:grid;gap:18px}.sc-card li{display:grid;grid-template-columns:26px minmax(0,1fr);gap:12px;align-items:center;font-size:17px;font-weight:600;line-height:1.25;color:var(--muted);transition:color .4s}
-.sc-card li .ic{width:26px;height:26px;padding:4px;border-radius:50%;border:1.5px solid var(--line);color:transparent;transition:background-color .4s,color .4s,border-color .4s}.sc-card li.on{color:var(--text)}.sc-card li.on .ic{background:var(--accent);border-color:var(--accent);color:var(--bg)}
-@media(max-width:1080px){.pilot:not(.shut) .first{grid-template-columns:minmax(0,1fr)}.shut .first{gap:40px}.shut .pt h1{font-size:46px}.sc-card{width:84%}}
-@media(max-width:860px){.shut .first{grid-template-columns:minmax(0,1fr);min-height:0}.ways{max-width:none}.scene{max-width:480px}.sc-room{height:auto;display:grid;transform:none}.sc-paper,.sc-card{position:relative;width:100%;transform:none}.sc-paper{width:90%}.sc-card{justify-self:end;width:94%;margin-top:-18px;padding:18px;gap:16px}}
+${SCENE_CSS}@media(max-width:1080px){.pilot:not(.shut) .first{grid-template-columns:minmax(0,1fr)}.shut .first{gap:40px}.shut .pt h1{font-size:46px}.sc-card{width:84%}}
+@media(max-width:860px){.shut .first{grid-template-columns:minmax(0,1fr);min-height:0}.ways{max-width:none}${SCENE_NARROW_CSS}}
 .pilot:not(.shut) .sc-room{height:520px}.pilot:not(.shut) .sc-paper b{font-size:16px}.pilot:not(.shut) .sc-card{width:88%}@media(max-width:860px){.pilot .first .sc-room{height:auto}}
 @media (prefers-reduced-motion:reduce){.sc-room,.way>.ic,.sc-card li,.sc-card li .ic{transition:none}}
 @media (prefers-reduced-motion:no-preference){.row{transition:background-color .18s}}
@@ -349,20 +341,7 @@ async function go(k){view=k;drawSide(k);main.replaceChildren();
 // The picture beside the first step: one sample invoice (the site's own, src/redesign/homeDemo.ts) that is read, checked,
 // signed and paid, in relief. An example, and called one: it asks no server and signs nothing. It plays once, in four
 // seconds; for someone who asked for less motion it stands finished.
-let sceneRun=0,sceneSeal=null;
-function scene(){
-  const E=CFG.example,ring=el('div','sc-seal'),step=(w)=>el('li','',[icon('ok'),w]);
-  const paper=el('div','sc-paper',[el('div','sc-top',[el('b','',E.payee),el('span','',C.sceneInvoice)]),el('div','sc-lines',[el('i'),el('i'),el('i')]),el('dl','',[el('div','',[el('dt','',C.sceneDue),el('dd','',E.due)]),el('div','',[el('dt','',C.sceneTotal),el('dd','big',E.amount)])])]);
-  const f=el('figure','scene',[el('div','sc-room',[paper,el('div','sc-card',[ring,el('ol','',[step(C.sceneRead),step(C.sceneChecked),step(C.sceneSigned),step(C.scenePaid)])])])]);
-  f.setAttribute('role','img');f.setAttribute('aria-label',C.sceneSays);return f}
-function runScene(){
-  const f=main.querySelector('.scene'),run=++sceneRun;if(!f)return;const li=[...f.querySelectorAll('li')],still=matchMedia('(prefers-reduced-motion: reduce)').matches,o={sha:CFG.example.sha,signatures:'passkey'};
-  try{sceneSeal=PurserSeal.seal(f.querySelector('.sc-seal'),{...o,state:still?'signed':'waiting'})}catch(e){sceneSeal=null}
-  li.forEach((x,i)=>{const on=()=>{if(run!==sceneRun||!f.isConnected)return;x.className='on';if(i===2&&!still&&sceneSeal)sceneSeal.print({...o,state:'signed'})};if(still)on();else setTimeout(on,700+i*800+(i>2?700:0))});
-  // The papers turn a little toward the pointer: only with a mouse, and never for someone who asked for less motion.
-  if(!still&&matchMedia('(hover: hover)').matches)f.addEventListener('pointermove',(e)=>{const b=f.getBoundingClientRect();f.style.setProperty('--rx',((e.clientX-b.left)/b.width-.5).toFixed(3));f.style.setProperty('--ry',((e.clientY-b.top)/b.height-.5).toFixed(3))});
-}
-
+__SCENE__
 // 1. Sign in.
 // Nobody signs in for nothing: while the trial is closed (its switch, or its ticket secret) the page says so instead.
 function step1(){
@@ -623,7 +602,7 @@ export function pilotPage(n: string, cfg: PilotPageCfg, lang: TrialLang = "en"):
   const pqWords = nl ? Object.fromEntries(Object.entries(PQ_WORDS).map(([k, v]) => [k, nlText(v)])) : PQ_WORDS;
   const config = { docs: PILOT_FIVE_DOCUMENTS, nl, steps, site: SITE_ORIGIN, cloud: PORTAL_ORIGIN, rpId: cfg.rpId, open: cfg.open, example: { sha: SAMPLE_SHA256, payee: SIGNED.vendor, amount: exampleAmount(nl), due: exampleDue(nl) }, labels: { google: "Google", microsoft: "Microsoft", github: "GitHub" }, limit: { min: PILOT_FIVE_LIMIT.min_cents, max: PILOT_FIVE_LIMIT.max_cents, def: PILOT_FIVE_LIMIT.default_cents, step: PILOT_FIVE_LIMIT.step_cents } };
   // The page's one Trusted Types policy first: no HTML or script from text; the only script URL is the post-quantum worker.
-  const script = ttDefaultJs([PQ_WORKER_PATH]) + SEAL_JS + SCRIPT.replace("__SIGN__", () => SIGN_JS).replace("__STEP__", () => STEP_JS).replace("__FACTS__", () => KEY_STEP_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__PQWORDS__", () => json(pqWords)).replace("__COPY__", () => json(copy)).replace("__NLX__", () => (nl ? NL_TRY_JS.replace("__EXACT__", () => json(NL_TRY_EXACT)).replace("__PATTERNS__", () => json(NL_TRY_PATTERNS)) : "")).replace("__CFG__", () => json(config)).replace("__ICONS__", () => json(I_NODES));
+  const script = ttDefaultJs([PQ_WORKER_PATH]) + SEAL_JS + SCRIPT.replace("__SCENE__", () => SCENE_JS).replace("__SIGN__", () => SIGN_JS).replace("__STEP__", () => STEP_JS).replace("__FACTS__", () => KEY_STEP_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__PQWORDS__", () => json(pqWords)).replace("__COPY__", () => json(copy)).replace("__NLX__", () => (nl ? NL_TRY_JS.replace("__EXACT__", () => json(NL_TRY_EXACT)).replace("__PATTERNS__", () => json(NL_TRY_PATTERNS)) : "")).replace("__CFG__", () => json(config)).replace("__ICONS__", () => json(I_NODES));
   return `<!doctype html>
 <html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICON_LINKS}
 <meta name="color-scheme" content="light dark"><meta name="description" content="${esc(copy.lede)}"><meta name="robots" content="noindex">

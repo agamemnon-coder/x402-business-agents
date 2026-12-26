@@ -37,6 +37,8 @@ const side = (cents: number, normal: "debit" | "credit"): Pick<LineInput, "debit
 function codeOf(line: DocumentLine, kind: "sale" | "purchase") {
   const c = VAT_CODES[line.vat_code];
   if (!c) throw new LedgerRefused(`unknown VAT code ${line.vat_code}`);
+  // The document is posted from its net amounts: a code with no rate of its own says nothing about the VAT.
+  if (c.anyRate) throw new LedgerRefused(`VAT code ${line.vat_code} has no rate: it is set on a bill whose VAT is known`);
   if (c.kind !== kind) throw new LedgerRefused(`VAT code ${line.vat_code} is for a ${c.kind}, not a ${kind}`);
   if (!Number.isInteger(line.net_cents) || line.net_cents === 0) throw new LedgerRefused("a line's net amount is whole cents and not zero");
   return c;

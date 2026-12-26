@@ -7,6 +7,8 @@ Description=Purser: stage the newest signed Workstation image
 Type=oneshot
 ExecCondition=/usr/libexec/purser/purser-update-may
 ExecStart=/usr/bin/bootc upgrade --quiet
+# What was really staged, read back: an image this machine rolled back is taken out again (purser-update-may --staged).
+ExecStartPost=-/usr/libexec/purser/purser-update-may --staged
 # An image below this machine's security version is dropped here: a staged image starts at any restart.
 ExecStopPost=/usr/bin/node /usr/lib/purser/workstation/purser-update-floor.mjs
 ExecStopPost=-/usr/libexec/purser/purser-bootc-status

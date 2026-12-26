@@ -13,6 +13,7 @@ import { constants, inflateSync } from "node:zlib";
 import { ledgerKey } from "../db/sameLedger.js";
 import { HIDDEN_SCAN_SOURCE, type HiddenText, type PdfBeside } from "./pdfHidden.js";
 import { cutLines } from "./eInvoiceText.js";
+import { pastBounds } from "./textBounds.js";
 import { fewMarks } from "../lib/marks.js";
 
 export const isPdf = (bytes: Uint8Array) => bytes.length > 4 && Buffer.from(bytes.subarray(0, 5)).toString("latin1") === "%PDF-";
@@ -241,9 +242,9 @@ const WORKER = `(async () => {
       const pdf = await lib.getDocumentProxy(new Uint8Array(m.bytes));
       try {
         if (pdf.numPages > m.maxPages) throw new Error("the PDF has " + pdf.numPages + " pages, more than the " + m.maxPages + " read");
-        const { text, totalPages, hidden, layered, scanned } = await scanPdfText(lib, pdf);
+        const { text, totalPages, hidden, layered, scanned, whole } = await scanPdfText(lib, pdf);
         const beside = m.beside ? await besidePdfText(lib, pdf) : undefined;
-        parentPort.postMessage({ id: m.id, ok: true, text: String(text).split("\\u0000").join("").trim(), pages: totalPages, hidden, layered, unchecked: !scanned, beside });
+        parentPort.postMessage({ id: m.id, ok: true, text: String(text).split("\\u0000").join("").trim(), pages: totalPages, hidden, layered, unchecked: !scanned, whole: whole && whole.split("\\u0000").join("").trim(), beside });
       } finally {
         await pdf.cleanup?.();
         await pdf.destroy?.();
@@ -263,8 +264,10 @@ const UNPDF = (): string => (unpdfUrl ??= pathToFileURL(createRequire(import.met
 /** What a PDF's text layer gives: its text as a person sees it, text hidden on a page (named, left out), and whether a
  *  page is a picture with its text in an invisible layer under it (src/ap/pdfHidden.ts). */
 /** `unchecked`: the walk for text a person does not see could not follow this PDF (src/ap/pdfHidden.ts), or a line of it was too long to read as one. */
+/** `whole`: only where words were cut off, the text with them in it; it is never read as the invoice (src/ap/cutOff.ts). */
+/** `past`: its text is past the bounds of what the checks read (src/ap/textBounds.ts), measured before a long line was given in shorter ones: held for a person, not read. */
 /** `beside`: what the file holds beside its pages' text, only when asked for (src/ap/pdfHidden.ts besidePdfText); a reader that cannot say leaves it out. */
-export interface PdfRead { text: string; pages: number; hidden?: HiddenText[]; layered?: true; unchecked?: true; beside?: PdfBeside }
+export interface PdfRead { text: string; pages: number; hidden?: HiddenText[]; layered?: true; unchecked?: true; whole?: string; past?: string; beside?: PdfBeside }
 export type PdfReader = (bytes: Uint8Array, maxPages: number, beside?: boolean) => Promise<PdfRead>;
 /** The host's reader did not get to this PDF (no place in time, or with `timedOut` its time ran out): nothing is known against the file, so it may be read again. */
 export class PdfNotRead extends Error {
@@ -292,7 +295,7 @@ let onPurserOs: () => boolean = onPurserOsDefault;
 /** Tests only: what counts as Purser OS (null puts the file check back). */
 export function setPurserOsCheck(f: (() => boolean) | null): void { onPurserOs = f ?? onPurserOsDefault; }
 
-type Reply = { id: number; ok: true; text: string; pages: number; hidden?: HiddenText[]; layered?: boolean; unchecked?: boolean; beside?: PdfBeside } | { id: number; ok: false; error: string };
+type Reply = { id: number; ok: true; text: string; pages: number; hidden?: HiddenText[]; layered?: boolean; unchecked?: boolean; whole?: string; beside?: PdfBeside } | { id: number; ok: false; error: string };
 let worker: Worker | null = null;
 let pending: { id: number; owner: Worker; resolve: (r: Reply) => void; reject: (e: Error) => void } | null = null;
 let nextId = 1;
@@ -376,7 +379,7 @@ async function readInWorker(bytes: Uint8Array, timeoutMs: number, beside: boolea
       w.postMessage({ id, bytes: copy, maxPages: PDF_MAX_PAGES, beside }, [copy.buffer]);
     });
     if (!reply.ok) throw new Error(reply.error);
-    return { text: reply.text, pages: reply.pages, ...(reply.hidden?.length ? { hidden: reply.hidden } : {}), ...(reply.layered ? { layered: true as const } : {}), ...(reply.unchecked ? { unchecked: true as const } : {}), ...(reply.beside ? { beside: reply.beside } : {}) };
+    return { text: reply.text, pages: reply.pages, ...(reply.hidden?.length ? { hidden: reply.hidden } : {}), ...(reply.layered ? { layered: true as const } : {}), ...(reply.unchecked ? { unchecked: true as const } : {}), ...(reply.whole ? { whole: reply.whole } : {}), ...(reply.beside ? { beside: reply.beside } : {}) };
   } finally {
     clearTimeout(timer);
   }
@@ -401,7 +404,7 @@ export function pdfText(bytes: Uint8Array, opts: PdfTextOptions = {}): Promise<P
   // 24 Dec 2026: a PDF of 2 KB can hold one line of 120,000 letters, and the checks look on from each word to the line's
   // end: minutes. It is read in shorter lines, and as a sentence may be cut in two, it is one nobody could check: a person signs.
   return run.then((r) => {
-    const { text, longest } = cutLines(fewMarks(r.text));
-    return { ...r, text, ...(longest ? { unchecked: true as const } : {}), ...(r.hidden ? { hidden: r.hidden.map((h) => ({ ...h, text: fewMarks(h.text) })) } : {}) };
+    const drawn = fewMarks(r.text), past = pastBounds(drawn), { text, longest } = cutLines(drawn);
+    return { ...r, text, ...(past ? { past } : {}), ...(longest ? { unchecked: true as const } : {}), ...(r.hidden ? { hidden: r.hidden.map((h) => ({ ...h, text: fewMarks(h.text) })) } : {}) };
   });
 }

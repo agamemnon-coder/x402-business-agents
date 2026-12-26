@@ -2,9 +2,20 @@
 # purser-update-check: ask bootc whether a newer signed image exists (it reads the registry's manifest; the signature
 # is checked by containers-policy when an image is pulled). Writes /var/lib/purser/update-check.json for the apps.
 set -euo pipefail
-out=$(bootc upgrade --check 2>&1 || true)
-avail=$(printf '%s\n' "$out" | sed -n 's/.*[Vv]ersion: *\([0-9][0-9.]*\).*/\1/p' | head -n1)
-if printf '%s' "$out" | grep -qi 'no changes\|no update'; then avail=""; fi
+# What bootc may say: "No changes in: ..." (nothing newer), or "Update available for: ..." with a Version line (when the
+# image names one) and a Digest line. "Nothing newer" is written only for the first. An update without a version is
+# still an update ("newer": true). A check that failed (no network, no registry) and an answer that is neither of the
+# two keep the last answer and its time.
+if ! out=$(bootc upgrade --check 2>&1); then echo "purser-update-check: bootc did not answer, the last check stays: ${out:0:300}" >&2; exit 0; fi
+avail=$(sed -n 's/.*[Vv]ersion: *\([0-9][0-9.]*\).*/\1/p' <<<"$out" | head -n1)
+# The image's digest, when bootc names it: purser-update-may will not stage again an image that was rolled back.
+digest=$(sed -n 's/.*[Dd]igest: *\(sha256:[0-9a-f]\{64\}\).*/\1/p' <<<"$out" | head -n1)
+if grep -qi 'update available for' <<<"$out"; then newer=true
+elif grep -qi 'no changes in' <<<"$out"; then newer=false; avail=""; digest=""
+elif [ -n "$avail$digest" ]; then newer=true
+else echo "purser-update-check: bootc's answer was not understood, the last check stays: ${out:0:300}" >&2; exit 0; fi
+aj=null; [ -z "$avail" ] || aj="\"$avail\""
+dj=null; [ -z "$digest" ] || dj="\"$digest\""
 tmp=$(mktemp /var/lib/purser/update-check.json.XXXXXX)
-if [ -n "$avail" ]; then printf '{"at":"%s","available":"%s"}\n' "$(date -u +%FT%TZ)" "$avail" >"$tmp"; else printf '{"at":"%s","available":null}\n' "$(date -u +%FT%TZ)" >"$tmp"; fi
+printf '{"at":"%s","available":%s,"digest":%s,"newer":%s}\n' "$(date -u +%FT%TZ)" "$aj" "$dj" "$newer" >"$tmp"
 chmod 0644 "$tmp"; mv "$tmp" /var/lib/purser/update-check.json

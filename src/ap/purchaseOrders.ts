@@ -60,6 +60,29 @@ export function closePurchaseOrder(db: DB, a: { po_no: string; by: string }, now
   audit(db, "human", "po.closed", po, { by: a.by.slice(0, 80) }, now);
 }
 
+/** One order as a person reads it: what was ordered, what arrived, what invoices drew on it and which. */
+export interface PurchaseOrderView { po_no: string; vendor: string; currency: string; ordered: string; received: string; invoiced: string; status: "OPEN" | "CLOSED"; invoices: string[]; by: string; at: string }
+
+/** The newest orders first, open ones before closed ones; at most `max`. */
+export function purchaseOrders(db: DB, max = 500): { orders: PurchaseOrderView[]; total: number } {
+  if (!hasTables(db)) return { orders: [], total: 0 };
+  const rows = db.prepare("SELECT * FROM purchase_orders ORDER BY status = 'CLOSED', created_at DESC, po_no LIMIT ?").all(max) as (OrderRow & { created_by: string; created_at: string })[];
+  const drew = db.prepare("SELECT l.invoice_id AS id FROM purchase_order_invoices l LEFT JOIN ap_invoices a ON a.id = l.invoice_id WHERE l.po_no = ? AND COALESCE(a.status, '') <> 'rejected' ORDER BY l.at, l.invoice_id");
+  return {
+    orders: rows.map((o) => ({ po_no: o.po_no, vendor: o.vendor, currency: o.currency, ordered: fromCents(o.ordered_cents), received: fromCents(o.received_cents), invoiced: fromCents(drawn(db, o.po_no, null)), status: o.status, invoices: (drew.all(o.po_no) as { id: string }[]).map((r) => r.id), by: o.created_by, at: o.created_at })),
+    total: (db.prepare("SELECT COUNT(*) AS n FROM purchase_orders").get() as { n: number }).n,
+  };
+}
+
+/** Whether an order recorded for one of `ordered` may be a supplier's: the same name, or one that only leaves the legal form out. */
+export function ordersMayBeOf(ordered: Iterable<string>): (vendor: string) => boolean {
+  const names = [...new Set(ordered)], same = new Set(names.map(skeleton)), short = new Set(names.map(legalName).filter(Boolean));
+  return (vendor) => same.has(skeleton(vendor)) || short.has(legalName(vendor));
+}
+/** The supplier an order was recorded for, or null. */
+export const orderVendor = (db: DB, poNo: string): string | null =>
+  (db.prepare("SELECT vendor FROM purchase_orders WHERE upper(po_no) = upper(?)").get(poNo) as { vendor: string } | undefined)?.vendor ?? null;
+
 /** The words of a text, split on anything but letters, digits and / . _ - (an order number's own characters), upper case. */
 const words = (text: string): Set<string> => new Set(text.toUpperCase().split(/[^A-Z0-9/._-]+/).map((w) => w.replace(/[._/-]+$/, "")).filter(Boolean));
 
@@ -84,10 +107,12 @@ function ordersFor(db: DB, vendor: string, text: string): { open: OrderRow[]; na
   const me = skeleton(vendor), short = legalName(vendor);
   const open: OrderRow[] = [], unsure: OrderRow[] = [];
   let record: Set<string> | null = null;
+  // Each supplier's name is read once, however many orders it has (a list may bring thousands).
+  const same = Object.create(null) as Record<string, string>, brief = Object.create(null) as Record<string, string>;
   for (const o of all) {
-    const its = skeleton(o.vendor);
+    const its = (same[o.vendor] ??= skeleton(o.vendor));
     if (its === me) { open.push(o); continue; }
-    if (!short || legalName(o.vendor) !== short) continue;
+    if (!short || (brief[o.vendor] ??= legalName(o.vendor)) !== short) continue;
     // The names on record that are this one with a legal form, as they read.
     record ??= new Set(namesOnRecord(db).filter((n) => legalName(n) === short).map(skeleton).filter((n) => n !== short));
     if (new Set([...record, me, its].filter((n) => n !== short)).size <= 1) open.push(o);
@@ -122,8 +147,10 @@ export function orderExpected(db: DB, vendor: string, text: string, currency = "
     return { source: "purchase_order", currency: cur, amount: "0.00", reference: `${unsure.map((o) => `${o.po_no} is for ${o.vendor}`).slice(0, 3).join(", ")}, which may be another supplier than the one on this invoice: a person looks which it is` };
   }
   if (named.length !== 1) {
+    // A few by number, the rest counted: a list may have brought thousands.
+    const few = (l: OrderRow[]) => [...l.slice(0, 5).map((o) => o.po_no), ...(l.length > 5 ? [`+${l.length - 5}`] : [])].join(", ");
     const cur = /^[A-Z]{3}$/.test(currency) ? currency : open[0]!.currency;
-    const reference = named.length === 0 ? `none of the supplier's open orders (${open.map((o) => o.po_no).join(", ")}) is named` : `it names ${named.length} open orders (${named.map((o) => o.po_no).join(", ")})`;
+    const reference = named.length === 0 ? `none of the supplier's open orders (${few(open)}) is named` : `it names ${named.length} open orders (${few(named)})`;
     return { source: "purchase_order", currency: cur, amount: "0.00", reference };
   }
   const o = named[0]!;

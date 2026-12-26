@@ -2,8 +2,9 @@
 // on the cloud's side. An action that may ask Claude reserves its ceiling first: the smaller of the action cap and what
 // the company, the visitor's address (public pool only), the pool's day and all time still allow. The reservation is
 // one batch: the reservation row is written only when every cap and the number of actions in flight allow it, and each
-// scope's spend grows by the whole ceiling at once. Settling gives back what the action did not use. A reservation is
-// in flight until it is settled; one older than ten minutes (longer than any action runs) is closed at its full amount.
+// scope's spend grows by the whole ceiling at once. Settling gives back what the action did not use, or adds
+// what it cost on top. A reservation is in flight until it is settled; one older than ten minutes (longer than any action
+// runs) is closed at its full amount.
 //
 // The caps come from switches the owner sets (lane C's readSwitches); a missing one is off or 0, so nothing is spent
 // until they are set. Amounts are micro-USD at list price (src/claude/pricing.ts). Nothing here moves money.
@@ -131,11 +132,16 @@ export function d1Spend(sql: Sql, switches: Record<string, unknown>, who: SpendS
         reservation: {
           micros,
           async settle(actualMicros: number) {
-            const cost = Math.min(micros, Math.max(0, Math.ceil(actualMicros)));
-            // Only an open reservation gives back what it did not use; an expired one was closed at its full amount.
+            // What it really cost, also when that is more than was reserved (25 Dec 2026, P18-022): cut off at the
+            // reservation, an action whose text cost more than its estimate was a cost no cap ever saw. A cost that is no
+            // number is the whole reservation, never nothing.
+            const cost = Number.isFinite(actualMicros) ? Math.max(0, Math.ceil(actualMicros)) : micros;
+            // Only an open reservation gives back what it did not use; an expired one was closed at its full amount, and
+            // only what it cost on top of that is still added.
+            const counts = cost > micros ? "state IN ('open', 'expired')" : "state = 'open'";
             await sql.batch([
-              ...grow.map((scope) => ({ sql: "UPDATE try_spend SET micros = micros - ? WHERE scope = ? AND EXISTS (SELECT 1 FROM try_resv WHERE id = ? AND state = 'open')", params: [micros - cost, scope, id] })),
-              { sql: "UPDATE try_resv SET state = 'settled', micros = ? WHERE id = ? AND state = 'open'", params: [cost, id] },
+              ...grow.map((scope) => ({ sql: `UPDATE try_spend SET micros = micros - ? WHERE scope = ? AND EXISTS (SELECT 1 FROM try_resv WHERE id = ? AND ${counts})`, params: [micros - cost, scope, id] })),
+              { sql: `UPDATE try_resv SET state = 'settled', micros = ? WHERE id = ? AND ${counts}`, params: [cost, id] },
             ]);
           },
         },

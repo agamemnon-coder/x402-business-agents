@@ -13,6 +13,8 @@
 // always. A name, a code, an id or an amount is never in here, so it stays as it is. The API stays English.
 
 import { BOOK_CODES_NL } from "./consoleBookCodes.js";
+import { ORDERS_NL } from "./consoleOrders.js";
+import { STOPPED_NL } from "./consoleStopped.js";
 import { AGENT_DISPLAY, AP_AGENT_DISPLAY } from "../../src/config/brand.js";
 import { MCC_WORDS } from "../../src/config/policy.js";
 import { RAIL_LABELS } from "../../src/money/registerShape.js";
@@ -21,6 +23,7 @@ import { CATEGORY_WORDS, OUTCOME_WORDS, type Category, type Outcome } from "../.
 import { RULES, type RuleId } from "../../src/negotiate/rails.js";
 import RUN from "../../docs/runs/2026-11-20-partner-rails.json" with { type: "json" };
 import VIC from "../../docs/runs/2026-11-14-vic-5.json" with { type: "json" };
+import { CLOSED_FORMATS } from "../../src/lib/closedFormats.js";
 import { FILE_REFUSED } from "../../src/lib/fileRefusal.js";
 import { STOP_WORDS } from "../../src/lib/stopWords.js";
 import { LAST_DEVICE_BOUND_KEY, NO_DEVICE_BOUND_KEY, SYNCED_VOUCHES_NOT } from "../../src/policy/deviceBoundWords.js";
@@ -294,6 +297,11 @@ export const NL_EXACT: Readonly<Record<string, string>> = (() => {
   add(NO_DEVICE_BOUND_KEY.en, NO_DEVICE_BOUND_KEY.nl);
   add(LAST_DEVICE_BOUND_KEY.en, LAST_DEVICE_BOUND_KEY.nl);
   add(`${SYNCED_VOUCHES_NOT}. The new key was not enrolled.`, "De sleutel die voor de nieuwe tekende is een gesynchroniseerde passkey, en dit bedrijf vraagt goedkeuringssleutels die op hun eigen apparaat blijven: teken met zo'n sleutel, of laat een tweede eigenaar de nieuwe bevestigen. De nieuwe sleutel is niet toegevoegd.");
+  // The field a refused correction names (src/ap/correct.ts; the sentences are patterns below).
+  for (const [en, nl] of [["the supplier", "de leverancier"], ["the invoice number", "het factuurnummer"], ["the payment reference", "het betalingskenmerk"], ["the currency", "de valuta"], ["the amount before VAT", "het bedrag zonder btw"], ["the VAT", "de btw"], ["the total", "het totaal"]]) add(en, nl);
+  // The access review's sign-off (./accessReviewSign.ts) and the bank file's refusal of a changed invoice (src/payouts/ownBank.ts).
+  add("the list changed since it was shown (someone was added, removed or given another role, or a key, a link or a place where data goes changed, or Claude was turned on or off): look at it again, then sign", "de lijst is veranderd sinds je hem opende (iemand is toegevoegd, verwijderd of kreeg een andere rol, of er veranderde een sleutel, een link of een plek waar gegevens heen gaan, of Claude werd aan- of uitgezet): kijk opnieuw en teken dan");
+  add("Purser's payment records hold an earlier version of this invoice (another amount, day, account or document), so no bank file is planned from it: a person checks which one is right", "in Pursers betaalgegevens staat een eerdere versie van deze factuur (een ander bedrag, een andere dag, een andere rekening of een ander document), dus er komt geen bankbestand: een mens controleert welke klopt");
   add("the file is not handed out", "het bestand wordt niet uitgegeven");
   add("no practice invoice was released", "er is geen oefenfactuur gekomen");
   add(FROZEN_WORDS, "Purser Cloud is stilgezet door de beheerder wegens een incident op het platform: er wordt niets opgeslagen, goedgekeurd of betaald tot het voorbij is; lezen kan nog wel");
@@ -338,9 +346,54 @@ const ASK_NL = "(het feedbackvak op de pagina Pilotprogramma of in Instellingen,
 export const NL_PATTERNS: readonly (readonly [string, string])[] = [
   // The agreement gate, which names the provider (./pilotAgreement.ts SUBPROCESSOR_MISSING).
   ["^Your own invoices cannot come in yet: Purser has not recorded its agreement with (.+), a service the data processing agreement names\\. Nothing was taken in\\. This is for Purser to finish, not for you; until then you can work with practice invoices\\.$", "Je eigen facturen kunnen nog niet binnenkomen: Purser heeft zijn overeenkomst met $1 nog niet vastgelegd, een dienst die de verwerkersovereenkomst noemt. Er is niets binnengekomen. Dit moet Purser afmaken, niet jij; tot die tijd kun je met oefenfacturen werken."],
-  ...BOOK_CODES_NL,
+  ...BOOK_CODES_NL, ...STOPPED_NL,
   // The closing page's sixth request in a day (./pilotNext.ts saveAsk).
   ["^your company asked (\\d+) times today already; every one of them is read$", "je bedrijf vroeg vandaag al $1 keer iets; elke vraag wordt gelezen"],
+  ...ORDERS_NL,
+  // The refusals of a company's first week (24 Dec 2026): an upload, a correction, the people, the server itself. Above
+  // the general patterns, because the first match wins; test/cloud-console-nl.test.ts holds each to its source file.
+  // An Office file, an archive or a program (../../src/lib/closedFormats.ts closedWords).
+  ...Object.values(CLOSED_FORMATS).map((w): readonly [string, string] => [`^(.+) is ${w.en.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}\\. Purser does not open files like that; ask the supplier for a PDF; nothing was filed$`, `$1 is ${w.nl}. Purser opent zulke bestanden niet; vraag de leverancier om een pdf. Er is niets ingelezen`]),
+  ["^(.+) is not a PDF: only PDF invoices, photos of invoices \\(JPEG or PNG\\), Peppol UBL invoices \\(XML\\), or e-mails \\(\\.eml\\) with one attached, are taken in; nothing was filed$", "$1 is geen pdf. Purser neemt pdf's, foto's (JPEG of PNG), Peppol-facturen (XML) en e-mails (.eml) met een bijlage aan. Er is niets ingediend"],
+  ["^the passkey's signature is not over this list \\((.+)\\)$", "De handtekening van je passkey hoort niet bij deze lijst. Open de lijst opnieuw en teken dan"],
+  ["^the document is larger than (\\d+) MB$", "Het bestand is groter dan $1 MB. Er is niets ingediend"],
+  ["^(.+) is larger than (\\d+) MB; nothing was filed$", "$1 is groter dan $2 MB. Er is niets ingediend"],
+  ["^the image is (\\d+) by (\\d+) pixels: wider or taller than the (\\d+) a page needs; nothing was filed$", "De foto is $1 bij $2 pixels. Dat is te groot: hooguit $3 breed en hoog. Er is niets ingediend"],
+  ["^the image has (\\d+) pixels, more than the (\\d+) a page needs; nothing was filed$", "De foto heeft $1 pixels. Dat is te groot: hooguit $2. Er is niets ingediend"],
+  ["^HEIC/AVIF photos are not taken in yet: .+; nothing was filed$", "Purser leest nog geen HEIC- of AVIF-foto's. Bewaar de foto als JPEG, of stuur een pdf. Er is niets ingediend"],
+  ["^(.+) is an e-mail inside an e-mail; it is not opened \\(forward its PDF instead\\); nothing was filed$", "$1 is een e-mail in een e-mail. Die opent Purser niet: stuur de pdf zelf door. Er is niets ingediend"],
+  ["^(.+) is XML but not a Peppol invoice Purser can read \\((.+)\\); nothing was filed$", "$1 is XML, maar geen Peppol-factuur die Purser kan lezen ($2). Er is niets ingediend"],
+  ["^(.+) was refused by the malware scan: (.+); nothing was filed \\(.+\\)$", "$1 is tegengehouden door de virusscan: $2. Er is niets ingediend"],
+  ["^(the supplier|the invoice number|the payment reference) is empty$", "Vul ⟦$1⟧ in"],
+  ["^the invoice number has no letter or digit in it$", "In het factuurnummer staat geen letter of cijfer"],
+  ["^(the invoice date|the due date) (\".*\") is no calendar date \\(year-month-day\\)$", "Dit is geen datum: $2. Typ jaar-maand-dag, bijvoorbeeld 2026-12-31"],
+  ["^the currency is three letters, for example EUR$", "De valuta is drie letters, bijvoorbeeld EUR"],
+  ["^(the amount before VAT|the VAT|the total) has a minus: only a credit note takes one$", "Er staat een min voor ⟦$1⟧. Dat kan alleen bij een creditnota"],
+  ["^(the amount before VAT|the VAT|the total) (\".*\") is not one amount: type it with two decimals, for example 1234\\.56$", "Dit is geen bedrag: $2. Typ het met twee decimalen, bijvoorbeeld 1234,56"],
+  ["^the total is nothing$", "Het totaal is nul"],
+  ["^the account is no IBAN: its length or its check digits are wrong$", "Dit is geen geldig IBAN. Controleer het nummer"],
+  ["^the BIC is 8 or 11 letters and digits, for example INGBNL2A$", "Een BIC heeft 8 of 11 letters en cijfers, bijvoorbeeld INGBNL2A"],
+  ["^only a credit note credits another invoice$", "Alleen een creditnota hoort bij een andere factuur"],
+  ["^type (the supplier|the invoice number|the currency|the total) too: Purser could not read it$", "Typ ook ⟦$1⟧: Purser kon dat niet lezen"],
+  ["^(\\S+) is paid: it is closed$", "$1 is betaald en dus afgesloten"], ["^(\\S+) is rejected: it is closed$", "$1 is afgewezen en dus afgesloten"],
+  ["^(\\S+) is no invoice or credit note, so there is nothing of it to correct$", "$1 is geen factuur of creditnota, dus er is niets te verbeteren"],
+  ["^a payment of (\\S+) was sent: what it was paid on is never changed$", "Er is al een betaling van $1 verstuurd. Waarop die is betaald, verandert nooit meer"],
+  ["^(\\S+) is filed for payment: what is being signed is never changed$", "$1 is ingediend om te betalen. Wat wordt getekend, verandert nooit"],
+  ["^nothing was changed: these are the values as they stand$", "Er is niets veranderd: dit zijn de waarden zoals ze al waren"],
+  ["^the company must keep an owner who can sign in: add or reactivate another owner \\(with a passkey\\) first$", "Er moet een eigenaar overblijven die kan inloggen. Voeg eerst een andere eigenaar met een passkey toe"],
+  ["^this is the company's last CFO: .+$", "Dit is de laatste CFO van het bedrijf. Voeg eerst een andere CFO toe die inlogt"],
+  ["^\\S+ is already deactivated$", "Deze persoon is al gedeactiveerd"], ["^\\S+ is not deactivated$", "Deze persoon is niet gedeactiveerd"], ["^\\S+ already has the role \\S+$", "Deze persoon heeft deze rol al"],
+  ["^the person's role changed meanwhile; nothing of this request was written: look again$", "De rol van deze persoon is intussen veranderd. Er is niets bewaard. Kijk opnieuw"],
+  ["^the invoice shows no valid IBAN, so no bank file can be made for (.+)$", "Op de factuur staat geen geldig IBAN, dus er kan geen bankbestand komen voor $1"],
+  ["^the bank of (.+) answered that this name does not belong to this account: nothing is planned until a person checks the supplier$", "De bank van $1 antwoordde dat deze naam niet bij deze rekening hoort. Er wordt niets gepland tot een mens de leverancier controleert"],
+  // The Security settings page (src/policy/securitySettings.ts planSecurityChange).
+  ["^this company has no co-signers yet: with this on, nothing would be paid$", "Je bedrijf heeft nog geen medeondertekenaars. Met dit aan zou er niets betaald worden"],
+  ["^no bank key is sealed to your co-signers yet: with this on, nothing would be paid$", "De banksleutel is nog niet over je medeondertekenaars verdeeld. Met dit aan zou er niets betaald worden"],
+  ["^this company's file storage is full \\((\\d+) files, (\\d+) MB at most\\); nothing was stored$", "De opslag van dit bedrijf is vol (hooguit $1 bestanden, $2 MB). Er is niets bewaard"],
+  ["^Purser cannot store more files right now; nothing was stored\\. .+$", "Purser kan nu geen bestanden meer bewaren. Er is niets bewaard. Purser heeft hier een melding van. Probeer het later opnieuw."],
+  ["^too many requests; wait a minute$", "Te veel aanvragen. Wacht een minuut"],
+  ["^internal error \\(reference (.+)\\)$", "Er ging iets mis bij Purser (code $1). Blijft het gebeuren, geef deze code dan door"],
+  ["^another change for this company landed at the same time; nothing of this request was written: send it again$", "Er kwam net een andere wijziging tussendoor. Er is niets bewaard. Probeer het opnieuw"],
   // The pilot's end (./pilotWindow.ts endedWords).
   ["^This payment does not wait any more, so nothing was let go\\. It may be cancelled or paid already$", "Deze betaling wacht niet meer, dus er is niets vrijgegeven. Ze is misschien al geannuleerd of betaald"],
   ["^Purser is still telling your alert channels what was signed, so there is nothing to let go yet$", "Purser meldt nog aan je meldkanalen wat er is getekend, dus er is nog niets om vrij te geven"],
@@ -493,9 +546,17 @@ export const NL_DATA_FIELDS: Readonly<Record<string, readonly string[]>> = {
  * A ⟦ or ⟧ in the text itself is set aside before any pattern runs and put back after, so synced text can never open a
  * translation of its own: only the markers Purser's patterns write are followed. A name's labels (NLN) are the patterns
  * that put a label after the name as it is ("$1 (testbegunstigde)"), never through the catalogue.
+ *
+ * Served in parts (./parts/page.ts), a Dutch page gets the patterns (L.p) in a file of their own, asked for as the shell
+ * starts: api() waits for it before it puts an answer in Dutch (nlReady), four seconds at most and once. Without it an
+ * answer's sentence stays English, as it came; nothing else waits for it.
  */
 export const NL_JS = String.raw`
-const NLX=L.x||{},NLP=(L.p||[]).map(([re,to])=>[new RegExp(re),to]),NLN=NLP.filter(([r,to])=>/^\^\(\.\+\) \\\(/.test(r.source)&&/^\$1 \([^$⟦]*\)$/.test(to));
+const NLX=L.x||{};let NLP=[],NLN=[];
+const nlSentences=(p)=>{NLP=p.map(([re,to])=>[new RegExp(re),to]);NLN=NLP.filter(([r,to])=>/^\^\(\.\+\) \\\(/.test(r.source)&&/^\$1 \([^$⟦]*\)$/.test(to))};
+nlSentences(L.p||[]);
+let nlAsked=null;
+const nlReady=()=>nlAsked||(nlAsked=!NL||L.p||typeof partOne!=='function'?Promise.resolve():Promise.race([partOne('dutch'),new Promise((ok)=>setTimeout(ok,4000))]).catch(()=>{}));
 const NL_DATA_FIELDS=` + JSON.stringify(NL_DATA_FIELDS) + String.raw`;
 function nxIn(s,depth){if(Object.prototype.hasOwnProperty.call(NLX,s))return NLX[s];
   for(const [r,to] of NLP)if(r.test(s)){const out=s.replace(r,to);return depth>6?out.replace(/[⟦⟧]/g,''):out.replace(/⟦([^⟦⟧]*)⟧/g,(m,x)=>nxIn(x,depth+1))}return s}

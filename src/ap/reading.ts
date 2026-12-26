@@ -361,11 +361,87 @@ function labelColonTotal(ls: string[]): Labelled | null {
   return shaped.length === 1 ? shaped[0]! : null;
 }
 
-/** The first subtotal or tax line with an amount. */
+/** The words a VAT line is made of, beside its rate, its amounts, a currency and a country's or a rate's code ("NL", "S"). */
+const VAT_WORDS = new Set("vat btw mwst ust gst tax sales umsatzsteuer total totaal bedrag amount betrag hoog laag high low standard standaard normaal regulier reduced verminderd tarief rate satz steuersatz regelsteuersatz ermäßigt payable due plus zzgl over op on of at auf aus von van grondslag basis base net netto excl exclusief taxable the het de den percent procent prozent percentage value added subtotal subtotaal zwischensumme nettobetrag nettobedrag nettosumme maatstaf heffing domestic binnenland inland eur euro kr zł nederland netherlands deutschland duitsland germany belgië belgium belgien belgique ireland ierland irland france frankrijk frankreich luxembourg luxemburg austria oostenrijk österreich spain spanje spanien italy italië italien denmark denemarken dänemark sweden zweden schweden finland finnland poland polen portugal greece griekenland griechenland norway noorwegen norwegen switzerland zwitserland schweiz uk".split(" "));
+/** What says that no VAT is charged, whatever rate stands beside it. */
+const NO_VAT = /(?<!\p{L})(?:\p{L}*(?:vrij|frei)(?:e[rnms]?|gesteld\p{L}*)?|\p{L}*befreit\p{L}*|exempt\p{L}*|exon[ée]r\p{L}*|exent\p{L}*|esente|free|verlegd|reverse)(?!\p{L})/iu;
+/** Something else that is asked for: "Tax handling 21%". Not where the VAT is over it: "VAT @ 20% on our fees", "BTW 21% op advies" (24 Dec 2026, a review). */
+const FEE_WORD = "(?:fees?|handling|insurance|verzekering\\p{L}*|versicherung\\p{L}*|advice|advies\\p{L}*)(?!\\p{L})";
+const FEE = new RegExp(`(?<!\\p{L})${FEE_WORD}`, "iu"), OVER_FEE = new RegExp(`(?<!\\p{L})(?:on|over|op|auf|[\u00fcu]ber)\\s+(?:(?!${FEE_WORD})\\p{L}+\\s+){0,3}${FEE_WORD}(?:\\s+(?:and|en|und|&)\\s+(?:\\p{L}+\\s+)?${FEE_WORD})?`, "giu");
+/** Whether a line names a fee as what is asked for, or only as what its VAT is over. */
+const asksFee = (l: string): boolean => FEE.test(l) && FEE.test(l.replace(OVER_FEE, " "));
+/** What VAT is over, named alone ("BTW grondslag € 50,00"), where no word says that the amount is over it. */
+const VAT_BASE = /(?<!\p{L})(?:grondslag|basis|base|net|netto|excl|exclusief|taxable|nettobetrag|nettobedrag|nettosumme|maatstaf)(?!\p{L})/iu, OVER_BASE = /(?<!\p{L})(?:over|op|on|of|at|auf|aus|von|van)(?!\p{L})/iu;
+const PER_CENT = "(?:%|procent(?!\\p{L})|percent(?!\\p{L})|prozent(?!\\p{L})|pct(?!\\p{L}))";
+const RATE = new RegExp(`(?<![\\d.,])(\\d{1,3})(?:[.,](\\d{1,4}))?\\s*${PER_CENT}`, "giu");
+/** The highest rate of VAT there is, and more, in ten-thousandths of a per cent; and the cents by which VAT worked out for each line may miss its rate. */
+const ONE = 1_000_000, MOST_RATE = 30 * 10_000, VAT_ROUNDED = 5;
+/** The rates a line prints, so counted ("8.875%": 88,750 of `ONE`). */
+const ratesOn = (l: string): number[] => [...l.matchAll(RATE)].map((m) => Number(m[1]) * 10_000 + Number((m[2] ?? "").padEnd(4, "0")));
+/** Whether an amount is this rate of that one, within so many cents. All in whole numbers. */
+const isRate = (value: number, rate: number, base: number, off = 1): boolean => Math.abs(base * rate - value * ONE) <= off * ONE;
+/** Whether every word of a line is one of a VAT line's (24 Dec 2026): "BTW-vrije diensten", "Tax handling" ask for something else. */
+function vatWords(l: string): boolean {
+  let rest = l;
+  for (const a of [...amountsOn(l)].reverse()) rest = `${rest.slice(0, a.start)} ${rest.slice(a.end)}`;
+  return (rest.match(/\p{L}+/gu) ?? []).every((w) => VAT_WORDS.has(w.toLowerCase()) || /^[A-Z]{1,2}$/.test(w) || ISO_CODES.has(w));
+}
+/** A line that begins with the tax's name, or with its rate, and an amount. */
+const taxLine = (l: string): boolean => labelled(l)?.kind === "tax" || (RATE_FIRST.test(l) && amountsOn(l).length > 0);
+const lastCents = (l: string): number => toCentsPlain(amountsOn(l).at(-1)!.amount);
+
+/**
+ * Which lines of a document state VAT (24 Dec 2026). By the arithmetic first: the amount is the printed rate of what the line
+ * says it is over, or of the subtotal, within a cent, or two such lines together are over all of it: then it is VAT whatever
+ * else it says ("VAT - Ireland (23%)"), but for a word that says it is not. Else by its words, and never more than its rate
+ * of the whole subtotal: a rate of 0 with an amount, what the VAT is over by itself, and 71.00 over 100.00 are no VAT.
+ * VAT over a fee is VAT by the arithmetic only: its printed rate of what the line says it is over, or, as the only VAT there
+ * is, of the subtotal.
+ */
+const vatLines = (ls: readonly string[]): ((l: string) => boolean) => vatOf(ls).states;
+/** `states`: whether a line states VAT. `justFee`: it names a fee, and its amount may well be its printed rate of what the total leaves for it. */
+function vatOf(ls: readonly string[]): { states: (l: string) => boolean; justFee: (l: string) => boolean } {
+  const due = chosenTotal([...ls]), kinds = ls.map((l) => labelled(l)?.kind), from = kinds.indexOf("subtotal"), end = due ? ls.indexOf(due.line) : -1;
+  const at = (l: string) => toCentsPlain(labelled(l)!.amount), block = from >= 0 && end > from ? ls.slice(from, end) : [];
+  const other = block.findIndex((l) => labelled(l)?.kind !== "subtotal"), subs = (other < 0 ? block : block.slice(0, other)).map(at), sum = subs.reduce((a, b) => a + b, 0);
+  const all = subs.length > 1 && (subs.at(-1)! * 2 === sum || subs.every((x) => x === subs[0])) ? subs.at(-1)! : sum;
+  const each = block.filter((l) => labelled(l)?.kind === "subtotal").map(at), added = block.filter((l) => ADDED.test(l) && !labelled(l) && amountsOn(l).length > 0).reduce((n, l) => n + lastCents(l), 0);
+  const most = Math.max(0, all, ...each), bases = [...each, all, all + added, most + added];
+  const rate = (l: string): number | null => { const r = ratesOn(l); return r.length && r.every((x) => x === r[0]) && r[0]! > 0 && r[0]! <= MOST_RATE ? r[0]! : null; };
+  // Two or more rates, each on a part of the subtotal, that are over all of it together.
+  const rated = block.filter((l) => taxLine(l) && !TAX_IN_ALL.test(l) && amountsOn(l).length === 1 && !NO_VAT.test(l) && !asksFee(l) && rate(l) && lastCents(l) > 0);
+  const single = block.filter((l) => taxLine(l) && !TAX_IN_ALL.test(l) && lastCents(l) > 0).length === 1;
+  const parts = rated.reduce((n, l) => n + (lastCents(l) * ONE) / rate(l)!, 0), near = rated.reduce((n, l) => n + ONE / rate(l)!, 0);
+  const together = rated.length > 1 && bases.some((b) => b > 0 && Math.abs(parts - b) <= near) ? new Set(rated) : null;
+  const states = (l: string): boolean => {
+    const amounts = amountsOn(l), words = vatWords(l), fee = FEE.test(l);
+    if (!amounts.length || amounts.length > 2 || NO_VAT.test(l) || (fee && asksFee(l))) return false;
+    const value = lastCents(l), over = amounts.length > 1 ? toCentsPlain(amounts[0]!.amount) : null, printed = ratesOn(l), r = rate(l);
+    if (value === 0) return words;
+    if (printed.length && r === null) return false;
+    // No subtotal to hold it against: its words, and what it says it is over.
+    const whole = block.length ? Math.max(most, toCentsPlain(due!.amount) - value) + added : null;
+    if (fee && (r === null || !block.length)) return false;
+    if (over !== null) return (whole === null || over <= whole + VAT_ROUNDED) && (r !== null ? isRate(value, r, over) : words && value * ONE <= over * MOST_RATE + ONE);
+    if (r !== null && ((bases.some((b) => b > 0 && isRate(value, r, b)) && (!fee || single)) || together?.has(l))) return true;
+    if (fee || !words || (VAT_BASE.test(l) && !OVER_BASE.test(l))) return false;
+    return whole === null || value * ONE <= whole * (r ?? MOST_RATE) + VAT_ROUNDED * ONE;
+  };
+  const justFee = (l: string): boolean => {
+    const r = rate(l), value = lastCents(l), total = due ? toCentsPlain(due.amount) : 0;
+    if (!single || r === null || NO_VAT.test(l) || !FEE.test(l)) return false;
+    // Over a fee, its rate may be of a part of the subtotal: the fees, and not the costs beside them.
+    return bases.some((b) => b > 0 && b + value === total && (isRate(value, r, b) || (!asksFee(l) && value * ONE < b * r)));
+  };
+  return { states, justFee };
+}
+
+/** The first subtotal or VAT line with an amount. */
 function labelledAmount(ls: string[], kind: Exclude<LineKind, "total">): Labelled | null {
+  const states = kind === "tax" ? vatLines(ls) : null;
   for (const l of ls) {
     const x = labelled(l);
-    if (x?.kind === kind) return x;
+    if (x?.kind === kind && (!states || states(l))) return x;
   }
   return null;
 }
@@ -485,7 +561,7 @@ const ROUNDED = starts("afronding(?:sverschil)?|rounding|rundung(?:sdifferenz)?"
 const MOST_ROUNDED = 5;
 const TAX_WORDS = "(?:vat|btw|mwst\\.?|ust\\.?|tax|umsatzsteuer)";
 /** "21% btw € 21,00": the rate before the word. And the line that says what all rates come to. */
-const RATE_FIRST = new RegExp(`^\\d{1,2}(?:[.,]\\d{1,2})?\\s*%\\s*${TAX_WORDS}${NOT_LETTER}`, "iu");
+const RATE_FIRST = new RegExp(`^\\d{1,2}(?:[.,]\\d{1,2})?\\s*${PER_CENT}\\s*${TAX_WORDS}${NOT_LETTER}`, "iu");
 const TAX_IN_ALL = new RegExp(`^(?:tota(?:al|l)\\s+${TAX_WORDS}|${TAX_WORDS}\\s+tota(?:al|l))${NOT_LETTER}`, "iu");
 
 /** What the document prints from its subtotal to its total, when every line of it is one code knows and they add up. */
@@ -514,8 +590,8 @@ export function printedTotals(text: string, total: string, currency = ""): Print
   if (from < 0 || from >= end) return null;
 
   // Each line as what it says it is, and its amount; one that cannot be read as such ends it.
-  type Part = { is: "subtotal" | "total" | "rate" | "tax" | "other"; cents: number };
-  const lines: Part[] = [];
+  type Part = { is: "subtotal" | "total" | "rate" | "tax" | "other"; cents: number; rate?: number };
+  const lines: Part[] = [], states = vatLines(ls);
   for (const l of ls.slice(from, end)) {
     const x = labelled(l), amounts = amountsOn(l), known = [ADDED, TAKEN_OFF, ROUNDED].find((re) => re.test(l));
     if (!amounts.length) {
@@ -525,8 +601,16 @@ export function printedTotals(text: string, total: string, currency = ""): Print
     if (amounts.some((a) => a.split) || (currency && otherCurrency(l, currency))) return null;
     const last = amounts.at(-1)!, value = toCentsPlain(last.amount), signed = negative(l, last) ? -value : value;
     const one = new Set(amounts.map((a) => a.amount)).size === 1;
-    // A VAT line prints what it is over too ("BTW 9% over € 120,00 € 10,80"): its own amount is the last, as everywhere.
-    if (x?.kind === "tax" || RATE_FIRST.test(l)) lines.push({ is: TAX_IN_ALL.test(l) ? "tax" : "rate", cents: signed });
+    // A VAT line prints what it is over too ("BTW 9% over € 120,00 € 10,80"): its own amount is the last, as everywhere. One
+    // that states no VAT is not known, unless it asks for nothing: a rate of 0 adds nothing, and prints what it is over.
+    if (taxLine(l)) {
+      const printed = ratesOn(l);
+      if (!value || (printed.length && printed.every((r) => r === 0))) continue;
+      // What the VAT is over, by itself: a subtotal, which has to be the sum so far.
+      if (!states(l) && one && !printed.length && VAT_BASE.test(l) && vatWords(l)) { lines.push({ is: "subtotal", cents: signed }); continue; }
+      if (!states(l)) return null;
+      lines.push({ is: TAX_IN_ALL.test(l) ? "tax" : "rate", cents: signed, ...(printed.length ? { rate: printed[0]! } : {}) });
+    }
     else if (!one) return null;
     else if (x) lines.push({ is: x.kind === "total" ? "total" : "subtotal", cents: signed });
     else if (!known || (known === ROUNDED && value > MOST_ROUNDED)) return null;
@@ -553,9 +637,29 @@ export function printedTotals(text: string, total: string, currency = ""): Print
     if (!fits || add(parts) !== toCentsPlain(total)) continue;
     const vat = said ?? add(rates);
     if (vat < 0) return null;
+    // It is no more than the highest rate of all that is asked for beside it, and its rates are over no more than that together:
+    // 9% and 21%, each over the whole of it, or the same VAT printed twice, are no VAT.
+    const beside = add(parts.filter((x) => x > 0)) - (rates.length ? add(rates.filter((x) => x > 0)) : vat), rated = lines.filter((x) => x.is === "rate" && x.rate && x.cents > 0);
+    if (vat * ONE > beside * MOST_RATE + VAT_ROUNDED * ONE) continue;
+    if (rated.length > 1 && add(rated.map((x) => ((x.cents - VAT_ROUNDED) * ONE) / x.rate!)) > beside) continue;
     return { parts, subtotals: lines.filter((x) => x.is === "subtotal" && x.cents >= 0).map((x) => twoDecimals(x.cents)), tax: said === null && !rates.length ? "" : twoDecimals(vat) };
   }
   return null;
+}
+
+/**
+ * A line between the subtotal and the total that begins with the tax's name, asks for money and is no VAT, where the
+ * invoice does not add up without it: its words, or null. `tax`: the VAT as it was read. Never the VAT, and never left out in silence:
+ * so the invoice is held where it was taken for the VAT, or where no VAT was read. `why`: that it names a fee or says that no VAT
+ * is charged, else that no rate explains it. `fits`: it names a fee, its rate may well make its amount, and the total adds up with it.
+ */
+export function unexplainedTax(text: string, r: Pick<ApReading, "subtotal" | "tax" | "total">): { line: string; why: "none" | "fee" | "rate"; fits: boolean } | null {
+  const ls = amountLines(text ?? ""), due = chosenTotal(ls), from = ls.findIndex((l) => labelled(l)?.kind === "subtotal");
+  if (!due || from < 0 || r.subtotal === r.total) return null;
+  const between = ls.slice(from, ls.indexOf(due.line)).filter(taxLine), { states, justFee } = vatOf(ls), odd = between.filter((l) => !states(l) && lastCents(l) > 0), add = (xs: string[]) => xs.reduce((n, l) => n + lastCents(l), 0);
+  if (!odd.length) return null;
+  const read = r.tax ? toCentsPlain(r.tax) : null;
+  return read === null || read === add(odd) || read === add(between) || odd.some((l) => read === lastCents(l)) ? { line: shownLine(odd[0]!, 80), why: NO_VAT.test(odd[0]!) ? "none" : FEE.test(odd[0]!) ? "fee" : "rate", fits: odd.length === 1 && justFee(odd[0]!) } : null;
 }
 
 /** A line that names the document rather than its issuer (a heading above the letterhead). */
@@ -760,7 +864,7 @@ export function askedAboveTotal(text: string, total: string, currency: string, i
   return null;
 }
 /** A line with the dot after a currency's abbreviation, before its amount, written as a space ("රු. 245,000.00" as "රු 245,000.00"). */
-const withCurrencyDots = (line: string) => line.replace(/([\p{L}\p{M}]+)\.(?=\s*\p{Nd})/gu, (all, w: string) => (CURRENCY_WORDS.has(w.toLowerCase()) ? `${w} ` : all));
+const withCurrencyDots = (line: string) => line.replace(/(?<![\p{L}\p{M}])([\p{L}\p{M}]+)\.(?=\s*\p{Nd})/gu, (all, w: string) => (CURRENCY_WORDS.has(w.toLowerCase()) ? `${w} ` : all));
 /** ISO 4217 codes of the currencies in use, beyond those code pays (KNOWN_CODES). */
 const ISO_CODES = new Set(`AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD CAD CDF CHF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD HKD HNL HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS UAH UGX USD UYU UZS VES VND VUV WST XAF XCD XOF XPF YER ZAR ZMW ZWL`.split(" "));
 /** Whether a clause names a currency other than the invoice's: a symbol, an ISO code or a currency's word or abbreviation. */

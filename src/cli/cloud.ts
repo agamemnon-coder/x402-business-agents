@@ -10,6 +10,7 @@
 // (src/crypto/pqChannelAuth.ts; cloud/src/syncChannel.ts). channel-key prints its public half, as the JSON body to pin
 // with POST /v1/keys/{id}/pq-channel; never the seed.
 
+import { isolatePdfs } from "../ap/pdfReaderChoice.js";
 import { ClaudeReader } from "../claude/reader.js";
 import { pullMail, pushToCloud } from "../cloudsync/client.js";
 import { signerFromSeed } from "../crypto/pqChannelAuth.js";
@@ -43,6 +44,7 @@ if (cmd === "push") {
   for (const r of await pushToCloud(db, target, new Date(), authorityMap, complianceSnapshot, (d, n) => moneyLoopSnapshot(d, n))) console.log(JSON.stringify(r));
 } else if (cmd === "mail") {
   const dir = process.env.KIT11_AP_DIR ?? "data/ap";
+  isolatePdfs();
   for (const r of await pullMail(db, { dir, reader: new ClaudeReader(db) }, target)) console.log(`${r.id}: ${r.status}${r.note ? ` (${r.note})` : ""}`);
 } else {
   console.error("usage: npm run cloud -- push | mail | channel-key");

@@ -51,6 +51,7 @@
     if (typeof waiting === "number" && waiting > 0) why("attention", waiting + " approval" + (waiting === 1 ? "" : "s") + " waiting for the CFO", "approvals", "");
     if (findings.length && !reasons.some(function (r) { return r.sub === "guard"; })) why("attention", findings.length + " guard finding" + (findings.length === 1 ? "" : "s") + " to read", "security", "guard");
     var overall = d.overall;
+    if (guard.state === "unknown" && (overall === "attention" || reasons.length)) why("attention", "The guard is not checked: its last pass is too old, or none is on record", "security", "guard");
     if (overall === "alert" && !reasons.some(function (r) { return r.level === "act"; })) why("act", "The state reports an alert", "security", "guard");
     var acts = reasons.filter(function (r) { return r.level === "act"; }).length, attn = reasons.length - acts;
     if (acts) return { level: "act", tone: "bad", title: "Act now", line: acts + " thing" + (acts === 1 ? "" : "s") + " refused or broken" + (attn ? ", " + attn + " more waiting" : "") + ". Each line opens where to act.", reasons: reasons };
@@ -60,6 +61,7 @@
     if (allHold && live) return { level: "ok", tone: "ok", title: "All good", line: "Every check answered live and holds: the signed image, the vault, the N1 link, the guard and " + defs.length + " defences.", reasons: [] };
     if (allHold) return { level: "unknown", tone: "info", title: "All good in the sample", line: "Sample data, not a live answer: nothing here is shown green.", reasons: [] };
     var silent = defs.filter(function (x) { return x.level !== "ok"; }).map(function (x) { return str(x.name, 40); });
+    if (guard.state === "unknown") silent.push("the guard");
     return { level: "unknown", tone: "off", title: "No live answer", line: silent.length ? "Not answered: " + silent.join(", ") + ". Nothing is shown as safe until it answers." : none.line, reasons: reasons };
   }
 
@@ -67,7 +69,7 @@
    *  outcome is green: this machine cannot verify an approval, it only sees the entry leave Purser Cloud's queue. */
   var WAIT = {
     waiting: { tone: "info", title: "Waiting for Face ID on your iPhone", line: "Or a touch on your Purser Key, wherever the CFO signs. This window only watches Purser Cloud's queue; it cannot approve.", again: false },
-    left_queue: { tone: "info", title: "It left the queue", line: "Signed with Face ID on the phone, or cancelled: Purser Cloud says which. Refresh to read it.", again: false },
+    left_queue: { tone: "info", title: "It left the queue", line: "Signed with Face ID on the phone, or cancelled: Purser Cloud says which. Open it there to see.", again: false },
     terms_changed: { tone: "bad", title: "Its terms changed while it waited", line: "What was shown is not what waits now. Look at it again before the phone signs anything.", again: false },
     not_waiting: { tone: "off", title: "Not waiting in Purser Cloud", line: "Purser Cloud has no such payment waiting.", again: false },
     cloud_unreadable: { tone: "warn", title: "Purser Cloud did not answer", line: "Nothing is assumed approved. Wait again once the Cloud answers.", again: true },

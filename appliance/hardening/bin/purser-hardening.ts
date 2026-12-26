@@ -3,25 +3,36 @@
 //
 //   apply                      every boot: the hardening files from /etc/purser/settings/hardening.json
 //   auto-reboot                every 5 minutes: reboot after AUTO_REBOOT_HOURS locked (GrapheneOS's auto reboot)
+//   auto-update                every 10 minutes, when the owner turned it on: a verified security update (src/autoUpdate.ts)
 //   appnet-sync                put the denied apps' cgroups in the nftables sets (per-app network permission)
-//   freshness <dir> [--status-only]    TUF-style timestamp check of a release directory (purser-update-verify)
-//   timestamp-sign ...         release side, offline: make timestamp.json (see usage)
+//   freshness <dir> [--status-only]    TUF-style check of a release directory: timestamp, snapshot, targets (purser-update-verify)
+//   timestamp-sign ...         release side, offline: make timestamp.json, snapshot.json and targets.json (see usage)
 //   dispvm-convert <hex name>  convert one file from the DispVM inbox (purser-dispvm-convert@.service)
 //   invoice-text <file>        an invoice PDF's text for Purser's reader, read ONLY through the DispVM (src/ap/pdfText.ts
 //                              with the DispVM reader installed by usePdfReader; never parsed in this process)
 //   backup                     the encrypted backup (purser-backup.service)
 //   attest-evidence ...        the laptop's attestation evidence from tpm2_quote's files (purser-attest)
+//   attest-bios --nonce <hex> --out <file>   the BIOS settings' evidence text into <file>; prints the nonce the TPM signs
+//                              when they are bound to the quote (src/attest/biosEvidence.ts)
+//   attest-recovery --nonce <hex> --count <n|unknown> --out <file>   the same for the recoveries this laptop's TPM
+//                              counted and their lines on the ESP (src/attest/recoveryEvidence.ts)
 //   triage <text>              ask the local model (advice only)
 //   elf-check [--need pie,full_relro,nx_stack,cet,fortified] <file>...   each binary's hardening (P06-011, src/elf.ts);
 //                              exits 1 when one lacks what --need asks
 //   kernel-config <config> [--cmdline <file>]   the kernel's build options against KSPP's (P06-013, src/kernelConfig.ts),
 //                              with /proc/cmdline (or the file) as what makes up for an option; exits 1 on a gap
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parsePublicKey, parseSecretKey } from "../../../scripts/appliance-pq-sign.js";
 import { parsePublicKeyFile } from "../../../src/crypto/pqenc/keys.js";
 import { Settings, defaults as mainDefaults } from "../../shell/src/settings.js";
+import { biosEvidenceText, biosQuoteNonce } from "../../../src/attest/biosEvidence.js";
+import { APATHS, autoUpdate, AutoState, EMPTY, Found, installRuns, LOCKED_HOURS, slotsOf } from "../src/autoUpdate.js";
+import { recoveryEvidenceText, recoveryQuoteNonce } from "../../../src/attest/recoveryEvidence.js";
+import { releaseProof } from "../../../src/attest/releaseKey.js";
+import { biosSettings } from "../src/biosSettings.js";
 import { BACKUP, newPassword, plan, wrapPassword } from "../src/backup.js";
 import { convert, deviceBoot, DISPVM } from "../src/dispvm.js";
 import { installDispvmPdfReader } from "../src/dispvmPdfReader.js";
@@ -29,7 +40,7 @@ import { pdfText } from "../../../src/ap/pdfText.js";
 import { appnetCommands, appnetPlan, appnetRuleset, autoReboot, parseSessions, type RebootState } from "../src/graphene.js";
 import { triage } from "../src/npu.js";
 import { checkPasskeydConf, PASSKEYD, passkeydConf, passkeydPam } from "../src/platformPasskey.js";
-import { compare } from "../src/rebuild.js";
+import { attestedSubjects, compare } from "../src/rebuild.js";
 import { elfHardening, hardeningGaps, type HardeningNeed } from "../src/elf.js";
 import { reviewKernelConfig } from "../src/kernelConfig.js";
 import { signRescue, verifyRescue } from "../src/rescue.js";
@@ -37,7 +48,7 @@ import { verifyLostNotice } from "../../../src/notary/revocation.js";
 import type { PasskeyRow } from "../../../src/passkey/ledger.js";
 import { hardening } from "../src/service.js";
 import { HPATHS } from "../src/settings.js";
-import { checkFreshness, FILE, signTimestamp, TPATHS, Trusted, type Signed } from "../src/tuf.js";
+import { checkRepository, FILE, signRepository, SNAPSHOT_FILE, TARGETS_FILE, TPATHS, Trusted } from "../src/tuf.js";
 import { newHybridKeys, publicOf, type HybridKeys, type PublicHybrid } from "../../shell/src/admin.js";
 
 const run = (cmd: string[], input?: string) => { const r = spawnSync(cmd[0]!, cmd.slice(1), { input, encoding: "utf8", timeout: 120_000, maxBuffer: 8 << 20 }); return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "" }; };
@@ -46,6 +57,18 @@ const text = (p: string) => { try { return readFileSync(p, "utf8"); } catch { re
 const writeAtomic = (p: string, s: string | Buffer, mode = 0o644) => { mkdirSync(dirname(p), { recursive: true }); writeFileSync(`${p}.part`, s, { mode }); renameSync(`${p}.part`, p); };
 const conf = (p: string) => new Map((text(p) ?? "").split("\n").map((l) => /^([A-Z_]+)=(.*)$/.exec(l)).filter((m): m is RegExpExecArray => !!m).map((m) => [m[1]!, m[2]!] as const));
 const loadMain = (): Settings => { const r = Settings.safeParse((() => { try { return JSON.parse(text("/etc/purser/settings/settings.json") ?? ""); } catch { return null; } })()); return r.success ? r.data : mainDefaults(); };
+
+/** On mains power: any mains supply that is online, or a computer with no battery of its own (a mouse's does not count). */
+export function onMains(dir: string): boolean {
+  let names: string[];
+  try { names = readdirSync(dir); } catch { return true; }
+  const of = (n: string, f: string) => (text(join(dir, n, f)) ?? "").trim();
+  if (names.some((n) => of(n, "type") === "Mains" && of(n, "online") === "1")) return true;
+  return !names.some((n) => of(n, "type") === "Battery" && of(n, "scope") !== "Device");
+}
+
+/** Every plain file in a release directory and its size. */
+const lengthsIn = (dir: string): Record<string, number> => Object.fromEntries(readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => [e.name, statSync(join(dir, e.name)).size]));
 
 function flag(args: string[], name: string): string | undefined { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; }
 
@@ -64,11 +87,36 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       let state: RebootState = { locked_since: null };
       try { state = JSON.parse(text(statePath) ?? "") as RebootState; } catch { /* first pass since boot */ }
       const sessions = parseSessions(run(["loginctl", "list-sessions", "-o", "json"]).stdout, (id) => run(["loginctl", "show-session", id, "-p", "Class", "-p", "Active", "-p", "LockedHint"]).stdout);
-      const installing = run(["systemctl", "is-active", "--quiet", "purser-update-install@*.service"]).status === 0;
+      const installing = installRuns(run(["systemctl", "is-active", "purser-update-install@*.service"]).stdout);
       const uptime = Number((text("/proc/uptime") ?? "0").split(" ")[0]);
       const v = autoReboot({ hours: Number.isFinite(hours) ? hours : 18, now: Date.now(), sessions, state, installing, uptimeSeconds: uptime });
       writeAtomic(statePath, JSON.stringify(v.state));
       if (v.reboot) { log({ event: "hardening.auto_reboot", why: v.why }); run(["systemctl", "reboot"]); }
+      return 0;
+    }
+    case "auto-update": {
+      const c = conf(APATHS.conf), osr = text("/usr/lib/os-release") ?? "", now = Date.now();
+      const read = (p: string): unknown => { try { return JSON.parse(text(p) ?? ""); } catch { return null; } };
+      const found = Found.safeParse(read(APATHS.found)), kept = AutoState.safeParse(read(APATHS.state));
+      const securityVersion = Number(/^SECURITY_VERSION="?([1-9][0-9]?)"?$/m.exec(osr)?.[1]);
+      // Fail closed: an image that does not say its own version or security version installs nothing by itself.
+      const running = { version: /^IMAGE_VERSION="?([0-9.]+)"?$/m.exec(osr)?.[1] ?? "", securityVersion };
+      if (!running.version || !Number.isInteger(securityVersion)) { log({ event: "update.auto", do: "nothing", why: "this image does not say its version" }); return 1; }
+      const installing = installRuns(run(["systemctl", "is-active", "purser-update-install@*.service"]).stdout);
+      let lock: RebootState = { locked_since: null };
+      try { lock = JSON.parse(text(APATHS.lock) ?? "") as RebootState; } catch { /* first pass since boot */ }
+      const sessions = parseSessions(run(["loginctl", "list-sessions", "-o", "json"]).stdout, (id) => run(["loginctl", "show-session", id, "-p", "Class", "-p", "Active", "-p", "LockedHint"]).stdout);
+      const idle = autoReboot({ hours: LOCKED_HOURS, now, sessions, state: lock, installing, uptimeSeconds: Number((text("/proc/uptime") ?? "0").split(" ")[0]) });
+      writeAtomic(APATHS.lock, JSON.stringify(idle.state));
+      const v = autoUpdate({ on: c.get("AUTO_SECURITY") === "yes", restartHour: Number(c.get("RESTART_HOUR") ?? 2), now: new Date(now), running, found: found.success ? found.data : null,
+        slots: slotsOf(existsSync(APATHS.uki) ? readdirSync(APATHS.uki) : []), state: kept.success ? kept.data : EMPTY, installing, onMains: onMains("/sys/class/power_supply"), lockedLongEnough: idle.reboot });
+      const what = v.do === "nothing" ? v.what : v.do;
+      if (what === "off" || what === "none") { if (kept.success && JSON.stringify(v.state) !== JSON.stringify(kept.data)) writeAtomic(APATHS.state, `${JSON.stringify(v.state)}\n`); return 0; }
+      if (v.state.last?.why !== v.why) log({ event: "update.auto", do: what, why: v.why });
+      // Written before the install or the restart starts, so a pass that dies does not try for ever.
+      writeAtomic(APATHS.state, `${JSON.stringify({ ...v.state, last: { at: new Date(now).toISOString(), what, why: v.why } })}\n`);
+      if (v.do === "install") return run(["systemctl", "start", "--no-block", `purser-update-install@${v.version}.service`]).status === 0 ? 0 : 1;
+      if (v.do === "restart") run(["systemctl", "reboot"]);
       return 0;
     }
     case "appnet-sync": {
@@ -94,28 +142,34 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       try { trusted = Trusted.parse(JSON.parse(text(TPATHS.trusted) ?? "")); } catch { trusted = null; }
       const keys = { slhPublicKey: parsePublicKey(text(TPATHS.releaseKey) ?? ""), timestampKeys: JSON.parse(text(TPATHS.timestampKeys) ?? "[]") as PublicHybrid[] };
       const sums = existsSync(join(dir, "SHA256SUMS")) ? readFileSync(join(dir, "SHA256SUMS")) : null;
-      const f = checkFreshness(text(join(dir, FILE)), sums, keys, trusted, new Date());
+      const securityVersion = Number(/^SECURITY_VERSION="?([1-9][0-9]?)"?$/m.exec(text("/usr/lib/os-release") ?? "")?.[1]);
+      if (!Number.isInteger(securityVersion)) { process.stderr.write("purser-update: REFUSED: this image has no SECURITY_VERSION\n"); return 1; }
+      const f = checkRepository({ timestamp: text(join(dir, FILE)), snapshot: text(join(dir, SNAPSHOT_FILE)), targets: text(join(dir, TARGETS_FILE)) }, sums, keys,
+        { trusted, now: new Date(), securityVersion, lengths: lengthsIn(dir), allFiles: !statusOnly });
       try { writeAtomic(TPATHS.freshness, `${JSON.stringify({ checked_at: new Date().toISOString(), ...(f.ok ? { ok: true, version: f.version, expires: f.expires, release: f.release, days_left: f.days_left } : f) })}\n`); } catch { /* the status file is a convenience */ }
       if (!f.ok) { process.stderr.write(`purser-update: REFUSED: ${f.reason}\n`); return 1; }
       if (!statusOnly) writeAtomic(TPATHS.trusted, `${JSON.stringify(f.trusted)}\n`, 0o644);
-      process.stderr.write(`ok    timestamp v${f.version} for ${f.release}, valid until ${f.expires} (${f.days_left} days)\n`);
+      process.stderr.write(`ok    timestamp, snapshot and targets v${f.version} for ${f.release}, valid until ${f.expires} (${f.days_left} days)\n`);
       return 0;
     }
     case "timestamp-sign": {
       const sumsPath = flag(args, "--sums"), out = flag(args, "--out"), slhFile = flag(args, "--slh-secret-file"), hybFile = flag(args, "--hybrid-keys-file");
       const version = Number(flag(args, "--version")), days = Number(flag(args, "--expires-days") ?? 14);
       if (!sumsPath || !out || !slhFile || !hybFile || !Number.isInteger(version) || !(days >= 1 && days <= 31)) {
-        process.stderr.write("usage: purser-hardening timestamp-sign --sums SHA256SUMS --version N [--expires-days 1-31] [--channel stable] --slh-secret-file F --hybrid-keys-file F --out timestamp.json\n");
+        process.stderr.write("usage: purser-hardening timestamp-sign --sums SHA256SUMS --version N [--expires-days 1-31] --slh-secret-file F --hybrid-keys-file F --out timestamp.json\n  (snapshot.json and targets.json are written beside it; every file SHA256SUMS lists must be beside SHA256SUMS)\n");
         return 2;
       }
       const sums = readFileSync(sumsPath);
       const rel = /^[0-9a-f]{64} {2}purser-appliance_([0-9.]+)\.image\.json$/m.exec(sums.toString("utf8"))?.[1];
       if (!rel) { process.stderr.write("SHA256SUMS names no image manifest\n"); return 1; }
-      const signed: Signed = { _type: "timestamp", spec: "purser.tuf-timestamp/v1", version, expires: new Date(Date.now() + days * 86400_000).toISOString().replace(/\.\d+Z$/, "Z"),
-        release: { version: rel, channel: flag(args, "--channel") === "candidate" ? "candidate" : "stable" },
-        meta: { SHA256SUMS: { sha256: (await import("node:crypto")).createHash("sha256").update(sums).digest("hex"), length: sums.length } } };
-      const t = signTimestamp(signed, parseSecretKey(readFileSync(slhFile, "utf8")), JSON.parse(readFileSync(hybFile, "utf8")) as HybridKeys);
-      writeAtomic(out, `${JSON.stringify(t, null, 2)}\n`);
+      // The channel and the security version are the image's own, from its manifest: not typed again here.
+      const manifest = JSON.parse(readFileSync(join(dirname(sumsPath), `purser-appliance_${rel}.image.json`), "utf8")) as { channel?: unknown; security_version?: unknown };
+      if (!Number.isInteger(manifest.security_version) || (manifest.channel !== "stable" && manifest.channel !== "candidate")) { process.stderr.write("the image manifest has no channel or no security_version: rebuild it with this repository's build.sh\n"); return 1; }
+      const t = signRepository({ version, now: new Date(), timestampDays: days, release: { version: rel, channel: manifest.channel }, securityVersion: manifest.security_version as number,
+        sums, lengths: lengthsIn(dirname(sumsPath)), slhSecretKey: parseSecretKey(readFileSync(slhFile, "utf8")), hybrid: JSON.parse(readFileSync(hybFile, "utf8")) as HybridKeys });
+      writeAtomic(join(dirname(out), TARGETS_FILE), t.targets);
+      writeAtomic(join(dirname(out), SNAPSHOT_FILE), t.snapshot);
+      writeAtomic(out, t.timestamp);
       return 0;
     }
     case "timestamp-keygen": {
@@ -169,13 +223,30 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       process.stdout.write(`${newPassword()}\n`);
       return 0;
     }
+    case "attest-bios": {
+      const nonce = flag(args, "--nonce") ?? "", out = flag(args, "--out");
+      if (!/^[0-9a-f]{64}$/.test(nonce) || !out) { process.stderr.write("usage: purser-hardening attest-bios --nonce <64 hex> --out <file>\n"); return 2; }
+      const t = biosEvidenceText(biosSettings((d) => { try { return readdirSync(d); } catch { return null; } }, text));
+      writeFileSync(out, t, { mode: 0o600 });
+      process.stdout.write(`${biosQuoteNonce(Buffer.from(nonce, "hex"), t).toString("hex")}\n`);
+      return 0;
+    }
+    case "attest-recovery": {
+      const nonce = flag(args, "--nonce") ?? "", out = flag(args, "--out"), count = flag(args, "--count") ?? "";
+      if (!/^[0-9a-f]{64}$/.test(nonce) || !out || !/^(\d{1,7}|unknown)$/.test(count)) { process.stderr.write("usage: purser-hardening attest-recovery --nonce <64 hex> --count <n|unknown> --out <file>\n"); return 2; }
+      const t = recoveryEvidenceText(count === "unknown" ? null : Number(count), text(process.env.PURSER_RECOVERY_LOG ?? "/efi/purser/recovery.log") ?? "");
+      writeFileSync(out, t, { mode: 0o600 });
+      process.stdout.write(`${recoveryQuoteNonce(Buffer.from(nonce, "hex"), t).toString("hex")}\n`);
+      return 0;
+    }
     case "attest-evidence": {
       const sel = (flag(args, "--pcrs-list") ?? "").split(",").map(Number).sort((a, b) => a - b);
       const vals = readFileSync(flag(args, "--pcrs") ?? "");
       const pcrs: Record<string, string> = {};
       sel.forEach((p, i) => { pcrs[String(p)] = vals.subarray(i * 32, (i + 1) * 32).toString("hex"); });
-      const ima = flag(args, "--ima");
-      process.stdout.write(`${JSON.stringify({ ak_public: readFileSync(flag(args, "--ak") ?? "").toString("base64"), attest: readFileSync(flag(args, "--attest") ?? "").toString("base64"), signature: readFileSync(flag(args, "--sig") ?? "").toString("base64"), pcrs, ...(ima ? { ima: readFileSync(ima, "utf8") } : {}) })}\n`);
+      const ima = flag(args, "--ima"), bios = flag(args, "--bios"), recovery = flag(args, "--recovery"), bootLog = flag(args, "--boot-log");
+      const release = args.includes("--release") && pcrs["11"] ? releaseProof(Buffer.from(pcrs["11"], "hex"), text(process.env.PURSER_PCR_SIGNATURE ?? "/run/systemd/tpm2-pcr-signature.json"), text(process.env.PURSER_PCR_KEY ?? "/usr/lib/purser/tpm2-pcr-public-key.pem")) : null;
+      process.stdout.write(`${JSON.stringify({ ak_public: readFileSync(flag(args, "--ak") ?? "").toString("base64"), attest: readFileSync(flag(args, "--attest") ?? "").toString("base64"), signature: readFileSync(flag(args, "--sig") ?? "").toString("base64"), pcrs, ...(bios ? { bios: readFileSync(bios, "utf8") } : {}), ...(recovery ? { recovery: readFileSync(recovery, "utf8") } : {}), ...(bootLog ? { boot_log: readFileSync(bootLog).toString("base64") } : {}), ...(release ? { pcr11_signature: release } : {}), ...(ima ? { ima: readFileSync(ima, "utf8") } : {}) })}\n`);
       return 0;
     }
     case "lost-check": {
@@ -221,8 +292,11 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       return r.gaps ? 1 : 0;
     }
     case "rebuild-compare": {
-      const c = compare(readFileSync(flag(args, "--published") ?? "", "utf8"), readFileSync(flag(args, "--rebuilt") ?? "", "utf8"));
+      const published = readFileSync(flag(args, "--published") ?? "");
+      const c = compare(published.toString("utf8"), readFileSync(flag(args, "--rebuilt") ?? "", "utf8"));
       process.stdout.write(`${JSON.stringify(c, null, 2)}\n`);
+      const attest = flag(args, "--attest");
+      if (attest && c.reproduced) writeAtomic(attest, attestedSubjects(published.toString("utf8"), createHash("sha256").update(published).digest("hex"), c));
       return c.reproduced ? 0 : 1;
     }
     case "passkeyd-conf": {

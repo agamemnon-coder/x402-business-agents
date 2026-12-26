@@ -144,7 +144,8 @@ at most three hours a day without the owner deciding, with the passkey, to stop 
   (invariant 6). Each dropped suggestion is logged.
 - **With no key,** there is no triage, the pass says so, and the detectors' playbook still runs.
 - **In the Cloud,** a company's findings are triaged only when they changed since its last triage, and at most 4 times
-  an hour.
+  an hour. A company that turned Claude off (`POST /v1/pilot/program/claude`) is never triaged, nor one whose choice
+  cannot be read: nothing of its findings goes to Claude, and the detectors and code's playbook run as always.
 
 ## Self-protection
 

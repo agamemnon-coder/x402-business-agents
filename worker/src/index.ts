@@ -4,6 +4,7 @@
 import { CARD_OPS_THROUGH_FREEZE, KIT_FROZEN_WORDS, kitFrozen } from "../../src/lib/platformFreeze.js";
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import { AwxGatewayDesk, type GatewayEnv } from "./awxGateway.js";
+import { ProofLedger, type SeenAsk } from "./awxProof.js";
 import type { GatewayAnswer, GatewayRequest } from "../../src/airwallex/gatewayRules.js";
 import { COMMON_HEADERS, markdownResponse, notFoundResponse, pageResponse, Relay, type LiveAgentsSpend } from "./core.js";
 import { goResponse } from "./go.js";
@@ -29,6 +30,7 @@ import { AltaTxDesk, altaTxOff, isAltaTxPath } from "./altaTx.js";
 import { tryEngineResponse } from "./tryEngine.js";
 import { AWX_READ_PATH, AwxReadDesk, isAwxView, type AwxReadAnswer } from "./awxRead.js";
 import { AWX_EVENTS_PATH, type AwxEventsAnswer } from "./awxEvents.js";
+import { CARD_ASK_PATH } from "./cardAsk.js";
 import { awxBooksResponse, booksCache, isAwxBooksPath } from "./awxBooks.js";
 import type { AwxBadgeCache } from "../../src/finance/awxBadge.js";
 import { StatusDesk } from "./statusDesk.js";
@@ -67,6 +69,8 @@ export interface Env extends GatewayEnv {
   MFA_SESSIONS?: string;
   /** Airwallex's webhook signing secret, set by npm run cards -- webhook. Without it the webhook route answers 503. */
   AIRWALLEX_WEBHOOK_SECRET?: string;
+  /** Airwallex's shared secret for questions about a card charge (./cardAsk.ts), set by npm run cards -- remote-auth on. Without it that route answers 503, and Airwallex declines the charge. */
+  AIRWALLEX_REMOTE_AUTH_SECRET?: string;
   /** Claude for Try Purser, and for /try/sign's live agents (Sonnet reads the invoice, Opus advises): a Worker secret
    *  Max sets himself; no script in this repo sets it (test/try-fx.test.ts). Without it the pages read by code alone,
    *  show a recorded output or fixed text, labelled. */
@@ -353,6 +357,12 @@ export class RelayObject extends DurableObject<Env> {
     }));
   }
 
+  /** The gateway's memory of what it let through (./awxProof.ts), by RPC from the AwxGateway entrypoint only: the "awx-proof" instance. */
+  private proofs?: ProofLedger;
+  async awxProofSeen(a: SeenAsk): Promise<string | null> {
+    return (this.proofs ??= new ProofLedger(this.ctx.storage.sql)).seen(a);
+  }
+
   async awxPayoutCreate(a: PayoutAsk): Promise<PayoutAnswer> {
     return this.payoutDesk().payout(a);
   }
@@ -422,7 +432,7 @@ export class RelayObject extends DurableObject<Env> {
     return (this.relay ??= new Relay(this.ctx.storage.sql, {
       // The private key goes into the sender only; the relay holds the public key.
       ...(vapid ? { push: { publicKey: vapid.publicKey, send: pushSender(vapid) } } : {}),
-      relayToken: this.env.RELAY_TOKEN, ...(this.env.RELAY_TOKEN_NEXT ? { relayTokenNext: this.env.RELAY_TOKEN_NEXT } : {}), webhookSecret: this.env.AIRWALLEX_WEBHOOK_SECRET, mfa: this.env.MFA_SESSIONS === "on", liveRun: this.env.LIVE_RUN === "on", runnerExpected: this.env.RUNNER_EXPECTED === "on" || this.env.LIVE_RUN === "on", build: { sha: this.env.GIT_SHA ?? null, built_at: this.env.BUILT_AT ?? null },
+      relayToken: this.env.RELAY_TOKEN, ...(this.env.RELAY_TOKEN_NEXT ? { relayTokenNext: this.env.RELAY_TOKEN_NEXT } : {}), webhookSecret: this.env.AIRWALLEX_WEBHOOK_SECRET, cardAskSecret: this.env.AIRWALLEX_REMOTE_AUTH_SECRET, mfa: this.env.MFA_SESSIONS === "on", liveRun: this.env.LIVE_RUN === "on", runnerExpected: this.env.RUNNER_EXPECTED === "on" || this.env.LIVE_RUN === "on", build: { sha: this.env.GIT_SHA ?? null, built_at: this.env.BUILT_AT ?? null },
       ...(this.env.SECURITY_ALARMS ? { securityAlarms: this.env.SECURITY_ALARMS } : {}),
       // /health's live agents: read from the try-sign instance, where their spend is kept (code review, 13 Nov).
       liveAgents: async () => {
@@ -488,7 +498,8 @@ export class AwxGateway extends WorkerEntrypoint<Env> {
     // Purser Cloud's switch and caps stay the locks either way. The key is read here and handed to the desk only.
     const id = this.env.AWX_ACT_CLIENT_ID ?? this.env.AIRWALLEX_CLIENT_ID;
     const key = this.env.AWX_ACT_API_KEY ?? this.env.AIRWALLEX_API_KEY;
-    return (this.desk ??= new AwxGatewayDesk({ AWX_ACT_CLIENT_ID: id, AWX_ACT_API_KEY: key, AWX_GATEWAY_WRITE: this.env.AWX_GATEWAY_WRITE, AWX_GATEWAY_LIMIT: this.env.AWX_GATEWAY_LIMIT, PLATFORM_FREEZE: this.env.PLATFORM_FREEZE })).call(r);
+    return (this.desk ??= new AwxGatewayDesk({ AWX_ACT_CLIENT_ID: id, AWX_ACT_API_KEY: key, AWX_GATEWAY_WRITE: this.env.AWX_GATEWAY_WRITE, AWX_GATEWAY_LIMIT: this.env.AWX_GATEWAY_LIMIT, PLATFORM_FREEZE: this.env.PLATFORM_FREEZE, AWX_GATEWAY_PROOF: this.env.AWX_GATEWAY_PROOF },
+      { memory: { seen: async (a) => await this.env.RELAY.get(this.env.RELAY.idFromName("awx-proof")).awxProofSeen(a) } })).call(r);
   }
 }
 
@@ -603,7 +614,7 @@ async function siteFetch(req: Request, env: Env): Promise<Response> {
   }
   // /health's build is this Worker's own, the deployed version, whatever the relay instance still runs (./healthBuild.ts).
   if (path === "/health" || path === "/health/live") return withWorkerBuild(await env.RELAY.get(env.RELAY.idFromName("relay")).fetch(req), { sha: env.GIT_SHA ?? null, built_at: env.BUILT_AT ?? null });
-  if (path.startsWith("/api/") || path === "/hooks/airwallex" || path === AWX_EVENTS_PATH) return env.RELAY.get(env.RELAY.idFromName("relay")).fetch(req);
+  if (path.startsWith("/api/") || path === "/hooks/airwallex" || path === CARD_ASK_PATH || path === AWX_EVENTS_PATH) return env.RELAY.get(env.RELAY.idFromName("relay")).fetch(req);
   return notFoundResponse(PAGES, { sha: env.GIT_SHA ?? null, legalEntity: env.PURSER_LEGAL_ENTITY ?? null, now: new Date() });
 }
 

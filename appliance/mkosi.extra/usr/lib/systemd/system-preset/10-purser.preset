@@ -6,6 +6,7 @@ enable purser-honey-plant.service
 enable purser-tpm-lockout.service
 enable purser-recovery-record.service
 enable purser-recovery-check.service
+enable purser-ram-wipe.service
 enable systemd-networkd.service
 enable systemd-resolved.service
 enable chronyd.service
@@ -36,6 +37,8 @@ enable purser-settings-apply.service
 enable purser-egress.socket
 enable purser-egress-sets.timer
 enable purser-update-check.timer
+# Off until the owner turns the automatic security updates on (Settings, Updates).
+disable purser-update-auto.timer
 # Purser OS v2: the guard every minute; the fetch and browser proxies listen (only their users may connect); purser-fetchd
 # runs only once an integration is on (settingsd enables its timer).
 enable purser-guard.timer

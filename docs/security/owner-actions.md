@@ -23,7 +23,7 @@ shows them; Read lets a key call a resource's GET endpoints, Write its GET and P
 |---|---|---|---|---|
 | `AIRWALLEX_API_KEY_READ` | reads only | none | Balances, Deposits, Global Accounts, Transfers, Beneficiaries, Conversion, Financial Transactions, Bills, Vendors, Authorizations and Transactions, Cards | reconciliation (`src/finance/sources.ts`), the check after each payout, `npm run reconcile`, `npm run verify`, `npm run health` |
 | `AIRWALLEX_API_KEY_PAYOUT` | the payout executors | Transfers, Beneficiaries, Conversion, Simulations (sandbox only) | Balances | the payout rail (`src/airwallex/adapter.ts` via `airwallexFromEnv`), the one Airwallex batch transfer, the sandbox's card-charge simulation |
-| `AIRWALLEX_API_KEY_ISSUING` | the agents' cards | Cards, Cardholders | Authorizations and Transactions | the card rail (`issuingFromEnv`): issue, limits, freeze, the card transactions |
+| `AIRWALLEX_API_KEY_ISSUING` | the agents' cards | Cards, Cardholders | Authorizations and Transactions, Transaction Disputes | the card rail (`issuingFromEnv`): issue, limits, freeze, the card transactions |
 | `AIRWALLEX_API_KEY_SPEND` | bills and vendors | Bills, Vendors, Upload Files | none | reserved: the bills sync (`AIRWALLEX_BILLS=on`) still uses the general key until it is wired to this role |
 
 Then, on the runner host (never in git), each key into the environment the runner reads, beside the existing
@@ -231,8 +231,10 @@ Since 22 December every company's files are encrypted under it too
    the alarm `sealing_key_mismatch`; put the old value back.
 2. Look whether a copy of its value exists offline (the password manager, a sealed envelope: [recovery-keys.md](recovery-keys.md)).
    Compare nothing by setting it. **If there is no copy**: change nothing. Cloudflare does not show it again, so never overwrite or
-   delete the secret, and never delete or recreate the Worker; then no company's file would open again. A way to move to a new key
-   from inside the Worker is proposed, not built.
+   delete the secret, and never delete or recreate the Worker; then no company's file would open again. The way to a new key, one
+   you do keep: `npm run sealing-key`, then `OAUTH_TOKEN_KEY_NEXT` and `OAUTH_TOKEN_KEY_NEXT_ID` beside the old one, and
+   the Worker moves everything ([key-management.md](key-management.md#changing-the-sealing-key-without-its-old-value)). Overwrite
+   the old one only when `GET /v1/admin/sealing-keys` says `may_go_now`.
 3. Rotate it only with the old value at hand: `OAUTH_TOKEN_KEY_PREVIOUS` first (the old value), then `OAUTH_TOKEN_KEY` (the new
    one), and keep the new one offline ([key-management.md](key-management.md#rotation)).
 4. If it is lost for good: `PURSER_SEALING_KEYS_LOST`, an act of its own with what it gives up

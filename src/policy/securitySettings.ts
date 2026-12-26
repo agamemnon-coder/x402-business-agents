@@ -8,9 +8,14 @@
 //     (card.<agent>.per_tx, .monthly) and per payee (approval.anomaly_first_eur, approval.anomaly_new_payee_eur,
 //     payee.cooling_small_eur);
 //   - four eyes (approval.four_eyes_eur); cooling-off (payee.cooling_hours, the CFO's cancel window
-//     approval.cooldown_minutes); the post-quantum leg (approval.pq_required: src/policy/pqPolicyRule.ts); the
+//     approval.cooldown_minutes); the post-quantum leg (approval.pq_required, approval.pq_large_eur: src/policy/pqPolicyRule.ts); the
 //     call-back (payee.callback_verify: src/policy/fraudDefenseRule.ts); and the second person for a loosening above
-//     a threshold (approval.policy_sod_eur: src/policy/policySod.ts).
+//     a threshold (approval.policy_sod_eur: src/policy/policySod.ts);
+//   - since 25 Dec 2026 (X-PLAN-101, X-PLAN-102): the name check at the payee's bank (payee.vop and what a "not possible"
+//     answer does, src/policy/vop.ts); an unusual amount (approval.anomaly_multiple, approval.two_people_multiple); and
+//     the bank key that opens only for a payment the company's co-signers signed too (bank_key.quorum, src/bankkey/).
+//     That last one is offered only to a company that has co-signers, and "on" only once a bank key is sealed to them:
+//     without either it would stop every payout.
 //
 // What a change does is decided by Purser's one rule of what loosens (src/policy/loosens.ts, fail closed: anything it
 // cannot read loosens):
@@ -29,20 +34,24 @@
 
 import { audit } from "../audit/log.js";
 import { AGENTS } from "../config/policy.js";
+import { BANK_KEY_QUORUM_KEY } from "../bankkey/rule.js";
+import { bankKeyManifest } from "../bankkey/vault.js";
 import type { DB } from "../db/open.js";
 import { proposePolicyChange } from "../executors/policyChange.js";
+import { notaryRequirement, policyRefusal } from "../notary/guard.js";
 import { ALONE_KEY, aloneLimitInForce } from "./aloneLimit.js";
 import type { ProposalRow } from "./approvals.js";
 import type { AskedWait } from "./loosenWait.js";
 import { COOLDOWN_KEY } from "./cooldownRule.js";
-import { CALLBACK_KEY } from "./fraudDefenseRule.js";
+import { pqRuleWithBrowserConfirmedRefusal } from "./browserConfirmed.js";
+import { CALLBACK_KEY, VOP_KEY, VOP_NOT_POSSIBLE_KEY } from "./fraudDefenseRule.js";
 import { loosens } from "./loosens.js";
 import { COOLING_HOURS_KEY, COOLING_SMALL_KEY } from "./paymentControlsRule.js";
 import { POLICY_SOD_KEY } from "./policySod.js";
-import { PQ_REQUIRED_KEY } from "./pqPolicyRule.js";
+import { PQ_LARGE_KEY, PQ_REQUIRED_KEY } from "./pqPolicyRule.js";
 import { policyValue, ruleFor, validateChange } from "./rules.js";
 
-export const SECURITY_GROUPS = ["agent_limits", "card_limits", "payee_limits", "four_eyes", "cooling_off", "pq_leg", "callback", "second_person"] as const;
+export const SECURITY_GROUPS = ["agent_limits", "card_limits", "payee_limits", "four_eyes", "cooling_off", "pq_leg", "callback", "second_person", "name_check", "unusual_amount", "cosigners"] as const;
 export type SecurityGroup = (typeof SECURITY_GROUPS)[number];
 
 /** The keys of each group, in the order the page shows them: existing policy keys only. */
@@ -52,9 +61,12 @@ export const SECURITY_KEYS: Readonly<Record<SecurityGroup, readonly string[]>> =
   payee_limits: ["approval.anomaly_first_eur", "approval.anomaly_new_payee_eur", COOLING_SMALL_KEY],
   four_eyes: ["approval.four_eyes_eur"],
   cooling_off: [COOLING_HOURS_KEY, COOLDOWN_KEY],
-  pq_leg: [PQ_REQUIRED_KEY],
+  pq_leg: [PQ_REQUIRED_KEY, PQ_LARGE_KEY],
   callback: [CALLBACK_KEY],
   second_person: [POLICY_SOD_KEY],
+  name_check: [VOP_KEY, VOP_NOT_POSSIBLE_KEY],
+  unusual_amount: ["approval.anomaly_multiple", "approval.two_people_multiple"],
+  cosigners: [BANK_KEY_QUORUM_KEY],
 };
 const ALL: ReadonlySet<string> = new Set(Object.values(SECURITY_KEYS).flat());
 export const isSecurityKey = (key: string): boolean => ALL.has(key);
@@ -72,11 +84,21 @@ function inForce(db: DB, key: string): string {
 }
 
 export interface SecuritySetting { key: string; label: string; unit: string; kind: string; choices?: readonly string[]; min?: number; max?: number; value: string }
-export interface SecurityArea { groups: { id: SecurityGroup; settings: SecuritySetting[] }[]; second_person_eur: string }
+/** The company's co-signers outside Purser (src/notary/guard.ts): how many there are, and how many sign above which amount. */
+export interface CoSigners { count: number; currency: string; tiers: { above: string; sign: number }[]; /** They do not stand now (a chain that does not verify, or one not yet counting): payments out wait. */ stands: boolean }
+export interface SecurityArea { groups: { id: SecurityGroup; settings: SecuritySetting[] }[]; second_person_eur: string; cosigners: CoSigners | null }
+
+function coSigners(db: DB, now: Date): CoSigners | null {
+  const n = notaryRequirement(db);
+  if (!n) return null;
+  if (n.problem) return { count: 0, currency: "", tiers: [], stands: false };
+  return { count: n.doc.quorum.notaries.length, currency: n.doc.policy.currency, tiers: n.doc.quorum.tiers.map((t) => ({ above: t.above, sign: Number(t.k) })), stands: policyRefusal(n, now) === null };
+}
 
 /** The area as the company's policy stands: each key with its rule's label, unit, bounds and the value in force. */
-export function securityArea(db: DB): SecurityArea {
-  const groups = SECURITY_GROUPS.map((id) => ({
+export function securityArea(db: DB, now = new Date()): SecurityArea {
+  const cosigners = coSigners(db, now);
+  const groups = SECURITY_GROUPS.filter((id) => id !== "cosigners" || cosigners).map((id) => ({
     id,
     settings: SECURITY_KEYS[id].flatMap((key): SecuritySetting[] => {
       const r = ruleFor(db, key);
@@ -84,7 +106,7 @@ export function securityArea(db: DB): SecurityArea {
       return [{ key, label: r.label, unit: r.unit, kind: r.kind, ...(r.choices ? { choices: r.choices } : {}), ...(r.min !== undefined ? { min: r.min } : {}), ...(r.max !== undefined ? { max: r.max } : {}), value: inForce(db, key) }];
     }),
   }));
-  return { groups, second_person_eur: policyValue(db, POLICY_SOD_KEY) };
+  return { groups, second_person_eur: policyValue(db, POLICY_SOD_KEY), cosigners };
 }
 
 export interface SecurityChange { key: string; label: string; from: string; to: string }
@@ -99,6 +121,8 @@ export function planSecurityChange(db: DB, changes: readonly { key: string; to: 
     if (!isSecurityKey(c.key) || !ruleFor(db, c.key)) return { ok: false, code: "unknown_setting", reason: `${c.key} is not a security setting` };
     if (seen.has(c.key)) return { ok: false, code: "refused", reason: `${c.key} is changed twice` };
     seen.add(c.key);
+    if (c.key === BANK_KEY_QUORUM_KEY && !notaryRequirement(db)) return { ok: false, code: "refused", reason: "this company has no co-signers yet: with this on, nothing would be paid" };
+    if (c.key === BANK_KEY_QUORUM_KEY && c.to === "on" && !bankKeyManifest(db)) return { ok: false, code: "refused", reason: "no bank key is sealed to your co-signers yet: with this on, nothing would be paid" };
     const from = policyValue(db, c.key);
     if (from === c.to && inForce(db, c.key) === c.to) continue;
     const problem = validateChange(db, { key: c.key, from, to: c.to });
@@ -126,6 +150,8 @@ export function changeSecuritySettings(db: DB, changes: readonly { key: string; 
   if (plan.loosen.length && !a.freshPasskey) {
     return { ok: false, code: "fresh_passkey_required", reason: `loosening ${plan.loosen.map((c) => c.key).join(", ")} needs a fresh passkey check, then the CFO's passkey over the exact change: nothing was changed` };
   }
+  const apart = pqRuleWithBrowserConfirmedRefusal(db, plan.tighten);
+  if (apart) return { ok: false, code: "refused", reason: `${apart}: nothing was changed` };
   const proposed = [...plan.loosen, ...plan.signed];
   try {
     const proposal = db.transaction((): ProposalRow | null => {

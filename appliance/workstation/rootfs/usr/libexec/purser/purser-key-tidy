@@ -1,0 +1,22 @@
+#!/bin/bash
+# purser-key-tidy (ExecStopPost of purser-key-setup@ and purser-key-open@): whatever ended the program, also systemd's
+# time limit, the owner is back where they were, nothing typed stays in /run, and a key that left during the step pauses
+# the agents after all. While another program holds the turn, nothing is touched.
+set -uo pipefail
+run="${1:-/run/purser-key}"
+if [ -e "$run/busy" ]; then
+    pid="$(cat "$run/busy")"
+    if [[ "$pid" =~ ^[1-9][0-9]*$ ]] && grep -qa "purser-key-" "/proc/$pid/cmdline" 2>/dev/null; then exit 0; fi
+    from="$(cat "$run/from" 2>/dev/null)"
+    [[ "$from" =~ ^[0-9]{1,2}$ ]] || from=1
+    chvt "$from"
+    systemctl stop purser-key-screen.service
+    rm -rf "$run"/in-*
+    rm -f "$run/from" "$run"/busy.*
+    rm -f "$run/busy" # last: until here nobody else can take the turn
+fi
+if [ -e "$run/pulled" ]; then
+    rm -f "$run/pulled"
+    [ -n "$(fido2-token -L 2>/dev/null)" ] || systemctl start --no-block purser-key-away.service
+fi
+exit 0

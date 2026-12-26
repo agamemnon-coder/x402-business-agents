@@ -12,10 +12,13 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { newHybridKeys, publicOf } from "../../shell/src/admin.js";
 import { hashPin } from "../../shell/src/auth.js";
-import { termsHash, type Terms } from "../../../src/lib/terms.js";
+import { canonicalTerms, termsHash, type Terms } from "../../../src/lib/terms.js";
 import { CATALOGUE, EDGES, NODES, runTask, type Executors, type Task } from "../src/hub.js";
 import { createAudit, verifyAudit } from "../src/audit.js";
 import { defaults, egressRules, type Role, type Settings } from "../src/config.js";
+import { connectorHealth } from "../src/connectorHealth.js";
+import { exactTerms } from "../src/exactTerms.js";
+import { attestationView } from "../src/attestationView.js";
 import type { DeskBackend, Reply } from "../src/desk.js";
 import { gate } from "../src/gate.js";
 import { buildIndex, loadVault, search, type Index } from "../src/kb.js";
@@ -30,7 +33,8 @@ import { brainService } from "../src/brain/service.js";
 import { runAgent } from "../src/brain/agent.js";
 import { agentFlow } from "../src/brain/flow.js";
 import { mergeProgress, pilotStatus } from "../src/pilot.js";
-import { cockpitView, sampleCockpitInput } from "../src/cockpit.js";
+import { cockpitView, readyToSign, sampleCockpitInput } from "../src/cockpit.js";
+import { cloudWaiting } from "../src/approvalsView.js";
 import { generate, passwordVault } from "../src/passwords/vault.js";
 import { samplePulse } from "../src/pulse.js";
 import { cidr, encode, hash, jwt, pqSign, pqVerify, time, uuids } from "../src/forge.js";
@@ -48,6 +52,7 @@ import { readdirSync } from "node:fs";
 import { MODELS } from "../src/llm.js";
 import { askSample } from "./sampleAsk.js";
 import { sampleUpdates } from "./sampleUpdates.js";
+import { SAMPLE_VERSIONS, sampleLaptop } from "./sampleLaptop.js";
 import { tmpdir } from "node:os";
 import { officeStore } from "../src/office/store.js";
 import { docx } from "../src/office/ooxml.js";
@@ -71,7 +76,8 @@ import { actionsFor } from "../src/actions.js";
 import { systemCalls } from "../src/systemSettings.js";
 import { renderTurnstoneEgressConf, TURNSTONE_ALLOW_DEFAULT, turnstoneCalls } from "../src/turnstone.js";
 import { filteredDnsCalls } from "../src/filteredDns.js";
-import { sampleSystem } from "./sampleSystem.js";
+import { SAMPLE_U2F, sampleSystem } from "./sampleSystem.js";
+import { sampleYourKey } from "./sampleYourKey.js";
 import { planSigninRemoval, SIGNIN_PATHS, SigninRemoveBody } from "../src/signin.js";
 import { sampleAgentHttp } from "./sampleAgent.js";
 import { PROBES, status as uptimeStatus, type Round } from "../src/uptime.js";
@@ -87,7 +93,7 @@ export type Variant = "healthy" | "incident";
 const sampleJwt = [{ alg: "HS256", typ: "JWT" }, { sub: "sample", exp: 1700000000 }].map((x) => Buffer.from(JSON.stringify(x)).toString("base64url")).join(".") + ".c2FtcGxl";
 const filled = (b: unknown, d: object) => (b && typeof b === "object" && Object.keys(b).length ? b : d);
 
-export function sampleBackend(now: number, variant: Variant = "healthy", role: Role = "operator"): DeskBackend & { audit: ReturnType<typeof createAudit>; index: Index } {
+export function sampleBackend(now: number, variant: Variant = "healthy", role: Role = "operator", look: "day" | "night" = "day"): DeskBackend & { audit: ReturnType<typeof createAudit>; index: Index } {
   const iso = (minAgo: number) => new Date(now - minAgo * 60_000).toISOString();
   const hhmm = (minAgo: number) => iso(minAgo).slice(11, 16);
   const settings: Settings = { ...defaults(), cloud_host: "purser-cloud.example", role, claude: { enabled: true, model: "claude-opus-5-5" }, github: { enabled: true, repo: "agamemnon-coder/x402-business-agents" }, n1: { host: "203.0.113.10", port: 7443 } };
@@ -101,7 +107,16 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
   const agentLedger = sampleHqRuns(sampleLedger(new Date(now)), new Date(now));
   const agentsDesk = agentOps({ connectors: () => sampleHqConnectors(new Date(now)), ledger: agentLedger, control: { get: () => agentControl, set: (st) => { agentControl = st; } }, authorize: () => ({ ok: false, code: "gate", reason: "the operator's PIN and key are needed on the secure screen (sample: there is none)" }), audit, role: () => role, now: () => new Date(now), sample: true });
   const incident = variant === "incident";
-  const state = { at: iso(0), guard: { state: incident ? "incident" : "ok", incidents: incident ? 1 : 0, proposals: incident ? 1 : 0 }, vault: { state: "ready", pending: 0 }, n1: "authenticated", approvals: { waiting: 2 }, update: { due: false }, keys: { rotation_due: false } };
+  // The one count of what waits for the CFO's signature (cockpit.ts readyToSign), the same in the Cockpit, the status
+  // line, the top bar and the Security Center.
+  const ready = readyToSign(cloudWaiting(sampleCockpitInput(new Date(now)).approvals.raw, "cloud.purser.example")).length;
+  // The connections (src/connectorHealth.ts), read by the real code from a record of the sample's own: all working on a
+  // healthy day; in the incident GitHub's token was revoked an hour ago, so what came from it reads as stale.
+  const connections = connectorHealth({
+    read: () => JSON.stringify({ schema: "purser.connections/v1", items: { cloud: { ok_at: now - 120_000, fail_at: null, fail: null }, claude: { ok_at: now - 540_000, fail_at: null, fail: null }, github: incident ? { ok_at: now - 7_200_000, fail_at: now - 3_600_000, fail: "refused" } : { ok_at: now - 3_600_000, fail_at: null, fail: null } } }),
+    write: () => undefined, now: () => now, settings: () => settings, sealed: (n) => ["purser-cloud", "purser-claude", "purser-github-read"].includes(n),
+  });
+  const state = { at: iso(0), guard: { state: incident ? "incident" : "ok", incidents: incident ? 1 : 0, proposals: incident ? 1 : 0 }, vault: { state: "ready", pending: 0 }, n1: "authenticated", approvals: { waiting: ready }, connections: { stale: connections.view().filter((c) => c.state === "stale").map((c) => ({ id: c.id, name: c.name, label: c.label, line: c.line })) }, update: { state: "staged", due: true, version: SAMPLE_VERSIONS.staged }, keys: { rotation_due: false } };
   const notes = loadVault(SAMPLE_KB, join(ROOT, "docs"));
   const index = buildIndex(notes);
   // Purser Brain over the same sample notes and the repository's docs; nothing is written in the sample.
@@ -171,7 +186,7 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
   filesVault.add({ name: "Board questions.txt", type: "text/plain", data: Buffer.from("1. What does the agent never do?\n2. Who approves above the limit?\n").toString("base64"), folder: "Board" });
   // The sample scan: the same scanner over the sample machine's answers, in a fresh temporary directory (renders, tests).
   const sampleScans = scanner({ dir: join(tmpdir(), `purser-sample-scans-${process.pid}-${randomBytes(4).toString("hex")}`), now: () => new Date(now), sign: (text) => pqSign({ text }, new Uint8Array(32).fill(1)), inputs: {
-    posture: async () => posture({ uptime: null, firewall: { state: "running", zone: "purser", perService: "active" }, boot: { bootctl: "  Secure Boot: enabled (user)\n TPM2 Support: yes\n", lockdown: "none [integrity] confidentiality", cmdline: "lockdown=integrity" }, updates: { booted: { version: "45.20261204.0", signed: true }, staged: null, timer: "active", lastCheck: "08:00", available: null }, vault: { vault: "ready", n2: "authenticated", measured: true, fido2: "enrolled" }, usbguard: "active", auditd: "active", selinux: "Enforcing", integrity: null, seal: { state: "ok", changed: [] }, unlockKeys: 0 }, now),
+    posture: async () => posture({ uptime: null, firewall: { state: "running", zone: "purser", perService: "active" }, boot: { bootctl: "  Secure Boot: enabled (user)\n TPM2 Support: yes\n", lockdown: "none [integrity] confidentiality", cmdline: "lockdown=integrity" }, updates: { booted: { version: SAMPLE_VERSIONS.booted, signed: true }, staged: { version: SAMPLE_VERSIONS.staged }, timer: "active", lastCheck: "08:00", available: null }, vault: { vault: "ready", n2: "authenticated", measured: true, fido2: "enrolled" }, usbguard: "active", auditd: "active", selinux: "Enforcing", integrity: null, seal: { state: "ok", changed: [] }, unlockKeys: 0 }, now),
     net: async () => sampleNet(new Date(now)), devices: async () => sampleDevices(now), firewall: async () => sampleFirewall(now),
     passwords: async () => pwVault.health(), guard: async () => ({ findings: [] }),
     session: async () => ({ lockEnabled: true, idleSeconds: 300, autologin: false, sshd: false }),
@@ -199,7 +214,7 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
     actions: [{ id: "lock_screen-usb-burst-s1", action: "lock_screen", finding: "usb-burst-s1", reason: "a burst of unknown USB devices", at: iso(3), status: "done" }, { id: "lock_screen-journal-integrity-s2", action: "lock_screen", finding: "journal-integrity-s2", reason: "the evidence may have been changed", at: iso(190), status: "done" }],
     proposals: [{ id: "block_usb-usb-burst-s1", action: "block_usb", finding: "usb-burst-s1", reason: "reject every new USB device until reboot", at: iso(3) }] });
   const redteamFiles = () => { try { const d = join(ROOT, "docs/redteam"); return readdirSync(d).filter((f) => f.endsWith(".json")).map((name) => ({ name, text: readFileSync(join(d, name), "utf8") })); } catch { return []; } };
-  const sampleSys = sampleSystem(() => JSON.stringify({ rfkilldevices: Object.entries(radioOn).map(([type, on]) => ({ type, soft: on ? "unblocked" : "blocked", hard: "unblocked" })) }));
+  const sampleSys = sampleSystem(() => JSON.stringify({ rfkilldevices: Object.entries(radioOn).map(([type, on]) => ({ type, soft: on ? "unblocked" : "blocked", hard: "unblocked" })) }), look);
   const radios = () => parseRadios(JSON.stringify({ rfkilldevices: [{ type: "bluetooth", soft: radioOn.bluetooth ? "unblocked" : "blocked", hard: "unblocked" }, { type: "wlan", soft: radioOn.wlan ? "unblocked" : "blocked", hard: "unblocked" }] }));
   const sampleServers: Server[] = [
     { id: 202612001, name: "Purser N1 (sample)", region: "EU · Nuremberg", product: "Cloud VPS 20", status: "running", os: "Windows", cpu: 6, ramGb: 12, diskGb: 100, ip: "203.0.113.25", user: "Administrator", created: "2026-11-02", windows: true },
@@ -231,16 +246,16 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
           uptime: up,
           firewall: { state: "running", zone: "purser", perService: "active" },
           boot: { bootctl: "  Secure Boot: enabled (user)\n TPM2 Support: yes\n", lockdown: "none [integrity] confidentiality", cmdline: "rhgb quiet lockdown=integrity module.sig_enforce=1" },
-          updates: { booted: { version: "45.20261204.0", signed: true }, staged: null, timer: "active", lastCheck: hhmm(40), available: null },
+          updates: { booted: { version: SAMPLE_VERSIONS.booted, signed: true }, staged: { version: SAMPLE_VERSIONS.staged }, timer: "active", lastCheck: hhmm(40), available: null },
           vault: { vault: "ready", n2: "authenticated", measured: true, fido2: "enrolled" },
           usbguard: "active", auditd: "active", selinux: "Enforcing",
           integrity: { schema: "purser.integrity/v1", at: iso(300), state: "ok", aide: { added: [], removed: [], changed: [], expected: 3 }, ostree: { at: iso(3 * 24 * 60), ok: true, detail: "every object's hash holds" } },
-          seal: { state: "ok", changed: [] }, unlockKeys: 1,
+          seal: { state: "ok", changed: [] }, unlockKeys: SAMPLE_U2F.length,
         }, now), doctor: sampleDoctor(now) };
       },
       security: async () => ({
         state, overall: incident ? "alert" : "attention",
-        image: { signed: true, booted: "45.20261204.1", digest: "sha256:7f3a…c19e" },
+        image: { signed: true, booted: SAMPLE_VERSIONS.booted, digest: "sha256:7f3a…c19e" },
         defences: [
           { name: "Secure Boot", value: "On", detail: "the owner's db key + the signed shim", level: "ok" },
           { name: "SELinux", value: "Enforcing", detail: "targeted policy, 0 denials today", level: "ok" },
@@ -252,9 +267,9 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
           { name: "Updates", value: "Automatic, signed", detail: "bootc, every 6 h, cosign-verified", level: "ok" },
           lockdownTile(lockdown),
         ],
-        guard: { last: `${hhmm(1)} today`, findings: incident ? [{ at: iso(3), kind: "usb-burst", severity: "high", summary: "6 USB devices blocked in 40 s on port 2 (USBGuard)" }, { at: iso(80), kind: "selftest-regression", severity: "medium", summary: "firewalld zone changed outside Purser; restored" }] : [{ at: iso(80), kind: "selftest-regression", severity: "medium", summary: "firewalld zone changed outside Purser; restored" }] },
+        guard: { last: `${hhmm(1)} today`, findings: incident ? [{ at: iso(3), kind: "usb-burst", severity: "high", summary: "6 USB devices blocked in 40 s on port 2 (USBGuard)" }, { at: iso(80), kind: "selftest-regression", severity: "medium", summary: "firewalld zone changed outside Purser; restored" }] : [] },
         defense: { targets: TARGETS.map((t) => [t, TARGET_LABELS[t] ?? t]), findings: [{ severity: "medium", target: "repo", title: "A workflow pins an action by tag, not SHA (sample)" }, { severity: "low", target: "appliance-config", title: "journald retention below 30 days (sample)" }] },
-        updates: { booted: { version: "45.20261204.1", digest: "sha256:7f3a…c19e", signed: true }, staged: null, rollback: { version: "45.20261201.0", digest: "sha256:02be…91d0" }, auto: true, last_check: `${hhmm(52)} today` },
+        updates: { booted: { version: SAMPLE_VERSIONS.booted, digest: "sha256:7f3a…c19e", signed: true }, staged: { version: SAMPLE_VERSIONS.staged, digest: "sha256:91c4…07ab" }, rollback: { version: SAMPLE_VERSIONS.rollback, digest: "sha256:02be…91d0" }, auto: true, last_check: `${hhmm(52)} today` },
         keys: [
           { name: "CFO passkey (ML-DSA-65)", where: "Vault, sealed to the TPM (vault policy)", state: "Ready", level: "ok", rotation: "yearly · next 2027-11", due: false },
           { name: "Notary N2 (Ed25519 + ML-DSA-65)", where: "Vault, sealed to the TPM", state: "Ready", level: "ok", rotation: "yearly", due: false },
@@ -271,10 +286,10 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
           { at: `${hhmm(4)}`, unit: "purser-vault", level: "ok", message: "status: ready, measured image 9c41e0d27a55b3f1" },
           { at: `${hhmm(9)}`, unit: "purser-vault-broker", level: "warn", message: "refused a desktop request: not_in_api" },
           { at: `${hhmm(12)}`, unit: "usbguard", level: incident ? "bad" : "ok", message: incident ? "blocked 6 devices on port 2" : "allowed enrolled YubiKey 5C" },
-          { at: `${hhmm(31)}`, unit: "bootc", level: "ok", message: "no update: 45.20261204.1 is the newest signed image" },
+          { at: `${hhmm(31)}`, unit: "bootc", level: "ok", message: `${SAMPLE_VERSIONS.staged} is staged for the next restart` },
           { at: `${hhmm(44)}`, unit: "setroubleshoot", level: "ok", message: "0 AVC denials since boot" },
         ],
-        pet: incident ? { mood: "alert", says: "A guard incident needs you." } : { mood: "note", says: "2 approvals waiting." },
+        pet: incident ? { mood: "alert", says: "A guard incident needs you." } : { mood: "note", says: `${ready} approval${ready === 1 ? "" : "s"} waiting.` },
       }),
       approvals: async () => ({
         vault: { vault: "ready", measured: true, image: "9c41e0d27a55b3f1", key_host: "ready", n2: "authenticated", pending: 0, fido2: "enrolled" },
@@ -283,7 +298,7 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       cloud: async () => ({
         host: "purser-cloud.example", health: { state: "ok", label: "Healthy" },
         sentinel: { design: 83, operation: 43, next: ["Merge the PRF-unlocked hybrid passkey, deploy it to the preview, approve one test payment with both legs and commit the evidence.", "Install notary N1 (the VPS in France) and N2 (the Linux node), set the genesis pin, co-sign one test payment and commit the evidence.", "Set the key log's Worker secret on the preview, connect the outside witness and commit a cosigned head."] },
-        approvals_waiting: 2, session: { signed_in: true, note: "Passkey sign-in in the confined Cloud profile, 18 min ago" },
+        approvals_waiting: ready, session: { signed_in: true, note: "Passkey sign-in in the confined Cloud profile, 18 min ago" },
         signals: [{ name: "Execution guard", state: "holding", level: "ok", detail: "0 tampered terms in 24 h" }, { name: "Webhooks", state: "verified", level: "ok", detail: "HMAC checked, 0 refused" }, { name: "Key log", state: "witness pending", level: "warn", detail: "no cosigned head yet" }, { name: "Notaries", state: "N1 · N2 live", level: "ok", detail: "N3 not deployed" }],
       }),
       agents: async () => ({
@@ -300,7 +315,7 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
           { key: "github", name: "GitHub", detail: "Repository, CI, releases; dispatch only after PIN and key", host: "api.github.com", enabled: true, sealed: true },
           { key: "linkedin", name: "LinkedIn", detail: "Posting a confirmed draft (w_member_social)", host: "api.linkedin.com", enabled: false, sealed: false },
         ],
-        egress: egressRules(settings), companion: settings.companion, labs: LABS, lock: sampleLock(),
+        connections: connections.view(), egress: egressRules(settings), companion: settings.companion, labs: LABS, lock: sampleLock(),
       }),
       welcome: welcomeS.welcome.read,
       migrate: welcomeS.migrate.read,
@@ -313,6 +328,8 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
     calls: {
       "approvals.send_to_vault": async () => ok(null, "Sent to the vault: check its screen and your three words, then touch your key"),
       "approvals.refresh": async () => ok(null, "2 approvals waiting"),
+      "attestation.read": async () => ok(attestationView({ device: "purser-sample", as_of: iso(0), pinned: true, latest: incident ? { ok: false, at: iso(9), max_age_seconds: 1800, reason: "pcr11_not_blessed: sample" } : { ok: true, at: iso(9), max_age_seconds: 1800, reason: null }, counts_now: !incident, reported_lost: false })),
+      "approvals.terms": async (b) => { const id = (filled(b, { proposal_id: waiting[0]!.proposal_id }) as { proposal_id?: unknown }).proposal_id, t = waiting.find((x) => x.proposal_id === id); const v = t ? exactTerms({ proposal_id: t.proposal_id, canonical: canonicalTerms(t), terms_sha256: termsHash(t), approved: false, status: "PENDING" }, String(t.proposal_id)) : { ok: false as const, why: "No such sample payment." }; return v.ok ? ok(v) : { ok: false, code: "not_shown", message: v.why }; },
       "approvals.wait": async () => ok({ outcome: "timeout", shown: null, polls: 1, says: "Still waiting for Face ID on the phone." }, "Still waiting for Face ID on the phone."),
       "cloud.open_console": async () => ok(null, "Opening Purser Cloud in its confined profile"),
       "cloud.sign_in": async () => ok(null, "Sign in with your passkey in the confined profile"),
@@ -412,6 +429,7 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       "scan.get": async (b) => ok(sampleScans.get(hasId(b) ? b : { id: (sampleScans.list()[0] ?? await fullSampleScan()).id })),
       "firewall.read": async () => ok(sampleFirewall(now)),
       "panic.now": async () => ok(null, "Sample: radios off, screen locked"),
+      ...sampleYourKey(() => new Date(now), pwVault),
       ...agentsDesk.calls,
       ...payDemoCalls({ sample: true }),
       ...sampleObserve(now).calls,
@@ -460,6 +478,7 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       "office.export": async (b) => { const first = office.list()[0]!; return ok(office.export({ id: first.id, format: first.kind === "sheet" ? "csv" : "html", ...((b ?? {}) as object) })); },
       "office.import": async (b) => { const r = office.import({ name: "Sample memo.docx", data: docx("Sample memo", "# Sample memo\n\nOpened from a Word file.").toString("base64"), ...((b ?? {}) as object) }); return ok(r.file, "Opened"); },
       "brain.space": async (b) => ok(await brain.space(b)),
+      "agents.decisions": async () => ok({ sample: true, items: (sampleCockpitInput(new Date(now)).decisions.raw as { items: { at: string; who: string; text: string; by: string }[] }).items, read_at: iso(1), stale: false, line: "Read from Purser Cloud's own record. This laptop can read it, never approve." }),
       "cockpit.read": async () => ok(cockpitView(sampleCockpitInput(new Date(now)))),
       "pilot.status": async () => { const st = pilotStatus({ record: JSON.parse(readFileSync(join(ROOT, "docs/pilot/acceptance-record.json"), "utf8")), checklist: readFileSync(join(ROOT, "docs/pilot/onboarding-checklist.md"), "utf8"), now: new Date(now) }); return ok({ ...st, progress: mergeProgress(st.onboarding, { steps: st.onboarding.map((x) => ({ n: x.n, state: x.from === "by hand" ? "outside" : x.n <= 5 ? "done" : x.n === 6 ? "open" : "open", missing: x.n === 6 ? ["bill.paid"] : x.n > 6 && x.from !== "by hand" ? ["pilot_feedback"] : [], last_at: x.n <= 5 && x.from !== "by hand" ? new Date(now - (6 - x.n) * 86_400_000).toISOString() : null })), done: 3 }), sample: true }); },
       /* The command centre: the weak spots, the agents and their gates, the space and the notes as one posture (./brain/command.ts). */
@@ -494,6 +513,9 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       "update.view": async () => { const r = sampleUpdates().view(); return r.ok ? ok(r.data) : no(r.code, r.reason); },
       "update.restart": async () => ok(null, "Sample: the staged image is verified, on AC power, no call; this sample does not restart"),
       "update.health": async () => { const r = await sampleUpdates().afterBoot(); return r.ok ? ok(r.data, r.message || undefined) : no(r.code, r.reason); },
+      "laptop.read": async () => ok(sampleLaptop(now, incident ? [{ severity: "high" }, { severity: "medium" }] : undefined)),
+      "update.news": async () => ok(null),
+      "update.news_seen": async () => ok(null),
       ...welcomeS.migrate.calls,
       ...welcomeS.welcome.calls,
       "audit.verify": async () => { const v = verifyAudit(audit.lines(), [publicOf(keys)]); return v.ok ? ok(v, `${v.count} lines verify (Ed25519 + ML-DSA-65)`) : no("broken", v.reason); },

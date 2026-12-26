@@ -179,7 +179,7 @@ a.row:hover { background: color-mix(in srgb, var(--accent-soft) 45%, var(--surfa
 .docv { position: sticky; top: 76px; overflow: hidden; }
 @media (max-width: 980px) { .docv { position: static; } }
 .docv .bar2 { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); font-size: 14px; }
-.docv .bar2 .fn { font-weight: 650; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.docv .bar2 .fn { font-weight: 650; min-width: 0; overflow-wrap: anywhere; }
 .docv .bar2 a { margin-left: auto; color: var(--accent); text-decoration: none; font-weight: 650; white-space: nowrap; display: inline-flex; gap: 5px; align-items: center; }
 .pages { background: var(--sunken); padding: 18px; display: flex; flex-direction: column; align-items: center; gap: 14px; max-height: calc(100vh - 170px); overflow: auto; }
 @media (max-width: 980px) { .pages { max-height: none; } .pages canvas { max-height: none; width: 100%; } }

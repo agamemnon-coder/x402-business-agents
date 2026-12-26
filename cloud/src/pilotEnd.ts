@@ -22,6 +22,7 @@
 // channel alone is no owner, and an address of someone deactivated is not an owner's any more. Until then it is sent
 // again on every run, the company stays open, and the platform admin sees it waits (pilotsNotTold).
 // Every query names its company, but for the one that finds which pilots' ends are near.
+import { dlpText } from "../../src/lib/dlp.js";
 import type { Caller } from "./auth.js";
 import { liveTargetsOf, sendPlain, type AlertProviders } from "./alerts.js";
 import { randomToken } from "./crypto.js";
@@ -157,7 +158,7 @@ async function remind(env: PilotEndEnv, now: Date): Promise<void> {
     if (!topic?.url || !env.outbound || !egressAllowed(topic.url)) continue;
     const headers: Record<string, string> = { "content-type": "text/plain; charset=utf-8", title: "Purser: a pilot waits for your answer", tags: "hourglass", ...(topic.token ? { authorization: `Bearer ${topic.token}` } : {}) };
     const body = `${t.slug}: asked ${days} days ago and still has no answer.${t.closed_at ? " Purser closed it at the limit; its request is still there." : d?.phase === "over" && d.latest_on ? ` Purser keeps it open until ${d.latest_on} at the latest.` : ""} Answer it on the Companies page (#/platform).`;
-    try { await env.outbound(topic.url, { method: "POST", redirect: "manual", headers, body }); } catch { logEvent("warn", "pilot_ask_ping_failed", { tenant: t.id }, now); }
+    try { await env.outbound(topic.url, { method: "POST", redirect: "manual", headers, body: dlpText("message", body) }); } catch { logEvent("warn", "pilot_ask_ping_failed", { tenant: t.id }, now); }
   }
 }
 

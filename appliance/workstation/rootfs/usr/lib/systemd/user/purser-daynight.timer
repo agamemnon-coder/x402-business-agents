@@ -1,0 +1,10 @@
+# Every ten minutes and at sign-in; it changes something twice a day. Way back: Settings, Display, "I choose myself", or
+# systemctl --user disable --now purser-daynight.timer.
+[Unit]
+Description=Purser OS: is it day or night
+[Timer]
+OnStartupSec=5s
+OnCalendar=*:0/10
+AccuracySec=1min
+[Install]
+WantedBy=timers.target

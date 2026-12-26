@@ -1,12 +1,12 @@
 # Purser OS Workstation: build the bootable container image (appliance/workstation/Containerfile, Fedora Silverblue 45's
-# bootc image pinned by digest), lint it with bootc's own checks, and, when started by hand with publish: true on the
+# bootc image, our own copy pinned by digest: workstation-base-copy.yml), lint it with bootc's own checks, and, when started by hand with publish: true on the
 # default branch or a tag, sign it with the owner's sigstore key and push it to ghcr.io/agamemnon-coder/purser-os-workstation.
 # The image is too large to build in a development container (about 8 GB unpacked); this is where it is built.
 #
 # Hardening as the repository's other workflows: permissions {} at the top, each job asks for what it uses; every
 # action pinned by its full commit SHA; Harden-Runner blocking all egress but the listed hosts (Fedora's master mirror,
-# not the mirror list, so the hosts are known; quay.io for the base image; GitHub for the checkout, Node and
-# Firecracker's release; ghcr.io and Sigstore only in the publish job). Every build writes the image's SBOM from its own
+# not the mirror list, so the hosts are known; ghcr.io for the copy of the base image and Sigstore's public keys for its
+# signature; GitHub for the checkout, Node and Firecracker's release; signing hosts only in the publish job). Every build writes the image's SBOM from its own
 # rpm database (appliance/workstation/scripts/sbom.ts); a publish attests it to the pushed image's digest.
 #
 # Publishing needs: the repository secret WORKSTATION_SIGNING_KEY (a sigstore private key, made by the owner:
@@ -45,9 +45,8 @@ jobs:
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: block
-          # quay.io serves the base image's layer blobs by redirect: to its CDN (cdnNN.quay.io) or, as on 76f857b9 (job
-          # 145232030464, "dial tcp 54.185.253.63:443: i/o timeout"), straight to its S3 bucket in us-east-1. Only that
-          # one S3 endpoint is allowed; each blob is still checked against the base image's pinned digest (ARG BASE).
+          # The base image comes from our own copy: ghcr.io, whose layers are served from pkg-containers. quay.io is not
+          # reached from here. gh attestation verify reads Sigstore's and GitHub's public keys (tuf-repo-cdn, the blob store).
           allowed-endpoints: >
             github.com:443
             api.github.com:443
@@ -57,11 +56,10 @@ jobs:
             raw.githubusercontent.com:443
             nodejs.org:443
             registry.npmjs.org:443
-            quay.io:443
-            cdn01.quay.io:443
-            cdn02.quay.io:443
-            cdn03.quay.io:443
-            s3.us-east-1.amazonaws.com:443
+            ghcr.io:443
+            pkg-containers.githubusercontent.com:443
+            tuf-repo-cdn.sigstore.dev:443
+            tmaproduction.blob.core.windows.net:443
             dl.fedoraproject.org:443
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -73,6 +71,21 @@ jobs:
         run: |
           npm ci --ignore-scripts
           npx vitest run test/purser-os-workstation.test.ts
+      # First: is our copy of the base there at all? When not, the log says which three steps to take.
+      - name: The base's copy is there
+        run: npx tsx appliance/workstation/scripts/repin-base.ts --require-copy
+      # The signature: this digest was copied by workstation-base-copy.yml, on main, on GitHub's own runner. The bundle is
+      # read from beside the image, so this job needs no more than contents: read.
+      - name: The base's copy is signed by our copy workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          base=$(sed -n 's/^ARG BASE=ghcr\.io\/agamemnon-coder\/fedora-silverblue:45@//p' appliance/workstation/Containerfile)
+          [[ "$base" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error title=The base image::the Containerfile does not pin our copy by digest"; exit 1; }
+          gh attestation verify "oci://ghcr.io/agamemnon-coder/fedora-silverblue@$base" --bundle-from-oci -R "$REPO" \
+            --signer-workflow "$REPO/.github/workflows/workstation-base-copy.yml" --source-ref refs/heads/main --deny-self-hosted-runners > /dev/null ||
+            { echo "::error title=The base image::the copy is not signed by workstation-base-copy.yml on main: start that workflow again; do not build on this copy"; exit 1; }
       - name: Bundle the programs
         run: npx tsx appliance/workstation/scripts/bundle.ts
       - name: Free disk space for an 8 GB image
@@ -92,8 +105,8 @@ jobs:
             case $r in fedora) p=releases/45/Everything/x86_64/os ;; updates) p=updates/45/Everything/x86_64 ;; esac
             printf '[%s]\nname=%s\nbaseurl=https://dl.fedoraproject.org/pub/fedora/linux/%s/\nenabled=1\ngpgcheck=1\nrepo_gpgcheck=0\ngpgkey=file:///usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-45-primary\n' "$r" "$r" "$p" > "$RUNNER_TEMP/repos/$r.repo"
           done
-      # quay.io's CDN has cut the 6 GB base off mid-blob ("unexpected EOF") on 2 of 4 runs on 19 Dec 2026: the pinned
-      # base is pulled first, up to 4 times; the build then uses it from local storage (the digest is the same pin).
+      # A 6 GB pull is cut off now and then ("unexpected EOF", 2 of 4 runs on 19 Dec 2026): the pinned base is pulled
+      # first, up to 4 times; the build then uses it from local storage (the digest is the same pin).
       - name: Pull the pinned base (retried)
         run: |
           base=$(sed -n 's/^ARG BASE=//p' appliance/workstation/Containerfile)
@@ -175,6 +188,7 @@ jobs:
             fulcio.sigstore.dev:443
             rekor.sigstore.dev:443
             tuf-repo-cdn.sigstore.dev:443
+            tmaproduction.blob.core.windows.net:443
             timestamp.sigstore.dev:443
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -226,3 +240,24 @@ jobs:
           subject-digest: ${{ steps.push.outputs.digest }}
           sbom-path: ${{ runner.temp }}/purser-os-workstation.cdx.json
           push-to-registry: true
+      # How the same digest was built (SLSA provenance: this workflow, this commit, this run).
+      - name: Attest how the pushed image was built
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ghcr.io/agamemnon-coder/purser-os-workstation
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+      # A publish ends only when both can be read back beside the image and name this digest, this commit, this workflow.
+      - name: Read both attestations back
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          for type in https://cyclonedx.org/bom https://slsa.dev/provenance/v1; do
+            gh attestation verify "oci://ghcr.io/agamemnon-coder/purser-os-workstation@$DIGEST" --bundle-from-oci -R "$REPO" \
+              --predicate-type "$type" --signer-workflow "$REPO/.github/workflows/workstation-image.yml" \
+              --source-digest "$GITHUB_SHA" --deny-self-hosted-runners > /dev/null ||
+              { echo "::error title=Attestations::the pushed image has no valid $type attestation"; exit 1; }
+          done
+          echo "Published \`ghcr.io/agamemnon-coder/purser-os-workstation@$DIGEST\` with its bill of materials and its build provenance, both checked." >> "$GITHUB_STEP_SUMMARY"

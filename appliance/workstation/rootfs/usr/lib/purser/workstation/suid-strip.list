@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+# Set-uid and set-gid bits the image build removes (ROADMAP.md 795, as secureblue does): each program runs as root (or
+# group tty) for whoever starts it, so each is a way to root through any bug in it. None of these is needed on Purser
+# OS: GNOME changes names and shells through accountsservice, nobody uses groups' passwords, at or cron (systemd timers
+# do), consolehelper, the X server (Wayland only), host-based SSH, a VM's USB or network helper (USBGuard decides what
+# USB may do, and VMs use user networking). The build skips a path the base image does not have, and fails if any
+# listed path still carries a set-uid or set-gid bit. Kept on purpose: passwd, su, sudo, pkexec, mount, umount,
+# fusermount, unix_chkpwd, the polkit and D-Bus helpers, newuidmap and newgidmap (toolbox and Podman need them),
+# grub2-set-bootflag and utempter (the terminal's login records). src/selfAudit.ts reports any of these found set-uid
+# again as unexpected; test/purser-os-ws-boot-health.test.ts holds this file to STRIPPED_SUID there.
+/usr/bin/chage
+/usr/bin/chfn
+/usr/bin/chsh
+/usr/bin/gpasswd
+/usr/bin/newgrp
+/usr/bin/at
+/usr/bin/crontab
+/usr/bin/write
+/usr/bin/vmware-user-suid-wrapper
+/usr/sbin/pam_timestamp_check
+/usr/sbin/userhelper
+/usr/sbin/usernetctl
+/usr/sbin/mount.nfs
+/usr/libexec/Xorg.wrap
+/usr/libexec/openssh/ssh-keysign
+/usr/libexec/qemu-bridge-helper
+/usr/libexec/spice-gtk-x86_64/spice-client-glib-usb-acl-helper

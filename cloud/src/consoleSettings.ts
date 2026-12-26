@@ -30,7 +30,7 @@ const setMay=(m,s)=>(m.scopes||[]).includes(s),setHere=(m)=>m.kind==='session';
 const SET_SEE={all:()=>true,person:(m)=>setHere(m)&&!!m.user,account:(m)=>setHere(m)&&!m.demo,real:(m)=>!m.demo,owner:(m)=>setMay(m,'admin'),notOwner:(m)=>!setMay(m,'admin'),
   ownerHere:(m)=>setMay(m,'admin')&&setHere(m)&&!m.demo,ownerReal:(m)=>setMay(m,'admin')&&!m.demo,approver:(m)=>!!CFG.engine&&setHere(m)&&!setMay(m,'admin')&&setMay(m,'approve'),
   keyInSecurity:(m)=>!!CFG.engine&&SET_SEE.ownerHere(m)&&setMay(m,'approve'),passkey:(m)=>setHere(m)&&m.signed_in_with==='passkey'&&!m.demo,
-  engine:(m)=>!!CFG.engine&&!m.demo,engineHere:(m)=>!!CFG.engine&&setHere(m),centre:(m)=>securityShown(m),decides:(m)=>gvMay(m),leave:(m)=>offboardingShown(m)};
+  engine:(m)=>!!CFG.engine&&!m.demo,engineHere:(m)=>!!CFG.engine&&setHere(m),centre:(m)=>securityShown(m),decides:(m)=>gvMay(m),laptops:(m)=>!!CFG.engine&&gvMay(m),leave:(m)=>offboardingShown(m)};
 // What only the API knows, asked once a sign-in, when a search finds such a setting. No answer: it is not offered.
 const SET_ASK={identities:()=>api('/v1/me/identities').then((r)=>!!(r.offered.length||r.linked.length)),engine:()=>engineStatus().then((e)=>!!(e&&e.emergency_stop)),
   continuity:(m)=>engineStatus().then((e)=>continuityShown(m,e)),keylog:async(m)=>!!CFG.engine&&keyLogShown(m,await api('/v1/engine/keylog'))};
@@ -167,10 +167,10 @@ export const SETTINGS_CSS = String.raw`
 .signed-in #view .set-find { position: relative; }
 .signed-in #view .set-find > .ic { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--faint, var(--muted)); display: inline-flex; pointer-events: none; }
 .signed-in #view .set-find > .ic svg { width: 15px; height: 15px; }
-.signed-in #view input.set-q { padding: 9px 12px 9px 34px; font-size: 13.5px; border-radius: 10px; background: var(--cl-glass, var(--surface)); }
+.signed-in #view input.set-q { padding: 9px 12px 9px 34px; font-size: 13.5px; border-radius: 10px; background: var(--surface); }
 .signed-in #view .set-body { min-width: 0; }
 .signed-in #view .set-main { display: grid; gap: 34px; min-width: 0; }
-.signed-in #view .set-none { margin: 0 0 16px; padding: 28px 20px; text-align: center; color: var(--muted); border: 1px dashed var(--cl-line, var(--border)); border-radius: 14px; }
+.signed-in #view .set-none { margin: 0 0 16px; padding: 28px 20px; text-align: center; color: var(--muted); border: 1px dashed var(--border); border-radius: 14px; }
 .signed-in #view .set-sec { display: grid; gap: 12px; min-width: 0; scroll-margin-top: 96px; }
 .signed-in #view .set-sec:focus { outline: none; }
 .signed-in #view .set-sec:focus-visible > .set-sh { color: var(--accent); }
@@ -184,7 +184,7 @@ export const SETTINGS_CSS = String.raw`
 .signed-in #view .card.set-card { padding: 2px 0; overflow: hidden; }
 .signed-in #view .card.set-card > :not(.set-row) { margin-left: 20px; margin-right: 20px; }
 .signed-in #view .card.set-card > :not(.set-row):last-child:not(:empty) { margin-bottom: 14px; }
-.signed-in #view .set-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "t c" "d c"; column-gap: 24px; row-gap: 3px; align-items: center; padding: 15px 20px; border-top: 1px solid var(--cl-line, var(--border)); min-width: 0; }
+.signed-in #view .set-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "t c" "d c"; column-gap: 24px; row-gap: 3px; align-items: center; padding: 15px 20px; border-top: 1px solid var(--border); min-width: 0; }
 .signed-in #view .set-row.set-one { grid-template-areas: "t c"; }
 .signed-in #view .set-card > .set-row:first-child, .signed-in #view .set-card > .set-miss + .set-row { border-top: 0; }
 .signed-in #view .set-rt { grid-area: t; display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 14.5px; font-weight: 500; color: var(--text); line-height: 1.35; min-width: 0; }
@@ -203,9 +203,9 @@ export const SETTINGS_CSS = String.raw`
 .signed-in #view .set-row.set-me .set-rt { font-size: 16px; }
 .signed-in #view .set-row.set-me .sav { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 600; font-size: 15px; }
 /* The switch: a native checkbox, drawn as a track and a knob. */
-.signed-in #view input.set-sw { -webkit-appearance: none; appearance: none; position: relative; flex: none; width: 42px; height: 24px; margin: 0; border-radius: 999px; border: 1px solid var(--cl-line, var(--border)); background: color-mix(in srgb, var(--muted) 30%, transparent); cursor: pointer; transition: background-color .18s ease, border-color .18s ease; }
-.signed-in #view input.set-sw::before { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(11, 16, 32, .35); transition: transform .18s var(--cl-ease, ease); }
-.signed-in #view input.set-sw:checked { background: var(--accent); border-color: var(--accent); }
+.signed-in #view input.set-sw { -webkit-appearance: none; appearance: none; position: relative; flex: none; width: 42px; height: 24px; margin: 0; border-radius: 999px; border: 1px solid transparent; background: var(--edge); cursor: pointer; transition: background-color .18s ease, border-color .18s ease; }
+.signed-in #view input.set-sw::before { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--surface); transition: transform .18s ease; }
+.signed-in #view input.set-sw:checked { background: var(--accent); }
 .signed-in #view input.set-sw:checked::before { transform: translateX(18px); }
 .signed-in #view input.set-sw:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; box-shadow: none; }
 .signed-in #view input.set-sw:disabled { opacity: .55; cursor: progress; }
@@ -218,8 +218,8 @@ export const SETTINGS_CSS = String.raw`
 /* A row's message (a note under the rows). */
 .signed-in #view .set-card [role="status"]:empty { display: none; }
 /* The larger cards (people, keys, recovery, the key log, offboarding) keep their own insides, in the same frame. */
-.signed-in #view .set-card > h2.sub-h, .signed-in #view .set-card > h3 { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--cl-line, var(--border)); font-size: 14.5px; }
-.signed-in #view #set-offboarding > .card { border-color: color-mix(in srgb, var(--bad) 28%, var(--cl-line, var(--border))); }
+.signed-in #view .set-card > h2.sub-h, .signed-in #view .set-card > h3 { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--border); font-size: 14.5px; }
+.signed-in #view #set-offboarding > .card { border-color: color-mix(in srgb, var(--bad) 28%, var(--border)); }
 .signed-in #view .set-sec > .card:not(.set-card) { padding: 20px; }
 .signed-in #view .set-sec > .card:not(.set-card) > h2:first-child { font-size: 15px; margin-top: 0; }
 @media (max-width: 900px) {

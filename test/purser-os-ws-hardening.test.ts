@@ -152,7 +152,7 @@ describe("the monitor's sandbox and egress: loopback only, its proxy reaches the
 
 // ---------------------------------------------------------------------------------------------------------------------
 describe("the Status app and the top-bar indicator: down and recover notifications", () => {
-  const live = (over: Record<string, unknown> = {}) => ({ at: new Date(NOW).toISOString(), guard: { state: "ok", incidents: 0, proposals: 0 }, vault: { state: "ready", pending: 0 }, n1: "authenticated", approvals: { waiting: 0 }, update: { due: false }, keys: { rotation_due: false }, ...over });
+  const live = (over: Record<string, unknown> = {}) => ({ at: new Date(NOW).toISOString(), guard: { state: "ok", incidents: 0, proposals: 0 }, vault: { state: "ready", pending: 0 }, n1: "authenticated", approvals: { waiting: 0 }, update: { state: "current", due: false }, keys: { rotation_due: false }, ...over });
   const down = (...ids: string[]) => ({ uptime: { down: ids.map((id) => ({ id, label: id.replace(":", " /") })) } });
   it("notifies a probe going down and recovering, once each; nothing when the monitor did not answer", () => {
     expect(notifications(live(down()), live(down("kit11:health")), NOW).map((n) => n.id)).toEqual(["uptime-down:kit11:health"]);
@@ -285,21 +285,23 @@ describe("more hardening, each a file in the image", () => {
     expect(cf).toMatch(/pam_u2f\.so authfile=\/etc\/security\/purser-u2f-keys origin=pam:\/\/purser-workstation appid=pam:\/\/purser-workstation cue nouserok/);
     expect(cf).toMatch(/gdm-password changed shape: the unlock key cannot be added/);
   });
-  it("purser-unlock-enrol adds the key to root's mappings file, a second key on the same line, and refuses a bad user name", () => {
-    const d = temp(), bin = join(d, "bin");
-    mkdirSync(bin);
-    let n = 0;
-    exe(join(bin, "getent"), "#!/bin/bash\n[ \"$2\" = owner ] && echo 'owner:x:1000:1000::/home/owner:/bin/bash'\n");
-    exe(join(bin, "pamu2fcfg"), `#!/bin/bash\necho "owner:KH$(date +%N),PK,es256,+presence"\n`);
-    const run = (u: string) => { n++; return spawnSync(join(WS, "rootfs/usr/libexec/purser/purser-unlock-enrol"), [u], { encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, PURSER_U2F_MAPPINGS: join(d, "keys") } }); };
-    expect(run("owner").status).toBe(0);
-    expect(run("owner").status).toBe(0);
-    const lines = readFileSync(join(d, "keys"), "utf8").trim().split("\n");
-    expect(lines).toHaveLength(1);
-    expect(lines[0]!.split(":")).toHaveLength(3);
-    expect(run("../root").status).toBe(2);
-    expect(run("nobody-here").status).toBe(1);
-    expect(n).toBe(4);
+  it("the image is not built with a pam_u2f older than 1.3.2, nor with a list of login keys in it: either could lock the owner out", () => {
+    const cf = readFileSync(join(WS, "Containerfile"), "utf8"), bin = temp(), check = /^ *(u2f=\$\(rpm .*exit 1; \};) \\$/m.exec(cf)![1]!;
+    const build = (version: string) => { exe(join(bin, "rpm"), `#!/bin/bash\n${version ? `printf '%s' ${version}` : "echo 'package pam-u2f is not installed'; exit 1"}\n`); return spawnSync("bash", ["-euc", check], { encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } }); };
+    expect(["1.3.2", "1.3.10", "1.4.0", "2.0.0"].map((v) => build(v).status)).toEqual([0, 0, 0, 0]);
+    for (const v of ["1.3.1", "1.3.0", "1.2.9", ""]) expect(build(v).status, v || "not installed").not.toBe(0);
+    expect(build("1.3.1").stderr).toMatch(/pam-u2f 1\.3\.1 is older than 1\.3\.2/);
+    expect(cf).toMatch(/^ *\[ ! -e \/etc\/security\/purser-u2f-keys \] \|\| \{ .*exit 1; \};/m);
+    expect(existsSync(join(WS, "rootfs/etc/security/purser-u2f-keys"))).toBe(false);
+  });
+  it("purser-unlock-enrol adds no key by itself: it starts the checked step, for the desktop's owner only", () => {
+    const d = temp(), bin = join(d, "bin"), log = join(d, "log"); mkdirSync(bin); writeFileSync(log, "");
+    exe(join(bin, "getent"), "#!/bin/bash\ncase \"$2\" in owner|guest) echo \"$2:x:1000:1000::/home/$2:/bin/bash\";; *) exit 2;; esac\n");
+    exe(join(bin, "id"), "#!/bin/bash\n[ \"$2\" = owner ] && echo 'owner purser-desktop' || echo \"$2\"\n");
+    exe(join(bin, "systemctl"), `#!/bin/bash\necho "$*" >>${log}\n`); exe(join(bin, "pamu2fcfg"), `#!/bin/bash\necho pamu2fcfg >>${log}\n`);
+    const run = (u: string) => spawnSync(join(WS, "rootfs/usr/libexec/purser/purser-unlock-enrol"), [u], { encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } }).status;
+    expect([run("../root"), run("nobody-here"), run("guest")]).toEqual([2, 1, 1]); expect(readFileSync(log, "utf8")).toBe("");
+    expect(run("owner")).toBe(0); expect(readFileSync(log, "utf8")).toBe("start purser-key-setup@login.service\n");
   });
   it("AIDE: its exit bits, its report's paths, and an update's own /etc defaults are not incidents", () => {
     expect(aideBits(0)).toEqual({ added: false, removed: false, changed: false, error: false });

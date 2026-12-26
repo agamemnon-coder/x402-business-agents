@@ -13,7 +13,7 @@ import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { fromCents } from "../lib/money.js";
 import { toCardTransaction } from "../airwallex/issuing.js";
-import { ingestCardTransaction } from "./cards.js";
+import { ingestCardTransaction, movesBack } from "./cards.js";
 import { checkEvent, recordEvent, seenEvent } from "./airwallexEvents.js";
 
 export interface RelayedHook {
@@ -68,7 +68,7 @@ export function handleAirwallexHook(db: DB, h: RelayedHook, secret: string, now 
   try {
     t = toCardTransaction(object as never);
     const fresh = ingestCardTransaction(db, t, "webhook", now);
-    line = fresh
+    line = movesBack(t) ? `${t.category ?? t.type} on ${t.transactionId.slice(0, 8)}: Airwallex is read for it; the webhook books nothing` : fresh
       ? `Airwallex ${t.approved ? "approved" : "declined"} ${fromCents(t.amountCents)} ${t.currency} at ${t.merchant}`
       : `${t.transactionId.slice(0, 8)} already recorded`;
   } catch (e) {

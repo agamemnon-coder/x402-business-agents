@@ -42,7 +42,7 @@ export const SIGNALS = {
   record: ["audit.checkpoint_reset", "integrity.record_alarm"],
   // 24 Dec: who controls the money changed, in three groups, each a finding of its own.
   controlPeople: ["person.added", "person.role_changed", "person.reactivated", "person.contact_corrected"],
-  controlSafeguards: ["security.step_up_off", "security.ip_allowlist_cleared", "security.passkey_aaguids_cleared", "evidence_sink.removed"],
+  controlSafeguards: ["security.step_up_off", "security.session_longer", "security.mail_days_fewer", "security.ip_allowlist_cleared", "security.passkey_aaguids_cleared", "evidence_sink.removed"],
   controlPolicy: ["policy.signed", "policy.changed"],
   // 21 Dec: refusals that mean the signed terms were changed after the signature (invariant 2), the approval behind them
   // has no signature, or the ledger under them no longer verifies; and the submit seal at the create (src/policy/submitSeal.ts).

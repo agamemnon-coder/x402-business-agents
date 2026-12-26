@@ -336,7 +336,7 @@ const KEY = 'purser.ask';
 let history = [];
 let busy = false;
 let pending = null;
-// To the question box. In a company's sandbox a page may take the focus only once it has it (the console gives it on opening).
+${/* To the question box. In a company's sandbox a page may take the focus only once it has it (the console gives it on opening). */""}
 const toQ = () => { if (self.origin !== 'null' || document.hasFocus()) q.focus({ preventScroll: true }); };
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 __LINKS__
@@ -346,14 +346,14 @@ const own = () => CFG.embed && !!CTX && !CTX.demo;
 function setLive(live) { if (own()) { statusDot.className = 'dot'; statusText.textContent = C.ownStatus; return; } statusDot.className = 'dot' + (live ? '' : ' docs'); statusText.textContent = live ? C.statusLive : C.statusDocs; const d = $('cxd'); if (d) d.className = 'd ' + (live ? 'on' : 'off'); }
 const kb = (n) => n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
 
-// ---- The terminal (26 Nov, Max: "also have a terminal"): this chat's tool calls as the agent made them, each with its
-// input, what it read and the rows it returned, as text in a monospace pane; read only, nothing typed there runs. ----
+${/* ---- The terminal (26 Nov, Max: "also have a terminal"): this chat's tool calls as the agent made them, each with its
+   input, what it read and the rows it returned, as text in a monospace pane; read only, nothing typed there runs. ---- */""}
 const TKEY = 'purser.ask.term';
 let TERM = (() => { try { const a = JSON.parse(sessionStorage.getItem(TKEY) || '[]'); return Array.isArray(a) ? a.slice(-12) : []; } catch (e) { return []; } })();
 function termSave() { if (own()) return; try { sessionStorage.setItem(TKEY, JSON.stringify(TERM.slice(-12))); } catch (e) {} }
 function termDraw() {
   const out = $('tout'); if (!out) return; out.textContent = '';
-  // Each line a row (a long one wraps under its own text, not under the prompt); the plain text kept for Copy.
+  ${/* Each line a row (a long one wraps under its own text, not under the prompt); the plain text kept for Copy. */""}
   let row = null; const plain = [];
   const line = (lv) => { row = el('div', 'l' + (lv ? ' i' + lv : '')); out.append(row); plain.push(lv ? '  '.repeat(lv) : ''); };
   const put = (cls, t) => { row.append(el('span', cls, t)); plain[plain.length - 1] += t; };
@@ -371,43 +371,43 @@ function termDraw() {
   line(0); row.append(el('span', 'tcur'));
   out.dataset.plain = plain.join('\n').trimEnd();
 }
-// One question's entry, filled as its events come in.
+${/* One question's entry, filled as its events come in. */""}
 function termStart(q) { const e = { q: q.slice(0, 200), steps: [], sources: [] }; TERM.push(e); TERM = TERM.slice(-12); return e; }
 function termRows(card) { return (card && Array.isArray(card.items) ? card.items : []).slice(0, 8).map((r) => [['id', r.id], ['vendor', r.vendor], ['total', (r.currency ? r.currency + ' ' : '') + r.total], ['due', r.due_date], ['status', r.status]].filter(([, v]) => v)); }
-// The citations as the reader sees them (outside audit, 22 Nov: one source read as "6"): numbered 1, 2, 3 in the order
-// the answer first uses them, not by the passage's place in the list the model read. Each still links to its own passage.
+${/* The citations as the reader sees them (outside audit, 22 Nov: one source read as "6"): numbered 1, 2, 3 in the order
+   the answer first uses them, not by the passage's place in the list the model read. Each still links to its own passage. */""}
 function citeOrder(text, sources) {
   const order = new Map();
   for (const x of text.matchAll(/\[(\d{1,2})\]/g)) { const n = Number(x[1]); if (sources[n - 1] && !order.has(n)) order.set(n, order.size + 1); }
   return order;
 }
-// The answer's text with its citations renumbered so (kept in the conversation, which is drawn later without its sources).
+${/* The answer's text with its citations renumbered so (kept in the conversation, which is drawn later without its sources). */""}
 function renumbered(text, sources) { const order = citeOrder(text, sources); return text.replace(/\[(\d{1,2})\]/g, (m, n) => (order.has(Number(n)) ? '[' + order.get(Number(n)) + ']' : m)); }
-// Inside a company a source is a quiet link after its sentence: a page of its own opens in the console, Purser's site in a new tab.
+${/* Inside a company a source is a quiet link after its sentence: a page of its own opens in the console, Purser's site in a new tab. */""}
 function goes(a, hash) { a.href = '/' + hash; a.addEventListener('click', (e) => { e.preventDefault(); parent.postMessage({ type: 'purser-ask:navigate', hash }, location.origin); }); return a; }
 function ref(s) {
   const hash = cloudHash(s.url), out = !hash && okHost(s.url), a = el(hash || out ? 'a' : 'span', 'ref', s.title);
   if (hash) goes(a, hash); else if (out) { a.href = s.url; a.target = '_blank'; a.rel = 'noopener'; }
   return a;
 }
-// An amount never breaks between its sign and its figures.
+${/* An amount never breaks between its sign and its figures. */""}
 const AMOUNT = /((?:€|\b[A-Z]{3})[\u00a0 ]?\d[\d.,]*\d)/;
 function words(box, t) { t.split(AMOUNT).forEach((x, i) => { if (i % 2) box.append(el('span', 'nb', x)); else if (x) box.append(x); }); }
-// The lists code reads out (./own.ts): an invoice, "Supplier (number), amount: why [AP-1]", and a supplier's total, "Supplier: amount".
+${/* The lists code reads out (./own.ts): an invoice, "Supplier (number), amount: why [AP-1]", and a supplier's total, "Supplier: amount". */""}
 const IROW = /^(.+) \(([^()]*)\), ((?:€|[A-Z]{3})\u00a0[\d.,]*\d)(?:[:,] (.+))? \[([A-Za-z0-9][A-Za-z0-9_.:-]{0,63})\]$/, SROW = /^(.+): ((?:€|[A-Z]{3})\u00a0[\d.,]*\d)$/;
 function irow(t) {
   const m = IROW.exec(t), s = m ? null : SROW.exec(t); if (!m && !s) return null;
   const li = el('li'), v = el('span', 'iv'); v.append(el('b', null, m ? m[1] : s[1])); if (m) v.append(el('small', null, m[2] + (m[4] ? ' · ' + m[4] : '')));
   const row = m ? goes(el('a'), '#/invoices/' + encodeURIComponent(m[5])) : el('p'); row.append(v, el('span', 'amt', m ? m[3] : s[2])); li.append(row); return li;
 }
-// A citation [n]: a chip linking to its passage (a record of the demo company is a chip, not a link), shown as its number in order of use.
+${/* A citation [n]: a chip linking to its passage (a record of the demo company is a chip, not a link), shown as its number in order of use. */""}
 function cite(n, sources, order) {
   const s = sources[n - 1];
   if (!s) return document.createTextNode('[' + n + ']');
   if (own()) return ref(s);
   const shown = String((order && order.get(n)) || n);
   const docLink = s.kind !== 'data' && okHost(s.url);
-  // 26 Nov (Max: "make the citations readable"): its number and a short name of its source ("Demo company", "Security").
+  ${/* 26 Nov (Max: "make the citations readable"): its number and a short name of its source ("Demo company", "Security"). */""}
   const a = el(docLink ? 'a' : 'span', 'cite' + (s.kind === 'data' ? ' data' : ''));
   const nm = String(s.title || '').split(/ · |: | — /)[0].slice(0, 26);
   a.append(el('b', null, shown), el('span', null, nm));
@@ -416,14 +416,14 @@ function cite(n, sources, order) {
   a.title = s.title;
   return a;
 }
-// A link in an answer, never shown as a raw URL (26 Nov, Max: "approve in http://localhost:9432/#/invoices"): a page of
-// Purser Cloud is a button that opens it (in the panel, through the console: it opens the page, never acts); a page of
-// Purser's site, its docs or its film is a link named for what it is; any other address is its host name, as text.
+${/* A link in an answer, never shown as a raw URL (26 Nov, Max: "approve in http://localhost:9432/#/invoices"): a page of
+   Purser Cloud is a button that opens it (in the panel, through the console: it opens the page, never acts); a page of
+   Purser's site, its docs or its film is a link named for what it is; any other address is its host name, as text. */""}
 const NAV = new RegExp(CFG.nav);
 let APPROVE = false;
 function cloudHash(u) { try { const x = new URL(u.replace(/[.,;:]+$/, '')); const own = x.origin === location.origin || CFG.hosts.some((h) => h.startsWith('purser-try') && x.host === h.split('/')[0]); return own && NAV.test(x.hash) ? x.hash : null; } catch (e) { return null; } }
 function link(box, u) {
-  // The full stop that ends the sentence is not the link's.
+  ${/* The full stop that ends the sentence is not the link's. */""}
   u = u.replace(/[.,;:!?]+$/, '');
   const hash = cloudHash(u);
   if (hash) {
@@ -445,15 +445,15 @@ function inline(parent, text, sources, order) {
   const re = /\[(\d{1,2})\]|\*\*([^*\n]{1,120})\*\*|` + "`([^`\\n]{1,80})`" + String.raw`|https?:\/\/[^\s)<>\]]+/g;
   let at = 0, m; const refs = [];
   while ((m = re.exec(text))) {
-    // "approve in <a page of Purser Cloud>": the words go, the link says them (an action, never a URL).
+    ${/* "approve in <a page of Purser Cloud>": the words go, the link says them (an action, never a URL). */""}
     let pre = text.slice(at, m.index);
     if (!m[1] && !m[2] && !m[3] && cloudHash(m[0]) && /\b(approve|review|sign)( it)? (it )?in\s*$/i.test(pre)) { pre = pre.replace(/[;,]?\s*\b(approve|review|sign)( it)? (it )?in\s*$/i, '.'); APPROVE = true; }
     if (pre) words(parent, pre);
     if (m[1]) {
-      // A citation keeps the punctuation after it on its line ("code [1]." never breaks before the full stop).
+      ${/* A citation keeps the punctuation after it on its line ("code [1]." never breaks before the full stop). */""}
       const punct = /^[.,;:!?)]+/.exec(text.slice(m.index + m[0].length));
       if (own()) {
-        // The source comes once, behind the paragraph, never between two sentences.
+        ${/* The source comes once, behind the paragraph, never between two sentences. */""}
         const last = parent.lastChild; if (last && last.nodeType === 3) last.data = last.data.trimEnd();
         if (punct) { parent.append(punct[0].replace(':', '.')); re.lastIndex += punct[0].length; }
         if (order && !order.said) order.said = new Set();
@@ -477,7 +477,7 @@ function inline(parent, text, sources, order) {
   if (at < text.length) words(parent, text.slice(at));
   for (const x of refs) parent.append(' ', x);
 }
-// The answer's text as paragraphs, "- " lists and "1. " steps.
+${/* The answer's text as paragraphs, "- " lists and "1. " steps. */""}
 function draw(box, text, sources) {
   box.textContent = '';
   const order = citeOrder(text, sources);
@@ -500,7 +500,7 @@ function avatar() { const t = $('mark'); const s = t.content.firstElementChild.c
 function fileLine(name) { const f = el('span', 'fileline'); const ic = $('fileicon').content.firstElementChild.cloneNode(true); f.append(ic, el('span', null, name)); return f; }
 function bubble(role, text, file, cards, ai) {
   const m = el('div', 'msg ' + (role === 'user' ? 'you' : 'bot'));
-  // 30 Nov (compliance review item 8): an answer a model wrote is marked for machines (AI Act Art. 50(2)), kept with the conversation.
+  ${/* 30 Nov (compliance review item 8): an answer a model wrote is marked for machines (AI Act Art. 50(2)), kept with the conversation. */""}
   if (ai !== undefined) m.setAttribute('data-ai-generated', ai ? 'true' : 'false');
   if (role === 'user') {
     m.append(el('span', 'who', C.you));
@@ -510,8 +510,8 @@ function bubble(role, text, file, cards, ai) {
   chat.append(m);
   return m;
 }
-// The first question (21 Nov, Max: the hero goes, the thread grows from the question box as it moves to the foot): the
-// empty state fades and slides up, the box glides from the centre to its place, the thread rises in. Reduced motion: at once.
+${/* The first question (21 Nov, Max: the hero goes, the thread grows from the question box as it moves to the foot): the
+   empty state fades and slides up, the box glides from the centre to its place, the thread rises in. Reduced motion: at once. */""}
 function leaveEmpty() {
   const b = document.body;
   if (!b.classList.contains('empty')) { hello.hidden = true; return; }
@@ -528,13 +528,13 @@ function leaveEmpty() {
   hello.classList.add('leaving');
   hello.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-18px)' }], { duration: 220, easing: 'ease-in', fill: 'forwards' }).finished.then(swap, swap);
 }
-// ---- 21 Nov (Max's mockups): the answer's cards, the step tracker, the follow-ups and the invoice's detail panel ----
-// Every value is the demo company's record as the agent's read returned it (./cards.ts), put on the page as text.
+${/* ---- 21 Nov (Max's mockups): the answer's cards, the step tracker, the follow-ups and the invoice's detail panel ----
+   Every value is the demo company's record as the agent's read returned it (./cards.ts), put on the page as text. */""}
 const mk = (tag, cls, kids) => { const e = el(tag, cls); for (const k of kids) if (k != null) e.append(k); return e; };
 const ico = (id) => { const t = $('ic-' + id); const n = t ? t.content.firstElementChild.cloneNode(true) : el('span'); return n; };
 function money(cur, v) { const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(String(v || '')); if (!m) return (cur ? cur + ' ' : '') + String(v || ''); return (cur ? cur + ' ' : '') + m[1] + m[2].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + ((m[3] || '') + '00').slice(0, 2); }
 function day(iso) { const d = new Date(String(iso || '').slice(0, 10) + 'T12:00:00Z'); return isNaN(d) ? String(iso || '') : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }); }
-// How far an invoice got, from its own record: read, checked, approved (the CFO's Face ID), paid (the demo's simulated bank).
+${/* How far an invoice got, from its own record: read, checked, approved (the CFO's Face ID), paid (the demo's simulated bank). */""}
 function stepsOf(r) {
   const S2 = C.stepSub, paid = !!r.paid_at || r.status === 'paid', waits = r.status === 'waiting_cfo';
   return [
@@ -588,7 +588,7 @@ function openDetail(r, evidenceFirst) {
   const dl = el('dl'); const row = (k, v) => { if (v) dl.append(el('dt', null, k), el('dd', null, v)); };
   row(C.due, day(r.due_date)); row(C.payee, r.vendor); row(C.account, r.account); row(C.method, C.methodDemo);
   const vs = el('ol', 'vs'); const S3 = stepsOf(r);
-  // A review note a model wrote is marked for machines (30 Nov, compliance review item 8; AI Act Art. 50(2)).
+  ${/* A review note a model wrote is marked for machines (30 Nov, compliance review item 8; AI Act Art. 50(2)). */""}
   const vrow = (st, label, sub, ai) => { const li = el('li', st); li.append(el('span', 'vd'), el('span', null, label)); if (sub) { const s = el('small', null, sub); if (typeof ai === 'boolean') s.setAttribute('data-ai-generated', ai ? 'true' : 'false'); li.append(s); } vs.append(li); };
   vrow('done', C.vRead, S3[0].sub); vrow(S3[1].st, r.findings ? C.vCheckFlag : C.vCheck, r.review_note || '', r.review_note ? r.review_ai_generated : undefined); vrow(S3[2].st, C.vApprove, S3[2].st === 'now' ? C.vApproveNow : S3[2].sub); vrow(S3[3].st, C.vPay, S3[3].sub);
   const ev = el('ul', 'ev');
@@ -600,19 +600,19 @@ function openDetail(r, evidenceFirst) {
   const evs = el('section'); evs.append(el('h3', null, C.evidence), ev);
   if (evidenceFirst) parts.splice(2, 0, evs); else parts.push(evs);
   if (r.status === 'waiting_cfo') {
-    // Only the CFO approves, on the invoice's own page in Purser Cloud, with a passkey: this opens that page, never acts.
+    ${/* Only the CFO approves, on the invoice's own page in Purser Cloud, with a passkey: this opens that page, never acts. */""}
     const a = el('a', 'approve'); a.href = '/#/invoices/' + encodeURIComponent(r.id); a.append(ico('face'), C.approve);
     parts.push(a, el('p', 'anote', C.approveNote));
   }
   detail.replaceChildren(...parts);
   detail.classList.add('open'); detail.scrollTop = 0; x.focus({ preventScroll: true });
 }
-// ---- The conversations, kept in this browser only (localStorage; no server keeps them) ----
+${/* ---- The conversations, kept in this browser only (localStorage; no server keeps them) ---- */""}
 const CKEY = 'purser.ask.convos';
 let CONVO = (() => { try { return sessionStorage.getItem('purser.ask.convo') || ''; } catch (e) { return ''; } })();
 function convos() { try { const a = JSON.parse(localStorage.getItem(CKEY) || '[]'); return Array.isArray(a) ? a.filter((c) => c && typeof c.id === 'string' && Array.isArray(c.turns)) : []; } catch (e) { return []; } }
 function keepConvo() {
-  // A company's figures are never kept in the browser's storage: closed or signed out, they are gone.
+  ${/* A company's figures are never kept in the browser's storage: closed or signed out, they are gone. */""}
   if (own()) return;
   if (!history.length) return;
   if (!CONVO) { CONVO = 'c' + Date.now().toString(36); try { sessionStorage.setItem('purser.ask.convo', CONVO); } catch (e) {} }
@@ -635,14 +635,14 @@ function loadConvo(c) {
   for (const t of history) bubble(t.role, t.text, typeof t.file === 'string' ? t.file : null, t.cards, t.role === 'assistant' && typeof t.ai === 'boolean' ? t.ai : undefined);
   hello.hidden = history.length > 0; document.body.classList.toggle('empty', !history.length && !CFG.embed); save(); drawConvos(); $('side') && $('side').classList.remove('open'); scroll();
 }
-// The model that answered, as people name it (claude-haiku-5-5: Claude Haiku 5.5); any other id as it is.
+${/* The model that answered, as people name it (claude-haiku-5-5: Claude Haiku 5.5); any other id as it is. */""}
 const modelName = (id) => { const x = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?!\d)/.exec(id || ''); return x ? 'Claude ' + x[1][0].toUpperCase() + x[1].slice(1) + ' ' + x[2] + (x[3] ? '.' + x[3] : '') : id || 'Claude'; };
 function meta(m, sources, cited, mode, note, reason, model) {
   const box = el('div', 'meta');
   const shown = cited.length ? cited.map((n) => sources[n - 1]).filter(Boolean) : sources.filter((s) => s.kind !== 'data').slice(0, 3);
-  // Inside a company the source stands behind its sentence already.
+  ${/* Inside a company the source stands behind its sentence already. */""}
   if (shown.length && !own()) {
-    // The label only over chips it heads (26 Nov: an empty "Sources" no more).
+    ${/* The label only over chips it heads (26 Nov: an empty "Sources" no more). */""}
     box.append(el('span', 'mh', cited.length ? C.sources : C.related));
     const ol = el('ol');
     for (const [i, s] of shown.entries()) {
@@ -651,7 +651,7 @@ function meta(m, sources, cited, mode, note, reason, model) {
       const a = el(link ? 'a' : 'span', 'src' + (s.kind === 'data' ? ' data' : ''));
       if (link) { a.href = s.url; a.target = '_blank'; a.rel = 'noopener'; }
       a.title = s.title;
-      // Numbered as the answer's chips are: the order of use (cited is in that order), not the passage's place.
+      ${/* Numbered as the answer's chips are: the order of use (cited is in that order), not the passage's place. */""}
       a.append(el('b', null, String(i + 1)), el('span', null, s.title + (s.kind === 'data' ? ' (' + C.demo + ')' : '')));
       li.append(a); ol.append(li);
     }
@@ -662,7 +662,7 @@ function meta(m, sources, cited, mode, note, reason, model) {
   box.append(el('span', 'how', (mode === 'live' ? (own() ? C.ownLive.replace('{model}', modelName(model)) : C.live) : mode === 'refused' ? C.refused : mode === 'records' ? (own() ? C.ownRecords : C.records) : C.docs) + (reason && mode !== 'live' && mode !== 'refused' ? ' ' + reason : '')));
   m.append(box);
 }
-// The rail's sources: each source an answer cited, once, newest first (the page on a wide screen).
+${/* The rail's sources: each source an answer cited, once, newest first (the page on a wide screen). */""}
 const RAIL = new Set();
 function railSources(list) {
   const ol = $('rsrc'); if (!ol) return;
@@ -679,7 +679,7 @@ function railSources(list) {
 function step(list, ev) {
   let li = list.querySelector('[data-id="' + ev.id + '"]');
   if (!li) { const ti = el('span', 'ti'); ti.append(ico((CFG.ticons || {})[ev.tool] || 'spark')); li = el('li', 'step'); li.dataset.id = ev.id; li.append(ti, el('span', 'tx'), el('span', 'si')); list.append(li); }
-  // The fold of the agent's steps shows once there is one, with how many.
+  ${/* The fold of the agent's steps shows once there is one, with how many. */""}
   const tr = list.closest('.trace'); if (tr) { tr.hidden = false; const tc = tr.querySelector('.tc'); if (tc) tc.textContent = String(list.children.length); }
   li.className = 'step ' + (ev.state === 'run' ? 'run' : ev.ok ? 'done' : 'err');
   const tx = li.querySelector('.tx'); tx.textContent = '';
@@ -691,7 +691,7 @@ function counter() { const left = CFG.max - q.value.length; count.textContent = 
 function grow() { q.style.height = ''; if (q.value) q.style.height = Math.min(q.scrollHeight, 160) + 'px'; }
 function ready() { send.disabled = busy || (!q.value.trim()); for (const b of document.querySelectorAll('#hello button[data-q]')) b.disabled = busy; }
 
-// One file, checked here first (the server checks again): its type, its size, then read as base64 in this tab only.
+${/* One file, checked here first (the server checks again): its type, its size, then read as base64 in this tab only. */""}
 const EXT = { pdf: 'application/pdf', csv: 'text/csv', txt: 'text/plain', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
 function clearFile() { pending = null; att.hidden = true; fname.textContent = ''; fsize.textContent = ''; fileIn.value = ''; }
 function fileError(msg) { ferr.textContent = msg; ferr.hidden = !msg; }
@@ -713,8 +713,8 @@ function take(f) {
   r.readAsDataURL(f);
 }
 
-// A signed-in company's question: the console asks it (POST /v1/ask/company) with its own session and passes the lines on,
-// through a port only this frame and its parent hold. This page never holds the session: the console opens it in a sandbox of its own (ASK_BUTTON_JS), so it can't read the console's page or storage.
+${/* A signed-in company's question: the console asks it (POST /v1/ask/company) with its own session and passes the lines on,
+   through a port only this frame and its parent hold. This page never holds the session: the console opens it in a sandbox of its own (ASK_BUTTON_JS), so it can't read the console's page or storage. */""}
 function askOwn(payload) {
   return new Promise((resolve, reject) => {
     const ch = new MessageChannel(), wait = setTimeout(() => reject(new Error(C.error)), 60000);
@@ -741,7 +741,7 @@ async function ask(question) {
   const steps = el('ol', 'steps'); steps.setAttribute('aria-label', 'What the agent read');
   const body = el('div', 'body');
   const wait = el('span', 'thinking'); const dots = el('span', 'typing'); dots.setAttribute('aria-hidden', 'true'); dots.append(el('i'), el('i'), el('i')); wait.append(dots, el('span', null, C.thinking)); body.append(wait);
-  // 26 Nov (Max: "a real agent"): the steps in a fold, open, each with its tool's icon; the person can close it.
+  ${/* 26 Nov (Max: "a real agent"): the steps in a fold, open, each with its tool's icon; the person can close it. */""}
   const trace = el('details', 'trace'); trace.open = true; trace.hidden = true; const tsum = el('summary'); tsum.append(el('span', null, C.steps2), el('span', 'tc')); trace.append(tsum, steps);
   m.append(trace, body);
   chat.append(m); scroll();
@@ -779,7 +779,7 @@ async function ask(question) {
     if (!done) throw new Error(C.error);
     draw(body, text, sources);
     meta(m, sources, done.cited || [], done.mode, done.note, done.reason, done.provenance && done.provenance.model);
-    // Code read it: there is no agent whose steps to show.
+    ${/* Code read it: there is no agent whose steps to show. */""}
     if (own() && done.mode !== 'live') trace.remove();
     m.setAttribute('data-ai-generated', done.ai_generated ? 'true' : 'false');
     te.sources = (done.cited || []).map((n, i) => sources[n - 1] ? '[' + (i + 1) + '] ' + sources[n - 1].title : '').filter(Boolean);
@@ -787,10 +787,10 @@ async function ask(question) {
     termSave(); termDraw();
     history.push({ role: 'user', text: question, file: file ? file.name : null }, { role: 'assistant', text: renumbered(text, sources).slice(0, 1200), ai: !!done.ai_generated, ...(cards.length ? { cards } : {}) });
     save(); keepConvo();
-    // The extras (./extras.ts): Chart, Listen and Save as PDF under the answer; read aloud when it was asked by voice.
+    ${/* The extras (./extras.ts): Chart, Listen and Save as PDF under the answer; read aloud when it was asked by voice. */""}
     document.dispatchEvent(new CustomEvent('purser-ask:answered', { detail: { m, text, cards } }));
     say.textContent = C.purser + ': ' + text.replace(/ ?\[[^\]\n]{1,64}\]/g, '').replace(/\*\*/g, '');
-    // A long answer: its question at the top of the view, so it reads from its start.
+    ${/* A long answer: its question at the top of the view, so it reads from its start. */""}
     if (m.offsetHeight > scroller.clientHeight * 0.8 && m.previousElementSibling) { m.previousElementSibling.scrollIntoView({ block: 'start' }); settled = true; }
   } catch (e) {
     te.end = { ok: false, words: (e && e.message) || C.error }; termSave(); termDraw();
@@ -810,7 +810,7 @@ fileIn.addEventListener('change', () => take(fileIn.files && fileIn.files[0]));
 $('clip').addEventListener('click', () => fileIn.click());
 if ($('dz')) $('dz').addEventListener('click', () => fileIn.click());
 unatt.addEventListener('click', () => { clearFile(); fileError(''); q.focus(); });
-// A file dropped anywhere on the chat.
+${/* A file dropped anywhere on the chat. */""}
 let depth = 0;
 const hasFile = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
 document.addEventListener('dragenter', (e) => { if (!hasFile(e)) return; e.preventDefault(); depth++; drop.hidden = false; });
@@ -818,10 +818,10 @@ document.addEventListener('dragover', (e) => { if (hasFile(e)) e.preventDefault(
 document.addEventListener('dragleave', () => { depth = Math.max(0, depth - 1); if (!depth) drop.hidden = true; });
 document.addEventListener('drop', (e) => { if (!hasFile(e)) return; e.preventDefault(); depth = 0; drop.hidden = true; if (!own()) take(e.dataTransfer.files[0]); });
 for (const b of hello.querySelectorAll('button[data-q]')) b.addEventListener('click', () => ask(b.dataset.q));
-// The page Ask Purser is open on (./context.ts): from the address on load, then from the console's button as the person
-// moves (a message from the frame's own parent, this origin only). In the panel its three quick actions are the empty
-// state's suggestions (else the questions about Purser, jury mode); the page itself one muted line over the question box.
-// An approval is the CFO's, on its own page: the panel can open that page, never act.
+${/* The page Ask Purser is open on (./context.ts): from the address on load, then from the console's button as the person
+   moves (a message from the frame's own parent, this origin only). In the panel its three quick actions are the empty
+   state's suggestions (else the questions about Purser, jury mode); the page itself one muted line over the question box.
+   An approval is the CFO's, on its own page: the panel can open that page, never act. */""}
 let CTX = parseCtx(CFG.ctx);
 const ctxbar = $('ctxbar');
 function drawCtx() {
@@ -840,10 +840,10 @@ function drawCtx() {
 }
 drawCtx();
 addEventListener('message', (e) => { if (e.origin !== location.origin || e.source !== parent || !e.data || e.data.type !== 'purser-ask:context') return; const was = own(), at = CTX && CTX.kind + '/' + (CTX.id || ''); CTX = parseCtx(e.data.ctx);
-  // On another page of the company, "this invoice" is the one open now: the talk stays on screen, the next question starts fresh.
+  ${/* On another page of the company, "this invoice" is the one open now: the talk stays on screen, the next question starts fresh. */""}
   if (own() && at !== (CTX && CTX.kind + '/' + (CTX.id || ''))) history = [];
   if (was !== own()) { history = []; TERM = []; chat.textContent = ''; hello.hidden = false; termDraw(); } drawCtx(); });
-// A question typed in the console's own field (its home page, its search): asked here as if it were typed here.
+${/* A question typed in the console's own field (its home page, its search): asked here as if it were typed here. */""}
 addEventListener('message', (e) => { if (e.origin !== location.origin || e.source !== parent || !e.data || e.data.type !== 'purser-ask:question') return; const x = e.data.q; if (typeof x === 'string' && x.trim() && x.length <= CFG.max && !busy) ask(x); });
 const tterm = $('tterm'), termBox = $('term');
 function termOn(on) { document.body.classList.toggle('term-on', on); if (termBox) termBox.hidden = !on; if (tterm) tterm.setAttribute('aria-pressed', on ? 'true' : 'false'); if (on) { termDraw(); scroll(); } }
@@ -853,12 +853,12 @@ if ($('tcopy')) $('tcopy').addEventListener('click', () => { const b = $('tcopy'
 const reset = $('reset');
 if (reset) reset.addEventListener('click', () => { history = []; save(); TERM = []; termSave(); termDraw(); CONVO = ''; try { sessionStorage.removeItem('purser.ask.convo'); } catch (e) {} chat.textContent = ''; hello.hidden = false; if (!CFG.embed) document.body.classList.add('empty'); say.textContent = ''; clearFile(); fileError(''); closeDetail(); drawConvos(); q.focus(); });
 drawConvos();
-// The panel of what the agent can read: closed unless asked; the choice kept in this browser (it may refuse: then not kept).
+${/* The panel of what the agent can read: closed unless asked; the choice kept in this browser (it may refuse: then not kept). */""}
 const ptog = $('ptog');
 const panelOn = (on) => { document.body.classList.toggle('panel', on); if (ptog) ptog.setAttribute('aria-expanded', on ? 'true' : 'false'); };
 try { panelOn(localStorage.getItem('purser.ask.panel') === '1'); } catch (e) { panelOn(false); }
 if (ptog) ptog.addEventListener('click', () => { const on = !document.body.classList.contains('panel'); panelOn(on); try { localStorage.setItem('purser.ask.panel', on ? '1' : '0'); } catch (e) {} });
-// The menu on a narrow screen; ⌘K (Ctrl+K) to the question box; the composer's plus opens the four actions.
+${/* The menu on a narrow screen; ⌘K (Ctrl+K) to the question box; the composer's plus opens the four actions. */""}
 const side = $('side'), menuB = $('menu-b');
 if (menuB && side) menuB.addEventListener('click', () => { const on = side.classList.toggle('open'); menuB.setAttribute('aria-expanded', on ? 'true' : 'false'); });
 document.addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); q.focus(); } if (e.key === 'Escape' && detail && detail.classList.contains('open')) closeDetail(); });
@@ -869,7 +869,7 @@ const close = $('close');
 const bye = () => { try { parent.postMessage({ type: 'purser-ask:close' }, location.origin); } catch (e) {} };
 if (close) close.addEventListener('click', bye);
 if (CFG.embed) document.addEventListener('keydown', (e) => { if (e.key === 'Escape') bye(); });
-// The conversation of this tab, if it had one.
+${/* The conversation of this tab, if it had one. */""}
 if (!own()) try { const old = JSON.parse(sessionStorage.getItem(KEY) || '[]'); if (Array.isArray(old)) for (const t of old) if (t && (t.role === 'user' || t.role === 'assistant') && typeof t.text === 'string') { history.push(t); bubble(t.role, t.text, typeof t.file === 'string' ? t.file : null, t.cards, t.role === 'assistant' && typeof t.ai === 'boolean' ? t.ai : undefined); } } catch (e) {}
 if (history.length) { hello.hidden = true; document.body.classList.remove('empty'); scroll(); }
 ready();
@@ -986,12 +986,12 @@ export const askCsp = (n: string) =>
  * Its style carries the page's nonce (read from its own tag, else from the page's nonce'd script).
  */
 export const ASK_BUTTON_JS = `{ // Ask Purser's button (cloud/src/ask/page.ts): one floating button; the chat opens in a dialog, framed from this page's own origin (the site passes /ask through).
-// The host page's language (the console says lang="nl" when a person chose Nederlands): the button's words and the panel's.
+${/* The host page's language (the console says lang="nl" when a person chose Nederlands): the button's words and the panel's. */""}
 const ASK_NL = document.documentElement.lang === 'nl';
 const C = ${json({ en: { fab: ASK_PAGE_COPY.fab, close: ASK_PAGE_COPY.close, title: ASK_PAGE_COPY.title }, nl: { fab: ASK_PAGE_COPY_NL.fab, close: ASK_PAGE_COPY_NL.close, title: ASK_PAGE_COPY_NL.title } })}[ASK_NL ? 'nl' : 'en'];
 const ORIGIN = location.origin;
 const NAV = ${ASK_NAV.toString()}, KINDS = ${json(ASK_CONTEXT_KINDS)}, CID = ${CONTEXT_ID.toString()};
-// The page the person views, as the host page says it (data-ask-kind, data-ask-id, data-ask-demo on <body>), checked.
+${/* The page the person views, as the host page says it (data-ask-kind, data-ask-id, data-ask-demo on <body>), checked. */""}
 const ctxNow = () => { const d = document.body.dataset; if (!d.askKind || !KINDS.includes(d.askKind)) return null; const c = { kind: d.askKind }; if (d.askId && CID.test(d.askId)) c.id = d.askId; if (d.askDemo === '1') c.demo = true; return c; };
 if (!document.getElementById('pask-fab')) {
   const me = document.querySelector('script[src*="/ask/button.js"]') || document.querySelector('script[nonce]');
@@ -1024,13 +1024,13 @@ body>#pask-fab[aria-expanded="true"]::after{opacity:0}
   const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
   for (const [k, v] of [['width', '32'], ['height', '32'], ['viewBox', '0 0 32 32'], ['aria-hidden', 'true'], ['focusable', 'false']]) svg.setAttribute(k, v);
   for (const [tag, a] of ${json(ASK_MARK)}) { const e = document.createElementNS(NS, tag); for (const k of Object.keys(a)) e.setAttribute(k, a[k]); svg.append(e); }
-  // 21 Nov (Max: "keep Purser very small, only the logo in the bottom right"): a round button with the feather alone; its
-  // name is "Ask Purser" (aria-label), its hover tip the same words.
+  ${/* 21 Nov (Max: "keep Purser very small, only the logo in the bottom right"): a round button with the feather alone; its
+     name is "Ask Purser" (aria-label), its hover tip the same words. */""}
   fab.append(svg);
   fab.setAttribute('aria-label', C.fab);
   let panel = null;
-  // On a phone the panel covers the page: until it closes, nothing behind it takes the focus or is read (24 Dec 2026,
-  // WCAG 2.4.11). Beside the page, on a wider screen, both stay in use, and it does not say it is modal.
+  ${/* On a phone the panel covers the page: until it closes, nothing behind it takes the focus or is read (24 Dec 2026,
+     WCAG 2.4.11). Beside the page, on a wider screen, both stay in use, and it does not say it is modal. */""}
   const narrow = matchMedia('(max-width: 560px)');
   let behind = [];
   const cover = () => {
@@ -1044,11 +1044,11 @@ body>#pask-fab[aria-expanded="true"]::after{opacity:0}
     if (!panel || panel.hidden) return;
     panel.hidden = true; cover(); fab.setAttribute('aria-expanded', 'false'); fab.hidden = false; fab.focus();
   };
-  // Whose panel this is: the session it was opened in. Another session, or none, takes the panel away with all it shows
-  // and stops what is still being answered; the next one starts empty.
+  ${/* Whose panel this is: the session it was opened in. Another session, or none, takes the panel away with all it shows
+     and stops what is still being answered; the next one starts empty. */""}
   let openFor = '', walled = false, asking = null, at = '';
   const session = () => (typeof S !== 'undefined' && S && typeof S.token === 'string' ? S.token : '');
-  // A company's panel is a page without an origin (a sandbox without allow-same-origin): it can't reach this page or its storage.
+  ${/* A company's panel is a page without an origin (a sandbox without allow-same-origin): it can't reach this page or its storage. */""}
   const wall = () => !!session() && document.body.dataset.askDemo !== '1';
   const drop = () => { if (!panel) return; if (asking) asking.abort(); asking = null; panel.remove(); panel = null; cover(); first = ''; openFor = ''; fab.setAttribute('aria-expanded', 'false'); fab.hidden = false; };
   const tell = (f, m) => { try { f.contentWindow.postMessage(m, walled ? '*' : ORIGIN); } catch (e) {} };
@@ -1070,7 +1070,7 @@ body>#pask-fab[aria-expanded="true"]::after{opacity:0}
   let first = '';
   const send = (f, x) => tell(f, { type: 'purser-ask:question', q: x });
   const open = (x) => {
-    // Another person or company signed in here: a new panel, with nothing of the one before.
+    ${/* Another person or company signed in here: a new panel, with nothing of the one before. */""}
     if (panel && (openFor !== session() || walled !== wall())) drop();
     openFor = session(); walled = wall(); at = JSON.stringify(ctxNow());
     if (!panel) {
@@ -1083,7 +1083,7 @@ body>#pask-fab[aria-expanded="true"]::after{opacity:0}
       if (walled) f.setAttribute('sandbox', 'allow-scripts allow-popups');
       panel.append(f);
       document.body.append(panel);
-      // It loads once; a second load is another page in its place, and that gets nothing.
+      ${/* It loads once; a second load is another page in its place, and that gets nothing. */""}
       let loads = 0;
       f.addEventListener('load', () => { if (loads++) return drop(); try { f.contentWindow.focus(); } catch (e) {} if (first) { send(f, first); first = ''; } });
     } else {
@@ -1096,7 +1096,7 @@ body>#pask-fab[aria-expanded="true"]::after{opacity:0}
     cover();
   };
   if (narrow.addEventListener) narrow.addEventListener('change', cover);
-  // Signed out, signed in as someone else, or on another page: looked at four times a second while the panel is there.
+  ${/* Signed out, signed in as someone else, or on another page: looked at four times a second while the panel is there. */""}
   setInterval(() => {
     if (!panel) return;
     if (openFor !== session() || walled !== wall()) return drop();
@@ -1104,21 +1104,21 @@ body>#pask-fab[aria-expanded="true"]::after{opacity:0}
     at = now; tell(panel.querySelector('iframe'), { type: 'purser-ask:context', ctx: ctxNow() });
   }, 250);
   fab.addEventListener('click', () => (panel && !panel.hidden ? close() : open()));
-  // The console's own fields open the panel with a question already asked.
+  ${/* The console's own fields open the panel with a question already asked. */""}
   document.addEventListener('purser-ask:open', (e) => { const x = e.detail && e.detail.q; open(typeof x === 'string' ? x.slice(0, 2000) : ''); });
   addEventListener('message', (e) => {
-    // From the panel's own frame only, known by its window; its origin is this one, or none in the sandbox.
+    ${/* From the panel's own frame only, known by its window; its origin is this one, or none in the sandbox. */""}
     const f = panel && panel.querySelector('iframe');
     if (!f || !e.data || e.source !== f.contentWindow || e.origin !== (walled ? 'null' : ORIGIN)) return;
     if (e.data.type === 'purser-ask:close') close();
-    // The page where the CFO approves (a hash of this console, checked): the person acts there, with their own passkey.
+    ${/* The page where the CFO approves (a hash of this console, checked): the person acts there, with their own passkey. */""}
     if (e.data.type === 'purser-ask:size') panel.classList.toggle('small', e.data.small === true);
-    // A question about the signed-in company (22 Dec 2026): asked here, with this page's own session, which is never passed to the frame; only the answer's lines go back, over the port it sent. Read only: this one route, nothing else.
+    ${/* A question about the signed-in company (22 Dec 2026): asked here, with this page's own session, which is never passed to the frame; only the answer's lines go back, over the port it sent. Read only: this one route, nothing else. */""}
     if (e.data.type === 'purser-ask:company' && walled && e.ports[0]) company(e.ports[0], e.data.payload);
     if (e.data.type === 'purser-ask:navigate' && typeof e.data.hash === 'string' && NAV.test(e.data.hash)) { close(); location.hash = e.data.hash; }
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
-  // Room at the page's foot, so the button never covers its last line (the footer's "Test money only" on a phone).
+  ${/* Room at the page's foot, so the button never covers its last line (the footer's "Test money only" on a phone). */""}
   const space = document.createElement('div'); space.id = 'pask-space'; space.setAttribute('aria-hidden', 'true');
   document.body.append(space, fab);
 }

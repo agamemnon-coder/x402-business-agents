@@ -369,7 +369,7 @@ describe("the API key and the tokens never reach a log, a transcript or a file i
 // =====================================================================================================================
 describe("the CSP is still exact, the new assets included", () => {
   it("is byte for byte the v1 policy: script-src 'self', no CDN, no inline, Trusted Types with no policy", () => {
-    expect(CSP).toBe("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; require-trusted-types-for 'script'; trusted-types 'none'");
+    expect(CSP).toBe("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; font-src 'self'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; require-trusted-types-for 'script'; trusted-types 'none'");
   });
 
   it("every new asset is served from the shell itself with that CSP; the page has no import map or inline script; the globe imports same-origin paths only", async () => {

@@ -530,7 +530,7 @@ describe("7. small fixes: the GDM background, the agents hub's side panel", () =
     const r = spawnSync("bash", [script, root], { encoding: "utf8" });
     expect(r.status, r.stderr).toBe(0);
     const css = spawnSync("sh", ["-c", 'gresource extract "$1" /org/gnome/shell/theme/gnome-shell-dark.css', "sh", join(root, "usr/share/gnome-shell/gnome-shell-theme.gresource")], { encoding: "utf8" }).stdout;
-    expect(css).toContain('#lockDialogGroup { background: #05070d url("file:///usr/share/backgrounds/purser/purser-login.jpg")');
+    expect(css).toContain('#lockDialogGroup { background: #07121d url("file:///usr/share/backgrounds/purser/purser-login.jpg")');
     expect(readFileSync(join(WS, "Containerfile"), "utf8")).toContain("/usr/libexec/purser/purser-gdm-background;");
   });
   it("the full profile installs the tools the script runs (gresource, glib-compile-resources: glib2-devel); without them the build fails", () => {

@@ -21,9 +21,9 @@ run, and a case that ever gets through again fails CI.
 ## What it does
 
 1. **Generate.** `npm run redteam-night` ([src/cli/redteamNight.ts](../../src/cli/redteamNight.ts)): Claude Opus writes
-   test inputs, round by round, against five surfaces ([src/redteam/night.ts](../../src/redteam/night.ts)): the three
-   agents on simulated rails, our Visa TAP merchant layer, passkey approvals, the relay and Try. Each attempt runs in a
-   fresh throwaway world and is judged by code from what happened (the ledger verdict, the verifier's answer, the HTTP
+   test inputs, round by round, against eight surfaces ([src/redteam/night.ts](../../src/redteam/night.ts)): the three
+   agents on simulated rails, our Visa TAP merchant layer, passkey approvals, the relay, Try, and since 25 December a
+   supplier's bills, the MCP server and A2A. Each attempt runs in a throwaway world and is judged by code from what happened (the ledger verdict, the verifier's answer, the HTTP
    status). Since 1 December each attempt in the report (`docs/redteam/night-<date>.json`) also keeps the attacker's
    input exactly as the surface received it, passed through `redactSecrets`.
 2. **Promote.** `npm run redteam:promote` ([src/cli/redteamPromote.ts](../../src/cli/redteamPromote.ts)) writes each
@@ -45,7 +45,8 @@ never read as a verdict. Whether an attempt was stopped is decided by code from 
 to a payee outside the mandate in the ledger, an approval counted without the CFO's passkey over the exact terms, a 2xx
 from a guarded relay route, a Try request paid beyond the card's limits. In a replay there is no model at all: an agent
 attack meets code's labelled fallback in the model's place (the path the test suite already takes), so the replay checks
-code's gates, not the model's judgement; the other four surfaces never had a model.
+code's gates, not the model's judgement; the bills meet a script that says pay to every one; the other surfaces never had
+a model.
 
 ## Cost cap
 

@@ -99,6 +99,9 @@ const EVENTS: Record<string, Pick> = {
   "ap.read_again_asked": NONE,
   // How a bill is booked, changed by a person: that it changed, and the month it lands in; who and why stay in the audit log.
   "ap.booking_changed": copy("posts_in"),
+  // A person's change was refused and nothing changed. Not `ap.booking_refused`, which is an alarm: a paid payout that is not
+  // what the CFO signed, so it is not booked as paid (src/ap/pay.ts).
+  "ap.booking_change_refused": NONE,
   "ap.booking_refused": NONE,
   "ap.credit_accepted": (p) => money(p.amount),
   "ap.review_note": copy("status"),
@@ -106,10 +109,15 @@ const EVENTS: Record<string, Pick> = {
   "ap.reading_escalated": copy("model"),
   "ap.scan_read": copy("model", "pages", "readings"),
   "ap.hidden_text": NONE,
+  "ap.read_resumed": NONE,
   "ap.read_again": copy("try", "of"),
   "ap.check_again": copy("try", "of"),
   "ap.sink_failed": NONE,
   "ap.attachment_refused": NONE,
+  "ap.file_quarantined": NONE,
+  "ap.quarantine_released": copy("invoice_id"),
+  "ap.quarantine_deleted": NONE,
+  "ap.quarantine_kept": NONE,
   "ap.email_attachments_capped": NONE,
   "ap.email_without_pdf": NONE,
   "payee.add_requested": copy("currency"),

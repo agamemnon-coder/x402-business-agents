@@ -56,7 +56,8 @@ A tool can be on an agent's list and still be refused for the payment itself: th
 at Airwallex, the CFO's policy and the CFO's Face ID on the exact terms decide each payment. The list only says which
 doors the agent may knock on. Agents that hold no money (the payables Checker and Payer, the Controller, the Books
 agent, and the two advisory briefings, the Crypto Steward's and Purser Sentinel's, whose one tool, `submit_briefing`,
-hands the answer over and changes nothing) are not principals, but since 4 December 2026 each has its own list too (`HELPER_AGENT_TOOLS`, held equal to the
+hands the answer over and changes nothing; the Sentinel on watch also opens the findings its own round computed, read
+only, and hands over proposals for a person) are not principals, but since 4 December 2026 each has its own list too (`HELPER_AGENT_TOOLS`, held equal to the
 tools its code hands it by `test/least-privilege-default-deny.test.ts`), and code checks everything they propose.
 Default deny: an agent id on no list may call no tool at all (before, it kept whatever its code handed it).
 

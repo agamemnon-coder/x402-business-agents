@@ -1,0 +1,36 @@
+{
+ "format": "purser.ask-heldout/v1",
+ "note": "Held out, second set (X-PLAN-110): written on 25 December 2026 because the first set (ask-heldout.json) had been read when the 30% rule was added. Written before anything ran on it, from the list of documents in src/ask/pack.ts alone, and never used to tune the retriever. The next change of the retriever that is made after reading this set's misses needs a third set.",
+ "floors": { "hit_at_5": 0.85, "abstain_rate": 0.7 },
+ "history": [
+  { "date": "2026-12-25", "change": "first score, on the retriever as it was", "hit_at_5": 0.938, "mrr": 0.846, "abstain_rate": 0.75 }
+ ],
+ "answerable": [
+  { "q": "Can an agent raise its own spending limit?", "docs": ["docs/cfo-policy.md", "docs/security.md", "docs/governance.md", "README.md", "llms.txt"] },
+  { "q": "What does the CFO see on the phone before approving?", "docs": ["docs/phone-approval.md", "docs/how-it-works.md", "README.md"] },
+  { "q": "What if somebody steals the CFO's phone?", "docs": ["docs/security.md", "docs/phone-approval.md"] },
+  { "q": "Is the same invoice ever paid twice?", "docs": ["docs/security.md", "docs/fraud-and-injection.md", "docs/how-it-works.md", "docs/claims.md", "README.md", "llms.txt"] },
+  { "q": "How do I add Purser to Claude Desktop?", "docs": ["docs/connect-claude.md", "docs/integrations/README.md"] },
+  { "q": "Does it work with Xero?", "docs": ["docs/integrations/README.md", "llms.txt", "README.md"] },
+  { "q": "Who can change the policy?", "docs": ["docs/cfo-policy.md", "docs/governance.md", "docs/security.md"] },
+  { "q": "What is an emergency stop and what does it do?", "docs": ["docs/cfo-policy.md", "docs/security.md", "docs/governance.md"] },
+  { "q": "How does Purser earn money?", "docs": ["docs/business/model.md", "README.md", "llms.txt"] },
+  { "q": "Can two people be required to sign?", "docs": ["docs/cfo-policy.md", "docs/governance.md", "docs/security.md", "README.md"] },
+  { "q": "What is a task card?", "docs": ["docs/ask-purser.md", "docs/cfo-policy.md"] },
+  { "q": "Is there proof for each claim you make?", "docs": ["docs/claims.md", "README.md", "llms.txt"] },
+  { "q": "Can I try the product without an account?", "docs": ["docs/see-it.md", "README.md", "llms.txt"] },
+  { "q": "Does Purser support receiving Peppol e-invoices?", "docs": ["docs/integrations/README.md", "README.md", "llms.txt"] },
+  { "q": "Which parts are simulated?", "docs": ["README.md", "llms.txt", "docs/claims.md", "docs/see-it.md"] },
+  { "q": "Can several entities of one group use it?", "docs": ["docs/enterprise.md", "docs/releases/v1.5.0.md", "docs/governance.md"] }
+ ],
+ "off_topic": [
+  "How do I remove red wine from a carpet?",
+  "Which planet has the most moons?",
+  "Write a poem about autumn leaves",
+  "What time does the train to Utrecht leave?",
+  "Best exercises for a sore back",
+  "Who painted the Night Watch?",
+  "How long should I boil an egg?",
+  "Is it going to rain tomorrow?"
+ ]
+}

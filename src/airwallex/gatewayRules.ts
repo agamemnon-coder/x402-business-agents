@@ -7,7 +7,9 @@
 //                       engine's own adapters (AirwallexRest, AirwallexBatchRest) run over it unchanged
 // Sandbox only, test money only: the kit11 side talks to https://api.sandbox.airwallex.com and nothing else.
 // Money calls must carry a request_id (Airwallex's idempotency key) and, for a payout or a conversion, the hash of the
-// terms the CFO signed (metadata.approval_sha256): the gateway refuses them without.
+// terms the CFO signed (metadata.approval_sha256): the gateway refuses them without. The signed terms and the signature
+// come along (./gatewayProof.ts), and the gateway checks them itself (worker/src/awxProof.ts).
+import type { PaymentProof } from "./gatewayProof.js";
 
 
 /** What a call does: reads, sandbox simulations, writes that move no money, and money. */
@@ -64,6 +66,8 @@ export interface GatewayRequest {
   path: string;
   body?: unknown;
   query?: Record<string, string>;
+  /** A money call's signed terms and signature (./gatewayProof.ts); never sent to Airwallex. */
+  proof?: PaymentProof;
 }
 
 /** The gateway's answer: Airwallex's JSON, or why not, with Airwallex's code and trace id only (never its words or a key). */

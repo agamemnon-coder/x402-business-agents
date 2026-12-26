@@ -18,6 +18,8 @@ import type { AnyQuote, AirwallexRail, Balance, Beneficiary, Conversion, Currenc
 import type { AwxBatch, AwxBatchItem, BatchItemIn, BatchTransferRail } from "./batchTransfers.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { AirwallexAmbiguous, AirwallexError } from "./client.js";
+import { UNPROVEN_PREFIX } from "./gatewayProof.js";
+import { GatewayRefused } from "./gatewayRules.js";
 import type { OutsidePayouts } from "../payouts/outside.js";
 
 export type Bank = "airwallex" | "simulated";
@@ -98,14 +100,17 @@ export const refusedOutright = (e: unknown): boolean =>
   e instanceof AirwallexError && e.status >= 400 && e.status < 500 && !(e.code && DUPLICATE_CODES.has(e.code))
   && !(e.code === "invalid_argument" && e.path.endsWith("/fx/conversions/create"));
 
+const unprovenBeforeSend = (e: unknown): boolean => e instanceof GatewayRefused && e.reason.startsWith(UNPROVEN_PREFIX);
+
 /**
- * The platform freeze's definite refusal before the bank was called (the Cloud's guard, or kit11's gateway): nothing was
+ * The platform freeze's definite refusal before the bank was called (the Cloud's guard, or kit11's gateway), or the gateway's
+ * own refusal of the signed terms (25 December 2026, worker/src/awxProof.ts): nothing was
  * sent, so it is HeldBeforeCreate, and the executor closes a first send's row instead of leaving it under way (review 1.5).
  * A resend after an ambiguous answer keeps its row SUBMITTING whatever it is told (the executors decide that).
  */
 async function heldIfFrozen<T>(run: () => Promise<T>): Promise<T> {
   try { return await run(); } catch (e) {
-    if (frozenBeforeSend(e)) throw new HeldBeforeCreate(String((e as { reason?: unknown }).reason ?? (e as Error).message));
+    if (frozenBeforeSend(e) || unprovenBeforeSend(e)) throw new HeldBeforeCreate(String((e as { reason?: unknown }).reason ?? (e as Error).message));
     throw e;
   }
 }

@@ -8,6 +8,8 @@
 // plain var, off by default). Purser Cloud has its own switch and caps in front of this one (cloud/src/engine/awxAct.ts).
 import { KIT_FROZEN_WORDS, kitFrozen } from "../../src/lib/platformFreeze.js";
 import { GATEWAY_SANDBOX_BASE, gatewayCheck, type GatewayAnswer, type GatewayRequest } from "../../src/airwallex/gatewayRules.js";
+import { UNPROVEN_PREFIX } from "../../src/airwallex/gatewayProof.js";
+import { proofRefusal, type BatchAtBank, type ProofMemory } from "./awxProof.js";
 import { apiVersionHeader } from "../../src/airwallex/apiVersion.js";
 
 export interface GatewayEnv {
@@ -20,6 +22,11 @@ export interface GatewayEnv {
   AWX_ACT_API_KEY?: string;
   /** "on": writes, simulations and money calls are allowed (reads always are, with a key). Off when missing. */
   AWX_GATEWAY_WRITE?: string;
+  /**
+   * "on": a money call without its proof (./awxProof.ts) is refused. Until then it is let through and written to the log,
+   * so the two Workers can be deployed one after the other; a proof that does not hold is refused either way.
+   */
+  AWX_GATEWAY_PROOF?: string;
   /** "on": the platform freeze (src/lib/platformFreeze.ts): nothing but a read is sent. */
   PLATFORM_FREEZE?: string;
   /**
@@ -44,7 +51,7 @@ export class AwxGatewayDesk {
   private readonly fetchImpl: typeof fetch;
   private readonly now: () => number;
 
-  constructor(private readonly env: GatewayEnv, opts: { fetchImpl?: typeof fetch; now?: () => number } = {}) {
+  constructor(private readonly env: GatewayEnv, private readonly opts: { fetchImpl?: typeof fetch; now?: () => number; memory?: ProofMemory; hosts?: readonly string[] } = {}) {
     this.fetchImpl = opts.fetchImpl ?? ((...a) => fetch(...a));
     this.now = opts.now ?? Date.now;
   }
@@ -67,6 +74,27 @@ export class AwxGatewayDesk {
     return j.token;
   }
 
+  /** The batch and its items as Airwallex has them, read with the gateway's own key. */
+  private async batchAtBank(id: string): Promise<BatchAtBank> {
+    const [b, i] = [await this.call({ method: "GET", path: `/batch_transfers/${id}` }), await this.call({ method: "GET", path: `/batch_transfers/${id}/items`, query: { page_size: "1000" } })];
+    if (!b.ok || !i.ok) throw new Error("the batch could not be read");
+    return { metadata: (b.json as BatchAtBank).metadata, items: (i.json as { items?: unknown }).items };
+  }
+
+  /** Why a money call does not go out, by the gateway's own check of the signed terms and the signature; or null. */
+  private async unproven(r: GatewayRequest): Promise<string | null> {
+    if (!r.proof) {
+      if (this.env.AWX_GATEWAY_PROOF === "on") return "a money call needs its signed terms and signature";
+      console.log(JSON.stringify({ event: "awx_gateway.no_proof", path: r.path.replace(/[A-Za-z0-9_-]{20,}/g, "{id}") }));
+      return null;
+    }
+    const memory = this.opts.memory;
+    if (!memory) return this.env.AWX_GATEWAY_PROOF === "on" ? "the gateway's memory of proofs is not there" : null;
+    const no = await proofRefusal(r, r.proof, { memory, now: new Date(this.now()), batchAtBank: () => this.batchAtBank(r.path.split("/")[2]!), ...(this.opts.hosts ? { hosts: this.opts.hosts } : {}) });
+    if (no) console.log(JSON.stringify({ event: "awx_gateway.proof_refused", why: no }));
+    return no;
+  }
+
   /** One call: checked, sent to the sandbox, answered as data. Never throws. */
   async call(r: GatewayRequest): Promise<GatewayAnswer> {
     const checked = gatewayCheck(r);
@@ -79,6 +107,10 @@ export class AwxGatewayDesk {
     }
     const k = this.key();
     if (!k) return { ok: false, status: 503, code: "gateway_no_key", trace_id: null, refused: "the gateway holds no sandbox key" };
+    if (checked.rule.kind === "money") {
+      const no = await this.unproven(r);
+      if (no) return { ok: false, status: 403, code: "gateway_unproven", trace_id: null, refused: `${UNPROVEN_PREFIX}: ${no}` };
+    }
     const url = new URL(GATEWAY_SANDBOX_BASE + r.path);
     for (const [q, v] of Object.entries(r.query ?? {})) url.searchParams.set(q, v);
     for (let attempt = 0; attempt < 2; attempt++) {

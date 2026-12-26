@@ -1,0 +1,6 @@
+# Where a page, a message, a stick or another program can leave a file: nothing starts from there unless it is listed.
+# Starting only: such a file can still be opened, copied and read. A glob's * stops at a /, hence one line per depth.
+%purserdrops=/tmp/,/var/tmp/,/dev/shm/,/run/user/,/run/media/
+%purserdownloads=glob:/home/*/Downloads/*,glob:/home/*/Downloads/*/*,glob:/home/*/Downloads/*/*/*,glob:/home/*/Downloads/*/*/*/*,glob:/home/*/Downloads/*/*/*/*/*,glob:/home/*/Downloads/*/*/*/*/*/*,glob:/home/*/Downloads/*/*/*/*/*/*/*,glob:/home/*/Downloads/*/*/*/*/*/*/*/*,glob:/var/home/*/Downloads/*,glob:/var/home/*/Downloads/*/*,glob:/var/home/*/Downloads/*/*/*,glob:/var/home/*/Downloads/*/*/*/*,glob:/var/home/*/Downloads/*/*/*/*/*,glob:/var/home/*/Downloads/*/*/*/*/*/*,glob:/var/home/*/Downloads/*/*/*/*/*/*/*,glob:/var/home/*/Downloads/*/*/*/*/*/*/*/*
+deny_syslog perm=execute all : dir=%purserdrops
+deny_syslog perm=execute all : path=%purserdownloads

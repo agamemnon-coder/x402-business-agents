@@ -7,7 +7,8 @@
 //   x402      /x402/proof and /api, the x402 desk                                    (before its nonce table)
 //   markdown  a public page as Markdown, at <page>.md or by Accept                  (before the page is read)
 //   try       /api/try, a typed task on Try Purser                                   (before its Durable Object)
-//   webhook   /hooks/airwallex; the bank sends a refused event again                 (before the relay's Durable Object)
+//   webhook   /hooks/airwallex; the bank sends a refused event again, and its question about a card charge, which
+//             it declines itself when it is not answered                              (before the relay's Durable Object)
 //
 // Two counters, the stricter wins: Cloudflare's rate limiting binding for each bucket (wrangler.jsonc "ratelimits",
 // EDGE_LIMIT_*; counted per Cloudflare location, across isolates) when the deployment has it, and a token bucket in the
@@ -25,6 +26,7 @@ import { isIndexable, onlyTracking } from "../../src/lib/siteIndex.js";
 import { prefersMarkdown } from "../../src/lib/acceptMarkdown.js";
 import { PILOT_CHALLENGE_PATH, PILOT_FUNNEL_PATH, PILOT_REQUEST_PATH } from "../../src/business/pilotRequest.js";
 import { COMMON_HEADERS, rateKey } from "./core.js";
+import { CARD_ASK_PATH } from "./cardAsk.js";
 import { isSigninPath } from "./pilotSignin.js";
 import { isX402Path } from "./x402.js";
 
@@ -61,7 +63,7 @@ export function bucketOf(req: Request): EdgeBucket | null {
   if (isSigninPath(path)) return "signin";
   if (isX402Path(path)) return "x402";
   if (path === "/api/try") return "try";
-  if (path === "/hooks/airwallex") return "webhook";
+  if (path === "/hooks/airwallex" || path === CARD_ASK_PATH) return "webhook";
   if ((req.method === "GET" || req.method === "HEAD") && (path.endsWith(".md") || (onlyTracking(url.search) && isIndexable(path) && prefersMarkdown(req.headers.get("accept"))))) return "markdown";
   return null;
 }

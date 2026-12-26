@@ -6,6 +6,10 @@
 // payments waiting for an approval, and whether the audit and ledger hash chains still verify. GET /v1/autopilot shows
 // the company its digests.
 //
+// It also measures what a payment system must get right (P20-032, docs/ops/slo.md 4 to 6), from the company's own ledger:
+// a payment whose approval did not sign exactly what was paid, a bill paid twice, a reconciliation with a difference. Each
+// is an alarm in the company's security log that night, not a figure somebody may open one day (GET /v1/engine/slo).
+//
 // It never pays: no approval is made or used here, and the engine pays only with a passkey's signature over a
 // proposal's exact terms. Test money only, like the engine itself.
 //
@@ -21,6 +25,7 @@
 // does: the route takes the company from the caller only.
 import type { EngineApi, EngineStatus, InvoiceView, Settled } from "../engine/api.js";
 import { logEvent, redact } from "../log.js";
+import { recordFinding } from "../securityLog.js";
 import type { Sql } from "../store.js";
 import { edgeSql } from "./schema.js";
 
@@ -118,6 +123,20 @@ export async function pruneAutopilot(sql: Sql, now: Date, keepDays = 90): Promis
   ]);
 }
 
+/**
+ * The money SLIs of one company, measured tonight; each kind that was missed is a finding: raised at once when it is new,
+ * then once a day while it stands (../securityLog.ts recordFinding). Counts only: the ids are read in the company's books.
+ * A company without a reconciliation in the window is not a miss here: nothing was wrong, nothing was measured.
+ */
+export async function checkMoneySlo(sql: Sql, tenantId: string, e: Pick<EngineApi, "moneySlo">, now: Date): Promise<string[]> {
+  const s = await e.moneySlo();
+  const missed: [string, string[]][] = [["approval", s.approval_correctness.misses], ["paid_twice", s.pay_once.paid_twice], ["reconciliation", s.reconciliation.with_differences]];
+  const out = missed.filter(([, ids]) => ids.length > 0);
+  for (const [which, ids] of out) await recordFinding(sql, { tenant: tenantId, what: `money_slo_${which}`, key: { ids: [...ids].sort().join(" ") },
+    event: { kind: "integrity.alarm", tenant: tenantId, actor: "purser", detail: { what: `money_slo_${which}`, count: ids.length, window_days: s.window.days } } }, now);
+  return out.map(([which]) => which);
+}
+
 /** Tonight's runs: every open company that used its engine and has no finished run today. */
 export async function runAutopilot(sql: Sql, engine: (tenantId: string) => EngineApi, o: AutopilotOptions): Promise<AutopilotReport> {
   sql = edgeSql(sql);
@@ -148,7 +167,10 @@ export async function runAutopilot(sql: Sql, engine: (tenantId: string) => Engin
       const digest = await within(o.timeoutMs ?? 60_000, async () => {
         const e = engine(tenant_id);
         const settled = await e.sync();
-        return digestOf(day, await e.invoices(), settled, await e.status());
+        const d = digestOf(day, await e.invoices(), settled, await e.status());
+        // A measurement that could not be made is said, and does not cost the company its digest.
+        try { await checkMoneySlo(sql, tenant_id, e, o.now); } catch (x) { logEvent("error", "money_slo_not_measured", { tenant: tenant_id, error: redact(x instanceof Error ? x.message : "unknown").slice(0, 200) }, o.now); }
+        return d;
       });
       await finish("done", digest, null);
       report.done.push(tenant_id);

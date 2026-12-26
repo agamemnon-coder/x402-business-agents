@@ -16,12 +16,16 @@ import { isFramed, readClientData } from "../../src/lib/clientData.js";
 const library = () => Promise.all([import("@simplewebauthn/server"), import("@simplewebauthn/server/helpers")]);
 
 export interface PublicKeyXY { x: string; y: string }
+/** Another kind of passkey than ES256, for the bank gateway's check (./awxProof.ts): its own signature check, and its COSE key where the library can check it too. */
+export interface OtherKey { cose: Uint8Array<ArrayBuffer> | null; holds(signature: Uint8Array<ArrayBuffer>, signed: Uint8Array<ArrayBuffer>): Promise<boolean> }
 export interface AssertionB64 { authenticatorData: string; clientDataJSON: string; signature: string }
 /**
  * deviceBound (30 Nov, src/policy/deviceBound.ts): the company requires device-bound approval keys, so an assertion
  * whose authenticator data says the credential is backup eligible (BE, a synced passkey) is refused.
+ * confirmed: also an assertion the browser made through Secure Payment Confirmation (type payment.get). Its challenge is
+ * the signed terms' all the same; what the browser's own dialog showed is the engine's to compare (src/passkey/spc.ts).
  */
-export interface Expected { challenge: string; origin: string; rpId: string; lastCounter: number; deviceBound?: boolean }
+export interface Expected { challenge: string; origin: string; rpId: string; lastCounter: number; deviceBound?: boolean; confirmed?: true }
 export type Verdict = { ok: true; counter: number } | { ok: false; why: string };
 
 const fromB64u = (s: string): Uint8Array => {
@@ -55,12 +59,19 @@ export function derToRaw(der: Uint8Array): Uint8Array {
   return raw;
 }
 
-export async function verifyAssertion(a: AssertionB64, key: PublicKeyXY, exp: Expected): Promise<Verdict> {
+/** The signature itself, by the enrolled key's own algorithm. */
+async function signatureHolds(key: PublicKeyXY | OtherKey, signature: Uint8Array, signed: Uint8Array<ArrayBuffer>): Promise<boolean> {
+  if ("holds" in key) return key.holds(new Uint8Array(signature), signed);
+  const pub = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: key.x, y: key.y, ext: true }, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+  return crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pub, new Uint8Array(derToRaw(signature)), signed);
+}
+
+export async function verifyAssertion(a: AssertionB64, key: PublicKeyXY | OtherKey, exp: Expected): Promise<Verdict> {
   try {
     const authData = fromB64u(a.authenticatorData), clientData = fromB64u(a.clientDataJSON), der = fromB64u(a.signature);
     const c = readClientData(clientData);
     if (c === null) return { ok: false, why: "client data" };
-    if (c.type !== "webauthn.get") return { ok: false, why: "type" };
+    if (c.type !== "webauthn.get" && !(exp.confirmed && c.type === "payment.get")) return { ok: false, why: "type" };
     if (c.challenge !== exp.challenge) return { ok: false, why: "challenge" };
     if (c.origin !== exp.origin || isFramed(c)) return { ok: false, why: "origin" };
     if (authData.length < 37) return { ok: false, why: "authenticator data" };
@@ -71,15 +82,16 @@ export async function verifyAssertion(a: AssertionB64, key: PublicKeyXY, exp: Ex
     if (!(flags & 0x04)) return { ok: false, why: "user verification" };
     if (exp.deviceBound && (flags & 0x08)) return { ok: false, why: "backup eligible" };
     const counter = ((authData[33]! << 24) | (authData[34]! << 16) | (authData[35]! << 8) | authData[36]!) >>> 0;
-    const pub = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: key.x, y: key.y, ext: true }, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
     const cdHash = new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(clientData)));
     const signed = new Uint8Array(authData.length + 32); signed.set(authData, 0); signed.set(cdHash, authData.length);
-    const good = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pub, new Uint8Array(derToRaw(der)), signed);
+    const good = await signatureHolds(key, der, signed);
     if (!good) return { ok: false, why: "signature" };
     // A counter that is used must move forward (a cloned or replayed authenticator); 0 and 0 means the authenticator
     // keeps no counter (iCloud passkeys), and the one-time challenge stops a replay.
     if ((counter !== 0 || exp.lastCounter !== 0) && counter <= exp.lastCounter) return { ok: false, why: "counter" };
-    if (!(await vettedAccepts(a, key, exp, counter))) return { ok: false, why: "vetted verifier" };
+    // The library cannot check ML-DSA without WebCrypto ML-DSA, which a Worker does not have (src/passkey/webauthn.ts).
+    const vetted = "holds" in key ? key.cose : await coseOfXY(key);
+    if (vetted && !(await vettedAccepts(a, vetted, exp, counter))) return { ok: false, why: "vetted verifier" };
     return { ok: true, counter };
   } catch {
     return { ok: false, why: "malformed" };
@@ -97,14 +109,14 @@ export async function coseOfXY(key: PublicKeyXY): Promise<Uint8Array<ArrayBuffer
  * challenge, origin and RP id, and the stored counter. True only when the library accepts it and reads the same
  * counter Purser read; any error is a refusal.
  */
-async function vettedAccepts(a: AssertionB64, key: PublicKeyXY, exp: Expected, counter: number): Promise<boolean> {
+async function vettedAccepts(a: AssertionB64, cose: Uint8Array<ArrayBuffer>, exp: Expected, counter: number): Promise<boolean> {
   try {
     const [{ verifyAuthenticationResponse }] = await library();
     const id = "cHVyc2Vy"; // The library compares id with rawId only; the credential was chosen by the caller.
     const v = await verifyAuthenticationResponse({
       response: { id, rawId: id, type: "public-key", clientExtensionResults: {}, response: { authenticatorData: a.authenticatorData, clientDataJSON: a.clientDataJSON, signature: a.signature } },
-      expectedChallenge: exp.challenge, expectedOrigin: exp.origin, expectedRPID: exp.rpId, requireUserVerification: true,
-      credential: { id, publicKey: await coseOfXY(key), counter: exp.lastCounter },
+      expectedChallenge: exp.challenge, expectedOrigin: exp.origin, expectedRPID: exp.rpId, requireUserVerification: true, ...(exp.confirmed ? { expectedType: ["webauthn.get", "payment.get"] } : {}),
+      credential: { id, publicKey: cose, counter: exp.lastCounter },
     });
     return v.verified && v.authenticationInfo.newCounter === counter;
   } catch {

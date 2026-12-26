@@ -12,6 +12,18 @@
 // description and its table. The script goes into the console at __UI__ (cloud/src/console.ts), after the charts'
 // helpers it uses: el, ic, t, tk, cur, cents, day, dday, stamp, kfmt, sv, chartPoint, chartA11y, chartTable, chartEmpty,
 // svgAt, svgX, colMark, dcard, tile, money, others, segbar, head, title, view, api, dl, riseIn.
+//
+// Why the script below is as it is (written here, so it is not sent to every browser):
+// 24 Dec 2026: a balance stands still until money moves, so it is one stepped line from nought up; what is missing under
+// the CFO's floor is filled in, and only that. The values are the record's own, on one axis.
+// The FX advisor: the CFO's threshold, each conversion it filed (waiting for the passkey: said, never a button), and
+// what it made of each currency's exposure.
+// What the FX advisor made of one currency, and the CFO's threshold it went by: said under that currency's own line.
+// Receivables: an invoice's reminder steps (due + 3, + 10, + 20 days), drafted or still to come.
+// The runner's reason for a payment to review, in the page's language where it is one Purser writes; else as written.
+// Waiting for a person: only what is held in suspense. An overpayment's applied part is already matched (v1.5.2 sweep:
+// EUR 1,425.00 counted the EUR 950.00 applied to NW-2026-136 twice; EUR 475.00 is held).
+// Aged debtors per currency: not yet due, then overdue by 1-30, 31-60, 61-90 and over 90 days; never added across currencies.
 
 export const MONEY_JS = String.raw`
 // --- Cash & FX and Receivables (v1.5.1) -------------------------------------------------------------------------------
@@ -32,8 +44,6 @@ function fcChart(T,c,W){
   const Y=(v)=>tp+(max-v)/((max-min)||1)*(H-tp-b);const step=(W-l-r)/pts.length;
   const g=sv('svg',{viewBox:'0 0 '+W+' '+H,width:W,height:H,class:'chart mlfc'});
   const X=(k)=>l+step*k,floor=s.floor_cents>0?s.floor_cents:null;
-  // 24 Dec 2026: a balance stands still until money moves, so it is one stepped line from nought up; what is missing under
-  // the CFO's floor is filled in, and only that. The values are the record's own, on one axis.
   g.append(sv('line',{x1:l,x2:W-r,y1:Y(0),y2:Y(0),class:'zero'}),sv('text',{x:l-10,y:Y(0)+5,class:'ax','text-anchor':'end'},[document.createTextNode('0')]));
   if(floor!==null){const y=Y(floor);g.append(sv('line',{x1:l,x2:W-r,y1:y,y2:y,class:'floor'}),sv('text',{x:l-10,y:y+5,class:'ax','text-anchor':'end'},[document.createTextNode(kfmt(floor))]),sv('text',{x:W-r,y:y+18,class:'fl','text-anchor':'end'},[document.createTextNode(t('cs.cash.floor_l'))]))}
   const every=Math.max(1,Math.ceil(pts.length/Math.max(1,Math.floor((W-l-r)/52))));
@@ -53,8 +63,6 @@ function fcChart(T,c,W){
   chartA11y(g,t('cs.cash.fc_title_cur',{cur:c}),t('cs.cash.fc_desc',{cur:c,now:mc(c,s.opening_cents),end:mc(c,s.closing_cents),low:mc(c,s.min_closing_cents),when:mlWhen(s.min_week),floor:mc(c,s.floor_cents),n:lows}));
   return el('div','',[el('div','cv ml-chart',[g]),chartTable([t('cs.ch.week'),t('cs.cash.in'),t('cs.cash.out'),t('cs.cash.closing')],pts.map((p,k)=>[k?t('cs.cash.week_h',{n:p.w,from:dday(p.from),to:dday(p.to)}):t('cs.cash.now_h',{day:dday(T.as_of)}),k?mc(c,p.i):'',k?mc(c,p.o):'',mc(c,p.v)+(p.low?' · '+t('cs.cash.lg_low'):'')]))])}
 
-// The FX advisor: the CFO's threshold, each conversion it filed (waiting for the passkey: said, never a button), and
-// what it made of each currency's exposure.
 const FX_WAIT=['PENDING_APPROVAL','NEEDS_REAPPROVAL'],FX_OPEN=FX_WAIT.concat(['APPROVED','EXECUTING']);
 function fxProp(p,thr){const wait=FX_WAIT.includes(p.status),tone=wait?'appr':p.status==='EXECUTED'?'ok':['APPROVED','EXECUTING'].includes(p.status)?'sky':'';
   return el('div','ml-prop'+(wait?' wait':''),[
@@ -66,7 +74,6 @@ function fxCard(T){
   const fx=T.fx,thr=fx.threshold_eur_cents,open=fx.proposals.filter((p)=>FX_OPEN.includes(p.status)),past=fx.proposals.filter((p)=>!FX_OPEN.includes(p.status)).slice(0,3);
   return el('section','ml-fx',[...open.map((p)=>fxProp(p,thr)),
     past.length?el('details','ctable',[el('summary','',t('cs.fx.past',{n:past.length})),...past.map((p)=>fxProp(p,thr))]):null])}
-// What the FX advisor made of one currency, and the CFO's threshold it went by: said under that currency's own line.
 function fxSays(T,c){const e=T.fx.exposures.find((x)=>x.currency===c),thr=T.fx.threshold_eur_cents;if(!e)return null;const about=e.eur_cents!==null&&e.currency!=='EUR'?' '+t('cs.fx.about',{eur:mc('EUR',e.eur_cents)}):'';
   return el('p','ml-says',[e.decision==='none'?t('cs.fx.d.none',{low:mc(e.currency,e.min_closing_cents),when:mlWhen(e.min_week)}):t('cs.fx.d.'+e.decision,{short:mc(e.currency,e.shortfall_cents),when:mlWhen(e.min_week),about,thr:thr!==null?mc('EUR',thr):''})])}
 
@@ -89,7 +96,6 @@ async function cashView(){const onPage=running();
   draw();riseIn();
 }
 
-// Receivables: an invoice's reminder steps (due + 3, + 10, + 20 days), drafted or still to come.
 const AR_STEPS=[3,10,20];
 const plusD=(d,n)=>{const x=new Date(String(d).slice(0,10)+'T00:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
 function arDots(i,R){const drafted=new Set(R.dunning.filter((x)=>x.invoice_no===i.invoice_no).map((x)=>x.stage));const n=drafted.size;
@@ -98,7 +104,6 @@ function arDots(i,R){const drafted=new Set(R.dunning.filter((x)=>x.invoice_no===
 function arState(i){if(i.status==='PARTIAL')return el('span','pill warn',t('cs.ar.partial',{amt:mc(i.currency,i.paid_cents)}));if(i.days_overdue>0)return el('span','pill warn',t('cs.ar.k_late'));return el('span','pill sky',t('cs.ar.open'))}
 const AR_OUT={MATCHED:['ok','e-ok'],MATCHED_TOLERANCE:['ok','e-ok'],PARTIAL:['sky','e-sky'],OVERPAID:['warn','e-wait'],REVIEW:['warn','e-wait']};
 function arOutcome(p){const w=p.outcome==='MATCHED_TOLERANCE'?t('cs.ar.o.MATCHED_TOLERANCE',{amt:mc(p.currency,p.written_off_cents)}):p.outcome==='OVERPAID'?t('cs.ar.o.OVERPAID',{amt:mc(p.currency,p.suspense_cents)}):t('cs.ar.o.'+p.outcome);return el('span','pill '+AR_OUT[p.outcome][0],w)}
-// The runner's reason for a payment to review, in the page's language where it is one Purser writes; else as written.
 const AR_WHY=[[/^no invoice named and no open invoice is open for exactly this amount$/,(m)=>t('cs.ar.r.none')],[/^no invoice named and (\d+) open invoices are open for exactly this amount$/,(m)=>t('cs.ar.r.many',{n:m[1]})],
   [/^(\S+) overpaid by ([A-Z]{3}) (\d+)\.(\d{2}): a refund or a credit is the CFO's decision$/,(m)=>t('cs.ar.r.over',{inv:m[1],amt:mc(m[2],Number(m[3])*100+Number(m[4]))})],[/^the reference names (\d+) invoices$/,(m)=>t('cs.ar.r.refs',{n:m[1]})],
   [/^(\S+) is invoiced in ([A-Z]{3}), the payment is in ([A-Z]{3})$/,(m)=>t('cs.ar.r.cur',{inv:m[1],a:m[2],b:m[3]})]];
@@ -113,15 +118,12 @@ async function receivablesView(){const onPage=running();
   const open=R.invoices.filter((i)=>i.status==='OPEN'||i.status==='PARTIAL').sort((a,b)=>b.days_overdue-a.days_overdue||a.due_date.localeCompare(b.due_date)||a.invoice_no.localeCompare(b.invoice_no));
   const late=open.filter((i)=>i.days_overdue>0),matched=R.payments.filter((p)=>p.outcome!=='REVIEW');
   const openBy=mlSum(open,(i)=>i.amount_cents-i.paid_cents),lateBy=mlSum(late,(i)=>i.amount_cents-i.paid_cents),inBy=mlSum(matched,(p)=>p.applied_cents),revBy=mlSum(R.payments,(p)=>p.suspense_cents||0);
-  // Waiting for a person: only what is held in suspense. An overpayment's applied part is already matched (v1.5.2 sweep:
-  // EUR 1,425.00 counted the EUR 950.00 applied to NW-2026-136 twice; EUR 475.00 is held).
   const x=(m,s)=>{const o=others(m);return o?o+' · '+s:s};
   const tiles=el('div','tiles ml-tiles',[
     tile(t('cs.ar.k_open'),'receipt',money(openBy,mc('EUR',0)),x(openBy,t(open.length===1?'cs.ar.n_inv_1':'cs.ar.n_inv',{n:open.length})),'k-sky'),
     tile(t('cs.ar.k_late'),'clock',money(lateBy,mc('EUR',0)),x(lateBy,t(late.length===1?'cs.ar.n_inv_1':'cs.ar.n_inv',{n:late.length})),late.length?'k-wait':'k-ok'),
     tile(t('cs.ar.k_in'),'circle-check',money(inBy,mc('EUR',0)),x(inBy,t(matched.length===1?'cs.ar.n_pay_1':'cs.ar.n_pay',{n:matched.length})),'k-ok'),
     tile(t('cs.ar.k_review'),'inbox',money(revBy,mc('EUR',0)),R.review.length?t('cs.ar.k_review_sub',{n:R.review.length}):t('cs.ar.k_review_none'),R.review.length?'k-wait':'k-ok')]);
-  // Aged debtors per currency: not yet due, then overdue by 1-30, 31-60, 61-90 and over 90 days; never added across currencies.
   const aged=el('div','ml-aged',R.aged.length?R.aged.map((a)=>{const nd=a.not_due_cents,b=a.buckets;const parts=[{l:t('cs.ar.b.not_due'),v:nd},{l:t('cs.ar.b.d30'),v:Math.max(0,b['0-30']-nd)},{l:t('cs.ar.b.d60'),v:b['31-60']},{l:t('cs.ar.b.d90'),v:b['61-90']},{l:t('cs.ar.b.d90p'),v:b['90+']}].map((p)=>Object.assign(p,{t:mc(a.currency,p.v)})).filter((p,k)=>p.v>0||k===0);
     return el('div','ml-ag',[el('b','cc',a.currency),segbar(parts,t('cs.ar.aged_cur',{cur:a.currency}))])}):[chartEmpty(t('cs.ar.none_open'))]);
   const drafts=R.dunning.slice().sort((a,b)=>b.due_on.localeCompare(a.due_on)||a.invoice_no.localeCompare(b.invoice_no));

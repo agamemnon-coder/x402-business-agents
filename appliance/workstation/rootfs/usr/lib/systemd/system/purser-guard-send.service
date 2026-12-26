@@ -1,0 +1,55 @@
+# The guard's events to the owner's own collector (P06-030; src/guardEvents.ts), only while the owner's choice is there:
+# /etc/purser/guard-events.json, which `run0 purser-guard-events on <host>` writes. Without it this never starts. The
+# choice, the log and an optional token (sealed by the owner: systemd-creds encrypt - /etc/credstore.encrypted/
+# purser-guard-token) come in as credentials: the service itself can open nothing else of the machine.
+[Unit]
+Description=Purser guard: send the kept events to the owner's collector
+ConditionPathExists=/etc/purser/guard-events.json
+ConditionPathExists=/var/lib/purser/guard/events.jsonl
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+# P06-016: its own SELinux domain (selinux/purserws.te); the dash: without the module it starts as before.
+SELinuxContext=-system_u:system_r:purserws_send_t:s0
+ExecStart=/usr/bin/node --jitless /usr/lib/purser/workstation/purser-guard-events.mjs send
+LoadCredential=purser-guard-choice:/etc/purser/guard-events.json
+LoadCredential=purser-guard-log:/var/lib/purser/guard/events.jsonl
+ImportCredential=purser-guard-token
+TimeoutStartSec=60
+DynamicUser=yes
+User=purser-guard-send
+Group=purser-guard-send
+StateDirectory=purser-guard-send
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateIPC=yes
+InaccessiblePaths=-/var/lib/purser -/var/lib/purser-gate -/var/lib/purser-vault -/etc/purser
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+SocketBindDeny=any
+DevicePolicy=closed
+KeyringMode=private

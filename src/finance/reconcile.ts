@@ -17,6 +17,7 @@ import { recordExceptions } from "./exceptions.js";
 import type { CardTransaction } from "../airwallex/issuing.js";
 import type { DB } from "../db/open.js";
 import { fromCents } from "../lib/money.js";
+import { movesBack } from "../policy/cards.js";
 import { askRecheck, compareTransfers, transferRows, type Difference, type Returned } from "./reconcileTransfers.js";
 import { pullDeposits, type Deposit } from "../airwallex/deposits.js";
 import { financialTxOn, reconcileLedgerAtAirwallex, type FtBySource } from "./awxFinancialTx.js";
@@ -102,11 +103,11 @@ export async function reconcile(db: DB, src: ReconcileSources, now = new Date())
     const cards = db.prepare("SELECT agent, card_id FROM cards").all() as { agent: string; card_id: string }[];
     for (const c of cards) {
       const theirs = await src.cardTransactions(c.card_id);
-      const ours = db.prepare("SELECT transaction_id, amount_cents, approved FROM card_transactions WHERE card_id = ?").all(c.card_id) as { transaction_id: string; amount_cents: number; approved: number }[];
+      const ours = db.prepare("SELECT transaction_id, amount_cents, approved, money_state FROM card_transactions WHERE card_id = ?").all(c.card_id) as { transaction_id: string; amount_cents: number; approved: number; money_state: string | null }[];
       const byId = new Map(ours.map((o) => [o.transaction_id, o]));
       const seen = new Set<string>();
       for (const t of theirs) {
-        if (/REFUND|REVERSAL|CREDIT/i.test(t.type)) continue;
+        if (movesBack(t)) continue;
         checked++;
         const o = byId.get(t.transactionId) ?? (t.legacyId ? byId.get(t.legacyId) : undefined);
         if (o) seen.add(o.transaction_id);
@@ -114,6 +115,10 @@ export async function reconcile(db: DB, src: ReconcileSources, now = new Date())
           if (t.approved && now.getTime() - Date.parse(t.occurredAt) > SETTLING_MS) {
             differences.push({ area: "card", ref: t.transactionId, ledger: "not recorded", outside: `approved ${t.currency} ${fromCents(t.amountCents)} at ${t.merchant} on the ${c.agent} card` });
           }
+        } else if (o.money_state !== null) {
+          // Settled in part or released: Airwallex's own events say how much (src/policy/cardMoney.ts), and this older list
+          // shows each clearing under the same transaction.
+          continue;
         } else if (o.amount_cents !== t.amountCents || (o.approved === 1) !== t.approved) {
           differences.push({ area: "card", ref: t.transactionId, ledger: `${o.approved ? "approved" : "declined"} ${fromCents(o.amount_cents)}`, outside: `${t.approved ? "approved" : "declined"} ${fromCents(t.amountCents)}` });
         }

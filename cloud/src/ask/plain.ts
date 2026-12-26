@@ -47,12 +47,16 @@ const at = (id: string) => { const i = ASK_ORDER.indexOf(id); return i >= 0 ? i 
 const TOPICS = FAQ.filter((f): f is Faq & { ask: RegExp } => !!f.ask).map((f, i) => ({ f, i })).sort((a, b) => at(a.f.id) - at(b.f.id) || a.i - b.i)
   .map(({ f }) => ({ id: f.id, re: f.ask, en: answerText(f, "en"), nl: answerText(f, "nl"), at: f.check }));
 
+/** Those questions as the page writes them: typed over, each gets its own answer, in its own language, before any rule is tried. */
+const plainly = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const AS_WRITTEN = new Map(FAQ.flatMap((f) => (["en", "nl"] as const).map((lang) => [plainly(f.q[lang]), { id: f.id, lang }] as const)));
+
 export interface PlainAnswer { id: string; lang: AskLang; text: string; title: string; url: string }
 
 /** The plain answer to a question, in its language; null when no rule names it. */
 export function plainAnswer(question: string, lang: AskLang = langOf(question)): PlainAnswer | null {
-  const t = TOPICS.find((x) => x.re.test(question));
-  return t ? { id: t.id, lang, text: t[lang], title: t.at[lang], url: t.at.url } : null;
+  const w = AS_WRITTEN.get(plainly(question)), own = w && TOPICS.find((x) => x.id === w.id), t = own ?? TOPICS.find((x) => x.re.test(question)), l = own ? w.lang : lang;
+  return t ? { id: t.id, lang: l, text: t[l], title: t.at[l], url: t.at.url } : null;
 }
 
 /** Every plain answer, for the tests that hold their words. */

@@ -251,7 +251,7 @@ describe("the worker leg on a ledger: bound with the leg model, both signatures 
 describe("hybrid by default: \"require hybrid approvals\" per company", () => {
   it("a new company: on by default, in force from its first leg; then a classical key's approval is refused", async () => {
     const c = await company();
-    expect(hybridPolicyOf(c.db)).toEqual({ on: true, enforced: false, since: null, how: "on for a new company: in force from its first post-quantum leg" });
+    expect(hybridPolicyOf(c.db)).toEqual({ on: true, enforced: false, since: null, how: "on for a new company: in force from its first post-quantum leg", large_above: null });
     // Before any leg (a device without PRF), the classical key approves: the fallback, not a lock-out.
     const h1 = propose(c.db, "P-0001");
     expect(await approve(c, "P-0001", h1, { hw: c.hw.sign({ challenge: challengeFor(h1), ...C, counter: ++c.n }) })).toMatchObject({ status: "approved" });

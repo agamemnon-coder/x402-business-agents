@@ -1,0 +1,2 @@
+# The owner's own list: a program with exactly this path, size and SHA-256 (purser-programs allow <file>).
+allow perm=execute all : trust=1

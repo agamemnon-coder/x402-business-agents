@@ -1,15 +1,33 @@
 // Text a person does not see on the page (16 Dec 2026). A PDF's text layer holds every text the file draws, also text
-// drawn in the colour of what is behind it, without opacity, in the invisible rendering mode, smaller than a person
-// reads, or under a shape drawn over it later. Read as it is, that text reaches the parser and a model as if the
-// supplier had printed it: another account number, or a sentence that tries to steer its reader, which the approver
-// looking at the page never saw. This file walks each page's drawing operations, names such text, and gives back the
-// text without it. The checks hold an invoice with hidden text for a person (src/ap/checkerCore.ts, hidden_text).
+// drawn in the colour of what is behind it (its fill or its outline), without opacity, in the invisible rendering mode,
+// smaller than a person reads or pressed flat, its letters on one heap, under a shape drawn over it later, outside the
+// clip path it is drawn in, or on a layer that is switched off. Read as it is, that text reaches the parser and a model
+// as if the supplier had printed it: another account number, or a sentence that tries to steer its reader, which the
+// approver looking at the page never saw. This file walks each page's drawing operations, names such text, and gives
+// back the text without it. The checks hold an invoice with hidden text for a person (src/ap/inbox.ts, hidden_text).
 //
-// What it is not: a renderer. It follows fills, transforms, the text state and opacity, enough to tell text from its
-// background where both are plain. Where it cannot tell it says nothing, and the text is read as before:
-//   - text over a picture (a scan with its OCR layer in invisible mode is the common case): the picture is what a
-//     person sees, and whether the layer says the same is the second reader's question (src/ap/secondReader.ts);
-//   - a pattern or shading as fill or background; clipping; blend modes; white text on a page tinted by a picture.
+// A line hides what it is drawn over as far as its width, its ends and its corners reach, whatever its shape (a curve, a
+// rectangle's edge, a dot); thin lines side by side, a broken line and the broad outline of a letter are said not to be
+// checked where they run over text.
+//
+// Whether a point of a letter is seen is worked out from the colours themselves (24 Dec 2026): what lies under the text, from
+// the last opaque shape up, each see-through one laid over the one below; the text on that; and what is drawn over both, by
+// opacity, Multiply or Darken. What counts is the contrast that is left. A gradient counts as the darkest and the lightest
+// colour found along it (not known where it is so much longer than the page that a band may lie between two of those places), a picture under the text as its own dots around that point, and what may not be there both ways. Any other colour
+// the walk does not know (a pattern, a mesh, a picture that did not load) is taken at both its ends, black and white: text
+// counts as seen only where it stands out against all of it.
+//
+// What it is not: a renderer. It follows fills, strokes, clip paths, transforms, the text state, opacity, form boxes and
+// layers that are switched off, and asks at points along each run of text whether its letters can be seen there. Where the
+// drawing does not say (another blend mode, shapes that lie over each other in one see-through group, a soft mask, a pattern as the text's colour or behind it, text on a gradient or a
+// picture that is as light as the text in one place and as dark in another, text that is partly cut off), it says so: `scanned` is false, the text is read as before, and no agent pays the invoice
+// alone (finding text_not_checked). Three things it cannot see at all and does not claim to:
+//   - what a picture says: whether the layer under a scan says the same as the scan is the second reader's question
+//     (src/ap/secondReader.ts);
+//   - the colours of a gradient between the 840 places at which pdf.js reads them, less than a letter's height apart on the
+//     page: a band as thin as a hair there is not seen, nor a drawing of very many such bands;
+//   - what a font draws: a font can draw another letter than the one it says, or none, and a letter drawn over another
+//     one is not taken as covering it (its broad outline is).
 // Notes on a page that are not page content (annotations, form fields, attachments, scripts) are not in the text layer
 // and are not read at all, except by besidePdfText below, for the one question who is named in a file
 // (src/ap/personSearch.ts): what it finds never reaches a parser or a model.
@@ -20,9 +38,13 @@
 // itself.
 
 /** Why a run of text is taken for hidden. */
-export type HiddenWhy = "no_contrast" | "transparent" | "invisible" | "tiny" | "covered";
-/** One run of hidden text: its page (from 1), why, and its own words, capped. Data from the document, never an instruction. */
-export interface HiddenText { page: number; why: HiddenWhy; text: string }
+export const HIDDEN_WHYS = ["no_contrast", "transparent", "invisible", "tiny", "covered", "clipped", "switched_off", "piled"] as const;
+export type HiddenWhy = (typeof HIDDEN_WHYS)[number];
+/**
+ * One run of hidden text: its page (from 1), why, and its own words, capped. Data from the document, never an instruction.
+ * `part` (clipped only): the words cut off at the end of a line most of which a person does see (what that says: ./cutOff.ts).
+ */
+export interface HiddenText { page: number; why: HiddenWhy; text: string; part?: true }
 /** The most hidden runs reported for one document, and the most characters kept of each. */
 export const HIDDEN_MAX_RUNS = 40;
 export const HIDDEN_MAX_CHARS = 200;
@@ -32,32 +54,224 @@ export interface PdfLib { getResolvedPDFJS(): Promise<{ OPS: Record<string, numb
 
 /**
  * The document's text without the text a person does not see, and that text named. A document with no hidden text
- * reads exactly as lib.extractText reads it. A scan that fails (a drawing this walk does not follow) reports nothing
- * and reads the text as before: `scanned` says whether the walk finished.
+ * reads exactly as lib.extractText reads it. `scanned`: the walk finished and could tell for every run of text whether a
+ * person sees it. A walk that fails reports nothing and reads the text as before. `whole`: where words were cut off by a clip
+ * path, the text with them in it: never read as the invoice, only asked what those words say (./cutOff.ts).
  */
-export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(n: number): Promise<unknown> }): Promise<{ text: string; totalPages: number; hidden: HiddenText[]; scanned: boolean; layered: boolean }> {
+export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(n: number): Promise<unknown> }): Promise<{ text: string; totalPages: number; hidden: HiddenText[]; scanned: boolean; layered: boolean; whole?: string }> {
   type M = [number, number, number, number, number, number];
-  interface Painted { box: [number, number, number, number]; color: string | null; alpha: number; at: number }
-  interface Run { text: string; x: number; y: number; size: number; color: string | null; alpha: number; mode: number; at: number }
+  /** A closed shape on the page: its box, and its outline as polygons where it is no upright rectangle ("odd": how those are counted). */
+  interface Shape { box: Box; poly: number[][] | null; odd: boolean; line?: Line }
+  /** One subpath in its own coordinates, its curves in short straight pieces: `soft`, a point inside a curve; `closed`, its end joined to its start. */
+  interface Trace { pts: number[]; soft: boolean[]; closed: boolean }
+  /** What a stroke paints: its subpaths, half its width, and its ends and corners as the drawing sets them, all in the path's own coordinates (`inv` leads there from the page). */
+  interface Line { inv: M; half: number; cap: number; join: number; limit: number; paths: Trace[] }
+  /** The clip paths in force, innermost first. `sure` false: one this walk cannot follow is among them. */
+  interface Clips { shape: Shape; up: Clips | null; n: number }
+  /** A colour, each part from 0 to 1; null: not known. */
+  type RGB = [number, number, number];
+  /** How ink is laid over what is there: over it, darkening it in one of two ways, or in a way this walk does not follow. */
+  type Laid = "over" | "multiply" | "darken" | "other";
+  /** What something is painted with: a colour as the drawing gives it, a gradient between two (`gaps`: it need not fill its area), or null: not known. */
+  type Ink = string | { ends: [RGB, RGB]; gaps: boolean } | null;
+  /** A picture: its dots once they are known (`px`), and where they lie (`inv` leads there from the page). */
+  interface Dots { id: unknown; inv: M; px: { width: number; height: number; kind: number; data: ArrayLike<number> } | null; last?: { x: number; y: number; far: number; dots: { c: RGB; alpha: number }[] } }
+  /**
+   * `group`: the group it is drawn in, where that one is laid on the page as one thing (./State). `color`: the darkest and the
+   * lightest it can be. `gaps`: there may be nothing of it at a point of its shape.
+   */
+  interface Painted { shape: Shape; clips: Clips | null; sure: boolean; color: [RGB, RGB] | null; gaps: boolean; dots: Dots | null; alpha: number; at: number; picture: boolean; laid: Laid; group: number; thin: boolean }
+  /** One letter under a clip path: two points on it, at its foot and its middle. */
+  interface Letter { s: string; x: number; y: number; x2: number; y2: number }
+  /** What a clip path leaves of a run: the words cut off or cut through, the words a person sees whole, and the points on those. */
+  interface Cut { cut: string; rest: string; most: boolean; points: [number, number][] }
+  /** One run of text: the points on its letters that are asked about (`letters`: all of them, under a clip path), its em's height and width on the page, and how it is painted. */
+  interface Run { text: string; y: number; size: number; high: number; wide: number; points: [number, number][]; letters: Letter[] | null; paints: { color: RGB | null; alpha: number }[]; laid: Laid; group: number; none: boolean; heap: boolean; off: boolean; sized: boolean; sure: boolean; clips: Clips | null; at: number }
+  /** What pdf.js keeps of a page beside its operations: fonts, pictures, gradients. */
+  interface Kept { get(id: unknown, then?: (o: unknown) => void): unknown; has?(id: unknown): boolean }
   interface Item { str: string; hasEOL: boolean; transform: number[] }
+  type Box = [number, number, number, number];
   const MAX_RUNS = 40, MAX_CHARS = 200, TINY = 2, CONTRAST = 1.12, CLEAR = 0.05, OPAQUE = 0.95;
-  // The most text-against-shape comparisons made for one page: a drawing made to stall the walk (very many shapes times
-  // very many runs of text) is not judged by colour or cover; the checks that need no shape still run.
-  const MAX_COMPARE = 4_000_000;
+  // The most text-against-shape comparisons made for one page, and the most steps of any other kind for one document: a
+  // drawing made to stall the walk (very many shapes times very many runs of text) is not judged by what is under or over
+  // its text, and is said not to be checked; the checks that need no shape still run.
+  const MAX_COMPARE = 4_000_000, MAX_STEPS = 20_000_000, MAX_CLIPS = 60, MAX_POINTS = 48;
+  // How many places along a gradient pdf.js takes its colours at, and how far apart those may lie on the page (in points)
+  // for a band between two of them to be thinner than any letter. What one dot of a picture costs, in steps: two colours mixed.
+  const PLACES = 840, APART = 2.5, DOT = 10;
   const mul = (m: M, n: M): M => [m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3], m[2] * n[0] + m[3] * n[2], m[2] * n[1] + m[3] * n[3], m[4] * n[0] + m[5] * n[2] + n[4], m[4] * n[1] + m[5] * n[3] + n[5]];
   const at = (m: M, x: number, y: number): [number, number] => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
   const scale = (m: M): number => Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
-  const lum = (hex: string): number | null => {
-    const h = /^#([0-9a-f]{6})$/i.exec(hex);
-    if (!h) return null;
-    const c = [0, 2, 4].map((i) => parseInt(h[1]!.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
-    return 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
+  /** The most a transform makes a length longer. */
+  const most = (m: M): number => { const s = m[0] ** 2 + m[1] ** 2 + m[2] ** 2 + m[3] ** 2, d = m[0] * m[3] - m[1] * m[2]; return Math.sqrt((s + Math.sqrt(Math.max(0, s * s - 4 * d * d))) / 2); };
+  const BLACK: RGB = [0, 0, 0], WHITE: RGB = [1, 1, 1];
+  const lum = (c: RGB): number => { const [x, y, z] = c.map((v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4))); return 0.2126 * x! + 0.7152 * y! + 0.0722 * z!; };
+  const contrast = (a: RGB, b: RGB): number => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  /** What a colour leaves of what is there. */
+  const lay = (there: RGB, c: RGB, alpha: number, laid: Laid): RGB => {
+    const one = (t: number, v: number): number => t + ((laid === "multiply" ? t * v : laid === "darken" ? Math.min(t, v) : v) - t) * alpha;
+    return [one(there[0], c[0]), one(there[1], c[1]), one(there[2], c[2])];
   };
-  const contrast = (a: string, b: string): number | null => {
-    const x = lum(a), y = lum(b);
-    return x === null || y === null ? null : (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  const darkest = (a: RGB, b: RGB): RGB => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2])];
+  const lightest = (a: RGB, b: RGB): RGB => [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.max(a[2], b[2])];
+  const same = (a: RGB, b: RGB): boolean => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+  const inside = (b: Box, x: number, y: number): boolean => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3];
+  let steps = 0;
+  /** Whether a point lies in a shape: its box, then its outline by winding number (or even-odd). */
+  const holds = (s: Shape, x: number, y: number): boolean => {
+    steps++;
+    if (!inside(s.box, x, y)) return false;
+    if (s.line) return onLine(s.line, x, y);
+    if (!s.poly) return true;
+    let turns = 0, crossed = 0;
+    for (const p of s.poly) {
+      if (steps > MAX_STEPS) return false; // the run it was asked for is then said not to be checked
+      steps += p.length / 2;
+      for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+        const x0 = p[j]!, y0 = p[j + 1]!, x1 = p[i]!, y1 = p[i + 1]!;
+        if (y0 > y === y1 > y || x >= ((x1 - x0) * (y - y0)) / (y1 - y0) + x0) continue;
+        crossed++; turns += y1 > y0 ? 1 : -1;
+      }
+    }
+    return s.odd ? crossed % 2 === 1 : turns !== 0;
   };
-  const inside = (b: [number, number, number, number], x: number, y: number): boolean => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3];
+  /** Whether a stroke paints a point: along one of its pieces, at an end, or in a corner. */
+  const onLine = (l: Line, px: number, py: number): boolean => {
+    const [x, y] = at(l.inv, px, py), h = l.half;
+    const near = (qx: number, qy: number): boolean => (x - qx) ** 2 + (y - qy) ** 2 <= h * h;
+    for (const { pts, soft, closed } of l.paths) {
+      const n = pts.length / 2;
+      if (steps > MAX_STEPS) return false; // the run it was asked for is then said not to be checked
+      steps += n / 2;
+      // A line of no length: a dot, round or square, or nothing.
+      if (n === 1) { if (l.cap === 1 ? near(pts[0]!, pts[1]!) : l.cap === 2 && Math.abs(x - pts[0]!) <= h && Math.abs(y - pts[1]!) <= h) return true; continue; }
+      for (let i = 0; i < (closed ? n : n - 1); i++) {
+        const j = (i + 1) % n, x0 = pts[i * 2]!, y0 = pts[i * 2 + 1]!, dx = pts[j * 2]! - x0, dy = pts[j * 2 + 1]! - y0, d = Math.hypot(dx, dy);
+        const ux = dx / d, uy = dy / d, qx = x - x0, qy = y - y0, along = qx * ux + qy * uy, first = !closed && i === 0, last = !closed && i === n - 2;
+        if (Math.abs(qx * uy - qy * ux) <= h && along >= (first && l.cap === 2 ? -h : 0) && along <= d + (last && l.cap === 2 ? h : 0)) return true;
+        if (first) { if (l.cap === 1 && near(x0, y0)) return true; }
+        else {
+          // The corner where this piece begins: round, or the wedge between the outer edges, cut off (bevel) or to its point (miter).
+          if (soft[i] || l.join === 1) { if (near(x0, y0)) return true; }
+          else {
+            const k = (i + n - 1) % n, ex = x0 - pts[k * 2]!, ey = y0 - pts[k * 2 + 1]!, e = Math.hypot(ex, ey), vx = ex / e, vy = ey / e;
+            const turn = vx * uy - vy * ux, side = turn > 0 ? -1 : 1, c = vx * ux + vy * uy;
+            const ax = -vy * side, ay = vx * side, bx = -uy * side, by = ux * side;
+            if (turn && (ax * qy - ay * qx) * turn >= 0 && (qx * by - qy * bx) * turn >= 0 && 1 + c > 1e-9) {
+              const a = qx * ax + qy * ay, b = qx * bx + qy * by;
+              if (l.join === 0 && Math.sqrt(2 / (1 + c)) <= l.limit ? a <= h && b <= h : a + b <= h * (1 + c)) return true;
+            }
+          }
+        }
+        if (last && l.cap === 1 && near(x0 + dx, y0 + dy)) return true;
+      }
+    }
+    return false;
+  };
+  const clipped = (c: Clips | null, x: number, y: number): boolean => { for (let k = c; k; k = k.up) if (!holds(k.shape, x, y)) return true; return false; };
+  /** The upright box of a rectangle under a transform; null where it does not stay upright. */
+  const shapeOf = (corners: [number, number][], poly: number[][] | null, odd: boolean): Shape => {
+    const box: Box = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const [x, y] of corners) { if (x < box[0]) box[0] = x; if (y < box[1]) box[1] = y; if (x > box[2]) box[2] = x; if (y > box[3]) box[3] = y; }
+    return { box, poly, odd };
+  };
+  const rect = (m: M, x0: number, y0: number, x1: number, y1: number): Shape => {
+    const c = [at(m, x0, y0), at(m, x1, y0), at(m, x1, y1), at(m, x0, y1)];
+    return shapeOf(c, Math.abs(m[1]) + Math.abs(m[2]) < 1e-9 || Math.abs(m[0]) + Math.abs(m[3]) < 1e-9 ? null : [c.flat()], false);
+  };
+  /** A path as pdf.js gives it ([op, x, y, ...]) as its subpaths; null: not in that form, or a curve too wide to follow. */
+  const traced = (m: M, data: ArrayLike<number> | null | undefined): Trace[] | null => {
+    if (!data || typeof data.length !== "number") return null;
+    const all: Trace[] = [], long = most(m);
+    let cur: Trace | null = null, drawn = false, x = 0, y = 0, sx = 0, sy = 0;
+    const end = (closed: boolean): void => {
+      if (cur && (drawn || closed)) {
+        const p = cur.pts;
+        if (closed && p.length > 2 && p[0] === p[p.length - 2] && p[1] === p[p.length - 1]) { p.length -= 2; cur.soft.length--; }
+        cur.closed = closed && p.length > 2;
+        all.push(cur);
+      }
+      cur = null; drawn = false;
+    };
+    const put = (px: number, py: number, soft: boolean): void => {
+      if (!cur) cur = { pts: [x, y], soft: [false], closed: false };
+      drawn = true;
+      if (px !== x || py !== y) { cur.pts.push(px, py); cur.soft.push(soft); }
+      x = px; y = py;
+    };
+    for (let i = 0; i < data.length;) {
+      steps++;
+      const op = data[i++]!;
+      if (op === 0) { end(false); x = sx = data[i]!; y = sy = data[i + 1]!; i += 2; cur = { pts: [x, y], soft: [false], closed: false }; }
+      else if (op === 1) { put(data[i]!, data[i + 1]!, false); i += 2; }
+      else if (op === 2 || op === 3) {
+        const c = [x, y, ...Array.from({ length: op === 2 ? 6 : 4 }, (_v, k) => data[i + k]!)];
+        let bend = 0;
+        for (let k = 0; k + 5 < c.length; k += 2) bend = Math.max(bend, Math.hypot(c[k]! - 2 * c[k + 2]! + c[k + 4]!, c[k + 1]! - 2 * c[k + 3]! + c[k + 5]!) * long);
+        // As many pieces as keep them within half a point of the curve, wherever it goes.
+        const n = Math.max(8, Math.ceil(Math.sqrt((op === 2 ? 1.5 : 0.5) * bend)));
+        if (!(n <= 400)) return null;
+        steps += n;
+        // Its first and last piece begin and end in a very short one, so a corner there turns as the curve itself does.
+        for (let k = 0; k <= n + 1; k++) {
+          const t = k === 0 ? 0.01 / n : k === n ? 1 - 0.01 / n : k > n ? 1 : k / n, u = 1 - t;
+          const on = (o: number): number => (k > n ? c[c.length - 2 + o]! : op === 2 ? u * u * u * c[o]! + 3 * u * u * t * c[2 + o]! + 3 * u * t * t * c[4 + o]! + t * t * t * c[6 + o]! : u * u * c[o]! + 2 * u * t * c[2 + o]! + t * t * c[4 + o]!);
+          put(on(0), on(1), k <= n);
+        }
+        i += op === 2 ? 6 : 4;
+      } else if (op === 4) { end(true); x = sx; y = sy; }
+      else return null;
+    }
+    end(false);
+    return all.every((t) => t.pts.every((v) => Number.isFinite(v))) ? all : null;
+  };
+  /** What a fill or a clip path of these subpaths covers: polygons on the page. */
+  const outline = (m: M, path: Trace[] | null, odd: boolean): Shape | null => {
+    if (!path) return null;
+    const all: [number, number][] = [], polys: number[][] = [];
+    for (const { pts } of path) { const p: number[] = []; for (let i = 0; i < pts.length; i += 2) { const q = at(m, pts[i]!, pts[i + 1]!); p.push(q[0], q[1]); all.push(q); } polys.push(p); }
+    // One upright rectangle is its box: four corners (or five, the first again), each side along an axis.
+    const one = polys.length === 1 ? polys[0]! : null, n = one ? one.length / 2 : 0;
+    const upright = !!one && (n === 4 || (n === 5 && Math.abs(one[0]! - one[8]!) + Math.abs(one[1]! - one[9]!) < 1e-6))
+      && [0, 1, 2, 3].every((k) => { const e = ((k + 1) % 4) * 2, dx = Math.abs(one[k * 2]! - one[e]!), dy = Math.abs(one[k * 2 + 1]! - one[e + 1]!); return Math.min(dx, dy) < 1e-6; });
+    return shapeOf(all, upright ? null : polys, odd);
+  };
+  /** What a stroke of these subpaths covers, exactly; null: nothing, its page is pressed flat. */
+  const stroked = (m: M, path: Trace[], o: { half: number; cap: number; join: number; limit: number }): Shape | null => {
+    const det = m[0] * m[3] - m[1] * m[2];
+    if (!(Math.abs(det) > 1e-12)) return null;
+    // How far beyond its points it reaches: half its width, a square end's corner, the point of a sharp corner.
+    let far = o.cap === 2 ? 1.4143 : 1;
+    if (o.join === 0) for (const { pts, soft, closed } of path) {
+      const n = pts.length / 2;
+      steps += n / 2;
+      for (let i = closed ? 0 : 1; n > 2 && i < (closed ? n : n - 1); i++) {
+        if (soft[i]) continue;
+        const a = ((i + n - 1) % n) * 2, b = i * 2, c = ((i + 1) % n) * 2, vx = pts[b]! - pts[a]!, vy = pts[b + 1]! - pts[a + 1]!, ux = pts[c]! - pts[b]!, uy = pts[c + 1]! - pts[b + 1]!;
+        const point = Math.sqrt(2 / Math.max(1e-9, 1 + (vx * ux + vy * uy) / (Math.hypot(vx, vy) * Math.hypot(ux, uy))));
+        if (point <= o.limit && point > far) far = point;
+      }
+    }
+    const all: [number, number][] = [];
+    for (const { pts } of path) for (let i = 0; i < pts.length; i += 2) all.push(at(m, pts[i]!, pts[i + 1]!));
+    const { box } = shapeOf(all, null, false), dx = o.half * far * Math.hypot(m[0], m[2]), dy = o.half * far * Math.hypot(m[1], m[3]);
+    const inv: M = [m[3] / det, -m[1] / det, -m[2] / det, m[0] / det, (m[2] * m[5] - m[3] * m[4]) / det, (m[1] * m[4] - m[0] * m[5]) / det];
+    return { box: [box[0] - dx, box[1] - dy, box[2] + dx, box[3] + dy], poly: null, odd: false, line: { inv, ...o, paths: path } };
+  };
+  /** The pieces of a thin stroke that come near a box on the page, for the many points asked about there; null: none. */
+  const nearby = (s: Shape, b: Box): Shape | null => {
+    const l = s.line!, c = [at(l.inv, b[0], b[1]), at(l.inv, b[2], b[1]), at(l.inv, b[2], b[3]), at(l.inv, b[0], b[3])], r = l.half * 1.5;
+    const x0 = Math.min(...c.map((q) => q[0])) - r, x1 = Math.max(...c.map((q) => q[0])) + r, y0 = Math.min(...c.map((q) => q[1])) - r, y1 = Math.max(...c.map((q) => q[1])) + r, paths: Trace[] = [];
+    for (const t of l.paths) {
+      const p = t.pts, n = p.length / 2;
+      steps += n / 4;
+      for (let i = 0; i < (t.closed ? n : n - 1); i++) {
+        const a = i * 2, e = ((i + 1) % n) * 2;
+        if (Math.max(p[a]!, p[e]!) >= x0 && Math.min(p[a]!, p[e]!) <= x1 && Math.max(p[a + 1]!, p[e + 1]!) >= y0 && Math.min(p[a + 1]!, p[e + 1]!) <= y1) paths.push({ pts: [p[a]!, p[a + 1]!, p[e]!, p[e + 1]!], soft: [false, false], closed: false });
+      }
+    }
+    return paths.length ? { ...s, line: { ...l, paths } } : null;
+  };
   const squeeze = (s: string): string => s.replace(/\s+/g, "");
   const merged = (texts: string[]): string => texts.join("\n").replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n");
 
@@ -65,110 +279,502 @@ export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(
   const hidden: HiddenText[] = [];
   // A page that is a picture with text in the invisible mode under it (a searchable scan): the layer is read, and the
   // caller is told, because what a person sees there is the picture.
-  let layered = false;
-  let texts: string[];
+  let layered = false, sure = true;
+  let texts: string[], whole: string | undefined;
   try {
     const { OPS } = await lib.getResolvedPDFJS();
     const FILLS = new Set([OPS.fill, OPS.eoFill, OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]);
-    const IMAGES = new Set([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageMaskXObject, OPS.paintImageXObjectRepeat, OPS.paintImageMaskXObjectRepeat, OPS.paintImageMaskXObjectGroup, OPS.paintInlineImageXObjectGroup, OPS.paintSolidColorImageMask].filter((v) => v !== undefined));
-    const pages: string[] = [];
+    const ODD = new Set([OPS.eoFill, OPS.eoFillStroke, OPS.closeEOFillStroke]);
+    const STROKES = new Set([OPS.stroke, OPS.closeStroke, OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]);
+    const IMAGES = new Set([OPS.paintImageXObject, OPS.paintInlineImageXObject].filter((v) => v !== undefined));
+    const layers = await (pdf as { getOptionalContentConfig?: () => Promise<{ isVisible(g: unknown): boolean }> }).getOptionalContentConfig?.();
+    const pages: string[] = [], full: (string | null)[] = [];
+    let cutAny = false;
     for (let p = 1; p <= pdf.numPages; p++) {
-      const page = (await pdf.getPage(p)) as { getOperatorList(): Promise<{ fnArray: number[]; argsArray: unknown[][] }>; getTextContent(): Promise<{ items: Item[] }> };
+      const page = (await pdf.getPage(p)) as { commonObjs?: Kept; objs?: Kept; getOperatorList(): Promise<{ fnArray: number[]; argsArray: unknown[][] }>; getTextContent(): Promise<{ items: Item[] }> };
       const ops = await page.getOperatorList();
-      let ctm: M = [1, 0, 0, 1, 0, 0], tm: M = [1, 0, 0, 1, 0, 0], fill: string | null = "#000000", alpha = 1, mode = 0, size = 0, leading = 0;
-      const stack: { ctm: M; fill: string | null; alpha: number; mode: number; size: number; leading: number }[] = [];
-      const painted: Painted[] = [];
+      const kept = (id: unknown): Kept | undefined => (typeof id === "string" && id.startsWith("g_") ? page.commonObjs : page.objs);
+      /**
+       * What q and Q keep. `group`: the opacity of the groups around; `laid`: how it is laid; `masked`: under a soft mask.
+       * `one`: the outermost group around that is laid on the page as one thing (see-through, blended or knocked out; 0: none);
+       * `as`: how that one is laid; `base`: the coordinates a pattern is drawn in; `apart`: in a group that does not see the page under it, where a blend blends with nothing.
+       */
+      interface State { ctm: M; fill: Ink; stroke: Ink; alpha: number; strokeAlpha: number; group: number; laid: Laid; one: number; as: Laid; apart: boolean; masked: boolean; base: M; clips: Clips | null; clipSure: boolean; line: number; cap: number; join: number; limit: number; broken: boolean; font: Font; mode: number; size: number | null; across: number; rise: number; letter: number; word: number; leading: number }
+      /** What a font says of its own measure: its glyphs' unit on the em, and whether it is written downwards. */
+      interface Font { unit: number; down: boolean }
+      const FONT: Font = { unit: 0.001, down: false }, fonts = new Map<unknown, Font>();
+      const fontOf = (id: unknown): Font => {
+        let f = fonts.get(id);
+        if (!f) {
+          f = FONT;
+          try { const o = page.commonObjs?.get(id) as { fontMatrix?: number[]; isType3Font?: boolean; vertical?: boolean } | undefined; if (o) f = { unit: o.isType3Font && o.fontMatrix?.[0] ? Math.abs(o.fontMatrix[0]) : 0.001, down: o.vertical === true }; } catch { /* a font that did not load: the usual measure */ }
+          fonts.set(id, f);
+        }
+        return f;
+      };
+      let g: State = { ctm: [1, 0, 0, 1, 0, 0], fill: "#000000", stroke: "#000000", alpha: 1, strokeAlpha: 1, group: 1, laid: "over", one: 0, as: "over", apart: false, masked: false, base: [1, 0, 0, 1, 0, 0], clips: null, clipSure: true, line: 1, cap: 0, join: 0, limit: 10, broken: false, font: FONT, mode: 0, size: null, across: 1, rise: 0, letter: 0, word: 0, leading: 0 };
+      const stack: State[] = [];
+      const push = (): void => { stack.push(g); g = { ...g }; };
+      const pop = (): void => { const s = stack.pop(); if (s) g = s; };
+      // The text line's matrix, and how far along it the next run starts.
+      let tm: M = [1, 0, 0, 1, 0, 0], along = 0, letters = false, notes = 0;
+      const shown: boolean[] = [];
+      /** What is drawn, in order; `lines`: the thin ones among it, none of which hides text by itself. */
+      const painted: Painted[] = [], lines: Painted[] = [];
       const runs: Run[] = [];
-      let picture = false;
+      let waiting: "clip" | "eoClip" | null = null;
+      const clip = (s: Shape | null): void => {
+        if (!s || (g.clips?.n ?? 0) >= MAX_CLIPS) g.clipSure = false;
+        else g.clips = { shape: s, up: g.clips, n: (g.clips?.n ?? 0) + 1 };
+      };
+      /** How what is drawn now is laid on the page. */
+      const laying = (): Laid => (g.laid === "over" ? g.as : g.one || g.apart ? "other" : g.laid);
+      const rgb = (hex: Ink): RGB | null => { const h = typeof hex === "string" && /^#([0-9a-f]{6})$/i.exec(hex); return h ? ([0, 2, 4].map((i) => parseInt(h[1]!.slice(i, i + 2), 16) / 255) as RGB) : null; };
+      const ends = (ink: Ink): [RGB, RGB] | null => { if (ink && typeof ink === "object") return ink.ends; const c = rgb(ink); return c && [c, c]; };
+      const gradients = new Map<unknown, { ink: Ink; long: number }>();
+      /**
+       * A gradient by its name (axial or radial), drawn under this transform: the darkest and the lightest its colours make.
+       * Null: any other shading or pattern, and one so long on the page that a letter fits between two places its colours are known at.
+       */
+      const gradient = (id: unknown, m: M): Ink => {
+        const had = gradients.get(id);
+        if (had) return had.long * most(m) <= PLACES * APART ? had.ink : null;
+        let ink: Ink = null, long = Infinity;
+        try {
+          const o = kept(id)?.has?.(id) ? (kept(id)!.get(id) as unknown[]) : null, stops = Array.isArray(o) && o[0] === "RadialAxial" && Array.isArray(o[3]) ? (o[3] as [number, string][]).map((x) => x[1]) : [];
+          steps += stops.length;
+          if (Array.isArray(o)) { const [p0, p1] = [o[4], o[5]] as number[][]; long = Math.hypot(p1![0]! - p0![0]!, p1![1]! - p0![1]!) + Math.abs(Number(o[7] ?? 0) - Number(o[6] ?? 0)); }
+          const all = stops.map(rgb), known = all.filter((c): c is RGB => c !== null);
+          // Beyond its ends it may stop, a round one always may, and a box of its own cuts it off.
+          if (known.length && all.every((c, k) => c || stops[k] === "transparent")) ink = { ends: [known.reduce(darkest), known.reduce(lightest)], gaps: known.length < all.length || (o as unknown[])[1] !== "axial" || !!(o as unknown[])[2] };
+        } catch { /* not kept: its colour is not known */ }
+        gradients.set(id, { ink, long });
+        return long * most(m) <= PLACES * APART ? ink : null;
+      };
+      /** Where a gradient that is a colour lies: by its own matrix, in the coordinates of what is drawn around it. */
+      const patternAt = (m: unknown): M => ((Array.isArray(m) || ArrayBuffer.isView(m)) && (m as ArrayLike<number>).length === 6 ? mul(Array.from(m as ArrayLike<number>) as unknown as M, g.base) : g.base);
+      /** Where a picture's dots lie, drawn in the unit square of the transform in force. One picture in one place is one of these. */
+      const placed = new Map<unknown, Map<string, Dots | null>>();
+      const dotsOf = (id: unknown): Dots | null => {
+        const m = g.ctm, det = m[0] * m[3] - m[1] * m[2], key = m.join();
+        let all = placed.get(id);
+        if (!all) placed.set(id, (all = new Map()));
+        if (!all.has(key)) all.set(key, Math.abs(det) > 1e-12 ? { id, px: null, inv: [m[3] / det, -m[1] / det, -m[2] / det, m[0] / det, (m[2] * m[5] - m[3] * m[4]) / det, (m[1] * m[4] - m[0] * m[5]) / det] } : null);
+        return all.get(key)!;
+      };
+      const paint = (shape: Shape, color: Ink, alpha: number, i: number, o: { picture?: true; thin?: boolean; sure?: boolean; gaps?: true; dots?: Dots | null } = {}): void => {
+        // However little it is: many of them make a panel, or a cover.
+        if (!shown.includes(false) && alpha * g.group > 0) (o.thin ? lines : painted).push({ shape, clips: g.clips, sure: g.clipSure && !g.masked && o.sure !== false, color: ends(color), gaps: !!o.gaps || (typeof color === "object" && !!color?.gaps), dots: o.dots ?? null, alpha: Math.min(1, alpha * g.group), at: i, picture: !!o.picture, laid: laying(), group: g.one, thin: !!o.thin });
+      };
+      /** Half a line's width on the page, where it is widest: no line is drawn thinner than a hair. */
+      const halfLine = (): number => Math.max(0.25, (g.line * most(g.ctm)) / 2);
+      /** Whether a line is broken by more than a hair: what stands in its gaps may be seen. */
+      const dashed = (v: unknown): boolean => {
+        const all = Array.isArray(v) ? v.map(Number) : [], on = all.length % 2 ? [...all, ...all] : all;
+        return on.reduce((n, x, k) => n + (k % 2 ? x : 0), 0) > 0.1 * on.reduce((n, x) => n + x, 0);
+      };
+      const color = (v: unknown): string | null => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : null);
+      const move = (x: number, y: number): void => { tm = [tm[0], tm[1], tm[2], tm[3], tm[4] + x * tm[0] + y * tm[2], tm[5] + x * tm[1] + y * tm[3]]; along = 0; };
       for (let i = 0; i < ops.fnArray.length; i++) {
         const fn = ops.fnArray[i], a = ops.argsArray[i] ?? [];
-        if (fn === OPS.save || fn === OPS.paintFormXObjectBegin) {
-          stack.push({ ctm, fill, alpha, mode, size, leading });
-          const m = fn === OPS.paintFormXObjectBegin ? (a[0] as number[] | null) : null;
-          if (m && m.length === 6) ctm = mul(m as unknown as M, ctm);
-        } else if (fn === OPS.restore || fn === OPS.paintFormXObjectEnd) {
-          const s = stack.pop();
-          if (s) ({ ctm, fill, alpha, mode, size, leading } = s);
-        } else if (fn === OPS.transform) ctm = mul(a as unknown as M, ctm);
-        else if (fn === OPS.setFillRGBColor) fill = typeof a[0] === "string" ? a[0] : null;
-        // A pattern, a shading or a colour space this walk does not follow: the colour is not known.
-        else if (fn === OPS.setFillColorN || fn === OPS.setFillColor || fn === OPS.setFillGray || fn === OPS.setFillCMYKColor || fn === OPS.setFillColorSpace || fn === OPS.setFillTransparent) fill = null;
-        else if (fn === OPS.setGState) { for (const [k, v] of (a[0] as [string, unknown][] | undefined) ?? []) if (k === "ca" && typeof v === "number") alpha = v; }
+        if (fn === OPS.save) push();
+        else if (fn === OPS.restore) pop();
+        else if (fn === OPS.paintFormXObjectBegin) {
+          push();
+          const m = a[0] as number[] | null, b = a[1] as number[] | null;
+          if (m && m.length === 6) g.ctm = mul(m as unknown as M, g.ctm);
+          g.base = g.ctm;
+          if (b && b.length === 4) clip(rect(g.ctm, b[0]!, b[1]!, b[2]!, b[3]!));
+        } else if (fn === OPS.paintFormXObjectEnd) pop();
+        else if (fn === OPS.beginGroup) {
+          // A group is drawn apart and laid on the page with the opacity it was called with: inside, opacity starts at 1.
+          push();
+          const o = a[0] as { smask?: unknown; isolated?: boolean; knockout?: boolean } | undefined, as = laying();
+          if (g.alpha < 1 || as !== g.as || o?.knockout) { g.one ||= i + 1; g.as = as; }
+          if (o?.isolated) g.apart = true;
+          g.group *= g.alpha; g.alpha = 1; g.strokeAlpha = 1; g.laid = "over";
+          if (o?.smask) g.masked = true;
+        } else if (fn === OPS.endGroup) pop();
+        // A note on the page (a stamp, a form field) is drawn over it, and its own words are not in the text layer.
+        else if (fn === OPS.beginAnnotation) {
+          push(); notes++;
+          const t = a[2] as number[] | undefined, m = a[3] as number[] | undefined;
+          Object.assign(g, { ctm: [1, 0, 0, 1, 0, 0], clips: null, clipSure: true, alpha: 1, strokeAlpha: 1, group: 1, laid: "over", one: 0, as: "over", apart: false, masked: false, line: 1, cap: 0, join: 0, limit: 10, broken: false } satisfies Partial<State>);
+          if (t?.length === 6) g.ctm = mul(t as unknown as M, g.ctm);
+          if (m?.length === 6) g.ctm = mul(m as unknown as M, g.ctm);
+          g.base = g.ctm;
+        } else if (fn === OPS.endAnnotation) { pop(); notes = Math.max(0, notes - 1); }
+        else if (fn === OPS.beginMarkedContent) shown.push(true);
+        else if (fn === OPS.beginMarkedContentProps) {
+          let on = true;
+          if (a[0] === "OC") { if (layers) on = layers.isVisible(a[1]); else sure = false; }
+          shown.push(on);
+        } else if (fn === OPS.endMarkedContent) shown.pop();
+        else if (fn === OPS.transform) g.ctm = mul(a as unknown as M, g.ctm);
+        else if (fn === OPS.setFillRGBColor) g.fill = color(a[0]);
+        else if (fn === OPS.setStrokeRGBColor) g.stroke = color(a[0]);
+        else if (fn === OPS.setFillColorN && a[0] === "Shading") g.fill = gradient(a[1], patternAt(a[2]));
+        else if (fn === OPS.setStrokeColorN && a[0] === "Shading") g.stroke = gradient(a[1], patternAt(a[2]));
+        // A pattern, or a colour space this walk does not follow: the colour is not known.
+        else if (fn === OPS.setFillColorN || fn === OPS.setFillColor || fn === OPS.setFillGray || fn === OPS.setFillCMYKColor || fn === OPS.setFillColorSpace) g.fill = null;
+        else if (fn === OPS.setStrokeColorN || fn === OPS.setStrokeColor || fn === OPS.setStrokeGray || fn === OPS.setStrokeCMYKColor || fn === OPS.setStrokeColorSpace) g.stroke = null;
+        else if (fn === OPS.setFillTransparent) g.fill = "none";
+        else if (fn === OPS.setStrokeTransparent) g.stroke = "none";
+        else if (fn === OPS.setLineWidth) g.line = Math.abs(Number(a[0]));
+        else if (fn === OPS.setLineCap) g.cap = Number(a[0]);
+        else if (fn === OPS.setLineJoin) g.join = Number(a[0]);
+        else if (fn === OPS.setMiterLimit) g.limit = Number(a[0]);
+        else if (fn === OPS.setDash) g.broken = dashed(a[0]);
+        else if (fn === OPS.setGState) {
+          for (const [k, v] of (a[0] as [string, unknown][] | undefined) ?? []) {
+            if (k === "ca" && typeof v === "number") g.alpha = v;
+            else if (k === "CA" && typeof v === "number") g.strokeAlpha = v;
+            else if (k === "LW") g.line = Math.abs(Number(v));
+            else if (k === "LC") g.cap = Number(v);
+            else if (k === "LJ") g.join = Number(v);
+            else if (k === "ML") g.limit = Number(v);
+            else if (k === "D") g.broken = dashed((v as unknown[] | null)?.[0]);
+            else if (k === "SMask") g.masked = !!v;
+            else if (k === "BM") g.laid = v === "source-over" ? "over" : v === "multiply" || v === "darken" ? v : "other";
+            else if (k === "Font" && Array.isArray(v)) { g.font = fontOf(v[0]); g.size = Math.abs(Number(v[1])); }
+          }
+        } else if (fn === OPS.clip) waiting = "clip";
+        else if (fn === OPS.eoClip) waiting = "eoClip";
         else if (fn === OPS.constructPath) {
-          const box = a[2] as ArrayLike<number> | null;
-          if (FILLS.has(a[0] as number) && box && box.length === 4) {
-            const [x0, y0] = at(ctm, box[0]!, box[1]!), [x1, y1] = at(ctm, box[2]!, box[3]!);
-            painted.push({ box: [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)], color: fill, alpha, at: i });
+          const how = a[0] as number, data = (a[1] as ArrayLike<number>[] | null)?.[0], b = a[2] as ArrayLike<number> | null;
+          const boxed = b && b.length === 4 && [0, 1, 2, 3].every((k) => Number.isFinite(b[k]!)) ? rect(g.ctm, b[0]!, b[1]!, b[2]!, b[3]!) : null;
+          const path = traced(g.ctm, data);
+          if (FILLS.has(how) && g.fill !== "none") {
+            const s = outline(g.ctm, path, ODD.has(how));
+            if (s ?? boxed) paint((s ?? boxed)!, g.fill, g.alpha, i, { sure: !!s });
           }
-        } else if (IMAGES.has(fn!)) {
-          picture = true;
-          const c = [at(ctm, 0, 0), at(ctm, 1, 0), at(ctm, 0, 1), at(ctm, 1, 1)];
-          painted.push({ box: [Math.min(...c.map((q) => q[0])), Math.min(...c.map((q) => q[1])), Math.max(...c.map((q) => q[0])), Math.max(...c.map((q) => q[1]))], color: null, alpha: 1, at: i });
-        } else if (fn === OPS.beginText) tm = [1, 0, 0, 1, 0, 0];
-        else if (fn === OPS.setTextMatrix) { const m = (Array.isArray(a[0]) || ArrayBuffer.isView(a[0]) ? a[0] : a) as ArrayLike<number>; tm = [m[0]!, m[1]!, m[2]!, m[3]!, m[4]!, m[5]!]; }
-        else if (fn === OPS.moveText || fn === OPS.setLeadingMoveText) { const x = a[0] as number, y = a[1] as number; if (fn === OPS.setLeadingMoveText) leading = -y; tm = [tm[0], tm[1], tm[2], tm[3], tm[4] + x * tm[0] + y * tm[2], tm[5] + x * tm[1] + y * tm[3]]; }
-        else if (fn === OPS.setLeading) leading = a[0] as number;
-        else if (fn === OPS.nextLine) tm = [tm[0], tm[1], tm[2], tm[3], tm[4] - leading * tm[2], tm[5] - leading * tm[3]];
-        else if (fn === OPS.setFont) size = Math.abs(a[1] as number);
-        else if (fn === OPS.setTextRenderingMode) mode = a[0] as number;
+          // A line of any shape, as wide as it is drawn. A broken one, or one this walk cannot follow, may hide what it runs over.
+          if (STROKES.has(how) && g.stroke !== "none") {
+            const h = halfLine(), wide = Math.max(g.line / 2, 0.25 / Math.max(scale(g.ctm), 1e-9)), thin = h <= 0.5;
+            const s = path ? stroked(g.ctm, path, { half: wide, cap: g.cap, join: g.join, limit: g.limit }) : boxed && { ...boxed, poly: null, box: [boxed.box[0] - h * g.limit, boxed.box[1] - h * g.limit, boxed.box[2] + h * g.limit, boxed.box[3] + h * g.limit] as Box };
+            if (s) paint(s, g.stroke, g.strokeAlpha, i, { thin: thin && !!s.line, sure: !!s.line && !g.broken });
+          }
+          if (waiting) {
+            // No path at all lets nothing through; one this walk cannot follow leaves its box.
+            const s = outline(g.ctm, path, waiting === "eoClip");
+            if (s) clip(s); else { if (boxed) clip(boxed); g.clipSure = false; }
+            waiting = null;
+          }
+        } else if (fn === OPS.shadingFill) {
+          // Everywhere the clip lets it.
+          paint(g.clips ? g.clips.shape : { box: [-Infinity, -Infinity, Infinity, Infinity], poly: null, odd: false }, gradient(a[0], g.ctm), g.alpha, i);
+        } else if (fn === OPS.paintSolidColorImageMask) paint(rect(g.ctm, 0, 0, 1, 1), g.fill === "none" ? null : g.fill, g.alpha, i);
+        // A stencil lets its colour through at some of its dots only.
+        else if (fn === OPS.paintImageMaskXObject) paint(rect(g.ctm, 0, 0, 1, 1), g.fill === "none" ? null : g.fill, g.alpha, i, { picture: true, gaps: true });
+        else if (IMAGES.has(fn!)) paint(rect(g.ctm, 0, 0, 1, 1), null, g.alpha, i, { picture: true, dots: dotsOf(a[0]) });
+        else if (fn === OPS.paintImageXObjectRepeat || fn === OPS.paintImageMaskXObjectRepeat) {
+          const mask = fn === OPS.paintImageMaskXObjectRepeat, [sx, kx, ky, sy] = (mask ? a.slice(1, 5) : [a[1], 0, 0, a[2]]) as number[], places = (mask ? a[5] : a[3]) as ArrayLike<number>;
+          for (let k = 0; k + 1 < places.length; k += 2) paint(rect(mul([sx!, kx!, ky!, sy!, places[k]!, places[k + 1]!], g.ctm), 0, 0, 1, 1), null, g.alpha, i, { picture: true });
+        } else if (fn === OPS.paintImageMaskXObjectGroup || fn === OPS.paintInlineImageXObjectGroup) {
+          for (const im of ((fn === OPS.paintImageMaskXObjectGroup ? a[0] : a[1]) as { transform?: number[] }[] | undefined) ?? []) if (im.transform?.length === 6) paint(rect(mul(im.transform as unknown as M, g.ctm), 0, 0, 1, 1), null, g.alpha, i, { picture: true });
+        } else if (fn === OPS.beginText) { tm = [1, 0, 0, 1, 0, 0]; along = 0; letters = false; }
+        // Text in a mode that clips leaves its own letters as the clip for what follows.
+        else if (fn === OPS.endText) { if (letters) g.clipSure = false; letters = false; }
+        else if (fn === OPS.setTextMatrix) { const m = (Array.isArray(a[0]) || ArrayBuffer.isView(a[0]) ? a[0] : a) as ArrayLike<number>; tm = [m[0]!, m[1]!, m[2]!, m[3]!, m[4]!, m[5]!]; along = 0; }
+        else if (fn === OPS.moveText) move(a[0] as number, a[1] as number);
+        else if (fn === OPS.setLeadingMoveText) { g.leading = -(a[1] as number); move(a[0] as number, a[1] as number); }
+        else if (fn === OPS.setLeading) g.leading = a[0] as number;
+        else if (fn === OPS.nextLine) move(0, -g.leading);
+        else if (fn === OPS.setFont) { g.font = fontOf(a[0]); g.size = Math.abs(a[1] as number); }
+        else if (fn === OPS.setTextRenderingMode) g.mode = a[0] as number;
+        else if (fn === OPS.setHScale) g.across = (a[0] as number) / 100;
+        else if (fn === OPS.setTextRise) g.rise = a[0] as number;
+        else if (fn === OPS.setCharSpacing) g.letter = a[0] as number;
+        else if (fn === OPS.setWordSpacing) g.word = a[0] as number;
         else if (fn === OPS.showText) {
-          const text = ((a[0] as unknown[]) ?? []).map((g) => (g && typeof g === "object" && typeof (g as { unicode?: unknown }).unicode === "string" ? (g as { unicode: string }).unicode : "")).join("");
-          if (squeeze(text)) {
-            const m = mul(tm, ctm);
-            runs.push({ text, x: m[4], y: m[5], size: size * scale(m), color: fill, alpha, mode, at: i });
+          const size = g.size ?? 0, unit = g.font.unit;
+          let text = "", x = along, own = 0;
+          const plainly: number[] = [];
+          const at0: number[] = [], at1: number[] = [], own0: string[] = [];
+          for (const c of (a[0] as unknown[]) ?? []) {
+            // A wide step between two letters is a space to a person, also where the file writes none.
+            if (typeof c === "number") { x -= (c / 1000) * size * g.across; if (g.clips && c < -180) { own0.push(" "); at1.push(x); } continue; }
+            if (!c || typeof c !== "object") continue;
+            const { unicode, width, isSpace } = c as { unicode?: unknown; width?: unknown; isSpace?: unknown };
+            const w = ((typeof width === "number" ? width : 0) * unit * size + g.letter + (isSpace ? g.word : 0)) * g.across;
+            const u = typeof unicode === "string" ? unicode : "";
+            const half = ((typeof width === "number" ? width : 0) * unit * size * g.across) / 2;
+            if (squeeze(u)) { at0.push(x + half); plainly.push(own + half); }
+            if (g.clips) { own0.push(u); at1.push(x + half); }
+            text += u; own += 2 * half;
+            if (!g.font.down) x += w;
+          }
+          // Letters with an outline far broader than themselves paint over what stands around them, in a shape not followed here.
+          const broad = halfLine();
+          if ((g.mode & 3) % 3 && g.stroke !== "none" && broad > 0.5 && broad * 2 > 0.1 * size * unit * 1000 * scale(mul(tm, g.ctm))) {
+            const em = size * unit * 1000, m = mul(tm, g.ctm), { box } = rect(m, Math.min(along, x), g.rise - 0.3 * em, Math.max(along, x), g.rise + em), far = broad * g.limit;
+            paint({ box: [box[0] - far, box[1] - far, box[2] + far, box[3] + far], poly: null, odd: false }, g.stroke, g.strokeAlpha, i, { sure: false });
+          }
+          along = x;
+          if (squeeze(text) && !notes) {
+            const m = mul(tm, g.ctm), em = size * unit * 1000;
+            // The em on the page along the line, and across it: a line pressed flat is as unreadable as a small one.
+            const wide = em * Math.abs(g.across) * Math.hypot(m[0], m[1]), across = Math.hypot(m[0], m[1]);
+            const high = across > 0 ? (em * Math.abs(m[0] * m[3] - m[1] * m[2])) / across : 0;
+            // How far the letters reach, against how far their own widths would take them: pushed together, they lie on one heap.
+            const n = at0.length, reach = n > 3 ? Math.abs(plainly[n - 1]! - plainly[0]!) : 0;
+            const heap = !g.font.down && reach > 0 && Math.max(...[0, 1, 2, 3, 4].map((k) => Math.abs(at0[Math.floor(((n - 1) * k) / 4)]! - at0[0]!))) < 0.2 * reach;
+            const every = Math.max(1, at0.length / MAX_POINTS), points: [number, number][] = [];
+            for (let k = 0; k < at0.length; k += every) for (const up of [0.08, 0.4]) points.push(at(m, at0[Math.floor(k)]!, g.rise + up * em));
+            const letters0 = g.clips ? own0.map((s, k): Letter => { const [x, y] = at(m, at1[k]!, g.rise + 0.08 * em), [x2, y2] = at(m, at1[k]!, g.rise + 0.4 * em); return { s, x, y, x2, y2 }; }) : null;
+            const kind = g.mode & 3, paints: Run["paints"] = [];
+            if (kind === 0 || kind === 2) paints.push({ color: rgb(g.fill), alpha: g.fill === "none" ? 0 : g.alpha * g.group });
+            if (kind === 1 || kind === 2) {
+              // An outline drawn over the letters' own fill, wide enough to fill them: only the outline is seen.
+              if (kind === 2 && g.line * scale(g.ctm) > 0.1 * high && g.strokeAlpha >= OPAQUE && g.stroke !== "none") paints.length = 0;
+              paints.push({ color: rgb(g.stroke), alpha: g.stroke === "none" ? 0 : g.strokeAlpha * g.group });
+            }
+            runs.push({ text, y: at(m, 0, g.rise)[1], size: size * scale(m), high, wide, points, letters: letters0, paints: paints.filter((q) => q.alpha >= CLEAR), laid: laying(), group: g.one, none: kind === 3, heap, off: shown.includes(false), sized: g.size !== null, sure: laying() !== "other" && g.clipSure && !g.masked && !g.font.down, clips: g.clips, at: i });
+            if (g.mode >= 4) letters = true;
           }
         }
       }
-      if (picture && runs.some((r) => r.mode === 3 || r.mode === 7)) layered = true;
       const judge = painted.length * runs.length <= MAX_COMPARE;
-      const why = (r: Run): HiddenWhy | null => {
-        if (r.size > 0 && r.size < TINY) return "tiny";
-        // The invisible mode over a picture is a scan's OCR layer: the picture is what a person sees (see the file's head).
-        if ((r.mode === 3 || r.mode === 7) && !picture) return "invisible";
-        if (r.mode === 3 || r.mode === 7) return null;
-        if (r.alpha < CLEAR) return "transparent";
-        if (!judge) return null;
-        let under: Painted | null = null;
-        for (let k = painted.length - 1; k >= 0; k--) {
-          const b = painted[k]!;
-          if (b.alpha < OPAQUE || !inside(b.box, r.x, r.y)) continue;
-          if (b.at > r.at) { if (b.color !== null) return "covered"; continue; }
-          under = b;
-          break;
+      const pictures = painted.filter((b) => b.picture);
+      let late = false;
+      // The dots of the pictures that text a person may see is drawn on: they come after the operations, from their own decoder.
+      const last = runs.reduce((n, r) => (r.paints.length ? Math.max(n, r.at) : n), -1), dots = new Map<unknown, Dots["px"]>();
+      for (const { dots: d, at: k } of pictures) if (d && k < last && judge) {
+        if (!dots.has(d.id)) {
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const o = typeof d.id !== "string" ? d.id : late ? null : await Promise.race([new Promise<unknown>((then) => { try { const from = kept(d.id); if (from) from.get(d.id, then); else then(null); } catch { then(null); } }), new Promise<null>((then) => { timer = setTimeout(() => { late = true; then(null); }, 5_000); })]);
+          clearTimeout(timer);
+          const q = o as Dots["px"] | undefined, row = q && (q.kind === 1 ? Math.ceil(q.width / 8) : q.width * (q.kind + 1));
+          dots.set(d.id, q?.data && row && [1, 2, 3].includes(q.kind) && q.data.length >= row * q.height ? q : null);
         }
-        const back = under ? under.color : "#ffffff";
-        if (back === null || r.color === null) return null;
-        const c = contrast(r.color, back);
-        return c !== null && c < CONTRAST ? "no_contrast" : null;
-      };
-      const found = runs.map((r) => ({ r, why: why(r) })).filter((x): x is { r: Run; why: HiddenWhy } => x.why !== null);
-      const items = (await page.getTextContent()).items.filter((it) => it.str != null).map((it) => ({ str: it.str, hasEOL: it.hasEOL, y: it.transform[5] ?? 0 }));
-      for (const { r, why: w } of found) {
-        if (hidden.length < MAX_RUNS) hidden.push({ page: p, why: w, text: r.text.replace(/\s+/g, " ").trim().slice(0, MAX_CHARS) });
-        // Out of what is read: the item on the run's own line that is this run, or the run's words cut out of it.
-        const want = squeeze(r.text);
-        const line = items.filter((it) => Math.abs(it.y - r.y) <= Math.max(0.6, r.size * 0.25));
-        const whole = line.find((it) => squeeze(it.str) === want);
-        if (whole) { whole.str = ""; continue; }
-        const part = line.find((it) => squeeze(it.str).includes(want));
-        if (part) {
-          // The run's characters, in order, with any white space between them: found by walking, never by a pattern
-          // built from the document's own words.
-          const src = part.str;
-          for (let from = 0; from < src.length; from++) {
-            let i = from, k = 0;
-            while (i < src.length && k < want.length) { if (/\s/.test(src[i]!)) { i++; continue; } if (src[i] !== want[k]) break; i++; k++; }
-            if (k === want.length) { part.str = src.slice(0, from) + " " + src.slice(i); break; }
-          }
-        }
+        d.px = dots.get(d.id)!;
       }
-      pages.push(items.map((it) => it.str + (it.hasEOL ? "\n" : "")).join(""));
+      /** A picture's dots at a point and close around it (`far`): each colour, and how much of it there is; null: not known. */
+      const dotsAt = (of: Dots, x: number, y: number, far: number): { c: RGB; alpha: number }[] | null => {
+        const { inv, px, last } = of;
+        if (!px) return null;
+        if (last && last.x === x && last.y === y && last.far === far) return last.dots;
+        const out: { c: RGB; alpha: number }[] = [], found = new Set<number>(), { width, height, kind, data } = px;
+        steps += 25 * DOT;
+        /** Each colour once. */
+        const add = (r: number, g: number, b: number, a: number): void => { const n = ((r * 256 + g) * 256 + b) * 256 + a; if (!found.has(n)) { found.add(n); out.push({ c: [r / 255, g / 255, b / 255], alpha: a / 255 }); } };
+        for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
+          // Its first row lies along the top of its square.
+          const [u, v] = at(inv, x + (i * far) / 2, y + (j * far) / 2);
+          let cx = Math.floor(u * width), cy = Math.floor((1 - v) * height);
+          if (!i && !j) { cx = Math.min(width - 1, Math.max(0, cx)); cy = Math.min(height - 1, Math.max(0, cy)); }
+          if (cx < 0 || cy < 0 || cx >= width || cy >= height) continue;
+          if (kind === 1) { const on = (data[cy * Math.ceil(width / 8) + (cx >> 3)]! >> (7 - (cx & 7))) & 1; add(on * 255, on * 255, on * 255, 255); }
+          else { const k = (cy * width + cx) * (kind + 1); add(data[k]!, data[k + 1]!, data[k + 2]!, kind === 3 ? data[k + 3]! : 255); }
+        }
+        of.last = { x, y, far, dots: out };
+        return out;
+      };
+      /** What a person sees at one point of a run's letters, by all that is painted there (`near`, in the order it is drawn). */
+      const seen = (r: Run, near: Painted[], x: number, y: number): "yes" | "no_contrast" | "covered" | "picture" | "unknown" => {
+        let left = 1, over = false;
+        // Both from the top down.
+        const above: Painted[] = [], below: Painted[] = [], inks = new Map<Painted, ReturnType<typeof dotsAt>>(), groups = new Set<number>(r.group ? [r.group] : []);
+        let twice = false;
+        for (let k = near.length - 1; k >= 0; k--) {
+          if (steps > MAX_STEPS) return "unknown"; // the run is then said not to be checked
+          const b = near[k]!;
+          if (b.at === r.at) continue; // the letters' own outline
+          if (!holds(b.shape, x, y) || clipped(b.clips, x, y)) continue;
+          // Two things in one group that is laid as one: how they lie on each other is not followed.
+          if (b.group) { if (groups.has(b.group)) twice = true; groups.add(b.group); }
+          // Nothing under a shape shows through one that is there, opaque and of a known colour; through any other it may.
+          if (b.at < r.at) {
+            below.push(b);
+            const ink = b.dots ? dotsAt(b.dots, x, y, 0.12 * r.high) : null;
+            if (ink) { inks.set(b, ink); steps += ink.length * DOT; }
+            // Nor under a picture whose dots here are all opaque.
+            if (b.sure && !b.gaps && b.laid === "over" && b.alpha > 0.999 && ink?.length && ink.every((q) => q.alpha === 1)) break;
+            if (b.sure && !b.gaps && b.color && b.laid === "over" && b.alpha > 0.999) break;
+            continue;
+          }
+          if (!b.sure || b.laid === "other") return "unknown";
+          if (b.laid === "over") {
+            if (b.picture) over = true;
+            else left *= 1 - (b.alpha >= OPAQUE ? 1 : b.alpha);
+            if (left <= CLEAR) return "covered";
+          }
+          above.push(b);
+        }
+        if (over) return "picture";
+        if (twice) return "unknown";
+        // What is behind the letters: one colour, or anything between two (`dark`, `light`) where part of it is not known, is a
+        // gradient or a picture, or may not be there.
+        let dark = WHITE, light = WHITE;
+        // Darken over what was itself mixed: programs that draw a PDF leave less contrast there than lay() works out (measured
+        // on PDFium and Poppler, 24 Dec 2026), so what would count as seen is not known.
+        let mixed = false, tangled = false;
+        const mixing = (b: Painted): void => { if (b.laid === "darken" && mixed) tangled = true; if (b.laid !== "over" || b.alpha <= 0.999) mixed = true; };
+        steps += 4 * (below.length + above.length);
+        for (let k = below.length - 1; k >= 0; k--) {
+          const b = below[k]!;
+          mixing(b);
+          if (b.laid === "other") { dark = BLACK; light = WHITE; continue; }
+          const ink = inks.get(b);
+          let d: RGB, l: RGB;
+          if (ink) {
+            d = WHITE; l = BLACK;
+            for (const q of ink) { d = darkest(d, lay(dark, q.c, q.alpha * b.alpha, b.laid)); l = lightest(l, lay(light, q.c, q.alpha * b.alpha, b.laid)); }
+          } else { d = lay(dark, b.color?.[0] ?? BLACK, b.alpha, b.laid); l = lay(light, b.color?.[1] ?? WHITE, b.alpha, b.laid); }
+          if (b.sure && !b.gaps) { dark = d; light = l; } else { dark = darkest(dark, d); light = lightest(light, l); }
+        }
+        const one = same(dark, light), blind = above.some((b) => !b.color || !same(b.color[0], b.color[1]));
+        for (let k = above.length - 1; k >= 0; k--) mixing(above[k]!);
+        const got = new Set<string>();
+        for (const q of r.paints) {
+          /** The contrast before and after what is drawn over it, for each end of what is not known. */
+          const before: number[] = [], after: number[] = [], darker = new Set<boolean>();
+          for (const back of one ? [light] : [dark, light]) for (const c of q.color ? [q.color] : [BLACK, WHITE]) for (const end of blind ? [0, 1] as const : [0] as const) {
+            let k = back, t = lay(back, c, q.alpha, r.laid);
+            before.push(contrast(t, k));
+            steps += above.length;
+            for (let i = above.length - 1; i >= 0; i--) { const b = above[i]!, c = b.color?.[end] ?? (end ? WHITE : BLACK); t = lay(t, c, b.alpha, b.laid); k = lay(k, c, b.alpha, b.laid); }
+            after.push(contrast(t, k)); darker.add(lum(t) < lum(k));
+          }
+          if (after.every((v) => v < CONTRAST)) {
+            // Very faint letters in a colour that would be seen: left to a person.
+            got.add(above.length && before.some((v) => v >= CONTRAST) ? "covered" : one && q.color && contrast(lay(light, q.color, 1, r.laid), light) >= CONTRAST ? "unknown" : "no_contrast");
+          } else if (q.color && after.every((v) => v >= CONTRAST) && darker.size === 1) return tangled ? "unknown" : "yes";
+          else got.add("unknown");
+        }
+        return got.has("unknown") ? "unknown" : got.has("covered") ? "covered" : "no_contrast";
+      };
+      /**
+       * Whether thin lines, side by side, take the run away: over the feet of its letters and over their middle. One line
+       * through a word, or under it, touches only one of the two.
+       */
+      const hatched = (r: Run, around: Box, solid: Painted[]): boolean => {
+        const near = lines.filter((b) => b.at !== r.at && b.shape.box[0] <= around[2] && b.shape.box[2] >= around[0] && b.shape.box[1] <= around[3] && b.shape.box[3] >= around[1]
+          && (b.at > r.at || b.laid !== "over" || !b.color || b.alpha < OPAQUE || !same(b.color[0], b.color[1]) || r.paints.some((q) => !q.color || contrast(q.color, b.color![0]) < CONTRAST))).flatMap((b) => { const shape = nearby(b.shape, around); return shape ? [{ ...b, shape }] : []; });
+        if (!near.length) return false;
+        const hit = [0, 0], all = [...solid, ...near].sort((a, b) => a.at - b.at);
+        r.points.forEach(([x, y], k) => { if (steps <= MAX_STEPS && near.some((b) => holds(b.shape, x, y) && !clipped(b.clips, x, y)) && seen(r, all, x, y) !== "yes") hit[k % 2]!++; });
+        return Math.min(hit[0]!, hit[1]!) * 4 >= r.points.length && hit[0]! > 0;
+      };
+      const cuts = new Map<Run, Cut>();
+      /** What the clip paths leave of a run, whole words at a time: half a word, and above all half a number, is not read. */
+      const cutOf = (r: Run): Cut | null => {
+        const all = r.letters;
+        if (!all?.length) return null;
+        const first = all[0]!, last = all[all.length - 1]!, on: Clips[] = [];
+        // A box that holds both ends of the line holds all of it.
+        for (let k = r.clips; k; k = k.up) if (k.shape.poly || ![[first.x, first.y], [first.x2, first.y2], [last.x, last.y], [last.x2, last.y2]].every(([x, y]) => inside(k!.shape.box, x!, y!))) on.push(k);
+        if (!on.length) return null;
+        const words: { s: string; cut: boolean; letters: Letter[] }[] = [];
+        let word: (typeof words)[number] | null = null, gone = 0, some = 0;
+        for (const l of all) {
+          if (!squeeze(l.s)) { word = null; continue; }
+          if (steps > MAX_STEPS) return null;
+          some++;
+          const out = on.some((k) => !holds(k.shape, l.x, l.y) || !holds(k.shape, l.x2, l.y2));
+          if (out) gone++;
+          if (!word) words.push((word = { s: "", cut: false, letters: [] }));
+          word.s += l.s; word.letters.push(l); word.cut ||= out;
+        }
+        if (!gone) return null;
+        const left = words.filter((w) => !w.cut).flatMap((w) => w.letters), every = Math.max(1, left.length / MAX_POINTS), points: [number, number][] = [];
+        for (let k = 0; k < left.length; k += every) { const l = left[Math.floor(k)]!; points.push([l.x, l.y], [l.x2, l.y2]); }
+        const join = (cut: boolean): string => words.filter((w) => w.cut === cut).map((w) => w.s).join(" ");
+        return { cut: join(true), rest: join(false), most: gone * 2 >= some, points };
+      };
+      const why = (r: Run): HiddenWhy | null => {
+        if (r.high < TINY || r.wide < TINY) { if (r.sized) return "tiny"; sure = false; return null; }
+        if (r.off) return "switched_off";
+        if (r.heap) return "piled";
+        // A drawing made to stall the walk: nothing more is asked of it.
+        const stop = steps > MAX_STEPS;
+        if (stop || !judge) { sure = false; if (r.none && !pictures.length) return "invisible"; if (r.none) layered = true; else if (!r.paints.length) return "transparent"; }
+        if (stop || (r.none && !judge)) return null;
+        // The part a clip path leaves: what is cut off is hidden text, and what a person sees of the line is asked about below.
+        const c = cutOf(r);
+        if (steps > MAX_STEPS) { sure = false; return null; }
+        if (c && !c.rest) return "clipped";
+        if (c) { cuts.set(r, c); r = { ...r, points: c.points }; }
+        const some = r.points.length;
+        if (r.none) {
+          // The invisible mode over a picture is a scan's OCR layer: the picture is what a person sees (see the file's head).
+          let on = 0;
+          for (const [x, y] of r.points) if (steps <= MAX_STEPS && pictures.some((b) => holds(b.shape, x, y) && !clipped(b.clips, x, y))) on++;
+          if (steps > MAX_STEPS) sure = false;
+          else if (!some || on * 2 < some) return "invisible";
+          layered = true;
+          return null;
+        }
+        if (!r.paints.length) return "transparent";
+        if (!r.sure) sure = false;
+        if (!judge) return null;
+        const around = shapeOf(r.points, null, false).box;
+        const near = painted.filter((b) => b.shape.box[0] <= around[2] && b.shape.box[2] >= around[0] && b.shape.box[1] <= around[3] && b.shape.box[3] >= around[1]);
+        const got = { yes: 0, no_contrast: 0, covered: 0, picture: 0, unknown: 0 };
+        for (const [x, y] of r.points) { got[seen(r, near, x, y)]++; if (steps > MAX_STEPS) break; }
+        if (steps > MAX_STEPS) { sure = false; return null; }
+        if (got.covered + got.no_contrast > 0) {
+          if ((got.covered + got.no_contrast) * 2 >= some) return got.covered >= got.no_contrast ? "covered" : "no_contrast";
+          sure = false;
+        }
+        if (lines.length * runs.length > MAX_COMPARE * 5 || (lines.length && hatched(r, around, near)) || steps > MAX_STEPS) sure = false;
+        // A picture drawn over the text: what a person sees there is the picture.
+        if (got.picture) layered = true;
+        if (got.unknown) sure = false;
+        return null;
+      };
+      /** What is hidden of each run, and what of it stays to be read (`keep`). */
+      const found = runs.flatMap((r): { r: Run; why: HiddenWhy; text: string; keep: string; part: boolean }[] => {
+        const w = why(r), c = cuts.get(r);
+        return w ? [{ r, why: w, text: r.text, keep: "", part: false }] : c ? [{ r, why: "clipped", text: c.cut, keep: c.rest, part: !c.most }] : [];
+      });
+      const read = (await page.getTextContent()).items.filter((it) => it.str != null).map((it) => ({ str: it.str, hasEOL: it.hasEOL, y: it.transform[5] ?? 0 }));
+      for (const { why: w, text, part: some } of found) if (hidden.length < MAX_RUNS) hidden.push({ page: p, why: w, text: text.replace(/\s+/g, " ").trim().slice(0, MAX_CHARS), ...(some ? { part: true as const } : {}) });
+      /** What is read of the page without these. */
+      const without = (items: typeof read, list: typeof found): string => {
+        for (const { r, why: w, keep } of list) {
+          // Very many of them on a page of very many pieces: the rest stay in the text, and the invoice is held all the same.
+          if ((steps += items.length) > MAX_STEPS) { sure = false; continue; }
+          // Out of what is read: the item on the run's own line that is this run, or the run's words cut out of it.
+          const want = squeeze(r.text);
+          const line = items.filter((it) => Math.abs(it.y - r.y) <= Math.max(0.6, Math.max(r.size, r.high) * 0.25));
+          const exact = line.find((it) => squeeze(it.str) === want);
+          if (exact) { exact.str = keep; continue; }
+          const part = line.find((it) => squeeze(it.str).includes(want));
+          if (part) {
+            // The run's characters, in order, with any white space between them: found by walking, never by a pattern
+            // built from the document's own words.
+            const src = part.str;
+            for (let from = 0; from < src.length && steps <= MAX_STEPS; from++) {
+              let i = from, k = 0;
+              while (i < src.length && k < want.length) { steps++; if (/\s/.test(src[i]!)) { i++; continue; } if (src[i] !== want[k]) break; i++; k++; }
+              if (k === want.length) { part.str = src.slice(0, from) + " " + (keep && `${keep} `) + src.slice(i); break; }
+            }
+            continue;
+          }
+          // Or the pieces pdf.js cut the run into, one after the other.
+          let out = false;
+          for (let from = 0; from < line.length && !out && steps <= MAX_STEPS; from++) {
+            let joined = "", to = from;
+            while (to < line.length && joined.length < want.length && steps <= MAX_STEPS) { steps++; joined += squeeze(line[to++]!.str); }
+            if (joined === want) { line.slice(from, to).forEach((it, k) => { it.str = k ? "" : keep; }); out = true; }
+          }
+          // Not found among what is read: it may be in it still.
+          if (!out && w === "clipped") sure = false;
+        }
+        return items.map((it) => it.str + (it.hasEOL ? "\n" : "")).join("");
+      };
+      const cutHere = found.some((f) => f.why === "clipped");
+      full.push(cutHere ? without(read.map((it) => ({ ...it })), found.filter((f) => f.why !== "clipped")) : null);
+      cutAny ||= cutHere;
+      pages.push(without(read, found));
     }
     texts = pages;
+    if (cutAny) whole = merged(full.map((t, i) => t ?? pages[i]!));
   } catch {
     return { text: plain.text, totalPages: plain.totalPages, hidden: [], scanned: false, layered: false };
   }
-  return { text: hidden.length ? merged(texts) : plain.text, totalPages: plain.totalPages, hidden, scanned: true, layered };
+  return { text: hidden.length ? merged(texts) : plain.text, totalPages: plain.totalPages, hidden, scanned: sure, layered, ...(whole === undefined ? {} : { whole }) };
 }
 
 /** What a PDF holds beside the text on its pages. */

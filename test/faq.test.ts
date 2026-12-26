@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
 import { FAQ_JS, HELP_PATHS, helpResponse } from "../cloud/src/consoleFaq.js";
+import { plainAnswer } from "../cloud/src/ask/plain.js";
 import { FAQ, FAQ_GROUPS, FAQ_SCREEN_DEFAULT, FAQ_SCREENS, answerText, ASK_ORDER, type FaqLang } from "../src/lib/faq.js";
 import { INDEXABLE_PATHS, sitemapXml } from "../src/lib/siteIndex.js";
 import { REPO_BLOB } from "../src/redesign/metalStory.js";
@@ -62,6 +63,25 @@ describe("the answers", () => {
 });
 
 describe("one file, three readers", () => {
+  it("what a sceptic asks first is answered, in both languages, and never as a promise", () => {
+    // What if Purser stops, who pays when an agent errs, a lost phone, our money, the price, where the data is, training.
+    for (const id of ["gone", "refund", "lost", "touch", "cost", "abroad", "train"]) expect(byId(id)?.group, id).toBeTruthy();
+    expect(byId("refund").q.en).toMatch(/agent makes a mistake/); expect(byId("refund").q.nl).toMatch(/agent zich vergist/);
+    expect(byId("abroad").q.en).toMatch(/^Where is our data/); expect(byId("abroad").q.nl).toMatch(/^Waar staan onze gegevens/);
+    for (const s of ["Can Purser take our money?", "Does Purser hold our money?", "Kan Purser bij mijn geld?", "Kan Purser geld van mijn rekening halen?"]) expect(byId("touch").ask!.test(s), s).toBe(true);
+    // The question as the page writes it, and as people ask it of an account.
+    for (const s of [byId("touch").q.en, byId("touch").q.nl, "Can Purser access our bank account?", "Can Purser withdraw from my account?", "Can you take money from my bank account?", "Kan Purser aan mijn rekening komen?", "Kan Purser bij onze bankrekening?", "Kunnen jullie iets van onze rekening afschrijven?"]) expect(plainAnswer(s)?.id, s).toBe("touch");
+    // In Dutch a "rekening" is a bill as well: a "No" about their account is no answer to these.
+    for (const s of ["Kan Purser aan de rekening zien of hij klopt?", "Kan Purser een rekening uit mijn mail halen?", "Kunnen jullie de rekening in de boeken opnemen?", "Kan Purser bij de rekening een pdf bewaren?", "Will you move the money to my supplier?"]) expect(plainAnswer(s)?.id, s).not.toBe("touch");
+    // Nor to a payment that has to wait, or to what stands on an invoice.
+    for (const s of ["Can you hold the money until Friday?", "Can you take our bank account off this invoice?"]) expect(plainAnswer(s)?.id, s).not.toBe("touch");
+    for (const s of [byId("refund").q.en, byId("refund").q.nl, "Betalen jullie ons terug als het misgaat?"]) expect(plainAnswer(s)?.id, s).toBe("refund");
+    // Paying an invoice is another question.
+    for (const s of ["Can Purser pay my invoice?", "Can you move money to a supplier?", "Kan Purser de rekening betalen?"]) expect(byId("touch").ask!.test(s), s).toBe(false);
+  });
+  it("a question typed over from the page gets its own answer in Ask Purser, in its own language", () => {
+    for (const f of FAQ) if (f.ask) for (const lang of ["en", "nl"] as const) for (const q of [f.q[lang], f.q[lang].toLowerCase().replace(/[?.,]/g, "")]) expect(plainAnswer(q), q).toMatchObject({ id: f.id, lang, text: answerText(f, lang) });
+  });
   it("every id is an address of its own, and every list names questions that exist", () => {
     const ids = FAQ.map((f) => f.id);
     expect(new Set(ids).size).toBe(ids.length); for (const g of FAQ_GROUPS) expect(onPage.some((f) => f.group === g.id), g.id).toBe(true);

@@ -229,7 +229,7 @@ export const HOME_CSS = `
 }
 /* A narrow window: the payment, its amount and the button come right under the headline, in the first view. */
 @media (max-width: 1180px) {
-  .hero .wrap { grid-template-columns: minmax(0, 1fr); gap: 0; padding-bottom: 28px; }
+  .hero .wrap { grid-template-columns: minmax(0, 1fr); gap: 0; padding-bottom: 28px; reading-flow: grid-order; }
   .hero-t { display: contents; } .hero-t > * { position: relative; z-index: 3; } .hero-t h1 { position: relative; z-index: 3; order: 1; padding-top: 6px; font-size: min(54px, 11.6vw); max-width: 9.6em; } .hero .demo { order: 2; justify-self: center; width: min(532px, 100vw - 20px); margin: 2px calc(10px - var(--gut)) 0; } .hero-t .l { order: 3; font-size: 18px; margin: 26px 0 22px; } .hero .acts { order: 4; } .hero .ww { order: 5; } .hero .award { order: 6; margin: 26px 0 0; }
 }
 /* A phone with its browser bars out. */

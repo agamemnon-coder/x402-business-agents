@@ -7,6 +7,7 @@ import { SANDBOX_SETTLED } from "../config/brand.js";
 import type { DB } from "../db/open.js";
 import { fromCents } from "../lib/money.js";
 import { EXPLORER_TX } from "../metal/network.js";
+import { declinedSql } from "../policy/cardMoney.js";
 
 export interface RailItem {
   /** What the rail did, in a few words. */
@@ -45,7 +46,7 @@ export function railsView(db: DB): RailsView {
   }
   if (has(db, "card_transactions")) {
     const ok = all(db, "SELECT transaction_id, amount_cents, merchant FROM card_transactions WHERE approved = 1 ORDER BY occurred_at");
-    const no = all(db, "SELECT transaction_id, amount_cents, merchant, failure_reason FROM card_transactions WHERE approved = 0 ORDER BY occurred_at");
+    const no = all(db, `SELECT transaction_id, amount_cents, merchant, failure_reason FROM card_transactions WHERE ${declinedSql(db)} ORDER BY occurred_at`);
     if (ok.length) airwallex.push({ what: "Approved by Airwallex", detail: `${ok.length} charge${ok.length > 1 ? "s" : ""}, €${fromCents(ok.reduce((s, r) => s + Number(r.amount_cents), 0))} in all, inside the card's limits`, proof: awxId(ok[0]!.transaction_id), simulated: true });
     if (no.length) {
       const why = [...new Set(no.map((r) => String(r.failure_reason ?? "declined")))].join(", ");

@@ -19,6 +19,15 @@
 // card transaction) counts as the window used. The charge must be the window's merchant and an exact amount in cents.
 // A decision that comes after the deadline, however it was reached, is DECLINED. Every decision is audited
 // (card.remote_auth with the reason), never the request's text beyond the merchant's name, clipped.
+//
+// As Airwallex asks it (docs read 25 December 2026: issuing/card-controls/remote-authorization, payload version 2,
+// documented for the sandbox): answerCardAsk. Its signature is over the x-nonce header alone, never over the body, so a
+// signed request seen once could carry any other body: a nonce is good for one request, ever. An answer is given to one
+// event; a second event of the same charge (an increase) is no purchase a window expects. Cash and loading money onto
+// something are declined. Airwallex waits 2.5 s and then takes its default action, which Purser sets to DECLINED and
+// checks (src/airwallex/remoteAuthConfig.ts); the relay answers DECLINED for a runner that does not answer in time
+// (worker/src/cardAsk.ts), and such an approval, given too late, does not use the window (LATE_EVENT).
+import { createHmac, createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
@@ -31,6 +40,8 @@ export const REMOTE_AUTH_DEADLINE_MS = 1_500;
 /** How old a signed request may be (its x-timestamp, milliseconds), either way: an older one is a replay. */
 export const REPLAY_MS = 5 * 60_000;
 export const REMOTE_AUTH_EVENT = "card.remote_auth";
+/** An answer the rail did not take: the relay had declined already. The charge did not go through. */
+const LATE_EVENT = "card.remote_auth_late";
 
 // An exact amount in cents: a number with no more than two decimals (19.004 is refused, not rounded), or such a string.
 const amount = z.union([z.number().finite().refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6 && Math.abs(n) < 1e12, "not an exact amount in cents"), z.string().regex(/^-?\d{1,12}(\.\d{1,2})?$/)]);
@@ -56,7 +67,7 @@ const cents = (v: string | number): number => {
 /** A merchant's name as compared with the window's: letters and digits, lower case (the sandbox pads with underscores). */
 const merchantKey = (m: string) => m.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-type Decided = RemoteAuthDecision & { agent?: string; transaction_id?: string; amount?: string; currency?: string; merchant?: string };
+type Decided = RemoteAuthDecision & { event_id?: string; nonce_sha256?: string; agent?: string; transaction_id?: string; amount?: string; currency?: string; merchant?: string };
 
 /**
  * Whether an open window of this card expects this charge NOW, its use counted from the ledger: the approved card
@@ -73,10 +84,10 @@ export function windowExpects(db: DB, agent: string, transactionId: string, amou
   if (!fits.length) return false;
   const from = new Date(Math.min(...fits.map((r) => Date.parse(r.ts))) - WINDOW_SKEW_MS).toISOString();
   const to = new Date(at.getTime() + WINDOW_SKEW_MS).toISOString();
-  const reported = db.prepare("SELECT transaction_id FROM card_transactions WHERE agent = ? AND amount_cents = ? AND approved = 1 AND transaction_id <> ? AND occurred_at >= ? AND occurred_at <= ?")
+  const reported = db.prepare("SELECT transaction_id FROM card_transactions WHERE agent = ? AND amount_cents = ? AND (approved = 1 OR status IN ('REVERSED', 'EXPIRED')) AND transaction_id <> ? AND occurred_at >= ? AND occurred_at <= ?")
     .all(agent, amountCents, transactionId, from, to) as { transaction_id: string }[];
   const seen = new Set(reported.map((r) => r.transaction_id));
-  const given = (db.prepare("SELECT subject, payload_json FROM audit_log WHERE event = ? AND ts >= ? AND subject IS NOT NULL AND subject <> ?").all(REMOTE_AUTH_EVENT, from, transactionId) as { subject: string; payload_json: string }[])
+  const given = (db.prepare("SELECT subject, payload_json FROM audit_log a WHERE event = ? AND ts >= ? AND subject IS NOT NULL AND subject <> ? AND NOT EXISTS (SELECT 1 FROM audit_log l WHERE l.event = ? AND l.subject = a.subject AND l.seq > a.seq)").all(REMOTE_AUTH_EVENT, from, transactionId, LATE_EVENT) as { subject: string; payload_json: string }[])
     .filter((r) => { const p = JSON.parse(r.payload_json) as { decision?: string; agent?: string; amount?: string }; return p.decision === "APPROVED" && p.agent === agent && p.amount === fromCents(amountCents) && !seen.has(r.subject); });
   return seen.size + new Set(given.map((g) => g.subject)).size < fits.length;
 }
@@ -102,7 +113,7 @@ export function decideRemoteAuth(db: DB, raw: unknown, now: Date): Decided {
   return { ...out, decision: "APPROVED", reason: "the purchase a window Purser opened expects" };
 }
 
-const auditDecision = (db: DB, d: Decided, at: Date) => audit(db, "system", REMOTE_AUTH_EVENT, d.transaction_id ?? null, { decision: d.decision, reason: d.reason, ...(d.agent ? { agent: d.agent } : {}), ...(d.amount ? { amount: d.amount } : {}), ...(d.currency ? { currency: d.currency } : {}), ...(d.merchant ? { merchant: d.merchant } : {}) }, at);
+const auditDecision = (db: DB, d: Decided, at: Date) => audit(db, "system", REMOTE_AUTH_EVENT, d.transaction_id ?? null, { decision: d.decision, reason: d.reason, ...(d.event_id ? { event_id: d.event_id } : {}), ...(d.nonce_sha256 ? { nonce_sha256: d.nonce_sha256 } : {}), ...(d.agent ? { agent: d.agent } : {}), ...(d.amount ? { amount: d.amount } : {}), ...(d.currency ? { currency: d.currency } : {}), ...(d.merchant ? { merchant: d.merchant } : {}) }, at);
 
 /**
  * The same transaction id asked again (review, 12 Dec): an earlier answer is repeated only when it is younger than
@@ -114,8 +125,9 @@ function repeatOf(db: DB, req: unknown, now: Date): Decided | null {
   const p = RemoteAuthRequest.safeParse(req);
   if (!p.success) return null;
   const r = p.data;
-  const before = db.prepare("SELECT ts, payload_json FROM audit_log WHERE event = ? AND subject = ? ORDER BY seq DESC LIMIT 1").get(REMOTE_AUTH_EVENT, r.transaction_id) as { ts: string; payload_json: string } | undefined;
-  if (!before) return null;
+  const before = db.prepare("SELECT seq, ts, payload_json FROM audit_log WHERE event = ? AND subject = ? ORDER BY seq DESC LIMIT 1").get(REMOTE_AUTH_EVENT, r.transaction_id) as { seq: number; ts: string; payload_json: string } | undefined;
+  // An approval that came too late let nothing through, and its window may be another charge's by now: decided afresh.
+  if (!before || db.prepare("SELECT 1 FROM audit_log WHERE event = ? AND subject = ? AND seq > ?").get(LATE_EVENT, r.transaction_id, before.seq)) return null;
   const was = JSON.parse(before.payload_json) as { decision?: string; reason?: string; agent?: string; amount?: string; currency?: string; merchant?: string };
   const card = db.prepare("SELECT agent FROM cards WHERE card_id = ?").get(r.card_id) as { agent: string } | undefined;
   const merchant = (r.merchant?.name ?? "").replace(/_+$/, "").trim().slice(0, 80);
@@ -134,23 +146,35 @@ function repeatOf(db: DB, req: unknown, now: Date): Decided | null {
  * `decide` is replaceable for tests (a slow, synchronous or failing decision); `clock` is the real time the deadline is
  * measured on (Date.now), apart from `now`, the ledger's time.
  */
-export async function answerRemoteAuth(db: DB, h: RelayedHook, secret: string, o: { now?: () => Date; deadlineMs?: number; clock?: () => number; decide?: (db: DB, raw: unknown, now: Date) => RemoteAuthDecision | Promise<RemoteAuthDecision> } = {}): Promise<RemoteAuthDecision> {
+export async function answerRemoteAuth(db: DB, h: RelayedHook, secret: string, o: AnswerOptions = {}): Promise<RemoteAuthDecision> {
+  const now = o.now ?? (() => new Date());
+  if (!hookSignatureOk(h, secret)) return recorder(db, now, {})({ decision: "DECLINED", reason: "bad signature" });
+  const signedAt = /^\d{10,16}$/.test(h.ts) ? Number(h.ts) : NaN;
+  if (!(Math.abs(now().getTime() - signedAt) <= REPLAY_MS)) return recorder(db, now, {})({ decision: "DECLINED", reason: "the signed request is not fresh (a replay, or a clock far off): declined" });
+  let raw: unknown;
+  try { raw = JSON.parse(h.body); } catch { return recorder(db, now, {})({ decision: "DECLINED", reason: "not JSON" }); }
+  // Airwallex nests the resource under data.object (or data); a bare request is read as it is.
+  const obj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+  return decideInTime(db, obj(raw) && obj(raw.data) ? (obj(raw.data.object) ? raw.data.object : raw.data) : raw, o, {});
+}
+
+interface AnswerOptions { now?: () => Date; deadlineMs?: number; clock?: () => number; decide?: (db: DB, raw: unknown, now: Date) => RemoteAuthDecision | Promise<RemoteAuthDecision> }
+/** What a record names beside the decision, and a refusal asked inside the transaction that records it. */
+interface Asked { event_id?: string; nonce_sha256?: string; refuse?: () => string | null }
+
+const recorder = (db: DB, now: () => Date, about: Asked) => (d: Decided): RemoteAuthDecision => {
+  const { refuse: _refuse, ...names } = about;
+  try { auditDecision(db, { ...names, ...d }, now()); } catch { /* the answer stands: a ledger that cannot take the row does not turn a decline into an approval */ }
+  return { decision: d.decision, reason: d.reason };
+};
+
+/** The decision and its record in one immediate transaction, within the deadline; anything that goes wrong is DECLINED. */
+async function decideInTime(db: DB, req: unknown, o: AnswerOptions, about: Asked): Promise<RemoteAuthDecision> {
   const now = o.now ?? (() => new Date());
   const clock = o.clock ?? Date.now;
   const started = clock();
   const deadline = o.deadlineMs ?? REMOTE_AUTH_DEADLINE_MS;
-  const record = (d: Decided): RemoteAuthDecision => {
-    try { auditDecision(db, d, now()); } catch { /* the answer stands: a ledger that cannot take the row does not turn a decline into an approval */ }
-    return { decision: d.decision, reason: d.reason };
-  };
-  if (!hookSignatureOk(h, secret)) return record({ decision: "DECLINED", reason: "bad signature" });
-  const signedAt = /^\d{10,16}$/.test(h.ts) ? Number(h.ts) : NaN;
-  if (!(Math.abs(now().getTime() - signedAt) <= REPLAY_MS)) return record({ decision: "DECLINED", reason: "the signed request is not fresh (a replay, or a clock far off): declined" });
-  let raw: unknown;
-  try { raw = JSON.parse(h.body); } catch { return record({ decision: "DECLINED", reason: "not JSON" }); }
-  // Airwallex nests the resource under data.object (or data); a bare request is read as it is.
-  const obj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-  const req = obj(raw) && obj(raw.data) ? (obj(raw.data.object) ? raw.data.object : raw.data) : raw;
+  const record = recorder(db, now, about);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<{ late: true }>((resolve) => { timer = setTimeout(() => resolve({ late: true }), deadline); });
   const lateWords = `no decision within ${deadline} ms: declined (fail safe)`;
@@ -162,9 +186,10 @@ export async function answerRemoteAuth(db: DB, h: RelayedHook, secret: string, o
     // and a decision reached after the deadline (a busy synchronous one Promise.race could not cut short) declines.
     return db.transaction((): RemoteAuthDecision => {
       const d = candidate as Decided;
-      let final: Decided = repeatOf(db, req, now()) ?? (d.decision !== "APPROVED" ? { ...d, decision: "DECLINED", reason: d.reason ?? "declined" } : o.decide ? d : decideRemoteAuth(db, req, now()));
+      const no = about.refuse?.() ?? null;
+      let final: Decided = no !== null ? { ...d, decision: "DECLINED", reason: no } : repeatOf(db, req, now()) ?? (d.decision !== "APPROVED" ? { ...d, decision: "DECLINED", reason: d.reason ?? "declined" } : o.decide ? d : decideRemoteAuth(db, req, now()));
       if (clock() - started > deadline) final = { ...final, decision: "DECLINED", reason: lateWords };
-      auditDecision(db, final, now());
+      auditDecision(db, { ...final, ...(about.event_id ? { event_id: about.event_id } : {}), ...(about.nonce_sha256 ? { nonce_sha256: about.nonce_sha256 } : {}) }, now());
       return { decision: final.decision, reason: final.reason };
     }).immediate();
   } catch {
@@ -172,4 +197,66 @@ export async function answerRemoteAuth(db: DB, h: RelayedHook, secret: string, o
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** One request as Airwallex sends it: two headers and the body, byte for byte. */
+interface CardAsk { nonce: string; signature: string; body: string }
+export interface CardAnswer { card_transaction_event_id: string; response_status: "AUTHORIZED" | "DECLINED"; status_reason: string }
+
+const id = z.string().min(1).max(128);
+/** Payload version 2; anything Purser does not read is stripped. */
+const Ask = z.object({ version: z.literal(2), card_id: id, card_transaction_event_id: id, card_transaction_id: id, transaction_type: z.enum(["AUTHORIZATION", "CLEARING"]), transaction_category: z.string().max(60).optional(),
+  transaction_amount: amount, transaction_currency: z.string(), merchant: z.object({ name: z.string().max(200).nullish(), category_code: z.string().max(8).nullish() }).nullish() });
+
+/** The time in the nonce when the signature is Airwallex's over it (HMAC-SHA256, base64), else null. */
+function askSignedAt(a: Pick<CardAsk, "nonce" | "signature">, secret: string): number | null {
+  const m = /^(\d{13})\.[\x21-\x7e]{8,200}$/.exec(a.nonce);
+  if (!m || !secret) return null;
+  const want = createHmac("sha256", secret).update(a.nonce).digest(), got = /^[A-Za-z0-9+/]{43}=$/.test(a.signature) ? Buffer.from(a.signature, "base64") : Buffer.alloc(0);
+  return got.length === want.length && timingSafeEqual(got, want) ? Number(m[1]) : null;
+}
+
+/**
+ * Airwallex's question about one charge, answered in its own words. Never throws. Null: the request names no event, so
+ * there is nothing to answer under (Airwallex then takes its default action, DECLINED).
+ */
+export async function answerCardAsk(db: DB, a: CardAsk, secret: string, o: AnswerOptions = {}): Promise<CardAnswer | null> {
+  const now = o.now ?? (() => new Date());
+  let raw: unknown = null;
+  try { raw = JSON.parse(a.body); } catch { /* no event to name */ }
+  const named = z.object({ card_transaction_event_id: id }).safeParse(raw);
+  if (!named.success) return null;
+  const event = named.data.card_transaction_event_id, nonce = createHash("sha256").update(a.nonce).digest("hex");
+  const say = (d: RemoteAuthDecision): CardAnswer => ({ card_transaction_event_id: event, response_status: d.decision === "APPROVED" ? "AUTHORIZED" : "DECLINED", status_reason: d.reason.slice(0, 200) });
+  const no = (reason: string) => say(recorder(db, now, { event_id: event })({ decision: "DECLINED", reason }));
+  const at = askSignedAt(a, secret);
+  if (at === null) return no("bad signature");
+  if (!(Math.abs(now().getTime() - at) <= REPLAY_MS)) return no("the signed request is not fresh (a replay, or a clock far off): declined");
+  const p = Ask.safeParse(raw);
+  if (!p.success) return no("the request is not a card authorisation Purser reads");
+  const r = p.data;
+  if (r.transaction_category && r.transaction_category !== "PURCHASE" && r.transaction_category !== "BILL_PAYMENT") return no(`a card pays for purchases only, not ${r.transaction_category.replace(/[^A-Z_]/g, "").slice(0, 40)}`);
+  const earlier = (json: string, value: string) => db.prepare(`SELECT json_extract(payload_json, '$.event_id') AS event FROM audit_log WHERE event = ? AND json_extract(payload_json, '${json}') = ? LIMIT 1`).get(REMOTE_AUTH_EVENT, value) as { event: string | null } | undefined;
+  const refuse = (): string | null => {
+    // The signature covers the nonce, not the body: one seen before says nothing about this body.
+    if (earlier("$.nonce_sha256", nonce)) return "this signed request was answered already: declined";
+    const other = db.prepare("SELECT json_extract(payload_json, '$.event_id') AS event FROM audit_log WHERE event = ? AND subject = ? ORDER BY seq LIMIT 1").get(REMOTE_AUTH_EVENT, r.card_transaction_id) as { event: string | null } | undefined;
+    return other && other.event !== event ? "another request about a charge that was answered already (an increase, or a second take): declined" : null;
+  };
+  return say(await decideInTime(db, { transaction_id: r.card_transaction_id, card_id: r.card_id, transaction_amount: r.transaction_amount, transaction_currency: r.transaction_currency, transaction_type: r.transaction_type,
+    ...(r.merchant ? { merchant: { ...(r.merchant.name ? { name: r.merchant.name } : {}), ...(r.merchant.category_code ? { category_code: r.merchant.category_code } : {}) } } : {}) }, o, { event_id: event, nonce_sha256: nonce, refuse }));
+}
+
+/**
+ * The relay had answered DECLINED before this answer reached it: the approval let nothing through, so it used no window.
+ * Unless the same event was approved more than once since: then another of those answers may have gone through, and the
+ * window stays used.
+ */
+export function answeredTooLate(db: DB, eventId: string, now: Date): void {
+  const r = db.prepare("SELECT subject FROM audit_log WHERE event = ? AND json_extract(payload_json, '$.event_id') = ? ORDER BY seq DESC LIMIT 1").get(REMOTE_AUTH_EVENT, eventId) as { subject: string | null } | undefined;
+  if (!r?.subject) return;
+  const given = db.prepare(`SELECT COUNT(*) AS n FROM audit_log WHERE event = ? AND subject = ? AND json_extract(payload_json, '$.decision') = 'APPROVED'
+    AND seq > COALESCE((SELECT MAX(seq) FROM audit_log WHERE event = ? AND subject = ?), 0)`).get(REMOTE_AUTH_EVENT, r.subject, LATE_EVENT, r.subject) as { n: number };
+  if (given.n !== 1) return;
+  audit(db, "system", LATE_EVENT, r.subject, { event_id: eventId, note: "the relay had declined it already: the charge did not go through" }, now);
 }

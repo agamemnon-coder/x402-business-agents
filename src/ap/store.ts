@@ -74,7 +74,11 @@ export function changedBookings(db: DB): { invoice_id: string; coding: StoredCod
 /** The coding an invoice is booked by, or null: the last one a person changed, else the one the Coder stored. */
 export function storedCoding(db: DB, id: string): StoredCoding | null {
   const own = hasChanges(db) ? db.prepare(`SELECT * FROM ap_booking_changes WHERE invoice_id = ? AND${changeStands(db)} ORDER BY id DESC LIMIT 1`).get(id) as Change | undefined : undefined;
-  if (own) return changedCoding(own);
+  return own ? changedCoding(own) : codersCoding(db, id);
+}
+
+/** The Coder's own coding of an invoice, whatever a person changed since, or null. */
+export function codersCoding(db: DB, id: string): StoredCoding | null {
   if (!hasCodings(db)) return null;
   const r = db.prepare(`SELECT coding_json FROM ap_codings WHERE invoice_id = ? AND${stands(db)}`).get(id) as { coding_json: string } | undefined;
   return r ? parsed(r.coding_json) : null;

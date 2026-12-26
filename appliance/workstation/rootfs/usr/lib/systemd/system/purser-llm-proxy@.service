@@ -5,6 +5,8 @@ Description=Purser local model (%i): on-demand proxy, stops after 15 minutes idl
 Requires=purser-llm@%i.service
 After=purser-llm@%i.service
 [Service]
+# P06-016: its own SELinux domain (selinux/purserws.te); the dash: without the module it starts as before.
+SELinuxContext=-system_u:system_r:purserws_relay_t:s0
 ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=15min 127.0.0.1:8476
 DynamicUser=yes
 PrivateNetwork=no

@@ -6,6 +6,7 @@
 
 import type { DB } from "../db/open.js";
 import { fromCents } from "../lib/money.js";
+import { bookedSql, declinedSql } from "../policy/cardMoney.js";
 import { halted, paused } from "../policy/rules.js";
 import { stopped } from "../policy/velocity.js";
 import { REASON_WORDS } from "../agents/declineAgent.js";
@@ -84,7 +85,7 @@ export function towerView(db: DB, inp: TowerInputs): Tower {
   const money_out: Flow[] = [
     flow(db, "Stock data bought", "metal", "USDZ", "SELECT SUM(price_cents) AS s, COUNT(*) AS c FROM upstream_purchases WHERE outcome = 'PAID'", "SELECT tx_hash FROM upstream_purchases WHERE outcome = 'PAID' AND tx_hash IS NOT NULL ORDER BY id DESC LIMIT 1", "tx", "from the stock-data suppliers, under the Sourcing mandate"),
     flow(db, "Refunds", "metal", "USDZ", "SELECT SUM(amount_cents) AS s, COUNT(*) AS c FROM refunds WHERE outcome = 'PAID'", "SELECT tx_hash FROM refunds WHERE outcome = 'PAID' AND tx_hash IS NOT NULL ORDER BY rowid DESC LIMIT 1", "tx", "to customers, under the Support mandate"),
-    flow(db, "Card spend", "airwallex", "EUR", "SELECT SUM(amount_cents) AS s, COUNT(*) AS c FROM card_transactions WHERE approved = 1", "SELECT transaction_id FROM card_transactions WHERE approved = 1 ORDER BY occurred_at DESC LIMIT 1", "awx", "software on the agents' company cards"),
+    flow(db, "Card spend", "airwallex", "EUR", `SELECT SUM(${bookedSql(db)}) AS s, COUNT(*) AS c FROM card_transactions WHERE approved = 1`, "SELECT transaction_id FROM card_transactions WHERE approved = 1 ORDER BY occurred_at DESC LIMIT 1", "awx", "software on the agents' company cards"),
     flow(db, "Supplier payouts", "airwallex", "EUR", "SELECT SUM(CAST(ROUND(CAST(amount AS REAL) * 100) AS INTEGER)) AS s, COUNT(*) AS c FROM transfers WHERE status = 'PAID'", "SELECT transfer_id FROM transfers WHERE status = 'PAID' ORDER BY updated_at DESC LIMIT 1", "awx", "SWIFT, after the CFO's Face ID"),
   ];
   // Airwallex's fee is stored as it reported it ("EUR 13.41"), the way the books read it (src/accounting/gl.ts), and
@@ -114,7 +115,7 @@ export function towerView(db: DB, inp: TowerInputs): Tower {
   const metal = db.prepare(`SELECT ts, COALESCE(json_extract(payload_json, '$.metal_reason'), json_extract(payload_json, '$.reason')) AS reason, json_extract(payload_json, '$.tx') AS tx FROM audit_log
     WHERE event = 'upstream.refused_on_chain' OR (event = 'upstream.refused' AND (json_extract(payload_json, '$.refused_by') = 'metal'
       OR (json_extract(payload_json, '$.refused_by') IS NULL AND json_extract(payload_json, '$.reason') LIKE 'mandate!_%' ESCAPE '!' AND json_extract(payload_json, '$.reason') NOT LIKE '%:%'))) ORDER BY seq DESC`).all() as { ts: string; reason: string; tx: string | null }[];
-  const awxSql = "SELECT occurred_at AS ts, failure_reason AS reason, transaction_id AS id FROM card_transactions WHERE approved = 0 ORDER BY occurred_at DESC";
+  const awxSql = `SELECT occurred_at AS ts, failure_reason AS reason, transaction_id AS id FROM card_transactions WHERE ${declinedSql(db)} ORDER BY occurred_at DESC`;
   const awx = (has(db, awxSql) ? db.prepare(awxSql).all() : []) as { ts: string; reason: string; id: string }[];
   const enforced: Enforcer[] = [
     { who: "purser", count: purser.length, last: purser[0] ? { reason: purser[0].reason, words: refusalWords(purser[0].reason), at: purser[0].ts, proof: null } : null },

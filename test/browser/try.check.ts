@@ -10,6 +10,7 @@
 //    second after), a 401 stops it and renews once, a hidden page makes no request at all, and on coming back the
 //    session is renewed before the next poll.
 // npx tsx test/browser/try.check.ts [screenshot dir]
+import { SLIP_COPY } from "../../cloud/src/try/oneSlipCopy.js";
 import { PRIVACY_NOTICE } from "../../cloud/src/privacy.js";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -349,6 +350,23 @@ for (const [width, height, scheme, path] of [[390, 844, "light", "/try/full?v=1"
   page.on("pageerror", (e) => errors.push(String(e)));
   const tag = `start ${path} ${width}x${height} ${scheme}`;
   await page.goto(`${ORIGIN}${path}`);
+  // 24 Dec 2026 (the owner: "it needs to be clean"): the plain address opens on the one slip (cloud/src/try/oneSlip.ts). The
+  // same questions, of its own first screen: one main button in view, test money said, no word of a live Claude.
+  if (path === "/try/full") {
+    const K = SLIP_COPY.en;
+    await page.locator(".slip h1", { hasText: K.startHead.split(".")[0]! }).waitFor(); await page.waitForTimeout(900);
+    const go = await page.locator(".slip .sl-go").first().boundingBox(), said = (await page.textContent("#main"))!;
+    ok(await page.locator(".slip .sl-go").count() === 1 && await page.locator("#main h1").count() === 1 && (await page.locator(".slip .sl-go").textContent()) === K.startGo, `${tag}: one heading and one main button`);
+    ok(!!go && go.y >= 0 && go.y + go.height <= height, `${tag}: the main button in view without scrolling`);
+    ok(JSON.stringify(await page.locator(".slip .sl-links .sl-a").allTextContents()) === JSON.stringify([K.startOwn]), `${tag}: your own details beside it, and no other way`);
+    ok(said.includes(K.testMoney) && !/Claude \(live\)/.test(said), `${tag}: test money said, no "Claude (live)" before a run has shown it`);
+    ok(await page.evaluate(() => document.documentElement.scrollWidth) <= width, `${tag}: nothing wider than ${width} px`);
+    ok(await page.locator(".brand .mk svg").count() === 1 && (await page.textContent(".brand"))!.trim() === "Purser", `${tag}: the brand is the feather mark and the name`);
+    if (shots) { await page.waitForTimeout(3200); await page.screenshot({ path: join(shots, `try-start-${width}-${scheme}.png`) }); }
+    ok(errors.length === 0, `${tag}: no console or CSP errors${errors.length ? `: ${errors.join(" | ")}` : ""}`);
+    await ctx.close();
+    continue;
+  }
   await page.getByRole("heading", { level: 1, name: START.heading, exact: true }).waitFor();
   await page.waitForTimeout(900);
   const box = (sel: string) => page.locator(sel).first().boundingBox();
@@ -371,10 +389,13 @@ for (const [width, height, scheme, path] of [[390, 844, "light", "/try/full?v=1"
   // With reduced motion the start stands still.
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
   const page = await ctx.newPage();
-  await page.goto(`${ORIGIN}/try/full`);
-  await page.waitForSelector(".start .card.rows");
-  await page.waitForTimeout(700);
-  ok(await page.evaluate(() => [...document.querySelectorAll(".start, .start *")].every((e) => getComputedStyle(e).animationName === "none")), "reduced motion: the start does not move");
+  // Both starts: the release's, and the one slip at the plain address (24 Dec 2026).
+  for (const [path, at, all] of [["/try/full?v=1", ".start .card.rows", ".start, .start *"], ["/try/full", ".slip .scene", ".slip, .slip *"]] as const) {
+    await page.goto(`${ORIGIN}${path}`);
+    await page.waitForSelector(at);
+    await page.waitForTimeout(700);
+    ok(await page.evaluate((q) => [...document.querySelectorAll(q)].every((e) => getComputedStyle(e).animationName === "none"), all), `reduced motion: the start of ${path} does not move`);
+  }
   await ctx.close();
 }
 

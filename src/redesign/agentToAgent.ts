@@ -40,7 +40,7 @@ export const A2A_DOC_LABEL = "How agent passports work";
 const point = (p: A2aPoint, iconCls: string) => `<li class="a2a-${p.key}"><span class="${iconCls}">${icon(p.icon, 20)}</span><b>${esc(p.title)}</b><p>${esc(p.text)}</p></li>`;
 
 /** The live demo of it (cloud/src/try/agentsScene.ts), on the full demo's page. */
-export const A2A_DEMO_HREF = `${TRY_FULL_URL}#agents`;
+export const A2A_DEMO_HREF = `${TRY_FULL_URL}?v=1#agents`;
 
 /** /try's part (src/try/try.html, at __TRY_A2A__): the same words in /try's own styles, after "Or change the world". */
 export function a2aTryHtml(): string {

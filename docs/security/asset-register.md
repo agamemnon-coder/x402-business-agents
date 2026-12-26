@@ -55,6 +55,7 @@ layers on the posture page; the OS and the runner keep their own logs.
 | `export`, `records`, `digest`, `privacy`, `company`, `sandbox`, `pilot`, `starter_link`, `starter_key`, `supplier`, `service` | exports, one file with a period's proof (`records`), the monthly report (`cloud/src/monthlyDigest.ts`), erasure, the company's life, the pilot sandbox, a new start link in place of the old one, supplier changes, a change announced in who processes the data (`service`, `cloud/src/announcedTold.ts`) | security events |
 | `ask`, `agent`, `upstream` | Ask Purser, an agent that now runs another model (`cloud/src/agentModels.ts`) and the MCP firewall's upstream servers | security events |
 | `transparency`, `code_transparency`, `sentinel` | the key log, code transparency and Sentinel itself | security events, the posture page |
+| `admin` | what the platform's operator did, and how far a planned change of this cloud's own sealing keys is (`cloud/src/securityAudit.ts`, `cloud/src/sealingChange.ts`) | the platform's own security log |
 | Sentinel sensors: `advisories`, `ci`, `depth`, `evals`, `fraud`, `guards`, `os`, `runtime`, `scope`, `steward`, `transparency`, `zeroTrust` | `src/sentinel/sensors/` | the posture page (`GET /v1/security/posture`) |
 | Purser OS | auditd rules, Guard, the boot check (`appliance/`) | the device's journal, its Status panel |
 | Payment rails | Airwallex and Alta webhooks (HMAC verified, then the object read), x402 settlements | the runner's audit chain, the reconciliation |

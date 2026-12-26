@@ -1,0 +1,6 @@
+[Unit]
+Description=Purser OS: the light look by day, the dark one by night (purser daynight, src/dayNight.ts)
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/purser daynight apply
+NoNewPrivileges=yes

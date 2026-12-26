@@ -491,6 +491,32 @@ describe("purser-update-verify: the release signature and no rollback", () => {
   });
 });
 
+describe("purser-update: one at a time, and nothing left in memory", () => {
+  it("a second install while one runs is refused and touches nothing; the staging copy goes at the end, also after a refusal", () => {
+    const d = temp("purser-os-update-"), bin = join(d, "bin"), src = join(d, "src"), run = join(d, "run");
+    for (const x of [bin, src, run]) mkdirSync(x);
+    const tool = (p: string, body: string) => { writeFileSync(p, `#!/bin/bash\n${body}\n`); chmodSync(p, 0o755); };
+    writeFileSync(join(src, "a.efi"), "uki"); writeFileSync(join(src, "SHA256SUMS"), `${"0".repeat(64)}  a.efi\n`); writeFileSync(join(src, "SHA256SUMS.slh-dsa.sig"), "s");
+    writeFileSync(join(d, "os-release"), "IMAGE_VERSION=45.1\n");
+    tool(join(bin, "id"), "echo 0"); tool(join(bin, "mount"), "exit 0"); // What an unmount does to a filesystem in memory: its files are gone, the read-only ones too.
+    tool(join(bin, "umount"), `echo "umount $*" >> ${d}/calls; chmod -R u+w ${run}/purser-update/staging 2>/dev/null; rm -rf ${run}/purser-update/staging`);
+    tool(join(bin, "systemd-sysupdate"), `echo "installed $(cat ${run}/purser-update/staging/a.efi)" >> ${d}/calls`);
+    // While the first one's release is being verified, a second one starts, with other files.
+    tool(join(d, "verify"), `[ -z "$SECOND" ] || { echo second >> ${d}/calls; exit 1; }\nif [ -f ${d}/refuse ]; then exit 1; fi\nmkdir -p ${d}/evil; cp ${src}/SHA256SUMS* ${d}/evil/; echo evil > ${d}/evil/a.efi\nSECOND=1 bash ${d}/purser-update ${d}/evil 2>> ${d}/calls; echo "exit $?" >> ${d}/calls\necho 45.2`);
+    writeFileSync(join(d, "purser-update"), readFileSync(join(ROOT, "appliance/mkosi.extra/usr/libexec/purser/purser-update"), "utf8")
+      .replaceAll("/run/purser-update", `${run}/purser-update`).replaceAll("/usr/libexec/purser/purser-update-verify", join(d, "verify")).replaceAll("/usr/lib/os-release", join(d, "os-release")));
+    const go = () => { writeFileSync(join(d, "calls"), ""); const r = spawnSync("bash", [join(d, "purser-update"), src], { encoding: "utf8", env: { PATH: `${bin}:${process.env.PATH}` } }); return { r, calls: readFileSync(join(d, "calls"), "utf8").trim().split("\n") }; };
+    const gone = `umount ${run}/purser-update`;
+    const a = go();
+    expect(a.r.status, a.r.stderr).toBe(0);
+    expect(a.calls).toEqual([gone, "purser-update: REFUSED: another update is being installed; nothing was changed", "exit 1", "installed uki", gone]);
+    writeFileSync(join(d, "refuse"), "");
+    const b = go();
+    expect(b.r.status).toBe(1);
+    expect(b.calls).toEqual([gone, gone]);
+  });
+});
+
 describe("purser-health-check: the boot-counting gate", () => {
   const CHECK = join(ROOT, "appliance/mkosi.extra/usr/libexec/purser/purser-health-check");
   function box(o: { running: string; floor?: string; firstboot?: boolean; n2?: boolean; active?: string; trial?: boolean }) {

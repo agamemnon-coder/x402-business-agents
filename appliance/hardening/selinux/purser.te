@@ -4,6 +4,11 @@
 # only from systemd (init_daemon_domain), with the files it owns typed by purser.fc. No domain here is permissive or
 # unconfined, and none is allowed to create a user namespace: that replaces, by type, the systemd-only userns policy
 # (service.d/50-purser-userns.conf), which stays in place as the second layer.
+#
+# The true state: this compiles and links against Fedora 45's targeted policy; it has not run on a booted appliance.
+# These units set NoNewPrivileges=yes, and the kernel then enters another domain by itself only where the policy says
+# nnp_transition (init_nnp_daemon_domain). That is not given here yet, so systemd's sandbox is what confines them today.
+# The Workstation's module (workstation/selinux/purserws.te) names its domains in the units and does give it.
 policy_module(purser, 1.0.0)
 
 require {

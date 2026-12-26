@@ -91,7 +91,7 @@ async function shell(backend?: Backend) {
 }
 
 describe("the shell's Content Security Policy and request checks", () => {
-  const EXACT = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; require-trusted-types-for 'script'; trusted-types 'none'";
+  const EXACT = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; font-src 'self'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; require-trusted-types-for 'script'; trusted-types 'none'";
 
   it("every response carries exactly this CSP, and the other isolation headers", async () => {
     expect(CSP).toBe(EXACT);
@@ -149,6 +149,8 @@ describe("every setting maps to the exact configuration it writes", () => {
     "time.min_sources": { value: 3, lines: { [PATHS.chrony]: /^minsources 3$/m } },
     "updates.channel": { value: "candidate", lines: { [PATHS.update]: /^CHANNEL=candidate$/m } },
     "updates.auto_check": { value: false, lines: { [PATHS.update]: /^AUTO_CHECK=no$/m } },
+    "updates.auto_security": { value: true, lines: { [PATHS.update]: /^AUTO_SECURITY=yes$/m } },
+    "updates.restart_hour": { value: 20, lines: { [PATHS.update]: /^RESTART_HOUR=20$/m } },
     "updates.release_host": { value: "releases.purser.example", lines: { [PATHS.update]: /^RELEASE_HOST=releases\.purser\.example$/m } },
     "privacy.journal_days": { value: 730, lines: { [PATHS.journald]: /^MaxRetentionSec=730day$/m } },
     // Purser OS v2 (test/purser-os-v2.test.ts has the rest): each off by default, each switched on writes its file.
@@ -229,6 +231,8 @@ const LOOSEN: [string, Record<string, unknown>][] = [
   ["one time source is enough", { op: "change", key: "time.min_sources", value: 1 }],
   ["candidate releases", { op: "change", key: "updates.channel", value: "candidate" }],
   ["no automatic update check", { op: "change", key: "updates.auto_check", value: false }],
+  ["security updates by themselves", { op: "change", key: "updates.auto_security", value: true }],
+  ["other hours to restart in", { op: "change", key: "updates.restart_hour", value: 12 }],
   ["a release host on the network", { op: "change", key: "updates.release_host", value: "releases.purser.example" }],
   ["journal kept 90 days", { op: "change", key: "privacy.journal_days", value: 90 }],
   ["security research on", { op: "change", key: "features.defense", value: true }],

@@ -6,6 +6,8 @@ Description=Purser uptime monitor's proxy: Purser's two public hosts only
 Requires=purser-uptime-egress.socket
 
 [Service]
+# P06-016: its own SELinux domain (selinux/purserws.te); the dash: without the module it starts as before.
+SELinuxContext=-system_u:system_r:purserws_egress_t:s0
 ExecStart=/usr/bin/node --jitless /usr/lib/purser/workstation/purser-uptime-egress.mjs
 DynamicUser=yes
 User=purser-uptime-egress

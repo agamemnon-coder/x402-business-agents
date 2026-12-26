@@ -34,7 +34,7 @@ const look = runLook();
 /** A security read in which every check answers and holds. */
 const good = () => ({
   overall: "ok",
-  state: { guard: { state: "ok", incidents: 0 }, vault: { state: "ready" }, n1: "authenticated", approvals: { waiting: 0 }, update: { due: false }, keys: { rotation_due: false }, uptime: { down: [] }, integrity: { state: "ok" } },
+  state: { guard: { state: "ok", incidents: 0 }, vault: { state: "ready" }, n1: "authenticated", approvals: { waiting: 0 }, update: { state: "current", due: false }, keys: { rotation_due: false }, uptime: { down: [] }, integrity: { state: "ok" } },
   image: { signed: true, booted: "45", digest: "sha256:x" },
   defences: [{ name: "SELinux", value: "Enforcing", detail: "", level: "ok" }, { name: "Firewall", value: "running", detail: "", level: "ok" }],
   guard: { findings: [] }, keys: [{ name: "k", due: false }],
@@ -245,7 +245,8 @@ describe("Approvals: waiting for Face ID on the CFO's iPhone, display only", () 
   });
   it("the page offers the wait beside the Cloud link, as the registry's own action, and draws the panel from waitView", () => {
     expect(deskJs).toMatch(/act\("call\.approvals\.wait", function \(b\) \{ startWait\(b\); \}/);
-    expect(deskJs).toMatch(/call\("approvals\.wait", \{ proposal_id: p\.proposal_id \}/);
+    // With the hash of the exact terms it showed, so other terms are never waited on (X-591-047).
+    expect(deskJs).toMatch(/call\("approvals\.wait", \{ proposal_id: p\.proposal_id, terms_sha256: shown \|\| undefined \}/);
     expect(deskJs).toMatch(/L\.waitView\(key\)/);
     // The outcome is read from the answer's data only; anything else is a failed wait.
     expect(deskJs).toMatch(/r2 && r2\.ok && r2\.data && typeof r2\.data\.outcome === "string" \? r2\.data\.outcome : "failed"/);

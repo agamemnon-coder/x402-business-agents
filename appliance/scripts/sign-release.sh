@@ -46,6 +46,16 @@ jq -e '(.placeholders | not) and (.source_commit | test("-(dirty|DEV)") | not)' 
     die "$(basename "$manifest") is a DEV, dirty or placeholder build: never signed as a release"
 grep -qx "[0-9a-f]\{64\}  $(basename "$manifest")" "$out/SHA256SUMS" || die "$(basename "$manifest") is not listed in SHA256SUMS"
 (cd "$out" && sha256sum --strict --check --quiet SHA256SUMS) || die "a file in $out does not match SHA256SUMS"
+# P06-044: what is signed names the whole release: the image and its UKI by digest, its bill of materials and its keys
+# and algorithms. A release that leaves one out is never signed.
+base="$(basename "$manifest" .image.json)"
+listed() { grep -Eq "^[0-9a-f]{64}  $(sed 's/[.]/[.]/g' <<<"$base")$1\$" "$out/SHA256SUMS" || die "SHA256SUMS does not list $2: a release is signed with all of it"; }
+listed '[.]raw([.]zst)?' "the disk image ($base.raw)"
+listed '[.]efi' "the UKI ($base.efi)"
+listed '[.]cdx[.]json' "the bill of materials ($base.cdx.json)"
+listed '[.]cbom[.]json' "the keys and algorithms ($base.cbom.json)"
+jq -e --arg base "$base" '.bomFormat == "CycloneDX" and .metadata.component.version == $base and (.components | length) > 0' "$out/$base.cdx.json" >/dev/null ||
+    die "$base.cdx.json is not the bill of materials of $base"
 
 cd "$REPO_DIR"
 "$node" scripts/appliance-pq-sign.ts sign "$out/SHA256SUMS" --expect-key "$pub" --secret-key-file "$secret" \

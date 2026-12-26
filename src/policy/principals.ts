@@ -69,7 +69,8 @@ export const TOOL_REFUSED = "principal.tool_refused";
  * least privilege failed open for the Checker, the Payer, the Controller and the Books agent. "claude" is the
  * scorecard's Claude-alone arm (src/evals/scorecard.ts): stand-in tools in a throwaway ledger, measuring a model
  * without Purser's controls; none of them reaches a rail. "crypto-steward" (src/crypto/steward/briefing.ts) and
- * "purser-sentinel" (src/sentinel/briefing.ts) write advisory briefings: one tool that hands the answer over.
+ * "purser-sentinel" (src/sentinel/briefing.ts) write advisory briefings: one tool that hands the answer over. On watch
+ * (src/sentinel/watch.ts) the Sentinel also opens its own findings, read only.
  */
 export const HELPER_AGENT_TOOLS: Record<"checker" | "payer" | "controller" | "books" | "claude" | "crypto-steward" | "purser-sentinel" | "purser-guard", string> = {
   checker: "supplier_on_file check_bank_details invoice_history verify_totals policy_limits expected_amount decide",
@@ -80,7 +81,8 @@ export const HELPER_AGENT_TOOLS: Record<"checker" | "payer" | "controller" | "bo
   // The advisory briefings (integration, 4 Dec 2026): each hands its answer over and changes nothing. Default deny had
   // left both with no list, so every briefing was refused and fell back to the deterministic report alone.
   "crypto-steward": "submit_briefing",
-  "purser-sentinel": "submit_briefing",
+  // On watch (src/sentinel/watch.ts, 25 Dec 2026): what it may open is what the round computed, and it hands proposals over for a person.
+  "purser-sentinel": "submit_briefing open_finding open_layer past_proposals recent_changes submit_proposals",
   // Sentinel Guard's triage (src/guard/triage.ts): hands its grouping and suggestions over; code's gate decides.
   "purser-guard": "submit_triage",
 };

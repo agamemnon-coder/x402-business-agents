@@ -87,7 +87,9 @@ record and its DKIM selector first, or DMARC refuses its mail.
 
 ### purseragent.com: Cloudflare settings (15 December 2026)
 
-Set through Cloudflare's API with a short-lived token of the owner's, each read back after the change:
+Set through Cloudflare's API with a short-lived token of the owner's, each read back after the change. `npm run
+cloud:drift` holds the live DNSSEC, HTTPS, TLS, SSL and e-mail settings and the zone's Worker routes to this table
+(`src/ops/cloudSettings.ts`, P10-005); the other rows are looked at by hand:
 
 | Setting | Value | Why |
 |---|---|---|

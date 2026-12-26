@@ -23,7 +23,8 @@ import { formatUnits } from "viem";
 import { quarantineReason } from "../policy/quarantine.js";
 import { cardLimits, frozen, policyValue } from "../policy/rules.js";
 import { simulationLine } from "../policy/simulate.js";
-import { policyAllowsCard, wantCardStatus } from "../policy/cards.js";
+import { bookedSql, declinedSql, heldSql } from "../policy/cardMoney.js";
+import { cardSpendCents, policyAllowsCard, wantCardStatus } from "../policy/cards.js";
 import { stopReason } from "../policy/velocity.js";
 import { lastReconciliation } from "../finance/reconcile.js";
 import { CARDS, MCC_WORDS, type Agent } from "../config/policy.js";
@@ -560,7 +561,6 @@ const limitWords = (s: string) => {
 /** Ledgers from before the cards have no card tables; the read-only dashboard must not fail on them. */
 function cards(db: DB, now: Date): CardView[] {
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'card_transactions'").get()) return [];
-  const month = now.toISOString().slice(0, 7);
   const rows = db.prepare("SELECT agent, last4, per_tx_cents, monthly_cents, status, allowed_mccs, allowed_currencies, active_to FROM cards ORDER BY agent").all() as
     { agent: string; last4: string; per_tx_cents: number; monthly_cents: number; status: string; allowed_mccs: string; allowed_currencies: string; active_to: string | null }[];
   // An outside agent (P1) shows under its own name, with what its card is for.
@@ -569,7 +569,7 @@ function cards(db: DB, now: Date): CardView[] {
   const tasks = new Map((db.prepare("SELECT task_id, kind, purpose FROM task_cards").all() as { task_id: string; kind: string; purpose: string }[]).map((x) => [x.task_id, x]));
   return rows.map((c) => {
     const want = cardLimits(db, c.agent);
-    const spent = (db.prepare("SELECT COALESCE(SUM(amount_cents), 0) AS n FROM card_transactions WHERE agent = ? AND approved = 1 AND substr(occurred_at, 1, 7) = ?").get(c.agent, month) as { n: number }).n;
+    const spent = cardSpendCents(db, c.agent, now);
     const ext = outside.get(c.agent);
     const task = tasks.get(c.agent);
     const recent = (db.prepare("SELECT occurred_at, merchant, purpose, amount_cents, approved, failure_reason, status FROM card_transactions WHERE agent = ? ORDER BY occurred_at DESC, rowid DESC LIMIT 6").all(c.agent) as
@@ -1073,7 +1073,7 @@ function claudeView(db: DB, rows: AuditRow[]): Snapshot["claude"] {
   const calls = per.reduce((n, m) => n + m.calls, 0);
   const cost = per.reduce((n, m) => n + m.cost, 0);
   const hasCards = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'card_transactions'").get();
-  const cardCents = hasCards ? sum(db, "SELECT SUM(amount_cents) AS n FROM card_transactions WHERE approved = 1 AND currency = 'EUR'") : 0;
+  const cardCents = hasCards ? sum(db, `SELECT SUM(${bookedSql(db)}) AS n FROM card_transactions WHERE approved = 1 AND currency = 'EUR'`) : 0;
   const transferCents = (db.prepare("SELECT amount FROM transfers WHERE status = 'PAID' AND currency = 'EUR'").all() as { amount: string }[])
     .reduce((n, t) => n + toCents(t.amount), 0);
   const eurCents = cardCents + transferCents;
@@ -1103,7 +1103,7 @@ function money(db: DB, rows: AuditRow[], live: { kind: string; proposal_id: stri
   const hasCards = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'card_transactions'").get();
   const one = (sql: string, ...a: unknown[]) => (db.prepare(sql).get(...a) as { c: number | null }).c ?? 0;
   const month = now.toISOString().slice(0, 7);
-  const cardSpent = hasCards ? one("SELECT SUM(amount_cents) AS c FROM card_transactions WHERE approved = 1 AND substr(occurred_at, 1, 7) = ?", month) : 0;
+  const cardSpent = hasCards ? one(`SELECT SUM(${heldSql(db)}) AS c FROM card_transactions WHERE approved = 1 AND substr(occurred_at, 1, 7) = ?`, month) : 0;
   const cardLimit = hasCards ? one("SELECT SUM(monthly_cents) AS c FROM cards") : 0;
   const b = budgets(db, rows, () => undefined);
   const chainSpent = b.agents.reduce((s, a) => s + toCents(a.spent), 0);
@@ -1120,8 +1120,8 @@ function money(db: DB, rows: AuditRow[], live: { kind: string; proposal_id: stri
   }, 0);
   // A decline counts as money kept out only if the same purchase was not paid later (after the CFO raised the limit).
   const laterPaid = "EXISTS (SELECT 1 FROM card_transactions a WHERE a.approved = 1 AND a.card_id = d.card_id AND a.merchant = d.merchant AND a.amount_cents = d.amount_cents AND a.occurred_at > d.occurred_at)";
-  const declinedEur = hasCards ? one(`SELECT SUM(amount_cents) AS c FROM card_transactions d WHERE approved = 0 AND NOT ${laterPaid}`) : 0;
-  const declinedLater = hasCards ? one(`SELECT COUNT(*) AS c FROM card_transactions d WHERE approved = 0 AND ${laterPaid}`) : 0;
+  const declinedEur = hasCards ? one(`SELECT SUM(amount_cents) AS c FROM card_transactions d WHERE ${declinedSql(db)} AND NOT ${laterPaid}`) : 0;
+  const declinedLater = hasCards ? one(`SELECT COUNT(*) AS c FROM card_transactions d WHERE ${declinedSql(db)} AND ${laterPaid}`) : 0;
   const refusedUsdz = one("SELECT SUM(price_cents) AS c FROM upstream_purchases WHERE outcome = 'REFUSED'") + one("SELECT SUM(amount_cents) AS c FROM refunds WHERE outcome = 'REFUSED'");
   return {
     card_spent_eur: fromCents(cardSpent), card_limit_eur: fromCents(cardLimit),
@@ -1129,7 +1129,7 @@ function money(db: DB, rows: AuditRow[], live: { kind: string; proposal_id: stri
     waiting: live.length, waiting_eur: fromCents(waitingEur), waiting_usdz: fromCents(waitingUsdz),
     blocked_eur: fromCents(fraudEur + declinedEur), blocked_usdz: fromCents(refusedUsdz),
     blocked_fraud_eur: fromCents(fraudEur), blocked_fraud_n: rows.filter((r) => r.event === "invoice.fraud_suspected").length,
-    blocked_declined_eur: fromCents(declinedEur), blocked_declined_n: hasCards ? one("SELECT COUNT(*) AS c FROM card_transactions WHERE approved = 0") : 0,
+    blocked_declined_eur: fromCents(declinedEur), blocked_declined_n: hasCards ? one(`SELECT COUNT(*) AS c FROM card_transactions WHERE ${declinedSql(db)}`) : 0,
     blocked_declined_later_paid_n: declinedLater, blocked_rejected_n: rows.filter((r) => r.event === "proposal.rejected").length,
   };
 }
@@ -1196,7 +1196,7 @@ const quietTool = (r: { event: string; payload_json: string }) => r.event === "a
 function counts(db: DB, rows: AuditRow[], waiting: number): Snapshot["counts"] {
   const hasCards = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'card_transactions'").get();
   const n = (sql: string) => (db.prepare(sql).get() as { n: number }).n;
-  const card = (approved: 0 | 1) => (hasCards ? n(`SELECT COUNT(*) AS n FROM card_transactions WHERE approved = ${approved}`) : 0);
+  const card = (approved: 0 | 1) => (hasCards ? n(`SELECT COUNT(*) AS n FROM card_transactions WHERE ${approved ? "approved = 1" : declinedSql(db)}`) : 0);
   return {
     alone: n("SELECT COUNT(*) AS n FROM sales WHERE status = 'DELIVERED'") + n("SELECT COUNT(*) AS n FROM upstream_purchases WHERE outcome = 'PAID'")
       + n("SELECT COUNT(*) AS n FROM refunds WHERE outcome = 'PAID'") + n("SELECT COUNT(*) AS n FROM sweeps WHERE outcome = 'PAID'") + card(1),

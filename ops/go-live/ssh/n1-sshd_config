@@ -18,7 +18,7 @@ Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com
 MACs hmac-sha2-512-etm@openssh.com
 # One way in: the owner's FIDO2 security key (touch and PIN), keys only.
 PubkeyAcceptedAlgorithms sk-ssh-ed25519@openssh.com
-PubkeyAuthOptions touch-required,verify-required
+PubkeyAuthOptions touch-required verify-required
 AuthenticationMethods publickey
 PasswordAuthentication no
 KbdInteractiveAuthentication no

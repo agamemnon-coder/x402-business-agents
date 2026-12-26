@@ -8,19 +8,20 @@
 //   an IBAN, however written       → …3000                    its last four, as Purser shows an account everywhere
 //   a payment card number (Luhn)   → [card]
 //   an e-mail address              → [address]@example.com    the domain stays (a lookalike domain is a fraud signal)
+//   a citizen number, a passport,
+//   a date of birth, named as one  → [personal number]
 //   an international phone number  → [phone]              (and a Dutch one without a +, where a task asks for it)
 //
 // A task that needs an account is the one exception: the invoice reader reads the account a supplier printed, to check
-// it against the one on file (src/claude/reader.ts; its document goes as the supplier sent it). It is named below with
-// its reason; every other call has the whole rule. Pure: no Node module (the Worker, the runner and Purser OS share it).
+// it against the one on file. It keeps the account (accounts: "keep") and has the rest of the rule (25 Dec 2026); a scan
+// has no text to take anything out of, so its pages go as they are. Both are named below; every other call has the whole rule. Pure: no Node module (the Worker, the runner and Purser OS share it).
+import { withoutLongCards, withoutSchemeCards } from "./cards.js";
 import { accountsMasked } from "./personalData.js";
 import { withoutSecretForms } from "./secretForms.js";
 
 const AT = String.raw`(?:\s*@\s*|\s*\(\s*at\s*\)\s*|\s*\[\s*at\s*\]\s*)`;
 const PART = String.raw`[^\s@()\[\]<>,;"']`;
-const EMAIL = new RegExp(String.raw`${PART}+${AT}(${PART}+\.${PART}+)`, "giu");
-/** 13 to 19 digits, spaces or dashes between them, not inside a longer number. */
-const CARD = /(?<![\d.,])\d(?:[ -]?\d){12,18}(?![\d])/g;
+const EMAIL = new RegExp(String.raw`(?<!${PART})${PART}+${AT}(${PART}+\.${PART}+)`, "giu");
 /** A phone number written internationally: a + and a country code, 8 to 15 digits in all. */
 const PHONE = /(?<![\w+])\+\d(?:[\s().-]?\d){7,14}(?![\d])/g;
 
@@ -40,18 +41,14 @@ function dutchPhones(text: string): string {
   });
 }
 
-function luhn(digits: string): boolean {
-  let sum = 0;
-  for (let i = 0; i < digits.length; i++) {
-    let d = digits.charCodeAt(digits.length - 1 - i) - 48;
-    if (i % 2 === 1) { d *= 2; if (d > 9) d -= 9; }
-    sum += d;
-  }
-  return sum % 10 === 0;
-}
+/**
+ * A number that is a person's own, beside the words that name it (25 Dec 2026): a citizen number, a passport, a date of
+ * birth. No invoice is read on one. A VAT id is the company's and stays, also where a sole trader's holds such a number.
+ */
+const PERSONAL_NUMBER = /\b(BSN|burgerservicenummer|sofi-?nummer|rijksregisternummer|NISS|Steuer-?ID|Steueridentifikationsnummer|SSN|social security (?:number|no\.?)|national insurance (?:number|no\.?)|pas(?:poort|sport)(?: ?(?:nummer|number|nr\.?|no\.?))?|(?:geboortedatum|geburtsdatum|date of birth|geboren op|geb\. ?datum))(\s*[:#]?\s*)([A-Z]{0,3}\d(?:[./ -]?\d){4,13})(?!\d)/giu;
 
 export interface MinimiseOptions {
-  /** "keep": the task's need is the account itself (the invoice reader). Secrets, cards, addresses and phones still go. */
+  /** "keep": the task's need is the account itself (the invoice reader). Secrets, cards, personal numbers, addresses and phones still go. */
   accounts?: "keep";
   /** "dutch": also a phone number written without a +. For a company's own page (src/growth/agents.ts); no other task asks for it. */
   phones?: "dutch";
@@ -61,7 +58,9 @@ export interface MinimiseOptions {
 export function minimiseForModel(text: string, o: MinimiseOptions = {}): string {
   let out = withoutSecretForms(text);
   if (o.accounts !== "keep") out = accountsMasked(out);
-  out = out.replace(CARD, (m) => { const d = m.replace(/\D/g, ""); return d.length >= 13 && d.length <= 19 && luhn(d) ? "[card]" : m; });
+  // Where the account is needed, so are a company's other long numbers (a reference, an account without an IBAN).
+  out = o.accounts === "keep" ? withoutSchemeCards(out, { named: "keep" }) : withoutLongCards(out);
+  out = out.replace(PERSONAL_NUMBER, "$1$2[personal number]");
   out = out.replace(EMAIL, (_m, domain: string) => `[address]@${domain}`);
   out = out.replace(PHONE, "[phone]");
   return o.phones === "dutch" ? dutchPhones(out) : out;
@@ -102,7 +101,7 @@ export const MODEL_CALL_SITES: Readonly<Record<string, string>> = {
   "appliance/workstation/src/brain/agent.ts": "minimised",
   "appliance/workstation/src/askLive.ts": "minimised",
   "appliance/shell/src/assistant.ts": "minimised",
-  "src/claude/reader.ts": "the invoice reader: the supplier's document goes as it was sent (a PDF or its text), because reading the printed account, amount and supplier is the task; what it answers is zod-parsed and the account is checked against the one on file before any use",
+  "src/claude/reader.ts": "minimised (every question; the two that read an invoice's account keep it, accounts: keep, their task, and nothing else); a scan has no text, so its pages go as pictures, a photo's metadata taken off first (src/ap/scan.ts withoutPhotoData)",
   "appliance/workstation/src/live.ts": "calls through ./claude.ts (minimised there); it names the Messages API only in its egress description",
   "src/e2e/setup.ts": "names the Messages API only to take a request from the end-to-end run's budget; sends no prompt",
   "scripts/codemode-tokens.ts": "counts the tokens of Purser's own fixed tool definitions (count_tokens): no company data, no person",

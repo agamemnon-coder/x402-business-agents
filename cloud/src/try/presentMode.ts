@@ -309,7 +309,7 @@ export const PRESENT_OUTCOME = {
 } as const;
 
 const CSS = `
-/* Recording mode (cloud/src/try/presentMode.ts). */
+${/* Recording mode (cloud/src/try/presentMode.ts). */""}
 :root { --present-cam: 340px; }
 body.present { font-size: 18px; }
 @media (min-width: 1200px) {
@@ -317,18 +317,18 @@ body.present { font-size: 18px; }
   body.present:has(.screen.start) main { zoom: 1.1; }
   body.present .trust { zoom: 1.2; }
   body.present #main h1 { letter-spacing: -.02em; }
-  /* Paid, booked, filed (21 Dec 2026): one column, the ledger's lines a closed fold as on the page itself, so the step
-     fits 1080p; the presenter opens it to show them. */
-  /* The transfer card, compact for 1080p: its heading, the transfer id and the status; the rest stays in normal mode. */
+  ${/* Paid, booked, filed (21 Dec 2026): one column, the ledger's lines a closed fold as on the page itself, so the step
+     fits 1080p; the presenter opens it to show them. */""}
+  ${/* The transfer card, compact for 1080p: its heading, the transfer id and the status; the rest stays in normal mode. */""}
   body.present .slot.payout .awx { padding: 10px 14px; margin: 0; }
   body.present .slot.payout .awx dl > :nth-child(n+5), body.present .slot.payout .awx > p { display: none; }
-  /* The invoice step, compact for 1080p (30 Nov: with seven sample rows it scrolled to 1,135 px): tighter rows. */
+  ${/* The invoice step, compact for 1080p (30 Nov: with seven sample rows it scrolled to 1,135 px): tighter rows. */""}
   body.present .samples.inbox .btn.row { min-height: 0; padding-top: 7px; padding-bottom: 7px; }
   body.present .samples.inbox .igroup { padding-top: 8px; padding-bottom: 4px; }
-  /* "Try to change it" (15 Nov), recorded: the amount and the payee only; the attacks are for visitors. */
+  ${/* "Try to change it" (15 Nov), recorded: the amount and the payee only; the attacks are for visitors. */""}
   body.present .screen.pay .tryform > .two, body.present .screen.pay .attacks, body.present .screen.pay > p:has(> .link), body.present .screen.pay .why p:has(> .proofdl) { display: none; }
 }
-/* A card over the page: the page behind it does not scroll. */
+${/* A card over the page: the page behind it does not scroll. */""}
 html:has(.pv-card.on) { overflow: hidden; }
 body.present { --muted: color-mix(in srgb, var(--text) 78%, var(--bg)); --faint: color-mix(in srgb, var(--text) 64%, var(--bg)); }
 .pv-money { position: fixed; top: 76px; right: 24px; z-index: 30; display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px; background: var(--ok-soft); color: var(--ok); font: 600 16px/1.2 var(--font); }
@@ -364,7 +364,7 @@ body.present:has(.screen.approve) .pv-lane, body.present:has(.screen.pay) .pv-la
 .pv-card .pv-go { margin-top: 26px; color: var(--faint); font: 400 16px/1.2 var(--font); }
 @media (max-width: 1199px) { .pv-lane { display: none !important; } .pv-card { padding: 24px 16px; } .pv-ba, .pv-figs { grid-template-columns: 1fr; } .pv-ba p { font-size: 24px; } .pv-card h2 { font-size: 28px; } .pv-figs b { font-size: 36px; } .pv-try { font-size: 24px; } .pv-money { top: auto; bottom: 12px; right: 12px; } }
 
-/* The app shell (?shell=0 turns it off): the site's menu and step bar give way to a product frame. */
+${/* The app shell (?shell=0 turns it off): the site's menu and step bar give way to a product frame. */""}
 @media (min-width: 1200px) {
   body.present.pv-shell header.top, body.pv-shell .progw { display: none !important; }
   body.present.pv-shell .pv-money { top: 22px; }
@@ -372,7 +372,7 @@ body.present:has(.screen.approve) .pv-lane, body.present:has(.screen.pay) .pv-la
   body.pv-shell .acts.pdfl .btn:not(.proofdl) { display: none; }
 }
 .pv-side { display: none; }
-/* Blocked: the moment of the demo, in full view (Max, 15 Nov): red frame, a big headline, the money that moved. */
+${/* Blocked: the moment of the demo, in full view (Max, 15 Nov): red frame, a big headline, the money that moved. */""}
 .card.refusal { border: 2px solid var(--bad); background: color-mix(in srgb, var(--bad) 8%, var(--surface)); }
 .card.refusal > .head { font-size: 28px; line-height: 1.15; font-weight: 600; letter-spacing: -.01em; }
 .card.refusal > .head .no { color: var(--bad); }
@@ -408,7 +408,7 @@ body.pv-shell:has(.screen.company, .screen.did) .pv-nav li:nth-child(4) { backgr
 .pv-me .av { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--text); color: var(--bg); font: 600 14px/1 var(--font); }
 .pv-me small { display: block; color: var(--muted); font-size: 14px; }
 
-/* "How Purser works" (M in recording mode, the sidebar's button on the page). */
+${/* "How Purser works" (M in recording mode, the sidebar's button on the page). */""}
 .pv-how { overflow: auto; }
 .pv-how .in { max-width: 1400px; }
 .hw-top { display: flex; align-items: center; gap: 18px; margin-bottom: 18px; }
@@ -448,7 +448,7 @@ body.pv-shell:has(.screen.company, .screen.did) .pv-nav li:nth-child(4) { backgr
 .pv-howbtn .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .pv-howbtn:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }
 
-/* v2 (/try?v=2 and recording mode): the four stages, the status tags, the partners' proof. */
+${/* v2 (/try?v=2 and recording mode): the four stages, the status tags, the partners' proof. */""}
 .pv-stages { display: none; }
 @media (min-width: 1200px) {
   body.present.pv-shell.pv-staged { padding-top: 64px; }
@@ -497,7 +497,7 @@ body.pv-shell:has(.screen.company, .screen.did) .pv-nav li:nth-child(4) { backgr
 .pv-how .pp-card p { font-size: 16px; }
 @media (max-width: 899px) { .pp-cards { grid-template-columns: 1fr; } }
 
-/* v2 polish (round 2): one step bar, the pill in it, the refusal framed in red, the partners across the page. */
+${/* v2 polish (round 2): one step bar, the pill in it, the refusal framed in red, the partners across the page. */""}
 @media (min-width: 1200px) {
   body.pv-shell:not(.pv-staged):not(.present) > .pv-money { display: none; }
   body.pv-shell.pv-staged > .pv-money { top: 12px; right: 20px; z-index: 45; }
@@ -511,7 +511,7 @@ body.pv-shell .screen.start li.wide { display: none; }
 .screen.books .blk.booked .v2fold > summary { cursor: pointer; color: var(--text); font: 600 14px/1.3 var(--font); margin-top: 6px; }
 .screen .card .pv-tag.amber { margin-bottom: 14px; }
 
-/* Jury round (15 Nov): no stray dot, one even stage bar, the finish readable, the proof large in recording mode. */
+${/* Jury round (15 Nov): no stray dot, one even stage bar, the finish readable, the proof large in recording mode. */""}
 .hw-flow::after { display: none !important; }
 .pv-stages li { height: 40px; margin: 0; }
 .pv-guide { margin: -6px 0 0; padding: 0 4px; color: var(--faint); font: 600 14px/1.35 var(--font); }
@@ -524,11 +524,11 @@ body.present .card.refusal .hashes { margin: 10px 0; padding: 12px 14px; border-
 body.present .card.refusal .hashes .hash + .hash { color: var(--bad); }
 body.present .card.refusal .hashes .hash + .hash::before { content: "≠  "; font-weight: 600; }
 
-/* Motion (15 Nov, Max: ultra high quality): every screen arrives, every state change is felt, nothing loops loudly.
-   All of it off for people who ask for less motion. */
+${/* Motion (15 Nov, Max: ultra high quality): every screen arrives, every state change is felt, nothing loops loudly.
+   All of it off for people who ask for less motion. */""}
 .pv-aurora { display: none; }
 
-/* The guide: one plain sentence above every step, in the visitor's words. */
+${/* The guide: one plain sentence above every step, in the visitor's words. */""}
 .pv-cap { display: none; }
 .pv-cap.on { display: grid; grid-template-columns: auto 1fr; column-gap: 14px; align-items: baseline; margin: 6px 0 18px; padding: 16px 20px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border)); background: var(--card); }
 .pv-cap .k { grid-row: 1 / span 2; align-self: start; padding: 5px 10px; border-radius: 999px; background: var(--muted); color: var(--text); font: 600 14px/1.2 var(--font); white-space: nowrap; }
@@ -536,7 +536,7 @@ body.present .card.refusal .hashes .hash + .hash::before { content: "≠  "; fon
 .pv-cap .d { grid-column: 2; margin-top: 3px; color: var(--muted); font: 400 16px/1.45 var(--font); }
 .pv-cap.refused { border-color: color-mix(in srgb, var(--bad) 55%, var(--border)); background: var(--card); }
 .pv-cap.refused .k { background: var(--bad); }
-/* 21 Nov 2026: white on the light theme's dark green ("DONE" was near-black on it, about 3:1); near-black on the dark theme's bright green. */
+${/* 21 Nov 2026: white on the light theme's dark green ("DONE" was near-black on it, about 3:1); near-black on the dark theme's bright green. */""}
 .pv-cap.books .k, .pv-cap.done .k { background: var(--ok); color: var(--bg); }
 .pv-cap.books { border-color: color-mix(in srgb, var(--ok) 45%, var(--border)); background: var(--card); }
 .pv-cap.approve .k { background: #f5b544; color: #241500; }
@@ -544,17 +544,17 @@ body.present .card.refusal .hashes .hash + .hash::before { content: "≠  "; fon
 
 @media (max-width: 700px) { .pv-cap.on { grid-template-columns: 1fr; } .pv-cap .k { grid-row: auto; justify-self: start; margin-bottom: 8px; } .pv-cap .d { grid-column: 1; } .pv-cap b { font-size: 18px; } }
 body.pv-shell #main > .band { opacity: .7; }
-/* 19 Nov 2026 (Max): live Claude did not read this invoice: one calm line in the flow (reading step, end card). */
+${/* 19 Nov 2026 (Max): live Claude did not read this invoice: one calm line in the flow (reading step, end card). */""}
 .pv-paused { margin: 0 0 12px; padding: 10px 14px; border: 1px solid color-mix(in srgb, #f5b544 55%, var(--border)); border-radius: 12px; background: color-mix(in srgb, #f5b544 10%, var(--surface)); color: var(--text); font: 400 14px/1.45 var(--font); }
 .pv-verify .pv-paused { margin: 4px 0 14px; }
 .screen.work > .pv-paused { order: -2; }
-/* 19 Nov 2026 (live review: on a 390 x 844 phone the main button started at y 926): below the two-column start, the
-   button and its small print come before the three steps, so the button is on the first screen. */
+${/* 19 Nov 2026 (live review: on a 390 x 844 phone the main button started at y 926): below the two-column start, the
+   button and its small print come before the three steps, so the button is on the first screen. */""}
 @media (max-width: 1023px) { body.pv-shell:has(.screen.start) main { grid-template-areas: "eyebrow" "h1" "lede" "cta" "fine" "flow" "partners" "real"; } }
-/* The guide says what the heading said, in the visitor's words: the heading stays for screen readers only. */
+${/* The guide says what the heading said, in the visitor's words: the heading stays for screen readers only. */""}
 body.pv-shell #main:has(> .pv-cap.on) > h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-/* Simple (16 Nov, Max: "too much text, too much happening"): one story per screen; the rest stays on plain /try. */
+${/* Simple (16 Nov, Max: "too much text, too much happening"): one story per screen; the rest stays on plain /try. */""}
 body.pv-shell .vflow, body.pv-shell .progw, body.pv-shell #main .card.activity { display: none !important; }
 body.pv-shell .screen.start .partners, body.pv-shell .screen.start li.wide { display: none; }
 body.pv-shell .screen.work .result > p.meta, body.pv-shell .screen.work ul.checks li.next, body.pv-shell .screen.work .agentic, body.pv-shell .screen.work .negcard { display: none !important; }
@@ -562,15 +562,15 @@ body.pv-shell .screen.approve p.limit, body.pv-shell .screen.approve > div > det
 body.pv-shell .screen.books .slot:has(.blk.filed), body.pv-shell .screen.books .tail .pdfl, body.pv-shell .screen.books .tail > p.hint, body.pv-shell .screen.books .tail .cloudl, body.pv-shell .screen.books .tail .acts .btn:not(.primary) { display: none !important; }
 body.pv-shell .screen.pay .tryform > .two, body.pv-shell .screen.pay .attacks, body.pv-shell .screen.pay > p:has(> .link) { display: none !important; }
 body.pv-shell .screen.company .vis-charts, body.pv-shell .screen.company .proofband, body.pv-shell .screen.company .records, body.pv-shell .screen.company > details, body.pv-shell .screen.company .acts.more a:not(.verifyl) { display: none !important; }
-/* One column where the side panel was; the blocked card says it once. */
+${/* One column where the side panel was; the blocked card says it once. */""}
 @media (min-width: 1200px) { body.pv-shell:not(.present) #main:has(> .screen.pay), body.pv-shell:not(.present) #main:has(> .screen.approve) { max-width: 640px; } }
 body.pv-shell .screen.pay, body.pv-shell .screen.approve { grid-template-columns: 1fr !important; }
 body.pv-shell .card.refusal > .sigl, body.pv-shell .card.refusal > .proof.xfer { display: none !important; }
-/* The note that tried to give orders: said once, at the top, in amber (the page's own line below the button goes). */
+${/* The note that tried to give orders: said once, at the top, in amber (the page's own line below the button goes). */""}
 body.pv-shell .screen.work .result > p.flagged { display: none !important; }
 body:not(.pv-staged) .pv-stages.inmain { display: none !important; }
 @media (max-width: 760px) { body.pv-shell .screen.start ol.flow { grid-template-columns: 1fr !important; } }
-/* The note that tried to give orders: said plainly, in amber. */
+${/* The note that tried to give orders: said plainly, in amber. */""}
 body.pv-shell #main p.band { display: none !important; }
 .pv-rd { font-weight: 600; opacity: .85; font-variant-numeric: tabular-nums; }
 .pv-rd::before { content: "· "; }
@@ -586,10 +586,10 @@ body.pv-shell #main p.band { display: none !important; }
 .pv-verify .pv-all { display: inline-flex; }
 .pv-verify .foot { margin: 12px 0 0; font-size: 14px; color: var(--muted); }
 @media (max-width: 1199px) { body.pv-shell.pv-staged .awx-badge { display: none !important; } }
-/* 16 Nov (Max): at laptop widths the money badge covered step 4; the steps take their short names there. */
+${/* 16 Nov (Max): at laptop widths the money badge covered step 4; the steps take their short names there. */""}
 @media (min-width: 1200px) and (max-width: 1599px) { .pv-stages:not(.inmain) .t { display: none; } .pv-stages:not(.inmain) .ts { display: inline; } }
 
-/* Under the hood (16 Nov): a small dark code window in the step card; lines come in one by one. */
+${/* Under the hood (16 Nov): a small dark code window in the step card; lines come in one by one. */""}
 .pv-cap .pv-hood, .pv-cap .pv-usechip { grid-column: 1 / -1; }
 .pv-cap .pv-hood b { font: 600 14px/1.3 var(--font); }
 .pv-hood { margin: 14px 0 0; border-radius: 12px; background: #0b0d14; border: 1px solid #ffffff1a; color: #e6e8f2; overflow: hidden; }
@@ -597,8 +597,8 @@ body.pv-shell #main p.band { display: none !important; }
 .pv-hood-h b { color: var(--text); }
 .pv-hood-h span { color: #8b90a8; }
 .pv-hood-h b, .pv-hood-t { white-space: nowrap; }
-/* 30 Nov (try-meter at 360 px): "Show the code" was squeezed to 1 px from its border; the button keeps its width, the
-   title wraps instead on a narrow phone. */
+${/* 30 Nov (try-meter at 360 px): "Show the code" was squeezed to 1 px from its border; the button keeps its width, the
+   title wraps instead on a narrow phone. */""}
 .pv-hood-t { flex: none; }
 @media (max-width: 400px) { .pv-hood-h b { white-space: normal; min-width: 0; } }
 .pv-hood-t { margin-left: auto; border: 0; background: #ffffff14; color: #e6e8f2; border-radius: 999px; padding: 3px 10px; font: 600 14px/1.3 var(--font); cursor: pointer; }
@@ -615,11 +615,11 @@ body.pv-shell #main p.band { display: none !important; }
 @media (max-width: 700px) { .pv-hood-h span { display: none; } .pv-hood-h::before { flex: none; } .pv-hood li { font-size: 14px; } }
 .pv-hood li.cur code { color: #e2eaec; }
 
-/* Motion (16 Nov, CSS only): the seal stamps on when paid, the refused line pulses, the code window settles in. */
+${/* Motion (16 Nov, CSS only): the seal stamps on when paid, the refused line pulses, the code window settles in. */""}
 
 .pv-word { color: #14171f; font: 600 14px/1 var(--font); letter-spacing: -.01em; }
 
-/* The step card's last row (16 Nov, no sidebar): Claude's usage on the left; the money line and How it works on the right. */
+${/* The step card's last row (16 Nov, no sidebar): Claude's usage on the left; the money line and How it works on the right. */""}
 .pv-cap .pv-caprow { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--border); }
 .pv-cap .pv-caprow .pv-usechip { margin: 0; padding: 0; border: 0; flex: 1 1 260px; }
 .pv-meta { display: flex; align-items: center; gap: 8px; margin-left: auto; }
@@ -630,7 +630,7 @@ body.present .pv-meta .pv-sm { display: none; }
 @media (max-width: 699px) { .pv-meta .pv-howbtn { display: none; } }
 @media (min-width: 900px) { .pv-stages.inmain .t { display: inline; } .pv-stages.inmain .ts { display: none; } }
 .pv-stages li.notneeded { opacity: .45; text-decoration: line-through; }
-/* The Live Engine rail (16 Nov): read-only; 310 px beside a 640 px step column from 1280 px; a drawer below that. */
+${/* The Live Engine rail (16 Nov): read-only; 310 px beside a 640 px step column from 1280 px; a drawer below that. */""}
 .pv-rail { display: none; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); font: 400 14px/1.4 var(--font); color: var(--text); }
 body.pv-shell.pv-staged .pv-rail { display: block; }
 .pv-rail-h { display: flex; align-items: center; gap: 8px; width: 100%; padding: 11px 14px; border: 0; background: none; color: var(--text); font: inherit; cursor: pointer; text-align: left; }
@@ -680,8 +680,8 @@ body.pv-shell.pv-staged .pv-rail { display: block; }
 .pv-m-agents li.done::before { background: var(--ok); border-color: var(--ok); }
 .pv-m-agents li.cur::before { border-color: var(--track); background: var(--muted); }
 .pv-m-agents li.wait::before { border-color: #f5b544; }
-/* 21 Nov 2026 (owner: "be critical"): the page's own .wait (a flex row, 12 px above) and .done (19 px type, 16 px below)
-   reached these rows: the waiting agent sat on one line and a gap opened under a finished one. */
+${/* 21 Nov 2026 (owner: "be critical"): the page's own .wait (a flex row, 12 px above) and .done (19 px type, 16 px below)
+   reached these rows: the waiting agent sat on one line and a gap opened under a finished one. */""}
 .pv-m-agents li.done, .pv-m-agents li.wait, .pv-m-agents li.cur, .pv-m-agents li.bad { display: block; margin: 0; color: inherit; font-size: inherit; font-weight: inherit; line-height: inherit; }
 .pv-m-agents li.bad::before { background: var(--bad); border-color: var(--bad); }
 .pv-m-agents li.bad span { color: var(--bad); }
@@ -704,13 +704,13 @@ body.pv-shell.pv-staged .pv-rail { display: block; }
   .pv-rail.side .pv-rail-b { display: grid; gap: 10px; }
 }
 @media (max-width: 1279px) { .pv-rail { margin: 0 0 16px; } }
-/* 16 Nov (Max: "things out of the text box"): in the v2 frame the work, approve and pay screens are one column (the
-   old two-column grid kept a right column for a panel the frame hides, and squeezed the answer and its button). */
+${/* 16 Nov (Max: "things out of the text box"): in the v2 frame the work, approve and pay screens are one column (the
+   old two-column grid kept a right column for a panel the frame hides, and squeezed the answer and its button). */""}
 body.pv-shell .screen.work, body.pv-shell .screen.approve, body.pv-shell .screen.pay { display: flex !important; flex-direction: column; }
 body.pv-shell .screen.work > .card, body.pv-shell .screen.approve > .card, body.pv-shell .screen.pay > .card { grid-column: auto; grid-row: auto; margin-top: 16px; }
 body.pv-shell .screen.work .payrow .btn { white-space: nowrap; }
 body.pv-shell .screen.company .cmdl { display: block !important; flex-basis: 100%; order: 9; margin: 2px 0 0; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
-/* The inbox in the 640 px column: four columns (the due date is in the invoice), risk chips may wrap. */
+${/* The inbox in the 640 px column: four columns (the due date is in the invoice), risk chips may wrap. */""}
 @media (min-width: 721px) {
   body.pv-shell .ihead, body.pv-shell .samples.inbox .btn.row { grid-template-columns: minmax(0, 1fr) 92px 116px 118px; column-gap: 12px; }
   body.pv-shell .samples.inbox .amt { white-space: nowrap; }
@@ -728,7 +728,7 @@ body.pv-shell .screen.company .cmdl { display: block !important; flex-basis: 100
 .pv-warn b::before { content: "⚠  "; }
 .pv-warn p { margin: 6px 0 0; color: var(--text); font: 400 14px/1.45 var(--font); }
 @media (prefers-color-scheme: dark) { .pv-warn b { color: #f5b544; } }
-/* The four stages and Claude's usage at the top of the page, on every screen (16 Nov: no sidebar). */
+${/* The four stages and Claude's usage at the top of the page, on every screen (16 Nov: no sidebar). */""}
 .pv-stages .ts, .pv-usechip { display: none; }
 @media all {
   .pv-stages.inmain { display: flex; justify-content: space-between; gap: 4px; margin: 4px 0 10px; padding: 8px 10px; list-style: none; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); }
@@ -749,23 +749,23 @@ body.pv-shell .screen.company .cmdl { display: block !important; flex-basis: 100
   .pv-usechip li b { color: var(--text); font-weight: 600; }
 }
 
-/* 21 Nov (owner: enterprise grade for the judges). One shape for every button in the step column; the stage bar a real
+${/* 21 Nov (owner: enterprise grade for the judges). One shape for every button in the step column; the stage bar a real
    progress track; the signature seals the terms; the finish a summary, then Purser Cloud, then the details folded.
-   Every animation here sits under prefers-reduced-motion: no-preference (tryPage's own reduce rule stops the rest). */
+   Every animation here sits under prefers-reduced-motion: no-preference (tryPage's own reduce rule stops the rest). */""}
 body.pv-shell #main .btn:not(.samples .btn) { border-radius: 12px; }
 body.pv-shell #main .acts.sign .btn { min-height: 52px; }
-/* The refusal: what happened, then the way on (See your result) before the proof and the on-chain aside, so the next
-   step is on the first screen. */
+${/* The refusal: what happened, then the way on (See your result) before the proof and the on-chain aside, so the next
+   step is on the first screen. */""}
 body.pv-shell .card.refusal { display: flex; flex-direction: column; }
 body.pv-shell .card.refusal > .acts.end { order: 1; margin-top: 6px; }
 body.pv-shell .card.refusal > .pv-chain, body.pv-shell .card.refusal > details, body.pv-shell .card.refusal > p:has(> .proofdl) { order: 2; }
 body.pv-shell .card.refusal > details { margin: 14px 0 4px; }
-/* The amber tags in the light theme: dark amber on pale amber (4.5:1), the bright amber kept for the dark theme. */
+${/* The amber tags in the light theme: dark amber on pale amber (4.5:1), the bright amber kept for the dark theme. */""}
 .pv-tag.amber { color: #7a4f00; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pv-tag.amber { color: #f5b544; } }
 :root[data-theme="dark"] .pv-tag.amber { color: #f5b544; }
-/* The step column is one flex column here; tryPage's two-column grid (1024 px and up) left its align-items: start on it,
-   so the answer and the terms shrank to their text (397 of 640 px at 1280). */
+${/* The step column is one flex column here; tryPage's two-column grid (1024 px and up) left its align-items: start on it,
+   so the answer and the terms shrank to their text (397 of 640 px at 1280). */""}
 body.pv-shell .screen.work, body.pv-shell .screen.approve, body.pv-shell .screen.pay { align-items: stretch !important; }
 body.pv-shell #main .btn.fin-proof { min-height: 32px; padding: 0 10px; gap: 5px; border-radius: 8px; font-size: 14px; }
 .pv-stages.inmain { position: relative; display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 !important; padding: 10px 4px 9px !important; }
@@ -779,14 +779,14 @@ body.pv-shell #main .btn.fin-proof { min-height: 32px; padding: 0 10px; gap: 5px
 .pv-stages.inmain li.cur { color: var(--text); }
 .pv-stages.inmain li.done:not(.just) .n { animation: none !important; }
 .pv-stages.inmain li.notneeded .n { background: var(--surface); }
-/* The terms, sealed by the signature (Paying…), before the paid screen. */
+${/* The terms, sealed by the signature (Paying…), before the paid screen. */""}
 .receipt.sheet { position: relative; transition: border-color .4s ease, box-shadow .4s ease; }
 .receipt.sheet.sealed { border-color: var(--track); }
 .receipt.sheet.sealed .pv-tag { color: var(--text); background: var(--muted); }
 .receipt.sheet.sealed .amount { color: var(--text); }
-/* The finish. */
+${/* The finish. */""}
 .fin-sum { margin: 0 0 18px; }
-/* 13 Dec 2026: the CFO demo's last step, agent to agent: one glass band, the mark, the line and the way in. */
+${/* 13 Dec 2026: the CFO demo's last step, agent to agent: one glass band, the mark, the line and the way in. */""}
 section.an-next { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px 22px; margin: 0 0 22px; padding: 22px 26px; border-radius: 22px;
   border: 1px solid color-mix(in srgb, var(--muted) 45%, transparent); background: var(--card); }
 .an-mk { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 18px; color: var(--muted); background: color-mix(in srgb, var(--muted) 16%, transparent); border: 1px solid color-mix(in srgb, var(--muted) 40%, transparent); }
@@ -845,8 +845,8 @@ body.pv-shell .screen.company > details.fin-hood { display: block !important; }
 .fin-hood { margin: 10px 0 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
 .fin-hood > summary { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 16px; cursor: pointer; list-style: none; color: var(--text); font-size: 16px; font-weight: 600; }
 .fin-hood > summary::-webkit-details-marker { display: none; }
-/* 21 Nov 2026 (owner, iPhone): the page's touch rule for summaries (.screen:not(.start) details > summary, padding 12px 0)
-   outranked the padding above, so the title and its "+" ran flush against the box. The box keeps its own. */
+${/* 21 Nov 2026 (owner, iPhone): the page's touch rule for summaries (.screen:not(.start) details > summary, padding 12px 0)
+   outranked the padding above, so the title and its "+" ran flush against the box. The box keeps its own. */""}
 .screen:not(.start) details.fin-hood > summary { padding: 12px 16px; line-height: 1.3; }
 .fin-hood > summary::after { flex: none; padding-left: 4px; }
 .fin-hood > summary::after { content: "+"; margin-left: auto; color: var(--muted); font-size: 18px; font-weight: 400; }
@@ -966,15 +966,15 @@ export const stepNote = (g: string, how: string, n: number): string => {
 };
 
 const SHARED = String.raw`
-// --- Shared by recording mode and the public page: the app shell, Claude's usage per call, "How Purser works". ---
+${/* --- Shared by recording mode and the public page: the app shell, Claude's usage per call, "How Purser works". --- */""}
 const mk=(tag,cls,kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;for(const k of [].concat(kids==null?[]:kids))e.append(k instanceof Node?k:document.createTextNode(String(k)));return e};
 const CALLS=new Map();
-// The agent's own line per call (callSaid, cloud/src/try/presentMode.ts), by Anthropic's request id.
+${/* The agent's own line per call (callSaid, cloud/src/try/presentMode.ts), by Anthropic's request id. */""}
 const callSaid=__CALL_SAID__;const SAID=new Map();
-// 19 Nov 2026 (live review): a call counts only when Claude answered (claudeCall); who read the invoice in this run is
-// the engine's own word (readerOf), else the start's mode; and why live Claude did not read it (claude.capped's reason).
+${/* 19 Nov 2026 (live review): a call counts only when Claude answered (claudeCall); who read the invoice in this run is
+   the engine's own word (readerOf), else the start's mode; and why live Claude did not read it (claude.capped's reason). */""}
 const claudeCall=__CLAUDE_CALL__;const readerOf=__READER_OF__;const pausedNotice=__PAUSED_NOTICE__;
-// 21 Nov 2026 (Max): the meter's three states and what decides each step (claudeMeter, stepNote).
+${/* 21 Nov 2026 (Max): the meter's three states and what decides each step (claudeMeter, stepNote). */""}
 const claudeMeter=__CLAUDE_METER__;const stepNote=__STEP_NOTE__;
 const nCalls=(cs)=>cs.reduce((x,c)=>x+(Number(c.n)||1),0);
 const READ={by:'',sure:false,why:''};
@@ -985,28 +985,28 @@ function noteRead(e,f){const ev=String(e.event||'');if(ev==='claude.capped'&&typ
 const forgetRead=()=>{READ.by='';READ.sure=false;READ.why='';keepRead()};
 const modeOf=()=>{let st={};try{st=JSON.parse(sessionStorage.getItem('purser.try')||'{}')||{}}catch(e){}return st.mode&&typeof st.mode==='object'?(st.mode.claude==='live'?'claude':'code'):''};
 const readerIs=()=>READ.by||modeOf();
-// The notice in the main flow when live Claude did not read this invoice (Max, 19 Nov): never when Claude read it.
+${/* The notice in the main flow when live Claude did not read this invoice (Max, 19 Nov): never when Claude read it. */""}
 const pausedText=(done)=>readerIs()==='code'?pausedNotice(READ.why||(modeOf()==='code'?'mode_code':''),done,PC.caps):'';
 const chip=mk('details','pv-usechip',[mk('summary',''),mk('ol','')]);
 const capMeta=mk('div','pv-meta');
-// The Live Engine rail (16 Nov, Max): read-only, beside the step on a wide screen and a drawer under it on a smaller one.
-// Every row is the run's own state: Claude's calls from the engine's events, the agents' stage from the screen, the code
-// window, the partner rails engaged in this run (or the recorded run, said so). No navigation in it.
+${/* The Live Engine rail (16 Nov, Max): read-only, beside the step on a wide screen and a drawer under it on a smaller one.
+   Every row is the run's own state: Claude's calls from the engine's events, the agents' stage from the screen, the code
+   window, the partner rails engaged in this run (or the recorded run, said so). No navigation in it. */""}
 const rail=mk('aside','pv-rail');rail.setAttribute('aria-label','Live engine');
 const railHead=mk('button','pv-rail-h',[mk('span','dot',''),mk('b','','Live engine'),mk('span','sum','')]);railHead.type='button';railHead.setAttribute('aria-expanded','false');
 railHead.addEventListener('click',()=>{const o=!rail.classList.contains('open');rail.classList.toggle('open',o);railHead.setAttribute('aria-expanded',String(o))});
 const rClaude=mk('section','pv-mod pv-m-claude'),rAgents=mk('section','pv-mod pv-m-agents'),rHood=mk('section','pv-mod pv-m-hood'),rRails=mk('section','pv-mod pv-m-rails');
 rail.append(railHead,mk('div','pv-rail-b',[capMeta,rClaude,rAgents,rHood,rRails]));
-// Claude's calls kept across reloads in this tab (the run's own tally, Step 1 to the end).
+${/* Claude's calls kept across reloads in this tab (the run's own tally, Step 1 to the end). */""}
 try{const kept=JSON.parse(sessionStorage.getItem('purser.calls')||'[]');if(Array.isArray(kept))for(const [k,v] of kept)if(typeof k==='number'&&v&&typeof v==='object')CALLS.set(k,v)}catch(e){}
 const keepCalls=()=>{try{sessionStorage.setItem('purser.calls',JSON.stringify([...CALLS.entries()].slice(-40)))}catch(e){}};
 const PAYAT={seq:-1,tried:false};
-// 21 Nov 2026 (Max: "Read by Claude · Haiku 5.5 · $0.0001" was the first of the reader's calls only): the engine's last
-// event before this invoice was filed, kept across a reload, so the invoice's reading counts all of its own calls; and who reads
-// is learnt from this run's filings only (the test company's seeded invoice, read by the parser before the visitor came,
-// made the live page credit code before Claude had even been asked).
+${/* 21 Nov 2026 (Max: "Read by Claude · Haiku 5.5 · $0.0001" was the first of the reader's calls only): the engine's last
+   event before this invoice was filed, kept across a reload, so the invoice's reading counts all of its own calls; and who reads
+   is learnt from this run's filings only (the test company's seeded invoice, read by the parser before the visitor came,
+   made the live page credit code before Claude had even been asked). */""}
 const FILED={seq:-1};try{const v=Number(sessionStorage.getItem('purser.filed'));if(Number.isFinite(v)&&v>=0)FILED.seq=v}catch(e){}
-// The engine's own flag on a document that tries to give orders (document.injection_flagged), since the last filing.
+${/* The engine's own flag on a document that tries to give orders (document.injection_flagged), since the last filing. */""}
 const INJ={since:-1,flag:false,max:0};
 const EVT=[];
 function noteEvent(e){if(e&&typeof e.seq==='number'&&e.seq>INJ.since&&!EVT.some((x)=>x.seq===e.seq)){EVT.push({seq:e.seq,event:String(e.event||''),f:e.fields&&typeof e.fields==='object'?e.fields:{}});EVT.sort((a,b)=>a.seq-b.seq);if(EVT.length>60)EVT.splice(0,EVT.length-60)}
@@ -1015,16 +1015,16 @@ function noteFiling(p,m){if(m==='POST'&&/^\/v1\/engine\/(compose$|samples\/)/.te
 const usd=(m)=>'$'+(m/1e6).toFixed(4);
 const title=(s)=>String(s||'').replace(/[^a-z0-9 _-]/gi,'').replace(/[_-]+/g,' ').replace(/\b\w/g,(c)=>c.toUpperCase());
 const modelName=(m)=>{const x=/^claude-([a-z]+)-(\d+)-(\d+)/.exec(String(m||''));return x?title(x[1])+' '+x[2]+'.'+x[3]:''};
-// One Claude call from the engine's own events (claude.read: the invoice reader; agent.run: an agent's run).
+${/* One Claude call from the engine's own events (claude.read: the invoice reader; agent.run: an agent's run). */""}
 function takeSaid(e,f){const s=callSaid(String(e.event||''),f);if(!s)return;SAID.set(s.req,s.said);for(const c of CALLS.values())if(c.req===s.req&&c.said!==s.said){c.said=s.said;keepCalls()}}
 function takeCall(e,f){takeSaid(e,f);const cc=claudeCall(String(e.event||''),f);if(cc&&!CALLS.has(e.seq)){const c=Number(f.cost_usd_micros);if(isFinite(c)&&c>=0)CALLS.set(e.seq,{who:e.event==='claude.read'||e.event==='claude.fallback'?PC.shell.reader:title(f.agent),n:cc.n,model:modelName(f.model),cost:c,ms:Number(f.latency_ms)||0,req:typeof f.request_id==='string'&&/^req_[A-Za-z0-9]{6,64}$/.test(f.request_id)?f.request_id:'',tin:Number(f.input_tokens)||0,tout:Number(f.output_tokens)||0});keepCalls()}}
-// The reading of the invoice on screen: every reader call since it was filed, with its model, how many and their cost.
+${/* The reading of the invoice on screen: every reader call since it was filed, with its model, how many and their cost. */""}
 function readerNow(){const rs=[...CALLS.entries()].filter(([s,c])=>s>FILED.seq&&c.who===PC.shell.reader).map(([,c])=>c);if(!rs.length)return null;return {n:nCalls(rs),cost:rs.reduce((x,c)=>x+c.cost,0),model:(rs.find((c)=>c.model)||{}).model||'',ms:rs.reduce((x,c)=>x+(Number(c.ms)||0),0)}}
 const SHELL=new URLSearchParams(location.search).get('shell')!=='0';
 const SH=PC.shell;let useBox=null;
-// "How Purser works": the flow in five steps, and the whole system's map (the README's), as a card over the page.
+${/* "How Purser works": the flow in five steps, and the whole system's map (the README's), as a card over the page. */""}
 
-// The partners' proof (Metal and Visa awards): three cards from recorded runs, each a link; and the way to all of it.
+${/* The partners' proof (Metal and Visa awards): three cards from recorded runs, each a link; and the way to all of it. */""}
 function partners(withHead){
   const P=PC.partners;const a=(href,text,cls)=>{const l=mk('a',cls||'',text);l.href=href;l.target='_blank';l.rel='noopener';return l};
   const cards=mk('div','pp-cards',P.cards.map((c)=>mk('article','pp-card',[mk('div','pp-top',[c.logo?logoChip(c.logo):c.word?mk('span','hw-logo pv-word',c.word):null,mk('span','pp-l',c.label)].filter(Boolean)),mk('b','',c.h),mk('p','',c.p),a(c.href,c.link+' →','pp-a')])));
@@ -1048,14 +1048,14 @@ const how=mk('section','pv-card pv-how');how.setAttribute('role','dialog');how.s
   how.addEventListener('click',(e)=>{if(e.target===how)how.classList.remove('on')});
   document.body.append(how);
 }
-// The negotiation is left out of /try unless &neg=1 (Max, 15 Nov: until it is mastered): "Pay this invoice" becomes the step's main button (→ clicks it).
+${/* The negotiation is left out of /try unless &neg=1 (Max, 15 Nov: until it is mastered): "Pay this invoice" becomes the step's main button (→ clicks it). */""}
 if(new URLSearchParams(location.search).get('neg')!=='1'){
   document.body.classList.add('pv-noneg');
   const promote=()=>{for(const b of document.querySelectorAll('#main .payrow > button.btn:not(.primary)'))b.classList.add('primary','big');for(const el of document.querySelectorAll('#main *'))if(el.childElementCount===0&&el.textContent===PC.negHint)el.textContent=PC.negHintShort};
   promote();new MutationObserver(promote).observe(document.body,{childList:true,subtree:true});
 }
 
-// v2: the test-money pill, the four stages on top, the partners' proof on the start screen and the way to it at the end.
+${/* v2: the test-money pill, the four stages on top, the partners' proof on the start screen and the way to it at the end. */""}
 if(!document.querySelector('body > .pv-money'))document.body.append(mk('div','pv-money',PC.money));
 const stages=mk('ol','pv-stages',PC.stages.map((t,i)=>mk('li','',[mk('span','n',String(i+1)),mk('span','t',t),mk('span','ts',PC.stagesShort[i])])));stages.setAttribute('aria-label','The steps of a payment');
 document.body.append(stages);
@@ -1068,7 +1068,7 @@ function guideKey(){const m=document.getElementById('main');if(!m)return '';cons
   if(has('invoice'))return 'invoice';if(has('work')){if(m.querySelector('.screen.work .skel'))return 'reading';if(m.querySelector('.screen.work .why.cashctx'))return 'workCash';const pb=m.querySelector('.screen.work .payrow .btn');if(!pb)return '';const pt=(pb.textContent||'').trim();return pt===PC.payAlone||pt===PC.payingAlone?'workAlone':INJ.flag?'workInj':'work'}if(has('approve'))return 'approve';if(has('books'))return aloneRun()?'booksAlone':'books';
   if(has('pay'))return m.querySelector('.card.refusal')?'refused':'pay';if(has('company')||has('did'))return 'done';return ''}
 
-// "Under the hood": the step's real flow in a few lines, this run's own values filled in as they appear.
+${/* "Under the hood": the step's real flow in a few lines, this run's own values filled in as they appear. */""}
 const HOOD={fp:'',amount:'',payee:'',iban:'',due:'',open:innerWidth>=1200};
 const hoodBox=mk('div','pv-hood');
 function hoodLines(g,m){const C=[...CALLS.values()];const rd=readerNow();const n=nCalls(C);const code=readerIs()==='code';const readNote=rd?'':code?'what Purser’s code read · no AI needed':'what Claude read';const rdN=(x)=>x.n>1?'· '+x.n+' calls ':'';const usdS=(x)=>usd(x);
@@ -1135,97 +1135,97 @@ function hood(m){const g=cap.dataset.k||'';const now=performance.now();if(g===HO
   const tog=mk('button','pv-hood-t',HOOD.open?PC.hood.hide:PC.hood.show);tog.type='button';tog.addEventListener('click',()=>{HOOD.open=!HOOD.open;hoodBox.classList.toggle('open',HOOD.open);tog.textContent=HOOD.open?PC.hood.hide:PC.hood.show});
   const ol=mk('ol','',L.map((x,i)=>{const li=mk('li',x.cls||'',[mk('code','',x.code),x.note?mk('span','nt','// '+x.note):null].filter(Boolean));li.style.setProperty('--i',String(i));return li}));
   hoodBox.className='pv-hood'+(HOOD.open?' open':'')+(fresh?' fresh':'');hoodBox.replaceChildren(mk('div','pv-hood-h',[mk('b','',PC.hood.h),mk('span','',PC.hood.tag),tog]),ol)}
-// The rail's modules, from the run's own state (no number here that the engine did not report).
+${/* The rail's modules, from the run's own state (no number here that the engine did not report). */""}
 function railDraw(){const g=cap.dataset.k||'';const calls=[...CALLS.entries()].sort((a,b)=>a[0]-b[0]);const tot=calls.reduce((x,[,c])=>x+c.cost,0);
   if((g==='pay'||g==='refused')&&PAYAT.seq<0)PAYAT.seq=INJ.max;if(g!=='pay'&&g!=='refused'&&g!=='done'){PAYAT.seq=-1;PAYAT.tried=false}
-  // 19 Nov 2026 (live review): the extra calls since the change are said only once the change was tried (the refusal).
+  ${/* 19 Nov 2026 (live review): the extra calls since the change are said only once the change was tried (the refusal). */""}
   if(g==='refused')PAYAT.tried=true;
   const N=nCalls(calls.map(([,c])=>c));const code=readerIs()==='code';
   const extra=PAYAT.seq>=0?nCalls(calls.filter(([s])=>s>PAYAT.seq).map(([,c])=>c)):-1;
   const MT=claudeMeter(calls.map(([,c])=>c),readerIs());const note=stepNote(g,readerIs(),N);railHead.querySelector('.sum').textContent=MT.head;railHead.title=MT.why;
-  // The Airwallex transfer's status is in the key: "Sandbox: move to PAID" changes it after the paid screen is drawn.
+  ${/* The Airwallex transfer's status is in the key: "Sandbox: move to PAID" changes it after the paid screen is drawn. */""}
   let st={};try{st=JSON.parse(sessionStorage.getItem('purser.try')||'{}')||{}}catch(e){}const awx=st.awx&&typeof st.awx==='object'?st.awx:null;
   const key=JSON.stringify([g,N,tot,extra,PAYAT.tried,code,INJ.flag,aloneRun(),awx&&awx.status||'',MT.why]);if(rail.dataset.k===key)return;rail.dataset.k=key;
-  // 1. Claude: the run's cumulative cost, its calls, each with model, tokens, time and Anthropic's request id.
+  ${/* 1. Claude: the run's cumulative cost, its calls, each with model, tokens, time and Anthropic's request id. */""}
   const list=mk('ol','',calls.slice(-10).reverse().map(([,c])=>mk('li','',[mk('b','',c.who+(c.model?' · '+c.model:'')+((Number(c.n)||1)>1?' · '+c.n+' calls':'')),mk('span','c',usd(c.cost)),mk('span','m',[c.tin||c.tout?(c.tin+c.tout)+' tokens':'',c.ms?(c.ms/1000).toFixed(1)+' s':'',c.req?c.req.slice(0,10)+'…'+c.req.slice(-4):''].filter(Boolean).join(' · ')),...((c.said||SAID.get(c.req))?[mk('span','w',String(c.said||SAID.get(c.req)))]:[])])));
   const det=mk('details','',[mk('summary','','Each call'),list]);
-  // 21 Nov 2026 (Max): the total, then why: every call counted by who made it; or the step's own state, never an absence.
+  ${/* 21 Nov 2026 (Max): the total, then why: every call counted by who made it; or the step's own state, never an absence. */""}
   rClaude.replaceChildren(mk('h3','',[mk('span','sp','✦'),'Claude · live cost & calls']),mk('div','tot',N?usd(tot):MT.head),mk('div','sub',N?N+(N===1?' Claude call':' Claude calls')+' this run':code?'Purser’s code read the invoice in this run':'Claude is called when the agent reads'),mk('p','why',MT.why),...(note?[mk('p','step',[mk('b','','This step: '),note])]:[]),...(calls.length?[det]:[]),...(PAYAT.tried&&extra>=0?[mk('p','x'+(extra===0?' ok':''),extra===0?'0 extra calls · blocked locally by SHA-256':extra+' extra calls since the change')]:[]));
-  // 2. Agents and the mandate: who acts now, and whether the agent may pay alone.
-  // 19 Nov 2026: when Purser's code read the invoice and no agent reached Claude, the roles say code did the work.
+  ${/* 2. Agents and the mandate: who acts now, and whether the agent may pay alone.
+     19 Nov 2026: when Purser's code read the invoice and no agent reached Claude, the roles say code did the work. */""}
   const agentsRan=calls.some(([,c])=>c.who!==PC.shell.reader);
   const al=g==='workAlone'||g==='booksAlone';const S3=[code?['Reader','Purser’s code read the PDF · no AI needed']:['Reader agent','Claude reads the PDF'],code&&!agentsRan?['Checker','Purser’s code checks, limits, signature']:['Checker agent','checks, limits, signature'],code&&!agentsRan?['Payer','Purser’s code pays and books']:['Payer agent','pays; the Coder agent books']];
   const state=(i)=>{if(g==='reading')return i===0?'cur':'';if(g==='work'||g==='workInj')return i===0?'done':i===1?'cur':'';if(g==='workAlone')return i<2?'done':'cur';if(g==='workCash')return i<2?'done':'';if(g==='approve')return i===0?'done':i===1?'wait':'';
     if(g==='books'||g==='booksAlone'||g==='done')return 'done';if(g==='pay')return i===1?'cur':'done';if(g==='refused')return i===1?'bad':'done';return ''};
   const mode=g==='workCash'?mk('span','mode warn','Inside EUR '+PC.limit+' · held by the cash floor'):al?mk('span','mode ok','Auto-pay ≤ EUR '+PC.limit):g&&g!=='invoice'&&g!=='reading'?mk('span','mode warn','Above EUR '+PC.limit+' · CFO passkey required'):mk('span','mode','Auto-pay ≤ EUR '+PC.limit+' · above it, CFO passkey');
   rAgents.replaceChildren(mk('h3','','Agents & mandate'),mode,mk('ol','',S3.map(([n,d],i)=>mk('li',state(i),[mk('b','',state(i)==='bad'?'Purser’s code':n),mk('span','',state(i)==='wait'?'waiting for the CFO’s passkey':state(i)==='bad'?'blocked: the fingerprint does not match':d)]))));
-  // 3. Partner rails: lit when this run used them; the recorded runs said as such.
+  ${/* 3. Partner rails: lit when this run used them; the recorded runs said as such. */""}
   const fx=EVT.some((e)=>e.event==='fx.rate_checked'||e.event==='airwallex.quote');
   const row=(cls,logo,name,txt,on)=>mk('li',(on?'on ':'')+cls,[logo,mk('div','',[mk('b','',name),mk('span','',txt)])]);
   const awxTxt=awx&&awx.source==='airwallex-sandbox'?'transfer '+String(awx.status||'').replace(/_/g,' ')+' · approval_sha256 attached':fx?'FX quote checked for this payment':'sandbox · standing by';
   rRails.replaceChildren(mk('h3','','Partner rails'),mk('ul','',[row('r-awx',logoChip('airwallex'),'Airwallex',awxTxt,!!awx||fx),row('r-alta',logoChip('alta'),'Alta (formerly Metal)',g==='refused'?'the same rule on chain: purchase #24 refused (recorded run)':'on-chain mandate limits · recorded run',g==='refused'),row('r-visa',mk('span','hw-logo pv-word','Visa Intelligent Commerce'),'via Airwallex Airi','one credential per purchase · recorded runs',false)]))}
 let LASTP=null;
-// 13 Dec 2026: first in main, or right after the way back to the choice (nav.crumb, cloud/src/try/entry.ts) when it is there.
+${/* 13 Dec 2026: first in main, or right after the way back to the choice (nav.crumb, cloud/src/try/entry.ts) when it is there. */""}
 function atTop(m,x){const c=m.querySelector(':scope > nav.crumb');if(c){if(c.nextElementSibling!==x)c.after(x)}else if(m.firstElementChild!==x)m.prepend(x)}
 function v2(){
   const stagesWereIn=stages.isConnected;
   {const mm=document.getElementById('main');const small=innerWidth<1200||!document.body.classList.contains('present');
    if(mm&&small&&stages.parentElement!==mm){stages.classList.add('inmain');atTop(mm,stages)}else if(!small&&stages.parentElement!==document.body){stages.classList.remove('inmain');document.body.append(stages)}
    if(mm&&small&&stages.parentElement===mm)atTop(mm,stages);
-   // 16 Nov (Max): the Live Engine rail beside the step on a wide screen, a drawer under the step card on a smaller one.
+   ${/* 16 Nov (Max): the Live Engine rail beside the step on a wide screen, a drawer under the step card on a smaller one. */""}
    {const wide=innerWidth>=1280&&document.body.classList.contains('present');rail.classList.toggle('side',wide);if(wide){if(rail.parentElement!==document.body)document.body.append(rail)}else if(mm&&cap.parentElement===mm&&cap.nextElementSibling!==rail)cap.after(rail)}
    const res=mm&&mm.querySelector('.screen.work .result');if(res&&INJ.flag&&!res.querySelector('.pv-warn')){const w=mk('div','pv-warn',[mk('b','',PC.inj.h),mk('p','',PC.inj.p)]);const big=res.querySelector('p.big');if(big)res.insertBefore(w,big);else res.prepend(w)}}
-  // 19 Nov 2026: the step's line in the code's words when Purser's code reads this invoice (PRESENT_GUIDE_CODE).
+  ${/* 19 Nov 2026: the step's line in the code's words when Purser's code reads this invoice (PRESENT_GUIDE_CODE). */""}
   {const g=guideKey();const m0=document.getElementById('main');const gc=readerIs()==='code'&&PC.guideCode[g]?PC.guideCode[g]:null;const gv=g+(gc?'|code':'');if(cap.dataset.k!==g||cap.dataset.v!==gv){cap.dataset.k=g;cap.dataset.v=gv;if(g&&PC.guide[g]){const G=gc||PC.guide[g];cap.children[0].textContent=G.k;cap.children[1].textContent=G.t;cap.children[2].textContent=G.d;cap.className='pv-cap on '+g.replace('workInj','work refused');void cap.offsetWidth;cap.classList.add('in')}else cap.className='pv-cap'}
    if(m0&&g){const anchor=stages.parentElement===m0?stages:null;if(anchor){if(anchor.nextElementSibling!==cap)anchor.after(cap)}else atTop(m0,cap)}
-   // 21 Nov: the rail's drawer goes back under the step card in the same frame as the card (it waited a frame, and the
-   // step below it jumped down by the drawer's height on a phone).
+   ${/* 21 Nov: the rail's drawer goes back under the step card in the same frame as the card (it waited a frame, and the
+      step below it jumped down by the drawer's height on a phone). */""}
    if(m0&&innerWidth<1280&&cap.parentElement===m0&&cap.nextElementSibling!==rail)cap.after(rail)}
   const k=stageOf();document.body.classList.toggle('pv-staged',k>=0);
-  // 21 Nov: the classes change only when the stage does, so a stage that just ended ticks once ('just'), not on every redraw.
+  ${/* 21 Nov: the classes change only when the stage does, so a stage that just ended ticks once ('just'), not on every redraw. */""}
   {const g0=cap.dataset.k||'';const al=g0==='workAlone'||g0==='booksAlone';const sk=k+'|'+al;if(stages.dataset.sk!==sk){stages.dataset.sk=sk;[...stages.querySelectorAll(':scope > li:not(.x)')].forEach((li,i)=>{const c=al&&i===1?'notneeded':i<k?'done':i===k?'cur':'';li.className=c+(c==='done'&&li.dataset.st!=='done'&&li.dataset.st!==undefined?' just':'');li.dataset.st=c;if(c==='cur')li.setAttribute('aria-current','step');else li.removeAttribute('aria-current')})}}
-  // 21 Nov: the stage bar's track fills to the current stage (a CSS transition; none with reduced motion). The bar is put
-  // back into each new screen, so it starts from where it was before it moves on.
+  ${/* 21 Nov: the stage bar's track fills to the current stage (a CSS transition; none with reduced motion). The bar is put
+     back into each new screen, so it starts from where it was before it moves on. */""}
   {const p=String(k<0?0:Math.min(k,PC.stages.length-1)/(PC.stages.length-1));if(!stagesWereIn&&LASTP!==null&&LASTP!==p){stages.style.setProperty('--p',LASTP);void stages.offsetWidth}if(stages.style.getPropertyValue('--p')!==p)stages.style.setProperty('--p',p);LASTP=p}
   const m=document.getElementById('main');if(!m)return;
   const h1=m.querySelector(':scope > h1');if(h1&&m.querySelector('.screen.start')&&!h1.querySelector('.pv-grad')){const t=h1.textContent||'';const i=t.indexOf('. ');if(i>0&&i<t.length-2)h1.replaceChildren(t.slice(0,i+2),mk('span','pv-grad',t.slice(i+2)))}
-  // 21 Nov (Max: "this is too much"): no partners' cards on the start; the key numbers link the partners' proof.
+  ${/* 21 Nov (Max: "this is too much"): no partners' cards on the start; the key numbers link the partners' proof. */""}
   for(const sc of m.querySelectorAll('.screen.company, .screen.did'))if(!sc.querySelector('.pp'))(sc.querySelector('.fin-hood-b')||sc).append(partners(true));
-  // 21 Nov 2026 (Max): the badge counts every call of this invoice's reading (it showed the first one only).
+  ${/* 21 Nov 2026 (Max): the badge counts every call of this invoice's reading (it showed the first one only). */""}
   {const ch=m.querySelector('.screen.work .card.inv .slot .chip');const rd=readerNow();if(ch&&rd){const t=[rd.n>1?rd.n+' calls':'',rd.ms?(rd.ms/1000).toFixed(1)+' s':'',usd(rd.cost)].filter(Boolean).join(' · ');let pr=ch.querySelector('.pv-rd');if(!pr||pr.textContent!==t){const sp=ch.querySelector(':scope > span:not(.mono):not(.pv-rd)');if(sp)sp.textContent='Read by Claude'+(rd.model?' · '+rd.model:'');const mo=ch.querySelector('.mono');if(mo)mo.hidden=true;if(!pr){pr=mk('span','pv-rd','');ch.append(pr)}pr.textContent=t}}}
   for(const dt of m.querySelectorAll('.screen.approve .receipt dt'))if(/^(Conversion|Sign before)$/.test((dt.textContent||'').trim())&&!dt.hidden){dt.hidden=true;const dd=dt.nextElementSibling;if(dd&&dd.tagName==='DD')dd.hidden=true;const row=dt.parentElement;if(row&&row.tagName==='DIV'&&row.children.length===2)row.hidden=true}
   {const sh=m.querySelector('.screen.approve .receipt.sheet');if(sh&&INJ.flag&&!m.querySelector('.screen.approve .pv-warn')){const w=mk('div','pv-warn small',[mk('b','',PC.inj.h2),mk('p','',PC.inj.p2)]);const box=sh.parentElement;if(box)box.before(w)}}
-  // The Airwallex card on Paid: a transfer waiting in Airwallex's own approval workflow is the second lock, said so; the
-  // sandbox button cannot move it (Purser never approves at Airwallex), so it goes; the fingerprint shortened (full on hover).
+  ${/* The Airwallex card on Paid: a transfer waiting in Airwallex's own approval workflow is the second lock, said so; the
+     sandbox button cannot move it (Purser never approves at Airwallex), so it goes; the fingerprint shortened (full on hover). */""}
   for(const ax of m.querySelectorAll('section.awx.live')){if(ax.dataset.v2)continue;const dds=[...ax.querySelectorAll('dd')];
     for(const dd of dds)if(/^[0-9a-f]{64}$/.test((dd.textContent||'').trim())){dd.title=dd.textContent.trim();dd.textContent=dd.title.slice(0,12)+'…'}
     const st=dds.find((d)=>/^IN APPROVAL$/.test((d.textContent||'').trim()));
     if(st){ax.dataset.v2='1';st.textContent='Waiting for approval in Airwallex';for(const b of ax.querySelectorAll('button'))(b.closest('p')||b).hidden=true;for(const h of ax.querySelectorAll('p.hint'))h.hidden=true;ax.append(mk('p','pv-lock2',[mk('b','',PC.awx2.h),' ',PC.awx2.p]))}
     else if(dds.length){const paid=dds.find((d)=>/^PAID$/.test((d.textContent||'').trim()));if(!paid&&!ax.dataset.sim)continue;ax.dataset.v2='1';
       if(paid)ax.append(mk('p','pv-lock2 opt',[mk('b','',PC.awx2.okH),' ',PC.awx2.okP]))}}
-  // 19 Nov 2026 (Max): live Claude did not read this invoice: said plainly on the reading step, why first, never when it did.
+  ${/* 19 Nov 2026 (Max): live Claude did not read this invoice: said plainly on the reading step, why first, never when it did. */""}
   {const wk=m.querySelector('.screen.work');const t=wk?pausedText(!wk.querySelector('.skel')):'';let pn=wk?wk.querySelector(':scope > .pv-paused'):null;
    if(wk&&t){if(!pn){pn=mk('p','pv-paused','');pn.setAttribute('role','note');wk.prepend(pn)}if(pn.textContent!==t)pn.textContent=t}else if(pn)pn.remove()}
-  // The finish's first line says who read the invoice in this run, and counts only Claude's real calls.
+  ${/* The finish's first line says who read the invoice in this run, and counts only Claude's real calls. */""}
   for(const sc of m.querySelectorAll('.screen.company, .screen.did'))if(!sc.querySelector('.pv-verify')){const V=PC.verify;const calls=[...CALLS.values()];const tot=calls.reduce((x,c)=>x+c.cost,0);const N=nCalls(calls);const code=readerIs()==='code';const paused=pausedText(true);
     const vh=sc.querySelector('a.verifyl');const ol=mk('ol','',V.rows.map((r,i)=>{const cr=code&&r.k==='claude';const h=cr?V.code.h:r.h;const run=cr?(N?V.code.run:V.code.none):(r.run&&N?r.run:'');const kids=[mk('span','n',String(i+1)),mk('div','',[mk('b','',h),mk('p','',(cr?V.code.p:r.p)+(run?' '+run.replace('{n}',String(N)).replace(N===1?' calls':'{n}',N===1?' call':'{n}').replace('{cost}',usd(tot)):''))])];
       const href=r.href==='verify'?(vh&&vh.getAttribute('href')):r.href;if(r.link&&href){const l=mk('a','',r.link+' →');l.href=href;l.target='_blank';l.rel='noopener';kids[1].append(l)}return mk('li','',kids)}));
     const all=mk('a','btn primary big pv-all',V.all+' →');all.href=V.allHref;all.target='_blank';all.rel='noopener';
     const pn=paused?mk('p','pv-paused',paused):null;if(pn)pn.setAttribute('role','note');
     const card=mk('section','pv-verify',[mk('h2','',V.h),mk('p','sub',V.sub),...(pn?[pn]:[]),ol,all,mk('p','foot',V.foot)]);const hb=sc.querySelector('.fin-hood-b');const pp=sc.querySelector('.pp');if(hb)hb.prepend(card);else if(pp)pp.before(card);else sc.append(card);
-    // 21 Nov: on the finish's summary too, in plain view: the details above are folded.
+    ${/* 21 Nov: on the finish's summary too, in plain view: the details above are folded. */""}
     const fs=sc.querySelector('.fin-sum');if(fs&&paused&&!fs.querySelector('.pv-paused')){const p2=mk('p','pv-paused',paused);p2.setAttribute('role','note');fs.insertBefore(p2,fs.querySelector('.fin-rows'))}}
-  // 16 Nov (review of the full run): three figures on the landing, not five; the warning in the green line too; terms are
-  // locked by the Face ID, not before; no raw transfer ids on the paid card (they stay in the proof).
+  ${/* 16 Nov (review of the full run): three figures on the landing, not five; the warning in the green line too; terms are
+     locked by the Face ID, not before; no raw transfer ids on the paid card (they stay in the proof). */""}
   for(const pk of m.querySelectorAll('.screen.start ul.rl li .pk'))if(/live runs|decisions by Claude/.test(pk.textContent||'')){const li=pk.closest('li');if(li)li.hidden=true}
   {const big=m.querySelector('.screen.work .result p.big');const alone=cap.dataset.k==='workAlone';if(big&&(INJ.flag||alone)&&!big.dataset.v2&&/^Checks passed/.test((big.textContent||'').trim())){big.dataset.v2='1';big.textContent=alone?'Checks passed. Approved by your policy.':'Checks passed · hidden instruction ignored · waiting for your approval.'}}
   {const sh=m.querySelector('.screen.approve p.sheet-h');if(sh&&!sh.dataset.v2){sh.dataset.v2='1';sh.textContent='Payment terms · your passkey locks them'}}
   for(const x of m.querySelectorAll('.screen.books dt, .screen.books span, .screen.books b'))if(!x.closest('details')&&(x.textContent||'').trim()==='Transfer'){const v=x.nextElementSibling;if(v&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test((v.textContent||'').trim())&&!x.hidden){x.hidden=true;v.hidden=true}}
   hood(m);railDraw();
-  // A sandbox transfer Airwallex lets move (no approval workflow on it): its own simulation runs at once, labelled.
+  ${/* A sandbox transfer Airwallex lets move (no approval workflow on it): its own simulation runs at once, labelled. */""}
   for(const ax of m.querySelectorAll('section.awx.live'))if(!ax.dataset.sim){const b=[...ax.querySelectorAll('button')].find((x)=>!x.disabled&&x.offsetParent);const st=[...ax.querySelectorAll('dd')].map((d)=>(d.textContent||'').trim()).find((t)=>/^[A-Z ]+$/.test(t)||/Airwallex$/.test(t))||'';if(b&&!/APPROVAL|Waiting/.test(st)){ax.dataset.sim='1';b.click()}}
   const ap=m.querySelector('.screen.approve .receipt.sheet');if(ap&&!ap.querySelector('.pv-tag'))ap.prepend(mk('span','pv-tag amber','Awaiting CFO approval'));
-  // 21 Nov: signed, paying: the terms are sealed (the button's own "Paying…" says the signature went out).
+  ${/* 21 Nov: signed, paying: the terms are sealed (the button's own "Paying…" says the signature went out). */""}
   if(ap&&!ap.classList.contains('sealed')&&[...m.querySelectorAll('.screen.approve button')].some((b)=>(b.textContent||'').trim()===PC.payingAlone)){const t=ap.querySelector('.pv-tag');if(t)t.textContent=PC.sealed;ap.classList.add('sealed')}
   const hp=m.querySelector('.screen.approve .hashpill');if(hp&&!hp.dataset.v2){hp.dataset.v2='1';hp.title=hp.textContent;hp.textContent='Your passkey seals these exact terms'}
   const ps=m.querySelector('.screen.books .paidstamp');if(ps&&!ps.querySelector('.pv-tag'))ps.append(mk('span','pv-tag ok',aloneRun()?'Paid by the agent · test money':'Signed & paid · test money'));
@@ -1235,20 +1235,20 @@ function v2(){
   if(!m.querySelector('.card.refusal'))for(const b of m.querySelectorAll('.screen.pay button.btn'))if(b.textContent.trim()===PC.payButton&&!b.classList.contains('primary'))b.classList.add('primary','big');
   {const bk=m.querySelector('.screen.books .blk.booked');if(bk&&!bk.querySelector(':scope > details.v2fold')){const kids=[...bk.children].filter((c)=>!c.classList.contains('bh')&&!c.classList.contains('bal'));if(kids.length){const d=mk('details','v2fold',mk('summary','',PC.ledgerFold));d.append(...kids);bk.append(d)}}}
   if(document.body.classList.contains('pv-noneg'))for(const a of m.querySelectorAll('.screen.company a, .screen.company button, .screen.did a, .screen.did button'))if(/negotiat/i.test(a.textContent||'')&&!a.hidden)a.hidden=true;
-  // The finish: one main way on, the rest quiet; nothing repeated from the landing.
+  ${/* The finish: one main way on, the rest quiet; nothing repeated from the landing. */""}
   for(const sc of m.querySelectorAll('.screen.company, .screen.did')){for(const a of sc.querySelectorAll('a, button'))if(!a.closest('.fin-cloud')&&/star on github|open purser cloud|download as json|watch agents negotiate/i.test(a.textContent||'')&&!a.hidden)a.hidden=true;for(const x of sc.querySelectorAll('li.wide'))x.hidden=true}
-  // Recording mode: the refusal's proof open, the two fingerprints large.
+  ${/* Recording mode: the refusal's proof open, the two fingerprints large. */""}
   if(document.body.classList.contains('present')){const rc=m.querySelector('.card.refusal');const hs=rc&&rc.querySelector('details .hashes');const df=rc&&rc.querySelector(':scope > .diff');if(hs&&df)df.after(hs)}
   const rf=m.querySelector('.card.refusal');if(rf&&!rf.querySelector('.pv-tag')){const x=rf.querySelector('.proof.xfer');const zero=x&&/:\s*0\b/.test(x.textContent);rf.prepend(mk('span','pv-tag bad',zero?'Payment blocked · EUR 0.00 moved':'Payment blocked'));const ch=mk('p','pv-chain',[PC.partners.chain+' ']);const l=mk('a','',PC.partners.chainLink);l.href=PC.partners.chainHref;l.target='_blank';l.rel='noopener';ch.append(l);const x2=rf.querySelector('.proof.xfer');(x2||rf.querySelector('.rule')||rf.lastChild).after(ch)}
 }
-// 21 Nov: a new screen is framed at once (its stage bar, step card and rail before its first paint: a frame without them
-// made the step jump down on a phone); any other change waits for the next frame, as before.
+${/* 21 Nov: a new screen is framed at once (its stage bar, step card and rail before its first paint: a frame without them
+   made the step jump down on a phone); any other change waits for the next frame, as before. */""}
 let v2t=0;let v2screen=null;new MutationObserver(()=>{const sc=document.querySelector('#main > .screen');if(sc!==v2screen){v2screen=sc;if(v2t){cancelAnimationFrame(v2t);v2t=0}v2();return}if(!v2t)v2t=requestAnimationFrame(()=>{v2t=0;v2()})}).observe(document.body,{childList:true,subtree:true});v2();
 const showHow=()=>{how.classList.remove('on');void how.offsetWidth;how.classList.add('on')};
-// The app shell, unless ?shell=0: a sidebar with the workspace, the sections and Claude's usage in this run.
+${/* The app shell, unless ?shell=0: a sidebar with the workspace, the sections and Claude's usage in this run. */""}
 if(SHELL){
-  // 16 Nov (Max: no fake navigation): no sidebar. The money line and How it works ride at the end of the step bar;
-  // Claude's usage is the pill in the step card.
+  ${/* 16 Nov (Max: no fake navigation): no sidebar. The money line and How it works ride at the end of the step bar;
+     Claude's usage is the pill in the step card. */""}
   document.body.classList.add('pv-shell');
   const howBtn=mk('button','pv-howbtn',[mk('span','dot',''),SH.how]);howBtn.type='button';howBtn.addEventListener('click',showHow);
   capMeta.append(mk('span','pv-sm',PC.money),howBtn);
@@ -1275,10 +1275,10 @@ const PC=__PRESENT_CFG__;
 document.body.classList.add('present');
 __SHARED__
 
-// An event or jury token in the link (#e= or #j=, read by the page's own script): kept in this tab only, so R starts
-// again in the same pool (retakes do not run into the public pool's per-address limit).
+${/* An event or jury token in the link (#e= or #j=, read by the page's own script): kept in this tab only, so R starts
+   again in the same pool (retakes do not run into the public pool's per-address limit). */""}
 const POOLTAG=(()=>{const m=/^#([ej])=([A-Za-z0-9_.~-]{1,256})$/.exec(location.hash);try{if(m)sessionStorage.setItem('purser.present.pool',m[0]);return m?m[0]:sessionStorage.getItem('purser.present.pool')||''}catch(e){return m?m[0]:''}})();
-// The run's own numbers, from the answers this page gets.
+${/* The run's own numbers, from the answers this page gets. */""}
 const RUN={startAt:null,paidAt:null,seqs:new Set(),claude:new Set(),paid:null,awx:false,refused:null};
 try{const o=JSON.parse(sessionStorage.getItem('purser.present')||'null');if(o&&typeof o==='object'){RUN.startAt=o.startAt??null;RUN.paidAt=o.paidAt??null;RUN.paid=o.paid??null;RUN.awx=o.awx===true;RUN.refused=o.refused??null;for(const s of o.seqs||[])RUN.seqs.add(s);for(const s of o.claude||[])RUN.claude.add(s)}}catch(e){}
 const keep=()=>{try{sessionStorage.setItem('purser.present',JSON.stringify({startAt:RUN.startAt,paidAt:RUN.paidAt,paid:RUN.paid,awx:RUN.awx,refused:RUN.refused,seqs:[...RUN.seqs],claude:[...RUN.claude]}))}catch(e){}};
@@ -1286,8 +1286,8 @@ const AMT=/^\d{1,9}\.\d{2}$/,CUR=/^[A-Z]{3}$/;
 const money=(a,c)=>{const [w,d]=a.split('.');return c+' '+w.replace(/\B(?=(\d{3})+$)/g,',')+'.'+d};
 const real=window.fetch.bind(window);
 window.fetch=async(input,init)=>{
-  // A new filing starts the hidden-instruction watch before its request: live, Claude takes seconds and the engine's flag
-  // arrives while the request is still open (16 Nov live run), so a reset after it would erase that flag.
+  ${/* A new filing starts the hidden-instruction watch before its request: live, Claude takes seconds and the engine's flag
+     arrives while the request is still open (16 Nov live run), so a reset after it would erase that flag. */""}
   try{noteFiling(new URL(typeof input==='string'?input:input.url,location.href).pathname,String(init&&init.method||'GET').toUpperCase())}catch(e){}
   const res=await real(input,init);
   try{
@@ -1310,16 +1310,16 @@ window.fetch=async(input,init)=>{
   }catch(e){}
   return res;
 };
-// The test-money label, always on screen.
+${/* The test-money label, always on screen. */""}
 document.body.append(mk('div','pv-money',PC.money));
-// The phone lane, unless ?phone=0 (a recording on a laptop that signs with its own passkey, e.g. Windows Hello).
+${/* The phone lane, unless ?phone=0 (a recording on a laptop that signs with its own passkey, e.g. Windows Hello). */""}
 const NOPHONE=new URLSearchParams(location.search).get('phone')==='0';
 if(!NOPHONE)document.body.append(mk('aside','pv-lane',[mk('div','pv-phone',mk('span','',PC.laneSpot)),mk('p','',PC.lane)]));
-// The opener: Before and After.
+${/* The opener: Before and After. */""}
 const opener=mk('section','pv-card',mk('div','in',[mk('div','pv-money',PC.money),mk('h2','',PC.openerHeading),mk('div','pv-ba',[mk('div','before',[mk('b','',PC.beforeLabel),mk('p','',PC.before)]),mk('div','after',[mk('b','',PC.afterLabel),mk('p','',PC.after)])]),mk('p','pv-go',PC.go)]));
 opener.setAttribute('role','dialog');opener.setAttribute('aria-label',PC.openerHeading);
 document.body.append(opener);
-// The outcome.
+${/* The outcome. */""}
 const outcome=mk('section','pv-card pv-out');outcome.setAttribute('role','dialog');outcome.setAttribute('aria-label',PC.out.heading);
 document.body.append(outcome);
 const secs=(ms)=>{const s=Math.round(ms/1000);return s<60?s+' s':Math.floor(s/60)+' min '+(s%60)+' s'};
@@ -1337,8 +1337,8 @@ function drawOutcome(){
   outcome.replaceChildren(mk('div','in',[mk('div','pv-money',PC.money),mk('h2','',O.heading),figs,mk('p','pv-sub',O.measured),mk('p','pv-try',[O.try+' ',mk('span','',PC.tryUrl)])]));
 }
 drawOutcome();
-// Fit: a step taller than the screen is drawn a little smaller (never under 80% of the frame's size), so nothing
-// scrolls at 1080p. Wide screens only; a phone scrolls as ever.
+${/* Fit: a step taller than the screen is drawn a little smaller (never under 80% of the frame's size), so nothing
+   scrolls at 1080p. Wide screens only; a phone scrolls as ever. */""}
 let fitting=0;
 function fit(){
   fitting=0;const m=document.getElementById('main');if(!m||innerWidth<1200)return;
@@ -1357,19 +1357,19 @@ const close=(c)=>c.classList.remove('on');
 const isOn=(c)=>c.classList.contains('on');
 let openerTimer=null;
 function showOpener(){opener.classList.add('on');clearTimeout(openerTimer);openerTimer=setTimeout(()=>close(opener),PC.openerMs)}
-// The opener at a fresh start only (not after a reload in the middle of a run).
+${/* The opener at a fresh start only (not after a reload in the middle of a run). */""}
 let st=null;try{st=JSON.parse(sessionStorage.getItem('purser.try')||'null')}catch(e){}
 if(!st||!st.session)showOpener();
 opener.addEventListener('click',()=>close(opener));
 outcome.addEventListener('click',()=>close(outcome));
-// → : the step's own main button, the same click a person makes. On the invoice step with nothing chosen, the first sample.
+${/* → : the step's own main button, the same click a person makes. On the invoice step with nothing chosen, the first sample. */""}
 function next(){
   if(isOn(how)){close(how);return}
   if(isOn(opener)){close(opener);return}
   if(isOn(outcome)){close(outcome);return}
   const main=document.getElementById('main');if(!main)return;
   if(main.querySelector('.screen.invoice')){const picked=main.querySelector('.screen.invoice [aria-pressed="true"]');if(!picked){const first=main.querySelector('.screen.invoice button[aria-pressed]');if(first){first.click();return}}}
-  // After paid, the next step is the one-cent change (screen 5's own quiet link); after the refusal, the outcome.
+  ${/* After paid, the next step is the one-cent change (screen 5's own quiet link); after the refusal, the outcome. */""}
   if(RUN.refused&&(main.querySelector('.screen.pay .why')||main.querySelector('.screen.books, .screen.company, .screen.did'))){outcome.classList.add('on');return}
   if(RUN.paidAt&&!RUN.refused){const cheat=main.querySelector('.screen.books button.cheat');if(cheat){cheat.click();return}}
   const b=[...main.querySelectorAll('.btn.primary')].find((x)=>!x.disabled&&x.offsetParent!==null);
@@ -1408,8 +1408,8 @@ const PC=__PRESENT_CFG__;
 __SHARED__
 const real=window.fetch.bind(window);
 window.fetch=async(input,init)=>{
-  // A new filing starts the hidden-instruction watch before its request: live, Claude takes seconds and the engine's flag
-  // arrives while the request is still open (16 Nov live run), so a reset after it would erase that flag.
+  ${/* A new filing starts the hidden-instruction watch before its request: live, Claude takes seconds and the engine's flag
+     arrives while the request is still open (16 Nov live run), so a reset after it would erase that flag. */""}
   try{noteFiling(new URL(typeof input==='string'?input:input.url,location.href).pathname,String(init&&init.method||'GET').toUpperCase())}catch(e){}
   const res=await real(input,init);
   try{const url=new URL(typeof input==='string'?input:input.url,location.href);const p=url.pathname;
