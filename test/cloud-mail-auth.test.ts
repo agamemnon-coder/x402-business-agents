@@ -107,6 +107,11 @@ describe("only the From line's own domain counts", () => {
     expect(of(A(1, pass), R(pass))).toBe("pass");
   });
 
+  it("knows the server by a name in one piece: bare or in quotes, never one put together around quotes", () => {
+    const mail = (by: string) => new TextEncoder().encode(`Authentication-Results: ${by}; dmarc=pass header.from=supplier.nl; spf=pass smtp.mailfrom=b@supplier.nl\r\nFrom: b@supplier.nl\r\n\r\nhi`);
+    for (const by of ["mx.cloudflare.net", '"mx.cloudflare.net"']) expect([senderAuthOf(mail(by)).verdict, envelopeShown(mail(by))], by).toEqual(["pass", "b@supplier.nl"]);
+    for (const by of ['mx.cloudfl""are.net', 'mx."cloudflare".net', '"mx."cloudflare.net', "mx.cloudfl(x)are.net"]) expect([senderAuthOf(mail(by)).verdict, envelopeShown(mail(by))], by).toEqual(["none", null]);
+  });
   it("reads a method only where a result begins: never inside a quoted name or a comment", () => {
     expect(says('dmarc=fail header.from=supplier.nl; spf=pass smtp.mailfrom="x dmarc=pass "@evil.example; dkim=pass header.d=evil.example')).toBe("fail");
     expect(says('spf=pass smtp.mailfrom="x; dmarc=pass; y"@evil.example; dkim=pass header.d=evil.example; dmarc=fail')).toBe("fail");

@@ -222,6 +222,8 @@ const server = createServer(async (req, res) => {
   for await (const ch of req) chunks.push(ch as Buffer);
   const body = chunks.length ? Buffer.concat(chunks) : undefined;
   const url = new URL(req.url ?? "/", ORIGIN);
+  // The stand-in's sessions are made without a browser: named here, each would count as moved to another one (cloud/src/newPlace.ts).
+  delete req.headers["user-agent"];
   const session = (req.headers.authorization ?? "").replace(/^Bearer /, "");
   const json = () => JSON.parse(body?.toString() ?? "{}") as Record<string, string>;
   // Lane C's routes, stood in for here only.
