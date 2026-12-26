@@ -103,7 +103,8 @@ export function startLinkClient(o: LinkClientOptions): LinkClient {
     socket = s;
     const fail = (code: string, why: string) => {
       o.log({ ts: now().toISOString(), level: "warn", event: "link.closed", code, reason: why.slice(0, 200), hub_key_id: hubKeyId });
-      set({ last_error: `${code}: ${why}`.slice(0, 200) });
+      // Down from this moment, not from the socket's close event a turn later: nobody reads "authenticated" of a link that ended.
+      set({ state: "down", since: now().toISOString(), last_error: `${code}: ${why}`.slice(0, 200) });
       s.destroy();
     };
     const bump = () => { clearTimeout(idle); idle = setTimeout(() => fail("idle", `nothing from the hub for ${idleMs} ms`), idleMs); };
@@ -186,7 +187,7 @@ export function startLinkClient(o: LinkClientOptions): LinkClient {
         }
       });
     });
-    s.on("error", (e) => set({ last_error: `tls: ${e.message}`.slice(0, 200) }));
+    s.on("error", (e) => set({ state: "down", since: now().toISOString(), last_error: `tls: ${e.message}`.slice(0, 200) }));
     s.on("close", () => {
       clearTimeout(handshakeTimer); clearTimeout(idle); clearInterval(pinger); clearInterval(recheck);
       if (stopped) return;
