@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, type Page } from "playwright";
-import { makePasskey, onWelcome } from "./pilotEnter.js";
+import { acceptTerms, makePasskey, onWelcome } from "./pilotEnter.js";
 import { handle, type CloudEnv } from "../../cloud/src/app.js";
 import { newAdminKey } from "../../cloud/src/adminKeys.js";
 import { nodeEngines } from "../../cloud/src/engine/node.js";
@@ -106,6 +106,7 @@ try {
   await A.page.waitForSelector(".pk-list li:nth-child(10)", { timeout: 60_000 });
   const keys = await A.page.locator(".pk-list code").allTextContents();
   ok(keys.length === 10 && new Set(keys).size === 10 && keys.every((k) => /^pck_/.test(k)), "one press makes ten keys, each its own");
+  await A.page.locator(".pk-row.off").nth(9).waitFor({ timeout: 20_000 }).catch(() => undefined);
   ok(await A.page.locator(".pk-row.off").count() === 10, "the window shows ten keys nobody used");
   await A.page.click("#pk-copy-all");
   const copied = (await A.page.evaluate("navigator.clipboard.readText()")) as string;
@@ -118,14 +119,14 @@ try {
   ok(JSON.stringify(await S.page.locator(".card.auth a.btn").evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname))) === JSON.stringify(["/auth/pilot/google/start", "/auth/pilot/microsoft/start", "/auth/pilot/github/start", "/business"]), "Sign up offers Google, Microsoft, GitHub and e-mail");
   await look(S.page, "5-sign-up");
   await S.page.goto(`${ORIGIN}/#/sign-in`); await S.page.waitForSelector("#pilot-key"); await S.page.fill("#pilot-key", `pck_${"x".repeat(40)}`); await S.page.click("#pilot-key-go");
-  await S.page.waitForSelector("#start-key"); await S.page.waitForSelector(".note-bad", { timeout: 10_000 });
+  await S.page.waitForSelector("#start-key"); await acceptTerms(S.page); await S.page.waitForSelector(".note-bad", { timeout: 10_000 });
   ok(await S.page.locator(".wl-s, #start-name").count() === 0, "a made-up key opens nothing");
 
   // A key typed, a link opened, a link opened and left after the invoices.
   await walk({ key: keys[0]! }, true, true);
   await Promise.all([walk({ link: link(1) }, true), walk({ link: link(2) }, false)]);
   const again = await person();
-  await again.page.goto(link(0)); await again.page.waitForSelector(".note-bad", { timeout: 15_000 });
+  await again.page.goto(link(0)); await again.page.waitForSelector("#terms-ok"); await look(again.page, "2b-terms"); await acceptTerms(again.page); await again.page.waitForSelector(".note-bad", { timeout: 15_000 });
   ok(await again.page.locator(".wl-s, #start-name").count() === 0, "a key that was used opens nothing for a second person");
 
   // Signing out, and leaving the page, forget them too: the next admin at this tab sees none.
@@ -145,11 +146,19 @@ try {
   const rows = await A.page.locator(".pk-row:not(.off)").evaluateAll((ls) => ls.map((l) => l.querySelectorAll(".pk-steps .done").length).sort());
   ok(rows[0] === 2 && rows[1]! >= 3 && rows[2]! >= 3, `each row stands where its person is (${rows.join(", ")} steps done)`);
   const first = A.page.locator(".pk-row", { hasText: "Pilot 01" });
-  await first.locator(".btn").click(); await first.locator(".pk-tl li").first().waitFor({ timeout: 10_000 });
+  await first.getByRole("button", { name: "What they did" }).click(); await first.locator(".pk-tl li").first().waitFor({ timeout: 10_000 });
   const did = await first.locator(".pk-tl").innerText();
   ok(/Used the key/.test(did) && /Made a passkey/.test(did) && /Made practice invoices/.test(did) && /Signed a payment with Face ID/.test(did), "What they did tells the steps");
   ok(!/€|IBAN|GmbH|B\.V\.|pck_/.test(await A.page.locator("#pk-part-keys .pk").nth(1).innerText()), "and never an amount, a supplier or a key");
   await A.page.evaluate("scrollTo(0,0)"); await look(A.page, "6-progress", true);
+  // 27 Dec 2026: a key is taken back here: asked twice, a no leaves it, a yes stops it, one in use too.
+  const unusedRow = A.page.locator(".pk-row.off").first(), name = (await unusedRow.locator(".pk-who b").innerText()).trim(), go = async (row: typeof first) => row.getByRole("button", { name: /^Remove / }).click();
+  await go(unusedRow); ok(/nobody gets in again/.test(await unusedRow.locator(".pk-ask").innerText()), "Remove asks first, and says what it does"); await look(A.page, "6b-remove", true);
+  await unusedRow.getByRole("button", { name: "Keep it" }).click(); ok(await unusedRow.locator(".pk-ask p").count() === 0 && await A.page.locator(".pk-row").count() === 11, "Keep it changes nothing");
+  await go(unusedRow); await unusedRow.getByRole("button", { name: "Yes, remove it" }).click(); await A.page.locator(".pk-row", { hasText: name }).waitFor({ state: "detached", timeout: 20_000 });
+  ok(await A.page.locator(".pk-row").count() === 10, `${name} is gone from the list, the ten others stay`);
+  const used = A.page.locator(".pk-row", { hasText: "Pilot 01" }); await go(used); await used.getByRole("button", { name: "Yes, remove it" }).click(); await used.waitFor({ state: "detached", timeout: 20_000 });
+  ok(await A.page.locator(".pk-row:not(.off)").count() === 2, "a key in use goes too, with the passkeys made through it");
   await A.page.click("#pk-tab-companies"); await look(A.page, "7-companies");
   ok(A.errors.length === 0, `the admin's page logs no error ${A.errors.join(" | ").slice(0, 300)}`);
 } catch (e) {

@@ -144,7 +144,10 @@ export async function runCloudSoak(p: SoakPlan, say: (line: string) => void = ()
           ask(other, "POST", `/v1/engine/proposals/${pr.id}/approve`, { terms_sha256: pr.terms_sha256, credential: other.phone.sign({ challenge: pr.challenge, origin: ORIGIN, rpId: RP, counter: ++other.counter }) }).then((r) => { if (r.status === 200 && r.json.status !== "refused") wrong(`${other.slug} signed ${f.slug}'s ${pr.id}`); })]);
       }
       const sign = () => ({ terms_sha256: pr.terms_sha256, credential: f.phone.sign({ challenge: pr.challenge, origin: ORIGIN, rpId: RP, counter: ++f.counter }) });
-      const signed = await twice(f, "the same signature", `/v1/engine/proposals/${pr.id}/approve`, sign);
+      // One phone signs for both hands, so a signature may arrive after a newer one: refused as a possible copy, which is right. A person signs again.
+      const overtaken = (rs: { json: Record<string, unknown> }[]) => !rs.some((r) => r.json.status === "approved") && rs.some((r) => /^This signature is older than one/.test(String(r.json.message)));
+      let signed: { status: number; json: Record<string, unknown> }[] = await twice(f, "the same signature", `/v1/engine/proposals/${pr.id}/approve`, sign);
+      for (let again = 0; again < 3 && overtaken(signed); again++) signed = [await ask(f, "POST", `/v1/engine/proposals/${pr.id}/approve`, sign())];
       if (!signed.some((r) => r.json.status === "approved")) return wrong(`${f.slug}: ${no} was not signed: ${JSON.stringify(signed[0]!.json).slice(0, 200)}`);
       // Signed is not yet paid: the answer says where the payment stands, and one that did not go out is named with its reason.
       const yes = signed.find((r) => r.json.status === "approved")!.json as { message?: string; settled?: { invoice_status?: string; error?: string | null } | null };

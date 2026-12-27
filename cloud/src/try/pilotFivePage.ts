@@ -131,7 +131,7 @@ export const COPY = {
   keptHead: { legal_hold: "Your trial is closed. Its data is kept because of a legal hold.", hold_unreadable: "Your trial is closed. Its data is kept for now.", legal_hold_after_wipe: "Your trial is closed. Part of its data is kept because of a legal hold.", hold_unreadable_after_wipe: "Your trial is closed. Part of its data is kept for now." },
   kept: KEPT_WORDS,
   deleteSure: "Delete everything now? Your PDFs, the results and the report link.",
-  sandbox: "Purser. Sandbox and test money only.",
+  sandbox: "Purser is software, not a bank. Test money only.",
   // On the note, in place of "check it with its proof file": the trial gives no proof file (22 Dec 2026).
   noteCheck: "Its full fingerprint is in the words under this note.",
 } as const;

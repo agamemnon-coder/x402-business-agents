@@ -14,7 +14,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Signed |
 |---|---|---|---|---|---|
-| The maintainer | 0.4 (draft) | 25 December 2026 | Before it is offered to anyone | No | With nobody |
+| The maintainer | 0.5 (draft) | 27 December 2026 | Before it is offered to anyone | No | With nobody |
 
 > [!IMPORTANT]
 > **Template, not legal advice; not reviewed by counsel.** It is the maintainer's draft for a lawyer to review and
@@ -108,7 +108,8 @@ agreement prevails. *Counsel: open. Purser is an eenmanszaak: the owner signs pe
 ## 10. Liability
 
 1. Purser's total liability under or in connection with this pilot is limited to **{{liability_cap}}**. As the pilot is
-   free, its liability is excluded to the extent the law allows.
+   free, its liability is excluded to the extent the law allows. If that exclusion does not hold, it is limited to
+   EUR 1,000 in total.
 2. Neither party is liable for indirect or consequential loss, lost profit or lost data, except as clause 10.3 says.
 3. The limits do not apply to liability that cannot be limited by law, including for intent or deliberate recklessness
    (*opzet of bewuste roekeloosheid*) of a party or its management. *Counsel: open. Add the data protection carve-out the DPA needs, if any, and check the cap against Purser's insurance (none recorded).*

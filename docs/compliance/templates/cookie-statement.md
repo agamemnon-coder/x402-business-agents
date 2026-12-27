@@ -14,7 +14,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Published |
 |---|---|---|---|---|---|
-| The maintainer | 1.0 | 21 December 2026 | 21 June 2027, and when a cookie is added | No | At `/cookies`, always |
+| The maintainer | 1.1 | 27 December 2026 | 21 June 2027, and when a cookie is added | No | At `/cookies`, always |
 
 > [!IMPORTANT]
 > **Not legal advice; not reviewed by counsel.** Each cookie below is one the code sets; test/legal-contracts.test.ts
@@ -45,9 +45,9 @@ Dutch Telecommunications Act).
 
 ## 3. Counting visitors without cookies
 
-When switched on, Cloudflare Web Analytics counts views of the public pages. It sets no cookie and keeps nothing in
-your browser; Purser sees only counts. The [privacy statement](https://purseragent.com/privacy) says exactly what is
-sent.
+The site counts by itself how often two pages are opened, Home and Try your invoices: the page's name and the day, and
+nothing about you. It sets no cookie, and no page loads a script of another company. You can say no with the switch on
+this page. A browser that sends Global Privacy Control or Do Not Track is not counted.
 
 ## 4. What your browser keeps
 

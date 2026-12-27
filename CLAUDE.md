@@ -18,7 +18,7 @@ The AI around the code, and its limits: [docs/ai-engineering.md](docs/ai-enginee
 
 ## What Purser is
 
-Agentic banking for a company's money out. Claude agents read supplier invoices and propose payments (Reader, Checker,
+Software that pays a company's supplier invoices (never call it a bank or banking: Wft Art. 3:7). Claude agents read supplier invoices and propose payments (Reader, Checker,
 Coder, Payer under `src/ap/`); Purser's code checks every proposal; above the CFO's limit the CFO signs SHA-256 of the
 exact terms with a passkey (Face ID); the executor pays only terms whose hash matches that signature. Rails: the
 Airwallex sandbox and the Alta (formerly Metal) testnet. **Test money only**: never add a live key, a production

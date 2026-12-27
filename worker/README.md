@@ -68,15 +68,10 @@ none of that, those addresses answer 404, and the form asks for nothing. The pol
 - `address` (`{"street", "postal_code", "city", "country"}`) is accepted but **never shown** on any page (the owner's
   choice, 21 Dec 2026). BW 3:15d asks for a geographic address: an open item in
   [docs/compliance/README.md](../docs/compliance/README.md#open-items).
-- Set it from `worker/` with `npx wrangler secret put PURSER_LEGAL_ENTITY` (paste the JSON on one line), or in the
-  dashboard as type **Secret**, for the same reason as `WEB_ANALYTICS_TOKEN` below: a deploy removes plain Text
-  variables. It takes effect at once.
-- Before you set it: the terms, the DPA and the pilot agreement are templates that counsel has not reviewed
-  ([docs/compliance/templates/README.md](../docs/compliance/templates/README.md)). Setting the variable publishes them
-  as Purser's terms and makes every new pilot request accept them.
-- Check: `curl -s https://purseragent.com/legal | grep -c fimprint` prints `1`; `curl -sI https://purseragent.com/terms`
-  answers 200. Tests: [test/legal-pages.test.ts](../test/legal-pages.test.ts) and
-  [test/legal-contracts.test.ts](../test/legal-contracts.test.ts).
+- It is a plain variable in [wrangler.jsonc](wrangler.jsonc) since 27 December 2026, so a deploy sets it: the terms, the DPA and
+  the pilot agreement are served, and a pilot request must accept the terms. No lawyer has reviewed them yet
+  ([docs/compliance/templates/README.md](../docs/compliance/templates/README.md)). The btw-id is added there once there is one.
+  A secret of the same name in the dashboard would stop the deploy: delete it first.
 
 ## The company desk in /inbox
 
@@ -90,48 +85,13 @@ A tab in /inbox ([docs/growth/growth-desk.md](../docs/growth/growth-desk.md), [s
 it drafts messages to companies and never sends one. It works without a model. `GROWTH_AGENTS` set to `on`, with
 `ANTHROPIC_API_KEY` set, lets its agents ask Claude, at most USD 0.50 a UTC day; any other value, or none, keeps them off.
 
-## Cloudflare Web Analytics
+## No script of another company
 
-How many people read the public pages, without cookies ([src/webAnalytics.ts](src/webAnalytics.ts)). Cloudflare's
-own "unique visitors" counts every network address, crawlers and AI bots included; Web Analytics counts a view only
-when a browser runs the page's beacon, which most bots do not.
-
-It is off unless the Worker has `WEB_ANALYTICS_TOKEN`. That is Web Analytics' site token: public by design (it is in
-every counted page), not a secret. The Worker uses it only when it is exactly 32 hex characters; anything else is
-ignored and the pages stay exactly as without it. With it, each public page (the ones in the sitemap, except `/verify`
-and `/pilot-scope`, which promise to send nothing) gets Cloudflare's snippet before `</body>`, and that page's CSP names
-`https://static.cloudflareinsights.com` in `script-src` and `https://cloudflareinsights.com` in `connect-src`, nothing
-else. Never on the CFO's dashboard (`/` with a query), `/approve/…`, `/enrol`, `/policy`, `/inbox`, `/tools/…`, `/try/sign`,
-any JSON, script or file, or the 404. No Subresource Integrity is possible for the beacon (Cloudflare changes the file
-in place and publishes no hash), so the CSP trusts its host. What it sends and why it is allowed:
-[docs/privacy/data-inventory.md](../docs/privacy/data-inventory.md#page-views-cloudflare-web-analytics-the-sites-worker),
-and `/privacy` says it too.
-
-To switch it on (the owner, once):
-
-1. Cloudflare dashboard → **Analytics & Logs** → **Web Analytics** → **Add a site** → hostname `purseragent.com`.
-2. Choose the **JS snippet** (manual) installation, not the automatic one ("Enable"): the automatic one injects its own
-   script, which the pages' CSP would block, and with the snippet too every view would count twice. If the site was
-   added with automatic setup before, open it with **Manage site** and switch automatic setup off.
-3. From the snippet Cloudflare shows (`<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "…"}'></script>`),
-   copy only the token: the 32 characters between the quotes after `"token":`. Do not paste the snippet anywhere.
-4. Set it on the Worker, from `worker/`:
-
-   ```sh
-   npx wrangler secret put WEB_ANALYTICS_TOKEN    # paste the token
-   ```
-
-   Or in the dashboard: **Workers & Pages** → **kit11** → **Settings** → **Variables and Secrets** → **Add** → name
-   `WEB_ANALYTICS_TOKEN`, type **Secret**, value the token → **Deploy**. Secret, not Text, although the value is
-   public: `npm run relay:deploy` (wrangler deploy) removes any plain Text variable set in the dashboard, because
-   [wrangler.jsonc](wrangler.jsonc) has no `keep_vars`, and keeps secrets. Either way takes effect at once; no deploy
-   of the code is needed.
-5. Check: `curl -s https://purseragent.com/home | grep -c cloudflareinsights` prints `1`, and
-   `curl -sI https://purseragent.com/home | grep -i content-security-policy` names both hosts. In Web Analytics the
-   first views show within minutes.
-
-To switch it off, delete the variable (`npx wrangler secret delete WEB_ANALYTICS_TOKEN`): the next request is served
-without the beacon and with the CSP as before. Tests: [test/web-analytics.test.ts](../test/web-analytics.test.ts).
+A page leaves the Worker as it was made ([src/lib/pageAsMade.ts](../src/lib/pageAsMade.ts)): marked `no-transform`, so that
+Cloudflare changes nothing in it on the way, and compressed here, because Cloudflare then does not compress it. Cloudflare's
+automatic Web Analytics setup used to write its own script into every page. Switch it off in the dashboard as well:
+**Analytics & Logs** → **Web Analytics** → **Manage site** → **Disable**. `npx tsx scripts/signing-pages-check.ts` asks the live
+pages as a browser does. A `WEB_ANALYTICS_TOKEN` left on the Worker does nothing and can be deleted.
 
 ## Web Bot Auth (signed status checks and the key directory)
 

@@ -6,6 +6,7 @@
 // without an invoice, closed by a person. A second person skips it while it still loads.
 // A virtual authenticator stands in for Face ID and a stand-in for Claude, so nothing leaves this machine.
 // Run: npx tsx test/browser/pilot-welcome.check.ts [screenshot dir]
+import { acceptTerms } from "./pilotEnter.js";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -98,6 +99,9 @@ try {
   await page.route("**/v1/sandbox/claude", (r) => r.fulfill({ json: { on: true, calls: 10, tokens: sum("read").tokens + sum("decide").tokens, input: 0, output: 0, cost_usd_micros: 41000, read: sum("read"), decide: sum("decide"), last_at: calls[0]!.at, recent: calls, reads: { used: 10, limit: 40, left: 30 } } }));
   await page.goto(`${ORIGIN}/login`); await page.waitForSelector("#pilot-key");
   await page.fill("#pilot-key", one); await page.press("#pilot-key", "Enter");
+  // 27 Dec 2026: the terms first: the key is filled in, the box is not, and nothing opened yet.
+  await page.waitForSelector("#terms-ok"); ok(await page.isDisabled("#start-go") && !(await page.isChecked("#terms-ok")) && await page.locator("#opening").count() === 0, "the terms come before anything opens, and nobody ticked them for the person");
+  await look(page, "0-terms"); await acceptTerms(page);
   await page.waitForSelector("#opening[open]", { timeout: 15_000 });
   ok(await page.locator("#opening .po-skip").isVisible(), "the key alone opens the company: the first minute, with Skip in sight");
   if (shots) for (let n = 0; n < 9; n++) { await page.waitForTimeout(1500); await page.screenshot({ path: join(shots, `1-minute-${n}.png`) }); }
@@ -235,7 +239,7 @@ try {
   const B = await person(true); let asked = 0;
   let let10 = (): void => undefined; const wait10 = new Promise<void>((go) => { let10 = go; });
   await B.page.route("**/v1/sandbox/generate", async (r) => { asked++; await wait10; await r.continue(); });
-  await B.page.goto(`${ORIGIN}/login`); await B.page.waitForSelector("#pilot-key"); await B.page.fill("#pilot-key", two); await B.page.press("#pilot-key", "Enter");
+  await B.page.goto(`${ORIGIN}/login`); await B.page.waitForSelector("#pilot-key"); await B.page.fill("#pilot-key", two); await B.page.press("#pilot-key", "Enter"); await B.page.waitForSelector("#terms-ok"); await acceptTerms(B.page);
   await B.page.waitForSelector("#opening .po-card", { timeout: 15_000 }); await look(B.page, "20-still-card");
   ok(await B.page.locator("#opening canvas.po-cv").count() === 0, "with less motion nothing moves: the card stands still");
   await B.page.keyboard.press("Tab"); ok(await B.page.evaluate("document.activeElement.className") === "po-skip", "Skip is the first stop of the Tab key"); await B.page.keyboard.press("Enter");
@@ -259,7 +263,7 @@ try {
   await C.page.addInitScript("window.partsOf=async(name)=>{if(name==='openingView'){await window.filmWaits();throw new Error('did not come')}}");
   await C.page.route("**/assets/portal/opening.*", async (r) => { await failed10; await r.abort(); });
   await C.page.route("**/v1/sandbox/generate", async (r) => { made10++; await r.continue(); });
-  await C.page.goto(`${ORIGIN}/login`); await C.page.fill("#pilot-key", three); await C.page.press("#pilot-key", "Enter");
+  await C.page.goto(`${ORIGIN}/login`); await C.page.fill("#pilot-key", three); await C.page.press("#pilot-key", "Enter"); await C.page.waitForSelector("#terms-ok"); await acceptTerms(C.page);
   await C.page.waitForSelector("#opening[open] .po-skip"); await C.page.waitForTimeout(700); await look(C.page, "23-first-picture");
   const at = async () => JSON.stringify(await C.page.locator("#opening .po-say").boundingBox()), was = await at(); await C.page.waitForTimeout(400);
   ok(await C.page.locator("#opening .po-say").innerText() === "Purser checks your invoices and pays what you approve." && await C.page.locator("#opening .po-skip").isVisible() && was === await at() && await C.page.locator("#opening :is(canvas, .po-asks, .po-end)").count() === 0, "while the film is on its way: one sentence and Skip, and nothing empty");

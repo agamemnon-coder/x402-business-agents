@@ -2158,6 +2158,35 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/admin/tenants/{id}/remove-access":
+    post:
+      operationId: postV1AdminTenantsByIdRemoveAccess
+      tags:
+        - Platform
+      summary: "For the platform owner in person: takes a pilot key back, with every passkey made through it ({ confirmed: true }; ./removeAccess.ts). Only a test company (a sandbox that is no pilot): its start key, API keys, invites, sign-ins, passkeys and approval keys end, the account closes and what it holds is deleted after 30 days. Nothing opens it again, a new start link neither. Answers { closed_at, purge_after, keys_ended, passkeys_removed, approval_keys }; 409 not_a_test_company or legal_hold, and nothing changed."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - platformAdmin: []
+      x-purser-needs: platform
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/admin/tenants/{id}/legal-hold":
     post:
       operationId: postV1AdminTenantsByIdLegalHold

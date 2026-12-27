@@ -168,17 +168,16 @@ export const ACTIVITIES: readonly Activity[] = [
     retention: "not stored by Purser (the file only in the request that asks); Anthropic deletes API inputs and outputs within 30 days, except content its safety systems flag (up to 2 years) or what the law requires",
   },
   {
-    // 30 Nov (compliance review item 1): the public site itself; the pages set no cookie (test/privacy-page.test.ts). 20 Dec 2026 (the owner): when
-    // WEB_ANALYTICS_TOKEN is set, Cloudflare Web Analytics counts the public pages' views, cookieless
-    // (worker/src/webAnalytics.ts, test/web-analytics.test.ts); Purser keeps nothing of it.
-    id: "R12", controller: "purser", name: "Serving the public website", purpose: "Serve the site's pages, keep the request logs needed to run and fix it, and, when switched on, count the public pages' views",
+    // 30 Nov (compliance review item 1): the public site itself; the pages set no cookie (test/privacy-page.test.ts). 27 Dec 2026: no script of another
+    // company on any page (src/lib/pageAsMade.ts); the site counts two pages itself, by name and day.
+    id: "R12", controller: "purser", name: "Serving the public website", purpose: "Serve the site's pages, keep the request logs needed to run and fix it, and count how often two pages are opened",
     basis: "Art. 6(1)(f) running the website", interests: "Delivering the pages a visitor asks for, finding faults and abuse in the logs of those requests, and knowing how many people read the public pages", subjects: "Visitors of the website",
     // 21 Dec 2026 (GDPR review): every Worker's Cloudflare invocation logs are off (worker/wrangler.jsonc, as Purser
     // Cloud's since 30 Nov): no full URL, header or request.cf location of a visitor is logged; the site Worker's own
     // request line (worker/src/requestLine.ts) holds the method, the path, the status and the time.
-    data: "One log line per request: the method, the path without its query, the status and the time taken (Cloudflare's invocation logs, which held the full URL, the headers and the visitor's approximate location, are off in every Worker's configuration since 21 December 2026, in effect from each Worker's next deploy); when Web Analytics is switched on, each public page view's address and referrer without query or fragment, the browser's user agent and load timings, and Cloudflare sees the network address the request comes from; no cookie, no browser storage, no advertising or cross-site tracking",
+    data: "One log line per request: the method, the path without its query, the status and the time taken (Cloudflare's invocation logs, which held the full URL, the headers and the visitor's approximate location, are off in every Worker's configuration since 21 December 2026, in effect from each Worker's next deploy); a daily count of how often Home and the trial's page are opened, by the page's name and the day; Cloudflare sees the network address each request comes from, as whoever serves a page does; no cookie, no browser storage, no advertising or cross-site tracking",
     rows: [], recipients: ["cloudflare"],
-    retention: "Workers Logs at most 7 days (Cloudflare's documented maximum, read 21 December 2026; the plan's own period to be confirmed by the owner); Web Analytics on Cloudflare's terms, Purser keeps none of it ([inventory](../privacy/data-inventory.md#purser-cloud-logs))",
+    retention: "Workers Logs at most 7 days (Cloudflare's documented maximum, read 21 December 2026; the plan's own period to be confirmed by the owner); the daily counts hold nothing of a person ([inventory](../privacy/data-inventory.md#purser-cloud-logs))",
   },
   {
     // 30 Nov (compliance review item 1): a question or a data-subject request sent to the contact /privacy publishes.

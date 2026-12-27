@@ -87,7 +87,7 @@ export const LEAVE_GRACE_DAYS = 30;
 
 /**
  * What the pages keep in the visitor's browser (30 Nov, compliance review item 1): no tracking cookie, nothing kept for
- * a count (20 Dec 2026: Cloudflare Web Analytics, when switched on, keeps nothing in the browser; WEB_ANALYTICS_LINE).
+ * a count unless they ask not to be counted (VISITS_LINE).
  * Each entry: the keys (a trailing "*" is a prefix), where, and why. test/privacy-page.test.ts holds every storage key
  * written in the pages' code to one of these, and holds the site's pages to no Set-Cookie.
  */
@@ -103,6 +103,8 @@ export const BROWSER_STORAGE: readonly { keys: readonly string[]; store: string;
   { keys: ["purser.cloud.news.*"], store: "localStorage", what: "the day of the newest update you were told about, on this device only" },
   { keys: ["kit11.view", "kit11.runner", "kit11.runner.offer", "kit11.seq"], store: "localStorage", what: "the approval page's keys on the approver's phone" },
   { keys: ["purser.try", "purser.negotiate*", "purser.filed", "purser.read", "purser.present*", "purser.calls", "purser.stage.*", "purser.tour", "purser-try-tour-seen", "purser-try-ops", "purser.try.second"], store: "sessionStorage and localStorage", what: "the demo's progress and its tour" },
+  // 27 Dec 2026: "Do not count my visits" on /cookies (src/business/pilotRequest.ts NO_COUNT_KEY).
+  { keys: ["purser.count.no"], store: "localStorage", what: "that you do not want your visits counted, only when you say so, and never sent" },
   { keys: ["purser.ask*"], store: "sessionStorage and localStorage", what: "Ask Purser's conversations, on your device only" },
   // 21 Dec 2026 (surface review): the pilot form's sign-in sends the request only when this tab started it.
   { keys: ["purser.pilot-signin"], store: "sessionStorage", what: "which sign-in button you pressed on the pilot form, and when, so the form sends your request only for a sign-in this tab started (this tab only, read once, ten minutes)" },
@@ -133,10 +135,10 @@ export const COOKIES: readonly { name: string; source: string; constant: string;
 ];
 export const NO_TRACKING_LINE = "No tracking cookies, no cross-site tracking: browser storage only for your sign-in, your settings, the demo's progress and Ask Purser's conversations.";
 /**
- * Cloudflare Web Analytics (20 Dec 2026, the owner; worker/src/webAnalytics.ts): on only when the site's Worker has
- * WEB_ANALYTICS_TOKEN, and then on the public pages only. What its beacon sends, as read from it on 20 Dec 2026.
+ * How visits are counted (27 Dec 2026; before it Cloudflare's own script could count them): by the site itself, on two pages
+ * (src/business/pilotRequest.ts PILOT_VIEW_PAGES), and no page loads a script of another company (src/lib/pageAsMade.ts).
  */
-export const WEB_ANALYTICS_LINE = "Counting visitors: when switched on, Cloudflare Web Analytics counts views of this site's public pages. Your browser sends Cloudflare the page's address and the referring page without their query or fragment, the browser it is and how fast the page loaded. Cloudflare sees the network address the request comes from, as it does for every page it serves. No cookie, nothing kept in your browser, and Cloudflare says it does not fingerprint visitors. Purser keeps none of it: the owner sees counts in Cloudflare's dashboard (by page, referring site, country and browser). Never on a page where you sign with a passkey (Home and its live demo, /pilot, the approval pages), nor on the CFO's dashboard, /verify, /rob or /pilot-scope. On Home and /pilot we count views ourselves instead: the page's name and the day, nothing else.";
+export const VISITS_LINE = "Counting visitors: this site counts how often Home and Try your invoices are opened, by itself: the page's name and the day, nothing about you. No cookie, no id, and no script of another company on any page. You can say no on the cookie page; a browser that asks not to be tracked is not counted.";
 
 /** Markdown in a record's cell ("[Cloud](../privacy/retention.md)") as plain text for the page. */
 const plain = (s: string) => s.replace(/\s*\(\[[^\]]+\]\([^)]+\)\)/g, "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
@@ -282,7 +284,7 @@ export const DUTCH_SUMMARY: readonly string[] = [
   `De proef (/pilot): we bewaren hoogstens ${TRIAL_INVOICES} facturen (pdf), wat Purser erin leest, de bedrijfsnaam, je limiet en je handtekeningen. Weg na ${TRIAL_DAYS} dagen, of zodra je op Nu wissen drukt; back-ups van de database blijven tot 30 dagen langer staan. Staat de nachtelijke kopie op een tweede plek aan, dan blijft die versleuteld bewaard; daarvoor is nog geen einddatum. De database van de proef is aangevraagd in West-Europa, zonder garantie; de eigen engine van de proef, een aparte opslag, staat in de EU.`,
   "Claude (Anthropic, Verenigde Staten) leest de facturen van een pilot en van de proef, tenzij je dat uitzet; dan gaat er geen factuurtekst naar Anthropic.",
   "Inloggen met GitHub, Google of Microsoft is optioneel: de dienst stuurt ons alleen je naam en geverifieerde e-mailadres, en inloggen verstuurt je aanvraag meteen. We bewaren geen token.",
-  "Geen trackingcookies en geen advertenties. Alleen cookies die nodig zijn voor wat je zelf doet (inloggen, de demo), elk hooguit 12 uur. Bezoekers tellen we, als dat aanstaat, zonder cookies met Cloudflare Web Analytics.",
+  "Geen trackingcookies en geen advertenties. Alleen cookies die nodig zijn voor wat je zelf doet (inloggen, de demo), elk hooguit 12 uur. We tellen zelf hoe vaak twee pagina's worden geopend, zonder cookies en zonder iets over jou. Op geen enkele pagina draait een script van een ander bedrijf.",
   "Serverlogs: per verzoek de methode, het pad, de status en de duur; geen IP-adres, geen browser, geen locatie; hooguit 7 dagen. Aanvallen leggen we wel vast met een ingekort IP-adres, een jaar lang (beveiliging).",
   `Beveiliging in Purser Cloud telt hoe een persoon, sleutel of agent normaal werkt: uren, land, soort handeling en de hoogte van het hoogste bedrag. Alleen aantallen, over ${BASELINE_DAYS} dagen, elke dag opnieuw; geen beoordeling van iemands werk, nooit naar een AI-model.`,
   "Ask Purser in de demo stuurt je vraag naar Anthropic (Claude) in de Verenigde Staten; voor die doorgifte noemen de voorwaarden van Anthropic de modelcontractbepalingen van de EU, en onze eigen beoordeling daarvan is nog een concept. Zet er geen echte persoonsgegevens in.",
@@ -436,23 +438,23 @@ export function privacyPage(): string {
       ...BROWSER_STORAGE.map((s) => esc(`${s.what[0]!.toUpperCase()}${s.what.slice(1)} (${s.store}).`)),
       ...COOKIES.map((c) => esc(`A cookie, ${c.name}, only when ${c.when}: it ${c.why}; ${c.lasts}.`)),
       esc("No other cookie: none for analytics, advertising or tracking, and each one above only after your own action, for what that action asked for."),
-      esc(WEB_ANALYTICS_LINE),
+      esc(VISITS_LINE),
       esc(LOGS_LINE),
     ])}`);
   // 21 Dec 2026 (the owner: a Dutch section): the page's facts in Dutch, folded; the English text is the full notice.
-  const dutch = `<section class="card pv-sec" id="nederlands" lang="nl" aria-labelledby="nederlands-h"><h2 id="nederlands-h"><span class="ic">${icon("globe", 20)}</span>${esc("In het Nederlands")}</h2><details class="fold"><summary>${esc("Samenvatting van deze privacyverklaring")}</summary><ul class="pl">${DUTCH_SUMMARY.map((l) => `<li>${esc(l)}</li>`).join("")}</ul></details></section>`;
+  const dutch = `<section class="card pv-sec" id="nederlands" lang="nl" aria-labelledby="nederlands-h"><h2 id="nederlands-h"><span class="ic">${icon("globe", 20)}</span>${esc("In het Nederlands")}</h2><p><a class="pf" href="/nl/privacy" hreflang="nl">De hele verklaring</a></p><details class="fold"><summary>${esc("Samenvatting van deze privacyverklaring")}</summary><ul class="pl">${DUTCH_SUMMARY.map((l) => `<li>${esc(l)}</li>`).join("")}</ul></details></section>`;
   const contact = `<section class="card pv-sec" id="contact" aria-labelledby="contact-h"><h2 id="contact-h"><span class="ic">${icon("mail", 20)}</span>${esc("Contact")}</h2><div class="pv-contact"><p>${legalRegion("controller", esc(controllerLine()))}<br>${esc("A question, or a request about your data:")}</p><a class="btn primary" href="mailto:${esc(PRIVACY_CONTACT)}">${icon("mail", 18)}${esc(PRIVACY_CONTACT)}</a></div><div class="links">${outLink(repoHref(ACCESSIBILITY_STATEMENT), "Accessibility statement")}</div></section>`;
   const lead = `Built for GDPR: what Purser keeps, where, for how long, and your rights as the product implements them. ${NOT_LEGAL_ADVICE}.`;
   return productPage({
     key: "privacy", title: "Privacy", h1: "Privacy", label: "Test money only", lead,
-    hero: heroHtml({ pill: labelPill("Test money only"), h1: "Privacy", lead, actions: [{ href: "#flow", label: "What goes where", primary: true, icon: "route" }, { href: "#how-long", label: "How long", icon: "clock" }, { href: "#contact", label: "Contact", icon: "mail" }] }),
+    hero: heroHtml({ pill: labelPill("Test money only"), h1: "Privacy", lead, actions: [{ href: "/privacy-statement", label: "In plain words", primary: true, icon: "file-text" }, { href: "#flow", label: "What goes where", icon: "route" }, { href: "#how-long", label: "How long", icon: "clock" }, { href: "#contact", label: "Contact", icon: "mail" }] }),
     description: "Where your data lives, who processes it, how long it is kept and how to have it deleted. Built in the Netherlands for the GDPR.",
     css: `${PRIVACY_CSS}\n${KIT_CSS}\n${PRIVACY_KIT_CSS}`,
     body: `${trust}\n${where}\n${rights}\n${howLong}\n${services}\n${collected}\n${controller}\n${dutch}\n${contact}`,
     source: `Source: ${INVENTORY_DOC}, ${RETENTION_DOC}, cloud/wrangler.jsonc, cloud/wrangler.try.jsonc and cloud/src/app.ts.`,
     real: [
       `Test money only. ${HELD_LINE}`,
-      `${NOT_LEGAL_ADVICE}: the retention periods are to be confirmed with an adviser, and no data processing agreement with the services above is recorded yet.`,
+      `${NOT_LEGAL_ADVICE}: the retention periods are to be confirmed with an adviser. Anthropic's and Cloudflare's own terms carry their data processing agreement, with the European Union's clauses or framework for the United States.`,
       CLOUD_RUNS_LINE,
     ],
   });

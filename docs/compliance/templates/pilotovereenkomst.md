@@ -14,7 +14,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Signed |
 |---|---|---|---|---|---|
-| The maintainer | 0.4 (draft) | 25 December 2026 | Before it is offered to anyone | No | With nobody |
+| The maintainer | 0.5 (draft) | 27 December 2026 | Before it is offered to anyone | No | With nobody |
 
 > [!IMPORTANT]
 > **Sjabloon, geen juridisch advies; niet beoordeeld door een advocaat (Reviewed by counsel: No).** De Nederlandse
@@ -117,7 +117,8 @@ inspanning naar beste vermogen.
 ## 10. Aansprakelijkheid
 
 1. De totale aansprakelijkheid van Purser onder of in verband met deze pilot is beperkt tot **{{liability_cap}}**.
-   Omdat de pilot kosteloos is, is haar aansprakelijkheid uitgesloten voor zover de wet dat toelaat.
+   Omdat de pilot kosteloos is, is haar aansprakelijkheid uitgesloten voor zover de wet dat toelaat. Houdt die uitsluiting
+   geen stand, dan is zij beperkt tot EUR 1.000 in totaal.
 2. Geen partij is aansprakelijk voor indirecte schade of gevolgschade, gederfde winst of verloren gegevens, behalve
    zoals artikel 10.3 bepaalt.
 3. De beperkingen gelden niet voor aansprakelijkheid die wettelijk niet mag worden beperkt, waaronder voor opzet of

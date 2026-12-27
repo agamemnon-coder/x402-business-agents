@@ -291,14 +291,19 @@ describe("the papers a bank asks for (24 Dec 2026)", () => {
     expect(flat(read("docs/compliance/instructions-for-use.md"))).toContain(`${FORM} (KvK ${KVK}) with no legal personality of its own`);
     expect(read("docs/compliance/templates/ict-contract-clauses.md")).toContain(`an ${FORM}, KvK ${KVK}`);
   });
-  it("the legal form and the register number stand on /privacy and in docs/compliance only: no other file gains them", () => {
+  it("the legal form and the register number stand on /privacy, in docs/compliance and in the site's own setting only: no other file gains them", () => {
     // The owner's rule (24 Dec 2026). These held them before it (main at 5cf63e64); a list may get shorter, never longer.
+    // 27 Dec 2026, the owner: they show on the terms and in every page's footer too. One setting feeds those, so one file joins.
+    const SETTING = "worker/wrangler.jsonc";
+    const entity = JSON.parse(JSON.parse(/"PURSER_LEGAL_ENTITY": ("(?:[^"\\]|\\.)*")/.exec(read(SETTING))![1]!) as string) as Record<string, string>;
+    expect(entity).toMatchObject({ legal_form: FORM, kvk: KVK });
+    expect(Object.keys(entity).filter((k) => !["legal_name", "legal_form", "kvk", "email", "vat_id"].includes(k)), "no address, no person's name").toEqual([]);
     const privacyDocs = ["docs/privacy/data-subject-requests.md", "docs/privacy/document-status.md", "docs/privacy/owner-checklist.md"];
     const both = ["docs/evidence/company-answers.json", ...privacyDocs, "scripts/innovationhub.ts", "src/compliance/controls.ts", "src/compliance/gdpr.ts", "test/growth-desk.test.ts", "test/growth-rules.test.ts", "test/privacy-page.test.ts"];
     const form = [...both, "docs/growth/growth-desk.md", "src/company/crm.ts", "src/growth/rules.ts", "src/ops/inboxCompanies.ts", "src/ops/inboxGrowth.ts", "test/fixtures/faq-proof.ts", "test/home-demo.test.ts", "test/legal-contracts.test.ts", "test/legal-pages.test.ts", "worker/README.md"];
     const number = [...both, "worker/src/growthDesk.ts"];
     const holding = (what: string) => execFileSync("git", ["grep", "-l", "-i", "-F", "-e", what], { encoding: "utf8", cwd: new URL("..", import.meta.url), maxBuffer: 1 << 24 })
-      .split("\n").filter((f) => f && !f.startsWith("docs/compliance/") && f !== "src/redesign/privacy.ts");
+      .split("\n").filter((f) => f && !f.startsWith("docs/compliance/") && f !== "src/redesign/privacy.ts" && f !== SETTING);
     expect(holding(FORM).filter((f) => !form.includes(f))).toEqual([]);
     expect(holding(KVK).filter((f) => !number.includes(f))).toEqual([]);
     for (const f of ["docs/go-live.md", "docs/security/future.md", "docs/security/master-checklist/TRACKER.md"]) expect(read(f), f).toMatch(/\]\((\.\.\/)*compliance\/README\.md\)/);

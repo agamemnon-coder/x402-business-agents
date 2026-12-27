@@ -267,13 +267,25 @@ export const setBuiltOn = (f: () => string) => { builtOnDefault = f; };
 /** The footer's "Contact" (30 Nov, the owner): the pilot's form on /business, in place of a personal e-mail address. */
 export const CONTACT_PATH = "/business#pilot";
 /** The footer's one row; every other page is under "All pages" (src/ui/footerNav.ts). */
-const FOOT_LINKS: readonly (readonly [string, string])[] = [["/security#not-finished", "What isn't finished"], ["/proof", "Proof"], ["/for-agents", "For AI agents"], ["/privacy", "Privacy"], ["/legal", "Legal"], ["/status", "Status"], [CONTACT_PATH, "Contact"]];
+const FOOT_LINKS: readonly (readonly [string, string])[] = [["/security#not-finished", "What isn't finished"], ["/proof", "Proof"], ["/for-agents", "For AI agents"], ["/legal", "Legal"], ["/status", "Status"], [CONTACT_PATH, "Contact"]];
+/**
+ * What happens to a visitor's data, on every page, one click away and without a script (27 Dec 2026, the owner: "make it
+ * clickable that your data is used"). Each line is a line of the privacy statement (docs/compliance/templates).
+ */
+function yourDataHtml(nl: boolean): string {
+  const w = nl ? { h: "Jouw gegevens", li: ["Kijk je alleen rond? Dan bewaren we niets over jou. Geen trackingcookies, geen script van een ander bedrijf.", "Vraag je iets aan of log je in? Dan bewaren we wat je zelf invult, om je te antwoorden.", "Geef je facturen? Dan leest Claude ze, in de Verenigde Staten. Je kunt dat uitzetten.", "Je mag alles inzien en laten wissen. In de privacyverklaring staat hoe."],
+    a: [["/nl/privacy", "Privacyverklaring"], ["/nl/cookies", "Cookies en tellen"], ["/nl/ai", "Hoe wij AI gebruiken"], ["/subprocessors", "Wie krijgt wat"]] }
+    : { h: "Your data", li: ["Only looking around? Then we keep nothing about you. No tracking cookies, no script of another company.", "Ask us something or sign in? Then we keep what you fill in, to answer you.", "Give us invoices? Then Claude reads them, in the United States. You can switch that off.", "You may see everything and have it erased. The privacy statement says how."],
+    a: [["/privacy-statement", "Privacy statement"], ["/cookies", "Cookies and counting"], ["/ai", "How we use AI"], ["/subprocessors", "Who gets what"]] };
+  return `<details class="real" id="your-data"><summary>${w.h}</summary><div class="pop"><ul>${w.li.map((x) => `<li>${esc(x)}</li>`).join("")}</ul><p class="yd">${w.a.map(([href, label]) => `<a class="flink" href="${href}">${esc(label!)}</a>`).join("")}</p></div></details>`;
+}
 /** The slot the Worker fills with "Running commit <sha>" (src/ui/buildStamp.ts); empty on a local copy. */
 export const FOOTER_COMMIT = COMMIT_SLOT;
 export function footer(source: string, real: string[] = MAIN_RUN_REAL, links: [string, string][] = [], builtOn = builtOnDefault?.() ?? "", says: string | undefined = undefined, lang: FooterLang = "en"): string {
   const nl = lang === "nl";
-  says ??= nl ? "Purser. Alleen een testomgeving en testgeld." : "Purser. Sandbox and test money only.";
+  says ??= nl ? "Purser is software, geen bank. Alleen testgeld." : "Purser is software, not a bank. Test money only.";
   return `<footer class="foot"><div class="wrap"><div class="frow"><span>${esc(says)}</span>${legalRegion("footer")}${FOOT_LINKS.map(([href, label]) => `<a class="flink" href="${href}">${(nl && href !== CONTACT_PATH && FOOTER_NL[href]) || label}</a>`).join("")}</div>
+${yourDataHtml(nl)}
 <details class="real" id="all-pages"><summary>${nl ? "Alle pagina's" : "All pages"}</summary>${footerNavHtml(lang)}</details>
 <details class="real" id="real"><summary>${nl ? "Wat is echt?" : "What's real?"}</summary><div class="pop"><ul>
 ${real.map((line) => `<li>${esc(line)}</li>`).join("\n")}
@@ -510,7 +522,7 @@ export function webPageLd(o: { title: string; description: string; url?: string 
   return { "@context": "https://schema.org", "@type": "WebPage", name: pageTitle(o.title), description: o.description, ...(o.url ? { url: o.url } : {}),
     isPartOf: { "@type": "WebSite", name: "Purser", url: SITE_URL },
     about: { "@type": "SoftwareApplication", name: "Purser", applicationCategory: "FinanceApplication", operatingSystem: "Web",
-      description: "Agentic banking for a company's money out: AI agents propose payments within the CFO's limits; above a limit the CFO signs the exact terms with a passkey (Face ID). Agent passports, Know Your Agent and agent-to-agent (A2A) checks. Beside the passkey, a second, post-quantum signature where the device can make one. Test money only.",
+      description: "Software that pays a company's supplier invoices: AI agents propose payments within the CFO's limits; above a limit the CFO signs the exact terms with a passkey (Face ID). Agent passports, Know Your Agent and agent-to-agent (A2A) checks. Beside the passkey, a second, post-quantum signature where the device can make one. Test money only.",
       url: SITE_URL, sameAs: ["https://github.com/agamemnon-coder/x402-business-agents"], subjectOf: [`${SITE_URL}/llms.txt`, `${SITE_URL}/for-agents`] },
     publisher: { "@type": "Organization", name: "Purser", url: SITE_URL, sameAs: ["https://github.com/agamemnon-coder/x402-business-agents"] } };
 }

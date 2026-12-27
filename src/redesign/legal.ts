@@ -24,6 +24,7 @@ import { periodWords, RETENTION } from "../compliance/retention.js";
 import { LEGAL_ROUTES, legalRegion, type LegalRoute, type LegalTermsStamp } from "../lib/legalEntity.js";
 import { LEGAL_SETTINGS, fillSettings } from "../lib/legalSettings.js";
 import { SECURITY_CONTACT } from "../lib/securityTxt.js";
+import { NO_COUNT_KEY } from "../business/pilotRequest.js";
 import { mdInline, mdToHtml, section, sectionTable } from "./legalMarkdown.js";
 import { AP_URL, HELD_LINE, LEAVE_GRACE_DAYS } from "./privacy.js";
 import { labelPill, outLink, PRODUCT_CSS, repoHref, repoText } from "./productPage.js";
@@ -55,6 +56,8 @@ const SITE_LINKS: Readonly<Record<string, string>> = {
 const LEGAL_CSS = `${PRODUCT_CSS}
 ${KIT_CSS}
 main.sk.lg { padding-bottom: 64px; }
+@media (max-width: 640px) { .lg-doc td:first-child { font-weight: 640; color: var(--text); } }
+.lg-count { display: grid; gap: 4px; margin: 0 0 24px; padding: 20px 24px; } .lg-count label { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; font-size: 18px; color: var(--text); cursor: pointer; } .lg-count input { width: 22px; height: 22px; accent-color: var(--text); } .lg-count p { margin: 0; color: var(--muted); }
 .lg .sk-card a.lg-go { font-size: 18px; color: var(--text); text-decoration: none; }
 .lg .sk-card a.lg-go:hover { text-decoration: underline; }
 .lg .sk-card a.lg-go::after { content: " →"; color: var(--muted); }
@@ -278,6 +281,24 @@ export function templateBody(md: string, from: string): string {
 export interface LegalDoc { key: string; doc: string; from: string; slot?: { text: string; region: "party" | "processor" | "partij" | "verwerker" }; title: string; lead: string; description: string }
 const T = "docs/compliance/templates/";
 export const LEGAL_DOCS: readonly LegalDoc[] = [
+  { key: "privacyStatement", doc: `${T}privacy-statement.md`, from: "1. Who we are", title: "Privacy statement",
+    lead: "What Purser keeps about you, why, how long and who gets it, and how to see it or have it deleted.",
+    description: "Purser's privacy statement in plain English: what is kept about you, why, how long, who gets it, and your rights under the GDPR." },
+  { key: "privacyverklaring", doc: `${T}privacyverklaring.md`, from: "1. Wie wij zijn", title: "Privacyverklaring",
+    lead: "Wat Purser over je bewaart, waarom, hoe lang en wie het krijgt, en hoe je het inziet of laat wissen.",
+    description: "De privacyverklaring van Purser in gewone taal: wat we over je bewaren, waarom, hoe lang, wie het krijgt en je rechten volgens de AVG." },
+  { key: "ai", doc: `${T}ai-statement.md`, from: "1. In short", title: "How Purser uses AI",
+    lead: "What AI does at Purser, what it may never do, where you see it and how to switch it off.",
+    description: "What AI does at Purser and what it may never do: it reads invoices and proposes, code checks, a person signs. Where you see it and how to switch it off." },
+  { key: "aiVerklaring", doc: `${T}ai-verklaring.md`, from: "1. In het kort", title: "Hoe Purser AI gebruikt",
+    lead: "Wat AI bij Purser doet, wat het nooit mag, waar je het ziet en hoe je het uitzet.",
+    description: "Wat AI bij Purser doet en wat het nooit mag: het leest facturen en stelt voor, code controleert, een mens tekent. Waar je het ziet en hoe je het uitzet." },
+  { key: "disclaimer", doc: `${T}disclaimer.md`, from: "1. Software, not a bank", title: "Disclaimer and trademarks",
+    lead: "Purser is software and not a bank. What that means, whose the trademarks are, and where to report something that is wrong.",
+    description: "Purser is software, not a bank, on test money only. The examples are made up, the trademarks are their owners', and where to report something that is wrong." },
+  { key: "disclaimerNl", doc: `${T}disclaimer-nl.md`, from: "1. Software, geen bank", title: "Disclaimer en merken",
+    lead: "Purser is software en geen bank. Wat dat betekent, van wie de merken zijn, en waar je iets meldt dat niet klopt.",
+    description: "Purser is software en geen bank, alleen met testgeld. De voorbeelden zijn verzonnen, de merken zijn van hun eigenaren, en waar je iets meldt dat niet klopt." },
   { key: "terms", doc: TERMS_DOC, from: "1. Who we are and what these terms cover", slot: { text: TERMS_PARTY, region: "party" }, title: "Terms of service",
     lead: "The general terms for Purser Cloud, its pilot and its public demo, for business customers, on test money.",
     description: "Purser's general terms of service for business customers: what Purser is and is not, who authorises payments, AI output as advice, your duties, liability, force majeure, suspension, ending the service and Dutch law." },
@@ -381,6 +402,18 @@ export function bindingTexts(language: keyof typeof BINDING_KEYS, read: (doc: st
   return { version: texts[0]!.version, texts };
 }
 
+/**
+ * "Do not count my visits" on the cookie pages (src/business/pilotRequest.ts pageViewJs reads the mark): one mark in the
+ * visitor's own browser, set and taken away here, never sent. A browser that already asks not to be tracked is told so.
+ */
+const countSwitch = (lang: "en" | "nl"): string => {
+  const w = lang === "nl" ? { h: "Tel mijn bezoek niet mee", on: "Je bezoek telt niet mee.", off: "Je bezoek telt mee: alleen de pagina en de dag, niets over jou.", gpc: "Je browser vraagt al om je niet te volgen. Je bezoek telt niet mee.", no: "Je browser bewaart hier niets, dus dit kan niet worden onthouden." }
+    : { h: "Do not count my visits", on: "Your visits are not counted.", off: "Your visits are counted: only the page and the day, nothing about you.", gpc: "Your browser already asks not to be tracked. Your visits are not counted.", no: "Your browser keeps nothing here, so this cannot be remembered." };
+  return `<section class="card lg-count" id="count"><label><input type="checkbox" id="count-no"><span>${esc(w.h)}</span></label><p id="count-say" role="status">${esc(w.off)}</p></section>
+<script>(function(){var k=${JSON.stringify(NO_COUNT_KEY)},b=document.getElementById("count-no"),s=document.getElementById("count-say"),w=${JSON.stringify(w)};if(navigator.globalPrivacyControl||navigator.doNotTrack==="1"){b.checked=true;b.disabled=true;s.textContent=w.gpc;return}function say(){s.textContent=b.checked?w.on:w.off}try{b.checked=!!localStorage.getItem(k);say();b.onchange=function(){try{if(b.checked)localStorage.setItem(k,"1");else localStorage.removeItem(k);say()}catch(e){s.textContent=w.no}}}catch(e){b.disabled=true;s.textContent=w.no}})();</script>
+`;
+};
+
 const SLOT = "PURSERLEGALSLOT";
 /** One template as a page of the site: its version, date, counsel status and open points, the language switch, and its text. */
 export function legalDocPage(key: string, md = repoText(docOf(key).doc)): string {
@@ -403,7 +436,7 @@ export function legalDocPage(key: string, md = repoText(docOf(key).doc)): string
   // Served at any depth (/nl/...): the page's own links and assets made absolute.
   const out = absoluteLinks(legalPage({
     path: r.path, lang: r.lang, title: d.title, h1: d.title, lead: d.lead, description: d.description,
-    body: `${meta}\n<article class="card lg-doc"${r.lang === "nl" ? ' lang="nl"' : ""}>${html}</article>`,
+    body: `${meta}\n${/cookie/.test(d.doc) ? countSwitch(r.lang) : ""}<article class="card lg-doc"${r.lang === "nl" ? ' lang="nl"' : ""}>${html}</article>`,
     source: r.lang === "nl" ? `Bron: ${d.doc} (versie ${ctl.version}), getoond door src/redesign/legal.ts met de instellingen van src/lib/legalSettings.ts.` : `Source: ${d.doc} (version ${ctl.version}), rendered by src/redesign/legal.ts with the settings of src/lib/legalSettings.ts.`,
     real: [w.real[0], `${w.version} ${ctl.version}, ${written}. ${w.counsel}: ${counsel.toLowerCase()}.`, w.real[1]],
   }));
@@ -417,7 +450,10 @@ export const termsPage = (md?: string) => legalDocPage("terms", md);
 
 /** The legal index's pages, always served. */
 export const LEGAL_LINKS: readonly { href: string; label: string; line: string; icon: string }[] = [
-  { href: "/privacy", label: "Privacy", line: "What Purser keeps, where, and your GDPR rights as the product implements them.", icon: "lock" },
+  { href: "/privacy-statement", label: "Privacy statement", line: "What Purser keeps about you, why, how long and who gets it.", icon: "lock" },
+  { href: "/privacy", label: "Privacy in detail", line: "Where each piece of data lives, and your rights as the product builds them.", icon: "globe" },
+  { href: "/ai", label: "How Purser uses AI", line: "What AI does here, what it may never do, and how to switch it off.", icon: "agent" },
+  { href: "/disclaimer", label: "Disclaimer and trademarks", line: "Software, not a bank; made-up examples; whose the trademarks are.", icon: "file-text" },
   { href: SUBPROCESSORS_PATH, label: "Subprocessors", line: "Every outside service that receives personal data, and where.", icon: "building-2" },
   { href: "/subprocessor-changes", label: "Subprocessor changes", line: "Each subprocessor added or replaced, announced before it applies.", icon: "file-text" },
   { href: RETENTION_PATH, label: "Data retention", line: "What is kept, for how long, and how it is deleted.", icon: "clock" },
@@ -434,7 +470,7 @@ export function legalIndexPage(): string {
   const cards = `<ul class="sk-grid lg-grid">${LEGAL_LINKS.map((l) => `<li class="sk-card"><div class="sk-top"><span class="sk-ic">${icon(l.icon, 20)}</span><a class="lg-go" href="${esc(l.href)}">${esc(l.label)}</a></div><p>${esc(l.line)}</p></li>`).join("")}${legalRegion("links")}</ul>`;
   const nl = LEGAL_ROUTES.filter((r) => r.lang === "nl" && !r.gated);
   const dutch = `<ul class="lg-open sk-card" lang="nl">${nl.map((r) => `<li><a class="pf" href="${esc(r.path)}" hreflang="nl">${esc(r.label)}</a>: ${esc(r.line)}</li>`).join("")}</ul>`;
-  const drafts = `<ul class="lg-open sk-card"><li>${esc("Templates, not reviewed by counsel: the terms of service, the data processing agreement, the pilot agreement and the service level statement, in English and Dutch. They are published here once Purser's details are set; a pilot is agreed in writing, on test money.")}</li></ul><div class="links">${outLink(repoHref("docs/compliance/templates/README.md"), "The contract templates")}${outLink(repoHref(PILOT_AGREEMENT_DOC), "Pilot agreement")}${outLink(repoHref(DPA_DOC), "Data processing agreement")}${outLink(repoHref(TERMS_DOC), "Terms of service")}${outLink(repoHref("docs/compliance/README.md"), "All compliance records")}</div>`;
+  const drafts = `<ul class="lg-open sk-card"><li>${esc("Templates, not reviewed by counsel: the terms of service, the data processing agreement, the pilot agreement and the service level statement, in English and Dutch. No lawyer has reviewed them yet. A pilot is agreed in writing, on test money.")}</li></ul><div class="links">${outLink(repoHref("docs/compliance/templates/README.md"), "The contract templates")}${outLink(repoHref(PILOT_AGREEMENT_DOC), "Pilot agreement")}${outLink(repoHref(DPA_DOC), "Data processing agreement")}${outLink(repoHref(TERMS_DOC), "Terms of service")}${outLink(repoHref("docs/compliance/README.md"), "All compliance records")}</div>`;
   const body = `${sec("pages", "Legal", "Everything in one place", "", cards)}
 ${sec("nederlands", "Nederlands", "In het Nederlands", "", dutch)}
 ${legalRegion("imprint")}

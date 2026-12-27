@@ -94,7 +94,7 @@ const SET_BY_DEPLOYMENT: Readonly<Record<string, { shape: string; fits: (v: unkn
   tells: { shape: '{"email": true or false, "push": true or false}', fits: (v) => typeof v === "object" && v !== null && Object.keys(v).sort().join() === "email,push" && Object.values(v).every(isFlag) },
 };
 /** What the code puts in the tag: compared, as every other byte of the page is. */
-const SET_BY_CODE: readonly string[] = ["engine", "t0Close", "pilot", "privacyNotice", "privacyUrl", "site", "worker"];
+const SET_BY_CODE: readonly string[] = ["engine", "t0Close", "pilot", "privacyNotice", "privacyUrl", "privacyUrlNl", "terms", "site", "worker"];
 
 /**
  * The console page, or the approval screen, and its CSP with the parts that differ per response or per deployment set to

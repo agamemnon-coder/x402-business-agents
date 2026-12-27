@@ -31,7 +31,7 @@ export const SIGNIN_WORDS = {
     h: "Log in", with: "Continue with {p}", or: "or", passkey: "Log in with your passkey", new_q: "New here?", new_a: "Try it with your own invoices", new_ask: "Ask for a pilot", sign_up: "Sign up", lang: "Nederlands",
     pkey: "Got a pilot key?", pkey_go: "Start", pkey_bad: "A pilot key starts with pck_. Paste all of it.",
     su_h: "Sign up", su_p: "Ask for a pilot in one minute. A person at Purser reads it and answers you.", su_mail: "Use my e-mail", su_have: "Already have an account?",
-    more: "Trouble logging in?", slug: "Company address", slug_go: "Log in", foot: "Sandbox and test money only.", site: "Purser's website",
+    more: "Trouble logging in?", slug: "Company address", slug_go: "Log in", foot: "Purser is software, not a bank. Test money only.", law_p: "Privacy", law_t: "Terms", law_c: "Cookies", site: "Purser's website",
     opening: "Opening {p}…", again: "Use another {p} account", back: "Back to log in",
     nl_h: "This {p} account isn't linked to a company yet", nl_p: "Purser never guesses your company from an e-mail address. Pick what fits you:",
     nl_inv: "I was invited", nl_inv_p: "Open the link you were sent, and choose {p} there.",
@@ -63,7 +63,7 @@ export const SIGNIN_WORDS = {
     h: "Inloggen", with: "Verder met {p}", or: "of", passkey: "Inloggen met je passkey", new_q: "Nieuw hier?", new_a: "Probeer het met je eigen facturen", new_ask: "Vraag een pilot aan", sign_up: "Aanmelden", lang: "English",
     pkey: "Heb je een pilotsleutel?", pkey_go: "Start", pkey_bad: "Een pilotsleutel begint met pck_. Plak hem helemaal.",
     su_h: "Aanmelden", su_p: "Vraag in één minuut een pilot aan. Iemand van Purser leest het en antwoordt je.", su_mail: "Gebruik mijn e-mail", su_have: "Heb je al een account?",
-    more: "Lukt inloggen niet?", slug: "Bedrijfscode", slug_go: "Log in", foot: "Alleen sandbox en testgeld.", site: "De website van Purser",
+    more: "Lukt inloggen niet?", slug: "Bedrijfscode", slug_go: "Log in", foot: "Purser is software, geen bank. Alleen testgeld.", law_p: "Privacy", law_t: "Voorwaarden", law_c: "Cookies", site: "De website van Purser",
     opening: "{p} wordt geopend…", again: "Gebruik een ander {p}-account", back: "Terug naar inloggen",
     nl_h: "Dit {p}-account is nog niet aan een bedrijf gekoppeld", nl_p: "Purser raadt je bedrijf nooit uit een e-mailadres. Kies wat bij je past:",
     nl_inv: "Ik ben uitgenodigd", nl_inv_p: "Open de link die je kreeg en kies daar {p}.",
@@ -134,7 +134,7 @@ ${/* The frame every page before the sign-in shares: the mark, a card, one quiet
 function siCard(kids,cls){siFrame(el('div','card auth'+(cls?' '+cls:''),kids))}
 function siFrame(card){
   const home=el('a','si-brand',[(()=>{const m=el('span','mk');m.append(document.querySelector('.abrand .mk svg').cloneNode(true));return m})(),'Purser']);home.href=CFG.site;home.title=si('site');
-  view().replaceChildren(el('div','si',[home,card,el('p','si-foot',[si('foot')+' ',S?null:siLang()])]))}
+  view().replaceChildren(el('div','si',[home,card,el('p','si-foot',[si('foot')+' ',S?null:siLang()]),el('p','si-law',[lawLink('privacy',si('law_p')),lawLink('terms',si('law_t')),lawLink('cookies',si('law_c'))])]))}
 const siRow=(title,sub,act)=>el('div','row-s',[el('div','',[el('b','',title),el('span','m',sub)]),act||null]);
 ${/* After a sign-in: the account that was not linked yet is linked now (the passkey was just used, so it is fresh), or the */""}
 ${/* page the last session ended on, or the Overview. */""}

@@ -1,3 +1,4 @@
+import { PILOT_TERMS } from "../cloud/src/pilotAgreement.js";
 import { REPORT_TO } from "../cloud/src/baseHeaders.js";
 import { ensureSchema } from "../cloud/src/app.js";
 import { createHash } from "node:crypto";
@@ -158,11 +159,11 @@ describe("the console of a cloud with an engine", () => {
     // such request leaves a page whose config says false).
     // 21 Dec 2026: which providers sign in, the demo, whether e-mail and push are set up: names and yes or no, never a value.
     const said = { idps: [], guest: true, trial: false, tells: { email: false, push: false }, site: SITE_ORIGIN };
-    expect(config(await (await c.fetch(`${ORIGIN}/`)).text())).toEqual({ origin: ORIGIN, rpId: RP, mailDomain: "", engine: false, t0Close: t0CloseLine(), pilot: DESIGN_PARTNER_URL, privacyNotice: PRIVACY_NOTICE.version, privacyUrl: `${SITE_ORIGIN}${PRIVACY_NOTICE.path}`, ...said });
+    expect(config(await (await c.fetch(`${ORIGIN}/`)).text())).toEqual({ origin: ORIGIN, rpId: RP, mailDomain: "", engine: false, t0Close: t0CloseLine(), pilot: DESIGN_PARTNER_URL, privacyNotice: PRIVACY_NOTICE.version, privacyUrl: `${SITE_ORIGIN}${PRIVACY_NOTICE.path}`, privacyUrlNl: `${SITE_ORIGIN}${PRIVACY_NOTICE.pathNl}`, terms: PILOT_TERMS.version, ...said });
     const withEngine = testCloud({ engine: true });
     try {
       const page = await withEngine.fetch(`${ORIGIN}/`);
-      expect(config(await page.text())).toEqual({ origin: ORIGIN, rpId: RP, mailDomain: "", engine: true, t0Close: t0CloseLine(), pilot: DESIGN_PARTNER_URL, privacyNotice: PRIVACY_NOTICE.version, privacyUrl: `${SITE_ORIGIN}${PRIVACY_NOTICE.path}`, ...said });
+      expect(config(await page.text())).toEqual({ origin: ORIGIN, rpId: RP, mailDomain: "", engine: true, t0Close: t0CloseLine(), pilot: DESIGN_PARTNER_URL, privacyNotice: PRIVACY_NOTICE.version, privacyUrl: `${SITE_ORIGIN}${PRIVACY_NOTICE.path}`, privacyUrlNl: `${SITE_ORIGIN}${PRIVACY_NOTICE.pathNl}`, terms: PILOT_TERMS.version, ...said });
       const csp = page.headers.get("content-security-policy")!;
       expect(csp).toBe(`${consoleCsp(/'nonce-([^']+)'/.exec(csp)![1]!)}; ${REPORT_TO}`);
     } finally { withEngine.close(); }

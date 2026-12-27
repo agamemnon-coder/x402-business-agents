@@ -78,7 +78,7 @@ describe("every page's head (Q5)", () => {
     }
     // Home's own <title> says what Purser does (30 Nov, the owner: descriptive), its preview keeps the brand line. 21 Dec
     // 2026 (search, src/lib/seo.ts): the category first, the brand last.
-    expect(of(pages.home as string, /<title>([^<]+)<\/title>/)).toBe("Agentic banking: AI agents pay invoices, the CFO signs · Purser AI");
+    expect(of(pages.home as string, /<title>([^<]+)<\/title>/)).toBe("AI pays your invoices, your Face ID signs the big ones · Purser AI");
     // Try is Purser Cloud's page, passed on by the site: its own preview too.
     const t = tryPage(n, { origin: "https://x.test", rpId: "x.test" });
     expect(of(t, /<meta property="og:title" content="([^"]+)">/)).toMatch(/^Purser · Try it: a test company|full demo/i);

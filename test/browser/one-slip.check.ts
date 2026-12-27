@@ -108,6 +108,19 @@ async function bothKeys(v: Visit): Promise<void> {
   ok(!!((await both).postDataJSON() as { pq?: unknown }).pq, "after the second key the approval carries both signatures"); await at(v, "cent"); await v.page.locator(".sl-links .sl-a").first().click(); await at(v, "paid"); await v.page.locator(".sl-note canvas").first().waitFor(); await v.page.locator(".sl-facts li", { hasText: K.factBooked }).waitFor({ timeout: 60_000 }); await look(v, "5-both-keys", { settle: 1900 }); await noteAt(v); ok((await v.page.locator(".sl-facts").innerText()).includes(K.factBoth), "the list says that both keys signed, where it can be read on a phone");
   p = await v.prompts(); ok(p.create === q.create && p.get === q.get + 2, `and it cost one touch (${p.create}, ${p.get})`); ok(await line.locator(".sl-key").count() === 0, "with both keys there is nothing more to add");
 }
+/** 27 Dec 2026 (the owner: "it is not working"): Safari wants a fresh tap for its prompt, and a passkey may turn out to give no key material. Both are said, and neither is a dead end. */
+async function secondKeySays(): Promise<void> {
+  const paid = async (v: Visit) => { await toCent(v); await press(v, K.centGo); await at(v, "refused"); await press(v, K.pay); await at(v, "paid"); };
+  let v = await visit("phone-light", "/try/full", { prf: true }); await paid(v);
+  await v.page.evaluate(() => { Object.defineProperty(navigator, "userActivation", { configurable: true, value: { isActive: false, hasBeenActive: true } }); });
+  const q = await v.prompts(), line = v.page.locator(".sl-second"); await linkTo(v, K.second).click(); await line.filter({ hasText: K.secondTap }).waitFor({ timeout: 60_000 });
+  ok((await v.prompts()).get === q.get, "with the tap spent, no prompt opens that the browser would refuse: one more tap is asked for"); await look(v, "5-second-tap");
+  await line.locator(".sl-key").click(); await line.filter({ hasText: K.secondDone }).waitFor({ timeout: 60_000 }); ok((await v.prompts()).get === q.get + 1, "that tap opens the one prompt, and the key is added"); await done(v);
+  v = await visit("phone-light", "/try/full", { prf: true }); await paid(v);
+  await v.page.evaluate(() => { const f = navigator.credentials.get.bind(navigator.credentials); let n = 0; navigator.credentials.get = async (x) => { if (n++ === 0) throw new DOMException("no", "NotAllowedError"); const c = await f(x) as PublicKeyCredential; c.getClientExtensionResults = () => ({}); return c; }; });
+  const l2 = v.page.locator(".sl-second"); await linkTo(v, K.second).click(); await l2.filter({ hasText: K.secondStopped.split("{method}")[1]!.trim() }).waitFor({ timeout: 60_000 }); ok(await linkTo(v, K.second).isEnabled(), "a prompt that was stopped is said, and can be tried again"); await look(v, "5-second-stopped");
+  await linkTo(v, K.second).click(); await l2.filter({ hasText: K.secondCannot }).waitFor({ timeout: 60_000 }); ok(await l2.locator(".sl-key").count() === 0, "a passkey that cannot hold one is said, with no button that would fail again"); await look(v, "5-second-cannot"); await done(v);
+}
 /** The whole way with a passkey that can hold a second key, the owner's heart of the product. On the phone the answer that says the key was added is lost. */
 async function keys(view: View): Promise<void> {
   console.log(`\n== ${view}: passkey plus post-quantum key`);
@@ -267,6 +280,7 @@ async function dutch(): Promise<void> {
 try {
   if (!part || part === "main") for (const view of Object.keys(VIEWS) as View[]) if (!only || only === view) await main(view);
   if (!part || part === "keys") for (const view of ["desk-light", "desk-dark", "phone-light"] as const) if (!only || only === view) await keys(view);
+  if (!part || part === "keys-say") await secondKeySays();
   if (!part || part === "bad") await bad();
   if (!part || part === "ways") await ways();
   if (!part || part === "more") await moreParts();

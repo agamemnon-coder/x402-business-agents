@@ -2,6 +2,8 @@
 // questions, against what happened to each finished invoice, and Claude's token use from the company's own audit log.
 // Held: no time saved is claimed for a held or turned-down invoice; nothing is said before the company answered; another
 // company's figures never show; an ordinary company has neither route; a body that is not the two questions is refused.
+import { PILOT_TERMS } from "../cloud/src/pilotAgreement.js";
+import { PRIVACY_NOTICE } from "../cloud/src/privacy.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
 import { WELCOME_WORDS } from "../cloud/src/consoleWelcome.js";
@@ -88,7 +90,7 @@ describe("through the pilot's own routes", () => {
     vi.useFakeTimers({ toFake: ["Date"], now: c.clock.now });
     A = await c.tenant("tijd-a", { sandbox: true }); B = await c.tenant("tijd-b", { sandbox: true }); plain = await c.tenant("tijd-c");
     const L = await c.tenant("tijd-look", { bare: true, sandbox: true });
-    look = (await c.req("POST", "/v1/auth/starter", { key: L.key })).json.session as string;
+    look = (await c.req("POST", "/v1/auth/starter", { key: L.key, body: { terms: PILOT_TERMS.version, privacy_notice: PRIVACY_NOTICE.version } })).json.session as string;
   }, 60_000);
   afterAll(() => { vi.useRealTimers(); c.close(); });
 

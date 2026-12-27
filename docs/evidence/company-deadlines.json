@@ -73,17 +73,6 @@
       "source": "docs/evidence/gameday-prompt-injection-2026-12-04.json"
     },
     {
-      "id": "proof:redteam-api",
-      "kind": "proof",
-      "title": {
-        "en": "Attack the API again",
-        "nl": "Val de API opnieuw aan"
-      },
-      "due": "2027-03-12",
-      "when": "Last on 2026-12-10; good for 92 days; npm run redteam:api",
-      "source": "docs/evidence/redteam-api.json"
-    },
-    {
       "id": "proof:github-settings",
       "kind": "proof",
       "title": {
@@ -192,6 +181,17 @@
       "due": "2027-03-24",
       "when": "24 March 2027, and when a trigger below is near",
       "source": "docs/compliance/nis2.md"
+    },
+    {
+      "id": "proof:redteam-api",
+      "kind": "proof",
+      "title": {
+        "en": "Attack the API again",
+        "nl": "Val de API opnieuw aan"
+      },
+      "due": "2027-03-29",
+      "when": "Last on 2026-12-27; good for 92 days; npm run redteam:api",
+      "source": "docs/evidence/redteam-api.json"
     },
     {
       "id": "proof:four-eyes",
@@ -643,6 +643,72 @@
       "due": "2027-06-26",
       "when": "Last on 2026-12-25; good for 183 days; npm run drill:keys -- record",
       "source": "docs/evidence/key-drill.json"
+    },
+    {
+      "id": "review:docs/compliance/templates/ai-statement.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: How Purser uses AI",
+        "nl": "Lees opnieuw: How Purser uses AI"
+      },
+      "due": "2027-06-27",
+      "when": "27 June 2027, and when what it says changes",
+      "source": "docs/compliance/templates/ai-statement.md"
+    },
+    {
+      "id": "review:docs/compliance/templates/ai-verklaring.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Hoe Purser AI gebruikt",
+        "nl": "Lees opnieuw: Hoe Purser AI gebruikt"
+      },
+      "due": "2027-06-27",
+      "when": "27 June 2027, and when what it says changes",
+      "source": "docs/compliance/templates/ai-verklaring.md"
+    },
+    {
+      "id": "review:docs/compliance/templates/disclaimer-nl.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Disclaimer en merken",
+        "nl": "Lees opnieuw: Disclaimer en merken"
+      },
+      "due": "2027-06-27",
+      "when": "27 June 2027, and when what it says changes",
+      "source": "docs/compliance/templates/disclaimer-nl.md"
+    },
+    {
+      "id": "review:docs/compliance/templates/disclaimer.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Disclaimer and trademarks",
+        "nl": "Lees opnieuw: Disclaimer and trademarks"
+      },
+      "due": "2027-06-27",
+      "when": "27 June 2027, and when what it says changes",
+      "source": "docs/compliance/templates/disclaimer.md"
+    },
+    {
+      "id": "review:docs/compliance/templates/privacy-statement.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Privacy statement",
+        "nl": "Lees opnieuw: Privacy statement"
+      },
+      "due": "2027-06-27",
+      "when": "27 June 2027, and when what it says changes",
+      "source": "docs/compliance/templates/privacy-statement.md"
+    },
+    {
+      "id": "review:docs/compliance/templates/privacyverklaring.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Privacyverklaring",
+        "nl": "Lees opnieuw: Privacyverklaring"
+      },
+      "due": "2027-06-27",
+      "when": "27 June 2027, and when what it says changes",
+      "source": "docs/compliance/templates/privacyverklaring.md"
     },
     {
       "id": "law:2027-06-30",

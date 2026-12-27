@@ -158,6 +158,7 @@ export const EVENT_WORDS: Readonly<Record<string, readonly [string, string]>> = 
   "export.downloaded": ["An export of the company's data was downloaded", "Een export van de gegevens van het bedrijf is gedownload"],
   "ask.answer": ["Ask Purser answered a question", "Ask Purser beantwoordde een vraag"],
   "ask.tool": ["Ask Purser looked something up in the company's data", "Ask Purser zocht iets op in de gegevens van het bedrijf"],
+  "terms.accepted": ["The terms were accepted, before the company was opened", "De voorwaarden zijn geaccepteerd, voordat het bedrijf openging"],
   "privacy.accepted": ["A person accepted the privacy statement", "Een persoon accepteerde de privacyverklaring"],
   "mail.forwarding_confirmation": ["Gmail asked to confirm forwarding invoices to Purser", "Gmail vroeg om het doorsturen van facturen naar Purser te bevestigen"],
   "company.offboarded": ["The company was closed", "Het bedrijf is afgesloten"],

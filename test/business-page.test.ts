@@ -260,9 +260,9 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(PAGE_CSS).not.toMatch(/#38bdf8|#818cf8|#2dd4bf|#ffb547|var\(--amb\)|var\(--sky\)|var\(--g[0-2]\)/);
     // 22 Dec 2026: the site's one footer here too, its first words this page's honesty line (a short one of its own before).
     expect(BUSINESS_PAGE).toContain(`<footer class="foot"><div class="wrap"><div class="frow"><span>${BUSINESS_HONEST}</span>`);
-    // 30 Nov (the owner): the footer's Contact is the pilot's form, no personal address; then Privacy and the commit's slot.
+    // 30 Nov (the owner): the footer's Contact is the pilot's form, no personal address; 27 Dec 2026: then "Your data" with the privacy statement, and the commit's slot.
     const foot = BUSINESS_PAGE.slice(BUSINESS_PAGE.indexOf('<footer class="foot">'));
-    for (const l of ['href="/business#pilot">Contact</a>', 'href="/privacy">Privacy</a>', 'href="/legal">Legal</a>', "<!--purser:commit-->"]) expect(foot).toContain(l);
+    for (const l of ['href="/business#pilot">Contact</a>', '<details class="real" id="your-data"><summary>Your data</summary>', 'href="/privacy-statement">Privacy statement</a>', 'href="/legal">Legal</a>', "<!--purser:commit-->"]) expect(foot).toContain(l);
     expect(CONTACT_HREF).toBe("business#pilot");
     expect(BUSINESS_PAGE).not.toContain(PRIVACY_CONTACT); // 30 Nov, the owner: the personal address only on /privacy
     expect(BUSINESS_PAGE).not.toMatch(/\sstyle="|\son[a-z]+="/);

@@ -20,6 +20,8 @@ export interface KeyProgress {
   key_until: string | null;
   /** When it was first opened with its key, or its first passkey was made: the key is used. */
   started_at: string | null;
+  /** 1: a test company the operator may take back (./removeAccess.ts); 0: a pilot, which ends by its own closing. */
+  removable: number;
   invoices: number; held: number; signed: number; paid: number;
   last_seen: string | null;
 }
@@ -43,6 +45,7 @@ export async function keyProgress(sql: Sql, now: Date): Promise<KeyProgress[]> {
   // One statement; every count inside it names the one company it is for.
   const rows = await sql.all<KeyProgress>(
     `SELECT t.id, t.slug, t.name, t.created_at AS made_at,
+      (SELECT COUNT(*) FROM company_modes m WHERE m.tenant_id = t.id AND m.sandbox = 1 AND m.pilot = 0) AS removable,
       (SELECT MAX(k.expires_at) FROM api_keys k WHERE k.tenant_id = t.id AND k.purpose = 'first-owner' AND k.revoked_at IS NULL AND k.expires_at > ?) AS key_until,
       (SELECT MIN(s.at) FROM security_events s WHERE s.tenant_id = t.id AND s.kind IN ('starter_key.opened', 'passkey.enrolled')) AS started_at,
       (SELECT COUNT(*) FROM invoices i WHERE i.tenant_id = t.id) AS invoices,

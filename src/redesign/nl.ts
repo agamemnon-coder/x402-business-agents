@@ -16,7 +16,7 @@ import { ALTA_FIRST_NL } from "../ui/formerly.js";
 /** The page's one <h1>, in Dutch. */
 export const NL_H1 = "AI-agents betalen je facturen. Boven de limiet teken jij.";
 /** What Purser is, in a few Dutch sentences (Home's FAQ "What is Purser?", CLAUDE.md "What Purser is"). */
-export const NL_WHAT = "Purser is agentic banking voor de uitgaande betalingen van een bedrijf. AI-agents lezen leveranciersfacturen en stellen betalingen voor. De code van Purser controleert elk voorstel. Boven de limiet van de agent tekent de CFO met een passkey (Face ID) voor precies die betaling: dit bedrag, naar deze rekening, voor deze factuur.";
+export const NL_WHAT = "Purser is software die de leveranciersfacturen van een bedrijf betaalt. Het is geen bank. AI-agents lezen leveranciersfacturen en stellen betalingen voor. De code van Purser controleert elk voorstel. Boven de limiet van de agent tekent de CFO met een passkey (Face ID) voor precies die betaling: dit bedrag, naar deze rekening, voor deze factuur.";
 /**
  * The opening (24 Dec 2026): the case every bookkeeper knows, a mail with a new account number, and what Purser does with
  * it (src/policy/callbackVerify.ts and companyDefaults.ts: on by default, the CFO can turn it off).

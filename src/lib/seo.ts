@@ -31,8 +31,8 @@ export const BRAND_ALIASES: readonly string[] = ["Purser AI", "Purser Agent"];
 export const BRAND_DISAMBIGUATION = "Purser (purseragent.com) is software for companies: AI agents that pay supplier invoices within the CFO's limits. Not the ship's officer called a purser.";
 /** The category phrases people and assistants search for, in English and in Dutch. */
 export const CATEGORY_PHRASES: { readonly en: readonly string[]; readonly nl: readonly string[] } = {
-  en: ["agentic banking", "AI agents that pay supplier invoices", "AI accounts payable with CFO approval", "AI agent payments with passkey approval", "accounts payable automation with AI agents", "spending limits for AI agents"],
-  nl: ["AI-agents die leveranciersfacturen betalen", "crediteurenadministratie met AI", "crediteurenadministratie met goedkeuring door de CFO", "agentic banking voor bedrijven", "betalingen door AI-agents met passkey-goedkeuring"],
+  en: ["AI agents that pay supplier invoices", "AI accounts payable with CFO approval", "AI agent payments with passkey approval", "accounts payable automation with AI agents", "spending limits for AI agents"],
+  nl: ["AI-agents die leveranciersfacturen betalen", "crediteurenadministratie met AI", "crediteurenadministratie met goedkeuring door de CFO", "betalingen door AI-agents met passkey-goedkeuring"],
 };
 
 /** Home and the Dutch landing page. */
@@ -56,6 +56,9 @@ export const HREFLANG_GROUPS: readonly { en: string; nl: string }[] = [
   { en: "/acceptable-use", nl: "/nl/aanvaardbaar-gebruik" },
   { en: "/responsible-disclosure", nl: "/nl/kwetsbaarheid-melden" },
   { en: "/cookies", nl: "/nl/cookies" },
+  { en: "/privacy-statement", nl: "/nl/privacy" },
+  { en: "/ai", nl: "/nl/ai" },
+  { en: "/disclaimer", nl: "/nl/disclaimer" },
   { en: "/answers/ai-agents-pay-supplier-invoices-safely", nl: "/answers/ai-agent-facturen-veilig-betalen" },
   { en: "/answers/supplier-new-bank-account", nl: "/answers/leverancier-nieuw-rekeningnummer" },
   { en: "/answers", nl: "/nl/antwoorden" },
@@ -72,10 +75,10 @@ export function hreflangAlternates(path: string): { lang: "en" | "nl" | "x-defau
 const R = "src/redesign/";
 /** Every public page by its path (src/lib/siteIndex.ts INDEXABLE_PATHS holds the same paths; test/seo.test.ts both). */
 export const SEO_PAGES: Readonly<Record<string, SeoPage>> = {
-  "/": { title: "Agentic banking: AI agents pay invoices, the CFO signs · Purser AI", name: "Home", sources: [`${R}home.ts`, `${R}homeDemo.ts`],
-    description: "Purser AI is agentic banking for accounts payable: AI agents pay supplier invoices within the CFO's limits; above them the CFO signs the exact terms with Face ID." },
-  "/home": { title: "Agentic banking: AI agents pay invoices, the CFO signs · Purser AI", name: "Home", sources: [`${R}home.ts`, `${R}homeDemo.ts`],
-    description: "Purser AI is agentic banking for accounts payable: AI agents pay supplier invoices within the CFO's limits; above them the CFO signs the exact terms with Face ID." },
+  "/": { title: "AI pays your invoices, your Face ID signs the big ones · Purser AI", name: "Home", sources: [`${R}home.ts`, `${R}homeDemo.ts`],
+    description: "Purser AI is software for accounts payable: AI agents pay supplier invoices within the CFO's limits; above them the CFO signs the exact terms with Face ID." },
+  "/home": { title: "AI pays your invoices, your Face ID signs the big ones · Purser AI", name: "Home", sources: [`${R}home.ts`, `${R}homeDemo.ts`],
+    description: "Purser AI is software for accounts payable: AI agents pay supplier invoices within the CFO's limits; above them the CFO signs the exact terms with Face ID." },
   "/nl": { title: "AI voor je crediteurenadministratie: jij tekent · Purser AI", name: "Nederlands", lang: "nl", sources: [`${R}nl.ts`] },
   "/watch": { title: "Demo video: AI agents pay invoices within CFO limits · Purser", name: "Demo video", sources: [`${R}filmWatch.ts`] },
   "/proof": { title: "Proof: every AI agent payment with its record · Purser", name: "Proof", sources: [`${R}proof.ts`] },
@@ -136,6 +139,12 @@ export const SEO_PAGES: Readonly<Record<string, SeoPage>> = {
   "/subprocessor-changes": { title: "Sub-processor changes: what changed and when · Purser", name: "Sub-processor changes", sources: [`${R}legal.ts`, "docs/compliance/templates/subprocessor-changes.md"] },
   "/acceptable-use": { title: "Acceptable use policy for Purser Cloud · Purser", name: "Acceptable use", sources: [`${R}legal.ts`, "docs/compliance/templates/acceptable-use.md"] },
   "/responsible-disclosure": { title: "Responsible disclosure: report a vulnerability · Purser", name: "Responsible disclosure", sources: [`${R}legal.ts`, "docs/compliance/templates/responsible-disclosure.md"] },
+  "/privacy-statement": { title: "Privacy statement: what we keep about you · Purser", name: "Privacy statement", sources: [`${R}legal.ts`, "docs/compliance/templates/privacy-statement.md"] },
+  "/ai": { title: "How Purser uses AI, and what AI may never do · Purser", name: "How Purser uses AI", sources: [`${R}legal.ts`, "docs/compliance/templates/ai-statement.md"] },
+  "/disclaimer": { title: "Disclaimer and trademarks: software, not a bank · Purser", name: "Disclaimer", sources: [`${R}legal.ts`, "docs/compliance/templates/disclaimer.md"] },
+  "/nl/privacy": { title: "Privacyverklaring: wat we over je bewaren · Purser", name: "Privacyverklaring", lang: "nl", sources: [`${R}legal.ts`, "docs/compliance/templates/privacyverklaring.md"] },
+  "/nl/ai": { title: "Hoe Purser AI gebruikt, en wat AI nooit mag · Purser", name: "Hoe Purser AI gebruikt", lang: "nl", sources: [`${R}legal.ts`, "docs/compliance/templates/ai-verklaring.md"] },
+  "/nl/disclaimer": { title: "Disclaimer en merken: software, geen bank · Purser", name: "Disclaimer", lang: "nl", sources: [`${R}legal.ts`, "docs/compliance/templates/disclaimer-nl.md"] },
   "/cookies": { title: "Cookie statement: no tracking cookies · Purser", name: "Cookies", sources: [`${R}legal.ts`, "docs/compliance/templates/cookie-statement.md"] },
   "/nl/aanvaardbaar-gebruik": { title: "Aanvaardbaar gebruik van Purser Cloud · Purser", name: "Aanvaardbaar gebruik", lang: "nl", sources: [`${R}legal.ts`, "docs/compliance/templates/aanvaardbaar-gebruik.md"] },
   "/nl/kwetsbaarheid-melden": { title: "Kwetsbaarheid melden (coordinated vulnerability disclosure) · Purser", name: "Kwetsbaarheid melden", lang: "nl", sources: [`${R}legal.ts`, "docs/compliance/templates/kwetsbaarheid-melden.md"] },

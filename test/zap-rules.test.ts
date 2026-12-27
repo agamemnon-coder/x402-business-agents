@@ -108,15 +108,15 @@ describe("the nightly ZAP rules file", () => {
     expect([...signin.matchAll(/_COOKIE = "([^"]+)"/g)].map((m) => m[1]!.startsWith("__Host-"))).toEqual([true, true]);
   });
 
-  it("10017 and 90003 (a script from another host, without an integrity hash): only the analytics beacon, on any public page", () => {
+  it("10017 and 90003 (a script from another host, without an integrity hash): none, on any public page", () => {
     for (const id of ["10017", "90003"]) expect(rows.find((r) => r[0] === id)?.[1], id).toBe("IGNORE");
     const pages = buildPages() as never;
-    for (const path of INDEXABLE_PATHS) for (const token of [null, "ab".repeat(16)]) {
-      const res = pageResponse(new Request(`${KIT11}${path}`), pages, { webAnalyticsToken: token });
+    for (const path of INDEXABLE_PATHS) {
+      const res = pageResponse(new Request(`${KIT11}${path}`), pages);
       if (!res) continue;
       const csp = res.headers.get("content-security-policy") ?? "";
       const hosts = (/script-src ([^;]*)/.exec(csp)?.[1] ?? "").split(" ").filter((x) => /^https?:|^\*|^wss?:/.test(x));
-      expect(hosts.filter((h) => h !== "https://static.cloudflareinsights.com"), path).toEqual([]);
+      expect(hosts, path).toEqual([]);
     }
   });
 

@@ -69,7 +69,7 @@ await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2
 // The first run: the owner's passkey, signed in.
 await page.goto(`${ORIGIN}/#/start`);
 await page.fill("#start-key", starter);
-await page.click("text=Continue");
+await page.check("#terms-ok"); await page.click("#start-go");
 await page.waitForSelector("#start-name");
 await page.check("#privacy-ok"); // 5 Dec 2026: the privacy notice first (ASVS V8.3.3)
 await page.click("text=Make my passkey");

@@ -619,12 +619,12 @@
           "fig": "127",
           "whole": true,
           "label": "attacks on the /try API held",
-          "note": "0 errors. Servers on this computer, no live site; 10 Dec.",
+          "note": "0 errors. Servers on this computer, no live site; 27 Dec.",
           "tag": "test",
           "tone": "ok",
           "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/redteam-api.md",
           "rec": "docs/evidence/redteam-api.json",
-          "asOf": "2026-12-10"
+          "asOf": "2026-12-27"
         },
         {
           "key": "chaos-money",

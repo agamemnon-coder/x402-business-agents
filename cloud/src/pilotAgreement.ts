@@ -72,6 +72,18 @@ export function acceptedTexts(version: string, language: AgreementBody["language
   return texts;
 }
 
+/**
+ * The general terms someone accepts who opens a company with a pilot key (27 Dec 2026, Art. 6:234 BW): of the newest committed
+ * texts, the terms and the acceptable use policy in both languages, each with its version and the SHA-256 of what its page
+ * shows. POST /v1/auth/starter asks for exactly this version and keeps the list with the acceptance.
+ */
+export const PILOT_TERMS: { readonly version: string; readonly texts: readonly { doc: string; version: string; sha256: string }[] } = (() => {
+  const newest = COMMITTED[Object.keys(COMMITTED).at(-1)!]!, of = (l: AgreementBody["language"]) => newest[l].filter((t) => /\/(?:terms-of-service|algemene-voorwaarden|acceptable-use|aanvaardbaar-gebruik)\.md$/.test(t.doc));
+  const texts = [...of("en"), ...of("nl")].map(({ doc, version, sha256 }) => ({ doc: doc.split("/").at(-1)!, version, sha256 }));
+  if (texts.length !== 4) throw new Error("docs/compliance/binding-texts.json: the newest agreement does not hold the terms and the acceptable use policy in both languages");
+  return { version: texts[0]!.version, texts };
+})();
+
 /** Whether these texts are not all final: one is a draft, has an open note, or does not say; none at all is not final either. */
 const notFinal = (texts: readonly AcceptedText[] | null | undefined): boolean => !texts?.length || !texts.every((t) => t.draft === false && t.counsel_open === 0);
 /** Whether the committed file calls this version, in this language, a draft; one it does not hold counts as one. */

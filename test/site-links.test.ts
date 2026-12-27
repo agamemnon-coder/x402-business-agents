@@ -61,8 +61,8 @@ describe("a Dutch page", () => {
     for (const p of dutch) {
       const h = html[p]!, t = seen(h);
       expect({ p, root: /^<!doctype html>\s*<html lang="nl"/i.test(h) }).toEqual({ p, root: true });
-      for (const w of ["Naar de inhoud", "Voor bedrijven", "Inloggen", "Probeer je facturen", "Alle pagina's", "Wat is echt?", "Alleen een testomgeving en testgeld"]) expect({ p, w, in: t.includes(w) }).toEqual({ p, w, in: true });
-      for (const w of ["Skip to content", "For companies", "Log in", "Try your invoices", "All pages", "What's real?", "Sandbox and test money only", "Test money only", "formerly Metal"]) expect({ p, w, in: t.includes(w) }).toEqual({ p, w, in: false });
+      for (const w of ["Naar de inhoud", "Voor bedrijven", "Inloggen", "Probeer je facturen", "Alle pagina's", "Wat is echt?", "Purser is software, geen bank. Alleen testgeld", "Jouw gegevens"]) expect({ p, w, in: t.includes(w) }).toEqual({ p, w, in: true });
+      for (const w of ["Skip to content", "For companies", "Log in", "Try your invoices", "All pages", "What's real?", "software, not a bank", "Your data", "Test money only", "formerly Metal"]) expect({ p, w, in: t.includes(w) }).toEqual({ p, w, in: false });
     }
   });
   it("an English page keeps the English ones", () => {

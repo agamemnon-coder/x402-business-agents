@@ -10,7 +10,6 @@
     "disambiguation": "Purser (purseragent.com) is software for companies: AI agents that pay supplier invoices within the CFO's limits. Not the ship's officer called a purser.",
     "categories": {
       "en": [
-        "agentic banking",
         "AI agents that pay supplier invoices",
         "AI accounts payable with CFO approval",
         "AI agent payments with passkey approval",
@@ -21,7 +20,6 @@
         "AI-agents die leveranciersfacturen betalen",
         "crediteurenadministratie met AI",
         "crediteurenadministratie met goedkeuring door de CFO",
-        "agentic banking voor bedrijven",
         "betalingen door AI-agents met passkey-goedkeuring"
       ]
     },
@@ -112,7 +110,7 @@
       "claim": "What Purser is, and what it is not",
       "value": "Purser (purseragent.com) is software for companies: AI agents that pay supplier invoices within the CFO's limits. Not the ship's officer called a purser.",
       "record": "llms.txt",
-      "record_sha256": "6aebc8ec46b57ca52edb5b64bc5ca84b2587728718752b4b0a7d50528936077c"
+      "record_sha256": "f82ed546b3dacf71098bdd8f214469e21cf2fb9c5e81a7b8b56f1843b9b871eb"
     },
     {
       "id": "awards",
@@ -133,8 +131,8 @@
       "claim": "Money in Purser so far",
       "value": "test money only: the Airwallex sandbox and the Alta testnet; no real payment, no customer yet",
       "record": "llms.txt",
-      "record_sha256": "6aebc8ec46b57ca52edb5b64bc5ca84b2587728718752b4b0a7d50528936077c"
+      "record_sha256": "f82ed546b3dacf71098bdd8f214469e21cf2fb9c5e81a7b8b56f1843b9b871eb"
     }
   ],
-  "bundle_sha256": "e63bdd742034c87bf1e6cf5dbc7e4fee1dec2f3887c9a0062920ff5854b79067"
+  "bundle_sha256": "65312fef7be0d7512d8d1f791d18d81149864dd3d949a348ac26c620b1d3b11a"
 }

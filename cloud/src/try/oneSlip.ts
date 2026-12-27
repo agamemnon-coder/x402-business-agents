@@ -609,13 +609,20 @@ function second(n){
   const said=el('p','',K.secondLine),tellKey=(w)=>{said.replaceChildren(w);say(w)};let read=false;
   ${/* After any error the engine is asked which keys it holds: the answer to the last step may be what was lost. */""}
   const holds=async()=>{PQ_WRAPS=null;try{const w=await engineCall('/v1/engine/passkey/pq/wraps');if(!Array.isArray(w.legs))return null;PQ_WRAPS=w;return !!pqLegOf(k.id)}catch(e){return null}};
+  let tap=null;
   const b=link(K.second,async()=>{
-    wait(b,read?K.checking:fill(K.secondWait,{method:via()}));let has=true;
-    if(read)has=await holds();else try{await pqEnrol()}catch(e){has=await holds()}
+    if(tap){tap();return}
+    wait(b,read?K.checking:fill(K.secondWait,{method:via()}));let has=true,no=null;
+    ${/* The browser wants a fresh tap for its prompt (Safari), and the first one is spent: this same button asks for it. */""}
+    const touch=()=>new Promise((go)=>{if(!here(n))return;tellKey(K.secondTap);rest(b,fill(K.secondTapGo,{method:via()}));tap=()=>{tap=null;wait(b,fill(K.secondWait,{method:via()}));go()}});
+    if(read)has=await holds();else try{await pqEnrol(touch)}catch(e){no=e;has=await holds()}
     if(has&&S.akey&&S.akey.id===k.id){S.akey=Object.assign({},S.akey,{pq:true});save()}
     if(!here(n))return;
     if(has){const g=link(K.signNext,()=>show('own')),at=HELD.has(b);g.classList.add('sl-key');F.second.replaceChildren(g,said);tellKey(K.secondDone);if(at&&(!document.activeElement||document.activeElement===document.body))g.focus({preventScroll:true});return}
-    read=has===null;tellKey(read?K.secondUnknown:K.secondNo);rest(b,read?K.checkAgain:K.second)});
+    read=has===null;
+    ${/* Why it was not added, in the visitor's words: they stopped it, this passkey or browser cannot, or something else went wrong. */""}
+    const x=no&&no.name,why2=x==='NoKeyMaterial'?K.secondCannot:x==='NoWorker'?K.secondBrowser:cancelled(no)?fill(K.secondStopped,{method:via()}):K.secondNo;
+    tellKey(read?K.secondUnknown:why2);if(!read&&(x==='NoKeyMaterial'||x==='NoWorker')){b.remove();return}rest(b,read?K.checkAgain:K.second)});
   b.classList.add('sl-key');F.second.replaceChildren(b,said);
 }
 ${/* The rest, behind one word. */""}

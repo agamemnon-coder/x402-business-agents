@@ -11,6 +11,10 @@
   // goes to public APIs already (Airwallex's sandbox, Anthropic, the Alta RPC), so they are unchanged.
   "compatibility_flags": ["global_fetch_strictly_public"],
   "workers_dev": true,
+  // Who runs Purser (src/lib/legalEntity.ts; the same facts /privacy has named since 21 December 2026). With it the site shows
+  // the imprint, serves /terms, /dpa, the pilot agreement and the service levels, and a pilot request must accept the terms
+  // (27 Dec 2026: without it nobody accepted any). Not secret. "vat_id" is added once the owner gives the btw-id.
+  "vars": { "PURSER_LEGAL_ENTITY": "{\"legal_name\":\"Purser\",\"legal_form\":\"eenmanszaak\",\"kvk\":\"99470160\",\"email\":\"privacy@purseragent.com\"}" },
   "preview_urls": false,
   "durable_objects": {
     "bindings": [{ "name": "RELAY", "class_name": "RelayObject" }]

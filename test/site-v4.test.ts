@@ -153,7 +153,8 @@ describe("the site after v4", () => {
     // 23 Dec 2026 (the owner: "add a FAQ", "works with every ai"): Home 880 (875 as built): the names it works with and the seven
     // questions, their answers folded; the visitor's own run of the demo and its states went to the full demo.
     // 25 Dec 2026: Home 885 (883 as built): one question more, "What is Purser?", its answer folded.
-    Object.assign(budget, { home: 885, business: 890, onePager: 600 });
+    // 27 Dec 2026: /privacy 575: the way to the statement in plain words, in both languages.
+    Object.assign(budget, { home: 885, business: 890, onePager: 600, privacy: 575 });
     for (const [name, html] of Object.entries(PUBLIC)) expect({ name, over: visibleWords(html) > budget[name]! ? visibleWords(html) : 0 }).toEqual({ name, over: 0 });
   });
 
