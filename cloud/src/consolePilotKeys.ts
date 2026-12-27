@@ -18,7 +18,7 @@ export const KEY_WORDS = {
     send: "Copy them now: you see these keys once. One link per person, then Face ID, and they are in.",
     w_h: "Progress", w_none: "No keys yet. Make some above.", again: "Refresh", t_keys: "Keys", t_used: "Used", t_signed: "Payments signed", t_paid: "Paid",
     s1: "Key used", s2: "Invoices", s3: "Signed", s4: "Paid", seen: "Last seen {when}", until: "Not used yet. Works until {day}.", dead: "Not used. The key ran out: make a new link under Companies.",
-    did: "What they did", did_none: "Nothing yet.", hide: "Hide", held: "{n} held by the checks", now: "just now", mins: "{n} min ago", hours: "{n} h ago", yesterday: "yesterday",
+    did: "What they did", did_none: "Nothing yet.", hide: "Hide", rm: "Remove", rm_q: "Remove {name}? Its key and passkeys stop now, and nobody gets in again. What is in it is deleted after 30 days.", rm_yes: "Yes, remove it", rm_no: "Keep it", rm_wait: "Removing…", rm_done: "{name} is removed.", held: "{n} held by the checks", now: "just now", mins: "{n} min ago", hours: "{n} h ago", yesterday: "yesterday",
     d_key_used: "Used the key", d_passkey: "Made a passkey", d_login: "Logged in", d_made: "Made practice invoices", d_asked: "Asked to pay an invoice", d_signed: "Signed a payment with Face ID", d_code_paid: "A small payment passed without a signature",
     d_paid: "Payment paid", d_refused: "Refused a payment", d_sign_key: "Made a signing key", d_api_key: "Made an API key", d_reset: "Cleared the test invoices", d_note: "Sent a note",
   },
@@ -30,7 +30,7 @@ export const KEY_WORDS = {
     send: "Kopieer ze nu: je ziet deze sleutels één keer. Eén link per persoon, dan Face ID, en die is binnen.",
     w_h: "Voortgang", w_none: "Nog geen sleutels. Maak ze hierboven.", again: "Ververs", t_keys: "Sleutels", t_used: "Gebruikt", t_signed: "Betalingen getekend", t_paid: "Betaald",
     s1: "Sleutel gebruikt", s2: "Facturen", s3: "Getekend", s4: "Betaald", seen: "Laatst gezien {when}", until: "Nog niet gebruikt. Werkt tot {day}.", dead: "Niet gebruikt. De sleutel is verlopen: maak een nieuwe link onder Bedrijven.",
-    did: "Wat ze deden", did_none: "Nog niets.", hide: "Verberg", held: "{n} tegengehouden door de controles", now: "net", mins: "{n} min geleden", hours: "{n} uur geleden", yesterday: "gisteren",
+    did: "Wat ze deden", did_none: "Nog niets.", hide: "Verberg", rm: "Verwijder", rm_q: "{name} verwijderen? De sleutel en passkeys stoppen nu, en niemand komt er nog in. Wat erin staat wordt na 30 dagen gewist.", rm_yes: "Ja, verwijder", rm_no: "Laat staan", rm_wait: "Bezig met verwijderen…", rm_done: "{name} is verwijderd.", held: "{n} tegengehouden door de controles", now: "net", mins: "{n} min geleden", hours: "{n} uur geleden", yesterday: "gisteren",
     d_key_used: "Gebruikte de sleutel", d_passkey: "Maakte een passkey", d_login: "Logde in", d_made: "Maakte oefenfacturen", d_asked: "Vroeg om een factuur te betalen", d_signed: "Tekende een betaling met Face ID", d_code_paid: "Een kleine betaling ging door zonder handtekening",
     d_paid: "Betaling betaald", d_refused: "Weigerde een betaling", d_sign_key: "Maakte een sleutel om te tekenen", d_api_key: "Maakte een API-sleutel", d_reset: "Ruimde de testfacturen op", d_note: "Stuurde een bericht",
   },
@@ -80,7 +80,14 @@ function progressCard(call,cs,again){
   const now=Date.now(),used=cs.filter((c)=>c.started_at),sum=(k)=>cs.reduce((a,c)=>a+c[k],0);
   const re=btn(pkw('again'),'');re.id='pk-again';re.onclick=async()=>{re.disabled=true;try{await again()}finally{re.disabled=false}};
   const num=(k,v)=>el('div','',[el('b','num',String(v)),el('span','',pkw(k))]);
-  const row=(c)=>{const out=el('div','pk-did'),more=btn(pkw('did'),'','');let open=false;more.id='pk-did-'+c.slug;more.setAttribute('aria-expanded','false');
+  const row=(c)=>{const out=el('div','pk-did'),ask=el('div','pk-ask'),rm=c.removable?btn(pkw('rm'),'','x'):null;ask.setAttribute('role','status');
+    ${/* A key taken back, asked twice: the server closes the test company and ends every key and passkey of it (./removeAccess.ts). */""}
+    if(rm){rm.id='pk-rm-'+c.slug;rm.setAttribute('aria-label',pkw('rm')+' '+c.name);rm.onclick=()=>{const yes=btn(pkw('rm_yes'),'primary','x'),no=btn(pkw('rm_no'),'');rm.disabled=true;
+      no.onclick=()=>{ask.replaceChildren();rm.disabled=false;rm.focus()};
+      yes.onclick=async()=>{yes.disabled=no.disabled=true;yes.lastChild.textContent=pkw('rm_wait');try{await call('/v1/admin/tenants/'+encodeURIComponent(c.id)+'/remove-access',{confirmed:true});ask.replaceChildren(note(pkw('rm_done',{name:c.name}),'ok'));await again()}
+        catch(e){ask.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'));rm.disabled=false}};
+      ask.replaceChildren(el('p','',pkw('rm_q',{name:c.name})),el('span','pk-acts',[no,yes]));no.focus()}}
+    const more=btn(pkw('did'),'','');let open=false;more.id='pk-did-'+c.slug;more.setAttribute('aria-expanded','false');
     more.onclick=async()=>{open=!open;more.textContent=pkw(open?'hide':'did');more.setAttribute('aria-expanded',String(open));if(!open){out.replaceChildren();return}
       more.disabled=true;try{const {steps}=await call('/v1/admin/progress/'+encodeURIComponent(c.id));
         if(open)out.replaceChildren(steps.length?el('ol','pk-tl',steps.filter((s)=>PK_IC[s.what]).map((s)=>el('li','',[ic(PK_IC[s.what]),el('span','',pkw('d_'+s.what)+(s.n>1?' × '+s.n:'')),el('time','',pkAgo(s.at,Date.now()))]))):el('p','',pkw('did_none')))}
@@ -88,7 +95,7 @@ function progressCard(call,cs,again){
     const no=/^pilot-(\d{2,4})-/.exec(c.slug),tag=no&&c.name!=='Pilot '+no[1]?'Pilot '+no[1]:null;
     const line=c.started_at?[c.last_seen?pkw('seen',{when:pkAgo(c.last_seen,now)}):null,c.held?pkw('held',{n:c.held}):null]:[c.key_until?pkw('until',{day:stamp(c.key_until)}):pkw('dead')];
     return el('li','pk-row'+(c.started_at?'':' off'),[el('div','pk-who',[el('b','',c.name),el('span','',[tag,...line].filter(Boolean).join(' · '))]),
-      el('ol','pk-steps',pkSteps(c).map((s)=>el('li',s.done?'done':'',[el('i','',s.done?ic('circle-check'):null),el('span','',[pkw(s.k),s.n?el('b','num',String(s.n)):null])]))),c.started_at?more:el('span','pk-gap'),out])};
+      el('ol','pk-steps',pkSteps(c).map((s)=>el('li',s.done?'done':'',[el('i','',s.done?ic('circle-check'):null),el('span','',[pkw(s.k),s.n?el('b','num',String(s.n)):null])]))),el('div','pk-btns',[c.started_at?more:null,rm]),ask,out])};
   return el('div','card pk',[el('div','pk-h',[el('h2','',pkw('w_h')),re]),
     cs.length?el('div','pk-sum',[num('t_keys',cs.length),num('t_used',used.length),num('t_signed',sum('signed')),num('t_paid',sum('paid'))]):null,
     cs.length?el('ul','pk-rows',pkOrder(cs).map(row)):el('p','pk-none',pkw('w_none'))])}
@@ -109,12 +116,13 @@ export const PILOT_KEYS_CSS = `
 .pk-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
 .pk-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 10px; } .pk-list li { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 10px 14px; } .pk-list li + li { border-top: 1px solid var(--border); } .pk-list code { background: none; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pk-acts { display: flex; gap: 8px; }
 .pk-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--border); border-radius: 10px; } .pk-sum > div { display: grid; gap: 2px; padding: 14px 16px; } .pk-sum > div + div { border-left: 1px solid var(--border); } .pk-sum b { font-size: 26px; font-weight: 640; line-height: 1.1; } .pk-sum span { font-size: 14px; color: var(--muted); }
-.pk-rows { list-style: none; margin: 0; padding: 0; } .pk-row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.5fr) 128px; align-items: center; gap: 12px 20px; padding: 16px 0; border-top: 1px solid var(--border); } .pk-row > .btn { justify-content: center; }
+.pk-rows { list-style: none; margin: 0; padding: 0; } .pk-row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.5fr) auto; align-items: center; gap: 12px 20px; padding: 16px 0; border-top: 1px solid var(--border); } .pk-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; min-width: 250px; } .pk-btns .btn { justify-content: center; min-height: 44px; }
+.pk-ask { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 14px 16px; border-radius: 10px; background: var(--sunken); } .pk-ask:empty { display: none; } .pk-ask p { flex: 1 1 320px; max-width: 62ch; } .pk-ask .btn { min-height: 44px; }
 .pk-who { display: grid; gap: 3px; min-width: 0; } .pk-who b { overflow: hidden; text-overflow: ellipsis; } .pk-who span { font-size: 14px; color: var(--muted); }
 .pk-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); } .pk-steps li { position: relative; display: grid; justify-items: start; gap: 6px; font-size: 14px; color: var(--muted); }
 .pk-steps li::before { content: ""; position: absolute; top: 10px; left: 0; right: 0; height: 2px; background: var(--border); } .pk-steps li:last-child::before { right: auto; width: 0; } .pk-steps li:has(+ .done)::before { background: var(--accent); }
 .pk-steps i { position: relative; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--border); background: var(--surface); } .pk-steps .done i { border-color: var(--accent); color: var(--accent); } .pk-steps i .ic, .pk-steps i svg { display: block; width: 18px; height: 18px; } .pk-steps .done { color: var(--text); } .pk-steps b { margin-left: 6px; }
 .pk-did { grid-column: 1 / -1; } .pk-did:empty { display: none; } .pk-tl { list-style: none; margin: 0; padding: 6px 16px; border-radius: 10px; background: var(--sunken); } .pk-tl li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 40px; } .pk-tl li + li { border-top: 1px solid var(--border); } .pk-tl .ic, .pk-tl svg { display: block; width: 18px; height: 18px; } .pk-tl time { font-size: 14px; color: var(--muted); }
-@media (max-width: 900px) { .pk-row { grid-template-columns: minmax(0, 1fr); } .pk-gap { display: none; } }
+@media (max-width: 900px) { .pk-row { grid-template-columns: minmax(0, 1fr); } .pk-btns { justify-content: flex-start; min-width: 0; } }
 @media (max-width: 760px) { .pk { padding: 18px 16px; } .pk-sum { grid-template-columns: 1fr 1fr; } .pk-sum > div:nth-child(3) { border-left: 0; } .pk-sum > div:nth-child(n + 3) { border-top: 1px solid var(--border); } .pk-list li { grid-template-columns: minmax(0, 1fr); gap: 8px; } .pk-acts .btn, .pk-go .btn { flex: 1; justify-content: center; } .pk-go { width: 100%; } }
 `;

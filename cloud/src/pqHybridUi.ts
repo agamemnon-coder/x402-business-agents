@@ -26,7 +26,9 @@ export const PQ_PRF_SALT_HEX_UI = "654b77c5e034280f93b443c62255cd7f6b02bfc26424c
  * engineStale(), when the engine's state changed; t(key), its words; and Expired, the error of an ended session.
  *   pqExt()                   the extension every ceremony of the passkey asks for
  *   prfReported(made)         whether a created passkey can hold a leg
- *   pqEnrol()                 makes and binds the leg: one more prompt of the passkey
+ *   pqEnrol(touch)            makes and binds the leg: one more prompt of the passkey. Safari opens that prompt only right
+ *                             after a tap, and this one comes after two questions to the engine and a key made. touch, when
+ *                             given, is awaited while the browser holds no tap: the page asks for one (27 Dec 2026)
  *   approvalBody(c, proposal) one ceremony's approval: the passkey's signature and, for a key with a leg, the leg's (pq)
  */
 export const PQ_LEG_JS = String.raw`
@@ -46,10 +48,10 @@ ${/* The ceremony's PRF output, copied into a buffer the worker takes over; the 
 function pqPrfOut(c){const r=c&&c.getClientExtensionResults?c.getClientExtensionResults():null;const f=r&&r.prf&&r.prf.results&&r.prf.results.first;if(!f)return null;
   const v=f instanceof ArrayBuffer?new Uint8Array(f):new Uint8Array(f.buffer,f.byteOffset,f.byteLength);const out=v.slice().buffer;try{v.fill(0)}catch(x){}return out}
 ${/* The dedicated worker, for one task: started, asked, ended. Its CSP allows it no network and no other script. */""}
-function pqWorker(){let w;try{w=new Worker('${PQ_WORKER_PATH}',{type:'module',name:'purser-pq-approval'})}catch(e){throw new Error(t('cs.pq.no_worker'))}
+function pqWorker(){let w;try{w=new Worker('${PQ_WORKER_PATH}',{type:'module',name:'purser-pq-approval'})}catch(e){throw Object.assign(new Error(t('cs.pq.no_worker')),{name:'NoWorker'})}
   let n=0;const waiting=new Map();
   w.onmessage=(e)=>{const d=e.data,p=d&&waiting.get(d.id);if(!p)return;waiting.delete(d.id);if(d.ok)p.ok(d.value);else p.no(new Error(d.error))};
-  w.onerror=()=>{for(const p of waiting.values())p.no(new Error(t('cs.pq.no_worker')));waiting.clear();w.terminate()};
+  w.onerror=()=>{for(const p of waiting.values())p.no(Object.assign(new Error(t('cs.pq.no_worker')),{name:'NoWorker'}));waiting.clear();w.terminate()};
   return {call:(op,m,transfer)=>new Promise((ok,no)=>{const id=++n;waiting.set(id,{ok,no});w.postMessage(Object.assign({id,op},m),transfer||[])}),end:()=>w.terminate()}}
 ${/* One ceremony of the hardware passkey over a challenge, asking for the PRF output. */""}
 const pqCeremony=(credId,challenge)=>navigator.credentials.get({publicKey:{challenge:fromB64u(challenge),rpId:CFG.rpId,allowCredentials:[{type:'public-key',id:fromB64u(credId)}],userVerification:'required',timeout:120000,extensions:pqExt()}});
@@ -57,12 +59,12 @@ ${/* Bind a worker leg to the person's approval passkey (the leg model's start a
 ${/* credential, one Face ID signs the binding with the passkey and gives the PRF output, the worker wraps the seed and */""}
 ${/* signs the binding too (and, replacing its own earlier leg, that leg vouches with the same PRF output). An earlier leg */""}
 ${/* on another passkey of theirs vouches after one ceremony of that passkey: it only unlocks the leg, so its kind may be unsafe. */""}
-async function pqEnrol(){const s=await engineCall('/v1/engine/passkey/pq/start',{method:'POST'});const k=await pqWraps(true);const vk=s.recovered?[]:s.vouch_keys||[],previous=s.recovered?null:pqLegOf(s.partner),other=previous?null:(k.legs||[]).find((l)=>vk.includes(l.credential_id));
+async function pqEnrol(touch){const s=await engineCall('/v1/engine/passkey/pq/start',{method:'POST'});const k=await pqWraps(true);const vk=s.recovered?[]:s.vouch_keys||[],previous=s.recovered?null:pqLegOf(s.partner),other=previous?null:(k.legs||[]).find((l)=>vk.includes(l.credential_id));
   if(vk.length&&!previous&&!other)throw new Error(t('cs.pq.needs_vouch'));
   const w=pqWorker();try{
   const n=await w.call('create',{partner:s.partner,challenge:s.challenge,rp:pqRp()});
-  let c;try{c=await pqCeremony(s.partner,n.bind_challenge)}catch(e){await w.call('forget',{handle:n.handle});throw e}
-  const prf=pqPrfOut(c);if(!prf){await w.call('forget',{handle:n.handle});throw new Error(t('cs.pq.no_prf'))}
+  let c;try{if(typeof touch==='function'&&navigator.userActivation&&!navigator.userActivation.isActive)await touch();c=await pqCeremony(s.partner,n.bind_challenge)}catch(e){await w.call('forget',{handle:n.handle});throw e}
+  const prf=pqPrfOut(c);if(!prf){await w.call('forget',{handle:n.handle});throw Object.assign(new Error(t('cs.pq.no_prf')),{name:'NoKeyMaterial'})}
   const b=await w.call('bind',Object.assign({handle:n.handle,prf,company_id:k.company_id},previous?{previous}:{}),[prf]);
   if(other){const o=pqPrfOut(await pqCeremony(other.partner_credential_id,n.bind_challenge));if(!o)throw new Error(t('cs.pq.no_prf_here'));b.vouch=await w.call('assert',{record:other,prf:o,challenge:n.bind_challenge,rp:pqRp()},[o])}
   const r=await engineCall('/v1/engine/passkey/pq/finish',{method:'POST',body:Object.assign({credential:n.registration,partner_binding:signedOf(c),pq_binding:b.pq_binding,wrap:b.wrap},b.vouch?{vouch:b.vouch}:{})});

@@ -87,6 +87,7 @@ export const PLATFORM_WRITES: Readonly<Record<string, { waits: readonly ActWhat[
   "POST /v1/admin/tenants/{id}/recovery": { waits: [], why: "it only asks: a second named admin decides (./recovery.ts)" },
   "POST /v1/admin/tenants/{id}/recovery/{request}/approve": { waits: [], why: "it is the second named admin's own act (./recovery.ts)" },
   "POST /v1/admin/tenants/{id}/starter-link": { waits: [], why: "only while no owner ever had a passkey: there is nobody in the company to tell, and nothing in it" },
+  "POST /v1/admin/tenants/{id}/remove-access": { waits: [], why: "tightens: a test company closes, and nobody gets in through it again, Purser neither" },
   "POST /v1/admin/tenants/{id}/agreement": { waits: [], why: "records what the company itself signed on paper; every owner is told at once" },
   "POST /v1/admin/tenants/{id}/agreement/withdraw": { waits: [], why: "tightens: no new invoices of the company's own" },
   "POST /v1/admin/tenants/{id}/quota": { waits: [], why: "a number of people and keys for some days, never what any of them may do; every owner is told" },

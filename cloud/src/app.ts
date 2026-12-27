@@ -155,6 +155,7 @@ import { DEVICE_REVOCATIONS, deviceRevocations, LostBody, LostChallengeBody, rec
 import { guardGate, guardView, undoGuard } from "./guard.js";
 import { integrityWhats, runtimeSignals, SIGNAL_HOURS_MAX } from "./securitySignals.js";
 import { pilotProgress } from "./pilotProgress.js";
+import { removeAccess, RemoveAccessRefused } from "./removeAccess.js";
 import { newStarterLink, StarterLinkRefused } from "./starterLink.js";
 import { companyMode, intakeUsage, PILOT_DEFAULTS, pilotMoney, type PilotCaps, PilotRefused, raisedLimits, refuseLiveForSandbox, SANDBOX_LIVE_ROUTES, setCompanyMode, TEST_IBANS } from "./pilot.js";
 import { requireSandbox, sandboxRoutes } from "./sandboxRoutes.js";
@@ -1501,6 +1502,17 @@ export const ROUTES: Route[] = [
     c.audit.detail = { ...(c.audit.detail ?? {}), company: tenantId, starter_key_id: r.key_id, ended: r.ended, ...(r.unlinked.length ? { accounts_unlinked: r.unlinked.join(" ") } : {}) };
     await tellEveryOwner(c.env, tenantId, { kind: "starter_link.renewed", actor: by, hook: "security.starter_link_renewed", detail: { owner: r.owner_id, starter_key: r.key_id, expires_at: r.expires_at, older_links_ended: String(r.ended), ...(r.unlinked.length ? { accounts_unlinked: r.unlinked.join(" ") } : {}) } }, c.now);
     return json(201, { tenant: { id: tenantId, slug: r.slug }, owner: { id: r.owner_id }, api_key: r.key, expires_at: r.expires_at, ended: r.ended, unlinked: r.unlinked, note: "shown once; it makes the first owner's passkey only, and stops working once that passkey exists; every older start link of this company has stopped" });
+  } },
+  { method: "POST", path: "/v1/admin/tenants/{id}/remove-access", summary: "For the platform owner in person: takes a pilot key back, with every passkey made through it ({ confirmed: true }; ./removeAccess.ts). Only a test company (a sandbox that is no pilot): its start key, API keys, invites, sign-ins, passkeys and approval keys end, the account closes and what it holds is deleted after 30 days. Nothing opens it again, a new start link neither. Answers { closed_at, purge_after, keys_ended, passkeys_removed, approval_keys }; 409 not_a_test_company or legal_hold, and nothing changed.", need: "platform", run: async (c) => {
+    await body(c, z.object({ confirmed: z.literal(true) }).strict(), 1_000);
+    const tenantId = c.params[0]!, by = `platform:${c.audit.admin ?? "legacy"}`;
+    if (!/^t_[A-Za-z0-9_-]{6,64}$/.test(tenantId)) return notFound("company");
+    const out = await removeAccess(c.env.sql, tenantId, c.now, Boolean(c.env.engine), await deploymentFor(c.env, tenantId));
+    const keys = c.env.engine ? await dropClosedKeys(c.env, c.now, tenantId) : null;
+    c.audit.detail = { ...(c.audit.detail ?? {}), company: tenantId, keys_ended: out.keys_ended, passkeys_removed: out.passkeys_removed };
+    await tellEveryOwner(c.env, tenantId, { kind: "company.closed", actor: by, hook: "security.company_closed", detail: { purge_after: out.purge_after },
+      say: `Purser closed your test company on Purser Cloud at ${out.closed_at.slice(0, 16).replace("T", " ")} UTC. Nobody can sign in any more and no key works. What it holds is kept until ${out.purge_after} and is deleted after that day.\n\nThis notice carries no link.` }, c.now);
+    return json(200, { ...out, ...(keys ? { approval_keys: keys.done === 1 ? "removed" : "pending" } : {}) });
   } },
   { method: "POST", path: "/v1/admin/tenants/{id}/legal-hold", summary: "For the platform operator: put a company's records on legal hold (P15-017): { reason } (the order or request, never personal data). While it holds, the retention purge passes the company by and no person's data is erased.", need: "platform", run: async (c) => {
     const b = await body(c, z.object({ reason: z.string().trim().min(3).max(500) }).strict(), 2_000);
@@ -3379,7 +3391,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     if (e instanceof QuotaExceeded) return json(e.status, { error: e.message, code: "storage_full" }); // the code a runner knows (src/cloudsync/client.ts)
     if (e instanceof SanctionsUploadRefused) return json(e.code === "sanctions_list_mismatch" || e.code === "sanctions_list_older" ? 409 : e.code === "sanctions_list_too_large" ? 413 : 400, { error: e.message, code: e.code });
     if (e instanceof KybRefused) return json(e.code === "kyb_sanctions_hit" || e.code === "kyb_country" ? 403 : 409, { error: e.message, code: e.code });
-    if (e instanceof StarterLinkRefused) return json(e.status, { error: e.message, code: e.code });
+    if (e instanceof StarterLinkRefused || e instanceof RemoveAccessRefused) return json(e.status, { error: e.message, code: e.code });
     if (e instanceof PilotRefused) { const r = json(e.status, { error: e.message, code: e.code }); if (e.status === 429) r.headers.set("retry-after", "3600"); return r; }
     if (e instanceof CfoGoneRefused) return err(e.status, e.message);
     if (e instanceof PrivacyRefused) return err(409, e.message);

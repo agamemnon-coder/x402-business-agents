@@ -138,16 +138,30 @@ describe("not twice, and not without end", () => {
     expect(sent).toHaveLength(2);
   });
 
+  // The first mail is held at the service until the second has had its answer, so the two overlap on a slow machine too.
+  const held = (then: () => Promise<{ messageId: string }>) => { let go = (): void => undefined, came = (): void => undefined; const free = new Promise<void>((r) => { go = r; }), there = new Promise<void>((r) => { came = r; }); return { go: () => go(), there, answer: async () => { came(); await free; return then(); } }; };
   it("two at once under one key: one goes", async () => {
-    const { sent, b } = binding(), p = through(b);
-    const r = await Promise.all([p.send(mail()), p.send(mail())]);
-    expect(r.filter((x) => x.ok)).toHaveLength(1);
+    const h = held(() => Promise.resolve({ messageId: "x" })), { sent, b } = binding(() => h.answer()), p = through(b);
+    const first = p.send(mail()); await h.there;
+    expect(await p.send(mail())).toEqual({ ok: false, status: 0, retryable: false });
+    h.go();
+    expect((await first).ok).toBe(true);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("two at once with nothing held: whichever comes first, one mail goes", async () => {
+    const { sent, b } = binding(), p = through(b), r = await Promise.all([p.send(mail()), p.send(mail())]);
+    // The second says no while the first is on its way, or that it was sent when the first is done already.
+    expect(r.some((x) => x.ok)).toBe(true);
     expect(sent).toHaveLength(1);
   });
 
   it("two at once of which the one that went was refused: it is tried again the same day", async () => {
-    const { sent, b } = binding((_m, n) => (n === 1 ? Promise.reject(refuses("E_DAILY_LIMIT_EXCEEDED")) : Promise.resolve({ messageId: "x" }))), p = through(b);
-    expect((await Promise.all([p.send(mail()), p.send(mail())])).map((x) => x.ok)).toEqual([false, false]);
+    const h = held(() => Promise.reject(refuses("E_DAILY_LIMIT_EXCEEDED"))), { sent, b } = binding((_m, n) => (n === 1 ? h.answer() : Promise.resolve({ messageId: "x" }))), p = through(b);
+    const first = p.send(mail()); await h.there;
+    expect((await p.send(mail())).ok).toBe(false);
+    h.go();
+    expect((await first).ok).toBe(false);
     expect((await p.send(mail())).ok).toBe(true);
     expect(sent).toHaveLength(2);
   });
