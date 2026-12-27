@@ -27,7 +27,7 @@ import { X402Desk, isX402Path } from "./x402.js";
 import { agentCommerceResponse } from "./agentCommerce.js";
 import { METAL_INSPECTOR_PATH, MetalInspector, inspectorOff } from "./metalInspector.js";
 import { AltaTxDesk, altaTxOff, isAltaTxPath } from "./altaTx.js";
-import { tryEngineResponse } from "./tryEngine.js";
+import { tryEngineResponse, withLegalFooter } from "./tryEngine.js";
 import { AWX_READ_PATH, AwxReadDesk, isAwxView, type AwxReadAnswer } from "./awxRead.js";
 import { AWX_EVENTS_PATH, type AwxEventsAnswer } from "./awxEvents.js";
 import { CARD_ASK_PATH } from "./cardAsk.js";
@@ -558,7 +558,7 @@ async function siteFetch(req: Request, env: Env): Promise<Response> {
   if (markdown) return markdown;
   // /try and its page's calls, to purser-try when the binding is there (./tryEngine.ts): the request as it came.
   const tryEngine = tryEngineResponse(req, env.TRY_ENGINE);
-  if (tryEngine) return tryEngine;
+  if (tryEngine) return withLegalFooter(await tryEngine, parseLegalEntity(env.PURSER_LEGAL_ENTITY));
   // /status and /status.json: the hourly checks, read from their own instance (./statusDesk.ts).
   const status = await statusResponse(req, env);
   if (status) return status;

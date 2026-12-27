@@ -188,11 +188,17 @@ describe("what is laid over a text or behind it", { timeout: 60_000 }, () => {
 });
 
 describe("a drawing made to stall the reader", { timeout: 200_000 }, () => {
+  // The least of three readings: a busy machine makes one of them slow, a reader that is stalled is slow in all three.
+  const least = async (bytes: Uint8Array) => {
+    const once = async () => { const from = process.cpuUsage(), read = await readPdfInline(bytes.slice(), 200), c = process.cpuUsage(from); return { read, ms: (c.user + c.system) / 1000 }; };
+    const all = [await once(), await once(), await once()];
+    return all.reduce((a, b) => (b.ms < a.ms ? b : a));
+  };
   // The Cloud reads in the calling thread, where no timer can stop it: the walk has to end by itself.
   it.each([["under", 0.03], ["over", 0.00001]] as const)("a hundred thousand see-through panels %s one line: ends in time, as not checked", async (where, alpha) => {
     const panels = (d: Doc, box: string) => state(d, { ca: alpha }, () => d.addContent(`0.9 g\n${`${box} re f\n`.repeat(100_000)}`));
     const page = (box: string) => render((d) => { d.fontSize(11).fillColor("black"); if (where === "under") panels(d, box); put(d, "Total due EUR 1,850.00, to be paid to the account on file"); if (where === "over") panels(d, box); });
-    const timed = async (box: string) => { const bytes = new Uint8Array(await page(box)), from = process.cpuUsage(), read = await readPdfInline(bytes, 200), c = process.cpuUsage(from); return { read, ms: (c.user + c.system) / 1000 }; };
+    const timed = async (box: string) => least(new Uint8Array(await page(box)));
     const beside = await timed("40 400 540 20"), on = await timed("40 40 540 420");
     expect(beside.read.unchecked).toBeUndefined();
     expect(on.read.unchecked).toBe(true);
@@ -208,7 +214,7 @@ describe("a drawing made to stall the reader", { timeout: 200_000 }, () => {
       state(d, { ca: 0.02 }, () => d.addContent(Array.from({ length: n }, (_v, k) => `q ${where(k)} cm /Im9 Do Q`).join("\n")));
       d.fontSize(6).fillColor("black"); for (let k = 0; k < lines; k++) put(d, `Total due EUR 1,850.00, to be paid to the account on file, line ${k}`, y + (k % 60) * 6);
     });
-    const timed = async (y: number) => { const bytes = new Uint8Array(await page(y)), from = process.cpuUsage(), read = await readPdfInline(bytes, 200), c = process.cpuUsage(from); return { read, ms: (c.user + c.system) / 1000 }; };
+    const timed = async (y: number) => least(new Uint8Array(await page(y)));
     return { beside: await timed(480), on: await timed(60) };
   };
   it.each([

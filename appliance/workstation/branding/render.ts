@@ -228,17 +228,16 @@ async function renders(browser: Browser, shots: Record<string, Buffer>): Promise
   // The trusted prompt on VT 9: what purser-vault-prompt draws for the real vault's request (its own CSS, as a page).
   const pr = await realPrompt();
   const v = promptView(pr);
-  const rows = v.rows.map(([k, val]) => `<div style="display:contents"><div style="color:#a3aec4;font-size:17px">${k}</div><div style="font-size:19px;font-weight:600">${val}</div></div>`).join("");
-  await shoot(browser, "approval", `<div style="position:absolute;inset:0;background:linear-gradient(180deg,#05070d,#0a1020)"></div>
-    <div style="position:absolute;left:28px;top:22px;display:flex;align-items:center;gap:10px;font:600 12px JetBrains Mono,monospace;letter-spacing:.2em;color:#8b95aa"><span style="width:9px;height:9px;border-radius:5px;background:#34d399;box-shadow:0 0 12px #34d399"></span>VT 9 · PURSER VAULT · A SESSION OF ITS OWN</div>
-    <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:900px;padding:38px 46px;border-radius:26px;background:rgba(15,23,41,.94);border:1px solid rgba(157,184,255,.24);box-shadow:0 40px 100px rgba(0,0,0,.6)">
-      <div style="font:600 12px JetBrains Mono,monospace;letter-spacing:.3em;color:#8b95aa">PURSER VAULT · TRUSTED SCREEN</div>
+  const rows = v.rows.map(([k, val], n) => `<div style="display:contents"><div style="color:#a9bac6;font-size:17px;align-self:baseline">${k}</div><div style="${n < 2 && (k === "To" || k === "Amount") ? "font-size:29px;font-weight:700" : "font-size:19px;font-weight:600"}">${val}</div></div>`).join("");
+  await shoot(browser, "approval", `<div style="position:absolute;inset:0;background:#08131f;color:#f2f6f7"></div>
+    <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:900px;padding:38px 46px;border-radius:20px;background:#0e1d2b;border:1px solid #28405a;color:#f2f6f7">
+      <div style="font:600 16px ${FONT};color:#a9bac6">Purser Vault, trusted screen</div>
       <div style="font:700 34px ${FONT};margin-top:12px">${v.title}</div>
-      <div style="margin-top:12px;display:inline-flex;align-items:center;gap:12px;padding:10px 16px;border-radius:14px;background:rgba(52,211,153,.08);border:1px solid rgba(52,211,153,.35)"><span style="font:600 13px ${FONT};color:#a3aec4">Your words</span><span style="font:700 24px ${FONT};color:#34d399;letter-spacing:.02em">${v.phrase}</span></div>
-      <div style="display:grid;grid-template-columns:150px 1fr;gap:10px 20px;margin-top:22px">${rows}</div>
-      <div style="margin-top:22px;font:500 15px ${FONT};color:#a3aec4">Terms SHA-256, computed by the vault from the exact terms</div>
-      <div style="margin-top:6px;font:500 19px JetBrains Mono,monospace;color:#a8c6ff;line-height:1.5">${v.hash.join("<br>")}</div>
-      <div style="margin-top:24px;display:flex;align-items:center;gap:14px;padding:14px 18px;border-radius:14px;background:rgba(245,181,68,.08);border:1px solid rgba(245,181,68,.35);font:600 17px ${FONT};color:#f5b544"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#f5b544" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 7a4 4 0 1 1-3.9 5H3v3h3v3h3v-3h2.1A4 4 0 0 1 15 7z"/></svg>${v.touch}</div>
+      <div style="font:700 24px ${FONT};color:#45d3c3;margin-top:14px">Your words: ${v.phrase}</div>
+      <div style="display:grid;grid-template-columns:160px 1fr;gap:12px 24px;margin-top:26px;align-items:baseline">${rows}</div>
+      <div style="margin-top:26px;font:500 16px ${FONT};color:#a9bac6">Terms SHA-256, computed by the vault:</div>
+      <div style="margin-top:6px;font:500 17px JetBrains Mono,monospace;color:#a9bac6;line-height:1.5">${v.hash.join("<br>")}</div>
+      <div style="margin-top:26px;padding:16px 20px;border-radius:12px;background:#16324a;font:600 18px ${FONT}">${v.touch}</div>
     </div>${RENDER_TAG("purser-vault-prompt on VT 9, the real vault's request")}`);
 
   // The terminal: Purser Terminal (purser-terminal, VTE) with the Purser palette, the prompt's segment, `purser status` and a release dry run.

@@ -8,6 +8,8 @@
 // equal by test/relay-try-engine.test.ts). Without the binding (local tests, an older deploy) none of this applies and
 // the site answers /try with its own page, as before.
 
+import { fillLegal, type LegalEntity } from "../../src/lib/legalEntity.js";
+
 /** The service binding's one method used here. */
 export interface TryEngine { fetch(req: Request): Promise<Response> }
 
@@ -73,4 +75,16 @@ export const isTryEngineRequest = (method: string, path: string): boolean =>
 export function tryEngineResponse(req: Request, engine: TryEngine | undefined): Promise<Response> | null {
   if (!engine || !isTryEngineRequest(req.method, new URL(req.url).pathname)) return null;
   return engine.fetch(req);
+}
+
+/**
+ * The site's footer on a page purser-try made (/pilot): who runs Purser and the links to the terms are regions only the
+ * site's Worker can fill, as only it has the entity (27 Dec 2026: /pilot was served with both empty). A page without a
+ * region, and everything that is not a page, goes on untouched.
+ */
+export async function withLegalFooter(res: Response, entity: LegalEntity | null): Promise<Response> {
+  if (!entity || !res.body || !/^text\/html\b/i.test(res.headers.get("content-type") ?? "")) return res;
+  const headers = new Headers(res.headers);
+  headers.delete("content-length");
+  return new Response(fillLegal(await res.text(), entity), { status: res.status, statusText: res.statusText, headers });
 }
