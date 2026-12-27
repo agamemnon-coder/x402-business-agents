@@ -33,6 +33,7 @@ import type { Alarm } from "../../src/sentinel/alarms.js";
 import { dispatchGuardAlert, noLinks, type AlertProviders } from "./alerts.js";
 import type { AskModel } from "./ask/model.js";
 import type { EngineApi, ProposalView } from "./engine/api.js";
+import { isDemoTenant } from "./guest/guest.js";
 import { randomToken, sha256Hex } from "./crypto.js";
 import { amountsOf, baselinesOf } from "./guardBaselines.js";
 import { casesOf, factsOf, timeOf, type GuardCase } from "./guardFacts.js";
@@ -94,7 +95,9 @@ export async function activeTenants(sql: Sql, now: Date, hours = GUARD_WINDOW_HO
   await add("SELECT DISTINCT tenant_id FROM security_log WHERE at >= ? AND tenant_id IS NOT NULL");
   await add("SELECT DISTINCT tenant_id FROM security_events WHERE at >= ?");
   await add("SELECT DISTINCT tenant_id FROM audit_rows WHERE ts >= ?");
-  return [...ids].filter((t) => /^t_[A-Za-z0-9_-]{6,64}$/.test(t) && !t.startsWith("t_try_")).sort();
+  // The demo company has no engine and nothing to guard (./guest/guest.ts). Looking at it opened an empty engine, which refused to
+  // stand for the demo's seeded payments, and that alarm made the demo active again: one alarm every five minutes (27 Dec 2026).
+  return [...ids].filter((t) => /^t_[A-Za-z0-9_-]{6,64}$/.test(t) && !t.startsWith("t_try_") && !isDemoTenant(t)).sort();
 }
 
 /**

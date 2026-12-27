@@ -112,6 +112,20 @@ describe("the confirmation to the visitor", () => {
     expect(sent).toHaveLength(3);
   });
 
+  it("lets the words go alone when the mail with its picture is refused, once, and never after a lost answer or a refused address", async () => {
+    const tries = async (fail: unknown) => {
+      const sent: Record<string, unknown>[] = [];
+      const send = pilotConfirm({ PILOT_EMAIL: { send: async (m: Record<string, unknown>) => { sent.push(m); if ("html" in m) throw fail; return {}; } } }, 1000)!;
+      return { sent, r: await send("ada@northwind.example", "PR-ABCDEFGHJK", 3, { name: "Ada", show: false }) };
+    };
+    for (const fail of [new TypeError("attachments"), Object.assign(new Error("x"), { code: "E_VALIDATION_ERROR" }), Object.assign(new Error("x"), { code: "E_CONTENT_TOO_LARGE" })]) {
+      const { sent, r } = await tries(fail); expect(r.ok).toBe(true); expect(sent).toHaveLength(2); expect(sent[1]).not.toHaveProperty("html"); expect(sent[1]).not.toHaveProperty("attachments");
+    }
+    for (const fail of [new Error("lost"), Object.assign(new Error("x"), { code: "timeout" }), Object.assign(new Error("x"), { code: "E_RECIPIENT_SUPPRESSED" }), Object.assign(new Error("x"), { code: "E_RATE_LIMIT_EXCEEDED" })]) {
+      const { sent, r } = await tries(fail); expect(r.ok).toBe(false); expect(sent).toHaveLength(1);
+    }
+  });
+
   it("sends none for a bot's honeypot, none for a repeat, and the visitor's answer stays Received when it fails", async () => {
     const { b, sent } = binding();
     const d = mk(b);
