@@ -47,7 +47,7 @@ export const PromptRequest = z.strictObject({
   kind: z.string().regex(/^[a-z][a-z0-9_]{1,40}$/),
   proposal_id: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{1,63}$/),
   expires_at: z.string().max(40),
-  /** The terms' own fields, as text: shown exactly, never interpreted. */
+  /** The terms' own fields, as text: every one is shown (promptRows), none is cut or left out. */
   fields: z.array(z.tuple([z.string().regex(/^[a-z][a-z0-9_.]{0,40}$/), Line])).max(16),
   terms_sha256: z.string().regex(/^[0-9a-f]{64}$/),
   phrase: z.tuple([z.string().regex(/^[a-z]{3,12}$/), z.string().regex(/^[a-z]{3,12}$/), z.string().regex(/^[a-z]{3,12}$/)]),
@@ -119,14 +119,35 @@ export function printable(v: unknown): string {
   return s.replace(/[\u0000-\u001f\u007f‪-‮⁦-⁩]/g, " ").slice(0, 120);
 }
 
+/**
+ * The payment's rows as a person reads them: who and how much first, plain names, then what else the terms hold, last
+ * the payment's number and until when it can be signed. Nothing is left out, added or cut. A value stands as it is in the
+ * terms, with two exceptions that change no digit: commas between an amount's thousands, and a whole minute in UTC as a
+ * date. An amount or a time in any other form, and a field without a name here, stand exactly as they came.
+ * purser-vault-prompt carries the same function (test/purser-os-vault-screen.test.ts holds them equal).
+ */
+export function promptRows(proposal: string, fields: readonly (readonly [string, string])[], expires: string): [string, string][] {
+  const NAMES: Record<string, string> = { payee: "To", amount: "Amount", currency: "Currency", iban_last4: "Account ending", invoice: "Invoice", memo: "For", proposal: "Payment", expires: "Sign before" };
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const all: [string, string, boolean][] = [...fields.map(([k, v]): [string, string, boolean] => [k, v, true]), ["proposal", proposal, false], ["expires", expires, false]];
+  const first = ["payee", "amount", "currency", "iban_last4", "invoice", "memo"], at = (k: string, field: boolean) => (field && first.includes(k) ? first.indexOf(k) : field ? first.length : first.length + 1);
+  const value = (k: string, v: string, field: boolean) => {
+    if (field && k === "amount" && /^[1-9][0-9]{3,14}[.][0-9]{2}$/.test(v)) return v.replace(/[0-9](?=(?:[0-9]{3})+[.])/g, "$&,");
+    const d = !field && k === "expires" ? /^([0-9]{4})-(0[1-9]|1[0-2])-([0-3][0-9])T([0-9]{2}:[0-9]{2}):00(?:[.]000)?Z$/.exec(v) : null;
+    return d ? Number(d[3]) + " " + MONTHS[Number(d[2]) - 1] + " " + d[1] + ", " + d[4] + " UTC" : v;
+  };
+  return all.map((x, i) => ({ x, i })).sort((a, b) => at(a.x[0], a.x[2]) - at(b.x[0], b.x[2]) || a.i - b.i)
+    .map(({ x: [k, v, field] }): [string, string] => [(field ? first.includes(k) : true) ? NAMES[k]! : k, value(k, v, field)]);
+}
+
 /** The lines the prompt draws, top to bottom, from a PromptRequest (also used to render the screenshot). */
 export function promptView(r: PromptRequest): { title: string; phrase: string; rows: [string, string][]; hash: string[]; touch: string } {
   const hash = r.terms_sha256.match(/.{1,16}/g)!.map((g) => g.match(/.{4}/g)!.join(" "));
   return {
     title: r.kind === "supplier_payment" || r.kind === "payout" ? "Approve this payment" : r.kind === "passkey_enrolment" ? "Enrol the vault's passkey in Purser Cloud" : `Approve: ${r.kind.replace(/_/g, " ")}`,
     phrase: r.phrase.join(" · "),
-    rows: [["proposal", r.proposal_id], ...r.fields, ["expires", r.expires_at]],
+    rows: promptRows(r.proposal_id, r.fields, r.expires_at),
     hash,
-    touch: "Touch your security key to approve. Press Esc to refuse.",
+    touch: "Check the words and the payment. Press Enter, then touch your security key. Esc refuses.",
   };
 }

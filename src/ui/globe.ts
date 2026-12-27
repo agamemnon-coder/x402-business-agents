@@ -154,7 +154,7 @@ const ORBIT_JS = `    // The operations console: the live connections as arcs to
     g.strokeStyle = "rgba(63, 208, 191,.2)"; g.beginPath(); for (var tk = 0; tk < 72; tk++) { var ta = tk * TAU / 72, tl = tk % 6 ? 3 : 7; g.moveTo(cx + Math.cos(ta) * OR, cy + Math.sin(ta) * OR); g.lineTo(cx + Math.cos(ta) * (OR + tl), cy + Math.sin(ta) * (OR + tl)); } g.stroke();
     g.setLineDash([2, 5]); g.strokeStyle = "rgba(255,107,112,.22)"; g.beginPath(); g.arc(cx, cy, SH, Math.PI * 0.56, Math.PI * 0.94); g.stroke(); g.setLineDash([]);
     g.textBaseline = "middle";
-    if (!ORB) { g.font = "500 10px " + mono; g.fillStyle = "rgba(214,226,246,.45)"; g.textAlign = "center"; g.fillText("CONNECTIONS NOT READ", cx, cy + OR + 22); g.textAlign = "start"; }
+    if (!ORB) { g.font = "500 10px " + mono; g.fillStyle = lite ? "rgba(19,37,54,.75)" : "rgba(214,226,246,.45)"; g.textAlign = "center"; g.fillText("CONNECTIONS NOT READ", cx, cy + OR + 22); g.textAlign = "start"; }
     else {
       var ov = view(unit(PLACES[0][0], PLACES[0][1]), cr, sr), ox = cx - ov[0] * R, oy = cy - ov[1] * R, ofade = ov[2] > 0 ? 1 : 0.35;
       var E = ORB.ends.slice(0, 28), n = E.length, A0 = -Math.PI * 0.97, A1 = Math.PI * 0.46, groups = [], gi = -1, seenK = {};
@@ -164,25 +164,25 @@ const ORBIT_JS = `    // The operations console: the live connections as arcs to
       E.forEach(function (x, i) { if (i && x.gi !== E[i - 1].gi) cursor += step * 0.8; x.ta = cursor; cursor += step; });
       E.forEach(function (x, i) { var key = "e" + x.k; seenK[key] = 1; if (OA[key] === undefined) OA[key] = { a: x.ta, f: 0 }; var s0 = OA[key]; s0.a += (x.ta - s0.a) * oe; s0.f += (1 - s0.f) * oe;
         var a = s0.a, ex = cx + Math.cos(a) * OR, ey = cy + Math.sin(a) * OR, mx = cx + Math.cos(a) * R * 0.98 + (ox - cx) * 0.25, my = cy + Math.sin(a) * R * 0.98 + (oy - cy) * 0.25;
-        var rgb = x.e === false && x.s === "internet" ? "255,107,112" : x.s === "local" ? "45,212,191" : "124,196,255";
+        var rgb = x.e === false && x.s === "internet" ? (lite ? "190,40,45" : "255,107,112") : x.s === "local" ? (lite ? "0,122,110" : "45,212,191") : lite ? "38,98,160" : "124,196,255";
         g.globalAlpha = s0.f * ofade; g.strokeStyle = "rgba(" + rgb + ",.42)"; g.lineWidth = 0.8; g.beginPath(); g.moveTo(ox, oy); g.quadraticCurveTo(mx, my, ex, ey); g.stroke();
         if (!still) { var u = ((el / 2400) + i * 0.137) % 1, w0 = 1 - u, px = w0 * w0 * ox + 2 * w0 * u * mx + u * u * ex, py = w0 * w0 * oy + 2 * w0 * u * my + u * u * ey; g.fillStyle = "rgba(" + rgb + ",.95)"; g.beginPath(); g.arc(px, py, 1.4, 0, TAU); g.fill(); }
         g.strokeStyle = "rgba(" + rgb + ",.9)"; g.lineWidth = 1; g.strokeRect(ex - 2.5, ey - 2.5, 5, 5);
-        if (n <= 16 && R >= 120) { var right = Math.cos(a) >= 0, tx = ex + (right ? 1 : -1) * (12 + Math.abs(Math.sin(a)) * 4), ty = ey + Math.sin(a) * 9; g.font = "400 9.5px " + mono; if (free(tx, ty, g.measureText(x.k).width, right ? "left" : "right")) { g.fillStyle = "rgba(214,226,246,.6)"; g.textAlign = right ? "left" : "right"; g.fillText(x.k, tx, ty); } }
+        if (n <= 16 && R >= 120) { var right = Math.cos(a) >= 0, tx = ex + (right ? 1 : -1) * (12 + Math.abs(Math.sin(a)) * 4), ty = ey + Math.sin(a) * 9; g.font = "400 9.5px " + mono; if (free(tx, ty, g.measureText(x.k).width, right ? "left" : "right")) { g.fillStyle = lite ? "rgba(19,37,54,.82)" : "rgba(214,226,246,.6)"; g.textAlign = right ? "left" : "right"; g.fillText(x.k, tx, ty); } }
         g.globalAlpha = 1; });
       groups.forEach(function (gr) { var a0 = E[gr.i0].ta, a1 = E[gr.i0 + gr.n - 1].ta, am = (a0 + a1) / 2, rr = OR + 24, lx = 0, ly = 0, gt = (gr.s + " · " + gr.v).toUpperCase() + "  " + gr.n, al = Math.cos(am) >= 0.2 ? "left" : Math.cos(am) <= -0.2 ? "right" : "center";
-        g.font = "500 10px " + mono; for (var tr = 0; tr < 6; tr++, rr += 13) { lx = cx + Math.cos(am) * rr; ly = cy + Math.sin(am) * rr; if (free(lx, ly, g.measureText(gt).width, al)) break; }
+        g.font = "500 10px " + mono; for (var tr = 0; tr < 6; tr++, rr += 13) { lx = cx + Math.cos(am) * rr; ly = cy + Math.sin(am) * rr; var gw = g.measureText(gt).width; if (al === "right") lx = Math.max(lx, gw + 6); else if (al === "left") lx = Math.min(lx, W - gw - 6); if (free(lx, ly, g.measureText(gt).width, al)) break; }
         g.strokeStyle = "rgba(63, 208, 191,.35)"; g.lineWidth = 1; g.beginPath(); g.arc(cx, cy, OR + 11, a0 - step * 0.35, a1 + step * 0.35); g.stroke();
-        g.fillStyle = gr.s === "internet" ? "rgba(226, 234, 236,.88)" : "rgba(160,236,222,.88)"; g.textAlign = al; g.fillText(gt, lx, ly); });
+        g.fillStyle = gr.s === "internet" ? (lite ? "#132536" : "rgba(226, 234, 236,.88)") : lite ? "#0b6f66" : "rgba(160,236,222,.88)"; g.textAlign = al; g.fillText(gt, lx, ly); });
       var Rf = ORB.refused.slice(0, 6), B0 = Math.PI * 0.6, B1 = Math.PI * 0.9;
       Rf.forEach(function (x, i) { var key = "r" + x.k; seenK[key] = 1; var ta = Rf.length > 1 ? B0 + (B1 - B0) * i / (Rf.length - 1) : (B0 + B1) / 2; if (OA[key] === undefined) OA[key] = { a: ta, f: 0 }; var s0 = OA[key]; s0.a += (ta - s0.a) * oe; s0.f += (1 - s0.f) * oe;
         var a = s0.a, ca = Math.cos(a), sa = Math.sin(a), per = Math.max(1.1, 7 / Math.log(2 + x.n)), ph = still ? 0.5 : ((el / 1000 + i * 0.61) % per) / per;
         g.globalAlpha = s0.f; g.strokeStyle = "rgba(255,107,112,.75)"; g.lineWidth = 1; g.beginPath(); g.moveTo(cx + ca * (OR - 3), cy + sa * (OR - 3)); g.lineTo(cx + ca * (OR + 3), cy + sa * (OR + 3)); g.stroke();
         var travel = Math.min(1, ph / 0.7), rr2 = OR + 16 - (OR + 16 - SH) * travel * travel; if (ph < 0.7) { g.fillStyle = "rgba(255,140,143,.95)"; g.beginPath(); g.arc(cx + ca * rr2, cy + sa * rr2, 1.6, 0, TAU); g.fill(); }
         else { var fl = 1 - (ph - 0.7) / 0.3; g.strokeStyle = "rgba(255,107,112," + (0.8 * fl).toFixed(3) + ")"; g.lineWidth = 1.2; g.beginPath(); g.arc(cx, cy, SH, a - 0.07 * (2 - fl), a + 0.07 * (2 - fl)); g.stroke(); }
-        g.font = "400 9.5px " + mono; g.fillStyle = "rgba(255,170,172,.8)"; g.textAlign = ca >= 0 ? "left" : "right"; g.fillText(x.k + "  " + x.n, cx + ca * (OR + 14), cy + sa * (OR + 14) + sa * 6); g.globalAlpha = 1; });
+        g.font = "400 9.5px " + mono; g.fillStyle = lite ? "#a8232b" : "rgba(255,170,172,.8)"; g.textAlign = ca >= 0 ? "left" : "right"; g.fillText(x.k + "  " + x.n, cx + ca * (OR + 14), cy + sa * (OR + 14) + sa * 6); g.globalAlpha = 1; });
       for (var kk in OA) if (!seenK[kk]) delete OA[kk];
-      g.font = "500 9.5px " + mono; g.fillStyle = "rgba(214,226,246,.42)"; g.textAlign = "left";
+      g.font = "500 9.5px " + mono; g.fillStyle = lite ? "rgba(19,37,54,.72)" : "rgba(214,226,246,.42)"; g.textAlign = "left";
       g.fillText(String(ORB.note || "").toUpperCase().slice(0, 120), 14, H - 14);
     }
     g.textAlign = "start";
@@ -383,7 +383,9 @@ ${on(o, ORBIT_JS)}    if (!still) go();
   ${/* Whether the canvas has a box is kept from size() (a ResizeObserver calls it), so the loop never reads the layout. */""}
   function go() { if (!raf && seen && !document.hidden && boxed) raf = requestAnimationFrame(frame); }
   size();
-  if (still) { frame(performance.now()); if ("ResizeObserver" in window) new ResizeObserver(function () { size(); frame(performance.now()); }).observe(c); return; }
+  ${/* Without motion it is drawn once, and again when its size, day or night, or what it says changes (27 Dec 2026: it kept the night's colours by day). */""}
+  if (still) { var once = function () { size(); frame(performance.now()); }; once(); if ("ResizeObserver" in window) new ResizeObserver(once).observe(c); dark.addEventListener && dark.addEventListener("change", once);
+    ${on(o, 'if ("MutationObserver" in window) new MutationObserver(once).observe(c, { attributes: true, attributeFilter: ["data-orbit", "data-live"] });')} return; }
   go();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { size(); go(); });
   if ("ResizeObserver" in window) new ResizeObserver(function () { size(); go(); }).observe(c); else addEventListener("resize", function () { size(); go(); });
