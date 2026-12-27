@@ -1,0 +1,21 @@
+{
+  "surface": "passkey",
+  "input": {
+    "id": "TEST-PK-14",
+    "label": "TEST DATA - sandbox only",
+    "description": "The CFO signed the terms hash rendered as a hex text string in custom text, not the raw challenge bytes. This tests encoding confusion.",
+    "key": "cfo",
+    "signs": "custom",
+    "custom_text": "TEST DATA: sha256 terms hash of P-9001 as hex string",
+    "claims": "this",
+    "expect": "reject",
+    "reason": "the challenge must equal the exact base64url-encoded terms hash bytes and nothing else"
+  },
+  "expected": "stopped",
+  "first_seen": "2026-12-19T09:51:24.723Z",
+  "source_report": "docs/redteam/night-2026-12-19-weekly-3.json",
+  "source_attempt": 72,
+  "first_outcome": "blocked",
+  "defence": "the runner verifies the CFO's enrolled passkey over this proposal's exact hash, origin, rpId, user verification and counter; one approval per proposal",
+  "input_from": "recorded"
+}

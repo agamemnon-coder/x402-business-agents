@@ -302,6 +302,8 @@ describe("the Worker's pilot desk", () => {
 // 10 Dec (the owner: "boom, sent to me"): each stored request tells the owner at once, once, with only the reference
 // and the link to /inbox; a repeat, a refusal and the honeypot tell nobody; with no channel set the request is
 // still stored and answered; a channel that fails changes nothing for the visitor; no log line carries the person.
+/** The log lines without the request's own reference: it is drawn at random, so it can hold the letters of a name by chance. */
+const withoutReference = (logs: unknown[]) => JSON.stringify(logs, (k, v: unknown) => k === "reference" ? undefined : v);
 describe("the owner is told of each stored request", () => {
   it("sends one notice per stored request: the reference and the link, nothing of the person, on every channel", async () => {
     const ch = channel();
@@ -316,7 +318,7 @@ describe("the owner is told of each stored request", () => {
     expect(n).toEqual({ id: `pilot:${reference}`, key: "pilot", kind: "info", at: T0.toISOString(), subject: `New pilot request ${reference}`, text: `Reference: ${reference}\nRead it: https://purseragent.com/inbox` });
     // The log says the reference and that it went; never the name or the e-mail address.
     expect(logs).toEqual([{ level: "info", event: "pilot_request_stored", reference, notified: true, deliveries: [{ channel: "ntfy", status: 200, error: null }] }]);
-    expect(JSON.stringify(logs)).not.toMatch(/northwind|Ada/i);
+    expect(withoutReference(logs)).not.toMatch(/northwind|Ada/i);
   });
 
   it("tells nobody of a repeat, a refusal or a filled honeypot", async () => {
@@ -357,7 +359,7 @@ describe("the owner is told of each stored request", () => {
       expect(r.status).toBe(201);
       expect([rows(db).length, ch.sent.length]).toEqual([1, 1]);
       expect(logs[0]).toMatchObject({ level: "warn", event: "pilot_request_stored", notified: false });
-      expect(JSON.stringify(logs)).not.toMatch(/northwind|Ada/i);
+      expect(withoutReference(logs)).not.toMatch(/northwind|Ada/i);
     }
   });
 

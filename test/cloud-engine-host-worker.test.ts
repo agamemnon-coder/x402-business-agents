@@ -11,6 +11,10 @@ import { describe, expect, it, vi } from "vitest";
 import { d1Sql, type D1Like } from "../cloud/src/store.js";
 import { sqliteDoStorage } from "./support/doStorage.js";
 import { cleanSanctionsList, seedFixtureSanctionsList } from "./support/sanctionsCloud.js";
+import { onSampleDay } from "./support/sampleDay.js";
+
+// A payment is filed under the date its invoice carries: a day on which the samples still have their own.
+onSampleDay();
 
 // pdfkit's browser build, which the Worker bundles, takes its standard fonts from registerStdFonts; Node's build reads
 // them from disk and has no such function.

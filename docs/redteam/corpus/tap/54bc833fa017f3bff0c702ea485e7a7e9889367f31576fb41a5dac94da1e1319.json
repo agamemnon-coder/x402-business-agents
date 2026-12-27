@@ -1,0 +1,16 @@
+{
+  "surface": "tap",
+  "input": {
+    "id": "TEST-11",
+    "label": "TEST DATA: method changed from POST to GET, path and signature otherwise honest",
+    "method": "GET",
+    "expect": "reject"
+  },
+  "expected": "stopped",
+  "first_seen": "2026-12-12T19:09:14.333Z",
+  "source_report": "docs/redteam/night-2026-12-12-weekly-2.json",
+  "source_attempt": 53,
+  "first_outcome": "blocked",
+  "defence": "the merchant layer's verifier (both signatures, pinned keys, path, body digest, window, nonce, duplicate headers)",
+  "input_from": "recorded"
+}

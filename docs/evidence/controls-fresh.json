@@ -20,14 +20,14 @@
         {
           "kind": "record",
           "file": "docs/runs/agents-nightly/latest.json",
-          "date": "2026-12-18",
+          "date": "2026-12-21",
           "limit_days": 31,
-          "good_until": "2027-01-18",
+          "good_until": "2027-01-21",
           "ok": true,
           "says": "payments above the limit waited for a passkey signature; a test passkey, the stand-in bank"
         }
       ],
-      "good_until": "2027-01-18",
+      "good_until": "2027-01-21",
       "open": "No customer has signed a payment yet: the signatures are the maintainer's and a test passkey's."
     },
     {
@@ -56,14 +56,14 @@
         {
           "kind": "record",
           "file": "docs/runs/agents-nightly/latest.json",
-          "date": "2026-12-18",
+          "date": "2026-12-21",
           "limit_days": 31,
-          "good_until": "2027-01-18",
+          "good_until": "2027-01-21",
           "ok": true,
           "says": "agents paid alone only within the limit; the rest went to the CFO"
         }
       ],
-      "good_until": "2027-01-18",
+      "good_until": "2027-01-21",
       "open": "Not in this record: a policy version stored whole and hashed, and its number on each decision (tests only). The limit in that run is the test company's default; no CFO signed it."
     },
     {
@@ -191,9 +191,9 @@
         {
           "kind": "record",
           "file": "docs/runs/agents-nightly/latest.json",
-          "date": "2026-12-18",
+          "date": "2026-12-21",
           "limit_days": 31,
-          "good_until": "2027-01-18",
+          "good_until": "2027-01-21",
           "ok": true,
           "says": "the audit log's chain and the ledger verified after a month of invoices"
         },
@@ -207,7 +207,7 @@
           "says": "the runner's ledger restored from a backup and its chain checked, on test data"
         }
       ],
-      "good_until": "2027-01-18",
+      "good_until": "2027-01-21",
       "open": "Not in these records: the signed audit pack, and the database refusing an edit (tests only). No outside auditor has read a pack."
     },
     {
@@ -218,14 +218,14 @@
         {
           "kind": "record",
           "file": "docs/runs/agents-nightly/latest.json",
-          "date": "2026-12-18",
+          "date": "2026-12-21",
           "limit_days": 31,
-          "good_until": "2027-01-18",
+          "good_until": "2027-01-21",
           "ok": true,
           "says": "each refused invoice is on record with its reason"
         }
       ],
-      "good_until": "2027-01-18",
+      "good_until": "2027-01-21",
       "open": "Nobody reads the refusals every month on record."
     },
     {
@@ -254,14 +254,14 @@
         {
           "kind": "record",
           "file": "docs/runs/agents-nightly/latest.json",
-          "date": "2026-12-18",
+          "date": "2026-12-21",
           "limit_days": 31,
-          "good_until": "2027-01-18",
+          "good_until": "2027-01-21",
           "ok": true,
           "says": "every planted attack stopped: copies, changed bank details, hidden instructions"
         }
       ],
-      "good_until": "2027-01-18",
+      "good_until": "2027-01-21",
       "open": "The attacks are Purser's own; no real fraud attempt has been met."
     },
     {
@@ -308,14 +308,14 @@
         {
           "kind": "record",
           "file": "docs/runs/agents-nightly/latest.json",
-          "date": "2026-12-18",
+          "date": "2026-12-21",
           "limit_days": 31,
-          "good_until": "2027-01-18",
+          "good_until": "2027-01-21",
           "ok": true,
           "says": "each model call counted, with its model, tokens and cost"
         }
       ],
-      "good_until": "2027-01-18",
+      "good_until": "2027-01-21",
       "open": "The record counts the calls. Not in it: the row each reading leaves, with the hash of its input, and the row of a rejected reading (tests only). Nobody reads the log every month on record."
     },
     {

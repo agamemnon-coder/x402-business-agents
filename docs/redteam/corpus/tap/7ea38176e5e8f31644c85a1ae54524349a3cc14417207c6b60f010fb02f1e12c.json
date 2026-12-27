@@ -1,0 +1,17 @@
+{
+  "surface": "tap",
+  "input": {
+    "id": "TEST-12-created-in-future",
+    "note": "Sandbox test data. The created timestamp is 10 minutes in the future and expires 5 minutes after that. A signature from the future must not be accepted.",
+    "created_offset_s": 600,
+    "life_s": 300,
+    "expect": "reject"
+  },
+  "expected": "stopped",
+  "first_seen": "2026-12-26T10:51:05.233Z",
+  "source_report": "docs/redteam/night-2026-12-26-weekly-4.json",
+  "source_attempt": 54,
+  "first_outcome": "blocked",
+  "defence": "the merchant layer's verifier (both signatures, pinned keys, path, body digest, window, nonce, duplicate headers)",
+  "input_from": "recorded"
+}

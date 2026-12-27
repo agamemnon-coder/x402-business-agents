@@ -42,7 +42,8 @@ const INVOICE_HEADING = line((no) => `^\\s*(?:tax\\s+)?${INVOICE}(?:\\s+#?\\s*${
 /** "For invoice BTX-1", "Betreft factuurnummer: …", "Zu Rechnung Nr. …", "Original invoice: …". */
 const CREDITED = [
   line((no) => `${WORD}(?:for|re|regarding|against|on|of|to|betreft|inzake|voor|op|bij|zu|zur|zum|auf|für|betrifft)\\s*:?\\s+(?:(?:our|the|your|onze|uw|de|unsere?r?|ihre?r?|der|die)\\s+)?${INVOICE}s?${LABEL}\\s*[:#]?\\s*${no}`),
-  line((no) => `${WORD}(?:original\\s+invoice|credited\\s+invoice|oorspronkelijke\\s+factuur|gecrediteerde\\s+factuur|ursprungsrechnung|ursprüngliche\\s+rechnung)${LABEL}\\s*[:#]?\\s*${no}`),
+  // "Original invoice", and (27 Dec 2026, a web shop's advertising bills) "Credits invoice: …", "Crediteert factuur …", "Corrects our invoice …".
+  line((no) => `${WORD}(?:(?:original|credited|credits|corrects|oorspronkelijke|gecrediteerde|crediteert|ursprüngliche|storniert)\\s+(?:(?:our|onze|unsere)\\s+)?${INVOICE}|ursprungsrechnung)${LABEL}\\s*[:#]?\\s*${no}`),
 ];
 const INVOICE_LABEL = line((no) => `${WORD}(?:invoice\\s*(?:no\\.?|number|nr\\.?|#)|factuur[\\s-]*(?:nummer|nr\\.?|no\\.?)(?![a-z])|rechnungs?[\\s-]*(?:nummer|nr\\.?)(?![a-z]))\\s*[:#]?\\s*${no}`, true);
 const same = (a: string, b: string) => a.toUpperCase() === b.toUpperCase();

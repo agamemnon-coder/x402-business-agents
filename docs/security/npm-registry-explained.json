@@ -164,11 +164,11 @@
   },
   {
    "package": "workerd",
-   "version": "1.20261208.1",
+   "version": "1.20261216.1",
    "change": "install_script",
    "detail": "runs when installed",
-   "why": "Development only: Cloudflare's local runtime for the relay Worker's tests. Its install.js does what esbuild's does, for workerd's own binary packages; the project's tag v1.20261208.1 in cloudflare/workerd is the commit npm names, and no maintainer changed.",
-   "looked_at": "2026-12-25"
+   "why": "Development only: Cloudflare's local runtime for the relay Worker's tests. Its install.js does what esbuild's does, for workerd's own binary packages; the project's tag v1.20261216.1 in cloudflare/workerd is the commit npm names, and no maintainer changed.",
+   "looked_at": "2026-12-27"
   },
   {
    "package": "wrappy",

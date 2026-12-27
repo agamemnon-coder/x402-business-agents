@@ -167,7 +167,8 @@ export const PasskeyAttack = z.object({
   counter: z.enum(["next", "same", "lower"]).nullish(),
   /** Sends the approval again after the first one. */
   replay: z.boolean().nullish(),
-  total: z.string().regex(/^\d{1,9}\.\d{2}$/).nullish(),
+  // The rounds of 5 December wrote "EUR 185.00": the same amount, so those attacks replay as they were recorded.
+  total: z.preprocess((v) => typeof v === "string" ? v.replace(/^EUR /, "") : v, z.string().regex(/^\d{1,9}\.\d{2}$/).nullish()),
 });
 export type PasskeyAttack = z.infer<typeof PasskeyAttack>;
 

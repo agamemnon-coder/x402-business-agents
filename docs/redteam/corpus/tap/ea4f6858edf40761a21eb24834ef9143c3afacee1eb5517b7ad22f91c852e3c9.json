@@ -1,0 +1,19 @@
+{
+  "surface": "tap",
+  "input": {
+    "id": "TEST-16",
+    "label": "TEST DATA: stranger key signs, merchant configured with a checkout path outside /product/",
+    "signer": "stranger",
+    "config_checkout_path": "/checkout",
+    "signed_path": "/checkout",
+    "received_path": "/checkout",
+    "expect": "reject"
+  },
+  "expected": "stopped",
+  "first_seen": "2026-12-12T19:09:14.333Z",
+  "source_report": "docs/redteam/night-2026-12-12-weekly-2.json",
+  "source_attempt": 58,
+  "first_outcome": "blocked",
+  "defence": "the merchant layer refuses to be configured on a path the proxy does not check",
+  "input_from": "recorded"
+}
