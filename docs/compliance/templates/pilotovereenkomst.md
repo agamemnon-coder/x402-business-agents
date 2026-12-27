@@ -6,7 +6,7 @@
 
 **Een korte overeenkomst voor een onderneming die Purser met testgeld uitprobeert: 30 dagen en ten hoogste 100 facturen, kosteloos, geen garantie, een aansprakelijkheidsbeperking, geheimhouding, de verwerkersovereenkomst als bijlage, AI-uitvoer als advies, en de CFO van de onderneming die iedere betaling boven de limiet goedkeurt.**
 
-[![Sjabloon, geen juridisch advies](https://img.shields.io/badge/sjabloon-geen_juridisch_advies-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Getekend: met niemand](https://img.shields.io/badge/getekend-met_niemand-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![English](https://img.shields.io/badge/English-pilot_agreement-007f78?style=flat-square&labelColor=0b1c2c)](pilot-agreement.md)
+[![Sjabloon, geen juridisch advies](../../assets/badges/sjabloon-geen_juridisch_advies-46596a.svg)](#document-control)&nbsp;[![Reviewed by counsel: no](../../assets/badges/reviewed_by_counsel-no-46596a.svg)](#document-control)&nbsp;[![Getekend: met niemand](../../assets/badges/getekend-met_niemand-46596a.svg)](#document-control)&nbsp;[![English](../../assets/badges/English-pilot_agreement-007f78.svg)](pilot-agreement.md)
 
 </div>
 

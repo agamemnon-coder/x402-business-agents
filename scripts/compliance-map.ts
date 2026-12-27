@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { blockOf, CONTROLS, HONEST_LINE, replaceBlock, REQUIREMENTS } from "../src/compliance/controls.js";
 import { BADGE_INK, badgeColour } from "../src/ui/badgeLook.js";
+import { ownBadges } from "../src/ui/ownBadges.js";
 import { loadRegister, type Provider, type Register } from "../src/compliance/thirdParties.js";
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -219,7 +220,7 @@ function header(title: string, line: string, badges: string[]): string[] {
   ];
 }
 const badge = (label: string, value: string, colour: string, href: string) =>
-  `[![${label}: ${value}](https://img.shields.io/badge/${encodeURIComponent(label.replace(/ /g, "_"))}-${encodeURIComponent(value.replace(/-/g, "--").replace(/ /g, "_"))}-${badgeColour(colour)}?style=flat-square&labelColor=${BADGE_INK})](${href})`;
+  ownBadges(`[![${label}: ${value}](https://img.shields.io/badge/${encodeURIComponent(label.replace(/ /g, "_"))}-${encodeURIComponent(value.replace(/-/g, "--").replace(/ /g, "_"))}-${badgeColour(colour)}?style=flat-square&labelColor=${BADGE_INK})](${href})`, "docs/compliance/README.md");
 
 export function soaMarkdown(pack: PackData = loadPack()): string {
   const rows = pack.iso27001.controls;

@@ -10,8 +10,10 @@ import { describe, expect, it } from "vitest";
 import { C, pagePicture, stripTags, svgRules } from "../scripts/page-kit.js";
 import { FACTS, INTENT_LINES, ROOT_PAGES, chipDate, rootSvgs } from "../scripts/page-heroes/root.js";
 import { TOUR_STOPS } from "../src/redesign/tour.js";
+import { shieldsForm } from "../src/ui/ownBadges.js";
 
-const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+/** A page with its badges as shields.io's addresses: the notation these rules are written in (src/ui/ownBadges.ts). */
+const read = (p: string) => shieldsForm(readFileSync(new URL(`../${p}`, import.meta.url), "utf8"));
 const exists = (p: string) => existsSync(new URL(`../${p}`, import.meta.url));
 const json = <T>(p: string) => JSON.parse(read(p)) as T;
 
@@ -153,7 +155,7 @@ describe("what the pictures and the badges state is the code's and the records'"
     const scripts = json<{ scripts: Record<string, string> }>("package.json").scripts;
     for (const c of FACTS.judges.commands) expect({ c, there: c in scripts && read("JUDGES.md").includes(`npm run ${c}`) }).toEqual({ c, there: true });
     const t = json<{ passed: number }>("docs/assets/test-summary.json");
-    expect(read("JUDGES.md")).toContain(`-${t.passed}%20passing-`);
+    expect(read("JUDGES.md")).toContain(`-${t.passed}_passing-`);
   });
 
   it("docs/airwallex.md: P-0005 in the main run's record and Airwallex's read-back: terms, quote, signature, the same hash, the fee", () => {

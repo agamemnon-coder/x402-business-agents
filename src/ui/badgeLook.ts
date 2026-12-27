@@ -9,13 +9,12 @@ const KEPT = new Set(["b91c1c", "c2410c"]);
 export const badgeColour = (hex: string): string => (KEPT.has(hex) ? hex : SLATE.has(hex) ? BADGE_SLATE : BADGE_TEAL);
 
 const REPO = "agamemnon-coder/x402-business-agents";
-/** CI on main, read live by shields.io, in the look of the badges beside it. */
+/** CI on main in shields.io's notation; a page shows GitHub's own badge for it (./ownBadges.ts). */
 export const CI_SHIELD = `https://img.shields.io/github/actions/workflow/status/${REPO}/ci.yml?branch=main&style=flat-square&labelColor=${BADGE_INK}&color=${BADGE_TEAL}&label=CI`;
 
 /** A page with every shields.io badge in the two colours; run twice, it changes nothing more. */
 export function restyleBadges(md: string): string {
   return md
-    .replaceAll(`https://github.com/${REPO}/actions/workflows/ci.yml/badge.svg?branch=main`, CI_SHIELD)
     .replace(/https:\/\/img\.shields\.io\/(?:\([^()\s"]*\)|[^()\s"])+/g, (url) => url
       .replace(/^(https:\/\/img\.shields\.io\/badge\/[^?]*-)([0-9a-f]{6})(?=\?|$)/, (_, head: string, hex: string) => head + badgeColour(hex))
       .replace(/([?&;]labelColor=)[0-9a-f]{6}/, `$1${BADGE_INK}`)

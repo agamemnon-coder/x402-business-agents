@@ -6,7 +6,7 @@
 
 **A short form to record who, working with Purser's AI, has read or been taught what they need, and when (EU AI Act Art. 4).**
 
-[![EU AI Act Art. 4](https://img.shields.io/badge/EU_AI_Act-Art._4-007f78?style=flat-square&labelColor=0b1c2c)](controls.md)&nbsp;[![Entries: none](https://img.shields.io/badge/entries-none-46596a?style=flat-square&labelColor=0b1c2c)](#the-record)
+[![EU AI Act Art. 4](../assets/badges/EU_AI_Act-Art._4-007f78.svg)](controls.md)&nbsp;[![Entries: none](../assets/badges/entries-none-46596a.svg)](#the-record)
 
 </div>
 

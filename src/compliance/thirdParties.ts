@@ -5,6 +5,7 @@
 // would be replaced. test/compliance-third-parties.test.ts holds every outside host the code calls to a provider here,
 // and every host here to the code.
 
+import { ownBadges } from "../ui/ownBadges.js";
 import { readFileSync } from "node:fs";
 import { HONEST_LINE } from "./controls.js";
 import type { TransferRow } from "./transferRecord.js";
@@ -170,5 +171,5 @@ export function registerMarkdown(r: Register = loadRegister()): string {
   L.push("- [exit-plans.md](exit-plans.md): exit plans per critical provider, and what a production contract must include.");
   L.push("- [../privacy/data-inventory.md](../privacy/data-inventory.md#subprocessors-the-code-calls): the same providers as subprocessors of company data.");
   L.push("- [controls.md](controls.md): the control map (PC-30).", "");
-  return L.join("\n");
+  return ownBadges(L.join("\n"), "docs/compliance/third-parties.md");
 }

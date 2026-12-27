@@ -16,9 +16,10 @@ import { ALONE_KEY } from "../src/policy/aloneLimit.js";
 import { COOLDOWN_KEY } from "../src/policy/cooldownRule.js";
 import { TERMS_SCHEMA } from "../src/lib/terms.js";
 import { APPROVE_TAG } from "../src/lib/challengeDomain.js";
+import { shieldsForm } from "../src/ui/ownBadges.js";
 
 const ROOT = new URL("../", import.meta.url);
-const read = (p: string) => readFileSync(new URL(p, ROOT), "utf8");
+const read = (p: string) => shieldsForm(readFileSync(new URL(p, ROOT), "utf8"));
 const exists = (p: string) => existsSync(new URL(p, ROOT));
 const json = <T>(p: string) => JSON.parse(read(p)) as T;
 const PAGE = AGENTIC_PAGE.page;
@@ -54,7 +55,7 @@ describe("docs/agentic-banking.md's picture and header", () => {
   });
 
   it("the page opens with the header and the picture the generator builds", () => {
-    expect(read(PAGE).startsWith(agenticHead())).toBe(true);
+    expect(read(PAGE).startsWith(shieldsForm(agenticHead()))).toBe(true);
   });
 
   it("every badge leads to a heading of the page or a file, and the jump links to real headings", () => {

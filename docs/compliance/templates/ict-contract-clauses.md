@@ -6,7 +6,7 @@
 
 **The clauses DORA Art. 30 says a contract for ICT services must hold, what Purser can point to for each today, and which providers of the register each contract would be with.**
 
-[![Version 1.0](https://img.shields.io/badge/version-1.0-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![DORA Art. 30](https://img.shields.io/badge/DORA-Art._30-007f78?style=flat-square&labelColor=0b1c2c)](../controls.md#dora-regulation-eu-20222554)&nbsp;[![Contracts: none yet](https://img.shields.io/badge/contracts-none_yet-46596a?style=flat-square&labelColor=0b1c2c)](#per-provider)&nbsp;[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)
+[![Version 1.0](../../assets/badges/version-1.0-007f78.svg)](#document-control)&nbsp;[![Review by 2027-05-26](../../assets/badges/review_by-2027--05--26-46596a.svg)](#document-control)&nbsp;[![DORA Art. 30](../../assets/badges/DORA-Art._30-007f78.svg)](../controls.md#dora-regulation-eu-20222554)&nbsp;[![Contracts: none yet](../../assets/badges/contracts-none_yet-46596a.svg)](#per-provider)&nbsp;[![Template, not legal advice](../../assets/badges/template-not_legal_advice-46596a.svg)](#document-control)
 
 [Who signs](#who-signs-which-contract) · [Art. 30(1)](#art-301-in-writing-one-document) · [Art. 30(2)](#art-302-every-contract) · [Art. 30(3)](#art-303-critical-or-important-functions) · [Per provider](#per-provider) · [Before signing](#before-signing)
 

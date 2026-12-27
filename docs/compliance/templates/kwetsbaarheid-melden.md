@@ -6,7 +6,7 @@
 
 **Hoe u een kwetsbaarheid in Purser meldt, de regels die u volgt, wat wij beloven (antwoord binnen 3 werkdagen, geen juridische stappen als u de regels volgt, vermelding), volgens de leidraad Coordinated Vulnerability Disclosure van het NCSC.**
 
-[![Sjabloon, geen juridisch advies](https://img.shields.io/badge/sjabloon-geen_juridisch_advies-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Gepubliceerd: altijd](https://img.shields.io/badge/gepubliceerd-altijd-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![English](https://img.shields.io/badge/English-responsible_disclosure-007f78?style=flat-square&labelColor=0b1c2c)](responsible-disclosure.md)
+[![Sjabloon, geen juridisch advies](../../assets/badges/sjabloon-geen_juridisch_advies-46596a.svg)](#document-control)&nbsp;[![Reviewed by counsel: no](../../assets/badges/reviewed_by_counsel-no-46596a.svg)](#document-control)&nbsp;[![Gepubliceerd: altijd](../../assets/badges/gepubliceerd-altijd-007f78.svg)](#document-control)&nbsp;[![English](../../assets/badges/English-responsible_disclosure-007f78.svg)](responsible-disclosure.md)
 
 </div>
 

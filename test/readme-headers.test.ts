@@ -8,10 +8,12 @@ import { posix } from "node:path";
 import { describe, expect, it } from "vitest";
 import { liveRunCount } from "../src/redesign/runs.js";
 import { stripFigures } from "../scripts/readme-proof-strip.js";
+import { shieldsForm } from "../src/ui/ownBadges.js";
 
 /** Repository paths, written with "/" on every platform (node:path's own join gives "\\" on Windows). */
 const { dirname, join } = posix;
-const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+/** A page with its badges as shields.io's addresses: the notation these rules are written in (src/ui/ownBadges.ts). */
+const read = (p: string) => shieldsForm(readFileSync(new URL(`../${p}`, import.meta.url), "utf8"));
 const exists = (p: string) => existsSync(new URL(`../${p}`, import.meta.url));
 
 export const HEADED = ["docs/README.md", "docs/runs/README.md", "docs/proof/README.md", "docs/evidence/README.md", "docs/security/README.md", "docs/audit/README.md",

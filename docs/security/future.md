@@ -6,7 +6,7 @@
 
 **Where Purser's security stands on 4 December 2026, what the standards, the hardware, the attackers and the regulators will do next, and a ranked plan for the next 36 months. A plan, not a promise: every estimate is marked as one.**
 
-[![Status: plan, not built](https://img.shields.io/badge/status-plan_%C2%B7_not_built-007f78?style=flat-square&labelColor=0b1c2c)](#roadmap)&nbsp;[![Sources: opened 4 Dec 2026](https://img.shields.io/badge/sources-opened_4_Dec_2026-007f78?style=flat-square&labelColor=0b1c2c)](#sources-opened-on-4-december-2026)&nbsp;[![Not a certificate: no auditor has tested these controls](https://img.shields.io/badge/certificate-none-46596a?style=flat-square&labelColor=0b1c2c)](../controls.md#not-in-place-summary)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md#built-with)
+[![Status: plan, not built](../assets/badges/status-plan_~C2~B7_not_built-007f78.svg)](#roadmap)&nbsp;[![Sources: opened 4 Dec 2026](../assets/badges/sources-opened_4_Dec_2026-007f78.svg)](#sources-opened-on-4-december-2026)&nbsp;[![Not a certificate: no auditor has tested these controls](../assets/badges/certificate-none-46596a.svg)](../controls.md#not-in-place-summary)&nbsp;[![Test money only](../assets/badges/money-test_only-46596a.svg)](../../README.md#built-with)
 
 [Summary](#executive-summary) · [Where Purser stands](#where-purser-stands) · [The ten open gaps](#the-ten-most-important-open-gaps) · [Research](#research-by-topic) · [Threats 2027–2030](#threats-20272030) · [Roadmap](#roadmap) · [What we will not do](#what-we-will-not-do-and-why) · [Signals to watch](#signals-to-watch) · [Sources](#sources-opened-on-4-december-2026)
 

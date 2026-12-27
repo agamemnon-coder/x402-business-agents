@@ -12,8 +12,10 @@ import { chipDate } from "../scripts/page-heroes/root.js";
 import { header } from "../scripts/changelog.js";
 import { pagePicture, stripTags, svgRules } from "../scripts/page-kit.js";
 import { READ_TOOLS } from "../cloud/src/claude/mcp.js";
+import { shieldsForm } from "../src/ui/ownBadges.js";
 
-const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+/** A page with its badges as shields.io's addresses: the notation these rules are written in (src/ui/ownBadges.ts). */
+const read = (p: string) => shieldsForm(readFileSync(new URL(`../${p}`, import.meta.url), "utf8"));
 const exists = (p: string) => existsSync(new URL(`../${p}`, import.meta.url));
 const flat = (s: string) => s.replace(/\s+/g, " ");
 
@@ -70,8 +72,8 @@ describe("the project group's page pictures and headers", () => {
     expect(md.startsWith('<div align="center">\n\n')).toBe(true);
     if (p.page === "CHANGELOG.md") expect(header([], "v1.6.0", "https://github.com/o/r", []).join("\n")).toContain(`</div>\n\n${pic}\n`);
     else {
-      expect({ page: p.page, top: md.startsWith(`${pageTop(p)}\n\n`) }).toEqual({ page: p.page, top: true });
-      expect({ page: p.page, same: withTop(md, p) === md }).toEqual({ page: p.page, same: true });
+      expect({ page: p.page, top: md.startsWith(`${shieldsForm(pageTop(p))}\n\n`) }).toEqual({ page: p.page, top: true });
+      expect({ page: p.page, same: shieldsForm(withTop(md, p)) === md }).toEqual({ page: p.page, same: true });
     }
     expect(lines[lines.indexOf(AFTER) + 1]).toBe("");
     expect(lines[lines.indexOf(AFTER) + 2]).toBe(pic);

@@ -8,6 +8,8 @@ import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { restyleBadges } from "../src/ui/badgeLook.js";
+import { shieldsForm } from "../src/ui/ownBadges.js";
+import { badgesOwned } from "./own-badges.js";
 import { nightCards } from "./agents-night-card.js";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -31,8 +33,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   for (const [f, svg] of Object.entries(nightCards(night))) writeFileSync(resolve(ROOT, f), svg);
   let changed = 0;
   for (const f of badgePages()) {
-    const was = readFileSync(resolve(ROOT, f), "utf8"), now = restyleBadges(was);
-    if (now !== was) { writeFileSync(resolve(ROOT, f), now); changed++; }
+    const was = readFileSync(resolve(ROOT, f), "utf8"), now = restyleBadges(shieldsForm(was));
+    if (now !== shieldsForm(was)) { writeFileSync(resolve(ROOT, f), now); changed++; }
   }
-  console.log(`badges: ${changed} pages changed`);
+  const own = badgesOwned(true);
+  console.log(`badges: ${changed} pages changed, ${own.missing.length} drawn`);
 }

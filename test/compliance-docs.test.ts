@@ -8,6 +8,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { blockOf, dashboardMarkdown, frameworksBlock, HONEST_LINE, statusCounts } from "../src/compliance/controls.js";
+import { shieldsForm } from "../src/ui/ownBadges.js";
 
 // v1.5.1: the technical documentation, the quality management outline, the literacy note, the transfers note and the
 // two templates (one folder down, so their header's paths go one level further up).
@@ -28,7 +29,7 @@ function files(dir: string, out: string[] = []): string[] {
 
 describe("the governance and compliance documents", () => {
   for (const f of NEW) it(`${f}: the house style's header, badges that are flat, and nothing claimed`, () => {
-    const md = read(f);
+    const md = shieldsForm(read(f));
     expect(md.startsWith('<div align="center">\n\n')).toBe(true);
     const head = md.slice(0, md.indexOf("</div>"));
     expect(head).toContain(`<picture><source media="(prefers-color-scheme: dark)" srcset="${up(f)}assets/brand/purser-mark-dark.svg"><img src="${up(f)}assets/brand/purser-mark.svg" alt="Purser"`);
@@ -65,7 +66,7 @@ describe("the generated blocks", () => {
   it("the dashboard on docs/compliance/README.md is the map's counts", () => {
     const block = blockOf(read("docs/compliance/README.md"), "dashboard");
     expect(block).toBe(dashboardMarkdown());
-    for (const c of statusCounts()) expect(block).toContain(`/badge/gap-${c.gap}-46596a`);
+    for (const c of statusCounts()) expect(shieldsForm(block)).toContain(`/badge/gap-${c.gap}-46596a`);
     // The palette, as classDef in the who-signs-what diagram and as the pie's colours.
     for (const colour of ["#5996f9", "#10b981", "#f59e0b", "#f43f5e", "#0ea5e9"]) expect(read("docs/compliance/README.md")).toContain(colour);
   });

@@ -9,9 +9,11 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { shieldsForm } from "../src/ui/ownBadges.js";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url)); // not URL.pathname: on Windows that is "/C:/...", no path
-const read = (p: string) => readFileSync(`${ROOT}${p}`, "utf8");
+/** A page with its badges as shields.io's addresses: the notation these rules are written in (src/ui/ownBadges.ts). */
+const read = (p: string) => shieldsForm(readFileSync(`${ROOT}${p}`, "utf8"));
 const exists = (p: string) => existsSync(`${ROOT}${p}`);
 
 /** The pages redesigned in the house style, each with the centred header. SUPPORT.md since 30 Nov, the owner asked for

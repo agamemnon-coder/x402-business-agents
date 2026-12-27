@@ -3481,7 +3481,7 @@ describe("the report: docs/zero-trust.md and docs/zero-trust/report.json", () =>
     walk(r);
     const all = texts.join("\n");
     // The header's HTML and badge image URLs (2 December, scripts/page-heroes/trust.ts) carry sizes and colours, not figures; their alt texts stay in.
-    const page = uncommented(renderMarkdown(r)).replace(/<[^>]*>/g, " ").replace(/\(https:\/\/[^)\s]*\)/g, "()");
+    const page = uncommented(renderMarkdown(r)).replace(/<[^>]*>/g, " ").replace(/\((?:https:\/\/|[\w./]*assets\/badges\/)[^)\s]*\)/g, "()");
     const printed = [...new Set([...page.matchAll(/\d+(?:[.,]\d+)*/g)].map((m) => m[0]))];
     expect(printed.length).toBeGreaterThan(20);
     for (const n of printed) expect(numbers.has(n) || all.includes(n), `${n} is printed on the page and is nowhere in the report`).toBe(true);

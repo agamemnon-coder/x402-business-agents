@@ -6,7 +6,7 @@
 
 **What personal data Purser processes and why, the impact assessment for the agents, how a person's rights are met, and where data goes outside the EU.**
 
-[![Version 1.0](https://img.shields.io/badge/version-1.0-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![GDPR Arts. 30, 35](https://img.shields.io/badge/GDPR-Arts._30%2C_35-007f78?style=flat-square&labelColor=0b1c2c)](controls.md#gdpr-regulation-eu-2016679)&nbsp;[![Transfer mechanisms: none recorded](https://img.shields.io/badge/transfer_mechanisms-none_recorded-46596a?style=flat-square&labelColor=0b1c2c)](#transfers-outside-the-eu)
+[![Version 1.0](../assets/badges/version-1.0-007f78.svg)](#document-control)&nbsp;[![Review by 2027-05-26](../assets/badges/review_by-2027--05--26-46596a.svg)](#document-control)&nbsp;[![GDPR Arts. 30, 35](../assets/badges/GDPR-Arts._30~2C_35-007f78.svg)](controls.md#gdpr-regulation-eu-2016679)&nbsp;[![Transfer mechanisms: none recorded](../assets/badges/transfer_mechanisms-none_recorded-46596a.svg)](#transfers-outside-the-eu)
 
 [Roles](#who-is-controller) · [Record](#record-of-processing-activities-art-30) · [DPIA](#dpia-for-the-agents-art-35) · [Rights](#data-subjects-rights) · [Transfers](#transfers-outside-the-eu) · [Breaches](#breaches)
 

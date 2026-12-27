@@ -6,7 +6,7 @@
 
 **No tracking cookies, no advertising, no cookie banner: the few cookies Purser sets are strictly necessary for a sign-in you start yourself, visitor counting is cookieless, and your browser keeps your settings on your own device.**
 
-[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Tracking cookies: none](https://img.shields.io/badge/tracking_cookies-none-007f78?style=flat-square&labelColor=0b1c2c)](#1-in-short)&nbsp;[![Nederlands](https://img.shields.io/badge/Nederlands-cookieverklaring-007f78?style=flat-square&labelColor=0b1c2c)](cookieverklaring.md)
+[![Template, not legal advice](../../assets/badges/template-not_legal_advice-46596a.svg)](#document-control)&nbsp;[![Reviewed by counsel: no](../../assets/badges/reviewed_by_counsel-no-46596a.svg)](#document-control)&nbsp;[![Tracking cookies: none](../../assets/badges/tracking_cookies-none-007f78.svg)](#1-in-short)&nbsp;[![Nederlands](../../assets/badges/Nederlands-cookieverklaring-007f78.svg)](cookieverklaring.md)
 
 </div>
 

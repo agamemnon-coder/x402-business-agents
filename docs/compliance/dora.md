@@ -6,7 +6,7 @@
 
 **Regulation (EU) 2022/2554, Chapters II to VI, article by article: what it requires, what Purser has (the file, the function, the test), the gap and the owner's action; and what a bank's DORA Art. 30 contract will ask of Purser as its ICT provider.**
 
-[![DORA: Chapters II to VI](https://img.shields.io/badge/DORA-Chapters_II_to_VI-007f78?style=flat-square&labelColor=0b1c2c)](#the-articles)&nbsp;[![Financial entity: no](https://img.shields.io/badge/financial_entity-no-46596a?style=flat-square&labelColor=0b1c2c)](#where-purser-stands)&nbsp;[![ICT provider: would be](https://img.shields.io/badge/ICT_provider-would_be-46596a?style=flat-square&labelColor=0b1c2c)](#purser-as-a-provider-to-financial-entities)&nbsp;[![Audited: no](https://img.shields.io/badge/audited-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](#where-purser-stands)
+[![DORA: Chapters II to VI](../assets/badges/DORA-Chapters_II_to_VI-007f78.svg)](#the-articles)&nbsp;[![Financial entity: no](../assets/badges/financial_entity-no-46596a.svg)](#where-purser-stands)&nbsp;[![ICT provider: would be](../assets/badges/ICT_provider-would_be-46596a.svg)](#purser-as-a-provider-to-financial-entities)&nbsp;[![Audited: no](../assets/badges/audited-no-46596a.svg)](#document-control)&nbsp;[![Money: test only](../assets/badges/money-test_only-007f78.svg)](#where-purser-stands)
 
 [Where Purser stands](#where-purser-stands) · [Sources](#sources) · [The articles](#the-articles) · [As a provider](#purser-as-a-provider-to-financial-entities) · [The gaps](#the-gaps-that-matter-most) · [How it is kept true](#how-it-is-kept-true)
 

@@ -9,7 +9,7 @@ import { AUDIT_STEPS, SECURITY_STEPS, STEP_WORDS } from "../cloud/src/pilotKeyPr
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { ADMIN_TOKEN, ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
-type P = { id: string; slug: string; name: string; key_until: string | null; started_at: string | null; invoices: number; held: number; signed: number; paid: number; last_seen: string | null };
+type P = { id: string; slug: string; name: string; key_until: string | null; started_at: string | null; invoices: number; held: number; signed: number; paid: number; last_seen: string | null; claude_micros: number };
 type Proposal = { id: string; terms_sha256: string; challenge: string };
 let c: TestCloud, A: TestTenant, B: TestTenant, unused = "";
 const phone = new FakeAuthenticator("platform");

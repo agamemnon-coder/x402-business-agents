@@ -6,7 +6,7 @@
 
 **How Purser uses AI: models read and propose, people and code decide, and no model output ever moves money.**
 
-[![Version 1.1](https://img.shields.io/badge/version-1.1-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-46596a?style=flat-square&labelColor=0b1c2c)](#review)&nbsp;[![ISO/IEC 42001 A.2.2](https://img.shields.io/badge/ISO%2FIEC_42001-A.2.2-007f78?style=flat-square&labelColor=0b1c2c)](controls.md#isoiec-420012023-annex-a-reference-controls)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](#scope)
+[![Version 1.1](../assets/badges/version-1.1-007f78.svg)](#document-control)&nbsp;[![Review by 2027-05-26](../assets/badges/review_by-2027--05--26-46596a.svg)](#review)&nbsp;[![ISO/IEC 42001 A.2.2](../assets/badges/ISO~2FIEC_42001-A.2.2-007f78.svg)](controls.md#isoiec-420012023-annex-a-reference-controls)&nbsp;[![Money: test only](../assets/badges/money-test_only-007f78.svg)](#scope)
 
 [Principle](#the-principle-no-model-output-moves-money) · [Scope](#scope) · [Roles](#roles) · [Oversight](#human-oversight) · [Acceptable use](#acceptable-use-of-claude-agents) · [Suppliers](#ai-suppliers) · [Review](#review)
 

@@ -14,6 +14,7 @@ import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { BADGE_INK, badgeColour } from "../src/ui/badgeLook.js";
+import { ownBadges } from "../src/ui/ownBadges.js";
 import { pagePicture } from "./page-kit.js";
 import { CHANGELOG_ALT } from "./page-heroes/project.js";
 
@@ -91,7 +92,7 @@ export function header(merged: Merged[], since: string, repo: string, order: str
       badge("Generated: npm run changelog", "generated", "npm run changelog", "2563eb", "scripts/changelog.ts"),
       `[![CI](${repo}/actions/workflows/ci.yml/badge.svg?branch=main)](${repo}/actions/workflows/ci.yml?query=branch%3Amain)`,
       badge("Test money only", "money", "test only", "d97706", "README.md#built-with"),
-    ].join("&nbsp;"), "",
+    ].map((b) => ownBadges(b, "CHANGELOG.md")).join("&nbsp;"), "",
     [latestAnchor ? `[Latest day](${latestAnchor})` : "", ...order.map((g) => `[${g.replace(/:.*$/, "")}](#${slug(g)})`), "[Releases](docs/releases/)", "[Roadmap](ROADMAP.md)", "[Contributing](CONTRIBUTING.md)"].filter(Boolean).join(" · "), "",
     "</div>", "",
     // 2 Dec 2026 (owner: the root pages with the same look as GOVERNANCE.md): the release timeline right under the header,
