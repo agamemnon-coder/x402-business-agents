@@ -43,6 +43,7 @@ export const FACTS = {
       { versions: ["v1.8.1"], date: "5 Dec 2026" },
       { versions: ["v1.9.0"], date: "12 Dec 2026" },
       { versions: ["v2.0.0"], date: "13 Dec 2026" },
+      { versions: ["v2.1.0"], date: "27 Dec 2026" },
     ],
     /** The numbered intents under "What the project intends to do", in order, as their bold titles begin. */
     intents: ["Close the list before real money", "Make the record checkable offline", "Release properly", "Grow beyond one maintainer", "Keep the evidence honest"],

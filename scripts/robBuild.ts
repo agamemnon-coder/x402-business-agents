@@ -1,7 +1,8 @@
 // The build of /rob's checks: src/rob/worker.ts and the product's own source files it imports, as one classic script for a
 // browser's Web Worker (scripts/rob-bundle.ts writes it; test/rob-bundle.test.ts holds the committed file to it).
 //
-// Three things are left out, because no check of a bill calls them: zod (only the agents' answers are parsed with it; the
+// Four things are left out, because no check of a bill on this page needs them: the reader of a row of headings (the page prints
+// its bills itself, one label a line: src/engine/composeText.ts), zod (only the agents' answers are parsed with it; the
 // stand-in throws when a schema is used), Node's modules (hashes of the runner; each stand-in throws when called), and the
 // wrapper around the proof verifier, which makes its code from a string: the page's policy refuses that, so the verifier's
 // text (PROOF_VERIFY_JS, as /verify runs it) goes in as code instead.
@@ -33,12 +34,17 @@ const verifier: Plugin = {
   },
 };
 
+const headings: Plugin = {
+  name: "heading-rows",
+  setup(b) { b.onLoad({ filter: /[\\/]src[\\/]ap[\\/]headingRows\.ts$/ }, () => ({ contents: `export const headingRows = () => "";`, loader: "js" })); },
+};
+
 export interface RobBundle { js: string; inputs: string[] }
 
 export async function robWorkerSource(): Promise<RobBundle> {
   const r = await build({
     absWorkingDir: ROOT, entryPoints: [resolve(ROOT, "src/rob/worker.ts")], bundle: true, format: "iife", platform: "browser", target: "es2022", minify: true, write: false,
-    metafile: true, logLevel: "silent", legalComments: "none", charset: "utf8", plugins: [only("schema", /^zod$/, SCHEMA_ONLY), only("node", /^node:/, NO_NODE), verifier],
+    metafile: true, logLevel: "silent", legalComments: "none", charset: "utf8", plugins: [only("schema", /^zod$/, SCHEMA_ONLY), only("node", /^node:/, NO_NODE), verifier, headings],
   });
   return { js: r.outputFiles[0]!.text, inputs: Object.keys(r.metafile.inputs) };
 }

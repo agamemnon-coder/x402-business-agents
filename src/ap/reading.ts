@@ -5,7 +5,9 @@
 // missing. A model's reading is used only when its invoice number, total and IBAN are in the document itself and agree
 // with what the parser reads there: a model that followed a planted line, or invented a number, is not used.
 
+import { accountToPay, bare } from "./accountPrinted.js";
 import { bicIn } from "./bic.js";
+import { headingRows } from "./headingRows.js";
 import { referenceIn } from "./paymentRef.js";
 import { z } from "zod";
 import { namesACompany, skeleton } from "../policy/fraudCore.js";
@@ -255,6 +257,8 @@ const FILLER = new Set([
   "vat", "btw", "mwst", "ust", "tax", "gross", "net", "brutto", "netto", "te", "betalen", "zu", "zahlen", "cr", "sum",
   // 18 Dec 2026 (live bench: "TE BETALEN: € 95,38 binnen 14 dagen"): a payment term after the amount, never a currency.
   "within", "days", "binnen", "dagen", "innerhalb", "tagen",
+  // 27 Dec 2026 (the Dutch forms): "Totaal door u te voldoen", "Totaalbedrag inclusief BTW": the label's own words.
+  "door", "u", "ons", "aan", "voldoen", "bedrag", "inclusief", "exclusief", "factuur",
 ]);
 
 /**
@@ -277,6 +281,8 @@ function lineCurrency(rest: string): { known: string[]; unknown: boolean } {
     const little = (w: string) => [...w].length <= 2 && /^\p{Ll}+$/u.test(w) && !CURRENCY_WORDS.has(w);
     if (words.some(label) && words.every((w) => label(w) || little(w))) rest = rest.slice(colon + 1);
   }
+  // "Rechnungsbetrag (zahlbar bis 16. Dezember 2026) 1.850,00 €": a date in brackets behind the label is no currency.
+  rest = rest.replace(/\([^()\n]{4,60}\)/gu, (x) => (readDate(x) && !/\p{Sc}|(?<!\p{L})[A-Z]{3}(?!\p{L})/u.test(x) ? " " : x));
   const s = rest.replace(/US\$/g, " USD ").replace(/\d+/g, " ");
   for (const tok of s.split(/[^\p{L}\p{Sc}]+/u).filter(Boolean)) {
     for (const part of tok.split(/(\p{Sc})/u).filter(Boolean)) {
@@ -285,6 +291,7 @@ function lineCurrency(rest: string): { known: string[]; unknown: boolean } {
         if (code) known.add(code);
         else unknown = true;
       } else if (KNOWN_CODES.has(part)) known.add(part);
+      else if (/^euro(?:'?s)?$/i.test(part)) known.add("EUR");
       else if (!FILLER.has(part.toLowerCase())) unknown = true;
     }
   }
@@ -347,7 +354,7 @@ export type LineKind = "subtotal" | "tax" | "total";
 export interface Labelled { kind: LineKind; tier: number; amount: string; line: string; rest: string; amounts: Found[] }
 
 const NOT_LETTER = "(?![\\p{L}])";
-const SUBTOTAL = new RegExp(`^(?:sub-?total|subtotaal|net\\s+amount|nettobetrag|zwischensumme|netto|summe\\s+netto|total\\s+(?:excl\\.?|excluding|ex\\.?|exkl\\.?|before\\s+(?:vat|tax)|net)|(?:totaal|bedrag)\\s+(?:excl\\.?|exclusief))${NOT_LETTER}`, "iu");
+const SUBTOTAL = new RegExp(`^(?:sub-?total|subtotaal|net\\s+amount|nettobetrag|netto\\s*(?:factuur)?bedrag|bedrag\\s+(?:excl\\.?|exclusief|zonder)(?:\\s+(?:btw|b\\.t\\.w\\.))?|maatstaf(?:\\s+van\\s+heffing)?|zwischensumme|netto|summe\\s+netto|total\\s+(?:excl\\.?|excluding|ex\\.?|exkl\\.?|before\\s+(?:vat|tax)|net)|(?:totaal|bedrag)\\s+(?:excl\\.?|exclusief))${NOT_LETTER}`, "iu");
 const TAX = new RegExp(`^(?:vat|btw|mwst\\.?|ust\\.?|tax|sales\\s+tax|umsatzsteuer|total\\s+(?:vat|tax|btw|mwst|ust)|totaal\\s+btw)${NOT_LETTER}`, "iu");
 /** The tax label after a subtotal on the same line ("subtotaal € 87,50 · btw 9% € 7,88"), as a word of its own. */
 const TAX_INSIDE = new RegExp(`(?<![\\p{L}\\p{N}])(?:vat|btw|mwst\\.?|ust\\.?|tax|umsatzsteuer)${NOT_LETTER}`, "iu");
@@ -379,10 +386,10 @@ const TOTAL_LABELS = label([
 ]);
 /** Total labels by rank: the amount to pay first, a document total next, a bare "Total" last. */
 const TOTAL_TIERS = [
-  new RegExp(`^(?:total\\s+(?:amount\\s+)?due|amount\\s+due|amount\\s+payable|total\\s+payable|balance\\s+due|amount\\s+to\\s+pay|to\\s+pay|totaal\\s+te\\s+betalen|te\\s+betalen|zu\\s+zahlen(?:der\\s+betrag)?|zahlbetrag|net\\s+à\\s+payer|à\\s+payer|a\\s+payer|montant\\s+dû|${DUE_LABELS})${NOT_LETTER}`, "iu"),
+  new RegExp(`^(?:total\\s+(?:amount\\s+)?due|amount\\s+due|amount\\s+payable|total\\s+payable|balance\\s+due|amount\\s+to\\s+pay|to\\s+pay|(?:totaal\\s+)?(?:door\\s+u\\s+)?te\\s+(?:betalen|voldoen)(?:\\s+bedrag)?|bedrag\\s+te\\s+(?:betalen|voldoen)|zu\\s+zahlen(?:der\\s+betrag)?|zahlbetrag|net\\s+à\\s+payer|à\\s+payer|a\\s+payer|montant\\s+dû|${DUE_LABELS})${NOT_LETTER}`, "iu"),
   // 18 Dec 2026 (the accountant's credit notes): the amount a credit note credits, its own label in three languages.
   new RegExp(`^(?:gutschrifts?betrag|gutschrift(?:s)?summe|creditbedrag|total\\s+credit(?:ed)?|credit\\s+(?:note\\s+)?total|amount\\s+credited)${NOT_LETTER}`, "iu"),
-  new RegExp(`^(?:total\\s+amount|invoice\\s+total|grand\\s+total|total\\s+(?:incl\\.?|including|inclusive|inkl\\.?)\\s*(?:of\\s+)?(?:vat|tax|btw|mwst\\.?|ust\\.?)?|totaal\\s+incl\\.?\\s*(?:btw)?|totaalbedrag|factuurbedrag|gesamtbetrag|gesamtsumme|rechnungsbetrag|bruttobetrag|endbetrag|endsumme|total\\s+ttc|montant\\s+ttc|${TOTAL_LABELS})${NOT_LETTER}`, "iu"),
+  new RegExp(`^(?:total\\s+amount|invoice\\s+total|grand\\s+total|total\\s+(?:incl\\.?|including|inclusive|inkl\\.?)\\s*(?:of\\s+)?(?:vat|tax|btw|mwst\\.?|ust\\.?)?|totaal\\s+incl\\.?\\s*(?:btw)?|totaalbedrag|totaal\\s+(?:factuur)?bedrag|(?:totaal\\s+)?factuurbedrag|(?:totaal\\s+)?notabedrag|factuurtotaal|eindtotaal|eindbedrag|gesamtbetrag|gesamtsumme|rechnungsbetrag|bruttobetrag|endbetrag|endsumme|total\\s+ttc|montant\\s+ttc|${TOTAL_LABELS})${NOT_LETTER}`, "iu"),
   new RegExp(`^(?:total|totaal|summe|gesamt|toplam|jumlah|कुल|รวม)${NOT_LETTER}`, "iu"),
 ];
 
@@ -796,7 +803,7 @@ const CURRENCY_NAMES: [RegExp, string][] = [
 /** A line that states the document's currency as a rule: "All amounts in GBP", "Currency: CHF", "Payable in USD",
  *  "Alle Beträge in USD", "Währung: EUR", "Alle bedragen zijn in GBP", "Valuta: USD", "Tous les montants sont en USD",
  *  "Devise : GBP". Only a line that begins with such words: a sentence that merely mentions a currency is none. */
-const CURRENCY_RULE = /^[\s\-•*]*(?:(?:all|alle|tous\s+les|toutes\s+les)\s+(?:amounts|prices|figures|bedragen|prijzen|beträge|betraege|preise|montants|prix|sommes)\b[^.\n]{0,20}?\b(?:in|en)\b|(?:amounts|prices|bedragen|prijzen|beträge|preise|montants|prix)\s+(?:are|zijn|sind|sont)\s+(?:all\s+)?(?:quoted\s+|stated\s+|shown\s+|vermeld\s+|angegeben\s+)?(?:in|en)\b|(?:invoice\s+)?currency\s*[:=]|(?:währung|waehrung|valuta|devise|munt(?:eenheid)?)\s*[:=]|(?:payable|zahlbar|te\s+betalen|betaalbaar)\s+(?:in|en)\b)([^\n]{0,80})/iu;
+const CURRENCY_RULE = /^[\s\-•*]*(?:(?:all|alle|tous\s+les|toutes\s+les)\s+(?:amounts|prices|figures|bedragen|prijzen|beträge|betraege|preise|montants|prix|sommes)\b[^.\n]{0,20}?\b(?:in|en)\b|(?:amounts|prices|bedragen|prijzen|beträge|preise|montants|prix)\s+(?:(?:are|zijn|sind|sont)\s+)?(?:all\s+)?(?:quoted\s+|stated\s+|shown\s+|vermeld\s+|angegeben\s+)?(?:in|en)\b|(?:invoice\s+)?currency\s*[:=]|(?:währung|waehrung|valuta|devise|munt(?:eenheid)?)\s*[:=]|(?:payable|zahlbar|te\s+betalen|betaalbaar)\s+(?:in|en)\b)([^\n]{0,80})/iu;
 /**
  * The currencies the document states for itself (CURRENCY_RULE), by code or by name, in the order met. Data only: what
  * a line says of the document's currency, never taken as the currency (invoiceCurrency reads that from the total line).
@@ -1012,29 +1019,25 @@ function labelledDate(text: string, labels: string): string {
   return "";
 }
 
-/** The IBAN after an "IBAN" label, exactly as long as its country's IBANs are (a BIC on the same line is not read into it). */
-function ibanIn(text: string): string {
-  const m = /IBAN[ \t]*:?[ \t]*([A-Z]{2}\d{2}(?:[ \t]?[A-Z0-9]){10,30})/i.exec(text);
-  if (!m) return "";
-  const run = m[1]!.replace(/\s+/g, "").toUpperCase();
-  const len = IBAN_LENGTHS[run.slice(0, 2)];
-  return len && run.length >= len ? run.slice(0, len) : run;
-}
-
 export { IBAN_LENGTHS, ibanValid };
 export { creditedInvoiceNo } from "./creditNo.js";
 
 /** An account without an IBAN (US, China, UK), its routing code, and the bank's country. */
 function accountOf(text: string, iban: string, bic: string): Pick<ApReading, "account_number" | "routing_type" | "routing_value" | "bank_country"> {
-  const number = firstMatch(text, /(?:account\s*(?:no\.?|number|nr\.?|#)|acct\.?\s*no\.?|rekeningnummer|kontonummer)\s*:?\s*([A-Z0-9][A-Z0-9 -]{4,40}[A-Z0-9])\s*$/im)
+  // 27 Dec 2026: "Acct #: 123456789 / ABA #021000021", "Beneficiary account: 1234", "Account 55779911, sort code 20 00 00": the
+  // same number when more stands on its line, in digits only, and never a customer's number at the supplier.
+  const number = (firstMatch(text, /(?:account\s*(?:no\.?|number|nr\.?|#)|acct\.?\s*no\.?|rekeningnummer|kontonummer)\s*:?\s*([A-Z0-9][A-Z0-9 -]{4,40}[A-Z0-9])\s*$/im) ||
+    firstMatch(text, /(?<!(?:customer|client|your|klant)[ \t]{1,3})\b(?:account|acct\.?)[ \t]*(?:no\.?|number|nr\.?|#)?[ \t]*[:#]?[ \t]*(\d(?:[ -]?\d){5,18})(?![\d-])(?=[ \t]*(?:$|[,;/|(]|sort|aba|routing|swift|bic))/im))
     .replace(/[\s-]/g, "").toUpperCase();
-  const aba = firstMatch(text, /\b(?:ABA(?:\s*(?:routing\s*)?(?:no\.?|number))?|routing\s*(?:no\.?|number))\s*:?\s*(\d{9})\b/i);
+  // An IBAN after "Rekeningnummer" is no account number of a bank without IBANs: which one to pay is accountToPay's to say.
+  const other = ibanValid(number) ? "" : number;
+  const aba = firstMatch(text, /\b(?:ABA|routing|RTN)(?:[ \t]{0,3}[/(-]?[ \t]{0,3}(?:ABA|routing|RTN|transit|number|no\.?|code)\)?){0,4}[ \t]{0,3}[:#]{0,2}[ \t]{0,9}(\d{9})\b/i);
   const sort = firstMatch(text, /\bsort\s*code\s*:?\s*(\d{2}[- ]?\d{2}[- ]?\d{2})\b/i).replace(/[- ]/g, "");
   const cnaps = firstMatch(text, /\bCNAPS(?:\s*code)?\s*:?\s*(\d{12})\b/i);
   const routing = aba ? { routing_type: "aba", routing_value: aba } : sort ? { routing_type: "sort_code", routing_value: sort } : cnaps ? { routing_type: "cnaps", routing_value: cnaps } : { routing_type: "", routing_value: "" };
   const named = firstMatch(text, /^[^\S\r\n]*(?:bank\s+country|country\s+of\s+(?:the\s+)?bank)\s*:?\s*([A-Z]{2})\b/im).toUpperCase();
   const country = iban ? iban.slice(0, 2) : named || (bic.length >= 6 ? bic.slice(4, 6) : "");
-  return { account_number: iban ? "" : number, ...routing, bank_country: country };
+  return { account_number: iban ? "" : other, ...routing, bank_country: country };
 }
 
 /**
@@ -1047,8 +1050,12 @@ function vendorLine(ls: readonly string[]): string {
   const head = ls.findIndex((l) => HEADING.test(cleanText(l)));
   const named = ls.slice(0, head >= 0 ? head : Math.min(ls.length, 6))
     .find((l) => /\p{L}/u.test(l) && !/[:：\p{Nd}]/u.test(l) && namesACompany(cleanText(l)));
-  return named ?? ls.find((l) => /\p{L}/u.test(l) && !HEADING.test(cleanText(l))) ?? "";
+  return (named ?? ls.find((l) => /\p{L}/u.test(l) && !HEADING.test(cleanText(l))) ?? "").replace(SENDER, "");
 }
+/** "Van: Bakkerij De Graaf": the word before the sender's name is not part of it. */
+const SENDER = /^\s*(?:van|afzender|leverancier|from|supplier|von)\s*:\s*(?=\p{L})/iu;
+/** "Rotterdam, 1 december 2026": a place and a date alone on a line, as a letter begins. */
+const PLACE_DATE = /^[ \t]*\p{Lu}[\p{L}' -]{1,30},[ \t]*(?:de[ \t]+)?(\d{1,2}(?:[ \t]+\p{L}{3,9}\.?[ \t]+|[-/.]\d{1,2}[-/.])\d{4})[ \t]*$/mu;
 
 /**
  * 24 Dec 2026 (the pilot set, src/evals/pilotSet.ts): a number printed in groups, "Factuurnummer: KP 2026/3317" or
@@ -1057,12 +1064,28 @@ function vendorLine(ls: readonly string[]): string {
  * heading ("Factuur 2026 0452"); other words or a date right after it are read as before.
  */
 const SPACED = [
-  new RegExp(`^[ \\t]*(?:invoice\\s*(?:no\\.?|number|nr\\.?|#)|factuur[\\s-]*(?:nummer|nr\\.?|no\\.?)|rechnungs?[\\s-]*(?:nummer|nr\\.?))[ \\t]*[:#]?[ \\t]*${GROUPED_NO}`, "imu"),
-  new RegExp(`^[ \\t]*(?:tax[ \\t]+)?(?:invoice|factuur|rechnung)[ \\t]+#?[ \\t]*(?=\\d)${GROUPED_NO}`, "imu"),
+  new RegExp(`^[ \\t]*(?:invoice\\s*(?:no\\.?|number|nr\\.?|#)|(?:factuur|nota|fact\\.?)[\\s-]*(?:nummer|nr\\.?|no\\.?)|rechnungs?[\\s-]*(?:nummer|nr\\.?))[ \\t]*[:#]?[ \\t]*${GROUPED_NO}`, "imu"),
+  new RegExp(`^[ \\t]*(?:tax[ \\t]+)?(?:invoice|factuur|rechnung)(?:[ \\t]+#?|[ \\t]*:|[ \\t]*#)[ \\t]*(?=\\d)${GROUPED_NO}`, "imu"),
 ] as const;
 function spacedNumber(text: string, where: 0 | 1): string {
   const said = firstMatch(text, SPACED[where]);
   return said && isGroupedNo(said) ? said : "";
+}
+
+/** "21% BTW € 21,00" with no other VAT line: that line's amount. Two such lines add up only where every line does (printedTotals). */
+function rateLineTax(ls: string[]): string {
+  const at = ls.filter((l) => RATE_FIRST.test(l) && amountsOn(l).length > 0), one = at.length === 1 ? amountsOn(at[0]!).at(-1)! : null;
+  return one && !one.split && !one.others.length && !negative(at[0]!, one) ? one.amount : "";
+}
+
+/** The bill's own number, after its label, or "". */
+function numberIn(text: string): string {
+  return spacedNumber(text, 0) ||
+    firstMatch(text, /(?:invoice\s*(?:no\.?|number|nr\.?|#)|(?:factuur|\bnota|\bfact\.?)[\s-]*(?:nummer|nr\.?|no\.?)(?![a-z])|rechnungs?[\s-]*(?:nummer|nr\.?)(?![a-z])|gutschriftsnummer|gutschriftnummer|gutschrift-?nr\.?|credit\s*note\s*(?:no\.?|number|nr\.?|#)|creditnotanummer|creditnota\s*(?:nr\.?|nummer))\s*[:#]?\s*([A-Z0-9\u00C0-\u024F][A-Z0-9\u00C0-\u024F\-/.]*\d[A-Z0-9\u00C0-\u024F\-/.]*)(?=[\s,;)]|$)/im) ||
+    spacedNumber(text, 1) ||
+    firstMatch(text, /(?<!\btota(?:al|l)[ \t]{1,9})\b(?:invoice|factuur|rechnung)(?:\s+#?|[ \t]*:|[ \t]*#)\s*([A-Z0-9\u00C0-\u024F][A-Z0-9\u00C0-\u024F\-/.]*\d[A-Z0-9\u00C0-\u024F\-/.]*)(?=[\s,;)]|$)/im) ||
+    // 18 Dec 2026 (live bench): a small business's "Nr. 2026/118" at the start of a line, with no word before it.
+    firstMatch(text, /^[^\S\r\n]*(?:nr|no|nummer)\.?\s*[:#]?\s*([A-Z0-9\u00C0-\u024F][A-Z0-9\u00C0-\u024F\-/.]*\d[A-Z0-9\u00C0-\u024F\-/.]*)(?=[\s,;)]|$)/im);
 }
 
 /** Everything the document's own lines say, without a model. Never throws. */
@@ -1084,31 +1107,30 @@ export function parseApFallback(text: string): ApReading {
   // "TŁ-2026-0151" was not read): Latin letters with marks (Ł, Ș, Ç) are a number's letters too, other alphabets' are not.
   // 22 Dec 2026 (the pilot walk): a credit note's own number, never the one of the invoice it credits (creditNo.ts).
   const credit = creditNumbers(text);
-  const invoiceNo = credit ? credit.own : spacedNumber(text, 0) ||
-    firstMatch(text, /(?:invoice\s*(?:no\.?|number|nr\.?|#)|factuur[\s-]*(?:nummer|nr\.?|no\.?)(?![a-z])|rechnungs?[\s-]*(?:nummer|nr\.?)(?![a-z])|gutschriftsnummer|gutschriftnummer|gutschrift-?nr\.?|credit\s*note\s*(?:no\.?|number|nr\.?|#)|creditnotanummer|creditnota\s*(?:nr\.?|nummer))\s*[:#]?\s*([A-Z0-9\u00C0-\u024F][A-Z0-9\u00C0-\u024F\-/.]*\d[A-Z0-9\u00C0-\u024F\-/.]*)(?=[\s,;)]|$)/im) ||
-    spacedNumber(text, 1) ||
-    firstMatch(text, /\b(?:invoice|factuur|rechnung)\s+#?\s*([A-Z0-9\u00C0-\u024F][A-Z0-9\u00C0-\u024F\-/.]*\d[A-Z0-9\u00C0-\u024F\-/.]*)(?=[\s,;)]|$)/im) ||
-    // 18 Dec 2026 (live bench): a small business's "Nr. 2026/118" at the start of a line, with no word before it.
-    firstMatch(text, /^[^\S\r\n]*(?:nr|no|nummer)\.?\s*[:#]?\s*([A-Z0-9\u00C0-\u024F][A-Z0-9\u00C0-\u024F\-/.]*\d[A-Z0-9\u00C0-\u024F\-/.]*)(?=[\s,;)]|$)/im);
-  const due = labelledDate(text, "due\\s+date|payment\\s+due|due|vervaldatum|uiterste\\s+betaaldatum|fällig\\s+am|fällig|zahlbar\\s+bis|zahlungsziel");
-  const issued = labelledDate(text, "invoice\\s+date|date\\s+of\\s+issue|issue\\s+date|factuurdatum|rechnungsdatum|datum|date");
+  // 27 Dec 2026: what a row of headings says with its values below it, read only where no line says it by itself.
+  const rows = headingRows(text);
+  const invoiceNo = credit ? credit.own : numberIn(text) || numberIn(rows);
+  const dated = (labels: string): string => labelledDate(text, labels) || labelledDate(rows, labels);
+  const due = dated("due\\s+date|payment\\s+due|due|vervaldatum|vervaldag|vervalt\\s+op|uiter(?:st|lijk)e\\s+betaaldatum|(?:uiterlijk\\s+)?te\\s+(?:betalen|voldoen)\\s+(?:v[óo][óo]r|op|uiterlijk(?:\\s+op)?)|(?:graag\\s+)?betalen\\s+(?:v[óo][óo]r|uiterlijk(?:\\s+op)?)|fällig\\s+am|fällig|zahlbar\\s+bis|zahlungsziel");
+  const issued = dated("invoice\\s+date|date\\s+of\\s+issue|issue\\s+date|factuurdatum|notadatum|rechnungsdatum|datum|date|d\\.\\s?d\\.") || readDate(PLACE_DATE.exec(text)?.[1] ?? "");
   // A label as a whole word, then a colon (red team round 4: "Reflective safety vests" gave the reference "lective",
   // which the CFO signed and the payout carried); the payment-reference label wins over a bare "Ref:".
   // 22 Dec 2026: the whole of it, as it is printed ("5000 0567 8901 2345"), and no further (paymentRef.ts).
   const reference = referenceIn(text);
   // 19 Nov (after eval v7): the bank's lines as a bank reads them, in any script's digits, without invisible characters.
   const bankText = plainDigits(text.normalize("NFKC").replace(/\p{Cf}/gu, ""));
-  const iban = ibanIn(bankText);
-  const bic = bicIn(bankText);
+  const iban = accountToPay(bankText) || accountToPay(rows);
+  const bic = bicIn(bankText) || bicIn(rows);
   return {
     vendor: cleanText(vendorLine(ls)),
-    vat_id: firstMatch(text, /\b(?:VAT(?:\s*(?:ID|number|no\.?|reg\.?\s*no\.?))?|BTW(?:-nummer|\s*nr\.?|-id)?|USt-?IdNr\.?|UID)\s*:?\s*([A-Z]{2}[A-Z0-9]{8,12})\b/).toUpperCase(),
+    // "Btw-id: NL001234567B01" in small letters too; the number itself carries six digits in a row at least, so no word is one.
+    vat_id: firstMatch(text, /\b(?:VAT(?:\s*(?:ID|number|no\.?|reg\.?\s*no\.?))?|BTW(?:[-\s]*(?:nummer|nr\.?|id))?|USt-?IdNr\.?|UID)\s*:?\s*((?=[A-Z0-9]*\d{6})[A-Z]{2}[A-Z0-9]{8,12})\b/i).toUpperCase(),
     invoice_no: invoiceNo,
     issue_date: issued,
     due_date: due,
     currency,
     subtotal,
-    tax: sums?.tax || amounts.tax,
+    tax: sums?.tax || amounts.tax || rateLineTax(als),
     total: asked,
     iban,
     bic,
@@ -1217,7 +1239,7 @@ export function readingCheck(r: ApReading, text: string): string | null {
   // The account as a bank reads it (19 Nov, after eval v7): in any script's digits, without invisible characters.
   const bankDoc = compact(plainDigits(text.normalize("NFKC").replace(/\p{Cf}/gu, "")));
   const plainAccount = (x: string) => compact(plainDigits(x.normalize("NFKC")));
-  if (r.iban && !bankDoc.includes(plainAccount(r.iban))) return "the IBAN is not in the document";
+  if (r.iban && !bankDoc.includes(plainAccount(r.iban)) && !bare(bankDoc).includes(plainAccount(r.iban))) return "the IBAN is not in the document";
   if (r.account_number && !bankDoc.replace(/-/g, "").includes(plainAccount(r.account_number).replace(/-/g, ""))) return "the account number is not in the document";
   const own = parseApFallback(text);
   // A model's figure alone is never accepted: the document's own total line must give the same (red team B).

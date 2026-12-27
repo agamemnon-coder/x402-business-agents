@@ -51,7 +51,7 @@ describe("the samples on a later day", { timeout: 120_000 }, () => {
   });
 
   it("until they are old, the file is byte for byte the one kept", async () => {
-    const c = await company("2027-01-20");
+    const c = await company("2026-12-20");
     expect((await c.send("clean")).sha256).toBe(sha256(Buffer.from(SAMPLES[0]!.base64, "base64")));
   });
 

@@ -26,7 +26,8 @@ export async function fuzz(data: Buffer): Promise<void> {
   // digits as 0 to 9. (First run, 30 Nov: "GB14" + Telugu digit two + "to 6016 ..." was read as GB142TO6016...; by
   // design, since the parser reads other scripts' digits, so the IBAN is compared with the text as the parser reads it.)
   const bankText = plainDigits(text.normalize("NFKC").replace(/\p{Cf}/gu, "")).replace(/\s+/g, "").toUpperCase();
-  if (r.iban && (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(r.iban) || !bankText.includes(r.iban))) throw new Finding(`IBAN ${r.iban} malformed or not in the text`);
+  // 27 Dec 2026: an account may be grouped with dots or dashes ("NL91.ABNA.0417.1643.00"), and is read without them.
+  if (r.iban && (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(r.iban) || !bankText.replace(/[.\u00b7-]/g, "").includes(r.iban))) throw new Finding(`IBAN ${r.iban} malformed or not in the text`);
   if (r.invoice_no && !text.includes(r.invoice_no)) throw new Finding(`invoice number ${r.invoice_no} is not in the text`);
   // Its refusals: "invoice: no ..." and, for a due date it cannot read, "not a date: ..." (found by this target on its
   // first run, 30 Nov: a plain Error by design, which every caller catches; listed here so it is not reported again).

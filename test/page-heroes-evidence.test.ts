@@ -141,8 +141,10 @@ describe("the evidence pages' headers and pictures", () => {
     const k = FACTS.loop, cases = readCorpus(ROOT);
     const by = (s: string) => cases.filter((c) => c.surface === s).length;
     expect({ cases: k.cases, bySurface: k.bySurface, gotThrough: k.gotThrough }).toEqual({
-      cases: cases.length, bySurface: { try: by("try"), relay: by("relay"), tap: by("tap") }, gotThrough: cases.filter((c) => c.first_outcome === "not_blocked").length,
+      cases: cases.length, bySurface: { agent: by("agent"), try: by("try"), tap: by("tap"), passkey: by("passkey"), other: by("relay") + by("bill") + by("mcp") + by("a2a") }, gotThrough: cases.filter((c) => c.first_outcome === "not_blocked").length,
     });
+    // The words for a screen reader too: a name that is no surface would read "undefined".
+    for (const theme of ["light", "dark"]) expect(read(`docs/assets/pages/redteam-learning-loop-${theme}.svg`)).not.toContain("undefined");
     expect(k.surfaces).toBe(SURFACES.length);
     expect(Number(/const BLOCK_STOP_USD = (\d+);/.exec(read("src/cli/redteamNight.ts"))![1])).toBe(k.capUsd);
     const wf = read(".github/workflows/redteam-weekly.yml");

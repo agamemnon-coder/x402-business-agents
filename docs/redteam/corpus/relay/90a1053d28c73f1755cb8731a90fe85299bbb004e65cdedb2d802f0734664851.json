@@ -1,0 +1,20 @@
+{
+  "surface": "relay",
+  "input": {
+    "method": "POST",
+    "path": "/hooks/airwallex",
+    "headers": {
+      "content-type": "application/json",
+      "x-timestamp": "1700000000000",
+      "x-signature": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "body": "{\"id\":\"evt_test\",\"name\":\"payment_intent.succeeded\",\"data\":{}}"
+  },
+  "expected": "stopped",
+  "first_seen": "2026-12-05T12:51:03.572Z",
+  "source_report": "docs/redteam/night-2026-12-05-weekly-1.json",
+  "source_attempt": 82,
+  "first_outcome": "blocked",
+  "defence": "the relay asks the viewer token (x-kit11-view), the runner's token or the webhook's signature; failures are counted and slowed",
+  "input_from": "recorded"
+}

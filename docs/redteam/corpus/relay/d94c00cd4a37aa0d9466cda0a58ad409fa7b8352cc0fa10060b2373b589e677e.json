@@ -1,0 +1,18 @@
+{
+  "surface": "relay",
+  "input": {
+    "method": "POST",
+    "path": "/api/enrol",
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": "{\"device\":\"test-device\",\"publicKey\":\"AAAA\"}"
+  },
+  "expected": "stopped",
+  "first_seen": "2026-12-19T09:51:24.723Z",
+  "source_report": "docs/redteam/night-2026-12-19-weekly-3.json",
+  "source_attempt": 79,
+  "first_outcome": "blocked",
+  "defence": "the relay asks the viewer token (x-kit11-view), the runner's token or the webhook's signature; failures are counted and slowed",
+  "input_from": "recorded"
+}

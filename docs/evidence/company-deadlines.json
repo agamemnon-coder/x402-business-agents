@@ -95,17 +95,6 @@
       "source": "docs/evidence/dependency-provenance.json"
     },
     {
-      "id": "proof:fuzzing",
-      "kind": "proof",
-      "title": {
-        "en": "Run the random-input tests again",
-        "nl": "Draai de tests met willekeurige invoer opnieuw"
-      },
-      "due": "2027-03-15",
-      "when": "Last on 2026-12-13; good for 92 days; npm run fuzz",
-      "source": "docs/evidence/fuzzing.json"
-    },
-    {
       "id": "review:docs/compliance/cra-vulnerability-reporting.md",
       "kind": "review",
       "title": {
@@ -181,6 +170,17 @@
       "due": "2027-03-24",
       "when": "24 March 2027, and when a trigger below is near",
       "source": "docs/compliance/nis2.md"
+    },
+    {
+      "id": "proof:fuzzing",
+      "kind": "proof",
+      "title": {
+        "en": "Run the random-input tests again",
+        "nl": "Draai de tests met willekeurige invoer opnieuw"
+      },
+      "due": "2027-03-29",
+      "when": "Last on 2026-12-27; good for 92 days; npm run fuzz",
+      "source": "docs/evidence/fuzzing.json"
     },
     {
       "id": "proof:redteam-api",

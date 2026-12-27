@@ -287,7 +287,7 @@ async function printing() {
 async function forced() {
   const { p, close } = await w.open(browser, { forcedColors: "active" });
   await p.goto(`${O}/approve/${w.waiting[3]!.proposal!.id}`); await p.waitForSelector("#av-approve"); await p.focus("#av-approve");
-  const look = async (sel: string) => p.evaluate(`(() => { const s = getComputedStyle(document.querySelector(${JSON.stringify(sel)})); return { border: parseFloat(s.borderTopWidth), style: s.borderTopStyle, outline: s.outlineStyle }; })()`) as Promise<{ border: number; style: string; outline: string }>;
+  const look = async (sel: string) => p.evaluate((q) => { const s = getComputedStyle(document.querySelector(q)!); return { border: parseFloat(s.borderTopWidth), style: s.borderTopStyle, outline: s.outlineStyle }; }, sel) as Promise<{ border: number; style: string; outline: string }>;
   const a = await look("#av-approve"); ok(a.border >= 1 && a.style !== "none" && a.outline !== "none", `approval screen in forced colours: the button has an edge and its focus a ring (${JSON.stringify(a)})`);
   await open(p, `#/invoices/${w.waiting[3]!.id}`, "#pay .acts .btn.sign"); await p.focus("#pay .acts .btn.sign");
   const b = await look("#pay .acts .btn.sign"); ok(b.border >= 1 && b.style !== "none" && b.outline !== "none", `console in forced colours: the button has an edge and its focus a ring (${JSON.stringify(b)})`);

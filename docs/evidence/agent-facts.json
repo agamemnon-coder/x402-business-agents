@@ -1,6 +1,6 @@
 {
   "schema": "purser.agent-facts/v1",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "about": {
     "name": "Purser",
     "alternate_names": [
@@ -38,9 +38,9 @@
     {
       "id": "version",
       "claim": "The latest version of Purser in the repository",
-      "value": "2.0.0",
+      "value": "2.1.0",
       "record": "package.json",
-      "record_sha256": "1cd2e8223105e7f93f6fe912a9d0f7ed7398038ecfcc98089fe1c521037b56ea"
+      "record_sha256": "13919d65ed8a77ddea412531a9a4bdcf408473411b70902f06b7bd30160549a8"
     },
     {
       "id": "attacks-stopped",
@@ -89,14 +89,14 @@
       "claim": "Cryptographic assets in Purser's CBOM (CycloneDX)",
       "value": 51,
       "record": "docs/security/cbom.cdx.json",
-      "record_sha256": "3bcd56dea63e3e65a3a5dde31ba8222082a050f62a1dcb7d31c7484f61a6aafb"
+      "record_sha256": "5e80502c16c349343e1d2bbceedf47cf0f392d80ff4b1353b0b9b0ca989b44ef"
     },
     {
       "id": "fuzz-runs",
       "claim": "The latest full fuzzing run: properties, runs, failures",
       "value": "17 properties, 315305 runs, 0 failed",
       "record": "docs/evidence/fuzzing.json",
-      "record_sha256": "69c77e03d07a1c71a0aeff1fbafefc563c8ebd3229732e0496d80347bb3872d0"
+      "record_sha256": "b6b2488fe3ce0664ecc87550e10948b462933e3c729c8e965b849325b24dbcd1"
     },
     {
       "id": "checklist-done",
@@ -110,7 +110,7 @@
       "claim": "What Purser is, and what it is not",
       "value": "Purser (purseragent.com) is software for companies: AI agents that pay supplier invoices within the CFO's limits. Not the ship's officer called a purser.",
       "record": "llms.txt",
-      "record_sha256": "f82ed546b3dacf71098bdd8f214469e21cf2fb9c5e81a7b8b56f1843b9b871eb"
+      "record_sha256": "9d6f248674dc1b92c0a18d3926607921e9856ed87485ecd4d1b1fcf7f4de23cc"
     },
     {
       "id": "awards",
@@ -131,8 +131,8 @@
       "claim": "Money in Purser so far",
       "value": "test money only: the Airwallex sandbox and the Alta testnet; no real payment, no customer yet",
       "record": "llms.txt",
-      "record_sha256": "f82ed546b3dacf71098bdd8f214469e21cf2fb9c5e81a7b8b56f1843b9b871eb"
+      "record_sha256": "9d6f248674dc1b92c0a18d3926607921e9856ed87485ecd4d1b1fcf7f4de23cc"
     }
   ],
-  "bundle_sha256": "65312fef7be0d7512d8d1f791d18d81149864dd3d949a348ac26c620b1d3b11a"
+  "bundle_sha256": "57cb990267d97178a098bbe730ca283dd8651fee5bf57b1dc0fe27e9475e64ca"
 }
