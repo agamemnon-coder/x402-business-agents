@@ -74,8 +74,8 @@ async function admin(id = "ops-books", scopes: ("read" | "recovery" | "tenants")
   const reg = await ask("register"), xy = (h: string) => Buffer.from(h.slice(2), "hex").toString("base64url");
   expect((await c.req("POST", "/v1/admin/passkey", { key: k.key, body: { challenge_id: reg.challenge_id, credential_id: pk.credential_id, x: xy(pk.pk.key.qx), y: xy(pk.pk.key.qy), assertion: signInAssertion(pk, reg.challenge) } })).status).toBe(201);
   const up = async () => { const ch = await ask("step-up"); return (await c.req("POST", "/v1/admin/step-up", { key: k.key, body: { challenge_id: ch.challenge_id, credential_id: pk.credential_id, assertion: signInAssertion(pk, ch.challenge) } })).json.step_up as string; };
-  const call = async (method: string, path: string, body?: unknown) => c.req(method, path, { key: k.key, body, headers: { [ADMIN_STEP_UP_HEADER]: await up() } });
-  return { key: k.key, plan: () => call("GET", `/v1/admin/tenants/${t.id}/books`), repair: (body: unknown) => call("POST", `/v1/admin/tenants/${t.id}/books/repair`, body), companies: () => call("GET", "/v1/admin/companies") };
+  const call = async (method: string, path: string, body?: unknown, stepUp?: string) => c.req(method, path, { key: k.key, body, headers: { [ADMIN_STEP_UP_HEADER]: stepUp ?? await up() } });
+  return { key: k.key, up, ask, pk, plan: () => call("GET", `/v1/admin/tenants/${t.id}/books`), repair: (body: unknown, stepUp?: string) => call("POST", `/v1/admin/tenants/${t.id}/books/repair`, body, stepUp), companies: () => call("GET", "/v1/admin/companies") };
 }
 const REASON = "a stolen sync key wrote into the books";
 type Plan = { plan_sha256: string | null; audit_rows: { taken_out: number; kept_to: number }; foreign: { count: number; first: string[] }; put_right: { count: number; first: string[] } };
@@ -207,7 +207,10 @@ describe("the way back", () => {
     await hit();
     const a = await admin(), body = { reason: REASON, plan_sha256: ((await a.plan()).json.plan as Plan).plan_sha256 };
     expect((await a.repair({ ...body, plan_sha256: "0".repeat(64) })).json.code).toBe("plan_changed");
-    const two = await Promise.all([a.repair(body), a.repair(body)]);
+    // Both checks first, one after the other: a passkey counts its signatures, so two made at once may arrive in the
+    // wrong order, and the older one is then refused at the check (401), before the repair this test is about.
+    const first = await a.up(), second = await a.up();
+    const two = await Promise.all([a.repair(body, first), a.repair(body, second)]);
     expect(two.map((r) => r.status).sort()).toEqual([200, 409]);
     await file("c.pdf"); await sync();
     const before = await books(), again = await a.repair(body);
