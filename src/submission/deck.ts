@@ -13,7 +13,7 @@ import { cardControlRows, hashTravel } from "../redesign/airwallexProof.js";
 import { AIRI_RUN_LABEL, airiRun, airiRunSummary } from "../redesign/airiRun.js";
 import { agentRun, homeFilm, stopsLine } from "../redesign/run.js";
 import { INPUTS, USAGE_LABEL, invoiceLine, opusLine, unitEconomics } from "../business/unitEconomics.js";
-import { PRICING, PRICING_LABEL } from "../config/pricing.js";
+import { PRICING_LABEL } from "../config/pricing.js";
 
 const asset = (p: string) => readFileSync(new URL(`../ui/${p}`, import.meta.url));
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -217,17 +217,17 @@ export function deckHtml(f: PackFacts, s: DeckShots, qrSvg: string): string {
     {
       // Max's last round, item 5.2: "Why this is a company" and "Unit economics (hypothesis)" merged into one slide, so
       // the deck stays at twelve. The problem and why Purser are on slides 2 and 3; who buys, the price and why now stay
-      // here, then the cost per company and the gross margin src/business/unitEconomics.ts computes (docs/business/model.md).
+      // here, then the cost per company src/business/unitEconomics.ts computes (docs/business/model.md).
       kicker: "The business · a hypothesis",
       title: "Unit economics (hypothesis)",
       wide: true,
       extra: `<p class="small note">${esc(WHY_COMPANY_NOTE)}</p>
         <ul class="biz">${WHY_COMPANY.filter((l) => ["Who buys", PRICING_LABEL, "Why now"].includes(l.label)).map((l) => `<li><b>${esc(l.label)}:</b> ${esc(l.text)}</li>`).join("")}</ul>
-        <table class="ue"><thead><tr><th>Usage (hypothesis): supplier invoices a month, one company on ${esc(PRICING.starter.name)}</th><th>Price per company</th><th>Cost per company</th><th>Gross margin, before platform costs</th></tr></thead><tbody>
-        ${ue.scenarios.map((x) => `<tr><td>${esc(`${USAGE_LABEL[x.usage]}: ${x.invoices.toLocaleString("en-GB")}`)}</td><td>${esc(x.priceEurText)}</td><td>${esc(x.costEurText)}</td><td><b class="${x.margin < 0 ? "bad" : "ok"}">${esc(x.marginText)}</b></td></tr>`).join("")}
+        <table class="ue"><thead><tr><th>Usage (hypothesis): supplier invoices a month, one company</th><th>Claude</th><th>Hosting</th><th>Cost per company</th></tr></thead><tbody>
+        ${ue.scenarios.map((x) => `<tr><td>${esc(`${USAGE_LABEL[x.usage]}: ${x.invoices.toLocaleString("en-GB")}`)}</td><td>${esc(x.claudeEurText)}</td><td>${esc(x.hostingEurText)}</td><td><b>${esc(x.costEurText)}</b></td></tr>`).join("")}
         </tbody></table>
         <p class="uefoot">${esc(opusLine(ue))}<br>${esc(invoiceLine(ue))}</p>
-        <p class="src">Assumptions: usage; Claude per invoice (an estimate); hosting on Cloudflare at USD ${INPUTS.workersPlanUsd.value} a company a month; EUR 1 = USD ${INPUTS.usdPerEur.value} (ECB, 6 November 2026). Not counted: Airwallex's platform fees, people, the fee per payout. Each with its source: docs/business/model.md, "Unit economics (hypothesis)".</p>`,
+        <p class="src">Assumptions: usage; Claude per invoice (an estimate); hosting on Cloudflare at USD ${INPUTS.workersPlanUsd.value} a company a month; EUR 1 = USD ${INPUTS.usdPerEur.value} (ECB, 6 November 2026). Not counted: Airwallex's platform fees, people, and any revenue. Each with its source: docs/business/model.md, "Unit economics (hypothesis)".</p>`,
     },
     {
       kicker: "Roadmap · a plan, not a promise",

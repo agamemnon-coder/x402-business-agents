@@ -9,8 +9,8 @@
 //   /agents/changelog.json     the releases (docs/releases/) and the latest merges (CHANGELOG.md)
 //   /agents/index.json         the list of them
 //
-// pricing.json is left out on purpose: the pilot is free, and the pilot prices (src/config/pricing.ts, on /one-pager)
-// are not on sale; the owner decides what to publish to agents first.
+// pricing.json is left out on purpose: the pilot is free and the price is not set (src/config/pricing.ts); the owner
+// decides what to publish to agents first.
 
 import { readFileSync, readdirSync } from "node:fs";
 import { SITE_URL } from "../ui/siteUrl.js";
@@ -151,6 +151,6 @@ export function changelogFile(site = SITE_URL, dir = "docs/releases/") {
 export function agentFiles(site = SITE_URL): Record<AgentFile | "index", string> {
   const j = (o: unknown) => JSON.stringify(o, null, 2);
   const files = { quickstart: quickstartFile(site), capabilities: capabilitiesFile(site), integrations: integrationsFile(site), security: securityFile(site), limitations: limitationsFile(site), status: statusFile(site), changelog: changelogFile(site) };
-  const index = { ...base("index", site, ["src/redesign/agentFiles.ts"]), files: AGENT_FILES.map((f) => ({ name: f, url: `${site}/agents/${f}.json` })), not_published: { pricing: "the pilot is free; the pilot prices on /one-pager are not on sale yet" } };
+  const index = { ...base("index", site, ["src/redesign/agentFiles.ts"]), files: AGENT_FILES.map((f) => ({ name: f, url: `${site}/agents/${f}.json` })), not_published: { pricing: "the pilot is free; the price is not set yet" } };
   return { index: j(index), ...Object.fromEntries(Object.entries(files).map(([k, v]) => [k, j(v)])) } as Record<AgentFile | "index", string>;
 }

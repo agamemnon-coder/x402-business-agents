@@ -1,26 +1,10 @@
-// /pricing, "Pilot pricing" (12 Nov): pilot prices, nothing on sale yet. Three cards. Every price
-// comes from src/config/pricing.ts; the platform fee's test amounts are read from the run record of the sandbox run
-// (docs/runs/2026-11-10-connected-accounts-sandbox.md) and labelled test values, not prices. No script.
-//
-// One model (the panel's review, 12 Nov): a monthly plan by supplier invoices plus a small fee per payout, the same
-// sentence on the README, in docs/business/model.md and in docs/after-the-kit.md (PRICING_STATEMENT). How the fee is
-// set, and how the fixed test fees of the two sandbox runs fit the percentage, is one line (feeLine), folded in the
-// fee's card here and said word for word in those two docs.
-//
-// Not shown, on purpose: "What an invoice costs us in Claude calls". No eval or run record in the repository holds a
-// measured Claude cost per invoice (the end-to-end run of 10 November counted its Claude calls, not their cost; the model
-// benchmark prices a set of mixed documents per run). The block comes back when a record holds the figure.
-// (docs/business/model.md has an estimate, labelled as one; an estimate is not shown on this page.)
+// The platform fee's own facts: what a fee per payout was in the two sandbox runs, read from their run records and
+// labelled test values, and how it fits the percentage in the CFO's policy, in one line (feeLine), which
+// docs/business/model.md and docs/after-the-kit.md say word for word. The /pricing page went on 13 November (it answers
+// with a redirect to /business) and its code on 27 December 2026, with the pilot prices: no price is set.
 
-import { PRICING, euro, percentOfBps } from "../config/pricing.js";
-import { foldHtml, outLink, productPage, repoHref, repoText } from "./productPage.js";
-import { esc, icon } from "./ui.js";
-
-/** The one lead line: what these prices are. */
-export const PRICING_LEAD = "Pilot prices. Nothing is on sale yet.";
-/** The one "Not yet" line. */
-export const PRICING_NOT_YET = "no real-money go-live. Everything so far ran in the sandbox, with test money.";
-export const TEST_VALUES = "Test values, not prices";
+import { PRICING, percentOfBps } from "../config/pricing.js";
+import { repoText } from "./productPage.js";
 
 export interface FeeRun { day: string; payout: string; fee: string; record: string }
 
@@ -72,39 +56,9 @@ export function feeFacts(first: FeeRun = feeRun(), second: FeeRun = e2eFeeRun())
 }
 
 /**
- * The one line that reconciles the fixed test fees with the percentage (the panel's review, 12 Nov). The same words on
- * /pricing (folded in the fee's card), in docs/business/model.md and in docs/after-the-kit.md.
+ * The one line that reconciles the fixed test fees with the percentage (the panel's review, 12 Nov). The same words in
+ * docs/business/model.md and in docs/after-the-kit.md.
  */
 export function feeLine(f: FeeFacts = feeFacts()): string {
   return `The fee is a percentage of each payout: the CFO signs the rate in the policy, and code keeps it at or under ${f.cap}, rounds it to the cent and sends it to Airwallex as a fixed amount. The two sandbox runs used test values, not prices: ${f.fixed.fee} on ${f.fixed.payout} (${f.fixed.percent}, a fixed test fee set for that run) and ${f.policy.fee} on ${f.policy.payout} (the test policy's ${f.policy.percent}, rounded to the cent).`;
-}
-/** The fold's summary in the fee's card. */
-export const FEE_FOLD = "How the fee is set";
-
-const ticks = (lines: readonly string[]) => `<ul class="ticks">${lines.map((l) => `<li>${icon("check", 16)}<span>${esc(l)}</span></li>`).join("")}</ul>`;
-
-export function pricingPage(): string {
-  const { starter, business, platformFee } = PRICING, run = feeRun(), fees = feeFacts(run);
-  const body = `<div class="cols c3">
-  <article class="pc card" id="starter"><h2>${esc(starter.name)}</h2><p class="v">${esc(euro(starter.monthlyCents))} <small>a month</small></p>
-    ${ticks([`${starter.invoicesIncluded} invoices included`, `${euro(starter.extraInvoiceCents)} per extra invoice`])}</article>
-  <article class="pc card" id="business"><h2>${esc(business.name)}</h2><p class="v"><small>from</small> ${esc(euro(business.fromMonthlyCents))} <small>a month</small></p>
-    ${ticks(business.includes)}</article>
-  <article class="pc card fd" id="platform-fee"><h2>${esc(platformFee.name)}</h2><p class="v words">A small fee per payout</p>
-    ${ticks(["Collected through Airwallex connected accounts", `Already ran in the Airwallex sandbox (${run.day})`])}
-    <p class="sub">In that run: a ${esc(run.fee)} test fee on a ${esc(run.payout)} test payout.</p>
-    <div class="links"><span class="pill">${esc(TEST_VALUES)}</span>${outLink(repoHref(run.record), "The run record")}</div>
-    ${foldHtml(FEE_FOLD, [esc(feeLine(fees)), outLink(repoHref(fees.policy.record), "The end-to-end run record")])}</article>
-</div>
-<p class="notyet"><b>Not yet:</b> ${esc(PRICING_NOT_YET)}</p>`;
-  return productPage({
-    key: "pricing", title: "Pilot pricing", h1: "Pilot pricing", label: "Sandbox and test money only", lead: PRICING_LEAD, body,
-    description: "Pilot prices; nothing is on sale yet. Starter, Business and a small platform fee per payout through Airwallex connected accounts.",
-    source: `Source: Purser's price list in its code and ${run.record} (the fee's sandbox run).`,
-    real: [
-      "Pilot prices. Nothing is on sale yet.",
-      `The platform fee ran in the Airwallex sandbox on ${run.day}, with test money: ${run.fee} on a ${run.payout} payout are test values, not prices.`,
-      "No real-money go-live yet: sandbox and test money only.",
-    ],
-  });
 }

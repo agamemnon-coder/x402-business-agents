@@ -38,14 +38,14 @@
         {
           "kind": "record",
           "file": "docs/evidence/redteam-api.json",
-          "date": "2026-12-10",
+          "date": "2026-12-27",
           "limit_days": 92,
-          "good_until": "2027-03-12",
+          "good_until": "2027-03-29",
           "ok": true,
           "says": "every attack on the API refused, changed terms among them; servers on one computer, not the live site"
         }
       ],
-      "good_until": "2027-03-12",
+      "good_until": "2027-03-29",
       "open": "Not tried by an outside tester."
     },
     {
@@ -686,14 +686,14 @@
         {
           "kind": "record",
           "file": "docs/evidence/redteam-api.json",
-          "date": "2026-12-10",
+          "date": "2026-12-27",
           "limit_days": 92,
-          "good_until": "2027-03-12",
+          "good_until": "2027-03-29",
           "ok": true,
           "says": "every attack on the API refused, changed terms among them; servers on one computer, not the live site"
         }
       ],
-      "good_until": "2027-03-12",
+      "good_until": "2027-03-29",
       "open": "Purser's own assessment; no outside tester."
     },
     {

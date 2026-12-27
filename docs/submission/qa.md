@@ -97,11 +97,11 @@ the record, `agent_stats[].cost_usd_micros`.
 
 ### 9. Who pays for this, and how much?
 
-The finance team of a company on Airwallex that lets AI agents spend; the CFO decides. Our pilot pricing:
-Starter €49 a month (100 invoices, then €0.25 each); Business from €249 a month; a small fee per payout. That is a hypothesis: we have not
-validated demand, and no customer has seen a price.
+The finance team of a company on Airwallex that lets AI agents spend; the CFO decides (a hypothesis: we have not
+validated demand, and no customer has seen a price). The price is
+<!-- PRICING-LINE -->not set yet. The first pilots are free, with test money, and show what fits: a price per job, a subscription or a small fee per payout.<!-- /PRICING-LINE -->
 
-**Evidence:** [docs/business/model.md](../business/model.md), "Pilot pricing (hypothesis)".
+**Evidence:** [docs/business/model.md](../business/model.md), "Price (not set yet)".
 
 ### 10. What if Airwallex builds this itself?
 

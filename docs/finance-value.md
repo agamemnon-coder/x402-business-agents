@@ -103,5 +103,5 @@ xychart-beta
 
 Not validated with customers yet: 2 finance conversations (a CFO and a bank finance professional, quoted, anonymous);
 more in progress; no pilots, no revenue. Sandbox and simulated bank only, so no gross margin is computed
-([business/model.md](business/model.md#no-margin-computed-pilot)). VAT coding is not yet reliable alone: on 35 test
+([business/model.md](business/model.md#no-margin-computed)). VAT coding is not yet reliable alone: on 35 test
 invoices the Coder on Haiku chose the expected VAT code on 68.6%, Sonnet on 91.4% ([agent-evals.md](agent-evals.md)).
