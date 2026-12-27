@@ -132,7 +132,7 @@ wrote down, and an answer Cloudflare refuses are each red. The other rows are lo
 | TLS-RPT | `_smtp._tls` TXT `v=TLSRPTv1; rua=mailto:max@purseragent.com` | senders report failed TLS to the domain's mail servers |
 | MTA-STS | `mta-sts.purseragent.com` (a custom domain of kit11) serves `/.well-known/mta-sts.txt`, mode enforce, Cloudflare's three MX hosts and Google's `smtp.google.com` (19 Dec 2026: the mailbox moves to Google Workspace; Cloudflare's lines go once the MX records name only Google), max_age one week (src/lib/mtaSts.ts); `_mta-sts` TXT `v=STSv1; id=20261219` once that is served (a new id with every policy change) | mail to the domain arrives only over TLS, to Cloudflare's own servers |
 | Bot Fight Mode, AI bot blocking, managed robots.txt | off | agents and AI crawlers are welcome; robots.txt is the site's own |
-| Web Analytics | lite (no script in the pages) | |
+| Web Analytics | off: every page is `no-transform` since 27 December 2026 (src/lib/pageAsMade.ts); switch off the automatic setup in the dashboard too | |
 
 ## Certificate Transparency monitoring
 

@@ -6,7 +6,8 @@
 // way to a browser: not in this repository, not in the Worker's answer, and only when the request looks like a browser's.
 // /privacy says it is on no page where a person signs. This asks each of those pages as a browser does and fails when the
 // script is there, or when a page could not be read: an answer nobody saw is not a pass. It reads and changes nothing.
-// The switch itself is the owner's: Cloudflare, Web Analytics, Manage site, "Enable with JS Snippet installation".
+// Since 27 December 2026 a page is marked no-transform (src/lib/pageAsMade.ts), which keeps it out whatever the switch says; the
+// switch itself is the owner's: Cloudflare, Web Analytics, Manage site, "Disable".
 import { pathToFileURL } from "node:url";
 import { SITE_URL } from "../src/ui/siteUrl.js";
 import { LOGIN_URL } from "../src/ui/more.js";

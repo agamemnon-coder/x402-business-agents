@@ -140,7 +140,7 @@ async function firstRun(p: Page, origin: string, slug: string, key: string, snap
   ok((await p.evaluate(() => document.documentElement.lang)) === "en" && (await p.textContent("h1")) === "Set up your company", "the first run paints in English, with nothing chosen");
   ok(await p.evaluate(() => document.querySelector("ol.stepper li.now")?.getAttribute("aria-current") === "step" && document.querySelectorAll("ol.stepper li").length === 3), "the first run marks the current of its three steps");
   await snap("01-eerste-keer-1-bedrijf");
-  await p.click("text=Continue");
+  await p.check("#terms-ok"); await p.click("#start-go");
   await p.waitForSelector("#start-name");
   // Each stage fades in (a quarter of a second); the screenshot waits for it.
   await p.waitForTimeout(400);

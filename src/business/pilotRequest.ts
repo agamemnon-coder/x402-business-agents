@@ -40,12 +40,14 @@ export const PILOT_CHALLENGE_PATH = "/api/pilot-challenge";
 export const PILOT_FUNNEL_EVENTS = ["open", "start"] as const;
 /**
  * The pages whose views the site counts itself (21 Dec 2026): the ones where a person signs with a passkey, which carry
- * no analytics script of another host (worker/src/webAnalytics.ts NOT_COUNTED). The page's name and the UTC day, nothing
+ * no script of another host, as no page does (src/lib/pageAsMade.ts). The page's name and the UTC day, nothing
  * else: no cookie, no id, no address kept past the ten-minute rate limit.
  */
 export const PILOT_VIEW_PAGES = ["home", "pilot"] as const;
-/** The line a page adds to its own script to be counted once per load; a failure is nothing to the visitor. */
-export const pageViewJs = (page: (typeof PILOT_VIEW_PAGES)[number]): string => `try { fetch(${JSON.stringify("/api/pilot-funnel")}, { method: "POST", credentials: "omit", keepalive: true, headers: { "content-type": "application/json" }, body: ${JSON.stringify(JSON.stringify({ event: "view", page }))} }).catch(function () {}); } catch (e) {}`;
+/** The mark in a visitor's own browser that says: do not count my visits. Set and taken away on /cookies (src/redesign/legal.ts); never sent. */
+export const NO_COUNT_KEY = "purser.count.no";
+/** The line a page adds to its own script to be counted once per load, unless the visitor or their browser says no; a failure is nothing to the visitor. */
+export const pageViewJs = (page: (typeof PILOT_VIEW_PAGES)[number]): string => `try { if (!(navigator.globalPrivacyControl || navigator.doNotTrack === "1" || localStorage.getItem(${JSON.stringify(NO_COUNT_KEY)}))) fetch(${JSON.stringify("/api/pilot-funnel")}, { method: "POST", credentials: "omit", keepalive: true, headers: { "content-type": "application/json" }, body: ${JSON.stringify(JSON.stringify({ event: "view", page }))} }).catch(function () {}); } catch (e) {}`;
 /**
  * Sign-in to fill in the form (20 Dec 2026, the owner: "let people sign in with GitHub, Google and Microsoft so we have
  * their details right away"): worker/src/pilotSignin.ts. Only to prefill the name and the work e-mail; the provider's

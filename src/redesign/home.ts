@@ -330,7 +330,7 @@ export const REPO_URL = "https://github.com/agamemnon-coder/x402-business-agents
 export function homeJsonLd(): Record<string, unknown>[] {
   return [
     { "@context": "https://schema.org", "@type": "Organization", name: "Purser", url: SITE_URL, logo: `${SITE_URL}/icon.png`, sameAs: [REPO_URL] },
-    { "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Purser", applicationCategory: "BusinessApplication", operatingSystem: "Web", url: `${SITE_URL}/home`, description: IDEA, keywords: "agentic banking, AI agents, accounts payable, passkey approval, post-quantum, ML-DSA-65, Airwallex sandbox" },
+    { "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Purser", applicationCategory: "BusinessApplication", operatingSystem: "Web", url: `${SITE_URL}/home`, description: IDEA, keywords: "AI agents, accounts payable, passkey approval, post-quantum, ML-DSA-65, Airwallex sandbox" },
     // 11 Dec 2026 (the owner: "make it GEO optimised"): the questions an answer engine is asked about Purser, answered
     // in the words the site and CLAUDE.md already use; nothing here that no page or record backs.
     { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: HOME_QUESTIONS.map(({ q, a }) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },

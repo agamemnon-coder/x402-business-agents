@@ -59,7 +59,7 @@ describe("the footer navigation", () => {
       expect(html).toContain(footerNavHtml());
       expect(html).toContain(`<p class="fbottom"><span>© <!--purser:year-->Purser</span>`);
       // 21 Dec 2026: the footer's first row says the money is test money and carries the imprint's slot.
-      expect(html).toContain('<div class="frow"><span>Purser. Sandbox and test money only.</span><!--purser:legal:footer--><!--/purser:legal:footer-->');
+      expect(html).toContain('<div class="frow"><span>Purser is software, not a bank. Test money only.</span><!--purser:legal:footer--><!--/purser:legal:footer-->');
       // The personal address stays on /privacy only (test/site-audit-fixes.test.ts): the footer names none.
       expect(footerNavHtml()).not.toContain("mailto:");
     }

@@ -42,6 +42,7 @@ describe("the site's header, byte for byte as before", () => {
     // 25 Dec 2026: the page anew: the footer names the bank's check, the fraud test, the answers, about and the Dutch pages.
     // 25 Dec 2026 (WCAG 1.4.4): the stylesheet and the page anew: the header wraps when its words are drawn twice as large, that alone.
     // 26 Dec 2026: the page anew: the footer names "Try to rob Purser" (/rob), and /verify has a sheet of its own, outside the open look's rules. The header, the menu and the stylesheet stand.
+    // 27 Dec 2026: the page anew: the footer says "software, not a bank", has "Your data" on every page and names the privacy statement, how Purser uses AI and the disclaimer; the structured data no longer says banking. The header and the menu stand.
     // 23 Dec 2026: the page anew: the tour's "Try it" leads to the full demo, that one address alone.
     expect(sha(page({ title: "T", description: "D", tab: "home", css: "", body: "<main></main>", source: "s" }).replace(MOTION_CSS, ""))).toBe(snap.pageSha256);
     // 22 Dec 2026 (Firefox in CI): the menu's scrolling box carries tabindex="-1", so Tab from the open menu lands on Home,

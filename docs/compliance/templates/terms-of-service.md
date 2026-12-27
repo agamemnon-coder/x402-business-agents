@@ -14,7 +14,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Published |
 |---|---|---|---|---|---|
-| The maintainer | 0.3 (draft) | 24 December 2026 | Before Purser Cloud is offered outside a written pilot | No | Only while the site's Worker has `PURSER_LEGAL_ENTITY` |
+| The maintainer | 1.0 | 27 December 2026 | Before Purser Cloud is offered outside a written pilot | No | Only while the site's Worker has `PURSER_LEGAL_ENTITY` |
 
 > [!IMPORTANT]
 > **Template, not legal advice; not reviewed by counsel; nobody has accepted it.** Words in **[brackets]** are filled
@@ -158,7 +158,8 @@ particular purpose, error-free, uninterrupted, secure against every attack, or t
 
 1. Our total liability for all claims together, under these terms and any agreement under them, whatever the cause, is
    limited to **{{liability_cap}}**. If you paid us nothing in that period, as during a free pilot or on the public
-   demo, our liability is excluded to the extent the law allows.
+   demo, our liability is excluded to the extent the law allows. If that exclusion does not hold, our total liability is
+   limited to EUR 1,000.
 2. We are never liable for indirect or consequential loss, lost profit, lost savings, lost or corrupted data, damage to
    reputation, fines, or loss caused by:
    - a payment that your approver authorised, or that ran within limits you set;
@@ -166,7 +167,8 @@ particular purpose, error-free, uninterrupted, secure against every attack, or t
    - AI output you relied on without checking it;
    - the acts or failures of a payment provider, testnet, AI provider, hosting provider or other service you connect.
 3. These limits do not apply to loss caused by intent or deliberate recklessness (*opzet of bewuste roekeloosheid*) of
-   Purser or its management, nor to any liability that mandatory law does not allow to be limited.
+   Purser or its management, nor to any liability that mandatory law does not allow to be limited. They also protect
+   Purser's owner, personally, and everyone who works for Purser, who may each rely on them.
 4. A claim lapses if you have not told us of it in writing within **{{claim_period}}** after you knew or should have
    known of the loss.
 5. Before we are in default, you give us written notice and a reasonable period to put the matter right, unless that is

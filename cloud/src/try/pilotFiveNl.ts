@@ -107,7 +107,7 @@ export const COPY_NL = {
   keptHead: { legal_hold: "Je proef is gesloten. De gegevens blijven bewaard door een juridische bewaarplicht.", hold_unreadable: "Je proef is gesloten. De gegevens blijven voorlopig bewaard.", legal_hold_after_wipe: "Je proef is gesloten. Een deel van de gegevens blijft bewaard door een juridische bewaarplicht.", hold_unreadable_after_wipe: "Je proef is gesloten. Een deel van de gegevens blijft voorlopig bewaard." },
   kept: KEPT_NL,
   deleteSure: "Alles nu wissen? Je pdf's, de uitkomsten en de link naar het rapport.",
-  sandbox: "Purser. Alleen een testomgeving en testgeld.",
+  sandbox: "Purser is software, geen bank. Alleen testgeld.",
   noteCheck: "De volledige vingerafdruk staat in de woorden onder dit bewijs.",
 } as const;
 

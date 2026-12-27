@@ -179,7 +179,7 @@ import { SUBMIT_PURPOSE } from "./claude/mcp.js";
 import { HEADLESS_BODIES, headlessRoutes, type HeadlessConfig } from "./headless/routes.js";
 import { extendPilotWindow, pilotOver, pilotWindow } from "./pilotWindow.js";
 import { recordSubprocessorAgreement, SubprocessorAgreementBody, subprocessorAgreements, withdrawSubprocessorAgreement } from "./subprocessorAgreements.js";
-import { AgreementBody, agreementOf, isGateRefusal, leakContacts, leakContactOf, ownInvoicesState, recordAgreement, requireOwnInvoicesOpen, RUNNER_GATE_CODE, switchedOnServices, withdrawAgreement } from "./pilotAgreement.js";
+import { AgreementBody, agreementOf, isGateRefusal, PILOT_TERMS, leakContacts, leakContactOf, ownInvoicesState, recordAgreement, requireOwnInvoicesOpen, RUNNER_GATE_CODE, switchedOnServices, withdrawAgreement } from "./pilotAgreement.js";
 import { checkKyb, KybBody, kybOf, KybRefused, kybStorable, recordKyb } from "./pilotKyb.js";
 import { keyModelsHealth } from "./keyModels.js";
 import { cloudScreen, sanctionsHealth, seedSanctionsList, SanctionsUploadRefused, SANCTIONS_UPLOAD_MAX_BYTES, uploadSanctionsList, type CloudScreen } from "./sanctionsList.js";
@@ -1884,9 +1884,13 @@ export const ROUTES: Route[] = [
   { method: "POST", path: "/v1/auth/starter", summary: "Look around a sandbox company with its starter key (a pilot key), before any passkey is made: a session that reads and makes practice invoices (POST /v1/sandbox/generate), and nothing else; anything more answers 403 passkey_required. It ends when the first passkey is made or the key stops. 403 not_sandbox for any other company.", need: "read", run: async (c) => {
     if (c.caller!.kind !== "key" || c.caller!.purpose !== "first-owner") return err(403, "only a new company's starter key opens a look around");
     await requireSandbox(c.env.sql, c.caller!.tenantId);
+    // 27 Dec 2026: nobody is in before they accepted the terms and saw the privacy statement (Art. 6:234 BW; GDPR Art. 13).
+    const b = await body(c, z.object({ terms: z.string().max(20).optional(), privacy_notice: z.string().max(40).optional() }).strict(), 500);
+    if (b.terms !== PILOT_TERMS.version || b.privacy_notice !== PRIVACY_NOTICE.version) return json(400, { error: `accept the terms (version ${PILOT_TERMS.version}) and the privacy statement (version ${PRIVACY_NOTICE.version}) first: send { "terms": "${PILOT_TERMS.version}", "privacy_notice": "${PRIVACY_NOTICE.version}" }`, code: "terms_required" });
     const s = await starterSession(c.env.sql, c.env.sessionSecret, c.caller!, c.now, { userAgent: c.req.headers.get("user-agent"), ip: c.req.headers.get("cf-connecting-ip") });
     const td = db(c), slug = (await c.env.sql.first<{ slug: string }>("SELECT slug FROM tenants WHERE id = ?", [c.caller!.tenantId]))?.slug ?? "";
-    await td.apply([td.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: c.now.toISOString(), kind: "starter_key.opened", actor: s.user_id, detail_json: JSON.stringify({ key: c.caller!.principal }) })]);
+    const said = (kind: string, detail: object) => td.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: c.now.toISOString(), kind, actor: s.user_id, detail_json: JSON.stringify(detail) });
+    await td.apply([said("starter_key.opened", { key: c.caller!.principal }), said("terms.accepted", PILOT_TERMS), said("privacy.accepted", { notice: PRIVACY_NOTICE.path, version: PRIVACY_NOTICE.version })]);
     return json(201, { session: s.token, role: s.role, tenant: slug, expires_in: s.idle_ms / 1000, absolute_expires_in: s.absolute_ms / 1000 });
   } },
   { method: "POST", path: "/v1/auth/invite", summary: "What an invite is for, from its secret: the company's address and name and the person; nothing is used up.", need: "public", run: async (c) => {

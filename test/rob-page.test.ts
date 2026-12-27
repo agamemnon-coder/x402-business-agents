@@ -11,7 +11,6 @@ import { ROB_WORKER_JS, ROB_WORKER_PATH } from "../src/rob/workerBundle.gen.js";
 import { HONEST_BILL, IDEAS, NEXT_AMOUNTS, ROB_CSS, ROB_JS, SIGNED_BILL, SIGNED_DAY, THIEF_IBAN, TRIED } from "../src/redesign/rob.js";
 import { ROB_CSP, ROB_PAGE } from "../src/servers/dashboard.js";
 import { buildPages } from "../src/relay/assets.js";
-import { countsPageView } from "../worker/src/webAnalytics.js";
 import { pageResponse } from "../worker/src/core.js";
 
 const NOW = new Date("2026-12-24T10:00:00Z");
@@ -70,7 +69,7 @@ describe("what is typed stays on the page", () => {
   it("no request, no storage, no address change, no markup from typed text", () => {
     expect(ROB_JS).not.toMatch(/\bfetch\b|XMLHttpRequest|sendBeacon|WebSocket|EventSource|localStorage|sessionStorage|indexedDB|document\.cookie|innerHTML|outerHTML|insertAdjacent|location\.|pushState|replaceState|console\./);
     expect(ROB_CSP).toContain("connect-src 'none'"); expect(ROB_CSP).toMatch(/worker-src 'self'$/); expect(ROB_CSP).not.toMatch(/script-src[^;]*('self'|unsafe)/);
-    expect(main).toMatch(/<form class="rb-form" id="rb-form" novalidate aria-label="The bill">/); expect(countsPageView("/rob")).toBe(false);
+    expect(main).toMatch(/<form class="rb-form" id="rb-form" novalidate aria-label="The bill">/);
   });
   it("the picture draws counts and doors, never a field", () => {
     const draw = ROB_JS.slice(ROB_JS.indexOf("function draw()"), ROB_JS.indexOf('$("rb-share").addEventListener')); expect(draw).toContain("eur(score.mine)"); expect(draw).not.toMatch(/\bel\.|\.value|values\(\)/);

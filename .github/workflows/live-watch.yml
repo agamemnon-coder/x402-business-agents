@@ -44,6 +44,7 @@ jobs:
             purser-try.max-31b.workers.dev:443
             kit11.max-31b.workers.dev:443
             app.purseragent.com:443
+            purseragent.com:443
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -53,6 +54,10 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Every served file, page and script against the signed manifest
         run: npm run code-transparency -- check-live
+      # Asked as a browser asks: Cloudflare writes its own script only into a browser's page (src/lib/pageAsMade.ts keeps it out).
+      - name: No script of another company where a person signs
+        if: ${{ !cancelled() }}
+        run: npx tsx scripts/signing-pages-check.ts
       # P20-037: a finding past its day to be fixed, or to be looked at again (docs/security/findings.md).
       - name: No security finding past its day
         if: ${{ !cancelled() }}

@@ -121,6 +121,7 @@ import { GUARD_VIEW_JS } from "./guardView.js";
 import { t0CloseLine } from "./t0Close.js";
 import { SITE_ORIGIN } from "./siteHeader.js";
 import { PRIVACY_NOTICE } from "./privacy.js";
+import { PILOT_TERMS } from "./pilotAgreement.js";
 import type { CloudEnv } from "./app.js";
 import { offered } from "./oidc.js";
 import { portalFile, portalPage } from "./parts/page.js";
@@ -768,9 +769,18 @@ function lostPasskey(){
 
 ${/* ASVS V8.3.3: the person's own opt-in to the privacy notice before their passkey is made; unticked by default, and
    the button stays off until it is ticked. The version ticked is sent with the enrolment (cloud/src/privacy.ts). */""}
+${/* Purser's own pages about the law, on the site, in the language of this page. */""}
+const LAW={privacy:[CFG.privacyUrl,CFG.privacyUrlNl],terms:[CFG.site+'/terms',CFG.site+'/nl/voorwaarden'],use:[CFG.site+'/acceptable-use',CFG.site+'/nl/aanvaardbaar-gebruik'],cookies:[CFG.site+'/cookies',CFG.site+'/nl/cookies']};
+function lawLink(k,words){const a=el('a','',words);a.href=LAW[k][NL?1:0];a.target='_blank';a.rel='noopener noreferrer';return a}
+${/* A pilot key opens the company at once, so this is where the terms are accepted (Art. 6:234 BW): unticked, and the button waits for it. */""}
+function termsBox(b){
+  const box=el('input','');box.type='checkbox';box.id='terms-ok';
+  const lb=el('label','consent',[box,el('span','',[t('cs.terms_accept'),lawLink('terms',t('cs.terms')),t('cs.terms_and'),lawLink('use',t('cs.terms_use')),t('cs.terms_read'),lawLink('privacy',t('cs.privacy_notice')),'.'])]);lb.htmlFor='terms-ok';
+  b.disabled=true;box.onchange=()=>{b.disabled=!box.checked};return {lb,box};
+}
 function consentBox(b){
   const box=el('input','');box.type='checkbox';box.id='privacy-ok';
-  const a=el('a','',t('cs.privacy_notice'));a.href=CFG.privacyUrl;a.target='_blank';a.rel='noopener noreferrer';
+  const a=lawLink('privacy',t('cs.privacy_notice'));
   const lb=el('label','consent',[box,el('span','',[t('cs.privacy_accept'),a,' (',CFG.privacyNotice,').'])]);lb.htmlFor='privacy-ok';
   const was=b.disabled;b.disabled=true;box.onchange=()=>{b.disabled=!box.checked||was};
   return lb;
@@ -831,14 +841,15 @@ function startView(q){
   function stage1(){
     draw(1);
     const k=el('input','field');k.type='password';k.placeholder='pck_…';k.autocomplete='off';k.id='start-key';
-    const b=btn(t('cs.continue'),'primary big');
+    const b=btn(t('cs.continue'),'primary big');b.id='start-go';
     const lk=el('label','',t('cs.starter_key'));lk.htmlFor='start-key';
     ${/* No starter key yet: the way to one (the pilot), under the field that asks for it. */""}
     const apply=pilotLink(t('cs.apply_pilot'));
-    stageOf([lk,k,
+    const ok=termsBox(b);
+    stageOf([lk,k,ok.lb,
       el('p','hint',t('cs.starter_note')),apply?el('p','hint nokey',[t('cs.no_starter'),' ',apply]):null,b,login()]);
     ${/* Plain words for what went wrong; the API's own reason ("not a Purser API key") stays out of the page. */""}
-    k.onkeydown=(e)=>{if(e.key==='Enter')b.click()};
+    k.onkeydown=(e)=>{if(e.key==='Enter'){if(ok.box.checked)b.click();else ok.box.focus()}};
     ${/* 23 Dec 2026: the key alone says which company it is for (GET /v1/me); a whole start link pasted here works too. */""}
     b.onclick=async()=>{key=keyOf(k.value);
       if(!key){status.replaceChildren(note(t('cs.starter_missing'),'bad'));return}
@@ -904,7 +915,7 @@ function startView(q){
   siFrame(box);pass.show();stage1();
   ${/* From an invite link, or the key typed on the log-in page: filled and checked as if typed here; a link that is not well formed fills nothing. */""}
   const typed=keyIn;keyIn='';const give=!inv?typed:/^[a-z0-9][a-z0-9-]{1,40}$/.test(inv.c)&&/^pck_[A-Za-z0-9_-]{10,200}$/.test(inv.k)?inv.k:'';
-  if(/^pck_[A-Za-z0-9_-]{10,200}$/.test(give)){const k=$('#start-key'),b=body.querySelector('button');if(k&&b){k.value=give;b.click()}}
+  if(/^pck_[A-Za-z0-9_-]{10,200}$/.test(give)){const k=$('#start-key'),o=$('#terms-ok');if(k&&o){k.value=give;sub.textContent=t('cs.step1_given');for(const h of body.querySelectorAll('.hint'))h.remove();o.focus()}}
 }
 
 ${/* --- Overview ------------------------------------------------------------------------------------------------------ */""}
@@ -3115,7 +3126,7 @@ export function consolePage(n: string, cfg: ConsoleConfig): string {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
 <meta name="color-scheme" content="light dark"><meta name="robots" content="noindex, follow">
-<meta name="purser-cloud" content="${escAttr(JSON.stringify({ ...cfg, t0Close: T0_CLOSE, pilot: DESIGN_PARTNER_URL, privacyNotice: PRIVACY_NOTICE.version, privacyUrl: `${SITE_ORIGIN}${PRIVACY_NOTICE.path}`, site: SITE_ORIGIN }))}">
+<meta name="purser-cloud" content="${escAttr(JSON.stringify({ ...cfg, t0Close: T0_CLOSE, pilot: DESIGN_PARTNER_URL, privacyNotice: PRIVACY_NOTICE.version, privacyUrl: `${SITE_ORIGIN}${PRIVACY_NOTICE.path}`, privacyUrlNl: `${SITE_ORIGIN}${PRIVACY_NOTICE.pathNl}`, terms: PILOT_TERMS.version, site: SITE_ORIGIN }))}">
 <title>Purser Cloud</title><meta name="description" content="${escAttr(tr("en", "cs.what_cloud"))}">
 <style nonce="${n}">${pageCss()}</style></head><body class="signed-out">
 ${BODY}
@@ -3187,6 +3198,7 @@ const PAGE_HEADERS = {
 const FONTS: Readonly<Record<string, VersionedAsset>> = { "/assets/inter.woff2": "inter.woff2", "/assets/mona-sans.woff2": "mona-sans.woff2" };
 
 /** Paths people type for the console, and the console route each one opens. */
+const LAW_PATHS: Record<string, string> = { "/privacy": PRIVACY_NOTICE.path, "/privacy-statement": PRIVACY_NOTICE.path, "/nl/privacy": PRIVACY_NOTICE.pathNl, "/terms": "/terms", "/nl/voorwaarden": "/nl/voorwaarden", "/cookies": "/cookies", "/legal": "/legal", "/disclaimer": "/disclaimer", "/ai": "/ai" };
 export const CONSOLE_PATHS: Record<string, string> = { "/sign-in": "#/sign-in", "/signin": "#/sign-in", "/login": "#/sign-in", "/console": "#/sign-in", "/start": "#/start", "/signup": "#/sign-up", "/sign-up": "#/sign-up", "/overview": "#/overview" };
 
 
@@ -3256,6 +3268,9 @@ export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Pr
   // The console's pages are routes after "#" (#/sign-in, #/start); a typed or bookmarked path (/sign-in, /login,
   // /console) went to a plain 404 (13 Nov). It goes to the console's own route instead.
   const route = CONSOLE_PATHS[url.pathname.replace(/\/+$/, "") || "/"];
+  // The pages about the law are the site's: somebody who types /privacy or /terms here is led there, never to a 404.
+  const law = LAW_PATHS[url.pathname.replace(/\/+$/, "")];
+  if (law) return new Response(null, { status: 302, headers: { location: `${SITE_ORIGIN}${law}`, "cache-control": "no-store", "x-content-type-options": "nosniff", "strict-transport-security": "max-age=31536000; includeSubDomains" } });
   if (route !== undefined) return new Response(null, { status: 302, headers: { location: `/${route}`, "cache-control": "no-store", "x-content-type-options": "nosniff", "strict-transport-security": "max-age=31536000; includeSubDomains" } });
   if (url.pathname === "/pdfview") {
     const n = nonce();

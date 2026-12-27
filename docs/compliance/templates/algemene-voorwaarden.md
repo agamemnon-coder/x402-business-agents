@@ -14,7 +14,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Published |
 |---|---|---|---|---|---|
-| The maintainer | 0.3 (draft) | 24 December 2026 | Before Purser Cloud is offered outside a written pilot | No | Only while the site's Worker has `PURSER_LEGAL_ENTITY` |
+| The maintainer | 1.0 | 27 December 2026 | Before Purser Cloud is offered outside a written pilot | No | Only while the site's Worker has `PURSER_LEGAL_ENTITY` |
 
 > [!IMPORTANT]
 > **Sjabloon, geen juridisch advies; niet beoordeeld door een advocaat (Reviewed by counsel: No); door niemand
@@ -165,7 +165,7 @@ dat de AI-uitvoer juist is. *Counsel: open. Toetsen aan art. 6:248 lid 2 BW en, 
 1. Onze totale aansprakelijkheid voor alle vorderingen samen, op grond van deze voorwaarden en iedere overeenkomst
    daaronder, ongeacht de grondslag, is beperkt tot **{{liability_cap}}**. Heeft u ons in die periode niets betaald,
    zoals tijdens een kosteloze pilot of op de openbare demo, dan is onze aansprakelijkheid uitgesloten voor zover de
-   wet dat toelaat.
+   wet dat toelaat. Houdt die uitsluiting geen stand, dan is onze totale aansprakelijkheid beperkt tot EUR 1.000.
 2. Wij zijn nooit aansprakelijk voor indirecte schade of gevolgschade, gederfde winst, gemiste besparingen, verloren of
    beschadigde gegevens, reputatieschade, boetes, of schade door:
    - een betaling die uw goedkeurder goedkeurde, of die binnen door u ingestelde limieten liep;
@@ -174,7 +174,8 @@ dat de AI-uitvoer juist is. *Counsel: open. Toetsen aan art. 6:248 lid 2 BW en, 
    - het handelen of falen van een betaaldienstverlener, testnet, AI-aanbieder, hostingaanbieder of andere dienst die u
      koppelt.
 3. Deze beperkingen gelden niet voor schade door opzet of bewuste roekeloosheid van Purser of haar leidinggevenden,
-   en niet voor aansprakelijkheid die volgens dwingend recht niet mag worden beperkt.
+   en niet voor aansprakelijkheid die volgens dwingend recht niet mag worden beperkt. Zij beschermen ook de eigenaar
+   van Purser, persoonlijk, en iedereen die voor Purser werkt; ieder van hen kan er een beroep op doen.
 4. Een vordering vervalt als u ons er niet schriftelijk over heeft ingelicht binnen **{{claim_period}}** nadat u de
    schade kende of had moeten kennen.
 5. Voordat wij in verzuim zijn, stelt u ons schriftelijk in gebreke met een redelijke termijn om het te herstellen,

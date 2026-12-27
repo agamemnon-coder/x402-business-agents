@@ -83,6 +83,7 @@ import type { GatewayRecordPort } from "./gatewayRecord.js";
 import type { CardsPort } from "./agentCards.js";
 import { passConfigFrom } from "./walletPass.js";
 import { httpsRedirect } from "../../src/lib/httpsRedirect.js";
+import { pageAsMade } from "../../src/lib/pageAsMade.js";
 import { sweepCloudLogs } from "./storeSweep.js";
 import { sweepCloudBlobs } from "./blobSweep.js";
 import { observeAdminKeys } from "./adminKeys.js";
@@ -491,7 +492,7 @@ export default {
         .catch((e: unknown) => logEvent("warn", "stats_not_counted", { error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }));
       ctx.waitUntil(counted);
     }
-    return res;
+    return pageAsMade(req, res);
   },
   async email(msg: InboundEmail, b: Bindings): Promise<void> {
     b = await openedEnv(b);

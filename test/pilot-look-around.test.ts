@@ -2,6 +2,7 @@
 // putting in the key"): POST /v1/auth/starter (cloud/src/auth.ts starterSession). What it may never do is held here: every
 // write of the API but the few on STARTER_WRITES asks for the passkey, it opens for a sandbox company only, and it is dead
 // the moment the first passkey exists or its key stops.
+import { PILOT_TERMS } from "../cloud/src/pilotAgreement.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { OIDC_WRITES, sessionToken, STARTER_AS_KEY, STARTER_IDLE_MS, STARTER_WRITES } from "../cloud/src/auth.js";
 import { PRIVACY_NOTICE } from "../cloud/src/privacy.js";
@@ -12,7 +13,8 @@ import { ADMIN_TOKEN, ORIGIN, RP, testCloud, type TestCloud, type TestTenant } f
 
 const b64u = (u: Uint8Array) => Buffer.from(u).toString("base64url");
 let c: TestCloud, A: TestTenant, B: TestTenant, plain: TestTenant, look = "";
-const open = (key: string) => c.req("POST", "/v1/auth/starter", { key });
+const ACCEPTS = { terms: PILOT_TERMS.version, privacy_notice: PRIVACY_NOTICE.version };
+const open = (key: string) => c.req("POST", "/v1/auth/starter", { key, body: ACCEPTS });
 
 /** The first passkey, with the enrolment `by` starts; `session`: signed in with the same proof. */
 async function enrol(slug: string, owner: string, by: string, session = true) {
@@ -88,6 +90,22 @@ describe("a pilot key opens the sandbox to look around", () => {
 });
 
 describe("what it is not", () => {
+  // 27 Dec 2026: the terms (Art. 6:234 BW) and the privacy statement come before anything opens, by their exact versions.
+  it("opens for nobody who did not accept the terms and see the privacy statement; who did is on record with the exact texts", async () => {
+    const T = await c.tenant("look-terms", { bare: true, sandbox: true }), ask = (body?: object) => c.req("POST", "/v1/auth/starter", { key: T.key, ...(body ? { body } : {}) });
+    const events = async () => (await c.env.sql.all<{ kind: string; detail_json: string }>("SELECT kind, detail_json FROM security_events WHERE tenant_id = ? ORDER BY kind", [T.id])).filter((e) => /accepted|opened/.test(e.kind));
+    expect((await ask()).status).toBe(415);
+    for (const body of [{}, { terms: PILOT_TERMS.version }, { privacy_notice: PRIVACY_NOTICE.version }, { ...ACCEPTS, terms: "0.1" }, { ...ACCEPTS, privacy_notice: "2026-11-30" }]) {
+      const r = await ask(body); expect([r.status, r.json.code, r.json.session], JSON.stringify(body)).toEqual([400, "terms_required", undefined]);
+    }
+    expect((await ask({ ...ACCEPTS, more: 1 })).status).toBe(400);
+    expect(await events()).toEqual([]);
+    expect((await ask(ACCEPTS)).status).toBe(201);
+    const got = await events();
+    expect(got.map((e) => e.kind)).toEqual(["privacy.accepted", "starter_key.opened", "terms.accepted"]);
+    expect(JSON.parse(got[2]!.detail_json)).toEqual(PILOT_TERMS);
+    expect(PILOT_TERMS.texts.map((t) => t.sha256)).toEqual(PILOT_TERMS.texts.map(() => expect.stringMatching(/^[0-9a-f]{64}$/)));
+  });
   it("opens for a sandbox company only", async () => {
     const r = await open(plain.key);
     expect(r.status).toBe(403); expect(r.json.code).toBe("not_sandbox");

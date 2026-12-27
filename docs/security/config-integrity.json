@@ -3,7 +3,7 @@
  "files": {
   "cloud/wrangler.jsonc": "42e98ac7fb5cc3a6a25d53335b5e2c476e2e34df415b7fa3fe71a4bc80580603",
   "cloud/wrangler.try.jsonc": "6213cc134620133d563469595393cfa4150cf8e5765a861e5f3a313948c87b46",
-  "worker/wrangler.jsonc": "43b24379651b6023b4604f751e9dcdd3fb29a20cfbf10e714195585404d0457f",
+  "worker/wrangler.jsonc": "ce41a9d3a5696695b0d217d9075d639194a13113d516072b483d80c9f41a5544",
   "worker/wrangler.gateway.jsonc": "c5828931af86c1b4c6643d09044a245c6e2dfbb9f44ca4f78810a06500dd2c18",
   "cloud/public/_headers": "91d7b71032974d37a6af7bef240b7d7c42ad5fcc9a29f5ba22bd863495ef795d",
   ".github/workflows/accessibility.yml": "b904a77e9a561798e26b5c9ea63e10d8b85a6515771b1aeaefef5b1fc3509c06",
@@ -29,7 +29,7 @@
   ".github/workflows/guard-drill.yml": "6dc2499d329e7fd95127be418b5f824cac30e25502c3d82cd4b7d73e6f81a0a2",
   ".github/workflows/heldout-weekly.yml": "fa39291137517d8f8d71d2c89953f3330637eff1ba24d5591beccf831da86fa1",
   ".github/workflows/knip.yml": "80c72b7859febe906cbeba9c23435aafe4a044a132aa75b3164c967c9179906b",
-  ".github/workflows/live-watch.yml": "eb3b91badf60ef867303d1750560c55d06f60ff649a9352b27911792a7cfc811",
+  ".github/workflows/live-watch.yml": "541a32fdab1d941ad5ac6899a2e0e4443ce9a0669be6d45b507eabb704c164cf",
   ".github/workflows/mcp-publish.yml": "91246b416c44844f67f27c27a01d5b6d7755356418d59fa9d1908dcdaaec8e1b",
   ".github/workflows/nightly-evidence.yml": "b2d746f89a912490862c2b485e531ec4dc18d64f6c7661240d807bcdf651cf9a",
   ".github/workflows/observatory.yml": "66bb40c440f9365afd64fa8f816435cadb37bdd381f5c10a9d13f2ef1b590d5c",

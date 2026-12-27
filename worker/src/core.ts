@@ -33,7 +33,6 @@ import type { MetalRecorded } from "./metalInspector.js";
 import type { AltaTxTarget } from "./altaTx.js";
 import { AWX_EVENTS_PATH, AwxEventFeed } from "./awxEvents.js";
 import { askedEvent, CARD_ASK_MAX_BYTES, CARD_ASK_PATH, CardAnswer, CardAsks, MAX_WAITING, RUNNER_CARD_PATH } from "./cardAsk.js";
-import { countsPageView, webAnalyticsToken, withWebAnalytics } from "./webAnalytics.js";
 import { appResponse, type AppFiles } from "./pwa.js";
 import { readSubscription, type PushSend } from "./webPush.js";
 import { pushPayloadRefusal } from "../../src/lib/pushPayload.js";
@@ -365,18 +364,16 @@ const INDEXABLE_IMAGES: ReadonlySet<string> = new Set(["/icon.png", `/assets/${O
 /**
  * `build.sha`: the commit this Worker runs (its GIT_SHA var, stamped by scripts/deploy.ts): each page's footer slot shows
  * "Running commit <sha>" with it, and nothing without it (src/ui/buildStamp.ts; 30 Nov, the owner).
- * `build.webAnalyticsToken`: the WEB_ANALYTICS_TOKEN var; with a token's shape, each counted public page carries
- * Cloudflare's Web Analytics beacon and its CSP names the beacon's hosts (./webAnalytics.ts); otherwise nothing changes.
  * `build.legalEntity`: the PURSER_LEGAL_ENTITY var (src/lib/legalEntity.ts). Parsed, each page's legal regions are filled
  * (the footer's imprint line, /legal's imprint, the agreements' party) and /terms and /dpa are served, indexed and in
  * the sitemap; unset or malformed, every page is sent as built and /terms and /dpa answer 404.
  * `build.now`: the Worker's clock, for the footer's year (src/ui/buildStamp.ts stampYear); without it, no year.
  */
-export function pageResponse(req: Request, pages: Pages, build: { sha?: string | null; webAnalyticsToken?: string | null; legalEntity?: string | null; now?: Date | null } = {}): Response | null {
+export function pageResponse(req: Request, pages: Pages, build: { sha?: string | null; legalEntity?: string | null; now?: Date | null } = {}): Response | null {
   const entity = parseLegalEntity(build.legalEntity);
   const md = markdownResponse(req, pages);
   if (md) return md;
-  const res = routePage(req, pages, build.sha ?? null, webAnalyticsToken(build.webAnalyticsToken), entity, build.now ?? null);
+  const res = routePage(req, pages, build.sha ?? null, entity, build.now ?? null);
   const url = new URL(req.url);
   const indexable = isIndexable(url.pathname, url.search) || (!!entity && LEGAL_GATED_PATHS.includes(url.pathname) && !url.search);
   if (!res || res.status !== 200 || !indexable || !(res.headers.get("content-type") ?? "").startsWith("text/html")) return res;
@@ -412,17 +409,11 @@ export function markdownResponse(req: Request, pages: Pages): Response | null {
   return new Response(pages.markdown[key]!, { headers: { ...PAGE_HEADERS, "content-type": "text/markdown; charset=utf-8", "content-security-policy": MARKDOWN_CSP, vary: "Accept", link: `<${canonicalUrl(key)}>; rel="canonical"` } });
 }
 
-function routePage(req: Request, pages: Pages, sha: string | null, analyticsToken: string | null, entity: LegalEntity | null, now: Date | null): Response | null {
+function routePage(req: Request, pages: Pages, sha: string | null, entity: LegalEntity | null, now: Date | null): Response | null {
   if (req.method !== "GET" && req.method !== "HEAD") return null;
   const url = new URL(req.url);
   const path = url.pathname;
-  // Cloudflare Web Analytics (./webAnalytics.ts): only with a token, only on a counted public page; never the CFO's
-  // dashboard, the phone pages, /inbox, the owner's tools, the test worlds or any answer that is not a page.
-  const counted = analyticsToken && countsPageView(path, url.search) ? analyticsToken : null;
-  const page = (body: string, csp: string) => {
-    const html = stampYear(fillLegal(stampCommit(body, sha), entity, pages.legalTerms ?? null), now), beacon = counted ? withWebAnalytics(html, csp, counted) : null;
-    return new Response(beacon?.html ?? html, { headers: { ...PAGE_HEADERS, "content-security-policy": beacon?.csp ?? csp } });
-  };
+  const page = (body: string, csp: string) => new Response(stampYear(fillLegal(stampCommit(body, sha), entity, pages.legalTerms ?? null), now), { headers: { ...PAGE_HEADERS, "content-security-policy": csp } });
   // A static file asked for with its content version (?v=, src/ui/assetVersions.ts; Pages.versions, from the bytes at
   // build) is cached for a year, immutable (site audit, 19 Nov, finding 6); without it, or with an old one, for a day.
   const cacheFor = (assetPath: string) => {

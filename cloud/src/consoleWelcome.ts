@@ -110,7 +110,7 @@ const wlCount=(d)=>WL_STEPS.filter((k)=>d[k]).length;
 
 ${/* A key that opens the company (POST /v1/auth/starter): the first minute (./consoleOpening.ts), the Welcome page under it. */""}
 async function lookAround(k,info){
-  const r=await api('/v1/auth/starter',{method:'POST',token:k,body:{}});
+  const r=await api('/v1/auth/starter',{method:'POST',token:k,body:{terms:CFG.terms,privacy_notice:CFG.privacyNotice}});
   await api('/v1/company',{method:'POST',token:k,body:{language:L.lang}}).catch(()=>{});
   siKeep=null;dropPage();S={token:r.session,exp:Date.now()+r.expires_in*1000-5000,slug:r.tenant,via:'starter'};save(S);ME=null;
   try{localStorage.setItem('purser.cloud.slug',S.slug)}catch(e){}

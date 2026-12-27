@@ -14,7 +14,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Published |
 |---|---|---|---|---|---|
-| The maintainer | 1.0 | 21 December 2026 | 21 June 2027, and when a cookie is added | No | At `/nl/cookies`, always |
+| The maintainer | 1.1 | 27 December 2026 | 21 June 2027, and when a cookie is added | No | At `/nl/cookies`, always |
 
 > [!IMPORTANT]
 > **Geen juridisch advies; niet beoordeeld door een advocaat (Reviewed by counsel: No).** De Nederlandse tekst van
@@ -44,9 +44,9 @@ Deze cookies zijn strikt noodzakelijk voor een dienst waar u om vroeg, dus er is
 
 ## 3. Bezoekers tellen zonder cookies
 
-Als het aanstaat, telt Cloudflare Web Analytics de bezoeken aan de openbare pagina's. Het plaatst geen cookie en
-bewaart niets in uw browser; Purser ziet alleen aantallen. De [privacyverklaring](https://purseragent.com/privacy) zegt
-precies wat er wordt verstuurd.
+De site telt zelf hoe vaak twee pagina's worden geopend, Start en Probeer je facturen: de naam van de pagina en de dag, en
+niets over u. Er wordt geen cookie geplaatst en op geen enkele pagina draait een script van een ander bedrijf. Met de
+schakelaar op deze pagina zegt u nee. Een browser die Global Privacy Control of Do Not Track meestuurt, telt niet mee.
 
 ## 4. Wat uw browser bewaart
 

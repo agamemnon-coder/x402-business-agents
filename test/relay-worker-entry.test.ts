@@ -4,6 +4,7 @@
 // the try-sign spend) are not reachable from outside; /status shows the hourly checks or says they could not be read;
 // the named entrypoints reach only their own instance; and inside one instance, each desk is made from that
 // instance's own key, or none.
+import { gunzipSync } from "node:zlib";
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { tryRedirect } from "../src/lib/tryRedirect.js";
@@ -259,29 +260,15 @@ describe("/status and /status.json", () => {
     expect(await (await worker.fetch(go("/home"), env(namespace(), { GIT_SHA: "<b>x</b>" }))).text()).toBe("<footer><!--purser:commit--></footer>");
   });
 
-  // 20 Dec 2026 (the owner): Cloudflare Web Analytics from WEB_ANALYTICS_TOKEN (worker/src/webAnalytics.ts, test/web-analytics.test.ts).
-  it("adds the Web Analytics beacon to a public page only with a well-formed WEB_ANALYTICS_TOKEN, /status included, and never to Home, where a person signs", async () => {
-    const token = "ab".repeat(16); // a fake, low-entropy token built at run time, so no secret scanner reads it as a key
-    Object.assign(PAGES, { home: "<body><p>home</p></body>", docs: "<body><p>docs</p></body>", status: "<body><p>status</p></body>", csp: { ...(PAGES.csp as object), home: "default-src 'none'; connect-src 'none'", docs: "default-src 'none'; connect-src 'none'", status: "default-src 'none'; connect-src 'self'" } });
-    const on = await worker.fetch(go("/docs"), env(namespace(), { WEB_ANALYTICS_TOKEN: token }));
-    expect(await on.text()).toBe(`<body><p>docs</p><script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"${token}"}'></script></body>`);
-    expect(on.headers.get("content-security-policy")).toBe(`default-src 'none'; script-src https://static.cloudflareinsights.com; connect-src https://cloudflareinsights.com; ${TT_NONE_CSP}`);
-    const status = await worker.fetch(go("/status"), env(namespace(), { WEB_ANALYTICS_TOKEN: token }));
-    expect(await status.text()).toContain("beacon.min.js");
-    expect(status.headers.get("content-security-policy")).toBe(`default-src 'none'; script-src https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; ${TT_NONE_CSP}`);
-    for (const over of [{}, { WEB_ANALYTICS_TOKEN: "" }, { WEB_ANALYTICS_TOKEN: `${token.slice(0, 30)}'>` }]) {
-      const off = await worker.fetch(go("/docs"), env(namespace(), over));
-      expect(await off.text()).toBe("<body><p>docs</p></body>");
-      expect(off.headers.get("content-security-policy")).toBe(`default-src 'none'; connect-src 'none'; ${TT_NONE_CSP}`);
-    }
-    // 21 Dec 2026: Home holds the signing demo, so no script of another host, token or not.
-    for (const p of ["/", "/home"]) {
-      const h = await worker.fetch(go(p), env(namespace(), { WEB_ANALYTICS_TOKEN: token }));
-      expect(await h.text(), p).toBe("<body><p>home</p></body>");
-      expect(h.headers.get("content-security-policy"), p).toBe(`default-src 'none'; connect-src 'none'; ${TT_NONE_CSP}`);
-    }
-    // The CFO's dashboard (/ with a query) and the 404 are never counted.
-    for (const p of ["/?dashboard", "/no-such-page"]) expect(await (await worker.fetch(go(p), env(namespace(), { WEB_ANALYTICS_TOKEN: token }))).text(), p).not.toContain("cloudflareinsights");
+  // 27 Dec 2026: no script of another company, whatever is set, and nothing on the way may add one (src/lib/pageAsMade.ts).
+  it("sends a page as it was made: marked no-transform, no other host in its policy, also with an old WEB_ANALYTICS_TOKEN", async () => {
+    Object.assign(PAGES, { docs: "<body><p>docs</p></body>", csp: { ...(PAGES.csp as object), docs: "default-src 'none'; connect-src 'none'" } });
+    const r = await worker.fetch(go("/docs"), env(namespace(), { WEB_ANALYTICS_TOKEN: "ab".repeat(16) }));
+    expect(await r.text()).toBe("<body><p>docs</p></body>");
+    expect(r.headers.get("cache-control")).toBe("no-store, no-transform");
+    expect(r.headers.get("content-security-policy")).toBe(`default-src 'none'; connect-src 'none'; ${TT_NONE_CSP}`);
+    const zipped = await worker.fetch(new Request(go("/docs"), { headers: { "accept-encoding": "gzip, br" } }), env(namespace()));
+    expect([zipped.headers.get("content-encoding"), gunzipSync(Buffer.from(await zipped.arrayBuffer())).toString()]).toEqual(["gzip", "<body><p>docs</p></body>"]);
   });
 });
 

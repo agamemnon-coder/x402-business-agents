@@ -2,7 +2,7 @@
 // Commerce; Handelsregisterwet art. 20 and BW 3:15d ask a website to show the legal name and the KvK number, and BW
 // 3:15d a geographic address too). 21 Dec 2026, the owner: no address is shown publicly. The var may carry one, but no
 // page ever renders it (an open item in docs/compliance/README.md: the owner decides on a business address). The
-// details are not in the repository: the site's Worker reads them from one non-secret var,
+// details come from one non-secret var of the site's Worker (worker/wrangler.jsonc since 27 Dec 2026: no address in it),
 // PURSER_LEGAL_ENTITY, a JSON object (worker/README.md). Parsed with zod; anything missing, malformed or odd is "not
 // set" (fail closed), and then the site shows no imprint and the agreements (LEGAL_ROUTES, gated) answer 404.
 //
@@ -91,6 +91,12 @@ export const partijRegel = (e: LegalEntity) => `${e.legal_name}${e.trade_name ? 
 export interface LegalRoute { path: string; key: string; label: string; line: string; lang: "en" | "nl"; gated: boolean; pair?: string }
 export const LEGAL_ROUTES: readonly LegalRoute[] = [
   { path: "/legal", key: "index", label: "Legal", line: "Every legal page in one place.", lang: "en", gated: false },
+  { path: "/privacy-statement", key: "privacyStatement", label: "Privacy statement", line: "What Purser keeps about you, why, how long and who gets it.", lang: "en", gated: false, pair: "/nl/privacy" },
+  { path: "/ai", key: "ai", label: "How Purser uses AI", line: "What AI does here, what it may never do, and how to switch it off.", lang: "en", gated: false, pair: "/nl/ai" },
+  { path: "/disclaimer", key: "disclaimer", label: "Disclaimer and trademarks", line: "Software, not a bank; whose the trademarks are; where to report something wrong.", lang: "en", gated: false, pair: "/nl/disclaimer" },
+  { path: "/nl/privacy", key: "privacyverklaring", label: "Privacyverklaring", line: "Wat Purser over je bewaart, waarom, hoe lang en wie het krijgt.", lang: "nl", gated: false, pair: "/privacy-statement" },
+  { path: "/nl/ai", key: "aiVerklaring", label: "Hoe Purser AI gebruikt", line: "Wat AI hier doet, wat het nooit mag en hoe je het uitzet.", lang: "nl", gated: false, pair: "/ai" },
+  { path: "/nl/disclaimer", key: "disclaimerNl", label: "Disclaimer en merken", line: "Software, geen bank; van wie de merken zijn; waar je iets meldt.", lang: "nl", gated: false, pair: "/disclaimer" },
   { path: "/subprocessors", key: "subprocessors", label: "Subprocessors", line: "Every outside service that receives personal data, and where.", lang: "en", gated: false },
   { path: "/subprocessor-changes", key: "subprocessorChanges", label: "Subprocessor changes", line: "Each subprocessor added or replaced, announced before it applies.", lang: "en", gated: false },
   { path: "/retention", key: "retention", label: "Data retention", line: "What is kept, for how long, and how it is deleted.", lang: "en", gated: false },

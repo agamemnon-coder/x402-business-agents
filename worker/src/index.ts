@@ -22,6 +22,7 @@ import { anthropicBaseUrl } from "../../src/lib/anthropicBase.js";
 import { aiFetch } from "../../src/lib/aiChain.js";
 import { PAGES } from "./pages.gen.js";
 import { legalEntityProblem, parseLegalEntity } from "../../src/lib/legalEntity.js";
+import { pageAsMade } from "../../src/lib/pageAsMade.js";
 import { X402Desk, isX402Path } from "./x402.js";
 import { agentCommerceResponse } from "./agentCommerce.js";
 import { METAL_INSPECTOR_PATH, MetalInspector, inspectorOff } from "./metalInspector.js";
@@ -166,12 +167,6 @@ export interface Env extends GatewayEnv {
    * alarm; a security alarm still is (src/ops/publicHealth.ts retiredHealth). LIVE_RUN=on implies it.
    */
   RUNNER_EXPECTED?: string;
-  /**
-   * Cloudflare Web Analytics' site token (./webAnalytics.ts): public by design, it is in every counted page. Set by the
-   * owner (worker/README.md); no script or config here sets it. Unset, empty or not 32 hex characters: no beacon and
-   * every page's CSP unchanged.
-   */
-  WEB_ANALYTICS_TOKEN?: string;
   /**
    * Who runs Purser (src/lib/legalEntity.ts, 21 Dec 2026): a JSON object, not a secret, that the owner sets
    * (worker/README.md); never committed. Parsed with zod: the footer's imprint line, /legal's imprint and /terms and
@@ -524,7 +519,7 @@ export default {
   /** Every request, with one request line of Purser's own (./requestLine.ts): method, path without its query, status,
    *  time. Cloudflare's invocation logs are off (wrangler.jsonc), so no URL query, header or visitor location is logged. */
   fetch(req, env): Promise<Response> {
-    return withRequestLine(req, async () => withSiteBaseline(await siteFetch(req, env)));
+    return withRequestLine(req, async () => pageAsMade(req, withSiteBaseline(await siteFetch(req, env))));
   },
 } satisfies ExportedHandler<Env>;
 
@@ -577,7 +572,7 @@ async function siteFetch(req: Request, env: Env): Promise<Response> {
   const botKeys = await directoryResponse(req, env);
   if (botKeys) return botKeys;
   sayLegalEntity(env.PURSER_LEGAL_ENTITY);
-  const page = pageResponse(req, PAGES, { sha: env.GIT_SHA ?? null, webAnalyticsToken: env.WEB_ANALYTICS_TOKEN ?? null, legalEntity: env.PURSER_LEGAL_ENTITY ?? null, now: new Date() });
+  const page = pageResponse(req, PAGES, { sha: env.GIT_SHA ?? null, legalEntity: env.PURSER_LEGAL_ENTITY ?? null, now: new Date() });
   // /inbox behind Cloudflare Access: a checked Access token gives the page a session cookie (./inboxSession.ts).
   if (page) return withInboxSession(req, page, env as unknown as Record<string, unknown>, accessKeys, Date.now());
   const path = new URL(req.url).pathname;
@@ -657,5 +652,5 @@ async function statusResponse(req: Request, env: Env): Promise<Response | null> 
       ? Response.json(summary, { headers: { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8" } })
       : Response.json({ error: "the hourly checks could not be read just now" }, { status: 503, headers: { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8" } });
   }
-  return PAGES.status ? pageResponse(req, { ...PAGES, status: withChecks(PAGES.status, summary) }, { sha: env.GIT_SHA ?? null, webAnalyticsToken: env.WEB_ANALYTICS_TOKEN ?? null, legalEntity: env.PURSER_LEGAL_ENTITY ?? null, now: new Date() }) : null;
+  return PAGES.status ? pageResponse(req, { ...PAGES, status: withChecks(PAGES.status, summary) }, { sha: env.GIT_SHA ?? null, legalEntity: env.PURSER_LEGAL_ENTITY ?? null, now: new Date() }) : null;
 }

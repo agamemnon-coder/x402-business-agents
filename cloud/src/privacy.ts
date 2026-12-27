@@ -35,7 +35,7 @@ import type { Deployment } from "./whoGets.js";
  * enrolment that does not carry this version, and records the acceptance as the person's security event
  * (privacy.accepted). A new version of the notice is a new date here.
  */
-export const PRIVACY_NOTICE = { version: "2026-11-30", path: "/privacy" } as const;
+export const PRIVACY_NOTICE = { version: "2026-12-27", path: "/privacy-statement", pathNl: "/nl/privacy" } as const;
 
 export class PrivacyRefused extends Error {}
 

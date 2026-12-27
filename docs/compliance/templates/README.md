@@ -30,6 +30,9 @@ The site renders each template (src/redesign/legal.ts). The binding ones are ser
 | [service-levels.md](service-levels.md) | [serviceniveau.md](serviceniveau.md) | `/service-levels`, `/nl/serviceniveau` | Only with the entity set |
 | [acceptable-use.md](acceptable-use.md) | [aanvaardbaar-gebruik.md](aanvaardbaar-gebruik.md) | `/acceptable-use`, `/nl/aanvaardbaar-gebruik` | Always |
 | [responsible-disclosure.md](responsible-disclosure.md) | [kwetsbaarheid-melden.md](kwetsbaarheid-melden.md) | `/responsible-disclosure`, `/nl/kwetsbaarheid-melden` | Always |
+| [privacy-statement.md](privacy-statement.md) | [privacyverklaring.md](privacyverklaring.md) | `/privacy-statement`, `/nl/privacy` | Always |
+| [ai-statement.md](ai-statement.md) | [ai-verklaring.md](ai-verklaring.md) | `/ai`, `/nl/ai` | Always |
+| [disclaimer.md](disclaimer.md) | [disclaimer-nl.md](disclaimer-nl.md) | `/disclaimer`, `/nl/disclaimer` | Always |
 | [cookie-statement.md](cookie-statement.md) | [cookieverklaring.md](cookieverklaring.md) | `/cookies`, `/nl/cookies` | Always |
 | [subprocessor-changes.md](subprocessor-changes.md) | | `/subprocessor-changes` | Always |
 
