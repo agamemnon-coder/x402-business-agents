@@ -114,6 +114,8 @@ export interface Bindings extends Pick<WrappedEnv, "PURSER_SETTINGS_KMS_KEY" | "
   /** Cloudflare Access in front of the platform's routes (./adminDoor.ts): the team domain and the app's audience tag. No secrets; both or neither. */
   ADMIN_ACCESS_TEAM_DOMAIN?: string;
   ADMIN_ACCESS_AUD?: string;
+  /** The one address the platform owner's log-in code goes to (./adminMail.ts); a var, no secret. */
+  ADMIN_MAIL?: string;
   /** v1.7.0: signs the A2A Agent Card (./cardSignature.ts); absent, the card is served unsigned and says so. */
   PURSER_CLOUD_CARD_KEY?: string;
   RP_ID: string;
@@ -438,7 +440,7 @@ function envOf(b: Bindings): CloudEnv {
   const oidc = oidcOf(b);
   const walletPass = passConfigFrom(b);
   return { ...(walletPass ? { walletPass } : {}), sql, blobs: cloudBlobs(b, sql), sessionSecret: b.SESSION_SECRET, ...(b.SESSION_SECRET_PREVIOUS && b.SESSION_SECRET_PREVIOUS.length >= 32 ? { sessionSecretPrevious: b.SESSION_SECRET_PREVIOUS } : {}), adminTokenSha256: b.ADMIN_TOKEN_SHA256 ?? "", ...(b.ADMIN_KEYS ? { adminKeys: b.ADMIN_KEYS } : {}), ...(b.PURSER_CLOUD_CARD_KEY ? { agentCardKey: b.PURSER_CLOUD_CARD_KEY } : {}), rpId: b.RP_ID, origin: b.ORIGIN, mailDomain: b.MAIL_DOMAIN ?? "", ...(b.STORAGE_PLATFORM_MB ? { platformStorage: platformStorageOf(b.STORAGE_PLATFORM_MB) } : {}), ...(b.SECURITY_ALARMS ? { securityAlarms: b.SECURITY_ALARMS } : {}), ...(b.HONEYTOKEN_IDS ? { honeytokenIds: b.HONEYTOKEN_IDS } : {}), ...(b.EDGE_LIMIT ? { edgeLimit: b.EDGE_LIMIT } : {}), // Every deployed cloud, the try-it one too (25 Dec 2026): an admin key alone does nothing (ASVS V2.5.4, V4.3.1, V2.2.4).
-    adminPasskeys: "required" as const, adminDoor: adminDoorOf(b), ...(b.DEPLOYMENT === "production" ? { noSamples: true } : {}),
+    adminPasskeys: "required" as const, ...(b.ADMIN_MAIL ? { adminMail: b.ADMIN_MAIL } : {}), adminDoor: adminDoorOf(b), ...(b.DEPLOYMENT === "production" ? { noSamples: true } : {}),
     version: b.GIT_SHA ?? b.VERSION ?? "dev", build: { sha: b.GIT_SHA ?? null, built_at: b.BUILT_AT ?? null }, outbound: (url: string, init: RequestInit) => fetch(url, init), ...(b.MAIL_ROUTE_TOKEN && b.MAIL_ZONE_ID && b.MAIL_DOMAIN ? { mailRoute: { token: b.MAIL_ROUTE_TOKEN, zoneId: b.MAIL_ZONE_ID, domain: b.MAIL_DOMAIN, worker: "purser-cloud" } } : {}), ...(b.PLANTED_HONEYTOKENS ? { plantedTokens: b.PLANTED_HONEYTOKENS } : {}), ...topicsOf(b),
     ...(assets || b.SITE ? { asset: async (path: string) => {
       // The fonts (the console's and the full demo's Inter and Mona Sans) come from the site Worker (the same files it

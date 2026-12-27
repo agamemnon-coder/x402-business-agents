@@ -1,14 +1,14 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:93862313-1d91-51c9-9b96-643a6e5f08bc",
+  "serialNumber": "urn:uuid:0939372e-97ad-5f1c-8712-c84cddd3ce5f",
   "version": 1,
   "metadata": {
     "component": {
       "type": "application",
       "bom-ref": "purser",
       "name": "x402-business-agents",
-      "version": "2.1.0"
+      "version": "2.1.1"
     },
     "tools": {
       "components": [
@@ -967,6 +967,9 @@
           },
           {
             "location": "worker/src/inboxSession.ts"
+          },
+          {
+            "location": "worker/src/passSeal.ts"
           },
           {
             "location": "worker/src/pilotDesk.ts"
@@ -4505,6 +4508,9 @@
           },
           {
             "location": "cloud/src/adminKeys.ts"
+          },
+          {
+            "location": "cloud/src/adminMail.ts"
           },
           {
             "location": "cloud/src/adminPasskeyPage.ts"

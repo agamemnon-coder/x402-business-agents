@@ -127,7 +127,7 @@ const PilotInvoiceBody = z.strictObject({ name: z.string().max(400), data: z.str
   });
 
 /** Every field the form sends: the five a person may fill in, the honeypot and the form's own key. Nothing else is taken. */
-export const PILOT_FORM_FIELDS = ["name", "email", "phone", "residence", "comments", "invoice", HONEYPOT_FIELD, "idempotency_key", "pow", "signin"] as const;
+export const PILOT_FORM_FIELDS = ["name", "email", "phone", "residence", "comments", "invoice", HONEYPOT_FIELD, "idempotency_key", "pow", "signin", "pass_name"] as const;
 export const UNASKED = "only the name, the work e-mail address, a phone number, where you are based and a comment are asked for";
 /** A phone number as a person writes one: an optional +, then digits with spaces, dots, dashes or brackets; 6 to 15 digits. */
 export const PHONE_SHAPE = /^\+?[0-9 ().-]{6,32}$/;
@@ -173,6 +173,8 @@ export const PilotRequestBody = z.strictObject({
   pow: z.string().max(300).optional(),
   // The sign-in's ticket (worker/src/pilotSignin.ts): checked by the desk, never kept; only the provider's name is.
   signin: z.string().max(2000).optional(),
+  // "Show my name on the pass" was ticked (27 Dec 2026): then the pass in the confirmation mail carries it too. Never kept.
+  pass_name: z.boolean().optional(),
   // The terms' acceptance (21 Dec 2026, src/lib/legalEntity.ts TERMS_FIELD): the SHA-256 of the accepted set, sent only
   // once the terms are live; the desk checks it against the set it publishes and keeps it with the version and the time.
   [TERMS_FIELD]: z.string().max(128).optional(),

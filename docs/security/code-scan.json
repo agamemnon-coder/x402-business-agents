@@ -1,8 +1,8 @@
 {
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
-  "network": 253,
-  "process": 156,
+  "network": 254,
+  "process": 158,
   "file-write": 535,
   "dynamic-code": 17,
   "time-literal": 58,
@@ -953,6 +953,9 @@
   "src/ops/scheduledBackup.ts": {
    "file-write": 1
   },
+  "src/ops/streamSecrets.ts": {
+   "process": 2
+  },
   "src/ops/tenantCheck.ts": {
    "network": 1
   },
@@ -1164,7 +1167,7 @@
    "time-literal": 1
   },
   "cloud/src/console.ts": {
-   "network": 5
+   "network": 6
   },
   "cloud/src/consoleCompany.ts": {
    "network": 1

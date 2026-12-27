@@ -57,6 +57,12 @@ describe("the operator's progress window", () => {
     expect((await steps(A.id)).find((s) => s.what === "made")!.n).toBe(8);
   }, 60_000);
 
+  it("says what Claude cost for this company alone, and nothing for one that cost nothing", async () => {
+    await c.env.sql.run("INSERT INTO try_spend (scope, micros) VALUES (?, 123456), ('co:t_somebodyelse', 999999), ('all', 5000000)", [`co:${A.id}`]);
+    expect((await of(A.id))!.claude_micros).toBe(123456); expect((await of(unused))!.claude_micros).toBe(0);
+    await c.env.sql.run("DELETE FROM try_spend WHERE scope IN (?, 'co:t_somebodyelse', 'all')", [`co:${A.id}`]);
+  });
+
   it("never says what is in an invoice: no supplier, number, amount, account or person", async () => {
     const said = JSON.stringify([(await of(A.id)), await steps(A.id)]);
     const rows = await c.env.sql.all<{ vendor: string; invoice_no: string; total: string }>("SELECT vendor, invoice_no, total FROM invoices WHERE tenant_id = ?", [A.id]);
@@ -98,12 +104,15 @@ describe("the operator's progress window", () => {
 });
 
 describe("the page: names, steps and what a pasted key may be", () => {
-  const load = (NL = false) => runInNewContext(`${PILOT_KEYS_JS};({pkNext,pkSteps,pkAgo,pkOrder,PK_IC})`, { NL, stamp: (x: string) => `on ${x.slice(0, 10)}`, Date }) as {
-    pkNext(s: string[], n: number, r: () => string): { name: string; slug: string }[]; pkSteps(c: object): { k: string; done: boolean; n: number | null }[]; pkAgo(iso: string, now: number): string; pkOrder<T>(c: T[]): T[]; PK_IC: Record<string, string>;
+  const load = (NL = false) => runInNewContext(`${PILOT_KEYS_JS};({pkNext,pkSteps,pkAgo,pkOrder,PK_IC,pkUsd})`, { NL, stamp: (x: string) => `on ${x.slice(0, 10)}`, Date }) as {
+    pkNext(s: string[], n: number, r: () => string): { name: string; slug: string }[]; pkSteps(c: object): { k: string; done: boolean; n: number | null }[]; pkAgo(iso: string, now: number): string; pkOrder<T>(c: T[]): T[]; PK_IC: Record<string, string>; pkUsd(m: number): string;
   };
   it("counts on from the highest key there is, and never reuses an address", () => {
     expect(load().pkNext(["pilot-02-abcdef", "pilot-09-qwerty", "pilot-99", "jansen-bv"], 2, () => "aaaaaa")).toEqual([{ name: "Pilot 10", slug: "pilot-10-aaaaaa" }, { name: "Pilot 11", slug: "pilot-11-aaaaaa" }]);
     expect(load().pkNext([], 10, () => "bbbbbb").map((k) => k.name).at(-1)).toBe("Pilot 10");
+  });
+  it("says a cost in dollars and cents, and never nothing for a cost that is there", () => {
+    for (const [m, usd] of [[0, "$0.00"], [1, "$0.01"], [123_456, "$0.13"], [2_500_000, "$2.50"]] as const) expect(load().pkUsd(m)).toBe(usd);
   });
   it("puts the people who are in first, the last seen on top, then the unused keys by name", () => {
     const k = (name: string, started_at: string | null, last_seen: string | null) => ({ name, started_at, last_seen });

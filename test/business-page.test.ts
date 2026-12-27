@@ -175,7 +175,7 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(f.sent[0]!.init.method).toBe("POST");
     expect(f.sent[0]!.init.headers).toEqual({ "content-type": "application/json" });
     // Exactly what the Worker's strict check takes (src/business/pilotRequest.ts PILOT_FORM_FIELDS), nothing more.
-    expect(JSON.parse(f.sent[0]!.init.body)).toEqual({ name: "Ada Jansen", email: "ada@northwind.example", phone: "", residence: "", comments: "", signin: "", website: "", idempotency_key: key, pow: "" });
+    expect(JSON.parse(f.sent[0]!.init.body)).toEqual({ name: "Ada Jansen", email: "ada@northwind.example", phone: "", residence: "", comments: "", signin: "", pass_name: false, website: "", idempotency_key: key, pow: "" });
     // The sample invoice goes only when a file is chosen (15 Dec 2026).
     expect(Object.keys(JSON.parse(f.sent[0]!.init.body)).sort()).toEqual(PILOT_FORM_FIELDS.filter((k) => k !== "invoice").sort());
     await f.settle();

@@ -29,6 +29,7 @@ import { sameString, sha256Hex } from "./crypto.js";
 import { secureRandomBytes } from "../../src/crypto/random.js";
 import { logEvent } from "./log.js";
 import type { Sql } from "./store.js";
+import { FACE_NEEDED, MAIL_ROUTES, mailSessionOf } from "./adminMail.js";
 import { adminSessionOf, anyAdminPasskey } from "./adminPasskeys.js";
 
 /** tenants: make a company. recovery: ask for, or approve, an owner's recovery (two different keys: cloud/src/recovery.ts). read: the operator's read-only views. try: the hands-on deployment's controls. */
@@ -216,7 +217,7 @@ export async function liveAdminKeySha(cfg: { adminKeys?: string | undefined; adm
   return key.sha256;
 }
 
-export type AdminDecision = { ok: true; id: string } | { ok: false; status: 401 | 403; why: string; id: string | null };
+export type AdminDecision = { ok: true; id: string; /** A code by e-mail let them in (./adminMail.ts): MAIL_ROUTES only, and no passkey is asked for. */ via?: "mail" } | { ok: false; status: 401 | 403; why: string; id: string | null };
 
 /**
  * Whether a request's bearer is a live admin key with the route's scope (or, while it is set, the legacy token). The
@@ -228,9 +229,11 @@ export async function platformAdmin(cfg: { adminKeys?: string | undefined; admin
   // 18 Dec 2026: an admin session from a sign-in with the admin's passkey alone (./adminPasskeys.ts adminSignIn). It is
   // as good as the key it is bound to, and no better: that key's entry must still be in ADMIN_KEYS, unchanged (the same
   // SHA-256), unexpired and never removed; its scopes are the key's.
-  if (token.startsWith("pas.")) {
-    const s = cfg.sessionSecret ? await adminSessionOf(cfg.sessionSecret, token, now) : null;
+  const mailed = token.startsWith("pam.");
+  if (mailed || token.startsWith("pas.")) {
+    const s = cfg.sessionSecret ? await (mailed ? mailSessionOf : adminSessionOf)(cfg.sessionSecret, token, now) : null;
     if (!s) return { ok: false, status: 401, why: "the admin session is not valid or has ended: sign in again with your passkey", id: null };
+    if (mailed && !MAIL_ROUTES.has(route)) return { ok: false, status: 403, why: FACE_NEEDED, id: s.a };
     const key = parseAdminKeys(cfg.adminKeys).keys.find((k) => k.id === s.a);
     if (!key || !sameString(key.sha256, s.h)) return { ok: false, status: 401, why: "this admin's key changed or was removed: sign in again (a new key comes with a new passkey)", id: s.a };
     const day = cfg.sql ? (await observeAdminKeys(cfg.sql, cfg, now)).get(key.sha256) ?? null : null;
@@ -239,7 +242,7 @@ export async function platformAdmin(cfg: { adminKeys?: string | undefined; admin
     const scope = ADMIN_ROUTE_SCOPES[route];
     const allowed = scope === "any" || (scope ? key.scopes.has(scope) : ADMIN_SCOPES.every((x) => key.scopes.has(x)));
     if (!allowed) return { ok: false, status: 403, why: `this admin key may not do this (it needs the ${scope ?? "every"} scope)`, id: key.id };
-    return { ok: true, id: key.id };
+    return { ok: true, id: key.id, ...(mailed ? { via: "mail" as const } : {}) };
   }
   const hash = await sha256Hex(token);
   // A key removed from the configuration earlier stays refused, whatever the configuration lists now. D1 is read only

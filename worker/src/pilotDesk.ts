@@ -647,7 +647,7 @@ export class PilotDesk {
     // The owner's notice and the visitor's confirmation, side by side.
     if (quiet) await this.tellFull(at);
     if (quiet) this.logLine({ level: "warn", event: "pilot_request_stored", reference: ref, notified: false, reason: `more than ${DAY_CAP} requests in a day: stored without a mail or a notice` });
-    else await Promise.all([this.tellOwner(ref, at), this.confirmTo(ref, v.email)]);
+    else await Promise.all([this.tellOwner(ref, at), this.confirmTo(ref, v.email, { name: v.name, show: body.pass_name === true })]);
     return this.received(ref, 201, form);
   }
 
@@ -703,10 +703,10 @@ export class PilotDesk {
   }
 
   /** The visitor's confirmation, once per stored request; its outcome in the log by the reference only, never the address. */
-  private async confirmTo(ref: string, email: string): Promise<void> {
+  private async confirmTo(ref: string, email: string, pass: { name: string; show: boolean }): Promise<void> {
     if (!this.o.confirm) return;
     const log = this.o.log ?? ((l: Record<string, unknown>) => console.log(JSON.stringify(l)));
-    const d = await this.o.confirm(email, ref, PILOT_REPLY_WORKING_DAYS).catch(() => ({ ok: false, error: "send failed" }));
+    const d = await this.o.confirm(email, ref, PILOT_REPLY_WORKING_DAYS, pass).catch(() => ({ ok: false, error: "send failed" }));
     log({ level: d.ok ? "info" : "warn", event: "pilot_request_confirmed", reference: ref, sent: d.ok, ...(d.ok ? {} : { error: d.error }) });
   }
 

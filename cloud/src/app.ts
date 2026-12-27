@@ -73,6 +73,7 @@ import { liveAdminKeySha, platformAdmin } from "./adminKeys.js";
 import { KeyRenewal, offerKeyRenewal, RenewalRefused } from "./keyRenewal.js";
 import { keepRunnerEnded, RunnerEnded, runnerEnded } from "./runnerEnded.js";
 import { acceptGatewayRecord, type GatewayRecordPort } from "./gatewayRecord.js";
+import { askMailCode, codeMail, FACE_NEEDED, MAIL_CODE_TTL_MS, mailMayMake, mailSignIn } from "./adminMail.js";
 import { ADMIN_STEP_UP_HEADER, ADMIN_STEP_UP_TTL_MS, AdminPasskeyRefused, adminChallenge, adminPasskeyGate, adminSignIn, adminSignInChallenge, adminStepUp, registerAdminPasskey } from "./adminPasskeys.js";
 import { egressAllowed } from "./egress.js";
 import { readSecurityLog, recordSecurityEvent, refusedAtEdge, securityAlarms, standingFindings } from "./securityLog.js";
@@ -215,6 +216,8 @@ export interface CloudEnv {
    * admin who registered a passkey always needs its step-up, and the legacy token works until the first one did.
    */
   adminPasskeys?: "required" | "registered";
+  /** The one address a code to log in as the platform admin goes to (./adminMail.ts). Unset: that way in does not exist. */
+  adminMail?: string;
   /** The login in front of the platform's routes (./adminDoor.ts): Cloudflare Access, none, or shut because its settings are wrong. Absent: none. */
   adminDoor?: AdminDoor;
   /** The Worker secret PURSER_CLOUD_CARD_KEY that signs the A2A Agent Card (./cardSignature.ts); absent: served unsigned. */
@@ -1432,12 +1435,33 @@ export const ROUTES: Route[] = [
       return adminRefusal(e);
     }
   } },
+  { method: "POST", path: "/v1/admin/signin/mail", summary: "The platform owner's second way in (27 Dec 2026): mails a one-time code to the one address in this deployment's configuration, never to one from the request, at most five an hour. Answers { challenge_id, expires_at }, the same whether a mail went out or not; ten minutes.", need: "public", run: async (c) => {
+    await body(c, z.object({}).strict());
+    const mail = c.env.alerts?.email, to = c.env.adminMail;
+    const r = await askMailCode(c.env.sql, c.env.sessionSecret, { now: c.now, entry: (id) => liveAdminKeySha(c.env, id, c.now),
+      send: mail && to ? async (code, id) => (await mail.send({ to, ...codeMail(code), idempotencyKey: `admin-code:${id}`, tenant: "platform" })).ok : null });
+    logEvent(r.sent ? "info" : "warn", "admin.code_asked", { sent: r.sent }, c.now);
+    return json(200, { challenge_id: r.challenge_id, expires_at: r.expires_at, expires_in: MAIL_CODE_TTL_MS / 1000 });
+  } },
+  { method: "POST", path: "/v1/admin/signin/code", summary: "The code from that mail, in the browser that asked for it: { challenge_id, code }; five tries, once. Answers { admin, session, session_expires_at }: an hour to look (companies, progress, alarms, notes) and to make a test company's pilot key. Everything else answers 403 admin_face_needed and takes the passkey.", need: "public", run: async (c) => {
+    const b = await body(c, z.object({ challenge_id: z.string().max(80), code: z.string().max(20) }).strict());
+    try {
+      const r = await mailSignIn(c.env.sql, c.env.sessionSecret, { challengeId: b.challenge_id, code: b.code, now: c.now, entry: (id) => liveAdminKeySha(c.env, id, c.now) });
+      logEvent("warn", "admin.signed_in", { admin: r.admin, with: "mail" }, c.now);
+      const ping = adminSignInPing(c, r.admin, "a code by e-mail");
+      if (ping) { if (c.env.waitUntil) c.env.waitUntil(ping); else await ping; }
+      return json(200, r);
+    } catch (e) {
+      if (e instanceof AdminPasskeyRefused) logEvent("warn", "admin.sign_in_refused", { code: e.code }, c.now);
+      return adminRefusal(e);
+    }
+  } },
   { method: "GET", path: "/v1/admin/companies", summary: "The companies on this cloud for the platform operator: each one's Airwallex account and status, the supplier payouts that moved and those waiting, and Purser's fees taken, from what the runners pushed (never a key or an account number); and pilots_not_told, the ended pilots that stay open because no notice of the end has reached anyone; acts, those on a company that wait (GET /v1/admin/acts); look_backs, the emergency acts nobody looked back on yet; waits, the same three as lines for the platform's page; and engines_outside_eu, the open companies whose engine is not in the EU (since_rule: made after every company got its place written down, which is an alarm).", need: "platform", run: async (c) => {
     const pilots_not_told = await pilotsNotTold(c.env.sql), acts = await actsFor(c), look_backs = (await listLookBacks(c.env.sql, c.now)).filter((x) => !x.done_at).map((x) => ({ ...x, say: sayAct(x.what, { name: x.what, by: x.by_admin, why: x.reason }) }));
     return json(200, { ...(await platformCompanies(c.env.sql, c.now)), pilots_not_told, acts, look_backs, engines_outside_eu: await outsideEu(c.env.sql), waits: waitLines(acts, look_backs, pilots_not_told) });
   } },
   // 23 Dec 2026 (./pilotKeyProgress.ts): how far each test company got. Steps, counts and times; never what is in an invoice.
-  { method: "GET", path: "/v1/admin/progress", summary: "For the platform operator: how far each sandbox company got: { companies: [{ id, slug, name, made_at, key_until, started_at, invoices, held, signed, paid, last_seen }] }. key_until: until when its start key still works (null once used or run out). Counts and times only: never an invoice, a supplier, an amount or a person. A company that is not a sandbox is not listed.", need: "platform", run: async (c) => json(200, { companies: await keyProgress(c.env.sql, c.now) }) },
+  { method: "GET", path: "/v1/admin/progress", summary: "For the platform operator: how far each sandbox company got: { companies: [{ id, slug, name, made_at, key_until, started_at, invoices, held, signed, paid, last_seen, claude_micros }] }. key_until: until when its start key still works (null once used or run out). started_at: when it became active, by using its key. claude_micros: what Claude cost Purser for its invoices, in millionths of a dollar at list price. Counts and times, and that cost: never an invoice, a supplier, an amount of theirs or a person. A company that is not a sandbox is not listed.", need: "platform", run: async (c) => json(200, { companies: await keyProgress(c.env.sql, c.now) }) },
   { method: "GET", path: "/v1/admin/progress/{id}", summary: "For the platform operator: what was done at one sandbox company, newest first: { steps: [{ at, what, n }] }, each a word from a fixed list (key_used, login, made, asked, signed, code_paid, paid, refused, sign_key, api_key, reset, note) with its time and how often in a row. Never what is in an invoice, an amount or a name. 404 for a company that is not a sandbox.", need: "platform", run: async (c) => {
     const id = c.params[0]!, steps = /^t_[A-Za-z0-9_-]{6,64}$/.test(id) ? await keySteps(c.env.sql, id) : null;
     return steps ? json(200, { steps }) : notFound("company");
@@ -1461,6 +1485,7 @@ export const ROUTES: Route[] = [
   { method: "POST", path: "/v1/admin/tenants", summary: "Create a company and its first owner; returns the owner's API key once. sandbox: true makes it a sandbox company (test IBANs only, no live account or key bound, test money only; docs/pilot/sandbox.md), pilot: true a pilot company (a sandbox with the pilot's invoice quota and test-money caps), only with kyb: its completed business identity check (docs/pilot/kyb.md), checked before anything is made. A sandbox company stays one.", need: "platform", run: async (c) => {
     const b = await body(c, z.object({ slug: NEW_SLUG, name: z.string().min(1).max(200), owner: z.object({ display_name: z.string().min(1).max(120), email: z.string().email().max(200).optional() }).strict(),
       sandbox: z.boolean().optional(), pilot: z.boolean().optional(), kyb: KybBody.optional(), /** The pages' language for everyone, and the invite's; without it Dutch, as before. */ language: z.enum(["nl", "en"]).optional() }).strict(), 16_000);
+    if (c.audit.adminByMail && !mailMayMake(b)) return json(403, { error: FACE_NEEDED, code: "admin_face_needed" });
     // 21 Dec 2026: a pilot only with its business identity check, checked here before the company exists (./pilotKyb.ts).
     if (b.pilot && !b.kyb) throw new PilotRefused(409, "pilot_kyb", "a pilot company is made only with its completed business identity check (kyb; docs/pilot/kyb.md): nothing was made");
     const kyb = b.kyb ? checkKyb(b.kyb, `platform:${c.audit.admin ?? "legacy"}`, c.now, undefined, await kybScreen(c.env)) : null;
@@ -3205,11 +3230,12 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       if (!d.ok) {
         if (d.status === 401) audit.detail = { admin_key_id: d.id };
         else audit.admin = d.id;
-        return err(d.status, d.why);
+        return d.why === FACE_NEEDED ? json(403, { error: d.why, code: "admin_face_needed" }) : err(d.status, d.why);
       }
       audit.admin = d.id;
+      audit.adminByMail = d.via === "mail";
       // Each named admin's own passkey (./adminPasskeys.ts, X-PLAN-002): a fresh step-up made with this very key.
-      const gate = await adminPasskeyGate(env, req, d.id, `${req.method} ${hit.r.path}`, now);
+      const gate = d.via === "mail" ? null : await adminPasskeyGate(env, req, d.id, `${req.method} ${hit.r.path}`, now);
       if (gate) return json(gate.status, { error: gate.message, code: gate.code });
     } else {
       // Failed keys and sessions are counted per address; past the limit the request is turned away before any lookup.
@@ -3498,12 +3524,12 @@ export const FEEDBACK_KINDS = ["bug", "idea", "question"] as const;
  * 18 Dec 2026 (security review): every platform admin sign-in with a passkey pings the operator's topic, so a sign-in
  * nobody expected is seen at once. The admin's id and the time only; never a token, an address or a device.
  */
-function adminSignInPing(c: Ctx, admin: string): Promise<void> | null {
+function adminSignInPing(c: Ctx, admin: string, how = "a passkey"): Promise<void> | null {
   const topic = c.env.operatorNtfy, out = c.env.outbound;
   if (!topic?.url || !out || !egressAllowed(topic.url)) return null;
   const headers: Record<string, string> = { "content-type": "text/plain; charset=utf-8", title: "Purser: admin sign-in", tags: "key", priority: "high" };
   if (topic.token) headers.authorization = `Bearer ${topic.token}`;
-  return out(topic.url, { method: "POST", redirect: "manual", headers, body: dlpText("message", `Admin ${admin.slice(0, 60)} signed in to Purser Cloud with a passkey at ${c.now.toISOString().slice(0, 16).replace("T", " ")} UTC. Not you? Remove that key from ADMIN_KEYS at once.`) })
+  return out(topic.url, { method: "POST", redirect: "manual", headers, body: dlpText("message", `Admin ${admin.slice(0, 60)} signed in to Purser Cloud with ${how} at ${c.now.toISOString().slice(0, 16).replace("T", " ")} UTC. Not you? Remove that key from ADMIN_KEYS at once.`) })
     .then(() => undefined, () => undefined);
 }
 

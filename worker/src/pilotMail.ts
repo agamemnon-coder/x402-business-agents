@@ -7,10 +7,12 @@
 // No name, no address, no Reply-To and no file: the request and its sample invoice stay on the desk, where they are sealed
 // and deleted in time, and not as a copy in a mailbox. The owner answers from /inbox (its Reply).
 import type { Notice, Delivery } from "../../src/ops/uptime.js";
+import { passSealPng } from "./passSeal.js";
+import { nameOnPass, PASS_SEAL_CID, pilotPassMail } from "./pilotPassMail.js";
 
 /** What the send_email binding offers (the structured send() of Cloudflare's Email Sending Workers API). */
 export interface SendEmailBinding {
-  send(m: { to: string; from: { email: string; name: string }; subject: string; text: string; html?: string; replyTo?: string }): Promise<{ messageId?: string }>;
+  send(m: { to: string; from: { email: string; name: string }; subject: string; text: string; html?: string; replyTo?: string; attachments?: { content: Uint8Array; filename: string; type: string; disposition: "inline"; contentId: string }[] }): Promise<{ messageId?: string }>;
 }
 export const PILOT_MAIL_ENV = { binding: "PILOT_EMAIL", to: "PILOT_EMAIL_TO", from: "PILOT_EMAIL_FROM" } as const;
 export const PILOT_MAIL_FROM_DEFAULT = "pilot@purseragent.com";
@@ -50,8 +52,10 @@ export function pilotMail(env: Record<string, unknown>, timeoutMs: number): { se
 
 /**
  * The confirmation to the visitor (15 Dec 2026, the owner: "make the pilot request better"): one e-mail to the address
- * they gave, through the same binding (on Workers Paid, Email Sending reaches any recipient). Its words are fixed: the
- * reference is the only thing in it that varies, and nothing the visitor typed (no name, no comment), so the form cannot
+ * they gave, through the same binding (on Workers Paid, Email Sending reaches any recipient). Its words are fixed, as text
+ * and, since 27 December 2026, as a page with the pilot pass on it (./pilotPassMail.ts). What varies is the reference, the
+ * day, the seal (a drawing from the hash of the name and the address) and, when the person ticked it on the page and it is
+ * a plain name, that name. Nothing else the visitor typed (no comment, no link) is in it, so the form cannot
  * be used to send someone else words or links. Replies go to pilot@purseragent.com (Email Routing, to the owner).
  * Sent once per stored request; the desk's limits (per address, per e-mail address, per day) and the bot check hold it.
  */
@@ -70,20 +74,23 @@ export const PILOT_CONFIRM_TEXT = [
   "",
   "Purser · purseragent.com",
 ].join("\n");
-export type PilotConfirmSend = (to: string, reference: string, days: number) => Promise<Delivery>;
+/** `pass`: the name as it was sent, for the seal, and whether it may stand on the pass. */
+export type PilotConfirmSend = (to: string, reference: string, days: number, pass?: { name: string; show: boolean }) => Promise<Delivery>;
 
 /** The confirmation sender when the binding is there; null otherwise (the request is stored and the owner told all the same). */
-export function pilotConfirm(env: Record<string, unknown>, timeoutMs: number): PilotConfirmSend | null {
+export function pilotConfirm(env: Record<string, unknown>, timeoutMs: number, now: () => Date = () => new Date()): PilotConfirmSend | null {
   const binding = env[PILOT_MAIL_ENV.binding];
   const from = (typeof env[PILOT_MAIL_ENV.from] === "string" ? (env[PILOT_MAIL_ENV.from] as string).trim() : "") || PILOT_MAIL_FROM_DEFAULT;
   if (!isBinding(binding) || !ADDRESS.test(from)) return null;
-  return async (to, reference, days) => {
+  return async (to, reference, days, pass) => {
     if (!ADDRESS.test(to) || !/^PR-[A-Z0-9]{10}$/.test(reference)) return { channel: "email", ok: false, status: 0, error: "not sent: address or reference" };
     const fill = (t: string) => t.split("{ref}").join(reference).split("{days}").join(String(days));
+    // The pass and its seal; should the drawing ever fail, the words still go.
+    const card = pass ? await passSealPng(pass.name, to).then((content) => ({ html: pilotPassMail({ reference, at: now(), days, name: pass.show ? nameOnPass(pass.name) : null }), attachments: [{ content, filename: "purser-pilot-seal.png", type: "image/png", disposition: "inline" as const, contentId: PASS_SEAL_CID }] }), () => ({})) : {};
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       await Promise.race([
-        binding.send({ to, from: { email: from, name: "Purser" }, subject: fill(PILOT_CONFIRM_SUBJECT), text: fill(PILOT_CONFIRM_TEXT), replyTo: PILOT_CONFIRM_REPLY_TO }),
+        binding.send({ to, from: { email: from, name: "Purser" }, subject: fill(PILOT_CONFIRM_SUBJECT), text: fill(PILOT_CONFIRM_TEXT), replyTo: PILOT_CONFIRM_REPLY_TO, ...card }),
         new Promise((_, no) => { timer = setTimeout(() => no(Object.assign(new Error("timeout"), { code: "timeout" })), timeoutMs); }),
       ]);
       return { channel: "email", ok: true, status: 200, error: null };

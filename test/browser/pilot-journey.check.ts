@@ -68,8 +68,8 @@ try {
   let dialogs = 0;
   A.page.on("dialog", (d) => { dialogs++; void d.dismiss(); });
   await A.page.goto(`${ORIGIN}/#/platform`);
-  await A.page.fill("#pf-token", admin.key);
-  await A.page.click("text=Show the companies");
+  await A.page.click("#pf-first > summary"); await A.page.fill("#pf-token", admin.key);
+  await A.page.click("text=Log in with this key");
   await A.page.waitForSelector("#pf-pk-make", { timeout: 15_000 });
   ok(dialogs === 0, "the admin's first passkey is asked for in the page, not in a browser pop-up");
   await snap(A.page, "01-admin-passkey-card");
@@ -98,6 +98,7 @@ try {
   ok(await A.page.locator(".pk-row.off").count() === 3, "and the window shows three keys nobody used yet");
   await snap(A.page, "02k-admin-keys");
   await A.page.click("#pk-tab-companies");
+  await A.page.click("#pf-make > summary");
   const fields = A.page.locator(".card .pfin input");
   await fields.nth(0).fill("purser-test");
   await fields.nth(1).fill("Purser Test BV");
