@@ -33,6 +33,7 @@ import type { Alarm } from "../../src/sentinel/alarms.js";
 import { dispatchGuardAlert, noLinks, type AlertProviders } from "./alerts.js";
 import type { AskModel } from "./ask/model.js";
 import type { EngineApi, ProposalView } from "./engine/api.js";
+import { companyMode } from "./pilot.js";
 import { isDemoTenant } from "./guest/guest.js";
 import { randomToken, sha256Hex } from "./crypto.js";
 import { amountsOf, baselinesOf } from "./guardBaselines.js";
@@ -428,14 +429,14 @@ export function askTriage(model: AskModel): TriageAsk {
 
 /**
  * Triage only when a company's findings changed since its last triage, and at most GUARD_TRIAGE_PER_HOUR an hour; never
- * for a company that turned Claude off, or whose choice cannot be read: its findings stay with code's own detectors.
+ * for a company that turned Claude off, nor for a sandbox company (its budget is for its invoices, and this call is outside it), or whose choice cannot be read: its findings stay with code's own detectors.
  */
 function mayTriage(sql: Sql, now: Date) {
   return async (tenant: string, findings: readonly GuardFinding[]): Promise<boolean> => {
     const hash = await sha256Hex(findings.map((f) => `${f.id}|${f.severity}|${f.count}`).sort().join("\n"));
     const last = await sql.first<{ findings_hash: string }>("SELECT findings_hash FROM guard_runs WHERE tenant_id = ? AND triaged = 1 ORDER BY at DESC LIMIT 1", [tenant]);
     const hour = await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM guard_runs WHERE tenant_id = ? AND triaged = 1 AND at >= ?", [tenant, new Date(now.getTime() - 3_600_000).toISOString()]);
-    const go = last?.findings_hash !== hash && (hour?.n ?? 0) < GUARD_TRIAGE_PER_HOUR && !(await companyClaudeOff(sql, tenant));
+    const go = last?.findings_hash !== hash && (hour?.n ?? 0) < GUARD_TRIAGE_PER_HOUR && !(await companyClaudeOff(sql, tenant)) && !((m) => m?.sandbox && !m.pilot)(await companyMode(sql, tenant));
     await sql.run("INSERT OR REPLACE INTO guard_runs (tenant_id, at, findings_hash, triaged) VALUES (?, ?, ?, ?)", [tenant, now.toISOString(), hash, go ? 1 : 0]);
     return go;
   };

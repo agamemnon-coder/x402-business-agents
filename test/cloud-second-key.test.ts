@@ -146,6 +146,8 @@ describe("two people's keys on one high-risk payment: each reads what is left fo
       expect((await c2.req("POST", "/v1/engine/documents", { key: owner, body: { filename: "bergtex.pdf", mime: "application/pdf", base64: b64(await pdfOf(EN)) } })).status).toBe(200);
       const paid = await c2.req("POST", "/v1/engine/invoices/AP-0001/pay", { key: owner }), p = paid.json.proposal as Proposal;
       expect(p, JSON.stringify(paid.json)).toBeTruthy();
+      // Said before the first signature (27 Dec 2026): a page can tell its reader that theirs alone is not enough.
+      expect((p as { needs_two?: true }).needs_two).toBe(true);
       const sign2 = async (s: string, k: FakeAuthenticator) => (await c2.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key: s, body: { terms_sha256: p.terms_sha256, credential: by(k, p.challenge) } })).json;
       const read = async () => ((await c2.req("GET", `/v1/engine/proposals/${p.id}`, { key: sa })).json.proposal as Proposal).second_key as unknown as { message: string; message_new: string; people: { message: string; passkeys: string[] }[] };
       const { keyWords } = runInNewContext(`${KEY_STEP_JS};({keyWords})`, {}) as { keyWords(p: object, ids: string[]): string };

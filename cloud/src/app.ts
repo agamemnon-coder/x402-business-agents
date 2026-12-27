@@ -87,7 +87,8 @@ import { accessReviewCsv } from "./accessWays.js";
 import { alarmRules, truncatedIp } from "../../src/lib/securityEvents.js";
 import { integrations } from "./integrations.js";
 import { platformCompanies } from "./platformView.js";
-import { keyProgress, keySteps } from "./pilotKeyProgress.js";
+import { claudeBudget, keyProgress, keySteps } from "./pilotKeyProgress.js";
+import { ANSWERS, pilotKpis } from "./pilotKpis.js";
 import { accountOf, bindingOf, onboardingLink, openAccount, PlatformRefused, receiveAccountEvent, refreshAccount, type AwxPlatformEnv } from "./awxPlatform.js";
 import { publicApprovalLog } from "./approvallog/public.js";
 import { accessToken, ConnectRefused, connections, disconnect, finishConnect, receivePartnerEvent, startConnect, type ConnectEnv } from "./connect.js";
@@ -460,10 +461,10 @@ export async function startDueActs(env: CloudEnv, now: Date): Promise<{ started:
   return out;
 }
 
-/** The caller's company as a sandbox (./pilot.ts), for GET /v1/me: { on, pilot }, or null for an ordinary company. */
-async function sandboxOf(c: { env: CloudEnv; caller: Caller | null }): Promise<{ on: true; pilot: boolean } | null> {
+/** The caller's company as a sandbox (./pilot.ts), for GET /v1/me: { on, pilot, max_cents (the most one payment may be, in euro cents; null: no such cap) }, or null for an ordinary company. */
+async function sandboxOf(c: { env: CloudEnv; caller: Caller | null }): Promise<{ on: true; pilot: boolean; max_cents: number | null } | null> {
   const m = c.caller ? await companyMode(c.env.sql, c.caller.tenantId) : null;
-  return m?.sandbox ? { on: true, pilot: m.pilot } : null;
+  return m?.sandbox ? { on: true, pilot: m.pilot, max_cents: m.caps?.invoice_max_cents ?? null } : null;
 }
 /** A platform admin passkey refusal (./adminPasskeys.ts) as its answer: status, words and code; anything else is thrown on. */
 const adminRefusal = (e: unknown): Response => { if (e instanceof AdminPasskeyRefused) return json(e.status, { error: e.message, code: e.code }); throw e; };
@@ -1435,10 +1436,10 @@ export const ROUTES: Route[] = [
       return adminRefusal(e);
     }
   } },
-  { method: "POST", path: "/v1/admin/signin/mail", summary: "The platform owner's second way in (27 Dec 2026): mails a one-time code to the one address in this deployment's configuration, never to one from the request, at most five an hour. Answers { challenge_id, expires_at }, the same whether a mail went out or not; ten minutes.", need: "public", run: async (c) => {
+  { method: "POST", path: "/v1/admin/signin/mail", summary: "The platform owner's second way in (27 Dec 2026): mails a one-time code to the one address in this deployment's configuration, never to one from the request, at most twenty an hour and four from one network address. Answers { challenge_id, expires_at }, the same whether a mail went out or not; ten minutes.", need: "public", run: async (c) => {
     await body(c, z.object({}).strict());
     const mail = c.env.alerts?.email, to = c.env.adminMail;
-    const r = await askMailCode(c.env.sql, c.env.sessionSecret, { now: c.now, entry: (id) => liveAdminKeySha(c.env, id, c.now),
+    const r = await askMailCode(c.env.sql, c.env.sessionSecret, { now: c.now, from: c.req.headers.get("cf-connecting-ip") ?? "unknown", entry: (id) => liveAdminKeySha(c.env, id, c.now),
       send: mail && to ? async (code, id) => (await mail.send({ to, ...codeMail(code), idempotencyKey: `admin-code:${id}`, tenant: "platform" })).ok : null });
     logEvent(r.sent ? "info" : "warn", "admin.code_asked", { sent: r.sent }, c.now);
     return json(200, { challenge_id: r.challenge_id, expires_at: r.expires_at, expires_in: MAIL_CODE_TTL_MS / 1000 });
@@ -1461,7 +1462,7 @@ export const ROUTES: Route[] = [
     return json(200, { ...(await platformCompanies(c.env.sql, c.now)), pilots_not_told, acts, look_backs, engines_outside_eu: await outsideEu(c.env.sql), waits: waitLines(acts, look_backs, pilots_not_told) });
   } },
   // 23 Dec 2026 (./pilotKeyProgress.ts): how far each test company got. Steps, counts and times; never what is in an invoice.
-  { method: "GET", path: "/v1/admin/progress", summary: "For the platform operator: how far each sandbox company got: { companies: [{ id, slug, name, made_at, key_until, started_at, invoices, held, signed, paid, last_seen, claude_micros }] }. key_until: until when its start key still works (null once used or run out). started_at: when it became active, by using its key. claude_micros: what Claude cost Purser for its invoices, in millionths of a dollar at list price. Counts and times, and that cost: never an invoice, a supplier, an amount of theirs or a person. A company that is not a sandbox is not listed.", need: "platform", run: async (c) => json(200, { companies: await keyProgress(c.env.sql, c.now) }) },
+  { method: "GET", path: "/v1/admin/progress", summary: "For the platform operator: how far each sandbox company got: { companies: [{ id, slug, name, made_at, key_until, started_at, invoices, held, signed, paid, last_seen, claude_micros }], claude: { today, today_cap, all, all_cap, each_cap } or null, kpis: { kpis: [{ k, value, goal, unit, met, n, of }], rows: [{ id, minutes, days, traps, let_through, answer }] } or null }. kpis: seven figures of all pilots together beside their goals, each with of how many it is counted. key_until: until when its start key still works (null once used or run out). started_at: when it became active, by using its key. claude_micros: what Claude cost Purser for its invoices, in millionths of a dollar at list price. Counts and times, and that cost: never an invoice, a supplier, an amount of theirs or a person. A company that is not a sandbox is not listed.", need: "platform", run: async (c) => { const companies = await keyProgress(c.env.sql, c.now); return json(200, { companies, kpis: await pilotKpis(c.env.sql, companies.map((x) => x.id)).catch(() => null), claude: await readSwitches(c.env.sql).then((sw) => claudeBudget(c.env.sql, c.now, sw), () => null) }); } },
   { method: "GET", path: "/v1/admin/progress/{id}", summary: "For the platform operator: what was done at one sandbox company, newest first: { steps: [{ at, what, n }] }, each a word from a fixed list (key_used, login, made, asked, signed, code_paid, paid, refused, sign_key, api_key, reset, note) with its time and how often in a row. Never what is in an invoice, an amount or a name. 404 for a company that is not a sandbox.", need: "platform", run: async (c) => {
     const id = c.params[0]!, steps = /^t_[A-Za-z0-9_-]{6,64}$/.test(id) ? await keySteps(c.env.sql, id) : null;
     return steps ? json(200, { steps }) : notFound("company");
@@ -1918,17 +1919,21 @@ export const ROUTES: Route[] = [
       return json(201, { ...r, approval_keys_revoked: null, note: "the owner's old approval keys could not be revoked yet: Purser tries again every five minutes and tells every owner once they are" });
     }
   } },
-  { method: "POST", path: "/v1/auth/starter", summary: "Look around a sandbox company with its starter key (a pilot key), before any passkey is made: a session that reads and makes practice invoices (POST /v1/sandbox/generate), and nothing else; anything more answers 403 passkey_required. It ends when the first passkey is made or the key stops. 403 not_sandbox for any other company.", need: "read", run: async (c) => {
+  { method: "POST", path: "/v1/auth/starter", summary: "Look around a sandbox company with its starter key (a pilot key), before any passkey is made: a session that reads and makes practice invoices (POST /v1/sandbox/generate), and nothing else; anything more answers 403 passkey_required. opened_before: when this company was last opened this way (null: never), so a person is told that somebody else has the link too. It ends when the first passkey is made or the key stops. 403 not_sandbox for any other company.", need: "read", run: async (c) => {
     if (c.caller!.kind !== "key" || c.caller!.purpose !== "first-owner") return err(403, "only a new company's starter key opens a look around");
     await requireSandbox(c.env.sql, c.caller!.tenantId);
     // 27 Dec 2026: nobody is in before they accepted the terms and saw the privacy statement (Art. 6:234 BW; GDPR Art. 13).
     const b = await body(c, z.object({ terms: z.string().max(20).optional(), privacy_notice: z.string().max(40).optional() }).strict(), 500);
     if (b.terms !== PILOT_TERMS.version || b.privacy_notice !== PRIVACY_NOTICE.version) return json(400, { error: `accept the terms (version ${PILOT_TERMS.version}) and the privacy statement (version ${PRIVACY_NOTICE.version}) first: send { "terms": "${PILOT_TERMS.version}", "privacy_notice": "${PRIVACY_NOTICE.version}" }`, code: "terms_required" });
+    // Each opening leaves a session and what was accepted on record: enough for a person who loses their page, not for a loop.
+    if (!(await withinRate(c.env.sql, `starter:${c.caller!.principal}`, c.now, { windowSec: 3600, max: STARTER_OPENS_PER_HOUR }))) return err(429, `this link was opened ${STARTER_OPENS_PER_HOUR} times within an hour: try again in an hour`);
+    // The link is one person's: whoever comes after it was opened is told so, and can say that it was not them.
+    const before = (await c.env.sql.first<{ at: string | null }>("SELECT MAX(at) AS at FROM security_events WHERE tenant_id = ? AND kind = 'starter_key.opened'", [c.caller!.tenantId]))?.at ?? null;
     const s = await starterSession(c.env.sql, c.env.sessionSecret, c.caller!, c.now, { userAgent: c.req.headers.get("user-agent"), ip: c.req.headers.get("cf-connecting-ip") });
     const td = db(c), slug = (await c.env.sql.first<{ slug: string }>("SELECT slug FROM tenants WHERE id = ?", [c.caller!.tenantId]))?.slug ?? "";
     const said = (kind: string, detail: object) => td.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: c.now.toISOString(), kind, actor: s.user_id, detail_json: JSON.stringify(detail) });
     await td.apply([said("starter_key.opened", { key: c.caller!.principal }), said("terms.accepted", PILOT_TERMS), said("privacy.accepted", { notice: PRIVACY_NOTICE.path, version: PRIVACY_NOTICE.version })]);
-    return json(201, { session: s.token, role: s.role, tenant: slug, expires_in: s.idle_ms / 1000, absolute_expires_in: s.absolute_ms / 1000 });
+    return json(201, { session: s.token, role: s.role, tenant: slug, expires_in: s.idle_ms / 1000, absolute_expires_in: s.absolute_ms / 1000, opened_before: before });
   } },
   { method: "POST", path: "/v1/auth/invite", summary: "What an invite is for, from its secret: the company's address and name and the person; nothing is used up.", need: "public", run: async (c) => {
     const b = await body(c, z.object({ enrolment_id: z.string().max(80), token: z.string().min(40).max(80) }).strict());
@@ -2036,15 +2041,17 @@ export const ROUTES: Route[] = [
   // The signed-in person's active sessions, to see and end one by one (./sessions.ts; ASVS V3.3.4).
   { method: "POST", path: "/v1/feedback", summary: "A pilot user's feedback (X-591-074): { text } of at most 2,000 characters, for this company; any signed-in person or key. Only the platform operator reads it; no other company. A question, and any note of a pilot company in its last week, after its end or once its invoices are used, also waits for an answer: the company is not closed before one (GET /v1/pilot/closing). At most 20 a day per person or key (429).", need: "read", run: async (c) => {
     // 18 Dec 2026 (the tester portal): what kind of note, and the console page it was sent from, filed in front of the text.
-    const b = await body(c, z.object({ text: z.string().trim().min(1).max(2000), kind: z.enum(FEEDBACK_KINDS).optional(), page: z.string().regex(/^#\/[a-z0-9/_-]{0,60}$/i).optional() }).strict(), 4_000);
+    const b = await body(c, z.object({ text: z.string().trim().min(1).max(2000), kind: z.enum([...FEEDBACK_KINDS, "answer", "count"]).optional(), page: z.string().regex(/^#\/[a-z0-9/_-]{0,60}$/i).optional() }).strict().refine((x) => x.kind !== "answer" || (ANSWERS as readonly string[]).includes(x.text), { message: "an answer is yes, maybe or no", path: ["text"] }).refine((x) => x.kind !== "count" || x.text === "on" || x.text === "off", { message: "count is on or off", path: ["text"] }), 4_000);
     const actor = c.caller!.principal;
     const since = new Date(c.now.getTime() - 86_400_000).toISOString();
     const n = await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM pilot_feedback WHERE tenant_id = ? AND by_actor = ? AND at > ?", [c.caller!.tenantId, actor, since]);
     if ((n?.n ?? 0) >= 20) return err(429, "at most 20 notes a day from one person or key; thank you, the next is welcome tomorrow");
+    if (!(await withinRate(c.env.sql, `feedback:${c.caller!.tenantId}`, c.now, { windowSec: 86_400, max: FEEDBACK_PER_COMPANY_DAY }))) return err(429, `at most ${FEEDBACK_PER_COMPANY_DAY} notes a day from one company; thank you, the next is welcome tomorrow`);
     const id = `fb_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
     const tag = b.kind ? `[${b.kind}${b.page ? ` · ${b.page}` : ""}] ` : "";
     // Around its end, or as a question, a pilot company's note is a request too: it waits for an answer (./pilotNext.ts deskAsk).
-    const waits = await deskAsk(c.env.sql, c.caller!.tenantId, { id, user: c.caller!.kind === "session" ? c.caller!.user ?? null : null, actor, text: tag + b.text, question: b.kind === "question" }, c.now);
+    // A yes, maybe or no asks for nothing: it never holds a closing open.
+    const waits = b.kind === "answer" || b.kind === "count" ? null : await deskAsk(c.env.sql, c.caller!.tenantId, { id, user: c.caller!.kind === "session" ? c.caller!.user ?? null : null, actor, text: tag + b.text, question: b.kind === "question" }, c.now);
     await db(c).apply([db(c).insert("pilot_feedback", { id, by_actor: actor, text: tag + b.text, at: c.now.toISOString() }), ...(waits ? [waits] : [])]);
     const ping = operatorPing(c, b.kind ?? "note");
     if (ping) { if (c.env.waitUntil) c.env.waitUntil(ping); else await ping; }
@@ -3513,6 +3520,8 @@ export function openApi(origin: string, o: { readOnly?: boolean; publicOnly?: bo
   };
 }
 
+/** How often one pilot link may open the company within an hour, and how many notes one company may send a day. */
+const STARTER_OPENS_PER_HOUR = 30, FEEDBACK_PER_COMPANY_DAY = 60;
 /** The kinds of note a tester sends from the feedback button (POST /v1/feedback). */
 export const FEEDBACK_KINDS = ["bug", "idea", "question"] as const;
 

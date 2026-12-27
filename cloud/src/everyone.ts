@@ -94,6 +94,9 @@ function sayTerms(t,lang,more){const x=more||{},out=[],put=(k,v)=>{const s=sayw(
  * The Easy reading switch: data-easy on <html>, which EVERYONE_CSS and a page's own script (matchMedia) read. Kept in this
  * browser only, for each person by their id; "last" is what a page with nobody signed in goes by.
  */
+/** What a person chose under Settings, Look and reading (./consoleReading.ts), put on <html> before anything is drawn; kept in this browser only. */
+export const LOOK_KEPT_JS = `try{const o=JSON.parse(localStorage.getItem('purser.look')||'{}'),d=document.documentElement.dataset;for(const k of ['theme','size','contrast','calm','links'])if(/^[a-z]{1,6}$/.test(o[k]||''))d[k]=o[k];else delete d[k]}catch(e){}`;
+
 export const EASY_JS = String.raw`
 ${/* --- Easy reading (cloud/src/everyone.ts) -------------------------------------------------------------------------------- */""}
 const EV_KEY='purser.easy',evLang=()=>document.documentElement.lang==='nl'?'nl':'en',evw=(k,v)=>sayw(evLang(),k,v);let EV_WHO=null;
@@ -105,9 +108,10 @@ function easyShow(on){document.documentElement.dataset.easy=on?'on':'off';
 ${/** Whose choice counts from here on: a person's id, or null for nobody signed in. */ ""}
 function easyFor(who){EV_WHO=who||null;const o=evKept();easyShow(EV_WHO?o[EV_WHO]===true:o.last===true)}
 function easySet(on){const o=evKept();o.last=on;if(EV_WHO)o[EV_WHO]=on;try{localStorage.setItem(EV_KEY,JSON.stringify(o))}catch(e){}easyShow(on)}
-${/* Nothing moves while it is on, as for a device that asks for less motion: the page's own scripts ask here. */""}
-{const ask=window.matchMedia.bind(window);window.matchMedia=(q)=>{const m=/prefers-reduced-motion:\s*(reduce|no-preference)/.exec(q);
-  return m&&easyOn()?{matches:m[1]==='reduce',media:q,onchange:null,addEventListener(){},removeEventListener(){},addListener(){},removeListener(){},dispatchEvent:()=>false}:ask(q)}}
+const lookKept=()=>{` + LOOK_KEPT_JS + String.raw`};lookKept();
+${/* Nothing moves while it is on, as for a device that asks for less motion, and a chosen light or dark is the device's: the page's own scripts ask here. */""}
+{const ask=window.matchMedia.bind(window);window.matchMedia=(q)=>{const m=/prefers-(?:reduced-motion:\s*(reduce|no-preference)|color-scheme:\s*(light|dark))/.exec(q),d=document.documentElement.dataset;
+  return m&&(m[1]?easyOn()||d.calm:d.theme)?{matches:m[1]?m[1]==='reduce':m[2]===d.theme,media:q,onchange:null,addEventListener(){},removeEventListener(){},addListener(){},removeListener(){},dispatchEvent:()=>false}:ask(q)}}
 easyFor(null);
 `;
 
@@ -218,7 +222,8 @@ export const EVERYONE_CSS = `
 .ev-easy[aria-pressed="true"]::before { content: "\\2713\\00a0" / ""; }
 @media (forced-colors: active) { :root button, :root body .btn { border: 1px solid ButtonText !important; } .ev-lines li.on { outline-color: Highlight; } }
 @media print { .ev-say { display: none; } }
-:root[data-easy="on"] *, :root[data-easy="on"] *::before, :root[data-easy="on"] *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+:root:is([data-easy="on"], [data-calm]) *, :root:is([data-easy="on"], [data-calm]) *::before, :root:is([data-easy="on"], [data-calm]) *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+:root[data-size="large"] :is(#view, #av) { zoom: 1.12; } :root[data-size="huge"] :is(#view, #av) { zoom: 1.28; }
 :root[data-easy="on"] :is(#view, #av) { zoom: 1.2; letter-spacing: .01em; word-spacing: .06em; line-height: 1.6; }
 @media (max-width: 360px) { :root[data-easy="on"] :is(#view, #av) { zoom: 1.1; } }
 `;
@@ -234,8 +239,9 @@ export const EVERYONE_CONSOLE_CSS = EVERYONE_CSS + `
 .vx-table td a { display: inline-block; min-height: 24px; }
 .skip { position: fixed; z-index: 100; top: 8px; left: 8px; padding: 12px 18px; border: 2px solid var(--text); border-radius: 10px; background: var(--surface); color: var(--text); font-weight: 600; } .skip:not(:focus) { transform: translateY(-200%); } .signed-out .skip { display: none; }
 html { scroll-padding-top: calc(var(--top) + 12px); }
-:root:root:root[data-easy="on"] { --muted: var(--text); --border: color-mix(in srgb, var(--text) 55%, transparent); }
-:root:root[data-easy="on"] #view :is(a, .btn, button):focus-visible { outline-width: 4px !important; }
+:root:root:root:is([data-easy="on"], [data-contrast]) { --muted: var(--text); --border: color-mix(in srgb, var(--text) 55%, transparent); }
+:root:root:is([data-easy="on"], [data-contrast]) #view :is(a, .btn, button):focus-visible { outline-width: 4px !important; }
+:root[data-links] #view a:not(.btn) { text-decoration: underline !important; }
 @media (max-width: 760px) { html { scroll-padding-bottom: calc(var(--tabbar) + env(safe-area-inset-bottom) + 84px); } }
 `;
 

@@ -10,19 +10,24 @@ export const PORTAL_BUDGET = {
   /** The files one screen loads when it is opened, together (the larger language). A new screen has `screen`. */
   screen: 12_000,
   screens: {
+    // 27 December 2026, the pilot's own screens (the owner: a tour after the film, the first steps by name, a page to say what is
+    // wrong, more to try in the Sandbox): they share one file with the pilot's card and its words, which each of them counts whole.
+    // None of it is in the first script, which became smaller the same day. airwallexView: no sandbox company opens it.
+    welcomeView: 16_500, sandboxView: 14_400, airwallexView: 13_500,
     agentsView: 32_500, booksView: 23_000, connectionsView: 21_500,
     // 25 December 2026, after the joins: Home was 48,000 and is 89 bytes over it. Settings (was 29,000) lists the laptops
     // now, and a person whose passkey goes sees which of their keys still work.
     overviewView: 48_300, settingsView: 30_300,
-    pilotView: 21_000, invoicesView: 15_000,
+    pilotView: 29_000, invoicesView: 15_000,
     // 25 December 2026: the first script was 11,700 bytes over with a company's own bills in it. What only a few screens use
     // now loads with them (SHELL_COSTS in ./split.ts, and tables of words cut in two: ./someWords.ts): it lost 13,500 bytes, and these
     // screens and invoiceView carry some of that themselves.
-    exitView: 14_400, closingView: 14_300,
+    exitView: 14_400, closingView: 17_900,
     // 25 December 2026: the agreements with Purser's own providers and whom to call when a company's data may have leaked.
     // 27 December 2026: the alarms of the last day, so the operator sees why security is not ok.
     // The same day: the globe behind its log-in card (12,000), at the owner's word; only the platform's owner opens this page.
-    platformView: 36_000,
+    // And the pilots' notes by pilot, kind and page (was 36,000).
+    platformView: 41_600,
     // 24 December 2026, the real size and 3 percent, each for something the page shows that it did not before:
     // the thread of an invoice with its drawing (PurserThread, 6 KB) and why it was paid; the thread also on Suppliers and a supplier.
     // 25 December 2026: a bill's call to its supplier and the booked lines' own codes.
@@ -32,9 +37,9 @@ export const PORTAL_BUDGET = {
     // 25 December 2026: the record of data breaches with its 72-hour clock, and who gets the company's data; since the same
     // day the access review says who may do what and has each person's own buttons, so a finding is acted on where it is read.
     // Who can see the company's data, the monthly summary and one's own data are on the same page (was 15,400).
-    recordsView: 16_900,
+    recordsView: 17_000,
     // The film of the opening (its own file: it is not in the first script).
-    openingView: 20_000,
+    openingView: 21_000,
   } as Readonly<Record<string, number>>,
   /** Requests for the portal's own files on a first visit, up to the first screen standing: the page, the look, the shell, its files. */
   requests: 7,

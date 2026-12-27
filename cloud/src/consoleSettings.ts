@@ -16,9 +16,9 @@
 // the keyboard and a screen reader get it for free. Motion stops under prefers-reduced-motion. Words in src/ui/i18n.ts
 // (cs.set.*), English and Dutch.
 
-import { findText, SETTINGS } from "./settingsList.js";
+import { SETTINGS } from "./settingsList.js";
 
-const LIST = JSON.stringify(SETTINGS.map((s) => ({ ...s, cards: s.cards.map(({ id, h, see, ask, row }, i) => ({ id, h, see, ask, row, f: findText(s, s.cards[i]!) })) }))).replace(/</g, "\\u003c");
+const LIST = JSON.stringify(SETTINGS.map((s) => ({ ...s, cards: s.cards.map(({ id, h, see, ask, row, find }) => ({ id, h, see, ask, row, f: find?.toLowerCase() })) }))).replace(/</g, "\\u003c");
 
 export const SETTINGS_JS = String.raw`
 ${/* --- Settings' layout (./consoleSettings.ts) ----------------------------------------------------------------------------- */""}
@@ -43,7 +43,7 @@ ${/* The settings a search finds, for this person: every typed word in the title
 ${/* language; a title that starts with what was typed goes first. It reads, and opens nothing. then: draw again. */""}
 function settingsFind(q,m,then){
   const ws=String(q||'').trim().toLowerCase().split(/\s+/).filter(Boolean);if(!m||!ws.length||ws.join('').length<2)return [];const out=[];
-  for(const s of SET_LIST)for(const c of s.cards){if(!c.h||!SET_SEE[c.see](m)||!ws.every((w)=>c.f.includes(w)))continue;if(c.ask&&!setAsked(c.ask,m,then))continue;
+  for(const s of SET_LIST)for(const c of s.cards){if(!c.h||!SET_SEE[c.see](m)||!(f=>ws.every((w)=>f.includes(w)))([...c.h,...s.h,c.f||''].join(' ').toLowerCase()))continue;if(c.ask&&!setAsked(c.ask,m,then))continue;
     const h=inLang(c.h),sec=inLang(s.h),n=c.h.map((x)=>x.toLowerCase()),typed=ws.join(' ');
     out.push({id:c.id,icon:s.icon,h,sec:sec===h?t('cs.set.g.'+s.group):sec,rank:n.some((x)=>x.startsWith(typed))?0:n.some((x)=>x.includes(typed))?1:2})}
   return out.sort((a,b)=>a.rank-b.rank)}

@@ -5,10 +5,10 @@ import Database from "better-sqlite3";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { sqlOver } from "./support/trySign.js";
-import { PilotDesk, pilotChannelReport, pilotNotifier } from "../worker/src/pilotDesk.js";
+import { CONFIRM_TRIES, PilotDesk, pilotChannelReport, pilotNotifier } from "../worker/src/pilotDesk.js";
 import { PILOT_CONFIRM_REPLY_TO, PILOT_CONFIRM_TEXT, pilotConfirm, pilotMail, type SendEmailBinding } from "../worker/src/pilotMail.js";
 import { inboxPage } from "../src/ops/inboxPage.js";
-import { PILOT_REQUEST_PATH } from "../src/business/pilotRequest.js";
+import { PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH } from "../src/business/pilotRequest.js";
 import type { Notice } from "../src/ops/uptime.js";
 
 const BASE = "https://kit11.example.workers.dev";
@@ -140,6 +140,34 @@ describe("the confirmation to the visitor", () => {
     expect((await post(failing, { name: "Ada", email: "ada@northwind.example" }, "198.51.100.75")).status).toBe(201);
     expect(lines.find((l) => l.event === "pilot_request_confirmed")).toMatchObject({ sent: false, error: "E_RECIPIENT_NOT_ALLOWED" });
     expect(JSON.stringify(lines)).not.toContain("ada@northwind.example");
+  });
+
+  it("tells the person and the owner whether it went, and the owner sends it again to that address only, a few times", async () => {
+    let fail = true; const sent: { to: string }[] = [], KEY = "k".repeat(40);
+    const b = { send: async (m: { to: string }) => { if (fail) throw Object.assign(new Error("x"), { code: "E_RECIPIENT_NOT_ALLOWED" }); sent.push(m); return {}; } } as unknown as SendEmailBinding;
+    const d = new PilotDesk(sqlOver(new Database(":memory:")), { adminToken: "t", inboxKey: KEY, now: () => new Date("2026-12-15T12:00:00Z"), log: () => undefined, confirm: pilotConfirm({ PILOT_EMAIL: b }, 1000) });
+    const own = (method: string, body?: object, key = KEY) => d.fetch(new Request(`${BASE}${PILOT_REQUESTS_ADMIN_PATH}`, { method, headers: { authorization: `Bearer ${key}`, "content-type": "application/json", "cf-connecting-ip": "198.51.100.90" }, ...(body ? { body: JSON.stringify(body) } : {}) }));
+    const got = await (await post(d, { name: "Ada", email: "ada@northwind.example" }, "198.51.100.76")).json() as { reference: string; message: string; confirmation_sent: boolean };
+    expect(got.confirmation_sent).toBe(false); expect(got.message).toContain("did not go out");
+    const row = async () => ((await (await own("GET")).json()) as { requests: { confirmation?: { sent: boolean; error?: string } }[] }).requests[0]!.confirmation;
+    expect(await row()).toMatchObject({ sent: false, error: "E_RECIPIENT_NOT_ALLOWED" });
+    expect((await own("POST", { reference: got.reference, confirm: true }, "wrong")).status).toBe(401);
+    expect((await own("POST", { reference: got.reference, confirm: true, to: "thief@example.com" })).status).toBe(400);
+    expect((await own("POST", { reference: "PR-ZZZZZZZZZZ", confirm: true })).status).toBe(404);
+    fail = false;
+    const again = await own("POST", { reference: got.reference, confirm: true });
+    expect(await again.json()).toMatchObject({ confirmation: { sent: true } }); expect(sent.map((m) => m.to)).toEqual(["ada@northwind.example"]); expect(await row()).toMatchObject({ sent: true });
+    let last = 200; for (let i = 0; i < 6 && last === 200; i++) last = (await own("POST", { reference: got.reference, confirm: true })).status;
+    expect(last).toBe(429); expect(sent.length).toBeLessThanOrEqual(CONFIRM_TRIES);
+  });
+
+  it("a bot in the hidden field gets the answer a stored request gets, word for word but its reference; a mail nobody answered for is not called unsent", async () => {
+    const plain = (x: object) => JSON.stringify(x).replace(/PR-[A-Z0-9]{10}/g, "PR");
+    const d = mk(binding().b), bot = await (await post(d, { name: "Bot", email: "v@northwind.example", website: "x" }, "198.51.100.77")).json() as object, real = await (await post(d, { name: "Ada", email: "ada@northwind.example" }, "198.51.100.78")).json() as object;
+    expect(plain(bot)).toBe(plain(real));
+    const slow = new PilotDesk(sqlOver(new Database(":memory:")), { adminToken: "t", now: () => new Date("2026-12-15T12:00:00Z"), log: () => undefined, confirm: async () => ({ channel: "email", ok: false, status: 0, error: "timeout" }) });
+    const r = await (await post(slow, { name: "Ada", email: "ada@northwind.example" }, "198.51.100.79")).json() as { confirmation_sent: unknown; message: string };
+    expect(r.confirmation_sent).toBeNull(); expect(r.message).toContain("could not see in time"); expect(r.message).not.toContain("did not go out");
   });
 
   it("refuses an address or reference of the wrong shape, and is off without the binding", async () => {

@@ -14,7 +14,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Published |
 |---|---|---|---|---|---|
-| The maintainer | 1.0 | 27 December 2026 | Before Purser Cloud is offered outside a written pilot | No | Only while the site's Worker has `PURSER_LEGAL_ENTITY` |
+| The maintainer | 1.1 | 28 December 2026 | Before Purser Cloud is offered outside a written pilot | No | Only while the site's Worker has `PURSER_LEGAL_ENTITY` |
 
 > [!IMPORTANT]
 > **Sjabloon, geen juridisch advies; niet beoordeeld door een advocaat (Reviewed by counsel: No); door niemand
@@ -114,6 +114,14 @@ U:
    geldt, wordt niets gesloten of verwijderd.
 4. Een pilot is een evaluatie. Artikel 15 (geen garantie) en artikel 16 (aansprakelijkheid) zijn er volledig op van
    toepassing.
+5. Wij tellen hoe de pilot verloopt: welke stappen in uw onderneming in Purser Cloud zijn gezet, hoe vaak, wanneer en op
+   hoeveel dagen; hoeveel oefenfacturen met een valstrik zijn tegengehouden; wat Claude ons voor uw onderneming kostte;
+   en uw antwoord op één vraag (ja, misschien of nee), dat wij bewaren bij de berichten die u ons stuurt. Wij gebruiken
+   dit om Purser te verbeteren en om te zien of de pilot werkt. In de telling staan geen leverancier, geen bedrag van u
+   en geen naam van een persoon, en zij plaatst geen cookie. Wij laten haar aan niemand buiten Purser zien in een vorm
+   die uw onderneming noemt; totalen mogen wij laten zien zodra zij over ten minste vijf ondernemingen gaan en er geen
+   noemen. De telling verdwijnt wanneer de gegevens van uw onderneming verdwijnen. U kunt uw onderneming op elk moment
+   buiten de telling laten, bij **Jouw pilot**; verder verandert er dan niets voor u.
 
 ## 10. Vergoeding
 

@@ -396,7 +396,7 @@ export function integrityOf(b: Bindings): IntegrityKeys {
   const k = integrityKeys(b, !!b.ENGINE && b.ENGINE_MODE === ENGINE_MODE);
   if (!k.ok && !integrityLogged) {
     integrityLogged = true;
-    logEvent("warn", "integrity_keys_unset", { unset: k.unset.map((u) => u.name).join(",") });
+    logEvent("warn", "integrity_keys_unset", { unset: k.unset.map((u) => u.name).join(","), broken: (k.broken ?? []).map((u) => u.name).join(",") });
   }
   return k;
 }

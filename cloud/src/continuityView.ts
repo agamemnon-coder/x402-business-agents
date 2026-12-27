@@ -32,10 +32,11 @@ function continuityViewOf(m,eng,recs,t,el,btn,a,f){
   const say=(box,text,tone)=>{box.replaceChildren(el('p','note-'+(tone||'info'),text))};
   const fail=(box,e)=>{if(!a.quiet(e))say(box,(e&&e.message)||String(e),'bad')};
   const status=()=>{const d=el('div','');d.setAttribute('role','status');return d};
-  const words=(w)=>(w.key?t('cs.cont.unsafe',{key:w.key,model:w.model})+' ':'')+t('cs.cont.w.'+w.code,{name:w.name||'',until:w.until?f.stamp(w.until):''});
+  const none=(c.approvers||[]).length>0&&c.approvers.every((x)=>!x.ready_keys&&!x.cooling_keys);
+  const words=(w)=>none&&w.code==='no_approver'?t('cs.cont.w.first_key'):(w.key?t('cs.cont.unsafe',{key:w.key,model:w.model})+' ':'')+t('cs.cont.w.'+w.code,{name:w.name||'',until:w.until?f.stamp(w.until):''});
   const know=[el('p','',t('cs.cont.lede'))];
   const kids=[el('h2','',t('cs.cont.title')),
-    ...(c.ready?[el('p','note-ok',t('cs.cont.ready'))]:(c.warnings||[]).map((w)=>el('p','note-warn',words(w))))];
+    ...(c.ready?[el('p','note-ok',t('cs.cont.ready'))]:(c.warnings||[]).filter((w)=>!(none&&w.code==='no_key')).map((w)=>el('p',none&&w.code==='no_approver'?'note-info':'note-warn',words(w))))];
   ${/* The signed-in approver's own keys. */""}
   const mayApprove=scopes.includes('approve');
   const mine=eng.my_passkeys||[];
@@ -111,6 +112,7 @@ function continuityViewOf(m,eng,recs,t,el,btn,a,f){
 ${/* The console's wiring: the actions on this page's own api() (which asks for Face ID when the API wants a fresh passkey */""}
 ${/* check) and approval ceremony, and the card for Settings. */""}
 const CONT_ACTS={
+  firstKey:()=>approvalPasskey(),
   addKey:()=>approvalPasskey(true),
   pqEnrol:()=>pqEnrol(),
   pqRemove:(id)=>pqRemove(id),

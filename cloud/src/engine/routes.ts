@@ -14,7 +14,7 @@ import { z } from "zod";
 import { verifyAssertion } from "../../../worker/src/webauthn.js";
 import { onOneBrowser } from "../sameBrowser.js";
 import { hiddenNotice } from "../../../src/lib/hiddenData.js";
-import { approvalsWait, AuthError, companyHasCfo, deviceOfAttestKey, hasScope, ownAccountGate, type Caller } from "../auth.js";
+import { approvalsWait, AuthError, companyHasCfo, deviceOfAttestKey, hasScope, ownAccountGate, type Caller, PasskeyRequired } from "../auth.js";
 import { openLeaves } from "../cfoGone.js";
 import { continuityOf, vetoRefusal } from "../continuity.js";
 import { ownerMayConfirm, vouchingCfos, vouchRefusal, type VouchKey } from "../keyVouch.js";
@@ -388,6 +388,8 @@ function callbackPerson(c: EngineCtx, write: boolean): string {
   const who = c.caller!;
   if (who.kind !== "session" || !who.user) throw new AuthError(403, "only a signed-in person works a call-back, with their own passkey; a key, an agent or a model cannot");
   if (write && who.via) throw new AuthError(403, "a Google, Microsoft, GitHub or Apple sign-in reads only: sign in with your passkey to work a call-back");
+  // Looking around before the first passkey: it is their work, and it opens with the passkey (the pages offer to make it).
+  if (who.via === "starter") throw new PasskeyRequired("work the call-backs");
   if (!hasScope(who.scopes, "ap") && !hasScope(who.scopes, "approve")) throw new AuthError(403, "only an owner, the CFO or the AP clerk works the call-backs");
   return who.user;
 }

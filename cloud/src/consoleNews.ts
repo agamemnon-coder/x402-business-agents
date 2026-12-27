@@ -24,7 +24,8 @@ function wnSeen(m){WN.show=false;if(!m.user||m.demo||!NEWS.length)return;WN.who=
 ${/* The line on Home, or nothing. Seen from the moment it is drawn; it stays on this page until it is closed or read. */""}
 function newsLine(m){
   if(!m.user||m.demo||!NEWS.length)return null;
-  if(WN.who!==m.user.id){let was='';try{was=localStorage.getItem(wnKey(m))||''}catch(e){}WN.who=m.user.id;WN.show=was<NEWS[0].date}
+  if(WN.who!==m.user.id){let was='';try{was=localStorage.getItem(wnKey(m))||''}catch(e){}WN.who=m.user.id;${/* A first visit in this browser: nothing changed for this person yet, and what is new is new to them anyway. */""}
+    if(!was)wnSeen(m);WN.show=!!was&&was<NEWS[0].date}
   if(!WN.show)return null;wnSeen(m);WN.show=true;
   const a=el('a','',wn('see'));a.href='#/whats-new';
   const x=el('button','wn-x',ic('x'));x.type='button';x.setAttribute('aria-label',wn('close'));

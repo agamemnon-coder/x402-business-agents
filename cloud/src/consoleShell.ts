@@ -67,18 +67,18 @@ export const SHELL_WORDS = {
 
 /** The pages in their groups, in the order of the menu: [group, its pages, the group's icon on a phone]. */
 export const NAV_GROUPS: readonly (readonly [string, readonly string[], string])[] = [
-  ["overview", ["overview"], "house"],
+  ["overview", ["overview", "pilot", "sandbox", "onboarding", "exit"], "house"],
   ["money", ["invoices", "transactions", "suppliers", "cash", "receivables", "books"], "receipt"],
   ["agents", ["agents", "passports", "tokenisation"], "bot"],
   ["security", ["security", "register", "pq", "records"], "shield-check"],
-  ["connect", ["connections", "airwallex", "claude", "pilot", "sandbox", "onboarding", "exit", "settings"], "menu"],
+  ["connect", ["connections", "airwallex", "claude", "settings"], "menu"],
 ];
 
 /** A page that is a tab of another one: only its parent stands in the menu while the parent is shown. */
-export const NAV_UNDER: Readonly<Record<string, string>> = { airwallex: "connections", claude: "connections", sandbox: "pilot", onboarding: "pilot", exit: "pilot" };
+export const NAV_UNDER: Readonly<Record<string, string>> = { airwallex: "connections", claude: "connections", onboarding: "pilot", exit: "pilot" };
 
 /** A page outside the menu and the one it belongs to, for the menu's light and the line on top. */
-export const NAV_PART_OF: Readonly<Record<string, string>> = { archive: "invoices", stopped: "invoices", callbacks: "suppliers", orders: "suppliers", shadow: "register", "approval-log": "register", "security-settings": "security", encrypted: "security", laptops: "security", company: "settings", welcome: "overview", closing: "overview", incident: "security", finder: "overview" };
+export const NAV_PART_OF: Readonly<Record<string, string>> = { welcome: "pilot", tour: "pilot", archive: "invoices", stopped: "invoices", callbacks: "suppliers", orders: "suppliers", shadow: "register", "approval-log": "register", "security-settings": "security", encrypted: "security", laptops: "security", company: "settings", closing: "overview", incident: "security", finder: "overview" };
 
 /** Each page's icon in the menu. */
 export const TAB_ICONS: Readonly<Record<string, string>> = {
@@ -181,7 +181,7 @@ async function moreView(){const onPage=running();title(sw('more_h'));const m=awa
   const help=el('div','card rows mo-help',[outLink(sw('help_docs'),'/docs'),outLink(sw('help_status'),'/status')]);for(const a of help.children)a.className='row-s mo-r';
   help.children[0].after(row('info',wn('h'),'#/whats-new'));
   if(inSandbox(m)){const f=el('button','row-s mo-r',[ic('play'),el('b','',poS('again')),ic('chevron-right')]);f.type='button';f.onclick=playAgain;help.append(f)}
-  if(m.sandbox&&m.sandbox.pilot){const f=el('button','row-s mo-r',[ic('mail'),el('b','',cwm('fbx_open')),ic('chevron-right')]);f.type='button';f.onclick=openFb;help.append(f)}
+  if(inSandbox(m)){const f=el('button','row-s mo-r',[ic('mail'),el('b','',cwm('fbx_open')),ic('chevron-right')]);f.type='button';f.onclick=()=>openFb();help.append(f)}
   else help.append((()=>{const a=outLink(sw('rq'),'/pilot');a.className='row-s mo-r';return a})());
   out.push(el('div','lab',el('h2','',sw('help'))),help,el('div','acts mo-end',[stop,leave]));if(!onPage())return;view().replaceChildren(...out);
   if(CFG.engine)stopSync(await engineStatus())}

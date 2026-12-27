@@ -62,7 +62,7 @@ async function myRole(p,to,box,yes,no){
   box.replaceChildren(el('div','may-to',[el('b','',myw('to',{role:tk('cs.role.'+to,to),name:p.display_name})),el('p','',mySay(r.roles[to],null,r.approves_from)),el('p','',t('cs.role_q',{name:p.display_name,role:tk('cs.role.'+to,to)})),el('div','acts',[go,stop])]));go.focus()}
 ${/** Once after signing in: what the AI can get wrong. It blocks nothing; gone once read. */ ""}
 function aiCard(m){
-  if(!m.ai_told_due||m.ai_told_due!==AI_T.version)return null;
+  if(!m.ai_told_due||m.ai_told_due!==AI_T.version||S.via==='starter')return null;
   const b=btn(myw('ai_b'),'primary'),msg=el('div','');msg.setAttribute('role','status');
   const c=el('div','card ai-told',[el('h2','',myw('ai_h')),el('ul','',AI_T[NL?'nl':'en'].map((s)=>el('li','',s))),el('div','acts',[b]),msg]);c.id='ai-told';
   b.onclick=async()=>{b.disabled=true;try{await api('/v1/me/ai-told',{method:'POST',body:{version:AI_T.version}});m.ai_told_due=null;c.replaceChildren(note(myw('ai_ok'),'ok'))}

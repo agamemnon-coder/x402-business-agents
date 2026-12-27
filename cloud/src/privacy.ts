@@ -35,7 +35,7 @@ import type { Deployment } from "./whoGets.js";
  * enrolment that does not carry this version, and records the acceptance as the person's security event
  * (privacy.accepted). A new version of the notice is a new date here.
  */
-export const PRIVACY_NOTICE = { version: "2026-12-27", path: "/privacy-statement", pathNl: "/nl/privacy" } as const;
+export const PRIVACY_NOTICE = { version: "2026-12-28", path: "/privacy-statement", pathNl: "/nl/privacy" } as const;
 
 export class PrivacyRefused extends Error {}
 
@@ -581,7 +581,6 @@ export const KEPT_PAST_PURGE: Readonly<Record<string, string>> = {
   security_log: "the platform's own security log, kept a year by a database trigger and pruned by the daily job (pruneSecurityLog), never per company",
   pilot_end: "the days an ended pilot was told, closed and deleted, and the receipt its owners check the deletion with: no name, address or figure of the company; it is the proof of the purge",
   try_companies: "a test company's record (the demo, the pilot in 5 minutes): its data wiped by their own sweep at its end, 24 hours for the demo and up to 7 days for a pilot in 5 minutes (sweepTry); the record stays, marked wiped; never a real company",
-  try_resv: "a test company's spend reservations (an amount and a time, no name), marked expired and kept as counts (cloud/src/engine/spend.ts); never a real company",
 };
 
 /**
@@ -626,7 +625,9 @@ export const LAZY_TENANT_TABLES = ["sessions", "recovery_requests", "export_link
   // 21 Dec 2026: the pilot in 5 minutes (./try/pilotFive.ts): its trial row, test copies, events and shared reports.
   "pilot_five", "pilot_five_standins", "pilot_five_events", "pilot_five_reports",
   // 22 Dec 2026: the keys of the company's files (./sealedFiles.ts), which the purge deletes before the files themselves.
-  ...FILE_KEY_TABLES] as const;
+  ...FILE_KEY_TABLES,
+  // 28 Dec 2026: the reservations of what Claude cost for it (./engine/spend.ts): an amount and a time under its id.
+  "try_resv"] as const;
 
 /** Days the body of a proposed change is kept (cloud/src/pendingChanges.ts; it can be confirmed for one day). */
 export const CHANGE_BODY_DAYS = 30;
@@ -662,8 +663,9 @@ export async function purgeExpired(sql: Sql, blobs: Blobs, now: Date, engine?: (
       for (const key of await blobs.list(`t/${t.id}/`)) await blobs.delete(key);
       for (const key of await blobs.list(`exports/${t.id}/`)) await blobs.delete(key);
       const lazy = [...LAZY_TENANT_TABLES, ...EDGE_TENANT_TABLES].map((table) => `DELETE FROM ${table} WHERE tenant_id = ?`).concat(PURGE_BY_TENANT_COLUMN.map((table) => `DELETE FROM ${table} WHERE tenant = ?`));
-      for (const q of lazy) {
-        try { await sql.run(q, [t.id]); } catch (e) {
+      // What Claude cost for it (cloud/src/engine/spend.ts): its own sum, under its id in the scope (its reservations go with the tables above). The sum of all stays, without it.
+      for (const [q, p] of [...lazy.map((l) => [l, t.id] as const), ["DELETE FROM try_spend WHERE scope = ?", `co:${t.id}`] as const]) {
+        try { await sql.run(q, [p]); } catch (e) {
           if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) throw e;
         }
       }

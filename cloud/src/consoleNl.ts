@@ -346,7 +346,7 @@ const IN_SENTENCE = Object.keys(AGENT_NAMES_NL).map((id) => [id.replace(/_/g, " 
 
 /** Where a pilot asks Purser for more (./pilot.ts ASK_WHERE): as a pattern, and in Dutch. */
 const ASK_RE = ASK_WHERE.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const ASK_NL = "(het feedbackvak op de pagina Pilotprogramma of in Instellingen, of de e-mail die bij het introductiegesprek is afgesproken)";
+const ASK_NL = "(Jouw pilot in het menu, dan Meld een probleem)";
 
 /** Templates, first match wins. The receivables', feed's and learning's sentences, the authority map's figures. */
 export const NL_PATTERNS: readonly (readonly [string, string])[] = [

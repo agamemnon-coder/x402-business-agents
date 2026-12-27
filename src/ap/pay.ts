@@ -8,6 +8,7 @@
 import { FILE_GIVEN_BACK } from "../lib/ownBankWords.js";
 import type Anthropic from "@anthropic-ai/sdk";
 import { apAgentsOn } from "../config/agents.js";
+import { bicOnFile } from "../policy/fraud.js";
 import { bookingProblem, changedAtBank, type PaidPayout } from "../payouts/atBank.js";
 import { anyConflict, rowConflict } from "../payouts/rowConflict.js";
 import { thrownAway } from "../payouts/thrownAway.js";
@@ -213,11 +214,16 @@ async function preparePayment(db: DB, id: string, now: Date, from?: "own_bank"):
   // An invoice agreed by negotiation carries what was agreed into the signed terms (red team round 2, finding D: on /try
   // the bill as issued was paid again, as no guard could link its number to the agreed invoice's).
   const negotiated = negotiatedFacts(db, id);
-  if (from === "own_bank") return { inv, text, plan: (on, rail) => planFromOwnBank(on, rail, { invoice_no: invoiceNo, vendor: r.vendor, amount: r.total, currency: r.currency, due_date: due, iban: r.iban, bic: r.bic, reference }, text, negotiated, now, document) };
+  // 27 Dec 2026 (a pilot's first own invoice): no BIC printed is no changed account. The IBAN alone names it (within SEPA a
+  // BIC is not asked for), so the one on file for exactly this IBAN goes with it. One that is printed, in a
+  // text or in a scan's transcription, is never replaced; a document not read in full may print one nobody saw, so it gets none; and
+  // the supplier's name is still compared with that account below (src/policy/fraud.ts).
+  const bic = r.bic || (long && !text ? "" : bicOnFile(db, r.iban, printed));
+  if (from === "own_bank") return { inv, text, plan: (on, rail) => planFromOwnBank(on, rail, { invoice_no: invoiceNo, vendor: r.vendor, amount: r.total, currency: r.currency, due_date: due, iban: r.iban, bic, reference }, text, negotiated, now, document) };
   // A supplier added through the inbox carries its route; a Kit 11 payee on file is paid in EUR as before.
   const plan = (on: DB, rail: AirwallexRail & PayoutRail, gate?: PlanGate): Promise<PayOutcome> => payoutBeneficiary(on, r.vendor) || r.currency !== "EUR"
     ? proposeSupplierPayment(on, rail, { invoice_no: invoiceNo, vendor: r.vendor, amount: r.total, currency: r.currency, due_date: due, reference, reason: document.reason }, text, now, document, gate, undefined, negotiated)
-    : proposeInvoicePayment(on, rail, { invoice_no: invoiceNo, vendor: r.vendor, amount: r.total, currency: r.currency, due_date: due, iban: r.iban, bic: r.bic, reference }, text, now, "MIN_15", document, gate, undefined, negotiated);
+    : proposeInvoicePayment(on, rail, { invoice_no: invoiceNo, vendor: r.vendor, amount: r.total, currency: r.currency, due_date: due, iban: r.iban, bic, reference }, text, now, "MIN_15", document, gate, undefined, negotiated);
   return { inv, text, plan };
 }
 

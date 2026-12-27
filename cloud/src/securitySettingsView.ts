@@ -185,12 +185,12 @@ async function securitySettingsView(){const onPage=running();
   title(ssw('title'));const m=await me();
   if(!CFG.engine||m.kind!=='session'||m.demo){if(!onPage())return;view().replaceChildren(head(ssw('title')),note(ssw('no_session'),'bad'));return}
   const owner=m.scopes.includes('admin'),mine=owner,get=(p,on)=>on?api(p).catch((e)=>{if(e instanceof Expired)throw e;return null}):Promise.resolve(null);
-  const [area,own,net,sink,alerts,hooks,slo,first]=await Promise.all([api('/v1/engine/policy/security'),get('/v1/security/settings',mine),get('/v1/security/ip-allowlist',mine),get('/v1/evidence-sink',mine),get('/v1/alerts',mine),get('/v1/chat-hooks',mine),get('/v1/engine/slo',true),waitCard(m)]);
+  const [eng,area,own,net,sink,alerts,hooks,slo,first]=await Promise.all([engineStatus().catch(()=>null),api('/v1/engine/policy/security'),get('/v1/security/settings',mine),get('/v1/security/ip-allowlist',mine),get('/v1/evidence-sink',mine),get('/v1/alerts',mine),get('/v1/chat-hooks',mine),get('/v1/engine/slo',true),waitCard(m)]);
   if(!onPage())return;
   const V={},S1={};for(const g of area.groups)for(const s of g.settings){V[s.key]=s.value;S1[s.key]=s}
   const wait=el('div','');const waits=async(c)=>{c=c||await waitCard(m);wait.replaceChildren(...(c&&c.querySelector('.wt-l')?[c]:[]))};await waits(first);
   const lead=el('p','ss-lead');let hears=null,out=!!(sink&&sink.sink);
-  const seen=()=>{const off=[ssOff(V['approval.four_eyes_eur']),ssOff(V['payee.callback_verify']),hears===0].filter(Boolean).length;lead.textContent=hears===null?'':ssw(off?'off'+off:'all3');
+  const seen=()=>{const alone=!!(eng&&eng.continuity&&eng.continuity.checks&&eng.continuity.checks.two_approvers===false),off=[alone||ssOff(V['approval.four_eyes_eur']),ssOff(V['payee.callback_verify']),hears===0].filter(Boolean).length;lead.textContent=hears===null?'':ssw(off?'off'+off:'all3');
     for(const [k,on] of [['payee.cooling_small_eur','payee.cooling_hours'],['payee.vop_not_possible','payee.vop']])if(R[k])R[k].hidden=ssOff(V[on])};
   const R={},pol=(...keys)=>keys.filter((k)=>S1[k]).map((k)=>R[k]=ssPolicy(S1[k],V,mine,m,seen));
   const settings=(id)=>(area.groups.find((g)=>g.id===id)||{settings:[]}).settings.map((s)=>s.key);

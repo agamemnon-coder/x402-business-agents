@@ -161,7 +161,7 @@ describe("the demo company's balance sheet", () => {
   // QA, 14 Nov: the Books tab offers the books as one PDF, through the browser's print (no PDF code in the Worker).
   it("offers the books as a PDF through the browser's print, with every journal entry", () => {
     // The button draws every entry first, then opens the browser's print.
-    const onPdf = /pdfBtn\.onclick\s*=\s*\(\)\s*=>\s*\{([^}]*)\}/.exec(html)?.[1] ?? "";
+    const onPdf = /pdfBtn\.onclick\s*=\s*\(\)\s*=>\s*\{([^\n]*)/.exec(html)?.[1] ?? "";
     expect(onPdf).toMatch(/drawAll\(\)/);
     expect(onPdf.indexOf("drawAll()")).toBeLessThan(onPdf.indexOf("window.print()"));
     expect(html).toMatch(/drawAll\s*=\s*\(\)\s*=>\s*drawJournal\(all\.length\)/);
@@ -185,7 +185,8 @@ describe("the console", () => {
     // 12 Dec 2026, later (the owner: "cluster the tabs together"): six groups. Suppliers in Money beside the invoices
     // they read (13 Dec 2026: Shadow mode out of the menu, linked from Settings), Passports & asks in Agents, the pilot report in the pilot's own group, the security
     // centre, the approvals register and Post-quantum with Settings under Security.
-    expect([...html.matchAll(/data-tab="([a-z]+)"/g)].map((m) => m[1])).toEqual(["overview", "invoices", "transactions", "suppliers", "cash", "receivables", "books", "agents", "passports", "tokenisation", "security", "register", "pq", "records", "connections", "airwallex", "claude", "pilot", "sandbox", "onboarding", "exit", "settings"]);
+    expect([...html.matchAll(/data-tab="([a-z]+)"/g)].map((m) => m[1])).toEqual(["overview", "pilot", "sandbox", "onboarding", "exit", "invoices", "transactions", "suppliers", "cash", "receivables", "books", "agents", "passports", "tokenisation", "security", "register", "pq", "records", "connections", "airwallex", "claude", "settings"]);
+    // 27 Dec 2026: who tries Purser has its own pages right under Home, not at the foot of the menu.
     // 21 Dec 2026 (the owner's design): Home, Money, Agents, Security and Connect; on a phone the last is More.
     expect([...html.matchAll(/data-sg="([a-z]+)"/g)].map((m) => m[1])).toEqual(["money", "agents", "security", "connect"]);
     expect([...html.matchAll(/data-group="([a-z]+)"/g)].map((m) => m[1])).toEqual(["overview", "money", "agents", "security", "more"]);
@@ -234,7 +235,8 @@ describe("the console", () => {
     expect(MESSAGES.en["cs.dash.decisions_fallback_demo"]).not.toMatch(/Claude/);
     // 14 Nov: it is the Decisions timeline's subtitle now; each row has an icon for who acted (the rail is Airwallex).
     const feed = (await get("/v1/dashboard")).json.feed as J[];
-    expect(feed.find((f) => f.who === "Purser (Airwallex)")?.by).toBe("rail");
+    // 27 Dec 2026: who acted is Purser; which bank carried it out stands with the payment (a sandbox company has none of Airwallex's).
+    expect(feed.find((f) => f.by === "rail")?.who).toBe("Purser");
     expect(feedLine({ seq: 1, ts: "2026-10-15T10:00:00Z", actor: "sourcing", event: "card.charge_declined", subject: "tx_9", payload_json: JSON.stringify({ amount: "45.00", currency: "EUR", merchant: "Packwise", reason: "LIMIT_EXCEEDED" }) })?.by).toBe("rail");
     expect(feed.find((f) => f.who === "The CFO")?.by).toBe("cfo");
   });

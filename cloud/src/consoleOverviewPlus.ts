@@ -141,9 +141,9 @@ async function overviewNext(){
   const soft=(p)=>api(p).catch((e)=>{if(e instanceof Expired)throw e;return null});
   const [m,all,D,BK,AG,PS,AK,PQ]=await Promise.all([me(),api('/v1/invoices?limit=200'),soft('/v1/dashboard'),soft('/v1/books/bookings'),soft('/v1/agents'),soft('/v1/agents/passports'),soft('/v1/agents/asks'),soft('/v1/pq')]);shell();
   ${/* The clocks of a data breach are read with the rest: Home never says that nothing waits while one runs (./consoleGov.ts). */""}
-  const [H,clocks,waits,pilot,eng]=await Promise.all([soft('/v1/home'),gvMay(m)?soft('/v1/incidents?running=1'):undefined,gvMay(m)?soft('/v1/waiting'):undefined,m.sandbox&&m.sandbox.pilot?soft('/v1/pilot/summary'):null,CFG.engine?engineStatus().catch(()=>null):null]);
+  const [H,clocks,waits,pilot,eng]=await Promise.all([soft('/v1/home'),...(gvMay(m)&&S.via!=='starter'?[soft('/v1/incidents?running=1'),soft('/v1/waiting')]:[undefined,undefined]),m.sandbox&&m.sandbox.pilot?soft('/v1/pilot/summary'):null,CFG.engine?engineStatus().catch(()=>null):null]);
   ${/* A sandbox company: the hours saved and Claude's work, as its figures (./consoleWelcome.ts). */""}
-  const [time,claude]=inSandbox(m)?await Promise.all([soft('/v1/sandbox/time'),soft('/v1/sandbox/claude')]):[null,null];
+  const [time,claude,ev]=inSandbox(m)?await Promise.all([soft('/v1/sandbox/time'),soft('/v1/sandbox/claude'),soft('/v1/engine/invoices')]):[null,null,null];
   ${/* Another page was opened while these were read: this one is not drawn over it (22 Dec 2026). */""}
   if(location.hash!==here)return;
   const items=all.items||[],C=(D&&D.currency)||'EUR',now=m.demo&&m.demo.as_of?Date.parse(m.demo.as_of):Date.now();
@@ -155,7 +155,7 @@ async function overviewNext(){
      its globe, goes below the invoices to act on and the figures; wider, it stays beside the header. */""}
   const phone=matchMedia('(max-width: 640px)').matches,net=m.demo?ovNet():null;
   ${/* What needs this person now, first (cloud/src/consoleToday.ts); the figures and charts follow under their own line. */""}
-  const {now:today1,later,end}=todayTop(m,items,H,{now,pilot,stopped:stopOn(eng),first:eng&&eng.practice_first,discounts:eng&&eng.discounts,breach:gvClock(m,clocks),waits:waitLine(m,waits),box:inSandbox(m)?{time,claude}:null});
+  const {now:today1,later,end}=todayTop(m,items,H,{now,pilot,stopped:stopOn(eng),first:eng&&eng.practice_first,discounts:eng&&eng.discounts,breach:gvClock(m,clocks),waits:waitLine(m,waits),box:inSandbox(m)?{time,claude,steps:ev&&ev.items}:null});
   ${/* The mails that brought no invoice (./consoleMailLeft.ts): before the figures, one line, only when there are any. */""}
   if(mlMay(m)){const at=today1.findIndex((x)=>x.classList.contains('td-fig')||x.id==='td-paid');today1.splice(at<0?today1.length:at,0,mailHome(m))}
   ${/* Four figures, each from the records; a change or a meter only where the records hold what it compares with.

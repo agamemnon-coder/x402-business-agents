@@ -105,8 +105,8 @@ describe("the Suppliers page", () => {
   it("shows each supplier's payments as seals that open them, newest first, and says the counts in words", async () => {
     const view = await page("#/suppliers"), row = all(view, "tr")[1]!;
     const seals = all(row, "a").filter((a) => a.className === "fr-seal");
-    expect(seals.map((a) => a.href)).toEqual(["#/invoices/AP-3", "#/invoices/AP-2", "#/invoices/AP-1"]);
-    expect(seals.map((a) => a.getAttribute("aria-label")!)).toEqual(["BTX-3, €30.00: Invoice, Stopped", "BTX-2, €20.00: Invoice, Checked, Approval: unknown, Paid, Booked: unknown, Proof: unknown", "BTX-1, €10.00: Invoice, Checked, Signed, Paid, Booked, Proof"]);
+    expect(seals.map((a) => a.href)).toEqual(["#/invoices/AP-2", "#/invoices/AP-1"]); // AP-3 was stopped: nothing was paid, so it has no seal
+    expect(seals.map((a) => a.getAttribute("aria-label")!)).toEqual(["BTX-2, €20.00: Invoice, Checked, Approval: unknown, Paid, Booked: unknown, Proof: unknown", "BTX-1, €10.00: Invoice, Checked, Signed, Paid, Booked, Proof"]);
     expect(row.textContent).toContain("3\u00a0invoices, 1\u00a0stopped, 2\u00a0paid");
     expect(row.textContent).toContain("On file");
   });

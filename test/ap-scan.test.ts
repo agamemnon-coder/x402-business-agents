@@ -211,6 +211,21 @@ describe("paying a scanned invoice", () => {
     const terms = JSON.parse((paid as { proposal: { terms_json: string } }).proposal.terms_json) as { document?: { total_line: string } };
     expect(JSON.stringify(terms)).toMatch(/read from a scan: EUR 1190\.00 \(two readings agree\)/);
   });
+
+  it("of the account on file with no BIC of its own takes the one on file; with another bank's BIC on it, also a correspondent's, it does not", async () => {
+    const run = async (line: string) => {
+      const local = openDb(":memory:"), awx = new FakeAirwallex();
+      await seedTreasury(local, awx, awx);
+      const seen = { ...READING, bic: "", transcription: READING.transcription.replace(/BIC: COBADEFFXXX/, line) };
+      const out = await ingestDocument(local, { dir, reader: fakeReader([seen, { ...seen }]), now: () => now }, { bytes: await scanPdf(), filename: "scan.pdf", source: "upload" });
+      const id = (out as { invoice: { id: string } }).invoice.id, held = apInvoice(local, id)!.status;
+      // As after a person let it go: what is refused then is refused by the payment's own check.
+      local.prepare("UPDATE ap_invoices SET status = 'ready' WHERE id = ?").run(id);
+      return { held, paid: await payApInvoice(local, awx, id, now).then((r) => r.kind, (e: Error) => e.message) };
+    };
+    expect(await run("")).toEqual({ held: "ready", paid: "proposed" });
+    for (const line of ["Correspondent bank: BIC: CHASUS33", "BIC: INGBNL2A"]) expect((await run(line)).paid, line).not.toBe("proposed");
+  });
 });
 
 describe("photos of invoices", () => {

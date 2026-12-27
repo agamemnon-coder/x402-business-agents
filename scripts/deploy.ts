@@ -567,6 +567,8 @@ export function liveProblems(r: { status: number; headers: Headers; body: unknow
   else if (got !== short(sha)) out.push(`the live health reports ${got}, not ${short(sha)}`);
   // Purser Cloud is deployed with its e-mail binding (ALERT_EMAIL): a version that says it cannot mail lacks it, and nobody would be told of anything.
   if (name === "purser-cloud" && (r.body as { mail?: { ok?: unknown } } | null)?.mail?.ok === false) out.push("the live health says no e-mail can be sent: the send_email binding ALERT_EMAIL or the var ALERT_EMAIL_SENDER is missing");
+  // 27 Dec 2026: a signer setting that cannot work stopped every signature, and the first to see it was a person at the button.
+  if (name === "purser-cloud" && (r.body as { integrity?: { ok?: unknown } } | null)?.integrity?.ok === false) out.push("the live health says integrity.ok false: a key the engine signs its records with is missing or cannot be used, so payments may be refused; the Worker's log line integrity_keys_unset names the setting");
   for (const h of BASELINE_HEADERS) if (!r.headers.get(h)) out.push(`the live answer lacks ${h}`);
   return out;
 }

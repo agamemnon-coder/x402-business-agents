@@ -137,6 +137,8 @@ ${/* 21 Nov (the owner: "a bit messy, a lot of text and mostly the same as Overv
 async function airwallexView(){const onPage=running();
   title(t('cs.nav.awx'));
   const m=await me();shell();
+  ${/* A sandbox company never reads Airwallex's account (the route refuses it): no page that says it is down. */""}
+  if(m.sandbox&&m.sandbox.on)return go('#/connections');
   const slots={};for(const k of AWL_VIEWS){const [i,h,s]=AWL_META[k];const more=['financial','beneficiaries','accounts','calls'].includes(k);slots[k]=awlCard(k,i,h,more?t(s):null);if(!more)slots[k].card.querySelector('h2').title=t(s)}
   const evSlot=awlCard('events','inbox','cs.awl.events',null);evSlot.card.querySelector('h2').title=t('cs.awl.events_sub');
   const pill=el('span','awpill wait',[el('i',''),cw('awx_reading')]);

@@ -33,7 +33,7 @@ export const CO_WORDS = {
     k_cash: "Net cash flow, cumulative", k_open: "Open payables", k_wait: "Invoices waiting for the CFO", k_agents: "Agents at work",
     n_inv: "{n} invoices", n_inv_1: "1 invoice",
     profile: "Profile", slug: "Address", lang: "Language", role: "Your role", awx_acct: "Airwallex account", awx_demo: "Simulated Airwallex rails (demo)",
-    money_h: "Where money moved", money_sub: "Out, by rail, in {cur}", limits_h: "Limits and approvals", limits_rule: "Every supplier payment waits for the CFO's Face ID. Agents spend only on their own cards, within these limits.",
+    money_h: "Where money moved", money_sub: "Out, by rail, in {cur}", limits_h: "Limits and approvals", limits_rule: "Above your limit a supplier payment waits for the CFO's Face ID. Agents spend only on their own cards, within these limits.",
     per_purchase: "a purchase", per_month: "a month", no_limits: "No agent card on record.",
     open_h: "Open payables", open_none: "Nothing open to pay.", recent_h: "Recent payments", recent_none: "No payments yet.", payer_unknown: "Incoming payment", payee_unknown: "Outgoing payment",
     conn_h: "Connected services", conn_manage: "Manage connections", see_all: "See all",
@@ -58,7 +58,7 @@ export const CO_WORDS = {
     mcp_addr: "MCP address", rest_addr: "REST API", your_scopes: "This session may", keys_owner: "An owner makes keys, under API keys above.",
     fbx_chk_h: "Did Purser say this?", fbx_chk_s: "Paste an answer, word for word. Purser looks whether it gave your company that answer.", fbx_chk_ph: "Paste the answer here", fbx_chk_go: "Check",
     fbx_chk_yes: "Yes. Purser gave this answer on {at}.", fbx_chk_true: "That says it was given, not that it is right.", fbx_chk_no: "Not found: exactly these words are not in your company's record. One other word is enough.",
-    fbx_open: "Pilot desk", fbx_h: "Pilot desk", fbx_t_report: "Report", fbx_t_ask: "Ask Purser", fbx_t_mine: "My reports", fbx_ask_ph: "Ask about your invoices…", fbx_ask_send: "Ask", fbx_ask_wait: "Reading your records…", fbx_ask_off: "Ask Purser is not available right now. Use Report instead; the Purser team answers.", fbx_ask_fine: "AI · reads only your records · never pays", fbx_ask_s1: "What needs me today?", fbx_ask_s2: "Why was one stopped?", fbx_ask_s3: "What waits for approval?", fbx_mine_none: "Nothing sent yet.", fbx_loading: "Loading…", fbx_k_bug: "Bug", fbx_k_idea: "Idea", fbx_k_question: "Question", fbx_ph: "What happened? Want an answer? Add your e-mail or phone number.", fbx_send: "Send", fbx_close: "Close", fbx_thanks: "Thank you, received. The Purser team reads every note.", fbx_fail: "Not sent: ", pf_fb_h: "Feedback from testers", pf_fb_sub: "Newest first. Each note says its kind and the page it came from.", pf_fb_none: "No feedback yet.", 
+    fbx_open: "Pilot desk", fbx_h: "Pilot desk", fbx_t_report: "Report", fbx_t_ask: "Ask Purser", fbx_t_mine: "My reports", fbx_ask_ph: "Ask about your invoices…", fbx_ask_send: "Ask", fbx_ask_wait: "Reading your records…", fbx_ask_off: "Ask Purser is not available right now. Use Report instead; the Purser team answers.", fbx_ask_fine: "AI · reads only your records · never pays", fbx_ask_s1: "What needs me today?", fbx_ask_s2: "Why was one stopped?", fbx_ask_s3: "What waits for approval?", fbx_mine_none: "Nothing sent yet.", fbx_loading: "Loading…", fbx_k_bug: "Bug", fbx_k_idea: "Idea", fbx_k_question: "Question", fbx_ph: "What happened? Want an answer? Add your e-mail or phone number.", fbx_send: "Send", fbx_close: "Close", fbx_thanks: "Thank you, received. The Purser team reads every note.", fbx_fail: "Not sent: ", 
     fb_h: "Feedback", fb_sub: "Tell us what works and what does not. The Purser team reads it; at most 2,000 characters.", fb_send: "Send", fb_thanks: "Thank you: received.", fb_fail: "Not sent: ",
     danger_sub: "Your session in this browser ends at once.", danger_guest: "Leave the demo company. Nothing you saw is kept.",
   },
@@ -73,7 +73,7 @@ export const CO_WORDS = {
     k_cash: "Netto kasstroom, cumulatief", k_open: "Openstaand te betalen", k_wait: "Facturen voor de CFO", k_agents: "Agents aan het werk",
     n_inv: "{n} facturen", n_inv_1: "1 factuur",
     profile: "Profiel", slug: "Adres", lang: "Taal", role: "Jouw rol", awx_acct: "Airwallex-rekening", awx_demo: "Gesimuleerde Airwallex-rails (demo)",
-    money_h: "Waar het geld ging", money_sub: "Uit, per rail, in {cur}", limits_h: "Limieten en goedkeuring", limits_rule: "Elke leveranciersbetaling wacht op de Face ID van de CFO. Agents betalen alleen met hun eigen kaart, binnen deze limieten.",
+    money_h: "Waar het geld ging", money_sub: "Uit, per rail, in {cur}", limits_h: "Limieten en goedkeuring", limits_rule: "Boven je limiet wacht een leveranciersbetaling op de Face ID van de CFO. Agents betalen alleen met hun eigen kaart, binnen deze limieten.",
     per_purchase: "per aankoop", per_month: "per maand", no_limits: "Geen agentkaart vastgelegd.",
     open_h: "Openstaand te betalen", open_none: "Niets open om te betalen.", recent_h: "Recente betalingen", recent_none: "Nog geen betalingen.", payer_unknown: "Inkomende betaling", payee_unknown: "Uitgaande betaling",
     conn_h: "Gekoppelde diensten", conn_manage: "Koppelingen beheren", see_all: "Alles zien",
@@ -95,7 +95,7 @@ export const CO_WORDS = {
     mcp_addr: "MCP-adres", rest_addr: "REST-API", your_scopes: "Deze sessie mag", keys_owner: "Een eigenaar maakt sleutels, onder API-sleutels hierboven.",
     fbx_chk_h: "Zei Purser dit?", fbx_chk_s: "Plak een antwoord, woord voor woord. Purser kijkt of het je bedrijf dat antwoord gaf.", fbx_chk_ph: "Plak het antwoord hier", fbx_chk_go: "Controleer",
     fbx_chk_yes: "Ja. Purser gaf dit antwoord op {at}.", fbx_chk_true: "Dat zegt dat het gegeven is, niet dat het klopt.", fbx_chk_no: "Niet gevonden: precies deze woorden staan niet in jullie gegevens. Eén ander woord is genoeg.",
-    fbx_open: "Pilotdesk", fbx_h: "Pilotdesk", fbx_t_report: "Melden", fbx_t_ask: "Vraag Purser", fbx_t_mine: "Mijn meldingen", fbx_ask_ph: "Vraag over je facturen…", fbx_ask_send: "Vraag", fbx_ask_wait: "Ik lees je gegevens…", fbx_ask_off: "Vraag Purser is nu niet beschikbaar. Gebruik Melden; het Purser-team antwoordt.", fbx_ask_fine: "AI · leest alleen jouw gegevens · betaalt nooit", fbx_ask_s1: "Wat vraagt mij vandaag?", fbx_ask_s2: "Waarom tegengehouden?", fbx_ask_s3: "Wat wacht op goedkeuring?", fbx_mine_none: "Nog niets verstuurd.", fbx_loading: "Laden…", fbx_k_bug: "Fout", fbx_k_idea: "Idee", fbx_k_question: "Vraag", fbx_ph: "Wat gebeurde er? Wil je antwoord? Zet je e-mailadres of telefoonnummer erbij.", fbx_send: "Versturen", fbx_close: "Sluiten", fbx_thanks: "Dank je, ontvangen. Het Purser-team leest elke melding.", fbx_fail: "Niet verstuurd: ", pf_fb_h: "Feedback van testers", pf_fb_sub: "Nieuwste eerst. Elke melding zegt wat voor soort het is en van welke pagina.", pf_fb_none: "Nog geen feedback.", 
+    fbx_open: "Pilotdesk", fbx_h: "Pilotdesk", fbx_t_report: "Melden", fbx_t_ask: "Vraag Purser", fbx_t_mine: "Mijn meldingen", fbx_ask_ph: "Vraag over je facturen…", fbx_ask_send: "Vraag", fbx_ask_wait: "Ik lees je gegevens…", fbx_ask_off: "Vraag Purser is nu niet beschikbaar. Gebruik Melden; het Purser-team antwoordt.", fbx_ask_fine: "AI · leest alleen jouw gegevens · betaalt nooit", fbx_ask_s1: "Wat vraagt mij vandaag?", fbx_ask_s2: "Waarom tegengehouden?", fbx_ask_s3: "Wat wacht op goedkeuring?", fbx_mine_none: "Nog niets verstuurd.", fbx_loading: "Laden…", fbx_k_bug: "Fout", fbx_k_idea: "Idee", fbx_k_question: "Vraag", fbx_ph: "Wat gebeurde er? Wil je antwoord? Zet je e-mailadres of telefoonnummer erbij.", fbx_send: "Versturen", fbx_close: "Sluiten", fbx_thanks: "Dank je, ontvangen. Het Purser-team leest elke melding.", fbx_fail: "Niet verstuurd: ", 
     fb_h: "Feedback", fb_sub: "Vertel ons wat werkt en wat niet. Het Purser-team leest het; maximaal 2.000 tekens.", fb_send: "Versturen", fb_thanks: "Dank je: ontvangen.", fb_fail: "Niet verstuurd: ",
     danger_sub: "Je sessie in deze browser stopt meteen.", danger_guest: "Het demobedrijf verlaten. Er wordt niets bewaard.",
   },
@@ -151,9 +151,9 @@ function companyBlock(){
 function drawCoMenu(){
   const menu=$('#co-menu');if(!menu||!ME)return;const c=coCalled(ME.tenant);
   const item=(icon,b,sub,fn,cls)=>{const x=el('button','co-it'+(cls?' '+cls:''),[el('span','co-ic',typeof icon==='string'?ic(icon):icon),el('span','co-tx',[el('b','',b),sub?el('span','',sub):null])]);x.type='button';x.setAttribute('role','menuitem');x.onclick=()=>{closeCoMenu();fn()};return x};
-  const kids=[el('p','co-lab',cwm('this_company')),item(el('span','av',c.charAt(0).toUpperCase()),c,ME.demo?t('cs.demo.chip'):null,()=>go('#/company'),'cur')];
+  const kids=[el('p','co-lab',cwm('this_company')),item(coMark(c),c,ME.demo?t('cs.demo.chip'):null,()=>go('#/company'),'cur')];
   const others=seenCompanies().filter((x)=>x.slug!==ME.tenant.slug);
-  if(others.length){kids.push(el('p','co-lab',cwm('other_companies')));for(const o of others)kids.push(item(el('span','av ghost',coCalled(o).charAt(0).toUpperCase()),coCalled(o),cwm('sign_in_to'),()=>switchTo('#/sign-in',o.slug)))}
+  if(others.length){kids.push(el('p','co-lab',cwm('other_companies')));for(const o of others)kids.push(item(coMark(coCalled(o)),coCalled(o),cwm('sign_in_to'),()=>switchTo('#/sign-in',o.slug)))}
   if(!ME.demo)kids.push(item('flask',cwm('open_demo'),cwm('demo_sub'),()=>switchTo('#/guest')));
   else kids.push(item('scan-face',cwm('sign_in_co'),cwm('sign_in_sub'),()=>switchTo('#/sign-in')));
   kids.push(el('hr',''),item('arrow-right',cwm('add_company'),cwm('add_sub'),()=>switchTo('#/start')),el('p','co-fine',cwm('signs_out',{name:c})));
@@ -190,14 +190,14 @@ async function companyView(){const onPage=running();
   const fig=(label,icon,value,sub,href,tone)=>{const a=el('a','kpi rise'+(tone?' '+tone:''),[el('span','kl',label),el('b','num',value),sub?el('span','ks',sub):null]);a.href=href;return a};
   const kpis=el('div','kpis co-figs',[
     D&&D.money?fig(cw('k_cash'),'wallet',amt(D,toCents(D.money.net)),D.since?t('cs.dash.net_sub',{date:dday(D.since)}):'','#/transactions',toCents(D.money.net)>=0?'pos':'neg'):null,
-    fig(cw('k_open'),'receipt',openC.length?mc(openC[0][0],openC[0][1]):t('cs.nothing_open'),open.length===1?cw('n_inv_1'):cw('n_inv',{n:open.length}),'#/invoices?f=open'),
+    fig(cw('k_open'),'receipt',openC.length?mc(openC[0][0],openC[0][1]):t('cs.nothing_open'),((n)=>n===1?cw('n_inv_1'):cw('n_inv',{n}))(openC.length?open.filter((i)=>i.currency===openC[0][0]).length:open.length),'#/invoices?f=open'),
     fig(cw('k_wait'),'scan-face',String(wait.length),wait.length?byCur(wait.reduce((o,i)=>{o[i.currency]=(o[i.currency]||0)+inC(i);return o},{})).map(([c,v])=>mc(c,v)).join(' · '):t('cs.ov.nothing_waits'),'#/invoices?f=waiting_cfo',wait.length?'wait':''),
     fig(cw('k_agents'),'bot',String(agents.length),agents.filter((a)=>a.card).length?cw('policy_agents_n',{n:agents.filter((a)=>a.card).length}):'','#/agents')].filter(Boolean));
   ${/* Profile: what the company is called, where it is, who you are in it, its Airwallex account. */""}
   const aw=m.airwallex;
   const awRow=m.demo?el('span','pill',cw('awx_demo')):aw?el('span','pill'+(aw.status==='active'?' ok':''),[tk('cs.awx.status.'+aw.status,aw.status),aw.account_id?' · '+aw.account_id:'']):el('span','sub',t('cs.awx.none'));
   const profile=el('section','card dcard rise co-prof',[el('div','dh',[el('h2','',cw('profile'))]),dl([[t('cs.name'),name],[cw('slug'),m.tenant.slug,'mono'],[t('cs.inbox'),m.inbox||t('cs.not_routed'),m.inbox?'mono':''],[cw('lang'),m.tenant.language==='nl'?'Nederlands':'English'],
-    [cw('role'),m.user&&m.user.role?tk('cs.role.'+m.user.role,m.user.role):m.demo?cw('guest'):null],[cw('awx_acct'),awRow]])]);
+    [cw('role'),m.user&&m.user.role?tk('cs.role.'+m.user.role,m.user.role):m.demo?cw('guest'):null],...(inSandbox(m)&&!m.demo?[]:[[cw('awx_acct'),awRow]])])]);
   ${/* Where money moved, by rail: one bar each, its amount (the dashboard's own rows; each opens its transactions). */""}
   const rails=(D&&D.rails)||[];const rmax=Math.max(1,...rails.map((r)=>toCents(r.amount)));
   const money=el('section','card dcard rise co-money',[el('div','dh',[el('h2','',cw('money_h')),D?el('p','',cw('money_sub',{cur:cur(D.currency)})):null]),
@@ -222,12 +222,12 @@ async function companyView(){const onPage=running();
   cardLink(recent,'#/transactions',cw('see_all'));
   ${/* Connected services: what this company has, as the connected tabs and the account know it. */""}
   const svc=[];
-  svc.push(el('a','co-svc',[el('span','co-svm',ic('landmark')),el('span','',[el('b','','Airwallex'),el('span','sub',m.demo?cw('awx_demo'):aw?tk('cs.awx.status.'+aw.status,aw.status):t('cs.awx.none'))])]));svc[0].href='#/airwallex';
+  svc.push(el('a','co-svc',[el('span','co-svm',ic('landmark')),el('span','',[el('b','','Airwallex'),el('span','sub',m.demo?cw('awx_demo'):aw?tk('cs.awx.status.'+aw.status,aw.status):t('cs.awx.none'))])]));svc[0].href='#/airwallex';if(m.sandbox&&m.sandbox.on)svc.pop();
   if(CONN.claude){const a=el('a','co-svc',[el('span','co-svm',ic('sparkles')),el('span','',[el('b','',cw('claude')+' (MCP)'),el('span','sub',CONN.claude.demo?cw('cl_demo'):CONN.claude.live===1?cw('cl_tokens_1'):cw('cl_tokens',{n:CONN.claude.live}))])]);a.href='#/claude';svc.push(a)}
   if(m.inbox&&!agClosed(m)){const a=el('a','co-svc',[el('span','co-svm',ic('mail')),el('span','',[el('b','',t('cs.inbox')),el('span','sub mono',m.inbox)])]);a.href='#/settings';svc.push(a)}
   const conn=el('section','card dcard rise co-conn',[el('div','dh',[el('h2','',cw('conn_h'))]),el('div','co-svcs',svc)]);
   cardLink(conn,'#/connections',cw('conn_manage'));
-  const hero=el('div','co-hero',[el('span','co-big',coName(name).charAt(0).toUpperCase()),el('div','',[el('h1','',coName(name)),el('p','lede',cw('co_lede',{name:coName(name)})),
+  const hero=el('div','co-hero',[coMark(coName(name),'co-big'),el('div','',[el('h1','',coName(name)),el('p','lede',cw('co_lede',{name:coName(name)})),
     el('div','co-chips',[m.demo?el('span','pill warn',[ic('flask'),t('cs.demo.chip')]):null,el('span','pill mono',m.tenant.slug),aw&&!m.demo?el('span','pill'+(aw.status==='active'?' ok':''),'Airwallex · '+tk('cs.awx.status.'+aw.status,aw.status)):null].filter(Boolean))])]);
   ${/* A part with nothing in it is not on the page; what is there stands on the ground, in pairs. */""}
   const parts=[profile,lims,open.length?openList:null,txs.length?recent:null,rails.length?money:null,conn].filter(Boolean);for(const p of parts){p.classList.remove('card','dcard');p.classList.add('flat')}
@@ -288,25 +288,27 @@ ${/* The tester portal (18 Dec 2026): a Feedback button on every page of a pilot
 ${/* panel: what kind of note, the text, and the page it is on, sent as POST /v1/feedback { text, kind, page }; the Purser */""}
 ${/* team reads it on the Companies page (#/platform) and gets a ping without the text. */""}
 const FB_KINDS=['bug','idea','question'],FB_ICONS={bug:'triangle-alert',idea:'sparkles',question:'info'};
-function feedbackFab(){let b=$('#fbfab');const on=!!(S&&ME&&!ME.demo&&ME.sandbox&&ME.sandbox.pilot);
+function feedbackFab(){let b=$('#fbfab');const on=!!(S&&ME&&!ME.demo&&inSandbox(ME));
   if(!on){if(b)b.hidden=true;const p=$('#fbpanel');if(p)p.remove();return}
   if(b){b.hidden=false;return}
-  b=el('button','',[cwm('fbx_open')]);b.id='fbfab';b.type='button';b.setAttribute('aria-haspopup','dialog');b.onclick=openFb;const m=$('#helpmenu');if(m)m.prepend(b)}
+  b=el('button','',[cwm('fbx_open')]);b.id='fbfab';b.type='button';b.setAttribute('aria-haspopup','dialog');b.onclick=()=>openFb();const m=$('#helpmenu');if(m)m.prepend(b)}
 function fbPage(){const h=String(location.hash||'#/').toLowerCase().split('?')[0].replace(/[^#a-z0-9/_-]/g,'').slice(0,62);return /^#\/[a-z0-9/_-]{0,60}$/.test(h)?h:'#/'}
-function openFb(){const old=$('#fbpanel');if(old){const f=old.querySelector('textarea');if(f)f.focus();return}
+${/* what: a kind of note (bug, idea, question), the tab with what was sent (mine) or the questions (ask); nothing: report. */""}
+function openFb(what){const old=$('#fbpanel');if(old){if(!what){const f=old.querySelector('textarea');if(f)f.focus();return}old.remove()}
   const page=fbPage();
   ${/* Three tabs: report something, ask Purser's agent about this company's own records, and the notes sent so far. */""}
   const tabs=el('div','fb-tabs');tabs.setAttribute('role','tablist');const body=el('div','fb-body');
   const panel=el('div','fbpanel',[el('div','fb-top',[el('h3','',[ic('mail'),cwm('fbx_h')]),(()=>{const x=el('button','fb-x',[ic('x')]);x.type='button';x.setAttribute('aria-label',cwm('fbx_close'));x.onclick=()=>closeFb();return x})()]),tabs,body]);
   panel.id='fbpanel';panel.setAttribute('role','dialog');panel.setAttribute('aria-label',cwm('fbx_h'));
-  panel.addEventListener('keydown',(e)=>{if(e.key==='Escape')closeFb()});
-  const views={report:fbReport(page),ask:fbAsk(),mine:fbMine()};
+  const views={report:fbReport(page,what),ask:fbAsk(),mine:fbMine()};
   const show=(k)=>{for(const b of tabs.children){const on=b.dataset.k===k;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1}body.replaceChildren(views[k].node);if(views[k].open)views[k].open()};
   for(const k of ['report','ask','mine']){const b=el('button','',cwm('fbx_t_'+k));b.type='button';b.dataset.k=k;b.setAttribute('role','tab');b.onclick=()=>show(k);tabs.append(b)}
-  document.body.append(panel);show('report')}
+  ${/* Another page closes it, unless something is typed in it and not sent yet; Escape does from anywhere. */""}
+  const off=()=>{if(!panel.isConnected)return stop();if(![...panel.querySelectorAll('textarea')].some((x)=>x.value.trim())){panel.remove();stop()}},key=(e)=>{if(e.key==='Escape'){stop();closeFb()}},stop=()=>{removeEventListener('hashchange',off);document.removeEventListener('keydown',key)};addEventListener('hashchange',off);document.addEventListener('keydown',key);
+  document.body.append(panel);show(what==='mine'||what==='ask'?what:'report')}
 function closeFb(){const p=$('#fbpanel');if(p)p.remove();const b=$('#helpbtn');if(b)b.focus()}
-function fbReport(page){
-  let kind='bug';const seg=el('div','fb-kinds');seg.setAttribute('role','group');seg.setAttribute('aria-label',cwm('fbx_t_report'));
+function fbReport(page,what){
+  let kind=FB_KINDS.includes(what)?what:'bug';const seg=el('div','fb-kinds');seg.setAttribute('role','group');seg.setAttribute('aria-label',cwm('fbx_t_report'));
   for(const k of FB_KINDS){const x=el('button','',[ic(FB_ICONS[k]),cwm('fbx_k_'+k)]);x.type='button';x.dataset.kind=k;x.setAttribute('aria-pressed',String(k===kind));x.onclick=()=>{kind=k;for(const y of seg.children)y.setAttribute('aria-pressed',String(y===x))};seg.append(x)}
   const ta=el('textarea','');ta.id='fbx-text';ta.maxLength=2000;ta.rows=4;ta.placeholder=cwm('fbx_ph');ta.setAttribute('aria-label',cwm('fbx_t_report'));
   const out=el('div','');out.setAttribute('role','status');const send=btn(cwm('fbx_send'),'primary','check');send.id='fbx-send';
@@ -352,11 +354,6 @@ function fbMine(){const list=el('div','fb-mine');
       list.replaceChildren(items.length?el('ul','fb-ml',items.map((f)=>{const m=/^\[(bug|idea|question)(?: · ([^\]]*))?\] ([\s\S]*)$/.exec(String(f.text||''));const k=m?m[1]:null;
       return el('li','fb-mi',[el('div','fb-mh',[k?el('span','fb-kind k-'+k,[ic(FB_ICONS[k]),cwm('fbx_k_'+k)]):null,el('span','sub',String(f.at||'').slice(0,16).replace('T',' '))]),el('p','pffb-t',m?m[3]:String(f.text||''))])})):el('p','sub fb-empty',cwm('fbx_mine_none')))}
     catch(e){if(e instanceof Expired)throw e;list.replaceChildren(note(e&&e.message?e.message:'','bad'))}}}}
-${/* The testers' notes for the operator (GET /v1/admin/feedback), on the Companies page: newest first, the company, when, */""}
-${/* and the note as text (never as HTML: a tester's words are data). */""}
-function feedbackList(items){
-  const rows=(items||[]).slice(0,100).map((f)=>el('li','pffb-i',[el('div','pffb-m',[el('b','',f.company||f.tenant_id),el('span','sub',' · '+String(f.at||'').slice(0,16).replace('T',' '))]),el('p','pffb-t',String(f.text||''))]));
-  return el('div','card panel pffb',[el('h2','',cw('pf_fb_h')),el('p','sub',cw('pf_fb_sub')),rows.length?el('ul','pffb-l',rows):el('p','sub',cw('pf_fb_none'))])}
 function dangerCard(m){
   const out=btn(t('cs.sign_out'),'danger','log-out');out.onclick=()=>$('#out').click();
   return settingsCard([settingsRow(t('cs.sign_out'),m.demo?cw('danger_guest'):cw('danger_sub'),out)],{cls:'set-danger'})}
@@ -399,7 +396,6 @@ ${/* The pilot desk (18 Dec 2026): in the Help menu of every pilot page, a calm 
 .fb-msg.me { justify-self: end; background: rgba(240, 179, 84, .14); max-width: 85%; }
 .fb-msg.ai { justify-self: start; background: rgba(255,255,255,.05); max-width: 95%; } .fb-msg.bad { color: #ffb4a8; }
 @media (max-width: 720px) { .fbpanel { left: 12px; right: 12px; width: auto; } }
-.pffb-l { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; } .pffb-i { border-top: 1px solid var(--border); padding-top: 8px; }
 .pffb-t { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cosw { position: relative; display: inline-flex; align-items: center; gap: 2px; min-width: 0; flex: 0 1 auto; }
 .cosw .co { min-width: 0; }
@@ -415,8 +411,7 @@ ${/* The pilot desk (18 Dec 2026): in the Help menu of every pilot page, a calm 
 .co-it:hover, .co-it:focus-visible { background: var(--sunken); outline: none; }
 .co-it.cur { background: var(--accent-soft); }
 .co-it .co-ic { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; background: var(--sunken); color: var(--muted); }
-.co-it .co-ic .av { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; font-weight: 700; font-size: 12px; }
-.co-it .co-ic .av.ghost { background: var(--sunken); color: var(--muted); }
+.cmark { display: block; width: 28px; height: 28px; flex: none; }
 .co-it .co-tx { min-width: 0; display: grid; } .co-it .co-tx b { font-size: 13.5px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .co-it .co-tx span { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; line-height: 1.3; }
 .co-fine { margin: 2px 8px 4px; font-size: 11.5px; color: var(--faint); line-height: 1.35; }

@@ -28,7 +28,7 @@ export const WELCOME_WORDS = {
     s_saved: "See what it saves you", s_saved_p: "Your statement has every invoice on it.", s_saved_b: "Download the statement", s_saved_t: "Follow a payment",
     c_h: "Claude at work", c_on: "On", c_off: "Off", c_unit: "tokens", c_unit_part: "tokens, newest calls only", c_none: "Claude has read nothing here yet.", c_miss: "Claude could not be reached. Purser's own reader read these.", c_offp: "Claude is off here. Purser's own reader does the reading.", c_read: "Reading invoices", c_decide: "Deciding what to do", c_left: "{n} of {b} Claude reads left", c_tip: "{what}: {n} tokens in {s} s", c_desc: "Tokens of the last {n} calls, oldest first: {list}.",
     t_h: "Your time on invoices", t_ask: "Answer two questions and see what Purser saves.", t_askb: "Go to the two questions", t_none: "Counted once five of your own invoices are finished and one is paid.", t_none_h: "Not counted yet", t_big: "saved a month, estimate", t_practice: "Practice invoices only: they do not show your own month.", t_now: "Now", t_with: "With Purser", t_a: "a month", t_basis: "Counted from {n} invoices.", t_part: "Counted from your newest {n} invoices.", t_pdf: "Statement (PDF)",
-    pk_h: "Make your passkey", pk_p: "This is how you sign from now on. Your face or finger stays on your device.", pk_two: "Your device asks twice: once to make it, once to try it.", pk_b: "Make my passkey", pk_no: "Not now", pk_stop: "Nothing changed. Purser needs your passkey for this.", pk_x: "Close",
+    pk_h: "Make your passkey", pk_p: "This is how you log in from now on. Your face or finger stays on your device. For your first payment you make one more, used only for signing.", pk_two: "Your device asks twice: once to make it, once to try it.", pk_b: "Make my passkey", pk_no: "Not now", pk_stop: "Nothing changed. Purser needs your passkey for this.", pk_x: "Close",
     pl_h: "Small practice invoices", pl_p: "Purser pays the ones it made up to {max} without a signature.", pl_off: "Switch off",
     neg_p: "Two AI agents bargain over an early-payment discount, inside limits the code holds. A made-up supplier, on its own page.", neg_b: "Try it", beta: "Beta",
     core: "Purser reads your invoices and pays the small ones. The big ones wait for your Face ID. What looks wrong, it stops.", f_n: "We get", f_n2: "invoices", f_h: "They take us", f_h2: "hours",
@@ -52,7 +52,7 @@ export const WELCOME_WORDS = {
     s_saved: "Kijk wat het je bespaart", s_saved_p: "In je overzicht staat elke factuur.", s_saved_b: "Download het overzicht", s_saved_t: "Volg een betaling",
     c_h: "Claude aan het werk", c_on: "Aan", c_off: "Uit", c_unit: "tokens", c_unit_part: "tokens, alleen de nieuwste keren", c_none: "Claude heeft hier nog niets gelezen.", c_miss: "Claude was niet bereikbaar. Purser las deze zelf.", c_offp: "Claude staat hier uit. Purser leest zelf.", c_read: "Facturen lezen", c_decide: "Bepalen wat er moet gebeuren", c_left: "Nog {n} van {b} keer lezen met Claude", c_tip: "{what}: {n} tokens in {s} s", c_desc: "Tokens van de laatste {n} keer, oudste eerst: {list}.",
     t_h: "Jouw tijd aan facturen", t_ask: "Beantwoord twee vragen en zie wat Purser bespaart.", t_askb: "Naar de twee vragen", t_none: "Telt zodra vijf eigen facturen klaar zijn en er één is betaald.", t_none_h: "Nog niet geteld", t_big: "bespaard per maand, schatting", t_practice: "Alleen oefenfacturen: die zeggen niets over je eigen maand.", t_now: "Nu", t_with: "Met Purser", t_a: "per maand", t_basis: "Geteld over {n} facturen.", t_part: "Geteld over je nieuwste {n} facturen.", t_pdf: "Overzicht (PDF)",
-    pk_h: "Maak je passkey", pk_p: "Hiermee teken je voortaan. Je gezicht of vinger blijft op je apparaat.", pk_two: "Je apparaat vraagt het twee keer: één keer om hem te maken, één keer om hem te proberen.", pk_b: "Maak mijn passkey", pk_no: "Niet nu", pk_stop: "Er is niets veranderd. Hiervoor heeft Purser je passkey nodig.", pk_x: "Sluiten",
+    pk_h: "Maak je passkey", pk_p: "Hiermee log je voortaan in. Je gezicht of vinger blijft op je apparaat. Voor je eerste betaling maak je er nog een, alleen om te tekenen.", pk_two: "Je apparaat vraagt het twee keer: één keer om hem te maken, één keer om hem te proberen.", pk_b: "Maak mijn passkey", pk_no: "Niet nu", pk_stop: "Er is niets veranderd. Hiervoor heeft Purser je passkey nodig.", pk_x: "Sluiten",
     pl_h: "Kleine oefenfacturen", pl_p: "Purser betaalt zijn eigen oefenfacturen tot {max} zonder handtekening.", pl_off: "Zet uit",
     neg_p: "Twee AI-agenten onderhandelen over korting voor snel betalen, binnen grenzen die de code bewaakt. Met een verzonnen leverancier, op een eigen pagina.", neg_b: "Proberen", beta: "Bèta",
     core: "Purser leest je facturen en betaalt de kleine. De grote wachten op jouw Face ID. Wat niet klopt, houdt het tegen.", f_n: "Wij krijgen", f_n2: "facturen", f_h: "Ze kosten ons", f_h2: "uur",
@@ -109,11 +109,14 @@ const wlDone=(told,items,H)=>stepsDone({told:!!told,items:items.map((i)=>({statu
 const wlCount=(d)=>WL_STEPS.filter((k)=>d[k]).length;
 
 ${/* A key that opens the company (POST /v1/auth/starter): the first minute (./consoleOpening.ts), the Welcome page under it. */""}
+let seenBefore=null;
 async function lookAround(k,info){
   const r=await api('/v1/auth/starter',{method:'POST',token:k,body:{terms:CFG.terms,privacy_notice:CFG.privacyNotice}});
   await api('/v1/company',{method:'POST',token:k,body:{language:L.lang}}).catch(()=>{});
   siKeep=null;dropPage();S={token:r.session,exp:Date.now()+r.expires_in*1000-5000,slug:r.tenant,via:'starter'};save(S);ME=null;
   try{localStorage.setItem('purser.cloud.slug',S.slug)}catch(e){}
+  ${/* Opened before, and not in this browser: said once on the first page. */""}
+  seenBefore=r.opened_before&&!wlMarks().opened?r.opened_before:null;
   if(!wlMarks().opened)pwOpening({name:info.tenant.name,make:true});go('#/welcome')}
 
 ${/* The passkey, the first time something needs it: one window, the privacy notice, one button. Answers when it exists. */""}
@@ -128,7 +131,7 @@ function firstPasskey(){if(wlPk)return wlPk;
     d.onclose=()=>{d.remove();wlPk=null;if(!made)no(new Error(wlp('pk_stop')))};
     b.onclick=async()=>{b.disabled=true;status.replaceChildren(note(t('cs.follow_device')));
       try{const m=await me(),e=await api('/v1/users/'+encodeURIComponent(m.user.id)+'/enrolment',{method:'POST',stepped:true});
-        const r=await enrolPasskey({slug:S.slug,name:(m.user.display_name||t('cs.owner'))+' · '+S.slug,enrolment_id:e.enrolment_id,token:e.token,phone:how.phone,session:true});
+        const r=await enrolPasskey({slug:S.slug,name:(m.user.display_name||t('cs.owner'))+' · '+S.slug,enrolment_id:e.enrolment_id,token:e.token,phone:how.phone,kept:how,session:true});
         S={token:r.session,exp:Date.now()+r.expires_in*1000-5000,slug:S.slug};save(S);ME=null;made=true;await me().catch(()=>{});done();d.close()}
       catch(e){b.disabled=false;if(e instanceof Expired){d.close();return}status.replaceChildren(...passkeyFail(e,b,how))}};
     document.body.append(d);d.showModal()})}
@@ -209,7 +212,7 @@ ${/** The limit in whole euros, as people say it. */""}
 const wlMax=()=>mc('EUR',WL_MAX).replace(/[.,]00$/,'');
 
 ${/** A key made in a batch is called "Pilot 07" until its firm says its name: that is nobody's name, so it is never engraved. */""}
-const wlNamed=(n)=>!!n&&!/^Pilot \d{2,4}$/.test(String(n).trim()),wlFirm=(n)=>wlNamed(n)?String(n):wlp('co_ph');
+const wlNamed=(n)=>!!n&&!/^Pilot \d{2,4}$/.test(String(n).trim()),wlFirm=(n)=>n?String(n):wlp('co_ph');
 ${/** The firm's own card (./agentCardArt.ts, the shapes already in the page), with its name on it, and under it what is at hand. */""}
 function wlCard(){
   const NS='http://www.w3.org/2000/svg',mk=(t,at,kids)=>{const e=document.createElementNS(NS,t);for(const k in at)e.setAttribute(k,at[k]);e.append(...(kids||[]));return e},u=(id,at)=>mk('use',{href:'#pc-'+id,...at});
@@ -238,8 +241,8 @@ async function welcomeView(){
   title(wlw('h'));wlMark('on');
   ${/* Shown once: to somebody who came in with the pilot key alone, and has not seen it in this browser. */""}
   const first=PO||(S.via==='starter'&&!wlMarks().opened?pwOpening({name:wlFirm(m.tenant.name),make:true}):null);
-  const bar=el('ol','wl-s'),now=el('div','wl-now'),cc=claudeWork(),strip=el('div','wl-strip'),mineBox=el('div','wl-mine'),seal=wlCard(),lanes=wlLanes();let D=null,open=null;now.id='wl-now';
-  view().replaceChildren(el('div','wl',[el('div','wl-hero',[el('div','wl-left',[bar,now]),seal.el]),lanes.el,mineBox,strip]));
+  const bar=el('div','wl-side'),now=el('div','wl-now'),cc=claudeWork(),strip=el('div','wl-strip'),mineBox=el('div','wl-mine'),seal=wlCard(),lanes=wlLanes();let D=null,open=null;now.id='wl-now';
+  view().replaceChildren(...(seenBefore?[note(huw('o_seen',{when:stamp(seenBefore)}),'warn')]:[]),el('div','wl',[el('div','wl-hero',[bar,now,seal.el]),lanes.el,mineBox,strip]));
   const read=async()=>{engineStale();const [time,claude,ev,H,eng]=await Promise.all([wlSoft('/v1/sandbox/time'),wlSoft('/v1/sandbox/claude'),wlSoft('/v1/engine/invoices'),wlSoft('/v1/home'),engineStatus().catch((e)=>{if(e instanceof Expired)throw e;return null})]);return {time,claude,items:(ev&&ev.items)||[],H,on:!!(eng&&eng.practice_limit)}};
   const name=()=>wlFirm(ME&&ME.tenant.name);
   ${/* While Purser reads: each invoice comes into its lane as soon as it is read, and the counter follows Claude's own record. */""}
@@ -258,7 +261,7 @@ async function welcomeView(){
         const a=el('a','btn primary',[wlw('s_own_b'),ic('arrow-right')]);a.href='#/invoices/'+encodeURIComponent(i.id);a.id='wl-own';a.onclick=()=>wlMark('own');
         return [wlw('s_own_got'),p(s==='pay'?oww('pay'):s==='check'?oww('check'):s?heldWhy(i)+'.':pmw('outside')),acts(a)]}
       ${/* The agreement is not on record, or Purser's own record is not finished (./consoleAgreement.ts): said, and nothing to press. */""}
-      if(agClosed(ME)){seal.say('',name(),wlw('pl_own'),'clock');const h=el('a','btn primary',wlw('all_home'));h.href='#/overview';return [wlw('s_own'),p(agGate(ME,'g_page')),acts(h)]}
+      if(agClosed(ME)){seal.say('',name(),wlw('pl_own'),'clock');const h=el('a','btn',wlw('all_home')),sb=el('a','btn primary',[huw('o_b'),ic('arrow-right')]);h.href='#/overview';sb.href='#/sandbox';sb.id='wl-own-try';return [wlw('s_own'),p(huw('o_p')),acts(sb,h),el('p','sub',agGate(ME,'g_page'))]}
       seal.say('',name(),wlw('pl_co'));const list=el('a','',wlw('s_own_list'));list.href='#/suppliers';
       return [wlw('s_own'),p(wlw('s_own_p')),uploadRow({filed:async()=>{await draw(true)}}),ME.inbox?el('p','',[wlw('s_own_mail'),' ',el('b','mono',ME.inbox)]):null,el('p','',[list,'. ',wlw('s_own_l')])]},
     time(){const s=said(),T=D.time&&D.time.told;seal.say();
@@ -297,8 +300,8 @@ async function welcomeView(){
   ${/** The hours a month it saves, as the statement says them; null while nothing is counted. */""}
   const saved=()=>{const s=D.time&&D.time.savings;return s&&s.month&&s.seen.alone+s.seen.signed?nb(hm(wlHours(s.month.saved_minutes))):null};
   async function draw(move){D=await read();if(!live())return;
-    const d=wlDone(D.time&&D.time.told,D.items,D.H),n=wlCount(d),all=n===WL_STEPS.length,cur=open||WL_STEPS.find((k)=>!d[k]);
-    bar.replaceChildren(...WL_STEPS.map((k,x)=>{const li=el('li',k===cur?'now':d[k]?'done':'',el('span','vh',(x+1)+'. '+wlw('s_'+k)));li.id='wl-'+k+'-step';li.title=wlw('s_'+k);if(k===cur)li.setAttribute('aria-current','step');return li}));
+    const d=wlDone(D.time&&D.time.told,D.items,D.H),n=wlCount(d),all=n===WL_STEPS.length;${/* A step picked from the list and done since: on to the next. */""}if(open&&open!=='time'&&d[open])open=null;const cur=open||WL_STEPS.find((k)=>!d[k]);
+    bar.replaceChildren(stepList(WL_STEPS,d,cur,(k)=>{open=k;draw(true).catch(()=>{})}));
     seal.name(name());seal.ask(wlNamed(ME&&ME.tenant.name)?null:async(v)=>{await api('/v1/company',{method:'POST',body:{name:v}});ME=null;await me();companyBlock();if(live())await draw()});
     const link=(k,h,cls)=>{const a=el('a','btn'+cls,wlw(k));a.href=h;return a};let got;
     ${/* Skipped, the two questions stay one button away: at the end, and on the last step, which may have to wait for the agreement. */""}
@@ -328,10 +331,10 @@ dialog.pkdlg { width: min(440px, calc(100vw - 32px)); margin: auto; padding: 28p
 
 ${/* --- Welcome: one sentence and one button; beside it the firm's card and what is at hand; under it the three lanes --------------- */""}
 .wl { animation: wl-up .45s cubic-bezier(.2, .7, .2, 1) both; } @keyframes wl-up { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
-.wl-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 440px); gap: 56px; align-items: center; min-height: 480px; } .wl-left { min-width: 0; }
-ol.wl-s { list-style: none; display: flex; gap: 6px; margin: 0 0 30px; padding: 0; } .wl-s li { width: 34px; height: 4px; border-radius: 2px; background: var(--border); transition: background-color .3s; } .wl-s .done { background: var(--accent); } .wl-s .now { background: var(--text); }
+.wl-hero { display: grid; grid-template-columns: 312px minmax(0, 1fr) minmax(0, 340px); gap: 44px; align-items: start; } .wl-now { min-width: 0; padding-top: 14px; } .wl-hero > .wl-card { padding-top: 14px; }
+
 .wl-now.in > * { animation: wl-up .5s cubic-bezier(.2, .7, .2, 1) both; } .wl-now.in > :nth-child(2) { animation-delay: .06s; } .wl-now.in > :nth-child(3) { animation-delay: .12s; }
-.signed-in #view .wl-now h1 { margin: 0; font-size: 50px; line-height: 1.04; font-stretch: 112%; font-weight: 700 !important; letter-spacing: -.035em; text-wrap: balance; overflow-wrap: anywhere; outline: none !important; } .signed-in #view .wl-now .wl-lead { margin: 20px 0 0; font-size: 19px; line-height: 1.5; max-width: 34ch; color: var(--text); text-wrap: pretty; }
+.signed-in #view .wl-now h1 { margin: 0; font-size: 40px; line-height: 1.08; font-stretch: 112%; font-weight: 700 !important; letter-spacing: -.035em; text-wrap: balance; overflow-wrap: anywhere; outline: none !important; } .signed-in #view .wl-now .wl-lead { margin: 20px 0 0; font-size: 19px; line-height: 1.5; max-width: 34ch; color: var(--text); text-wrap: pretty; }
 .wl-now .row2 { display: flex; flex-wrap: wrap; gap: 10px; margin: 30px 0 0; } .signed-in #view .wl-now .drop.eng { margin-top: 30px; } .signed-in #view .wl-now .row2 .btn { min-height: 52px; padding: 0 24px; font-size: 17px; border-radius: 11px; } .wl-said:empty { display: none; } .wl-said, .wl-now > .note-bad { margin-top: 18px; } .wl-w { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 17px; }
 .wl-dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); animation: wl-beat 1s ease-in-out infinite alternate; } @keyframes wl-beat { from { opacity: .25; transform: scale(.7); } to { opacity: 1; transform: none; } }
 ${/* The two questions, as a sentence one fills in. */""}
@@ -363,8 +366,8 @@ ${/* Claude at work, and the time: on Welcome, Home and the Sandbox. */""}
 .wl-r { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 12px; font-size: 15px; } .wl-t { grid-column: 1 / -1; display: block; height: 12px; border-radius: 4px; background: var(--sunken); overflow: hidden; } .wl-t i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--ser1); } .wl-t i.k0 { background: var(--muted); }
 .wl-beta { margin-left: 8px; padding: 2px 8px; border: 1px solid var(--accent); border-radius: 6px; color: var(--accent); font-size: 13px; font-weight: 600; }
 #td-welcome { margin: 0 0 24px; } #td-welcome .row-s > div { flex: 1 1 auto; }
-@media (max-width: 1240px) { .wl-hero { grid-template-columns: minmax(0, 1fr) minmax(0, 380px); gap: 36px; } .signed-in #view .wl-now h1 { font-size: 42px; } .wl-lanes { gap: 0 26px; } }
-@media (max-width: 860px) { .wl-hero { grid-template-columns: minmax(0, 1fr); gap: 34px; min-height: 0; } .wl-card { max-width: 400px; margin: 0 auto; } .wl-lanes { grid-template-columns: minmax(0, 1fr); gap: 34px; margin-top: 44px; } .wl-strip { grid-template-columns: minmax(0, 1fr); gap: 34px; margin-top: 44px; } ol.wl-s { margin-bottom: 22px; } }
-@media (max-width: 640px) { .signed-in #view .wl-now h1 { font-size: 36px; } .signed-in #view .wl-now .wl-lead { font-size: 18px; margin-top: 14px; } .wl-now .row2, .signed-in #view .wl-now .drop.eng { margin-top: 24px; } .signed-in #view .wl-now .row2 .btn { flex: 1 1 100%; justify-content: center; } .signed-in #view .wl-q > p, .signed-in #view .wl-q .field { font-size: 17px; } .signed-in #view .wl-q :is(#wl-n, #wl-h) { width: 56px; } .signed-in #view .wl-q > p { gap: 4px 7px; } .wl-s li { flex: 1 1 0; width: auto; } #td-welcome .wl-prog { display: none; } }
-@media (prefers-reduced-motion: reduce) { .wl-s li { transition: none; } .wl, .wl-now.in > *, .wl-pl > *, .wl-row.in, .wl-card.busy .wl-cv::after, dialog.pkdlg[open], .wl-dot { animation: none; } .wl-bars i { transition: none; } }
+@media (max-width: 1360px) { .wl-hero { grid-template-columns: 300px minmax(0, 1fr); gap: 36px; } .wl-hero > .wl-card { grid-column: 2; max-width: 380px; padding-top: 0; } .signed-in #view .wl-now h1 { font-size: 38px; } .wl-lanes { gap: 0 26px; } }
+@media (max-width: 860px) { .wl-hero { grid-template-columns: minmax(0, 1fr); gap: 28px; } .wl-now { order: -1; padding-top: 0; } .wl-hero > .wl-card { grid-column: 1; max-width: 400px; margin: 0 auto; } .wl-lanes { grid-template-columns: minmax(0, 1fr); gap: 34px; margin-top: 44px; } .wl-strip { grid-template-columns: minmax(0, 1fr); gap: 34px; margin-top: 44px; } }
+@media (max-width: 640px) { .signed-in #view .wl-now h1 { font-size: 36px; } .signed-in #view .wl-now .wl-lead { font-size: 18px; margin-top: 14px; } .wl-now .row2, .signed-in #view .wl-now .drop.eng { margin-top: 24px; } .signed-in #view .wl-now .row2 .btn { flex: 1 1 100%; justify-content: center; } .signed-in #view .wl-q > p, .signed-in #view .wl-q .field { font-size: 17px; } .signed-in #view .wl-q :is(#wl-n, #wl-h) { width: 56px; } .signed-in #view .wl-q > p { gap: 4px 7px; } #td-welcome .wl-prog { display: none; } }
+@media (prefers-reduced-motion: reduce) { .wl, .wl-now.in > *, .wl-pl > *, .wl-row.in, .wl-card.busy .wl-cv::after, dialog.pkdlg[open], .wl-dot { animation: none; } .wl-bars i { transition: none; } }
 `;

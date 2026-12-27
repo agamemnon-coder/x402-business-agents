@@ -50,11 +50,11 @@ function decidedCard(q,eng,o){
     ${/* After a pilot's last day its place says why there is no button, only where the button would have been. */""}
     const check=q.blocked.check,may=o.admin&&!q.batch&&!OP_ANEW.concat(OP_OTHER).includes(check)&&TD_STOP[check]!=='b_terms',over=may&&opsOver(eng),again=may&&!over?btn(t('cs.eng.blocked_again'),'primary'):null;
     if(again)P.act(again,async()=>{const r=await engineCall(P.path+'/retry',{method:'POST'});await decidedAfter(q,r,o)});
-    P.draw([note(check==='payment_unchecked'?again?opw('unchecked_b'):stoppedWhy(check):t('cs.eng.blocked',{why:stoppedWhy(check)}),'warn'),q.batch?el('p','fine',t('cs.eng.blocked_line')):again?el('div','acts',[again]):over?el('p','fine',opw('over_b')):o.admin||OP_OTHER.includes(check)?null:el('p','fine',t('cs.eng.blocked_who')),...P.terms(),P.cancel()]);return true}
+    P.draw([note(check==='payment_unchecked'?again?ops('unchecked_b'):stoppedWhy(check):t('cs.eng.blocked',{why:stoppedWhy(check)}),'warn'),q.batch?el('p','fine',t('cs.eng.blocked_line')):again?el('div','acts',[again]):over?el('p','fine',ops('over_b')):o.admin||OP_OTHER.includes(check)?null:el('p','fine',t('cs.eng.blocked_who')),...P.terms(),P.cancel()]);return true}
   return false}
 function heldView(q,eng,h,o,P){
   ${/* Nothing is paid after a pilot's last day (the engine refuses it): not let go either, only cancelled. */""}
-  if(opsOver(eng)){P.draw([note(opw('over_b'),'warn'),P.cancel()]);return}
+  if(opsOver(eng)){P.draw([note(ops('over_b'),'warn'),P.cancel()]);return}
   const look=btn(t('cs.eng.held_look'),'primary');look.id='held-look';look.onclick=()=>{o.said.replaceChildren();
     const yes=btn(q.kind===OB_KIND?obw('yes_file'):t('cs.eng.held_yes'),'primary','scan-face'),no=btn(t('cs.eng.held_no'));yes.id='held-yes';no.onclick=()=>heldView(q,eng,h,o,P);
     P.act(yes,async()=>{const r=await engineCall(P.path+'/release',{method:'POST'});await decidedAfter(q,r,o)});

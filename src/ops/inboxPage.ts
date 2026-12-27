@@ -116,6 +116,9 @@ export const REQUEST_WORDS = {
   sNew: ["New", "Nieuw"], sReplied: ["Replied", "Beantwoord"], sDone: ["Done", "Klaar"], sSpam: ["Spam", "Spam"],
   test: ["Send test notice", "Stuur testbericht"], alertsOn: ["Desktop alerts: on", "Meldingen: aan"], alertsOff: ["Desktop alerts: off", "Meldingen: uit"], refresh: ["Refresh", "Ververs"], seen: ["Mark all seen", "Alles gezien"], csv: ["Export CSV", "Download CSV"],
   reply: ["Reply", "Antwoorden"], copyReply: ["Copy reply", "Kopieer het antwoord"], copyMail: ["Copy e-mail", "Kopieer het e-mailadres"], done: ["Done", "Klaar"], reopen: ["Reopen", "Heropen"], download: ["Download the sample invoice", "Download de voorbeeldfactuur"],
+  mailOk: ["Confirmation mail sent {t}", "Bevestigingsmail verstuurd {t}"], mailNo: ["Confirmation mail not sent: {c}.", "Bevestigingsmail niet verstuurd: {c}."], mailAgain: ["Send it again", "Stuur opnieuw"], mailWent: ["The confirmation went out.", "De bevestiging is verstuurd."],
+  mailSlow: ["It may have gone: ask the person before you send it again.", "Hij kan toch verstuurd zijn: vraag het eerst voordat je hem opnieuw stuurt."],
+  mailPlan: ["Cloudflare only lets this account mail to verified addresses: turn on Email Sending for purseragent.com.", "Cloudflare laat dit account alleen naar geverifieerde adressen mailen: zet Email Sending aan voor purseragent.com."], mailDomain: ["The sending domain is not set up at Cloudflare.", "Het verzenddomein is niet ingesteld bij Cloudflare."],
   nothing: ["Nothing here.", "Hier staat niets."], none: ["No requests yet. They appear here the moment someone sends one.", "Nog geen aanvragen. Ze staan hier zodra iemand er een stuurt."],
   now: ["just now", "zojuist"], min: ["{n} min ago", "{n} min geleden"], hours: ["{n} h ago", "{n} uur geleden"], days: ["{n} days ago", "{n} dagen geleden"], day: ["yesterday", "gisteren"],
   isNow: ["{ref} is now: {s}.", "{ref} is nu: {s}."], notSaved: ["Not saved ({s}).", "Niet bewaard ({s})."], notSavedNet: ["Not saved: no connection.", "Niet bewaard: geen verbinding."], noFile: ["The invoice could not be downloaded.", "De factuur kon niet worden gedownload."], replyCopied: ["Reply copied.", "Antwoord gekopieerd."], mailCopied: ["E-mail copied.", "E-mailadres gekopieerd."],
@@ -262,6 +265,20 @@ const JS = `
           }).then(function (b) { var a = el("a"); a.href = URL.createObjectURL(b); a.download = String(r.invoice.name); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000); }, function () { say(rw("noFile"), true); });
         });
         chips.append(dl);
+      }
+      // Whether their confirmation went out (27 Dec 2026), with the mail service's code when it did not, and once more from here.
+      if (r.confirmation) {
+        var cf = r.confirmation, codes = { timeout: "mailSlow", E_RECIPIENT_NOT_ALLOWED: "mailPlan", E_SENDER_DOMAIN_NOT_AVAILABLE: "mailDomain", E_SENDER_NOT_VERIFIED: "mailDomain" };
+        chips.append(el("span", "ib-pill " + (cf.sent ? "on" : "off"), cf.sent ? rw("mailOk", { t: ago(cf.at) }) : rw("mailNo", { c: String(cf.error || "") }) + (codes[cf.error] ? " " + rw(codes[cf.error]) : "")));
+        var more = ibtn("undo", rw("mailAgain"));
+        more.addEventListener("click", function () {
+          more.disabled = true;
+          api("/api/pilot-requests", { method: "POST", body: { reference: r.reference, confirm: true } }).then(function (x) {
+            if (x.res.ok && x.j && x.j.confirmation) { r.confirmation = x.j.confirmation; draw(); say(r.confirmation.sent ? rw("mailWent") : rw("mailNo", { c: String(r.confirmation.error || "") }), !r.confirmation.sent); return; }
+            more.disabled = false; say((x.j && x.j.error) || rw("notSaved", { s: x.res.status }), true);
+          }, function () { more.disabled = false; say(rw("notSavedNet"), true); });
+        });
+        chips.append(more);
       }
       if (chips.childNodes.length) li.append(chips);
       var acts = el("div", "ib-acts");

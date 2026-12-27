@@ -27,6 +27,25 @@ describe("the integrity keys' status", () => {
     expect(integrityKeys({}, false)).toEqual({ ok: true, engine: false, unset: [] });
   });
 
+  it("a signer setting that cannot work is not ok, and is named without its value; none at all is fine", () => {
+    const both = { PURSER_CLOUD_CHECKPOINT_KEY: CHECKPOINT, PURSER_ENROLMENT_SEAL_KEY: SEAL }, KEY = "projects/p/locations/europe-west4/keyRings/r/cryptoKeys/k/cryptoKeyVersions/1";
+    const account = (key: string) => JSON.stringify({ type: "service_account", client_email: "signer@made-up.iam.gserviceaccount.com", private_key: key });
+    const pem = (label: string) => `-----BEGIN ${label}-----\n${"A".repeat(200)}\n-----END ${label}-----\n`;
+    for (const bad of ["not json, made up", "{}", account("too short"), account(pem("SOMETHING ELSE"))]) {
+      const k = integrityKeys({ ...both, PURSER_GCP_KMS_ML_DSA_KEY: KEY, PURSER_GCP_KMS_CREDENTIALS: bad }, true);
+      expect(k.ok, bad.slice(0, 20)).toBe(false);
+      expect(k.unset).toEqual([]);
+      expect(k.broken).toHaveLength(1);
+      expect(k.broken![0]!.off).toMatch(/PURSER_GCP_KMS_CREDENTIALS.*refuses payments.*fail closed/s);
+      if (bad.length > 5) expect(JSON.stringify(k)).not.toContain(bad.slice(0, 12));
+    }
+    // Half set is broken too: never taken for "off".
+    expect(integrityKeys({ ...both, PURSER_GCP_KMS_ML_DSA_KEY: KEY }, true).ok).toBe(false);
+    expect(integrityKeys({ ...both, PURSER_GCP_KMS_CREDENTIALS: "{}" }, true).ok).toBe(false);
+    expect(integrityKeys({ ...both, PURSER_GCP_KMS_ML_DSA_KEY: KEY, PURSER_GCP_KMS_CREDENTIALS: account(pem(["PRIVATE", "KEY"].join(" "))) }, true)).toEqual({ ok: true, engine: true, unset: [] });
+    expect(integrityKeys({ PURSER_GCP_KMS_CREDENTIALS: "{}" }, false).ok).toBe(true);
+  });
+
   it("reads the Worker's bindings, never keeping a value", () => {
     const b = { ENGINE: {}, ENGINE_MODE, PURSER_CLOUD_CHECKPOINT_KEY: CHECKPOINT } as unknown as Bindings;
     const k = integrityOf(b);

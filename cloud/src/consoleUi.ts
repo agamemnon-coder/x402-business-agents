@@ -182,16 +182,18 @@ async function booksView(){const onPage=running();
   ${/* With an engine, its archive is one link away from the books. */""}
   const arch=(await engineStatus())?(()=>{const a=el('a','btn',[ic('file-text'),t('cs.eng.open_archive')]);a.href='#/archive';return a})():null;
   const bal=el('section','flat balance',[el('h2','',t('cs.books.balance')),el('p','sub',t('loading'))]);
+  ${/* The top of the printed books: whose they are, of which day, and that it is test money. On paper only. */""}
+  const paper=el('div','bk-top',[coMark(coName(ME.tenant.name)),el('div','',[el('b','',coName(ME.tenant.name)),el('span','',t('cs.nav.ledger')+', '+day(today)+(inSandbox(ME)||ME.demo?'. '+inLang(['Test money, made-up invoices.','Testgeld, verzonnen facturen.']):''))])]);
   ${/* The books as one PDF (QA, 14 Nov): this page, every journal entry in it, through the browser's own "Save as PDF"
      (print styles leave out the menus and buttons). No PDF code in the Worker: only the engine may carry it. */""}
   const pdfBtn=btn(t('cs.books.pdf'),'primary r','download');
-  pdfBtn.onclick=()=>{if(typeof drawAll==='function')drawAll();setTimeout(()=>window.print(),50)};let drawAll=null;
+  pdfBtn.onclick=()=>{if(typeof drawAll==='function')drawAll();const was=document.title;document.title=['Purser',t('cs.nav.ledger'),coName(ME.tenant.name),new Date().toISOString().slice(0,10)].join(' ');addEventListener('afterprint',()=>{document.title=was},{once:true});setTimeout(()=>window.print(),50)};let drawAll=null;
   ${/* The money at a glance (21 Nov): the cash position, money in and out per week, spend by agent and by rail, and when the
      open invoices fall due, from GET /v1/dashboard and the invoices; drawn once both are read. */""}
   const charts=el('div','bcharts-slot',[el('div','dgrid g2 chskel',[el('i',''),el('i','')]),el('span','vh',t('loading'))]);charts.setAttribute('aria-busy','true');
   Promise.all([api('/v1/dashboard'),api('/v1/invoices?limit=200')]).then(([D,inv])=>{charts.replaceChildren(booksCharts(D,inv.items||[]));charts.removeAttribute('aria-busy');requestAnimationFrame(()=>{for(const n of charts.querySelectorAll('.rise'))n.classList.add('in')})},(e)=>{charts.removeAttribute('aria-busy');if(!(e instanceof Expired))charts.replaceChildren(note(e.message,'bad'))});
   const second=ME&&ME.demo?recFold(inLang(['Purser\'s own test run, checked by a second ledger','De eigen testrun van Purser, nagekeken door een tweede grootboek']),[t0CloseCard()]):null;
-  if(!onPage())return;view().replaceChildren(...[head(t('cs.nav.ledger'),ME&&ME.demo?t('cs.books.demo_lede2'):t('cs.books.lede2'),[pdfBtn,arch].filter(Boolean)),el('p','fine printhint',t('cs.books.pdf_hint')),bal,recFold(inLang(['Money in and out','Geld erin en eruit']),[charts]),recFold(t('cs.vat_overview'),[vat]),recFold(t('cs.journal'),[journal]),recFold(inLang(['Files for your bookkeeper','Bestanden voor je boekhouder']),[exportsCard()]),ME&&ME.demo?second:null].filter(Boolean));
+  if(!onPage())return;view().replaceChildren(...[paper,head(t('cs.nav.ledger'),ME&&ME.demo?t('cs.books.demo_lede2'):t('cs.books.lede2'),[pdfBtn,arch].filter(Boolean)),el('p','fine printhint',t('cs.books.pdf_hint')),bal,recFold(inLang(['Money in and out','Geld erin en eruit']),[charts]),recFold(t('cs.vat_overview'),[vat]),recFold(t('cs.journal'),[journal]),recFold(inLang(['Files for your bookkeeper','Bestanden voor je boekhouder']),[exportsCard()],'no-print'),ME&&ME.demo?second:null].filter(Boolean));
   ${/* Purser's own recorded run and the demo company's ledger check: only in the demo company, never in someone's own books. */""}
   if(second)partnerBooks(second).catch(()=>{}); // "Booked in T:0" and its reconcile check (cloud/src/partnerView.ts)
   ${/* The balance sheet from the ledger (GET /v1/reports/balance), one block per currency: what the company owns, owes
@@ -231,7 +233,6 @@ async function booksView(){const onPage=running();
   const drawJournal=(n)=>{const newest=byDateNewest(all);const more=newest.length>n?btn(t('cs.books.journal_all',{n:newest.length}),'linkbtn','chevron-down'):null;if(more)more.onclick=()=>drawJournal(newest.length);
     journal.replaceChildren(...[el('p','sub',t('cs.books.journal_sub2',{n:Math.min(n,newest.length),total:newest.length})),journalTable(newest.slice(0,n),t('cs.no_entries'),true),more,el('p','fine',t('cs.journal_note'))].filter(Boolean))};
   drawJournal(SHOWN);drawAll=()=>drawJournal(all.length);
-  view().dataset.print=[ME&&ME.tenant?ME.tenant.name:'',ME&&ME.demo?t('cs.demo.ribbon'):t('cs.foot')].filter(Boolean).join(' · ');
   await drawVat();
 }
 
@@ -643,11 +644,11 @@ ul.thash .tw { display: grid; } ul.thash .tw .sub { font-size: 12px; } ul.thash 
   table.vat td.r[data-l]::before { content: attr(data-l) ' '; color: var(--faint); font-size: 12px; font-weight: 600; }
   table.vat tr.tot { grid-template-columns: minmax(0, 1fr) auto; } table.vat tr.tot td:first-child { grid-column: 1; }
 }
+.bk-top { display: none; } @media print { .bk-top { display: flex; align-items: center; gap: 14px; margin: 0 0 20px; padding: 0 0 14px; border-bottom: 1.5px solid var(--text); } .bk-top .cmark { width: 40px; height: 40px; } .bk-top b { display: block; font-size: 18px; } .bk-top span { font-size: 13px; color: var(--muted); } .bk-top + .head { display: none; } .bsb { display: none !important; } .flat { padding: 12px 0 !important; } }
 .printhint { margin: -6px 0 12px; color: var(--faint); font-size: 12.5px; }
 @media print {
   header.top, .appbar, .demo-ribbon, #foot, .trust, .head .tools, .printhint, .btn.linkbtn, .exports .row2 { display: none !important; }
   body { background: #fff; } main { padding: 0; } .card { box-shadow: none; break-inside: avoid; } .split2 { grid-template-columns: 1fr; }
-  #view::before { content: attr(data-print); display: block; font-size: 11px; color: #555; margin-bottom: 8px; }
   table.jt tr { break-inside: avoid; }
 }
 .trow > .stx { white-space: normal; } .trow > .stx .pill { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; height: auto; padding-top: 3px; padding-bottom: 3px; }

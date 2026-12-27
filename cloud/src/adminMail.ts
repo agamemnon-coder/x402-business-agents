@@ -18,7 +18,7 @@ import { oncePerDb } from "./oncePerDb.js";
 import type { Sql } from "./store.js";
 
 export const MAIL_CODE_TTL_MS = 10 * 60_000, MAIL_SESSION_TTL_MS = 60 * 60_000;
-export const MAIL_CODE_TRIES = 5, MAIL_CODES_PER_HOUR = 5;
+export const MAIL_CODE_TRIES = 5, MAIL_CODES_PER_HOUR = 20, MAIL_CODES_PER_ADDRESS = 4;
 /** What a session from a mailed code may do. A new company through it is a test company only (mailMayMake). */
 export const MAIL_ROUTES: ReadonlySet<string> = new Set(["GET /v1/admin/companies", "GET /v1/admin/progress", "GET /v1/admin/progress/{id}",
   "GET /v1/admin/pilot/ends", "GET /v1/admin/security-log", "GET /v1/admin/feedback", "POST /v1/admin/tenants"]);
@@ -44,11 +44,11 @@ async function mailedAdmin(sql: Sql, entry: (adminId: string) => Promise<string 
 }
 
 /** Asks for a code: an id for this browser, and a mail when there is somebody to send it to. `send` answers whether it went. */
-export async function askMailCode(sql: Sql, secret: string, a: { now: Date; entry: (adminId: string) => Promise<string | null>; send: ((code: string, id: string) => Promise<boolean>) | null }): Promise<{ challenge_id: string; expires_at: string; sent: boolean }> {
+export async function askMailCode(sql: Sql, secret: string, a: { now: Date; /** The network address that asks: each has its own few, so a stranger who presses the button uses up their own and not the owner's. */ from: string; entry: (adminId: string) => Promise<string | null>; send: ((code: string, id: string) => Promise<boolean>) | null }): Promise<{ challenge_id: string; expires_at: string; sent: boolean }> {
   await tables(sql);
   const id = `am${randomToken(18).replace(/[^A-Za-z0-9]/g, "x")}`, expires_at = new Date(a.now.getTime() + MAIL_CODE_TTL_MS).toISOString();
   const no = { challenge_id: id, expires_at, sent: false };
-  if (!secret || !a.send || !(await withinRate(sql, "admin-mail", a.now, { windowSec: 3600, max: MAIL_CODES_PER_HOUR }))) return no;
+  if (!secret || !a.send || !(await withinRate(sql, `admin-mail:${a.from}`, a.now, { windowSec: 3600, max: MAIL_CODES_PER_ADDRESS })) || !(await withinRate(sql, "admin-mail", a.now, { windowSec: 3600, max: MAIL_CODES_PER_HOUR }))) return no;
   const who = await mailedAdmin(sql, a.entry);
   if (!who) return no;
   const code = newCode();

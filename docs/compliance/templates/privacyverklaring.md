@@ -12,7 +12,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Published |
 |---|---|---|---|---|---|
-| The maintainer | 1.0 | 27 December 2026 | 27 June 2027, and when what it says changes | No | At `/nl/privacy`, always |
+| The maintainer | 1.1 | 28 December 2026 | 27 June 2027, and when what it says changes | No | At `/nl/privacy`, always |
 
 > [!IMPORTANT]
 > **Not legal advice; not reviewed by counsel.** The full notice in Dutch (GDPR Arts. 13 and 14), from the record of processing ([gdpr.md](../gdpr.md)). The English text: [privacy-statement.md](privacy-statement.md).
@@ -37,6 +37,7 @@ in opdracht van je bedrijf. Vraag dan eerst je eigen bedrijf.
 | Je opent de demo | Een versleutelde vingerafdruk van je adres, voor één dag | Misbruik van de demo beperken: gerechtvaardigd belang | Een dag; de demo zelf 24 uur |
 | Je stelt een vraag aan Ask Purser op de site | Niets: je vraag gaat naar Claude en komt terug met een antwoord | Je vraag beantwoorden: gerechtvaardigd belang | Niet door ons bewaard. Zie punt 4 voor Claude |
 | Je hebt een account in Purser Cloud | Je naam, e-mailadres, rol, passkeys (nooit je gezicht of vingerafdruk) en wat je deed | Je bedrijf de dienst leveren, en die beveiligen | Tot je wordt gewist of je bedrijf vertrekt |
+| Je opent een testbedrijf met een pilotsleutel | Een telling van de stappen die daar zijn gezet: hoeveel, wanneer en op hoeveel dagen, hoeveel facturen met een valstrik zijn tegengehouden, en wat Claude ons kostte. En je antwoord op één vraag: ja, misschien of nee. In die telling staan geen leverancier, bedrag van jou of naam van een persoon, en ze plaatst geen cookie | Zien of de pilot werkt en Purser beter maken: gerechtvaardigd belang. Je mag bezwaar maken: klik op **Tel ons niet mee** bij Jouw pilot | Zolang de gegevens van het bedrijf zelf er staan |
 | Iemand valt de site of de app aan | Een ingekort IP-adres en wat er werd geprobeerd | Beveiliging: gerechtvaardigd belang | Een jaar |
 | We schreven je bedrijf aan | De bedrijfsnaam, het ene adres dat we gebruikten en waar we het vonden, en onze berichten | Een zakelijk aanbod doen: gerechtvaardigd belang | 90 dagen als we niets stuurden, anders 12 maanden na het laatste contact. Zeg stop en we wissen het |
 | Je mailt ons een vraag of verzoek over je gegevens | Je adres, je bericht en wat we ermee deden | Dat moeten we van de wet | Tot het is beantwoord en een jaar daarna |

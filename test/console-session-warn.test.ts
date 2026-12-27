@@ -93,7 +93,7 @@ describe("the console page carries them", () => {
     // 23 Dec 2026: a look around with a pilot key has no passkey yet. Being here moves its end, as any request does; it opens nothing more.
     expect(html).toContain("else if(was.via==='starter')await api('/v1/me');");
     // The end keeps the page; the sign-in opens it.
-    expect(html).toContain("function endSession(){keepPage();");
+    expect(html).toContain("function endSession(){notice=endedWords();keepPage();");
     expect(html).toContain("go(takePage(slug)||'#/overview')");
   });
 

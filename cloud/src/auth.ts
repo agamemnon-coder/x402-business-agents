@@ -535,8 +535,8 @@ export async function starterSession(sql: Sql, secret: string, c: Caller, now: D
   return { token: await sessionToken(secret, { tenantId: c.tenantId, userId: c.user, role: u.role, gen: u.session_gen, via: "starter", key: c.principal, sid }, now), role: u.role, user_id: c.user, idle_ms: idle, absolute_ms: SESSION_ABSOLUTE_MS };
 }
 
-/** What a look around may send that is not a read; every other write takes the passkey first (PasskeyRequired). */
-export const STARTER_WRITES: ReadonlySet<string> = new Set(["POST /v1/sandbox/generate", "POST /v1/sandbox/time", "POST /v1/auth/step-up/start", "POST /v1/auth/logout", "DELETE /v1/sessions/{id}", "POST /v1/ask/company"]);
+/** What a look around may send that is not a read (a note to the pilot desk too: whoever cannot make a passkey has the most to say); every other write takes the passkey first (PasskeyRequired). */
+export const STARTER_WRITES: ReadonlySet<string> = new Set(["POST /v1/sandbox/generate", "POST /v1/sandbox/time", "POST /v1/auth/step-up/start", "POST /v1/auth/logout", "DELETE /v1/sessions/{id}", "POST /v1/ask/company", "POST /v1/feedback"]);
 /** What it does as the starter key itself, under that key's own rules (./app.ts): nothing the key could not do alone. */
 export const STARTER_AS_KEY: ReadonlySet<string> = new Set(["POST /v1/company", "POST /v1/users/{id}/enrolment"]);
 /** The caller a look around acts as on this route: its starter key where that key does it, else itself. */

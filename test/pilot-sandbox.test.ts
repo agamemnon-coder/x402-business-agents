@@ -46,7 +46,7 @@ describe("a sandbox company", () => {
 
   it("is set when the platform makes it, and says so on /v1/me and /v1/sandbox; an ordinary company says nothing new", async () => {
     expect(await companyMode(c.env.sql, S.id)).toMatchObject({ sandbox: true, pilot: true, invoice_quota: 100, caps: { invoice_max_cents: 500_000, day_cents: 2_000_000, month_cents: 10_000_000, budget_cents: 25_000_000 } });
-    expect((await c.req("GET", "/v1/me", { key: S.key })).json.sandbox).toEqual({ on: true, pilot: true });
+    expect((await c.req("GET", "/v1/me", { key: S.key })).json.sandbox).toEqual({ on: true, pilot: true, max_cents: 500_000 });
     const sb = await c.req("GET", "/v1/sandbox", { key: S.key });
     expect(sb.json).toMatchObject({ sandbox: true, pilot: true, test_money: true, defaults: PILOT_DEFAULTS, money: { balance_cents: 25_000_000, total_cents: 0 }, invoices: { used: 0, quota: 100 } });
     expect((sb.json.test_ibans as { iban: string }[]).length).toBe(TEST_IBANS.length);

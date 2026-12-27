@@ -66,14 +66,14 @@ function renderPages(answers: Record<string, unknown>, who: unknown): Record<"sh
   let current = "";
   const env: Record<string, unknown> = { running: () => () => true,
     el: (tag: string, cls?: string, kids?: unknown) => mk(tag, cls, kids), ic: () => mk("i"), t: (k: string) => k, head: (h: string, sub: string, tools?: unknown) => mk("div", "head", [h, sub, tools]),
-    title: () => undefined, view: () => (roots[current] ??= mk("main")), api: async (path: string) => answers[path.split("?")[0]!], me: async () => who, ME: who, NL: false,
+    title: () => undefined, view: () => (roots[current] ??= mk("main")), api: async (path: string) => answers[path.split("?")[0]!], me: async () => who, ME: who, NL: false, inSandbox: (m: { sandbox?: { on?: boolean } } | null) => !!m?.sandbox?.on, S: { via: "" },
     btn: (label: string) => mk("button", "btn", label), fld: (label: string, c: unknown) => mk("div", "", [label, c]), note: (text: string) => mk("p", "note", text),
     stateBox: (_k: string, _i: string, a: string, b: string) => mk("div", "state", [a, b]), stamp: (x: string) => x, day: (x: string) => String(x).slice(0, 10), cur: (c: string) => c, cents: (n: number) => (n / 100).toFixed(2), mc: (c: string, n: number) => `${c} ${(n / 100).toFixed(2)}`, ma: (c: string, a: string) => `${c} ${a}`,
     heldWhy: () => "held", riseIn: () => undefined, Expired: class {}, tile: (label: string, _i: string, value: string, extra: string) => mk("div", "tile", [label, value, extra]), dcard: (cls: string, h: string, sub: string, body: unknown) => mk("section", cls, [h, sub, body]),
     document: { querySelector: () => null, querySelectorAll: () => [], createElementNS: (_n: string, tag: string) => mk(tag) }, window: { print: () => undefined, matchMedia: () => ({ matches: true }) }, matchMedia: () => ({ matches: true }),
     setTimeout: () => 0, clearTimeout: () => undefined, $: () => null,
     // The Settings page's Feedback box (cloud/src/consoleCompany.ts), which the pilot programme page shows too.
-    feedbackCard: () => mk("section", "feedback"),
+    feedbackCard: () => mk("section", "feedback"), pilotHub: async () => [mk("section", "hub")],
     // A part behind its own line (cloud/src/consoleRecords.ts).
     inLang: (w: string[]) => w[0],
     recFold: (h: string, kids: unknown) => mk("details", "rec-fold door", [mk("summary", "", h), ...[kids].flat()]),
@@ -525,9 +525,9 @@ describe("a pilot company's menu", () => {
   it("is the same menu as every company's, with its own pilot in it and nothing tucked away", () => {
     expect(html).not.toContain("data-more");
     expect(html).not.toContain("pilot-nav");
-    // The pilot's page shows for a pilot only.
+    // The pilot's page shows for every company that tries Purser (27 Dec 2026: with a pilot key too, before its agreement).
     expect(html).toMatch(/<a href="#\/pilot" data-tab="pilot" data-t="cs\.nav\.pilot" hidden>/);
-    expect(html).toContain("show('pilot',pilot&&!!CFG.engine)");
+    expect(html).toContain("show('pilot',!!sb&&!!CFG.engine)");
   });
 
   it("the suppliers page says 'not on file' once per row", () => {

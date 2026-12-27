@@ -18,6 +18,7 @@ import { SHADOW_WORDS } from "./consoleShadow.js";
 import { WAIT_WORDS } from "./consoleWait.js";
 import { SECURITY_WORDS } from "./securityCentreView.js";
 import { EVERYONE_WORDS } from "./everyone.js";
+import { READING_WORDS } from "./consoleReading.js";
 
 /** Words as [English, Dutch]. */
 export type Both = readonly [string, string];
@@ -33,6 +34,9 @@ export const SETTINGS: readonly SettingsGroup[] = [
   { key: "profile", group: "you", icon: "scan-face", h: k("cs.set.s.profile"), sub: ["Your name, role and language", "Je naam, rol en taal"], cards: [
     { id: "profile", h: k("cs.set.s.profile"), see: "all", find: "name role account naam rol" },
     { id: "my-language", h: k("cs.language_mine"), see: "person", row: true, find: "language taal english dutch engels nederlands" },
+  ] },
+  { key: "reading", group: "you", icon: "scan-face", h: from(READING_WORDS, "h"), sub: ["Light or dark, larger words, more contrast", "Licht of donker, grotere tekst, meer contrast"], cards: [
+    { id: "reading", h: from(READING_WORDS, "h"), see: "all", find: "dark light mode theme colours accessibility donker licht thema kleuren toegankelijk" },
     { id: "easy-reading", h: from(EVERYONE_WORDS, "easy"), see: "all", row: true, find: "accessibility large text contrast motion toegankelijk grote letters contrast beweging" },
   ] },
   { key: "signin", group: "you", icon: "link-2", h: k("cs.set.s.signin"), sub: ["Google, Microsoft or GitHub", "Google, Microsoft of GitHub"], cards: [
@@ -101,6 +105,3 @@ export const SETTINGS: readonly SettingsGroup[] = [
     { id: "sign-out", h: k("cs.sign_out"), see: "all", find: "log out uitloggen" },
   ] },
 ];
-
-/** What the search compares with: a setting's title and its section in both languages, and its other words. */
-export const findText = (s: SettingsGroup, c: Setting): string => [...(c.h ?? []), ...s.h, c.find ?? ""].join(" ").toLowerCase();

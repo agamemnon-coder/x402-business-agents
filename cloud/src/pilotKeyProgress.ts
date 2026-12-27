@@ -10,6 +10,7 @@
 // words come from the fixed list below, not from the records, and an event that is not on it is left out. Read only,
 // from rows the company's own records already hold (its audit trail, its security log, its sign-ins). A company that is
 // not a sandbox is never listed and answers 404: the operator does not follow a company that works with its own bank.
+import { keySwitches } from "./pilotReads.js";
 import { HELD_STATUSES } from "./pilotFigures.js";
 import type { Sql } from "./store.js";
 import { DEMO_TENANT, isDemoTenant } from "./guest/guest.js";
@@ -68,6 +69,14 @@ export async function keyProgress(sql: Sql, now: Date): Promise<KeyProgress[]> {
 export interface KeyStep { at: string; what: string; n: number }
 
 /** The last things done at one sandbox company, newest first, the same thing within five minutes as one line; null for any other company. */
+/** What Claude cost across the pilots today and in all, beside the most it may (./pilotReads.ts pilotSwitches), in millionths of a dollar; each: the most one company of a pilot key can cost. */
+export interface ClaudeBudget { today: number; today_cap: number; all: number; all_cap: number; each_cap: number }
+export async function claudeBudget(sql: Sql, now: Date, platform: Record<string, unknown>): Promise<ClaudeBudget> {
+  const sw = keySwitches(platform), day = now.toISOString().slice(0, 10);
+  const at = async (scope: string) => (await sql.first<{ micros: number }>("SELECT micros FROM try_spend WHERE scope = ?", [scope]))?.micros ?? 0;
+  return { today: await at(`day:pilot:${day}`), today_cap: Number(sw.cap_day_micros_pilot), all: await at("all"), all_cap: Number(sw.cap_all_micros), each_cap: Number(sw.cap_company_micros) };
+}
+
 export async function keySteps(sql: Sql, tenantId: string): Promise<KeyStep[] | null> {
   if (!mine(tenantId) || !(await sql.first("SELECT 1 AS x FROM tenants t WHERE t.id = ? AND t.closed_at IS NULL AND EXISTS (SELECT 1 FROM company_modes m WHERE m.tenant_id = t.id AND m.sandbox = 1)", [tenantId]))) return null;
   const audit = Object.keys(AUDIT_STEPS), sec = Object.keys(SECURITY_STEPS);
