@@ -96,7 +96,7 @@
       "claim": "The latest full fuzzing run: properties, runs, failures",
       "value": "17 properties, 315305 runs, 0 failed",
       "record": "docs/evidence/fuzzing.json",
-      "record_sha256": "69c77e03d07a1c71a0aeff1fbafefc563c8ebd3229732e0496d80347bb3872d0"
+      "record_sha256": "b6b2488fe3ce0664ecc87550e10948b462933e3c729c8e965b849325b24dbcd1"
     },
     {
       "id": "checklist-done",
@@ -134,5 +134,5 @@
       "record_sha256": "f82ed546b3dacf71098bdd8f214469e21cf2fb9c5e81a7b8b56f1843b9b871eb"
     }
   ],
-  "bundle_sha256": "53583baa081c5baf214fb5b2faca00e9967c9aebf08648d9e1500c9ab434228d"
+  "bundle_sha256": "36a1db6d218dfda75304baa102110117e2974d9005b71795dfafe433e2cb6745"
 }

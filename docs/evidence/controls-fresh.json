@@ -371,9 +371,9 @@
         {
           "kind": "record",
           "file": "docs/evidence/fuzzing.json",
-          "date": "2026-12-13",
+          "date": "2026-12-27",
           "limit_days": 92,
-          "good_until": "2027-03-15",
+          "good_until": "2027-03-29",
           "ok": true,
           "says": "random input against the parsers and verifiers, no failure"
         },
