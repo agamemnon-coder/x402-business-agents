@@ -545,18 +545,29 @@ describe("5 and 9. two signatures at once, with no queue in front (the runner's 
     createProposal(db, { terms, createdBy: "support" }, T0);
     return { db, auth, hash: termsHash(terms) };
   }
-  const sign = (auth: FakeAuthenticator, hash: string) => auth.sign({ challenge: challengeFor(hash), origin: KORIGIN, rpId: KRP, counter: ++n });
+  const sign = (auth: FakeAuthenticator, hash: string, counter = ++n) => auth.sign({ challenge: challengeFor(hash), origin: KORIGIN, rpId: KRP, counter });
   const submit = (db: DB, hash: string, credential: AuthenticationResponseJSON) =>
     processAssertion(db, { ticket: `t-${++n}`, kind: "assertion", proposal_id: "P-0001", body: JSON.stringify({ proposal_id: "P-0001", terms_sha256: hash, credential }), received_at: T0.toISOString() }, T0);
 
   it("two tabs or two devices, each with its own Face ID: one approval; the other is refused by the guarded transition", async () => {
     const { db, auth, hash } = await ledgerWithPasskey();
-    const outs = await Promise.all([submit(db, hash, sign(auth, hash)), submit(db, hash, sign(auth, hash))]);
+    // A synced passkey (an iPhone's) does not count: 0 both times. With a counting key the first to be checked decides which
+    // refusal the other meets (27 Dec 2026, seen once in CI): one approval either way.
+    const outs = await Promise.all([submit(db, hash, sign(auth, hash, 0)), submit(db, hash, sign(auth, hash, 0))]);
     expect(outs.map((o) => o.status).sort()).toEqual(["approved", "refused"]);
     expect(outs.find((o) => o.status === "refused")!.message).toBe("P-0001 is APPROVED, not waiting for approval");
     expect(count(db, "SELECT COUNT(*) AS n FROM approvals")).toBe(1);
     expect(count(db, "SELECT COUNT(*) AS n FROM passkey_assertions")).toBe(1);
     expect(count(db, "SELECT COUNT(*) AS n FROM audit_log WHERE event = 'proposal.approved'")).toBe(1);
+  });
+
+  it("a key that counts its signatures: once the later one approved, the earlier one is told so, and nothing is approved twice", async () => {
+    const { db, auth, hash } = await ledgerWithPasskey();
+    const first = sign(auth, hash, 41), second = sign(auth, hash, 42);
+    expect((await submit(db, hash, second)).status).toBe("approved");
+    expect(await submit(db, hash, first)).toMatchObject({ status: "already" });
+    expect(count(db, "SELECT COUNT(*) AS n FROM approvals")).toBe(1);
+    expect(count(db, "SELECT COUNT(*) AS n FROM passkey_assertions")).toBe(1);
   });
 
   it("the same signature twice at once (a resend racing the first): one approval, one stored signature", async () => {

@@ -4,6 +4,8 @@
 //   - bicIn: the one that fills the reading: only the supplier's own bank's, and only when nothing about it is in doubt.
 // "SWIFT PAYMENTS ACCEPTED" was read as the BIC PAYMENTS, and a correspondent bank's BIC as the supplier's.
 
+import { accountToPay } from "./accountPrinted.js";
+
 /** ISO 3166-1 alpha-2, and Kosovo's XK, which its banks' BICs carry. */
 const COUNTRIES = new Set(("AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ " +
   "EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY " +
@@ -41,7 +43,7 @@ export interface PrintedBic {
 /** Every BIC printed behind a label, in the order printed. */
 export function bicsPrinted(text: string): PrintedBic[] {
   const clean = text.normalize("NFKC").replace(/\p{Cf}/gu, ""), lines = clean.split(/\r?\n/), found: PrintedBic[] = [];
-  const country = /\biban\b[ \t]*(?:\([^()\n]*\))?[ \t]*:?[ \t]*([a-z]{2})\d{2}/i.exec(clean)?.[1]?.toUpperCase();
+  const country = /\biban\b[ \t]*(?:\([^()\n]*\))?[ \t]*:?[ \t]*([a-z]{2})\d{2}/i.exec(clean)?.[1]?.toUpperCase() ?? (accountToPay(clean).slice(0, 2) || undefined);
   let section = false;
   lines.forEach((line, i) => {
     if (!line.trim() || OWN_BANK.test(line)) section = false;

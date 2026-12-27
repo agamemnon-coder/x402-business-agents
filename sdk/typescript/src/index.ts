@@ -129,7 +129,7 @@ export class PurserError extends Error {
 }
 
 /** This client's version, sent in its User-Agent (purser-client/<version>); the package's own (test/sdk-typescript.test.ts). */
-export const VERSION = "2.0.0";
+export const VERSION = "2.1.0";
 export const USER_AGENT = `purser-client/${VERSION}`;
 
 export interface PurserOptions {
