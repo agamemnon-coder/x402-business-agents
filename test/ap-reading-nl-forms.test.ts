@@ -36,6 +36,10 @@ describe("the account: never guessed", () => {
   it("one after its label is shown as printed, so the check on its digits holds the bill", () => {
     expect(iban("IBAN-nummer: NL92 ABNA 0417 1643 00")).toBe("NL92ABNA0417164300");
   });
+  it("one that is too short ends where its line does: what stands behind a dash or a full stop is no part of it (fuzzing, 27 Dec)", () => {
+    expect(iban("IBAN: LT06 1000 0111 - Rekening Example")).not.toMatch(/REK|EXA/);
+    expect(iban("IBAN LT06100001110010. Rekening Example")).not.toMatch(/REK|EXA/);
+  });
   it.each([
     "Het bedrag wordt automatisch geïncasseerd van NL20 INGB 0001 2345 67.", "Wij schrijven dit bedrag af van uw rekening NL20INGB0001234567",
     "Betaald van uw rekening NL20 INGB 0001 2345 67", "Automatische incasso\nRekening NL20 INGB 0001 2345 67", "This amount will be collected by direct debit from NL20 INGB 0001 2345 67",

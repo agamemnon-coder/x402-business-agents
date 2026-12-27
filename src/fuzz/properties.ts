@@ -203,7 +203,7 @@ export const PROPERTIES: FuzzProperty[] = [
       if (performance.now() - t0 > 2_000) throw new Error(`one read took ${Math.round(performance.now() - t0)} ms`);
       for (const [k, v] of Object.entries(r)) if (typeof v !== "string") throw new Error(`${k} is not a string`);
       if (r.total && !/^\d+\.\d{2}$/.test(r.total)) throw new Error(`total ${r.total}`);
-      if (r.iban && (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(r.iban) || !text.replace(/\s+/g, "").toUpperCase().includes(r.iban))) throw new Error(`iban ${r.iban} malformed or not in the text`);
+      if (r.iban && (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(r.iban) || !text.replace(/[\s.\u00b7-]+/g, "").toUpperCase().includes(r.iban))) throw new Error(`iban ${r.iban} malformed or not in the text`);
       if (r.invoice_no && !text.includes(r.invoice_no)) throw new Error(`invoice_no ${r.invoice_no} not in the text`);
       return true;
     }); },

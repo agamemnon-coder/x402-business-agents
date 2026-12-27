@@ -6,8 +6,8 @@
 import { IBAN_LENGTHS, ibanValid } from "../lib/iban.js";
 import { directDebitClaim } from "../policy/directDebit.js";
 
-/** Between the characters of an account: a blank, or the dot, the dash or the middle dot some bills group it with. */
-const GAP = "[ \\t]?(?:[.\\u00b7-][ \\t]?)?";
+/** Between the characters of an account: one blank, or one dot, dash or middle dot. " - " ends it: words follow. */
+const GAP = "[ \\t.\\u00b7-]?";
 /** The word, what may follow it ("IBAN-nummer", "IBAN nr.", "IBAN (EUR)"), and at most one line break before the account. */
 const LABELLED = new RegExp(`IBAN(?:[ \\t-]*(?:nummer|number|nr\\.?|no\\.?)(?![A-Za-z]))?(?:[ \\t]*\\([^()\\n]{1,20}\\))?[ \\t]*[:=]?[ \\t]*(?:\\r?\\n[ \\t]*)?([A-Z]{2}\\d{2}(?:${GAP}[A-Z0-9]){10,30})`, "i");
 /** A country's two letters and two digits where a word begins; what follows is measured by the country's own length. */
