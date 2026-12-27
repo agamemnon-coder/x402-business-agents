@@ -175,8 +175,8 @@ Approval alerts by e-mail, Slack and Teams are built and tested with stand-ins, 
 
 ## Business (a hypothesis)
 
-Buyer: a CFO on Airwallex. Pilot pricing: Starter €49 a month (100 invoices, then €0.25 each); Business from €249 a
-month; a small fee per payout. Not validated with customers yet.
+Buyer: a CFO on Airwallex. Price: not set yet. The first pilots are free, with test money, and
+show what fits: a price per job, a subscription or a small fee per payout. Not validated with customers yet.
 
 ## How to judge it in 5 minutes
 

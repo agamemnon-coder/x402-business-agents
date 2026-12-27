@@ -12,8 +12,7 @@
 // /one-pager; /business is the headline, one line and a form of two fields, name and work e-mail.
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
-import { PRICING, PRICING_LINE, euro } from "../src/config/pricing.js";
-import { PRICING_LEAD } from "../src/redesign/pricing.js";
+import { PRICING, PRICING_LINE } from "../src/config/pricing.js";
 import { BUSINESS_PAGE, BUSINESS_CSP, ONE_PAGER_CSP, ONE_PAGER_PAGE, PRICING_HOME, REDIRECTS } from "../src/servers/dashboard.js";
 import { BUSINESS_HONEST, CONTACT_HREF, FIRST_TARGET, FIRST_TARGET_NOTE, PILOT_AGREEMENT, FOUNDING_NAME, FOUNDING_TEXT, GO_LIVE_DOC, PILOT_APPLY, PILOT_CARD_LINE, PILOT_FAILED, PILOT_FORM_NOTE, PILOT_CONTACT, PILOT_CONTACT_LABEL, PILOT_JS, PILOT_MISSING, PILOT_NEXT, POSITION, PRINT_JS, differenceHtml, faqs } from "../src/redesign/business.js";
 import { checkPow, makeChallenge, powKey } from "../worker/src/pilotPow.js";
@@ -303,14 +302,14 @@ describe("what the pages claim", () => {
   // 10 Dec (the owner: "The companies page already gives the prices: remove that"): no price on either page, in what a
   // reader sees, in the page's description and data attributes, or in the "What does it cost?" answer.
   it("names no price on /business or /one-pager: no €, no plan's name or fee, no price list; the pilot is free", () => {
-    const { starter, business, platformFee } = PRICING;
+    const { platformFee } = PRICING;
     for (const [name, html] of [["business", BUSINESS_PAGE], ["onePager", ONE_PAGER_PAGE]] as const) {
       const t = text(html.replace(/<footer class="foot">[\s\S]*?<\/footer>/, "")); // 22 Dec 2026: the site's footer, one on every page
       // 13 Dec 2026: "a month-end review" (the business case's problem, src/config/brand.ts WHY_COMPANY) is no price.
       const found = [/€|\bEUR\s?\d+(?:[.,]\d+)?\s*(?:a|per)\s*month/i, /\ba month\b(?!-)|\/mo\b|per month|monthly/i, /\bprices?\b|\bpricing\b(?! after the pilot is agreed)/i, /\bplans?\b(?! to)/i, /\bcapped at \d+%|fee per payout|FEE_BPS_CAP/i]
         .map((re) => re.exec(t)?.[0] ?? null).filter((x) => x !== null);
       expect({ name, found }).toEqual({ name, found: [] });
-      for (const s of [euro(starter.monthlyCents), euro(starter.extraInvoiceCents), euro(business.fromMonthlyCents), `${starter.name} `, `${business.name} from`, platformFee.name, PRICING_LINE, PRICING_LEAD]) expect({ name, s, in: html.includes(s) }).toEqual({ name, s, in: false });
+      for (const s of ["€49", "€0.25", "€249", "Starter ", "Business from", platformFee.name, PRICING_LINE]) expect({ name, s, in: html.includes(s) }).toEqual({ name, s, in: false });
       expect(html).not.toMatch(/class="bz-(plans|price)\b|data-rec="src\/config\/pricing\.ts"/);
     }
     const cost = faqs().find((f) => f.id === "cost")!;

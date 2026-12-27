@@ -7,7 +7,7 @@ Alta's testnet explorer, YouTube, GitHub, scorecard.dev, bestpractices.dev). Bui
 holds this file equal to a fresh build, and test/proof-trace.test.ts fails on any figure without a record, any record
 that is not in the repository, and any hash, id or amount its record does not hold. Typed in by hand: nothing.
 
-**2153 figures on the page, 2153 with a record;** 1643 rows below (a figure said twice in one place from
+**2149 figures on the page, 2149 with a record;** 1639 rows below (a figure said twice in one place from
 the same records is one row); 77 hashes and ids, each found in its record; 1609 rows with a command that
 re-checks their record. "How to check": the field of the record that holds the figure (for a hash, an id, an amount or a
 long number, found there by the build), then the command that re-checks the record, where one exists. A count or a
@@ -1644,17 +1644,13 @@ date is read from the record the row names. Paths are from the repository root.
 | 1627 | check-chain › chain-check | 731 | Its calldata should be the text "purser.anchor/v1 52c9477d3b…9770ff 731": the anchor head recomputed from the… | docs/evidence/evidence-wall.json docs/runs/2026-11-19-anchor.json | `npm run evidence:wall` rebuilds it from the records it names (offline); `npm run verify-anchor -- docs/runs/2026-11-19-anchor.json` (reads the anchor transaction on Alta testnet; needs METAL_RPC_URL) |
 | 1628 | q-verify › q-verify-history | verification-2026-11-15.md | verification-2026-11-15.md ↗ | docs/evidence/evidence-wall.json docs/evidence/verification-2026-11-15.json docs/evidence/verification-2026-11-15.md | `npm run evidence:wall` rebuilds it from the records it names (offline); `npm run verify-all` (live: reads Alta testnet and the deployed site) |
 | 1629 | top | 7 | Computed from the code (src/vault/layout.ts), with the two invoices of the 7 November run. | docs/runs/2026-11-07-awx-1.md | read it in the record named |
-| 1630 | top | €49 | Starter €49 a month (100 invoices, then €0.25 each); Business from €249 a month; a small fee per payout. A hy… | docs/business/model.md | read it in the record named |
-| 1631 | top | 100 | Starter €49 a month (100 invoices, then €0.25 each); Business from €249 a month; a small fee per payout. A hy… | docs/business/model.md | read it in the record named |
-| 1632 | top | €0.25 | Starter €49 a month (100 invoices, then €0.25 each); Business from €249 a month; a small fee per payout. A hy… | docs/business/model.md | field docs/business/model.md: line 37 |
-| 1633 | top | €249 | Starter €49 a month (100 invoices, then €0.25 each); Business from €249 a month; a small fee per payout. A hy… | docs/business/model.md | read it in the record named |
-| 1634 | top | 5 | Airwallex wrote on 5 October 2026 that agents moving money need limits enforced "through underlying infrastru… | docs/business/problem.md | read it in the record named |
-| 1635 | top | 2026 | Airwallex wrote on 5 October 2026 that agents moving money need limits enforced "through underlying infrastru… | docs/business/problem.md | read it in the record named |
-| 1636 | top | S1 | Airwallex wrote on 5 October 2026 that agents moving money need limits enforced "through underlying infrastru… | docs/business/problem.md | read it in the record named |
-| 1637 | top | 2 | Not validated with customers yet: 2 finance conversations (a CFO and a bank finance professional, quoted, ano… | docs/business/README.md | read it in the record named |
-| 1638 | archive | 3 | Replay of the main run, 3 Nov | docs/demo/main-run.json | `npm run judge` serves the site from this record, offline |
-| 1639 | archive | 30 | The CFO dashboard of the earlier recorded run (30 October) | docs/demo/snapshot.json | read it in the record named |
-| 1640 | archive | 30 | The Dispute desk's evidence report (30 October) | docs/demo/metal.json | read it in the record named |
-| 1641 | archive | 30 | The earlier animation (30 October) | docs/demo/story.json | read it in the record named |
-| 1642 | testnet-note | 22 | Alta's testnet no longer returned these transactions when we asked on 22 December 2026. They are shown as our… | docs/evidence/alta-testnet-2026-12-22.json | read it in the record named |
-| 1643 | testnet-note | 2026. | Alta's testnet no longer returned these transactions when we asked on 22 December 2026. They are shown as our… | docs/evidence/alta-testnet-2026-12-22.json | read it in the record named |
+| 1630 | top | 5 | Airwallex wrote on 5 October 2026 that agents moving money need limits enforced "through underlying infrastru… | docs/business/problem.md | read it in the record named |
+| 1631 | top | 2026 | Airwallex wrote on 5 October 2026 that agents moving money need limits enforced "through underlying infrastru… | docs/business/problem.md | read it in the record named |
+| 1632 | top | S1 | Airwallex wrote on 5 October 2026 that agents moving money need limits enforced "through underlying infrastru… | docs/business/problem.md | read it in the record named |
+| 1633 | top | 2 | Not validated with customers yet: 2 finance conversations (a CFO and a bank finance professional, quoted, ano… | docs/business/README.md | read it in the record named |
+| 1634 | archive | 3 | Replay of the main run, 3 Nov | docs/demo/main-run.json | `npm run judge` serves the site from this record, offline |
+| 1635 | archive | 30 | The CFO dashboard of the earlier recorded run (30 October) | docs/demo/snapshot.json | read it in the record named |
+| 1636 | archive | 30 | The Dispute desk's evidence report (30 October) | docs/demo/metal.json | read it in the record named |
+| 1637 | archive | 30 | The earlier animation (30 October) | docs/demo/story.json | read it in the record named |
+| 1638 | testnet-note | 22 | Alta's testnet no longer returned these transactions when we asked on 22 December 2026. They are shown as our… | docs/evidence/alta-testnet-2026-12-22.json | read it in the record named |
+| 1639 | testnet-note | 2026. | Alta's testnet no longer returned these transactions when we asked on 22 December 2026. They are shown as our… | docs/evidence/alta-testnet-2026-12-22.json | read it in the record named |

@@ -1,14 +1,13 @@
-// Unit economics (hypothesis), Max's last round item 5.2: what a company's invoices cost Purser a month against the
-// pilot pricing (src/config/pricing.ts, 12 November 2026: a monthly plan by the number of supplier invoices; PRICE_LINE
-// in src/config/brand.ts says it). Before 12 November the price was per agent with Claude decisions included (EARLIER
-// below); the panel's review found two prices side by side, so there is one now. Measured inputs come from the main
-// run's record (docs/demo/main-run.json) and the end-to-end sandbox run's record; every other input is a sourced price
-// or a labelled assumption. docs/business/model.md and the deck's business slide print what this module computes;
-// test/unit-economics-hypothesis.test.ts checks both, and that no number in them is unsourced.
+// Unit economics (hypothesis), Max's last round item 5.2: what a company's supplier invoices would cost Purser a month.
+// Costs only: the price is not set yet (src/config/pricing.ts, the owner, 27 December 2026), so there is no revenue and
+// no margin here. Measured inputs come from the main run's record (docs/demo/main-run.json) and the end-to-end sandbox
+// run's record; every other input is a sourced price or a labelled assumption. docs/business/model.md and the deck's
+// business slide print what this module computes; test/unit-economics-hypothesis.test.ts checks both, and that no number
+// in them is unsourced.
 
 import { readFileSync } from "node:fs";
 import { PRICES, callCostMicros, type Usage } from "../claude/pricing.js";
-import { PRICING } from "../config/pricing.js";
+import { PRICING_LINE } from "../config/pricing.js";
 import { payments } from "../redesign/run.js";
 
 /** Where docs/business/model.md's section starts and ends (the test reads between them). */
@@ -35,18 +34,11 @@ interface Input { value: number; kind: "price" | "assumption"; /** A source id f
 const price = (value: number, source: string, label: string): Input => ({ value, kind: "price", source, label });
 const assume = (value: number, source: AssumptionId, label: string): Input => ({ value, kind: "assumption", source, label });
 
-/**
- * The numbers the model starts from that are not in a record: the pilot pricing (read from src/config/pricing.ts, never
- * typed here), sourced prices and stated assumptions.
- */
+/** The numbers the model starts from that are not in a record: sourced prices and stated assumptions. */
 export const INPUTS = {
-  basePlanEur: assume(PRICING.starter.monthlyCents / 100, "A1", "Starter, per company a month, EUR"),
-  includedInvoices: assume(PRICING.starter.invoicesIncluded, "A1", "invoices included in Starter a month"),
-  extraInvoiceEur: assume(PRICING.starter.extraInvoiceCents / 100, "A1", "Starter, per extra invoice, EUR"),
-  businessFromEur: assume(PRICING.business.fromMonthlyCents / 100, "A1", "Business, from, per month, EUR"),
-  usageLow: assume(PRICING.starter.invoicesIncluded / 2, "A2", "invoices per company a month, low: half of what Starter includes"),
-  usageMid: assume(PRICING.starter.invoicesIncluded, "A2", "invoices per company a month, mid: what Starter includes"),
-  usageHigh: assume(PRICING.starter.invoicesIncluded * 5, "A2", "invoices per company a month, high: five times what Starter includes"),
+  usageLow: assume(50, "A2", "invoices per company a month, low"),
+  usageMid: assume(100, "A2", "invoices per company a month, mid"),
+  usageHigh: assume(500, "A2", "invoices per company a month, high"),
   workersPlanUsd: price(5, "U2", "Workers Paid plan, minimum a month per account, USD"),
   workerIncludedRequests: price(10_000_000, "U2", "Worker requests included a month"),
   doIncludedRequests: price(1_000_000, "U2", "Durable Object requests included a month"),
@@ -58,34 +50,22 @@ export const INPUTS = {
 export type InputKey = keyof typeof INPUTS;
 
 const n = (x: number) => x.toLocaleString("en-GB");
-/** A euro amount as the price sentence writes it: "49" for whole euros, "0.25" otherwise. */
-const plain = (x: number) => (Number.isInteger(x) ? n(x) : x.toFixed(2));
-/** The pilot pricing in one sentence, from the inputs; src/config/brand.ts's PRICE_LINE must say the same (the test checks). */
-export const priceFromInputs = () =>
-  `${PRICING.starter.name} €${plain(INPUTS.basePlanEur.value)} a month (${n(INPUTS.includedInvoices.value)} invoices, then €${plain(INPUTS.extraInvoiceEur.value)} each); ${PRICING.business.name} from €${plain(INPUTS.businessFromEur.value)} a month; a small fee per payout.`;
-
-/**
- * The price this one replaced on 12 November 2026: per company a month with Claude decisions included (approved on 6
- * November). Kept only so the section can say what that price's own table gave at the usage it included.
- */
-export const EARLIER = { baseEur: 49, includedDecisions: 1500, day: "6 November 2026" } as const;
-
 export interface Assumption { id: AssumptionId; what: string; value: string; why: string; inputs: InputKey[] }
 
 /**
  * The assumptions. Hosting, the runner, the currency and the Opus line are as approved by Max on 6 November 2026. The
- * price (A1) is the pilot pricing of 12 November; the usage in invoices (A2), the Claude cost per invoice (A3) and what
- * is left out (A8) were restated for it that day.
+ * usage in invoices (A2) and the Claude cost per invoice (A3) are of 12 November; the price (A1) is not set since 27
+ * December, so nothing on the revenue side is counted (A8).
  */
 export const ASSUMPTIONS: readonly Assumption[] = [
   {
-    id: "A1", what: "Price", value: `${priceFromInputs()} VAT excluded; the table prices one company on ${PRICING.starter.name}; no revenue from ${PRICING.business.name} or from the fee per payout is counted`,
-    why: "The pilot pricing above (hypothesis); no customer has seen it. The unit a finance team counts is the supplier invoice, and Claude's cost is per invoice read, so the plan includes invoices and charges for more.",
-    inputs: ["basePlanEur", "includedInvoices", "extraInvoiceEur", "businessFromEur"],
+    id: "A1", what: "Price", value: `${PRICING_LINE.charAt(0).toUpperCase()}${PRICING_LINE.slice(1)}`,
+    why: "No customer has seen a price. This model counts costs only, so it needs none.",
+    inputs: [],
   },
   {
     id: "A2", what: "Usage", value: `${n(INPUTS.usageLow.value)} (low), ${n(INPUTS.usageMid.value)} (mid), ${n(INPUTS.usageHigh.value)} (high) supplier invoices per company a month`,
-    why: "Not measured: no company has used Purser for a month. Mid is exactly what Starter includes, low is half of it and high is five times it. Our own range, set with the pilot pricing; not a finding.",
+    why: "Not measured: no company has used Purser for a month. Our own range, not a finding.",
     inputs: ["usageLow", "usageMid", "usageHigh"],
   },
   {
@@ -110,11 +90,11 @@ export const ASSUMPTIONS: readonly Assumption[] = [
   },
   {
     id: "A7", what: "Currency", value: `everything in EUR at EUR 1 = USD ${INPUTS.usdPerEur.value} [U3]`,
-    why: "Claude and Cloudflare charge in USD and the price is in EUR. One rate, the ECB's reference rate of the day we first wrote this.",
+    why: "Claude and Cloudflare charge in USD and our books are in EUR. One rate, the ECB's reference rate of the day we first wrote this.",
     inputs: ["usdPerEur"],
   },
   {
-    id: "A8", what: "Not in the model", value: "the platform costs: Airwallex platform or partner fees, Alta fees on mainnet, the cost of collecting our own invoices, support and people. On the revenue side: the fee per payout, which has no rate set",
+    id: "A8", what: "Not in the model", value: "the platform costs: Airwallex platform or partner fees, Alta fees on mainnet, the cost of collecting our own invoices, support and people. On the revenue side: everything, because no price is set",
     why: "Airwallex prices platform use on request [P1], so the cost is unknown; Purser has run on Alta testnet only.",
     inputs: [],
   },
@@ -140,8 +120,6 @@ export function e2eInvoiceCalls(text: string = readText(E2E_RECORD)): { calls: n
 
 const usd4 = (micros: number) => (micros / 1e6).toFixed(4);
 const eur = (x: number) => `€${x.toFixed(2)}`;
-/** A margin as a whole percent, with a real minus sign. */
-const pct = (m: number) => `${Math.round(m * 100) < 0 ? "−" : ""}${Math.abs(Math.round(m * 100))}%`;
 
 const OPUS = "claude-opus-5-5";
 /** The most Opus costs per token over a model, across input, cache writes, cache reads and output (an upper bound). */
@@ -153,9 +131,9 @@ function opusRatio(model: string): number {
 const MODEL_ID: Record<string, string> = { "Haiku 5.5": "claude-haiku-5-5", "Sonnet 5.5": "claude-sonnet-5-5", "Opus 5.5": OPUS };
 
 export interface Scenario {
-  usage: "low" | "mid" | "high"; invoices: number; extraInvoices: number;
-  priceEur: number; claudeEur: number; hostingEur: number; costEur: number; margin: number;
-  priceEurText: string; claudeEurText: string; hostingEurText: string; costEurText: string; marginText: string; invoicePriceEurText: string; invoiceCostEurText: string;
+  usage: "low" | "mid" | "high"; invoices: number;
+  claudeEur: number; hostingEur: number; costEur: number;
+  claudeEurText: string; hostingEurText: string; costEurText: string;
 }
 
 export function unitEconomics() {
@@ -187,21 +165,12 @@ export function unitEconomics() {
   const hostingMicros = INPUTS.workersPlanUsd.value * 1e6;
   const usages = [["low", INPUTS.usageLow.value], ["mid", INPUTS.usageMid.value], ["high", INPUTS.usageHigh.value]] as const;
   const scenarios: Scenario[] = usages.map(([usage, invoices]): Scenario => {
-    const extraInvoices = Math.max(0, invoices - INPUTS.includedInvoices.value);
-    const priceEur = INPUTS.basePlanEur.value + extraInvoices * INPUTS.extraInvoiceEur.value;
     const claudeEur = invoices * microsPerInvoice / 1e6 / fx, hostingEur = hostingMicros / 1e6 / fx;
     const costEur = (invoices * microsPerInvoice + hostingMicros) / 1e6 / fx;
-    const margin = (priceEur - costEur) / priceEur;
-    return {
-      usage, invoices, extraInvoices, priceEur, claudeEur, hostingEur, costEur, margin,
-      priceEurText: eur(priceEur), claudeEurText: eur(claudeEur), hostingEurText: eur(hostingEur), costEurText: eur(costEur), marginText: pct(margin),
-      invoicePriceEurText: eur(priceEur / invoices), invoiceCostEurText: eur(costEur / invoices),
-    };
+    return { usage, invoices, claudeEur, hostingEur, costEur, claudeEurText: eur(claudeEur), hostingEurText: eur(hostingEur), costEurText: eur(costEur) };
   });
   const most = INPUTS.usageHigh.value;
   const invoiceClaudeEur = microsPerInvoice / 1e6 / fx;
-  // The price before 12 November, at the usage it included: what its own table gave (EARLIER).
-  const earlierCostEur = (EARLIER.includedDecisions * allInMicrosPerDecision + hostingMicros) / 1e6 / fx;
   return {
     measured: {
       decisions,
@@ -214,8 +183,7 @@ export function unitEconomics() {
     },
     opus: { agentsAtOpusMicros: agentsAtOpus, othersAtOpusMicros: othersAtOpus, totalMicros: opusMicros, factor: opusFactor, ratios: { haiku: opusRatio("claude-haiku-5-5"), sonnet: opusRatio("claude-sonnet-5-5") } },
     hostingMicros, scenarios,
-    extraInvoice: { priceEur: INPUTS.extraInvoiceEur.value, claudeEur: invoiceClaudeEur, opusClaudeEur: invoiceClaudeEur * opusFactor },
-    earlier: { costEur: earlierCostEur, margin: (EARLIER.baseEur - earlierCostEur) / EARLIER.baseEur },
+    invoice: { claudeEur: invoiceClaudeEur, opusClaudeEur: invoiceClaudeEur * opusFactor },
     hosting: {
       doGbSecondsPerMonth: INPUTS.doMemoryMb.value / 1024 * INPUTS.daysPerMonth.value * 86400,
       workerRequestsPerInvoice: INPUTS.workerIncludedRequests.value / most,
@@ -234,10 +202,6 @@ export const paymentsLine = (u: UnitEconomics = unitEconomics()) =>
 /** The estimate behind the table (A3), in one sentence: both counts and the cost of a call are the records' own. */
 export const invoiceLine = (u: UnitEconomics = unitEconomics()) =>
   `Claude per invoice, an estimate: USD ${u.measured.perInvoiceUsd}. The end-to-end sandbox run made ${u.measured.e2eCalls} Claude calls for ${u.measured.e2eInvoices} invoices, and a Claude call in the main run cost USD ${u.measured.perCallUsd} on average at list prices.`;
-/** What the replaced price's own table gave, and why the pilot pricing differs: said once, in the section. */
-export const earlierLine = (u: UnitEconomics = unitEconomics()) =>
-  `The price before 12 November 2026 was per agent, with ${n(EARLIER.includedDecisions)} Claude decisions included in €${EARLIER.baseEur} a company a month; at exactly that usage its own table gave a gross margin of ${pct(u.earlier.margin)}, because it sold Claude decisions close to what they cost. The pilot pricing replaces it and sells the supplier invoice instead.`;
-
 const MODEL_NAME: Record<string, string> = { "claude-haiku-5-5": "Haiku", "claude-sonnet-5-5": "Sonnet", "claude-opus-5-5": "Opus" };
 const AGENT_NAME: Record<string, string> = { sourcing: "Sourcing", support: "Support", treasury: "Treasury" };
 export const USAGE_LABEL: Record<Scenario["usage"], string> = { low: "Low", mid: "Mid", high: "High" };
@@ -245,7 +209,6 @@ export const USAGE_LABEL: Record<Scenario["usage"], string> = { low: "Low", mid:
 /** The figures the section's prose says, each computed here. */
 export function figures(u: UnitEconomics = unitEconomics()) {
   const m = u.measured;
-  const [lo, hi] = [Math.min(...u.scenarios.map((s) => s.margin)), Math.max(...u.scenarios.map((s) => s.margin))];
   return {
     decisions: String(m.decisions), payments: String(m.payments), routinePayments: String(m.routinePayments),
     agentOwnUsd: usd4(m.agentOwnMicros), allInUsd: usd4(m.allInMicros), notInAgentStatsUsd: usd4(m.notInAgentStatsMicros),
@@ -256,11 +219,8 @@ export function figures(u: UnitEconomics = unitEconomics()) {
     opusFactor: u.opus.factor.toFixed(1), opusFactorExact: u.opus.factor.toFixed(2), opusUsd: usd4(u.opus.totalMicros), agentsAtOpusUsd: usd4(u.opus.agentsAtOpusMicros),
     haikuRatio: String(u.opus.ratios.haiku), sonnetRatio: String(u.opus.ratios.sonnet),
     hostingUsd: (u.hostingMicros / 1e6).toFixed(2), hostingEur: eur(u.hostingMicros / 1e6 / INPUTS.usdPerEur.value),
-    extraInvoicePriceEur: eur(u.extraInvoice.priceEur), extraInvoiceClaudeEur: eur(u.extraInvoice.claudeEur), extraInvoiceOpusEur: eur(u.extraInvoice.opusClaudeEur),
-    highExtraInvoices: n(u.scenarios.find((s) => s.usage === "high")!.extraInvoices),
+    invoiceClaudeEur: eur(u.invoice.claudeEur), invoiceOpusEur: eur(u.invoice.opusClaudeEur),
     doGbSeconds: n(u.hosting.doGbSecondsPerMonth), workerRequestsPerInvoice: n(u.hosting.workerRequestsPerInvoice), doRequestsPerInvoice: n(u.hosting.doRequestsPerInvoice),
-    marginRange: `${pct(lo)} to ${pct(hi)}`,
-    earlierMargin: pct(u.earlier.margin), earlierBaseEur: String(EARLIER.baseEur), earlierDecisions: n(EARLIER.includedDecisions),
   };
 }
 
@@ -288,15 +248,6 @@ export function measuredTable(u: UnitEconomics = unitEconomics()): string {
   ].join("\n");
 }
 
-/** The outcome, in EUR only: one company on Starter a month, and the same per invoice. */
-export function scenarioTable(u: UnitEconomics = unitEconomics()): string {
-  return [
-    cells(["Usage (A2)", "Invoices per company a month", "Price per company", "Claude", "Hosting", "Cost per company", "Gross margin", "Per invoice: price · cost"]),
-    cells(["---", "---:", "---:", "---:", "---:", "---:", "---:", "---:"]),
-    ...u.scenarios.map((s) => cells([USAGE_LABEL[s.usage], n(s.invoices), s.priceEurText, s.claudeEurText, s.hostingEurText, `**${s.costEurText}**`, `**${s.marginText}**`, `${s.invoicePriceEurText} · ${s.invoiceCostEurText}`])),
-  ].join("\n");
-}
-
 /** The section's sources, one line each, with the date read. */
 export function sourcesList(): string {
   return SOURCES.map((x) => `- [${x.id}] ${x.what}: ${/^https:/.test(x.url) ? x.url : `\`${x.url}\``}, ${x.id.startsWith("U") ? "read" : x.id === "R1" ? "recorded" : "run"} ${x.read}.`).join("\n");
@@ -313,7 +264,7 @@ export function sectionMarkdown(u: UnitEconomics = unitEconomics()): string {
     SECTION_START,
     "## Unit economics (hypothesis)",
     "",
-    `**A hypothesis, not a result.** What a company's supplier invoices would cost Purser a month, against the pilot pricing above. The measured part comes from the main run of 3 November 2026 and the end-to-end sandbox run of 10 November 2026; everything else is a price we read, with its page and date, or an assumption stated below. Hosting, the currency and the Opus line are as Max approved them on 6 November 2026; the usage in invoices and the Claude cost per invoice were restated for the pilot pricing. This section is written by \`src/business/unitEconomics.ts\` (\`sectionMarkdown\`); \`test/unit-economics-hypothesis.test.ts\` checks that this page holds exactly what it computes from the records and the assumptions, and that no number is unsourced.`,
+    `**A hypothesis, not a result.** What a company's supplier invoices would cost Purser a month. Costs only: the price is not set yet. The measured part comes from the main run of 3 November 2026 and the end-to-end sandbox run of 10 November 2026; everything else is a price we read, with its page and date, or an assumption stated below. Hosting, the currency and the Opus line are as Max approved them on 6 November 2026; the usage in invoices and the Claude cost per invoice are our own estimates. This section is written by \`src/business/unitEconomics.ts\` (\`sectionMarkdown\`); \`test/unit-economics-hypothesis.test.ts\` checks that this page holds exactly what it computes from the records and the assumptions, and that no number is unsourced.`,
     "",
     "### Measured in the main run",
     "",
@@ -331,15 +282,14 @@ export function sectionMarkdown(u: UnitEconomics = unitEconomics()): string {
     "",
     `**Hosting check (A5), at Cloudflare's prices [U2].** The Workers Paid plan costs USD ${INPUTS.workersPlanUsd.value} a month per account and includes ${n(INPUTS.workerIncludedRequests.value)} Worker requests, ${n(INPUTS.doIncludedRequests.value)} Durable Object requests and ${n(INPUTS.doIncludedGbS.value)} GB-s of Durable Object duration a month. A Durable Object is billed for ${INPUTS.doMemoryMb.value} MB; awake all ${INPUTS.daysPerMonth.value} days, one uses ${f.doGbSeconds} GB-s, inside what is included. At high usage (${n(INPUTS.usageHigh.value)} invoices a month), the included requests allow ${f.workerRequestsPerInvoice} Worker requests and ${f.doRequestsPerInvoice} Durable Object requests per invoice. Hosting is USD ${f.hostingUsd}, or ${f.hostingEur}, per company a month.`,
     "",
-    // 12 Nov (the owner's pricing decision): no gross margin is computed or shown. No company has used Purser for a
-    // month, so there is no usage to set against the price; the replaced per-agent price's table is gone with it.
-    "### No margin computed (pilot)",
+    // 12 Nov (the owner): no gross margin is computed or shown. Since 27 Dec there is no price to compute one from either.
+    "### No margin computed",
     "",
-    "No gross margin is computed here. No company has used Purser for a month, so there is no measured usage to set against the pilot prices, and the platform costs (A8) are not known. The measured parts above are what the runs recorded.",
+    "No gross margin is computed here. The price is not set, no company has used Purser for a month, and the platform costs (A8) are not known. The measured parts above are what the runs recorded.",
     "",
     opusLine(u),
     "",
-    `**Where the Opus factor comes from (A4).** It is the run's own Claude calls repriced at Opus list prices: USD ${f.opusUsd} instead of USD ${f.allInUsd}, ${f.opusFactorExact} times. The agents' own calls, from their recorded tokens, would cost USD ${f.agentsAtOpusUsd}; the other calls are scaled by ${f.sonnetRatio} (Sonnet) and at most ${f.haikuRatio} (Haiku); the Opus calls stay as they were. At that factor, an extra invoice would cost ${f.extraInvoiceOpusEur} in Claude against the ${f.extraInvoicePriceEur} it earns. On the benchmark's eval cases the factor is higher [R2], because Purser's split there runs only the reviews on Opus; in the main run the Treasury agent already ran on Opus.`,
+    `**Where the Opus factor comes from (A4).** It is the run's own Claude calls repriced at Opus list prices: USD ${f.opusUsd} instead of USD ${f.allInUsd}, ${f.opusFactorExact} times. The agents' own calls, from their recorded tokens, would cost USD ${f.agentsAtOpusUsd}; the other calls are scaled by ${f.sonnetRatio} (Sonnet) and at most ${f.haikuRatio} (Haiku); the Opus calls stay as they were. At that factor, an invoice would cost ${f.invoiceOpusEur} in Claude instead of ${f.invoiceClaudeEur}. On the benchmark's eval cases the factor is higher [R2], because Purser's split there runs only the reviews on Opus; in the main run the Treasury agent already ran on Opus.`,
     "",
     "For a different measure, per customer query in the demo's own business, see [unit-economics.md](../unit-economics.md).",
     "",
@@ -364,8 +314,8 @@ export function allowedNumbers(): Set<string> {
     ...Object.values(INPUTS).flatMap((i) => [String(i.value), n(i.value)]),
     ...Object.values(figures(u)), ...u.measured.perAgent.map((a) => String(a.decisions)),
     ...Object.values(u.measured.paymentParts).map(String),
-    ...u.scenarios.flatMap((s) => [s.priceEurText, s.claudeEurText, s.hostingEurText, s.costEurText, s.marginText, s.invoicePriceEurText, s.invoiceCostEurText, n(s.invoices), n(s.extraInvoices)]),
-    assumptionsTable(), measuredTable(u), scenarioTable(u), opusLine(u), paymentsLine(u), invoiceLine(u), earlierLine(u),
+    ...u.scenarios.flatMap((s) => [s.claudeEurText, s.hostingEurText, s.costEurText, n(s.invoices)]),
+    assumptionsTable(), measuredTable(u), opusLine(u), paymentsLine(u), invoiceLine(u),
   ].join(" ");
   return new Set((labelsOut(text).match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((x) => x.replace(/,/g, "")));
 }

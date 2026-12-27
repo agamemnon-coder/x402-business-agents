@@ -168,15 +168,13 @@ export const BUSINESS_DOCS = "https://github.com/agamemnon-coder/x402-business-a
 export const BUSINESS_CASE_LINK = "Read the business case ↗";
 /**
  * "Why this is a company" (section D, 6 Nov): five lines, on the README and on Home, each linked to docs/business/.
- * Every line is what docs/business/ says; the pricing is the hypothesis in model.md, and the one outside source is
+ * Every line is what docs/business/ says; the price is not set (model.md), and the one outside source is
  * Airwallex's own post [S1] in problem.md. "Not validated" is said once, in the note under the heading. No other
  * company's name. test/first-screen.test.ts checks each line against its page.
  */
 /**
- * The price (hypothesis): the pilot pricing of 12 November 2026, one model, built from src/config/pricing.ts (a monthly
- * plan by supplier invoices, plus a small fee per payout). It replaced the price per agent with Claude decisions
- * included (6 November). Said word for word wherever a price is given (test/unit-economics-hypothesis.test.ts);
- * src/business/unitEconomics.ts computes from the same figures.
+ * The price: not set yet (the owner, 27 December 2026), one sentence from src/config/pricing.ts, said word for word
+ * wherever the price comes up (test/unit-economics-hypothesis.test.ts).
  */
 export const PRICE_LINE = PRICING_LINE;
 export const WHY_COMPANY_NOTE = "Not validated with customers yet: 2 finance conversations (a CFO and a bank finance professional, quoted, anonymous); more in progress; no pilots, no revenue. Every line below is a hypothesis except the cited source.";
@@ -187,7 +185,7 @@ export const NOT_PROVEN_YET = "We have no customers yet. We have talked with two
 export const WHY_COMPANY: readonly { label: string; text: string; page: string }[] = [
   { label: "The problem", text: "when an AI agent pays today, its limit lives in a prompt it can be talked out of, or in a month-end review that finds the money after it has left.", page: "problem.md#what-goes-wrong" },
   { label: "Who buys", text: "the finance team of a small company or scale-up that already banks with Airwallex and lets AI agents pay; the CFO uses it and decides.", page: "model.md#who-buys-and-who-uses-it-hypothesis" },
-  { label: PRICING_LABEL, text: `${PRICE_LINE} A hypothesis.`, page: "model.md#pilot-pricing-hypothesis" },
+  { label: PRICING_LABEL, text: PRICE_LINE, page: "model.md#price-not-set-yet" },
   { label: "Why now", text: "Airwallex wrote on 5 October 2026 that agents moving money need limits enforced \"through underlying infrastructure rather than prompts\" (\"Agentic banking starts with governance\", source S1).", page: "problem.md#why-now-sourced" },
   { label: "Why Purser", text: "it builds on Airwallex's own card controls and Alta's mandates, and adds what sits on top: one CFO policy for card and chain, approvals signed over the exact terms, a hash-chained audit log.", page: "model.md#risks-and-what-we-do-not-know" },
 ];

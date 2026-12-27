@@ -251,15 +251,15 @@ describe("POST /v1/ask", () => {
   });
 
   it("checks figures against the passages: a figure the docs hold passes, an invented one does not", () => {
-    const ctx = { sources: "Starter €49 a month (100 invoices, then €0.25 each); EUR 1,850.00 signed.", question: "", secrets: [] };
-    expect(checkSentence("Starter is €49 a month [1].", ctx).ok).toBe(true);
+    const ctx = { sources: "Plan A costs €31 a month (100 bills, then €0.40 each); EUR 1,850.00 signed.", question: "", secrets: [] };
+    expect(checkSentence("Plan A is €31 a month [1].", ctx).ok).toBe(true);
     expect(checkSentence("You sign EUR 1850.00 with a passkey.", ctx).ok).toBe(true);
-    expect(checkSentence("Starter is €39 a month.", ctx)).toEqual({ ok: false, why: "figure" });
+    expect(checkSentence("Plan A is €39 a month.", ctx)).toEqual({ ok: false, why: "figure" });
     expect(checkSentence("Purser grew 300% last quarter.", ctx)).toEqual({ ok: false, why: "figure" });
     // Streaming: a sentence is released whole, never cut inside a figure.
     const g = sentenceGate(ctx);
-    expect(g.push("It costs €49")).toBe("");
-    expect(g.push(".00 a month. Next")).toBe("It costs €49.00 a month. ");
+    expect(g.push("It costs €31")).toBe("");
+    expect(g.push(".00 a month. Next")).toBe("It costs €31.00 a month. ");
     expect(g.end()).toBe("Next");
   });
 
