@@ -16,6 +16,10 @@ import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { SAMPLES } from "../cloud/src/engine/samples.gen.js";
 import { isTestIban } from "../src/config/testIbans.js";
+import { onSampleDay } from "./support/sampleDay.js";
+
+// The committed sample is uploaded again as the same file: a day on which the tray still gives that very file.
+onSampleDay();
 
 const RP = "engine.example.invalid";
 const ORIGIN = `https://${RP}`;

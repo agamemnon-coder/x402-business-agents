@@ -104,11 +104,12 @@ export function rowOf(s: (typeof SAMPLE_SOURCES)[number]): NonNullable<Sample["r
 }
 
 /**
- * The days the samples are dated later by, on this day: none while they are recent. Their dates are of November 2026, and a
- * bill dated more than half a year before it comes in is held as very old (src/ap/fraudChecks.ts OLD_DAYS), so from
- * SAMPLE_DAYS on each is the same invoice with its dates moved, the last of them to today.
+ * The days the samples are dated later by, on this day: none while they are recent. Their dates are of November 2026 and
+ * they are due 60 days on, so after SAMPLE_DAYS each is the same invoice with its dates moved, the last of them to today:
+ * no sample is ever late, and its due date leaves two weeks or more to agree on paying early. (Until 27 Dec 2026 this was
+ * 120 days, for the check on very old bills alone: from 9 January to the middle of March every sample would have been late.)
  */
-export const SAMPLE_DAYS = 120;
+export const SAMPLE_DAYS = 42;
 export function sampleShift(now: Date): number {
   const age = Math.floor((now.getTime() - Date.parse(`${CASH_WAITS.issueDate}T00:00:00Z`)) / DAY);
   return age > SAMPLE_DAYS ? age : 0;

@@ -24,7 +24,8 @@ async function take(folder: string, lang: string, scheme: "light" | "dark", phon
     page.on("console", (m) => { if (m.type() === "error") errors.push(`${name(page.url().split("#/")[1] ?? "")}: ${m.text()}`); });
     // The page's clock stands still, and what it draws at random it draws the same each time.
     await ctx.addInitScript({ content: `window.__name=(f)=>f;(()=>{const real=Date,at=${w.cloud.clock.now.getTime()};window.Date=class extends real{constructor(...a){if(a.length)super(...a);else super(at)}static now(){return at}};let r=7;Math.random=()=>(r=(r*16807)%2147483647)/2147483647;
-try{localStorage.setItem('purser.cloud.language','${lang}')}catch(e){}${s ? `if(window.top===window&&!sessionStorage.getItem('purser.cloud.session'))sessionStorage.setItem('purser.cloud.session',${JSON.stringify(JSON.stringify(s))});` : ""}})()` });
+try{localStorage.setItem('purser.cloud.language','${lang}')}catch(e){}})()` });
+    if (s) await ctx.addInitScript((v) => { if (window.top === window && !sessionStorage.getItem("purser.cloud.session")) sessionStorage.setItem("purser.cloud.session", v); }, JSON.stringify(s));
     await page.goto(`${w.origin}/#/${tabs[0]}`);
     for (const t of tabs) {
       await page.evaluate((t) => { location.hash = `#/${t}`; }, t);

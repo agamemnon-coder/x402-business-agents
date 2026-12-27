@@ -12,6 +12,7 @@ import { buildPages } from "../src/relay/assets.js";
 import { tryPageResponse } from "../cloud/src/tryPage.js";
 import { pilotFivePageResponse } from "../cloud/src/try/pilotFivePage.js";
 import { pageResponse } from "../worker/src/core.js";
+import { REPORT_TO, withBaseline } from "../cloud/src/baseHeaders.js";
 
 const lines = readFileSync(".zap/rules.tsv", "utf8").split("\n").filter((l) => l.trim() && !l.startsWith("#"));
 const rows = lines.map((l) => l.split("\t"));
@@ -65,6 +66,34 @@ describe("the nightly ZAP rules file", () => {
       expect(page, bad).toContain('<html lang="en"');
       expect(page, bad).not.toContain("zq9");
     }
+  });
+
+  const pilot = (query: string) => pilotFivePageResponse(new URL(`${KIT11}/pilot${query}`), { rpId: "purseragent.com", tryIt: {}, sql: null as never }, async () => true, async () => null);
+  const tryFull = (query: string) => tryPageResponse(new Request(KIT11), new URL(`${KIT11}/try/full${query}`), { origin: KIT11, rpId: "purseragent.com" } as never);
+  const HOSTILE = ['zq9"onload=zq9', "zq9'><script>zq9</script>", "robzq9"];
+
+  it("10031 on /rob?… and /pilot?ref=rob: those addresses, and nothing sent to either page is in it", async () => {
+    for (const u of ["/rob?amount=3&iban=x", "/rob?note", "/pilot?ref=rob"]) expect(filtered("10031", KIT11 + u), u).toBe(true);
+    for (const u of ["/rob", "/robots?x=1", "/pilot?ref=robin", "/pilot?ref=rob&x=1", "/pilot?ref=x"]) expect(filtered("10031", KIT11 + u), u).toBe(false);
+    const pages = buildPages() as never;
+    for (const bad of HOSTILE) {
+      const v = encodeURIComponent(bad);
+      const rob = pageResponse(new Request(`${KIT11}/rob?amount=${v}&iban=${v}&payee_name=${v}&${v}=1`), pages);
+      expect(rob?.status).toBe(200);
+      expect(await rob!.text(), bad).not.toContain("zq9");
+      expect(await (await pilot(`?ref=${v}`))!.text(), bad).not.toContain("zq9");
+    }
+  });
+
+  it("10055 (report-uri next to report-to): ignored in ZAP; in code both are sent and the policy itself has no hole", async () => {
+    expect(rows.find((r) => r[0] === "10055")?.[1]).toBe("IGNORE");
+    for (const res of [(await pilot(""))!, (await pilot("?lang=nl"))!, tryFull(""), pageResponse(new Request(`${KIT11}/rob`), buildPages() as never)!]) {
+      const csp = withBaseline(res).headers.get("content-security-policy") ?? "";
+      expect(csp).toMatch(/default-src 'none'/);
+      expect(csp).toMatch(/base-uri 'none'/);
+      expect(csp).not.toMatch(/unsafe-inline|unsafe-eval|(?:^|[\s;])(?:\*|https?:)(?=[\s;]|$)/);
+    }
+    expect(REPORT_TO).toMatch(/report-uri \S+; report-to \S+/);
   });
 
   it("10202 (an anonymous form whose endpoint refuses any other Origin): only the /business page", () => {

@@ -38,7 +38,8 @@ async function open(w: PortalWorld, m: Machine, s: PortalSession): Promise<{ pag
   // The page's clock starts where the cloud's stands. A string, so nothing of the bundler's is in it.
   await ctx.addInitScript({ content: `window.__name = (f) => f; (() => { const real = Date, off = ${w.cloud.clock.now.getTime()} - real.now(); window.__ahead = 0; const at = () => real.now() + off + window.__ahead;
 window.Date = class extends real { constructor(...a) { if (a.length) super(...a); else super(at()); } static now() { return at(); } };
-if (window.top === window && !sessionStorage.getItem('purser.cloud.session')) sessionStorage.setItem('purser.cloud.session', ${JSON.stringify(JSON.stringify(s))}); })();\n${PROBE}` });
+})();\n${PROBE}` });
+  await ctx.addInitScript((v) => { if (window.top === window && !sessionStorage.getItem("purser.cloud.session")) sessionStorage.setItem("purser.cloud.session", v); }, JSON.stringify(s));
   const slowPage = async () => {
     const page = await ctx.newPage(), cdp = await ctx.newCDPSession(page);
     await cdp.send("Network.enable");

@@ -29,6 +29,15 @@
 # Informational 10031 (27 Dec 2026): /try/full?lang=nl. The same: <html lang> is "nl" when the parameter is exactly nl and "en"
 # for anything else (cloud/src/tryPage.ts tryPageResponse). This one URL only, with the same test.
 10031	OUTOFSCOPE	^https://purseragent\.com/try/full\?lang=nl$
+# Informational 10031 (27 Dec 2026, issue #728): /rob?... and /pilot?ref=rob. False positive: /rob is one fixed page (worker/src/core.ts
+# pageResponse() takes no parameter); ZAP submits its form and finds the form's own example values. ref is not written into /pilot either
+# (ZAP matched "rob" in the word robots). test/zap-rules.test.ts sends hostile values to both and finds none of them back.
+10031	OUTOFSCOPE	^https://purseragent\.com/rob\?.*$
+10031	OUTOFSCOPE	^https://purseragent\.com/pilot\?ref=rob$
+# Low 10055 (27 Dec 2026, issue #728): "report-uri is deprecated in favor of report-to". By design: both are sent, because browsers
+# without report-to send their reports only to report-uri (cloud/src/baseHeaders.ts REPORT_TO). The rule also covers a weak policy, so
+# test/zap-rules.test.ts holds that in code: no unsafe-inline, unsafe-eval, wildcard or missing default-src on these pages.
+10055	IGNORE	(CSP: Notices, the older report-uri next to report-to)
 # Medium (Low confidence) 10202: no anti-CSRF token in /business's pilot form. Not applicable (3 Dec): the form is
 # anonymous (no session, no cookie: nothing is done with a visitor's authority), and its endpoint refuses any POST,
 # JSON or plain form, whose Origin is not the site's own (worker/src/pilotDesk.ts; test/pilot-request.test.ts).

@@ -5,6 +5,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { cashCheck, type CashCheckInput } from "../src/ap/cashCheck.js";
 import { CASH_COMMITTED, CASH_SAMPLE, SAMPLE_SOURCES } from "../src/engine/tryWorld.js";
 import { ADMIN_TOKEN, testCloud, type TestCloud } from "./support/cloud.js";
+import { onSampleDay } from "./support/sampleDay.js";
+
+// The samples' own dates (due 15 January 2027) are held here: a day on which they are still those of the files.
+onSampleDay();
 
 const base = (balance: string, o: Partial<CashCheckInput> = {}): CashCheckInput => ({
   invoice: { id: "AP-0002", invoiceNo: "BTX-2026-24", payee: "Bergtex Textil GmbH", iban: "DE89370400440532013000", amount: "480.00", currency: "EUR", dueDate: "2027-01-15" },
