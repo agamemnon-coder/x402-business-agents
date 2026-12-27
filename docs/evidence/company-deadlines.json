@@ -73,17 +73,6 @@
       "source": "docs/evidence/gameday-prompt-injection-2026-12-04.json"
     },
     {
-      "id": "proof:redteam-api",
-      "kind": "proof",
-      "title": {
-        "en": "Attack the API again",
-        "nl": "Val de API opnieuw aan"
-      },
-      "due": "2027-03-12",
-      "when": "Last on 2026-12-10; good for 92 days; npm run redteam:api",
-      "source": "docs/evidence/redteam-api.json"
-    },
-    {
       "id": "proof:github-settings",
       "kind": "proof",
       "title": {
@@ -192,6 +181,17 @@
       "due": "2027-03-24",
       "when": "24 March 2027, and when a trigger below is near",
       "source": "docs/compliance/nis2.md"
+    },
+    {
+      "id": "proof:redteam-api",
+      "kind": "proof",
+      "title": {
+        "en": "Attack the API again",
+        "nl": "Val de API opnieuw aan"
+      },
+      "due": "2027-03-29",
+      "when": "Last on 2026-12-27; good for 92 days; npm run redteam:api",
+      "source": "docs/evidence/redteam-api.json"
     },
     {
       "id": "proof:four-eyes",

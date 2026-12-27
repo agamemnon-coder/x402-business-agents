@@ -176,9 +176,9 @@
   {
    "id": 10020,
    "doc": "src/redesign/privacy.ts",
-   "title": "Privacy: Geen trackingcookies en geen advertenties. Alleen cookies die nodig zijn voor wat je zelf doet (inloggen, de demo), elk hooguit 12 uur. Bezoekers tellen we, als dat aanstaat, zonder cookies met Cloudflare Web Analytics.",
+   "title": "Privacy: Geen trackingcookies en geen advertenties. Alleen cookies die nodig zijn voor wat je zelf doet (inloggen, de demo), elk hooguit 12 uur. We tellen zelf hoe vaak twee pagina's worden geopend, zonder cookies en zonder iets over jou. Op geen enkele pagina draait een script van een ander bedrijf.",
    "url": "https://purseragent.com/privacy",
-   "text": "Geen trackingcookies en geen advertenties. Alleen cookies die nodig zijn voor wat je zelf doet (inloggen, de demo), elk hooguit 12 uur. Bezoekers tellen we, als dat aanstaat, zonder cookies met Cloudflare Web Analytics.",
+   "text": "Geen trackingcookies en geen advertenties. Alleen cookies die nodig zijn voor wat je zelf doet (inloggen, de demo), elk hooguit 12 uur. We tellen zelf hoe vaak twee pagina's worden geopend, zonder cookies en zonder iets over jou. Op geen enkele pagina draait een script van een ander bedrijf.",
    "lang": "nl",
    "whole": true
   },

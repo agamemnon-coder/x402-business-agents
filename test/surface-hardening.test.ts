@@ -6,6 +6,7 @@
 // method allow-lists, the Markdown twin's lookups (own keys only) and its Accept parsing (bounded, no backtracking), the
 // SKILL.md lookup, Vary for caches, the workers.dev redirect (path and query only, to the one canonical host) and the
 // OAuth start (exact redirect URI, __Host- cookie). Cloudflare's runtime is stood in for; no network.
+import { pageAsMade } from "../src/lib/pageAsMade.js";
 import Database from "better-sqlite3";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
@@ -145,7 +146,9 @@ function baselineFaults(path: string, kind: Kind, h: Headers): string[] {
   }
   for (const n of ["server", "x-powered-by", "x-aspnet-version"]) if (h.get(n) !== null && /\d/.test(h.get(n)!)) f.push(`${n}: ${h.get(n)}`);
   const cache = h.get("cache-control") ?? "";
-  if (!PUBLIC_CACHE.has(path) && cache !== "no-store") f.push(`cache-control: ${cache}`);
+  // 27 Dec 2026: a page is never kept, and nothing on its way may change it (src/lib/pageAsMade.ts); any other answer is never kept.
+  const kept = (h.get("content-type") ?? "").startsWith("text/html") ? "no-store, no-transform" : "no-store";
+  if (!PUBLIC_CACHE.has(path) && cache !== kept) f.push(`cache-control: ${cache}`);
   if (PUBLIC_CACHE.has(path) && !/^(no-store|public, max-age=\d+(, immutable)?)$/.test(cache)) f.push(`public cache: ${cache}`);
   if (h.get("access-control-allow-credentials") !== null) f.push("ACAC");
   const acao = h.get("access-control-allow-origin");
@@ -198,7 +201,7 @@ describe("every public route: the baseline headers", () => {
     expect([own.headers.get("content-security-policy"), own.headers.get("x-frame-options"), own.headers.get("cross-origin-resource-policy")]).toEqual(["default-src 'none'; trusted-types purser; require-trusted-types-for 'script'", "SAMEORIGIN", "same-site"]);
     const bare = withSiteBaseline(new Response("<p>x</p>", { status: 500, headers: { "content-type": "text/html" } }));
     expect(pageFaults("<p>x</p>", bare.headers.get("content-security-policy")!)).toEqual([]);
-    expect(baselineFaults("/x", "not-found", bare.headers).filter((f) => !f.startsWith("content-type"))).toEqual([]);
+    expect(baselineFaults("/x", "not-found", pageAsMade(new Request(`${SITE}/x`), bare).headers).filter((f) => !f.startsWith("content-type"))).toEqual([]);
     const js = withSiteBaseline(new Response("1", { headers: { "content-type": "text/javascript", "cache-control": "public, max-age=60" } }));
     expect([js.headers.get("content-security-policy"), js.headers.get("cache-control"), js.headers.get("x-robots-tag")]).toEqual([null, "public, max-age=60", null]);
     const cookies = withSiteBaseline(new Response(null, { status: 302, headers: new Headers([["set-cookie", "a=1"], ["set-cookie", "b=2"], ["location", "/"]]) }));
