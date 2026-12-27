@@ -6,7 +6,7 @@
 
 **The objectives for Purser Cloud, their error budgets, the probe that runs, and the paid monitor that does not.**
 
-[![SLOs: 6, targets](https://img.shields.io/badge/SLOs-6%2C_targets-007f78?style=flat-square&labelColor=0b1c2c)](#the-objectives)&nbsp;[![Probe: runs](https://img.shields.io/badge/probe-runs-007f78?style=flat-square&labelColor=0b1c2c)](#the-monitor-that-runs-5-december)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](../go-live.md)
+[![SLOs: 6, targets](../assets/badges/SLOs-6~2C_targets-007f78.svg)](#the-objectives)&nbsp;[![Probe: runs](../assets/badges/probe-runs-007f78.svg)](#the-monitor-that-runs-5-december)&nbsp;[![Test money only](../assets/badges/money-test_only-007f78.svg)](../go-live.md)
 
 [Objectives](#the-objectives) · [Error budget](#error-budget-policy) · [Monitor](#the-external-monitor) · [Record](#record)
 

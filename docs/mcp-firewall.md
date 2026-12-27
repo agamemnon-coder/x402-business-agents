@@ -6,7 +6,7 @@
 
 **A proxy MCP server in front of another company's finance MCP server: reads pass, money and payee changes wait for the CFO's passkey over their exact terms, then go through once.**
 
-[![Status: built, tested against a fake upstream](https://img.shields.io/badge/status-built%2C_tested_on_a_fake_upstream-46596a?style=flat-square&labelColor=0b1c2c)](#tests)&nbsp;[![Approve: the CFO's passkey only](https://img.shields.io/badge/approve-the_CFO%27s_passkey_only-007f78?style=flat-square&labelColor=0b1c2c)](#what-happens-to-a-call)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](#limits)
+[![Status: built, tested against a fake upstream](assets/badges/status-built~2C_tested_on_a_fake_upstream-46596a.svg)](#tests)&nbsp;[![Approve: the CFO's passkey only](assets/badges/approve-the_CFO~27s_passkey_only-007f78.svg)](#what-happens-to-a-call)&nbsp;[![Money: test only](assets/badges/money-test_only-46596a.svg)](#limits)
 
 [Run it](#run-it) · [What happens to a call](#what-happens-to-a-call) · [Which tools are held](#which-tools-are-held) · [Terms](#how-a-call-becomes-terms) · [Limits](#limits) · [Tests](#tests)
 

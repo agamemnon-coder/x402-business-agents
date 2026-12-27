@@ -12,8 +12,9 @@ import { blockOf, CONTROLS } from "../src/compliance/controls.js";
 import { fileOf, flattery, FUTURE, NOT_PASSED, proofDeadlines, PROOFS, readControls, scheduledDeadlines, threeThings, type ControlProof, type RecordProof, type Repo } from "../src/compliance/fresh.js";
 import type { Deadline } from "../src/company/api.js";
 import { dueItems } from "../src/company/deadlines.js";
+import { shieldsForm } from "../src/ui/ownBadges.js";
 
-const text = (f: string) => readFileSync(f, "utf8").replaceAll("\r\n", "\n");
+const text = (f: string) => shieldsForm(readFileSync(f, "utf8")).replaceAll("\r\n", "\n");
 const page = JSON.parse(text(FRESH_FILE)) as Fresh;
 const DEC = Date.parse("2026-12-24T15:00:00Z");
 

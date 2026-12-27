@@ -6,7 +6,7 @@
 
 **A partner checks a payment amount, or a running total plus an amount, against its own limit without ever seeing either value. A prototype: off by default, never approves or pays, not on the money path.**
 
-[![Boundaries: 6 of 6 right](https://img.shields.io/badge/boundaries-6_of_6_right-007f78?style=flat-square&labelColor=0b1c2c)](#measured-costs)&nbsp;[![Status: prototype, off by default](https://img.shields.io/badge/status-prototype_%C2%B7_off_by_default-007f78?style=flat-square&labelColor=0b1c2c)](#off-by-default-behind-the-switch)&nbsp;[![SEAL 4.1.2: before the 4.4 security update](https://img.shields.io/badge/SEAL_4.1.2-before_the_4.4_security_update-46596a?style=flat-square&labelColor=0b1c2c)](#limits)
+[![Boundaries: 6 of 6 right](../assets/badges/boundaries-6_of_6_right-007f78.svg)](#measured-costs)&nbsp;[![Status: prototype, off by default](../assets/badges/status-prototype_~C2~B7_off_by_default-007f78.svg)](#off-by-default-behind-the-switch)&nbsp;[![SEAL 4.1.2: before the 4.4 security update](../assets/badges/SEAL_4.1.2-before_the_4.4_security_update-46596a.svg)](#limits)
 
 [Use cases](#the-use-cases) · [Threat model](#threat-model) · [Choosing the library](#choosing-the-library) · [Scheme and parameters](#scheme-and-parameters) · [The circuit](#the-circuit) · [Integrity](#integrity) · [Measured costs](#measured-costs) · [Limits](#limits) · [The path to use](#the-path-to-use) · [Check it](#check-it)
 

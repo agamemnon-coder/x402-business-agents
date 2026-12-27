@@ -303,7 +303,7 @@ describe("the papers a bank asks for (24 Dec 2026)", () => {
     const form = [...both, "docs/growth/growth-desk.md", "src/company/crm.ts", "src/growth/rules.ts", "src/ops/inboxCompanies.ts", "src/ops/inboxGrowth.ts", "test/fixtures/faq-proof.ts", "test/home-demo.test.ts", "test/legal-contracts.test.ts", "test/legal-pages.test.ts", "worker/README.md"];
     const number = [...both, "worker/src/growthDesk.ts"];
     const holding = (what: string) => execFileSync("git", ["grep", "-l", "-i", "-F", "-e", what], { encoding: "utf8", cwd: new URL("..", import.meta.url), maxBuffer: 1 << 24 })
-      .split("\n").filter((f) => f && !f.startsWith("docs/compliance/") && f !== "src/redesign/privacy.ts" && f !== SETTING);
+      .split("\n").filter((f) => f && !f.startsWith("docs/assets/badges/") /* a page's own badge: the page is what is checked */ && !f.startsWith("docs/compliance/") && f !== "src/redesign/privacy.ts" && f !== SETTING);
     expect(holding(FORM).filter((f) => !form.includes(f))).toEqual([]);
     expect(holding(KVK).filter((f) => !number.includes(f))).toEqual([]);
     for (const f of ["docs/go-live.md", "docs/security/future.md", "docs/security/master-checklist/TRACKER.md"]) expect(read(f), f).toMatch(/\]\((\.\.\/)*compliance\/README\.md\)/);

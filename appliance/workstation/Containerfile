@@ -84,15 +84,16 @@ RUN --mount=type=cache,target=/var/cache/libdnf5 --mount=type=secret,id=build-ca
     dnf clean all
 
 # Claude Code, the terminal's coding agent, pinned by version (npm checks the registry's integrity); it is started
-# through purser-claude, which hands it the owner's sealed API key for that one process.
+# through purser-claude, which hands it the owner's sealed API key for that one process. npm's compiled code is not kept
+# (27 Dec 2026): it stayed in this layer, and the scan before the publish reads the words "private key" in it as a key.
 RUN --mount=type=cache,target=/var/cache/libdnf5 --mount=type=secret,id=build-ca,required=false \
     set -eux; \
     if [ "$PROFILE" = full ]; then \
       ca=""; if [ -s /run/secrets/build-ca ]; then ca="--setopt=sslcacert=/run/secrets/build-ca"; export NODE_EXTRA_CA_CERTS=/run/secrets/build-ca; fi; \
       dnf -y install $ca --setopt=install_weak_deps=False nodejs24-npm; \
-      export HOME=/tmp/npm-home npm_config_cache=/tmp/npm-cache; mkdir -p "$HOME"; \
+      export HOME=/tmp/npm-home npm_config_cache=/tmp/npm-cache NODE_DISABLE_COMPILE_CACHE=1; mkdir -p "$HOME"; \
       npm-24 install -g --prefix /usr --omit=dev @anthropic-ai/claude-code@2.1.346; \
-      rm -rf /tmp/npm-home /tmp/npm-cache; \
+      rm -rf /tmp/npm-home /tmp/npm-cache /tmp/node-compile-cache; \
       test -x /usr/bin/claude; \
       dnf clean all; \
     fi

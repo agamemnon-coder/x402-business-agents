@@ -6,7 +6,7 @@
 
 **Wat een klant van Purser Cloud vandaag kan verwachten: een inspanning naar beste vermogen tijdens de pilot, geen service level agreement en geen servicecredits, de doelen die de eigenaar in de gaten houdt, waar de status staat, en hoe ondersteuning en onderhoud werken.**
 
-[![Sjabloon, geen juridisch advies](https://img.shields.io/badge/sjabloon-geen_juridisch_advies-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![SLA: geen, beste vermogen](https://img.shields.io/badge/SLA-geen%2C_beste_vermogen-46596a?style=flat-square&labelColor=0b1c2c)](#1-naar-beste-vermogen)&nbsp;[![English](https://img.shields.io/badge/English-service_levels-007f78?style=flat-square&labelColor=0b1c2c)](service-levels.md)
+[![Sjabloon, geen juridisch advies](../../assets/badges/sjabloon-geen_juridisch_advies-46596a.svg)](#document-control)&nbsp;[![Reviewed by counsel: no](../../assets/badges/reviewed_by_counsel-no-46596a.svg)](#document-control)&nbsp;[![SLA: geen, beste vermogen](../../assets/badges/SLA-geen~2C_beste_vermogen-46596a.svg)](#1-naar-beste-vermogen)&nbsp;[![English](../../assets/badges/English-service_levels-007f78.svg)](service-levels.md)
 
 </div>
 

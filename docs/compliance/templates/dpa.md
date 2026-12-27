@@ -6,7 +6,7 @@
 
 **A template agreement between a company that uses Purser Cloud (the controller) and Purser Cloud's operator (the processor), with each item GDPR Art. 28(3) lists and the subprocessors from the register.**
 
-[![Version 1.3](https://img.shields.io/badge/version-1.3-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![GDPR Art. 28](https://img.shields.io/badge/GDPR-Art._28-007f78?style=flat-square&labelColor=0b1c2c)](../controls.md#gdpr-regulation-eu-2016679)&nbsp;[![Signed: with nobody](https://img.shields.io/badge/signed-with_nobody-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)
+[![Version 1.3](../../assets/badges/version-1.3-007f78.svg)](#document-control)&nbsp;[![Review by 2027-05-26](../../assets/badges/review_by-2027--05--26-46596a.svg)](#document-control)&nbsp;[![GDPR Art. 28](../../assets/badges/GDPR-Art._28-007f78.svg)](../controls.md#gdpr-regulation-eu-2016679)&nbsp;[![Signed: with nobody](../../assets/badges/signed-with_nobody-46596a.svg)](#document-control)&nbsp;[![Template, not legal advice](../../assets/badges/template-not_legal_advice-46596a.svg)](#document-control)
 
 [Checklist](#the-art-283-checklist) · [Parties](#1-parties) · [Instructions](#3-instructions) · [Security](#5-security) · [Subprocessors](#6-subprocessors) · [Return and deletion](#9-deletion-or-return-at-the-end) · [Annexes](#annex-i-the-processing)
 

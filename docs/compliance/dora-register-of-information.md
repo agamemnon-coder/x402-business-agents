@@ -6,7 +6,7 @@
 
 **The register a financial entity keeps under DORA Art. 28(3), in the templates of Implementing Regulation (EU) 2024/2956, filled with what this repository shows about Purser and its ICT third parties, and TODO(owner) everywhere else.**
 
-[![providers: 41](https://img.shields.io/badge/providers-41-007f78?style=flat-square&labelColor=0b1c2c)](#b_0501-pursers-ict-third-party-service-providers)&nbsp;[![contracts: none yet](https://img.shields.io/badge/contracts-none_yet-46596a?style=flat-square&labelColor=0b1c2c)](#what-it-is)&nbsp;[![fields to fill: TODO(owner)](https://img.shields.io/badge/fields_to_fill-TODO(owner)-46596a?style=flat-square&labelColor=0b1c2c)](#what-the-owner-fills-in)&nbsp;[![money: test only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](#what-it-is)
+[![providers: 41](../assets/badges/providers-41-007f78.svg)](#b_0501-pursers-ict-third-party-service-providers)&nbsp;[![contracts: none yet](../assets/badges/contracts-none_yet-46596a.svg)](#what-it-is)&nbsp;[![fields to fill: TODO(owner)](../assets/badges/fields_to_fill-TODO~28owner~29-46596a.svg)](#what-the-owner-fills-in)&nbsp;[![money: test only](../assets/badges/money-test_only-007f78.svg)](#what-it-is)
 
 </div>
 

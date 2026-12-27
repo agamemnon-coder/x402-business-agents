@@ -54,6 +54,8 @@ describe("the engine's deployment of its own on test money (cloud/wrangler.try.j
       "vars.MAIL_DOMAIN": ["in.purseragent.com", undefined],
       "vars.MAIL_ZONE_ID": ["d0236fa7e8a6918d1ea0d2a88d02304a", undefined],
       // 26 Dec 2026: Purser's own e-mail out is the product's too; visitors' test companies mail nobody.
+      // 27 Dec 2026: the platform owner's log-in code goes out on the product alone; the try site mails nobody.
+      "vars.ADMIN_MAIL": ["max@purseragent.com", undefined],
       "vars.ALERT_EMAIL_SENDER": ["notices@purseragent.com", undefined],
       "send_email.0.name": ["ALERT_EMAIL", undefined],
       "send_email.0.allowed_sender_addresses.0": ["notices@purseragent.com", undefined],

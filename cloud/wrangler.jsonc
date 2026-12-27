@@ -37,6 +37,8 @@
     "MAIL_ZONE_ID": "d0236fa7e8a6918d1ea0d2a88d02304a",
     // 26 Dec 2026: who Purser's own mails come from (the binding ALERT_EMAIL below; cloud/src/mailOut.ts).
     "ALERT_EMAIL_SENDER": "notices@purseragent.com",
+    // 27 Dec 2026: where the platform owner's one-time code goes (cloud/src/adminMail.ts). Public already (docs/security/domain.md).
+    "ADMIN_MAIL": "max@purseragent.com",
     // 10 Dec 2026 (owner, the pilot programme): the engine is on, on test money only: "test_money" is the only mode there
     // is (cloud/src/engine/client.ts), so every payment runs on the stand-in bank or the shared Airwallex sandbox through
     // AWX_GATEWAY below, under the admin's switch awx_act and its caps and each pilot's own caps (docs/cloud.md, Sandbox

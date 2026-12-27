@@ -70,6 +70,7 @@ const NOT_CALLED: Record<string, string> = {
   // 30 Nov (the merge of the evidence sink): an example in its refusal text; the sink writes only to the bucket the
   // company names, its own account outside Purser's, so no provider of Purser's.
   "s3.eu-central-1.amazonaws.com": "an example endpoint in the evidence sink's refusal text; the sink calls only the bucket the company names, under the company's own account",
+  "raw.githubusercontent.com": "where npm and PyPI show the badges of our own packages' pages from (src/ui/ownBadges.ts); the reader's browser asks, never the code",
   "img.shields.io": "badge images in the generated compliance pages, loaded by the reader's browser",
   "vscode.dev": "a link in the connect page",
   "youtu.be": "links to the demo films",

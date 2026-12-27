@@ -432,8 +432,9 @@ more: no name, no address, no file. Until then it carried the whole request and 
 visitor's address; those older e-mails are deleted by hand. The
 Worker's log line for it says only the reference and whether it was delivered. Unset, nothing is sent and the request is stored all the same.
 Since 15 December the person also gets one confirmation e-mail at the address they gave, through Cloudflare's Email
-Sending: fixed words, the reference the only part that varies, nothing they typed, Reply-To `pilot@purseragent.com`
-(worker/src/pilotMail.ts `pilotConfirm`). No model reads a pilot request (an AI guess of its kind, by Cloudflare Workers AI, ran on 15 December and was
+Sending: fixed words with the reference, the day and, since 27 December, the pilot pass of the page: its seal, drawn from
+a hash of the name and the address, and the name itself when the person ticked that on the page and it is a plain name
+(that tick is not kept). Nothing else they typed, Reply-To `pilot@purseragent.com` (worker/src/pilotMail.ts `pilotConfirm`). No model reads a pilot request (an AI guess of its kind, by Cloudflare Workers AI, ran on 15 December and was
 removed the same day, with its table and every guess it had stored: `DROP TABLE pilot_ai` in the desk,
 `test/pilot-no-ai.test.ts`).
 

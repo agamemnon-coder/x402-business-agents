@@ -3,7 +3,7 @@
 openapi: "3.1.0"
 info:
   title: Purser Cloud API
-  version: "2.1.0"
+  version: "2.1.1"
   description: "Everything a company's finance runs on, in one place: invoices, documents, suppliers, payments, the ledger and its reports. Test money only until a company goes live."
 servers:
   - url: "https://{host}"
@@ -1918,6 +1918,50 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/admin/signin/mail":
+    post:
+      operationId: postV1AdminSigninMail
+      tags:
+        - Platform
+      summary: "The platform owner's second way in (27 Dec 2026): mails a one-time code to the one address in this deployment's configuration, never to one from the request, at most five an hour. Answers { challenge_id, expires_at }, the same whether a mail went out or not; ten minutes."
+      security: []
+      x-purser-needs: public
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/admin/signin/code":
+    post:
+      operationId: postV1AdminSigninCode
+      tags:
+        - Platform
+      summary: "The code from that mail, in the browser that asked for it: { challenge_id, code }; five tries, once. Answers { admin, session, session_expires_at }: an hour to look (companies, progress, alarms, notes) and to make a test company's pilot key. Everything else answers 403 admin_face_needed and takes the passkey."
+      security: []
+      x-purser-needs: public
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/admin/companies":
     get:
       operationId: getV1AdminCompanies
@@ -1946,7 +1990,7 @@ paths:
       operationId: getV1AdminProgress
       tags:
         - Platform
-      summary: "For the platform operator: how far each sandbox company got: { companies: [{ id, slug, name, made_at, key_until, started_at, invoices, held, signed, paid, last_seen }] }. key_until: until when its start key still works (null once used or run out). Counts and times only: never an invoice, a supplier, an amount or a person. A company that is not a sandbox is not listed."
+      summary: "For the platform operator: how far each sandbox company got: { companies: [{ id, slug, name, made_at, key_until, started_at, invoices, held, signed, paid, last_seen, claude_micros }] }. key_until: until when its start key still works (null once used or run out). started_at: when it became active, by using its key. claude_micros: what Claude cost Purser for its invoices, in millionths of a dollar at list price. Counts and times, and that cost: never an invoice, a supplier, an amount of theirs or a person. A company that is not a sandbox is not listed."
       security:
         - platformAdmin: []
       x-purser-needs: platform

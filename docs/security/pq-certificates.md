@@ -6,7 +6,7 @@
 
 **Purser's key exchange is post-quantum; the certificates that authenticate its hosts are not, measured, and what Merkle Tree Certificates would change.**
 
-[![TLS key exchange: X25519MLKEM768](https://img.shields.io/badge/key_exchange-X25519MLKEM768-007f78?style=flat-square&labelColor=0b1c2c)](post-quantum.md#tls-key-exchange)&nbsp;[![Server authentication: classical, measured](https://img.shields.io/badge/server_authentication-classical_(measured)-46596a?style=flat-square&labelColor=0b1c2c)](#measured-4-december-2026)&nbsp;[![Merkle Tree Certificates: Internet-Draft 09](https://img.shields.io/badge/MTC-draft--09-007f78?style=flat-square&labelColor=0b1c2c)](#what-merkle-tree-certificates-change)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md#built-with)
+[![TLS key exchange: X25519MLKEM768](../assets/badges/key_exchange-X25519MLKEM768-007f78.svg)](post-quantum.md#tls-key-exchange)&nbsp;[![Server authentication: classical, measured](../assets/badges/server_authentication-classical_~28measured~29-46596a.svg)](#measured-4-december-2026)&nbsp;[![Merkle Tree Certificates: Internet-Draft 09](../assets/badges/MTC-draft--09-007f78.svg)](#what-merkle-tree-certificates-change)&nbsp;[![Test money only](../assets/badges/money-test_only-46596a.svg)](../../README.md#built-with)
 
 [Measured](#measured-4-december-2026) · [What MTC changes](#what-merkle-tree-certificates-change) · [Chrome and Cloudflare](#what-chrome-and-cloudflare-support) · [What Purser would do](#what-purser-would-need-to-do) · [Sources](#sources-opened-on-4-december-2026)
 

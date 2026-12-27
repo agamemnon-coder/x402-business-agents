@@ -7,10 +7,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { parse as parseYaml } from "yaml";
 import { describe, expect, it } from "vitest";
 import { allBadges, badgesIn, fails, fromGitHubStats, NO_VALUE, PAGES, REPO_SLUG, shieldcnJson, svgText, type Badge, type Result } from "../scripts/badges-check.js";
+import { shieldsForm } from "../src/ui/ownBadges.js";
 
-const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+/** A page with its badges as shields.io's addresses: the notation these rules are written in (src/ui/ownBadges.ts). */
+const read = (p: string) => shieldsForm(readFileSync(new URL(`../${p}`, import.meta.url), "utf8"));
 const exists = (p: string) => existsSync(new URL(`../${p}`, import.meta.url));
-const badges = allBadges();
+const badges = allBadges(read);
 const OWNER = REPO_SLUG.split("/")[0]!;
 
 /** The hosts a badge or chart may come from. github.com only for GitHub's own workflow badges. */

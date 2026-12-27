@@ -6,7 +6,7 @@
 
 **What you may and may not do with Purser's website, Purser Cloud, the demo, the API, the MCP server and the agent endpoints: test money only, nothing unlawful, no attacks, and automated access within robots.txt.**
 
-[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Published: always](https://img.shields.io/badge/published-always-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Nederlands](https://img.shields.io/badge/Nederlands-aanvaardbaar_gebruik-007f78?style=flat-square&labelColor=0b1c2c)](aanvaardbaar-gebruik.md)
+[![Template, not legal advice](../../assets/badges/template-not_legal_advice-46596a.svg)](#document-control)&nbsp;[![Reviewed by counsel: no](../../assets/badges/reviewed_by_counsel-no-46596a.svg)](#document-control)&nbsp;[![Published: always](../../assets/badges/published-always-007f78.svg)](#document-control)&nbsp;[![Nederlands](../../assets/badges/Nederlands-aanvaardbaar_gebruik-007f78.svg)](aanvaardbaar-gebruik.md)
 
 </div>
 

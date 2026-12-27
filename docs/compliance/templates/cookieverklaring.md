@@ -6,7 +6,7 @@
 
 **Geen trackingcookies, geen advertenties, geen cookiebanner: de paar cookies die Purser plaatst zijn strikt noodzakelijk voor een inlog die u zelf start, bezoekers worden zonder cookies geteld, en uw browser bewaart uw instellingen op uw eigen apparaat.**
 
-[![Sjabloon, geen juridisch advies](https://img.shields.io/badge/sjabloon-geen_juridisch_advies-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Trackingcookies: geen](https://img.shields.io/badge/trackingcookies-geen-007f78?style=flat-square&labelColor=0b1c2c)](#1-in-het-kort)&nbsp;[![English](https://img.shields.io/badge/English-cookie_statement-007f78?style=flat-square&labelColor=0b1c2c)](cookie-statement.md)
+[![Sjabloon, geen juridisch advies](../../assets/badges/sjabloon-geen_juridisch_advies-46596a.svg)](#document-control)&nbsp;[![Reviewed by counsel: no](../../assets/badges/reviewed_by_counsel-no-46596a.svg)](#document-control)&nbsp;[![Trackingcookies: geen](../../assets/badges/trackingcookies-geen-007f78.svg)](#1-in-het-kort)&nbsp;[![English](../../assets/badges/English-cookie_statement-007f78.svg)](cookie-statement.md)
 
 </div>
 

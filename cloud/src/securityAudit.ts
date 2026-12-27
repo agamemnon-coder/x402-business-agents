@@ -31,6 +31,8 @@ export interface Audit {
   actor?: string | null;
   /** The platform admin key that made the request (its id; "legacy" for the old single token). */
   admin?: string | null;
+  /** The admin came in with a code by e-mail (./adminMail.ts): only what that may do. */
+  adminByMail?: boolean;
   /** Whether the route needs the platform admin (set from the route table). */
   platform?: boolean;
   detail?: Record<string, unknown>;

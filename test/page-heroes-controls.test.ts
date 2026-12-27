@@ -7,8 +7,10 @@ import { posix } from "node:path";
 import { describe, expect, it } from "vitest";
 import { stripTags, svgRules } from "../scripts/page-kit.js";
 import { FACTS, PAGES, REUSED, ZONES, pageSvgs, pictureFor } from "../scripts/page-heroes/controls.js";
+import { shieldsForm } from "../src/ui/ownBadges.js";
 
-const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+/** A page with its badges as shields.io's addresses: the notation these rules are written in (src/ui/ownBadges.ts). */
+const read = (p: string) => shieldsForm(readFileSync(new URL(`../${p}`, import.meta.url), "utf8"));
 const exists = (p: string) => existsSync(new URL(`../${p}`, import.meta.url));
 const ALL = [...PAGES.map((p) => p.page), ...REUSED.map((r) => r.page)];
 

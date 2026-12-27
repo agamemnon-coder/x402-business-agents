@@ -5,10 +5,11 @@ import { readmeDemoLine, readmeStepLines } from "../scripts/readme-demo-svg.js";
 import { partnerTiles } from "../src/redesign/proofRuns.js";
 import { longRun } from "../src/redesign/run.js";
 import { README_WHAT } from "../src/config/brand.js";
-import { BADGE_SLATE, BADGE_TEAL, CI_SHIELD, restyleBadges } from "../src/ui/badgeLook.js";
+import { BADGE_SLATE, BADGE_TEAL, restyleBadges } from "../src/ui/badgeLook.js";
 import { readmeInFull } from "../scripts/readme-in-full.js";
 import { badgeNamed, badgesOn, centredTop, inOrder, lineOf, lineStarting, linkResolves, nextNonBlank, shieldsText } from "./support/docFacts.js";
 import { heroLine } from "../scripts/readme-visuals.js";
+import { shieldsForm } from "../src/ui/ownBadges.js";
 
 // The README's badges. History: 14 Nov, two rows (the project, the partners); 17 Nov (owner: "one calm, branded set"),
 // only CI and CodeQL with a proof strip; 17 Nov, later (owner: "keep all the badges, tidy and grouped"), three labelled
@@ -30,9 +31,10 @@ import { heroLine } from "../scripts/readme-visuals.js";
 // 13 Dec 2026 (Max, before sending Purser to judges, Visa and pilot companies: "the README is a mess"): the README is a
 // two-minute front page with one row of six badges (the first test); the rows it had, the proof strip and "More" are
 // docs/readme-in-full.md, read here with its links from the root (scripts/readme-in-full.ts), every figure still its record's.
-const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+/** A page with its badges as shields.io's addresses: the notation these rules are written in (src/ui/ownBadges.ts). */
+const read = (p: string) => shieldsForm(readFileSync(new URL(`../${p}`, import.meta.url), "utf8"));
 const front = read("README.md");
-const readme = readmeInFull();
+const readme = shieldsForm(readmeInFull());
 const lines = readme.split("\n");
 // Review, 21 Nov: the first screen keeps CI, OpenSSF, the partners' sandbox and testnet badges and test money first;
 // the rest (the tests, coverage, Claude with its scope, CodeQL, the licence and the quality badges) under the one-line
@@ -101,7 +103,7 @@ const STANDARDS_ROW: Record<string, string> = {
 
 describe("README badges", () => {
   // 22 Dec 2026 (the owner: the README in the site's look): one row of five under the hero and the buttons, ink and teal
-  // (src/ui/badgeLook.ts); the CI badge is shields.io's reading of the workflow, and still says passing or failing in
+  // (src/ui/badgeLook.ts); the CI badge is GitHub's own since 27 Dec 2026 (src/ui/ownBadges.ts), and says passing or failing in
   // words. What each partner ran on is under "Built with".
   it("is one row on the README's front page, under the hero and the buttons: CI, test money, releases, OpenSSF, the licence", () => {
     const fl = front.split("\n");
@@ -113,7 +115,7 @@ describe("README badges", () => {
     expect(restyleBadges(row)).toBe(row);
     for (const b of badgesOn(row).slice(1)) expect(b.img).toMatch(/-007f78\?style=flat-square&labelColor=0b1c2c$/);
     const ci = badgeNamed(row, "CI");
-    expect(ci.img).toBe(CI_SHIELD);
+    expect(ci.img).toBe("https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main");
     expect(ci.href).toBe("https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain");
     expect(linked(row)["Test money only"]).toBe("#what-is-not-finished");
     expect(linked(row)["OpenSSF Best Practices: silver"]).toBe("https://www.bestpractices.dev/projects/16923");
@@ -179,7 +181,7 @@ describe("README badges", () => {
     expect(linked(standards!)).toEqual(STANDARDS_ROW);
     expect(new Set(Object.values(colour(standards!)))).toEqual(new Set([BADGE_TEAL]));
     // 30 Nov (repo audit): JUDGES.md's badges in the same scheme, each badge the colour of its meaning here.
-    const judges = readFileSync(new URL("../JUDGES.md", import.meta.url), "utf8");
+    const judges = read("JUDGES.md");
     const judgesColours = colour(judges);
     expect(Object.keys(judgesColours)).toHaveLength((judges.match(/img\.shields\.io\/badge\//g) ?? []).length);
     expect(judgesColours).toEqual({ "Airwallex: sandbox": BADGE_SLATE, "Alta (formerly Metal): testnet": BADGE_SLATE, "Visa via Airi: sandbox": BADGE_SLATE, "T:0: sandbox ledger": BADGE_SLATE, "Test money only": BADGE_SLATE, "Tests: from docs/assets/test-summary.json": BADGE_TEAL, "Verify: offline, no keys": BADGE_TEAL, "License: MIT": BADGE_TEAL });
@@ -313,17 +315,19 @@ describe("README badges", () => {
     expect(lines[at]).toContain("](docs/badges.md)");
     const row = lines[nextNonBlank(lines, at)]!;
     expect(names(row)).toEqual(["OSV-Scanner: live", "Nightly evidence: live", "Dependabot updates: live", "Last commit: live", "Commit activity: live", "Open issues: live", "Open pull requests: live", "Top language: live", "Node.js: package.json engines"]);
-    const imgs = [...row.matchAll(/\]\((https:\/\/img\.shields\.io\/[^)]+)\)/g)].map((m) => m[1]!);
-    expect(imgs).toHaveLength(9);
+    const all = [...row.matchAll(/!\[[^\]]*\]\((https:\/\/[^)]+)\)/g)].map((m) => m[1]!), imgs = all.filter((u) => u.startsWith("https://img.shields.io/"));
+    expect(all).toHaveLength(9);
+    // A workflow's state is GitHub's own badge since 27 Dec 2026 (src/ui/ownBadges.ts); the counts are still read by shields.io.
+    for (const u of all.filter((x) => !imgs.includes(x))) expect(u).toMatch(/^https:\/\/github\.com\/agamemnon-coder\/x402-business-agents\/actions\/workflows\/[\w.-]+\.yml\/badge\.svg/);
     for (const u of imgs) {
       expect(u).toContain("style=flat-square&labelColor=0b1c2c");
       if (u.includes("/actions/workflow/status/")) expect({ u, recoloured: /[?&]color=/.test(u) }).toEqual({ u, recoloured: false });
       else expect({ u, teal: /[?&]color=007f78|-007f78\?/.test(u) }).toEqual({ u, teal: true });
       if (u.includes("/github/")) expect(u).toContain("/agamemnon-coder/x402-business-agents");
     }
-    for (const w of [...row.matchAll(/\/actions\/workflow\/status\/agamemnon-coder\/x402-business-agents\/([\w.-]+\.yml)/g)].map((m) => m[1]!)) expect(existsSync(new URL(`../.github/workflows/${w}`, import.meta.url))).toBe(true);
+    for (const w of [...row.matchAll(/x402-business-agents\/actions\/workflows\/([\w.-]+\.yml)\/badge\.svg/g)].map((m) => m[1]!)) expect(existsSync(new URL(`../.github/workflows/${w}`, import.meta.url))).toBe(true);
     const engines = (JSON.parse(read("package.json")) as { engines: { node: string } }).engines.node;
-    const enc = (t: string) => encodeURIComponent(t.replace(/-/g, "--").replace(/_/g, "__"));
+    const enc = (t: string) => encodeURIComponent(t.replace(/-/g, "--").replace(/_/g, "__").replace(/ /g, "_"));
     expect(row).toContain(`[![Node.js: package.json engines](https://img.shields.io/badge/node-${enc(engines)}-007f78?style=flat-square&labelColor=0b1c2c)](package.json)`);
     // Below the first screen: after the demo, the steps, the proof and How it works.
     expect(at).toBeGreaterThan(lines.indexOf("## Try it in 2 minutes"));

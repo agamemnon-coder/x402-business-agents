@@ -344,7 +344,7 @@ export const PILOT_JS = `(function () {
     }
     var sendFile = null;
     function send(pow, again) {
-    var sent = { name: v("name"), email: v("email"), phone: v("phone"), residence: v("residence"), comments: v("comments"), signin: v("signin"), ${HONEYPOT_FIELD}: v(${JSON.stringify(HONEYPOT_FIELD)}), idempotency_key: key ? key.value : "", pow: pow, invoice: sendFile || undefined };
+    var sent = { name: v("name"), email: v("email"), phone: v("phone"), residence: v("residence"), comments: v("comments"), signin: v("signin"), pass_name: !!(document.getElementById("pp-show") || {}).checked, ${HONEYPOT_FIELD}: v(${JSON.stringify(HONEYPOT_FIELD)}), idempotency_key: key ? key.value : "", pow: pow, invoice: sendFile || undefined };
     if (terms) sent[${JSON.stringify(TERMS_FIELD)}] = terms.checked ? terms.value : "";
     fetch(PATH, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(sent) })
       .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, s: r.status, b: b }; }, function () { return { ok: false, s: r.status, b: null }; }); })

@@ -6,7 +6,7 @@
 
 **For each provider a critical or important function depends on: what stops without it, how Purser keeps safe, and how it would leave. And what a production contract must say.**
 
-[![Version 1.0](https://img.shields.io/badge/version-1.0-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![DORA Art. 28(8)](https://img.shields.io/badge/DORA-Art._28%288%29-007f78?style=flat-square&labelColor=0b1c2c)](controls.md)&nbsp;[![Exercised: none yet](https://img.shields.io/badge/exercised-none_yet-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Contracts: none yet](https://img.shields.io/badge/contracts-none_yet-46596a?style=flat-square&labelColor=0b1c2c)](#contracts-what-a-production-contract-must-include)
+[![Version 1.0](../assets/badges/version-1.0-007f78.svg)](#document-control)&nbsp;[![Review by 2027-05-26](../assets/badges/review_by-2027--05--26-46596a.svg)](#document-control)&nbsp;[![DORA Art. 28(8)](../assets/badges/DORA-Art._28~288~29-007f78.svg)](controls.md)&nbsp;[![Exercised: none yet](../assets/badges/exercised-none_yet-46596a.svg)](#document-control)&nbsp;[![Contracts: none yet](../assets/badges/contracts-none_yet-46596a.svg)](#contracts-what-a-production-contract-must-include)
 
 [Airwallex](#airwallex) · [Alta](#alta) · [Cloudflare](#cloudflare) · [Anthropic](#anthropic) · [Visa via Airi](#visa-through-airwallex-airi) · [GitHub](#github) · [Contracts](#contracts-what-a-production-contract-must-include)
 

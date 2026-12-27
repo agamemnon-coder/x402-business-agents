@@ -12,8 +12,10 @@ import { chipDate } from "../scripts/page-heroes/root.js";
 import { header } from "../scripts/changelog.js";
 import { pagePicture, stripTags, svgRules } from "../scripts/page-kit.js";
 import { READ_TOOLS } from "../cloud/src/claude/mcp.js";
+import { shieldsForm } from "../src/ui/ownBadges.js";
 
-const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+/** A page with its badges as shields.io's addresses: the notation these rules are written in (src/ui/ownBadges.ts). */
+const read = (p: string) => shieldsForm(readFileSync(new URL(`../${p}`, import.meta.url), "utf8"));
 const exists = (p: string) => existsSync(new URL(`../${p}`, import.meta.url));
 const flat = (s: string) => s.replace(/\s+/g, " ");
 
@@ -70,8 +72,8 @@ describe("the project group's page pictures and headers", () => {
     expect(md.startsWith('<div align="center">\n\n')).toBe(true);
     if (p.page === "CHANGELOG.md") expect(header([], "v1.6.0", "https://github.com/o/r", []).join("\n")).toContain(`</div>\n\n${pic}\n`);
     else {
-      expect({ page: p.page, top: md.startsWith(`${pageTop(p)}\n\n`) }).toEqual({ page: p.page, top: true });
-      expect({ page: p.page, same: withTop(md, p) === md }).toEqual({ page: p.page, same: true });
+      expect({ page: p.page, top: md.startsWith(`${shieldsForm(pageTop(p))}\n\n`) }).toEqual({ page: p.page, top: true });
+      expect({ page: p.page, same: shieldsForm(withTop(md, p)) === md }).toEqual({ page: p.page, same: true });
     }
     expect(lines[lines.indexOf(AFTER) + 1]).toBe("");
     expect(lines[lines.indexOf(AFTER) + 2]).toBe(pic);
@@ -164,7 +166,7 @@ describe("what the pictures and badges state is the code's and the records'", ()
     const noted = readdirSync(new URL("../docs/releases", import.meta.url)).map((f) => f.replace(/\.md$/, "")).filter((v) => /^v\d+\.\d+\.\d+$/.test(v) && v >= "v1.2.0"); // 13 Dec 2026: v2.0.0 counts too
     const drawn = RELEASES.flatMap((r) => r.versions.length === 2 ? noted.filter((v) => v >= r.versions[0]! && v <= r.versions[1]!) : r.versions);
     expect(drawn).toEqual(noted.sort((a, b) => a.localeCompare(b, "en", { numeric: true })));
-    expect(releaseName(RELEASES.at(-1)!.versions)).toBe("v2.1.0");
+    expect(releaseName(RELEASES.at(-1)!.versions)).toBe("v2.1.1");
     // The latest release counts what this changelog lists, since the same tag.
     const md = read("CHANGELOG.md"), since = /since `(v[^`]+)`/.exec(md)![1];
     if (since === RELEASES.at(-1)!.since) expect(Number(/, (\d+) in all/.exec(md)![1])).toBe(RELEASES.at(-1)!.prs);

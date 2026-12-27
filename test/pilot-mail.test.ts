@@ -100,8 +100,16 @@ describe("the confirmation to the visitor", () => {
     expect(res.status).toBe(201);
     const ref = ((await res.json()) as { reference: string }).reference;
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toEqual({ to: "ada@northwind.example", from: { email: "pilot@purseragent.com", name: "Purser" }, subject: `Your Purser pilot request ${ref}`, text: PILOT_CONFIRM_TEXT.split("{ref}").join(ref).split("{days}").join("3"), replyTo: PILOT_CONFIRM_REPLY_TO });
+    expect(sent[0]).toEqual({ to: "ada@northwind.example", from: { email: "pilot@purseragent.com", name: "Purser" }, subject: `Your Purser pilot request ${ref}`, text: PILOT_CONFIRM_TEXT.split("{ref}").join(ref).split("{days}").join("3"), replyTo: PILOT_CONFIRM_REPLY_TO, html: expect.stringContaining(ref) as unknown, attachments: [expect.objectContaining({ type: "image/png", disposition: "inline", contentId: "purser-pilot-seal" })] });
     expect(JSON.stringify(sent[0])).not.toMatch(/Eve|evil|Visit/);
+  });
+
+  it("puts the name on the pass only when it was ticked and is a name", async () => {
+    const { b, sent } = binding(), html = () => (sent.at(-1) as { html: string }).html;
+    await post(mk(b), { name: "Ada Lovelace", email: "ada@northwind.example" }, "198.51.100.81"); expect(html()).not.toContain("Lovelace");
+    await post(mk(b), { name: "Ada Lovelace", email: "ada@northwind.example", pass_name: true }, "198.51.100.82"); expect(html()).toContain("Ada Lovelace");
+    await post(mk(b), { name: "Win now at evil.example", email: "ada@northwind.example", pass_name: true }, "198.51.100.83"); expect(html()).not.toContain("evil");
+    expect(sent).toHaveLength(3);
   });
 
   it("sends none for a bot's honeypot, none for a repeat, and the visitor's answer stays Received when it fails", async () => {

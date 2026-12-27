@@ -1,6 +1,6 @@
 {
   "name": "x402-business-agents",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "AI agents pay your suppliers. Above their limit, you sign the exact terms with your passkey: one changed cent and the approval no longer matches the terms.",
   "license": "MIT",
   "homepage": "https://purseragent.com",
@@ -358,6 +358,7 @@
     "formal:record": "tsx scripts/formal-record.ts",
     "libcrux:wasm": "bash scripts/libcrux-wasm.sh",
     "badges": "tsx scripts/badges.ts",
+    "badges:own": "tsx scripts/own-badges.ts",
     "badges:check": "node scripts/badges-check.ts",
     "reconcile": "tsx src/cli/reconcile.ts",
     "smoke:sandbox": "tsx src/cli/smokeSandbox.ts",

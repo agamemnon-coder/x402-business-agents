@@ -6,7 +6,7 @@
 
 **Answers in the shape of a CAIQ-Lite style questionnaire, each built only from a document in this repository and linked to it, with the gaps said plainly: no SOC 2 report, no ISO 27001 certificate, no penetration test.**
 
-[![Self-assessed](https://img.shields.io/badge/answers-self--assessed-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![SOC 2: none](https://img.shields.io/badge/SOC_2-none-46596a?style=flat-square&labelColor=0b1c2c)](#governance-and-assurance)&nbsp;[![Pentest: none](https://img.shields.io/badge/pentest-none-46596a?style=flat-square&labelColor=0b1c2c)](#governance-and-assurance)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](../go-live.md)
+[![Self-assessed](../assets/badges/answers-self--assessed-46596a.svg)](#document-control)&nbsp;[![SOC 2: none](../assets/badges/SOC_2-none-46596a.svg)](#governance-and-assurance)&nbsp;[![Pentest: none](../assets/badges/pentest-none-46596a.svg)](#governance-and-assurance)&nbsp;[![Test money only](../assets/badges/money-test_only-007f78.svg)](../go-live.md)
 
 [Company](#the-company) · [Assurance](#governance-and-assurance) · [Data](#data-protection-and-privacy) · [Access](#identity-and-access) · [Crypto](#cryptography-and-keys) · [Operations](#operations-and-resilience) · [Development](#secure-development) · [Suppliers](#suppliers) · [AI](#ai)
 

@@ -6,7 +6,7 @@
 
 **Purser aims for WCAG 2.2 level AA on its public pages, Purser Cloud and the approval page. This says what was measured on 24 and 25 December 2026, what does not meet it yet or is not known, and how to tell us.**
 
-[![Target: WCAG 2.2 AA](https://img.shields.io/badge/target-WCAG_2.2_AA-007f78?style=flat-square&labelColor=0b1c2c)](#the-target)&nbsp;[![Status: known gaps](https://img.shields.io/badge/status-known_gaps-46596a?style=flat-square&labelColor=0b1c2c)](#known-gaps)&nbsp;[![Audited by a third party: no](https://img.shields.io/badge/third--party_audit-none-46596a?style=flat-square&labelColor=0b1c2c)](#what-a-person-still-has-to-test)
+[![Target: WCAG 2.2 AA](assets/badges/target-WCAG_2.2_AA-007f78.svg)](#the-target)&nbsp;[![Status: known gaps](assets/badges/status-known_gaps-46596a.svg)](#known-gaps)&nbsp;[![Audited by a third party: no](assets/badges/third--party_audit-none-46596a.svg)](#what-a-person-still-has-to-test)
 
 [Target](#the-target) · [Measured](#what-was-measured) · [Help on the page](#help-on-the-page) · [Known gaps](#known-gaps) · [Still to test by a person](#what-a-person-still-has-to-test) · [Contact](#feedback-and-contact)
 

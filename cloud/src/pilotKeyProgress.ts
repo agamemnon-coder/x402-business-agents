@@ -5,7 +5,8 @@
 //   GET /v1/admin/progress                    each sandbox company: key used, invoices in, held, signed, paid, last seen
 //   GET /v1/admin/progress/{id}               what was done there, newest first: a word from a fixed list and a time
 //
-// Steps, counts and times only. Never an invoice, a supplier, an amount, a person's name or what somebody typed: the
+// Steps, counts and times, and since 27 December 2026 what Claude cost for the company's invoices (Purser's own cost, never an
+// amount of theirs). Never an invoice, a supplier, an amount, a person's name or what somebody typed: the
 // words come from the fixed list below, not from the records, and an event that is not on it is left out. Read only,
 // from rows the company's own records already hold (its audit trail, its security log, its sign-ins). A company that is
 // not a sandbox is never listed and answers 404: the operator does not follow a company that works with its own bank.
@@ -24,6 +25,8 @@ export interface KeyProgress {
   removable: number;
   invoices: number; held: number; signed: number; paid: number;
   last_seen: string | null;
+  /** What Claude cost for its invoices, all time, in micro-USD at list price (./engine/spend.ts, the company's own scope). */
+  claude_micros: number;
 }
 
 /** What the operator is told of a record, and nothing else of it. */
@@ -52,6 +55,7 @@ export async function keyProgress(sql: Sql, now: Date): Promise<KeyProgress[]> {
       (SELECT COUNT(*) FROM invoices i WHERE i.tenant_id = t.id AND i.status IN (${inList(held)})) AS held,
       (SELECT COUNT(DISTINCT a.subject) FROM audit_rows a WHERE a.tenant_id = t.id AND a.event = 'proposal.approved') AS signed,
       (SELECT COUNT(*) FROM invoices i WHERE i.tenant_id = t.id AND i.status = 'paid') AS paid,
+      COALESCE((SELECT p.micros FROM try_spend p WHERE p.scope = 'co:' || t.id), 0) AS claude_micros,
       (SELECT MAX(x) FROM (SELECT MAX(e.created_at) AS x FROM sessions e WHERE e.tenant_id = t.id
         UNION ALL SELECT MAX(g.at) FROM sandbox_generated g WHERE g.tenant_id = t.id
         UNION ALL SELECT MAX(a.ts) FROM audit_rows a WHERE a.tenant_id = t.id AND a.event IN ('proposal.approved', 'proposal.rejected'))) AS last_seen

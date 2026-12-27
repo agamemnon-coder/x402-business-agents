@@ -6,7 +6,7 @@
 
 **The data protection impact assessment (GDPR Art. 35) for Purser Cloud: the companies' books in one multi-tenant store, passkeys, alert channels, the transfers to the United States and the public chain. A draft for an adviser's review.**
 
-[![Draft](https://img.shields.io/badge/status-draft-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![GDPR Art. 35](https://img.shields.io/badge/GDPR-Art._35-007f78?style=flat-square&labelColor=0b1c2c)](gdpr.md)&nbsp;[![Reviewed by an adviser: no](https://img.shields.io/badge/reviewed_by_an_adviser-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Not legal advice](https://img.shields.io/badge/legal_advice-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)
+[![Draft](../assets/badges/status-draft-46596a.svg)](#document-control)&nbsp;[![GDPR Art. 35](../assets/badges/GDPR-Art._35-007f78.svg)](gdpr.md)&nbsp;[![Reviewed by an adviser: no](../assets/badges/reviewed_by_an_adviser-no-46596a.svg)](#document-control)&nbsp;[![Not legal advice](../assets/badges/legal_advice-no-46596a.svg)](#document-control)
 
 [Is one required](#is-one-required) · [Description](#description) · [Necessity](#necessity-and-proportionality) · [Risks](#risks-and-measures) · [Public chain](#the-public-chain) · [Actions](#action-plan) · [Sign-off](#consultation-and-sign-off)
 

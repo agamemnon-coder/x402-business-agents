@@ -99,7 +99,7 @@ try {
   await seedCommittedSanctionsList(env.sql);
   const A = await person();
   await A.page.goto(`${ORIGIN}/#/platform`);
-  await A.page.fill("#pf-token", admin.key); await A.page.click("text=Show the companies");
+  await A.page.click("#pf-first > summary"); await A.page.fill("#pf-token", admin.key); await A.page.click("text=Log in with this key");
   await A.page.click("#pf-pk-make"); await A.page.waitForSelector("#pk-make", { timeout: 20_000 });
   ok((await A.page.innerText("#pk-make")).trim() === "Make 10 pilot keys", "the page opens on one button: Make 10 pilot keys");
   await A.page.selectOption("#pk-lang", "en"); await A.page.click("#pk-make");

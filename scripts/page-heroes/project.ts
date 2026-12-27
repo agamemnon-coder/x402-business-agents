@@ -6,7 +6,7 @@
 //   agent), the seven money-path invariants as each file words them, the checks before a push, and that a person
 //   reviews and merges. Both files are read as instructions by agents, so only a compact header (the mark, badges, jump
 //   links; no second title) and the picture go above their first heading; every line below is left as it was.
-// - CHANGELOG.md: the releases from v1.2.0 to v2.1.0, their dates (ROADMAP.md's table) and the pull requests each
+// - CHANGELOG.md: the releases from v1.2.0 to v2.1.1, their dates (ROADMAP.md's table) and the pull requests each
 //   release's notes count. Its header is scripts/changelog.ts's, which puts the picture under it.
 // - CONTRIBUTING.md: from a branch to main (checks, CI's required checks, the AI review where it runs, a person merges),
 //   money as integer cents and the refusal test rule.
@@ -61,7 +61,7 @@ export const RELEASES: readonly { versions: readonly string[]; date: string; prs
   { versions: ["v1.8.1"], date: "5 Dec 2026", prs: 17, since: "v1.7.0" },
   { versions: ["v1.9.0"], date: "12 Dec 2026", prs: 35, since: "v1.8.1" },
   { versions: ["v2.0.0"], date: "13 Dec 2026", prs: 11, since: "v1.9.0" },
-  { versions: ["v2.1.0"], date: "27 Dec 2026", prs: 51, since: "v2.0.0" },
+  { versions: ["v2.1.1"], date: "27 Dec 2026", prs: 53, since: "v2.0.0" },
 ];
 
 /** The seven money-path invariants as each page words them: what the picture says, and words of that item in the page. */

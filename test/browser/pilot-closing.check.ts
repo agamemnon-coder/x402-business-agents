@@ -155,7 +155,7 @@ try {
   await open(two.page, "/overview", "#td-end"); ok(await two.page.locator(".td-first, .startc").count() === 0, "after the end Home asks for no first invoice"); await look(two.page, "11b-home-over-nl", true);
 
   // What the platform's owner reads, by hand and nothing sent.
-  const o = await person(); await o.page.goto(`${ORIGIN}/#/platform`); await o.page.waitForSelector("#pf-token"); await o.page.fill("#pf-token", admin.key); await o.page.press("#pf-token", "Enter");
+  const o = await person(); await o.page.goto(`${ORIGIN}/#/platform`); await o.page.waitForSelector("#pf-first"); await o.page.click("#pf-first > summary"); await o.page.fill("#pf-token", admin.key); await o.page.press("#pf-token", "Enter");
   await o.page.waitForSelector("#pilot-ends, #pf-pk", { timeout: 30_000 });
   if (await o.page.locator("#pf-pk-make").count()) { await o.page.click("#pf-pk-make"); await o.page.waitForSelector("#pilot-ends", { timeout: 30_000 }); }
   const list = await text(o.page, "#pilot-ends"); ok(/they want to go on/.test(list) && /\+31 20 555 01 23/.test(list), `the owner reads who asked and how to reach them (${list.slice(0, 400)})`);

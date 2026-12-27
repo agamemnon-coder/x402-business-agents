@@ -6,7 +6,7 @@
 
 **All 93 Annex A controls: applicable or not and why, the file, test or record that implements each, and an honest status.**
 
-[![controls: 93](https://img.shields.io/badge/controls-93-007f78?style=flat-square&labelColor=0b1c2c)](#the-statement)&nbsp;[![implemented: 29](https://img.shields.io/badge/implemented-29-007f78?style=flat-square&labelColor=0b1c2c)](#the-statement)&nbsp;[![partial: 41](https://img.shields.io/badge/partial-41-46596a?style=flat-square&labelColor=0b1c2c)](#the-statement)&nbsp;[![planned: 16](https://img.shields.io/badge/planned-16-46596a?style=flat-square&labelColor=0b1c2c)](#the-statement)&nbsp;[![audited: no](https://img.shields.io/badge/audited-no-46596a?style=flat-square&labelColor=0b1c2c)](#what-this-is-not)&nbsp;[![money: test only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](#what-this-is-not)
+[![controls: 93](../assets/badges/controls-93-007f78.svg)](#the-statement)&nbsp;[![implemented: 29](../assets/badges/implemented-29-007f78.svg)](#the-statement)&nbsp;[![partial: 41](../assets/badges/partial-41-46596a.svg)](#the-statement)&nbsp;[![planned: 16](../assets/badges/planned-16-46596a.svg)](#the-statement)&nbsp;[![audited: no](../assets/badges/audited-no-46596a.svg)](#what-this-is-not)&nbsp;[![money: test only](../assets/badges/money-test_only-007f78.svg)](#what-this-is-not)
 
 </div>
 

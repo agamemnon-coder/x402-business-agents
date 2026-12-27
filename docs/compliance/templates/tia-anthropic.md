@@ -6,7 +6,7 @@
 
 **What happens to a company's data when Claude reads it in the United States. A draft with the facts filled in; a lawyer still has to read it and conclude.**
 
-[![Version 0.1](https://img.shields.io/badge/version-0.1_draft-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![GDPR Arts. 44 and 46](https://img.shields.io/badge/GDPR-Arts._44%2C_46-007f78?style=flat-square&labelColor=0b1c2c)](../transfers.md)&nbsp;[![Read by a lawyer: no](https://img.shields.io/badge/read_by_a_lawyer-no-d97706?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Not signed off](https://img.shields.io/badge/signed_off-no-d97706?style=flat-square&labelColor=0b1c2c)](#step-6-re-evaluate)
+[![Version 0.1](../../assets/badges/version-0.1_draft-007f78.svg)](#document-control)&nbsp;[![GDPR Arts. 44 and 46](../../assets/badges/GDPR-Arts._44~2C_46-007f78.svg)](../transfers.md)&nbsp;[![Read by a lawyer: no](../../assets/badges/read_by_a_lawyer-no-d97706.svg)](#document-control)&nbsp;[![Not signed off](../../assets/badges/signed_off-no-d97706.svg)](#step-6-re-evaluate)
 
 [The facts](#step-1-know-the-transfer) · [The tool](#step-2-identify-the-transfer-tool) · [The law](#step-3-assess-the-law-and-practice-of-the-third-country) · [Measures](#step-4-supplementary-measures) · [Not known](#what-could-not-be-verified)
 

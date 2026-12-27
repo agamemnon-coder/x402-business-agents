@@ -9,6 +9,7 @@
 // holds the rules every picture keeps (svgRules). `npm run pages` draws them all again.
 import { posix } from "node:path";
 import { BADGE_INK, badgeColour, CI_SHIELD } from "../src/ui/badgeLook.js";
+import { ownBadges } from "../src/ui/ownBadges.js";
 import { outline } from "./mona.js";
 
 export type Theme = "dark" | "light";
@@ -103,7 +104,7 @@ export function pagePicture(slug: string, fromDir: string, alt: string): string 
   return `<picture><source media="(prefers-color-scheme: dark)" srcset="${rel(pageFile(slug, "dark"))}"><img src="${rel(pageFile(slug, "light"))}" alt="${esc(alt)}" width="100%"></picture>`;
 }
 
-/** A shields.io badge, flat-square on the site's dark label colour; every badge must state a fact the repo holds. */
+/** A badge in shields.io's notation, flat-square on the site's dark label colour (pageHeader turns it into our own picture, src/ui/ownBadges.ts); every badge must state a fact the repo holds. */
 export function badge(label: string, message: string, color: string, alt: string, href: string): string {
   const q = (s: string) => encodeURIComponent(s.replace(/-/g, "--").replace(/_/g, "__").replace(/ /g, "_"));
   return `[![${alt}](https://img.shields.io/badge/${q(label)}-${q(message)}-${badgeColour(color)}?style=flat-square&labelColor=${BADGE_INK})](${href})`;
@@ -114,12 +115,12 @@ export const CI_BADGE = `[![CI](${CI_SHIELD})](https://github.com/agamemnon-code
 export function pageHeader(page: string, title: string, sentence: string, badges: readonly string[], jumps: readonly [string, string][]): string {
   const dir = posix.dirname(page);
   const rel = (p: string) => posix.relative(dir, p) || p;
-  return [
+  return ownBadges([
     '<div align="center">', "",
     `<a href="${rel("README.md")}"><picture><source media="(prefers-color-scheme: dark)" srcset="${rel("docs/assets/brand/purser-mark-dark.svg")}"><img src="${rel("docs/assets/brand/purser-mark.svg")}" alt="Purser" width="64" height="64"></picture></a>`, "",
     `# ${title}`, "", `**${sentence}**`, "", badges.join("&nbsp;"), "",
     jumps.map(([t, h]) => `[${t}](${h})`).join(" · "), "", "</div>",
-  ].join("\n");
+  ].join("\n"), page);
 }
 
 /** The rules every picture keeps; returns what it breaks (empty when it keeps them all). */

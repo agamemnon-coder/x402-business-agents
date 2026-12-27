@@ -6,7 +6,7 @@
 
 **The procedures EU AI Act Art. 17(1) lists, one by one, each pointing at the procedure Purser follows today and saying what is not yet in place.**
 
-[![Version 1.1](https://img.shields.io/badge/version-1.1-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![EU AI Act Art. 17](https://img.shields.io/badge/EU_AI_Act-Art._17%281%29-007f78?style=flat-square&labelColor=0b1c2c)](controls.md#eu-ai-act-regulation-eu-20241689)&nbsp;[![People: one maintainer](https://img.shields.io/badge/people-one_maintainer-46596a?style=flat-square&labelColor=0b1c2c)](#accountability)&nbsp;[![Audited: no](https://img.shields.io/badge/audited-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)
+[![Version 1.1](../assets/badges/version-1.1-007f78.svg)](#document-control)&nbsp;[![Review by 2027-05-26](../assets/badges/review_by-2027--05--26-46596a.svg)](#document-control)&nbsp;[![EU AI Act Art. 17](../assets/badges/EU_AI_Act-Art._17~281~29-007f78.svg)](controls.md#eu-ai-act-regulation-eu-20241689)&nbsp;[![People: one maintainer](../assets/badges/people-one_maintainer-46596a.svg)](#accountability)&nbsp;[![Audited: no](../assets/badges/audited-no-46596a.svg)](#document-control)
 
 [The cycle](#the-cycle) · [Art. 17(1)](#the-procedures-art-171) · [Post-market](#h-post-market-monitoring) · [Accountability](#accountability) · [Not yet](#what-is-not-in-place)
 

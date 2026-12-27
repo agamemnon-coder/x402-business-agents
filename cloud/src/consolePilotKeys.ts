@@ -16,9 +16,9 @@ export const KEY_WORDS = {
     making: "Making key {n} of {all}…", made: "{n} keys are ready. You see them once, here: copy them now.", made1: "1 key is ready. You see it once, here: copy it now.", stopped: "Stopped after {n}. {why}",
     copy_all: "Copy all", copy_link: "Copy link", copy_key: "Copy key", copied: "Copied", link: "Link", key: "Key",
     send: "Copy them now: you see these keys once. One link per person, then Face ID, and they are in.",
-    w_h: "Progress", w_none: "No keys yet. Make some above.", again: "Refresh", t_keys: "Keys", t_used: "Used", t_signed: "Payments signed", t_paid: "Paid",
-    s1: "Key used", s2: "Invoices", s3: "Signed", s4: "Paid", seen: "Last seen {when}", until: "Not used yet. Works until {day}.", dead: "Not used. The key ran out: make a new link under Companies.",
-    did: "What they did", did_none: "Nothing yet.", hide: "Hide", rm: "Remove", rm_q: "Remove {name}? Its key and passkeys stop now, and nobody gets in again. What is in it is deleted after 30 days.", rm_yes: "Yes, remove it", rm_no: "Keep it", rm_wait: "Removing…", rm_done: "{name} is removed.", held: "{n} held by the checks", now: "just now", mins: "{n} min ago", hours: "{n} h ago", yesterday: "yesterday",
+    w_h: "Progress", w_none: "No keys yet. Make some above.", again: "Refresh", t_keys: "Keys", t_used: "Active", t_signed: "Payments signed", t_paid: "Paid", t_claude: "Claude costs", on: "Active", off: "Not active yet", cost: "Claude {usd}",
+    s1: "Key used", s2: "Invoices", s3: "Signed", s4: "Paid", seen: "Last seen {when}", until: "The key works until {day}.", dead: "The key ran out: make a new link under Companies.",
+    did: "What they did", did_none: "Nothing yet.", hide: "Hide", rm: "Remove", rm_q: "Remove {name}? Its key and passkeys stop now, and nobody gets in again. What is in it is deleted after 30 days.", rm_yes: "Yes, remove it", rm_no: "Keep it", rm_wait: "Removing…", rm_done: "{name} is removed.", all: "Remove all", all_q: "Remove all {n} test companies? {used} of them are in use. Every key and passkey made with them stops now. What is in them is deleted after 30 days.", all_yes: "Yes, remove all {n}", all_wait: "Removing {i} of {n}…", all_done: "Clean: {n} removed.", all_stop: "Stopped after {i} of {n}. {why}", held: "{n} held by the checks", now: "just now", mins: "{n} min ago", hours: "{n} h ago", yesterday: "yesterday",
     d_key_used: "Used the key", d_passkey: "Made a passkey", d_login: "Logged in", d_made: "Made practice invoices", d_asked: "Asked to pay an invoice", d_signed: "Signed a payment with Face ID", d_code_paid: "A small payment passed without a signature",
     d_paid: "Payment paid", d_refused: "Refused a payment", d_sign_key: "Made a signing key", d_api_key: "Made an API key", d_reset: "Cleared the test invoices", d_note: "Sent a note",
   },
@@ -28,9 +28,9 @@ export const KEY_WORDS = {
     making: "Sleutel {n} van {all} wordt gemaakt…", made: "{n} sleutels zijn klaar. Je ziet ze één keer, hier: kopieer ze nu.", made1: "1 sleutel is klaar. Je ziet hem één keer, hier: kopieer hem nu.", stopped: "Gestopt na {n}. {why}",
     copy_all: "Kopieer alles", copy_link: "Kopieer link", copy_key: "Kopieer sleutel", copied: "Gekopieerd", link: "Link", key: "Sleutel",
     send: "Kopieer ze nu: je ziet deze sleutels één keer. Eén link per persoon, dan Face ID, en die is binnen.",
-    w_h: "Voortgang", w_none: "Nog geen sleutels. Maak ze hierboven.", again: "Ververs", t_keys: "Sleutels", t_used: "Gebruikt", t_signed: "Betalingen getekend", t_paid: "Betaald",
-    s1: "Sleutel gebruikt", s2: "Facturen", s3: "Getekend", s4: "Betaald", seen: "Laatst gezien {when}", until: "Nog niet gebruikt. Werkt tot {day}.", dead: "Niet gebruikt. De sleutel is verlopen: maak een nieuwe link onder Bedrijven.",
-    did: "Wat ze deden", did_none: "Nog niets.", hide: "Verberg", rm: "Verwijder", rm_q: "{name} verwijderen? De sleutel en passkeys stoppen nu, en niemand komt er nog in. Wat erin staat wordt na 30 dagen gewist.", rm_yes: "Ja, verwijder", rm_no: "Laat staan", rm_wait: "Bezig met verwijderen…", rm_done: "{name} is verwijderd.", held: "{n} tegengehouden door de controles", now: "net", mins: "{n} min geleden", hours: "{n} uur geleden", yesterday: "gisteren",
+    w_h: "Voortgang", w_none: "Nog geen sleutels. Maak ze hierboven.", again: "Ververs", t_keys: "Sleutels", t_used: "Actief", t_signed: "Betalingen getekend", t_paid: "Betaald", t_claude: "Claude-kosten", on: "Actief", off: "Nog niet actief", cost: "Claude {usd}",
+    s1: "Sleutel gebruikt", s2: "Facturen", s3: "Getekend", s4: "Betaald", seen: "Laatst gezien {when}", until: "De sleutel werkt tot {day}.", dead: "De sleutel is verlopen: maak een nieuwe link onder Bedrijven.",
+    did: "Wat ze deden", did_none: "Nog niets.", hide: "Verberg", rm: "Verwijder", rm_q: "{name} verwijderen? De sleutel en passkeys stoppen nu, en niemand komt er nog in. Wat erin staat wordt na 30 dagen gewist.", rm_yes: "Ja, verwijder", rm_no: "Laat staan", rm_wait: "Bezig met verwijderen…", rm_done: "{name} is verwijderd.", all: "Alles verwijderen", all_q: "Alle {n} testbedrijven verwijderen? Daarvan zijn er {used} in gebruik. Elke sleutel en passkey ervan stopt nu. Wat erin staat wordt na 30 dagen gewist.", all_yes: "Ja, verwijder alle {n}", all_wait: "{i} van {n} wordt verwijderd…", all_done: "Schoon: {n} verwijderd.", all_stop: "Gestopt na {i} van {n}. {why}", held: "{n} tegengehouden door de controles", now: "net", mins: "{n} min geleden", hours: "{n} uur geleden", yesterday: "gisteren",
     d_key_used: "Gebruikte de sleutel", d_passkey: "Maakte een passkey", d_login: "Logde in", d_made: "Maakte oefenfacturen", d_asked: "Vroeg om een factuur te betalen", d_signed: "Tekende een betaling met Face ID", d_code_paid: "Een kleine betaling ging door zonder handtekening",
     d_paid: "Betaling betaald", d_refused: "Weigerde een betaling", d_sign_key: "Maakte een sleutel om te tekenen", d_api_key: "Maakte een API-sleutel", d_reset: "Ruimde de testfacturen op", d_note: "Stuurde een bericht",
   },
@@ -52,6 +52,8 @@ ${/** The four steps of one key: done or not, with the count beside it. Pure. */
 const pkSteps=(c)=>[['s1',!!c.started_at,null],['s2',c.invoices>0,c.invoices],['s3',c.signed>0,c.signed],['s4',c.paid>0,c.paid]].map(([k,done,n])=>({k,done,n:done&&n?n:null}));
 ${/** The people who are in come first, the last seen on top; then the keys nobody used, by name. Pure. */ ""}
 const pkOrder=(cs)=>[...cs].sort((a,b)=>(!a.started_at)-(!b.started_at)||(a.started_at?String(b.last_seen||'').localeCompare(String(a.last_seen||'')):a.name.localeCompare(b.name)));
+${/** What Claude cost, in dollars: whole cents, and never 0 for a cost that is not. Pure. */ ""}
+const pkUsd=(m)=>{const c=Math.ceil((m||0)/10000);return '$'+(c/100).toFixed(2)};
 const PK_IC={key_used:'key-round',passkey:'scan-face',login:'users',made:'file-text',asked:'clock',signed:'scan-face',code_paid:'circle-check',paid:'circle-check',refused:'octagon-x',sign_key:'key-round',api_key:'key-round',reset:'x',note:'mail'};
 function pkCopy(words,text,cls){const b=btn(words,cls||'','copy');b.onclick=async()=>{try{await navigator.clipboard.writeText(text);const l=b.lastChild;b.replaceChildren(ic('circle-check'),document.createTextNode(pkw('copied')));setTimeout(()=>b.replaceChildren(ic('copy'),document.createTextNode(words)),1600)}catch(e){}};return b}
 ${/** The keys made in one sign-in on the operator's page: signing out or leaving it forgets them, also with keys still being made. */ ""}
@@ -76,10 +78,21 @@ function pilotKeysCard(call,slugs,after,store){
   draw();
   return el('div','card pk',[el('div','pk-h',[el('div','',[el('h2','',pkw('h')),el('p','',pkw('p'))]),el('div','pk-go',[n,lang,go])]),said,list])}
 ${/** The window: each key's steps, and on request what was done there. */ ""}
-function progressCard(call,cs,again){
-  const now=Date.now(),used=cs.filter((c)=>c.started_at),sum=(k)=>cs.reduce((a,c)=>a+c[k],0);
+${/** The figures on top: keys, active, signed, paid, and what Claude cost. */ ""}
+function pkTiles(cs){const sum=(k)=>cs.reduce((a,c)=>a+c[k],0),one=(k,i,v)=>el('div','card pk-t',[el('span','pk-ti',[ic(i)]),el('b','num',String(v)),el('span','',pkw(k))]);
+  return el('div','pk-tiles',[one('t_keys','key-round',cs.length),one('t_used','users',cs.filter((c)=>c.started_at).length),one('t_signed','scan-face',sum('signed')),one('t_paid','circle-check',sum('paid')),one('t_claude','sparkles',pkUsd(sum('claude_micros')))])}
+${/** All test companies gone in one go, one after another, asked twice with the numbers in it (27 Dec 2026: "a clean slate"); what cannot be removed here (a real pilot) stays. One that fails stops the row. */ ""}
+function pkClean(call,cs,again,store){const them=cs.filter((c)=>c.removable),b=btn(pkw('all'),'','x'),ask=el('div','pk-ask');b.id='pk-all';ask.setAttribute('role','status');
+  b.onclick=()=>{const yes=btn(pkw('all_yes',{n:them.length}),'primary','x'),no=btn(pkw('rm_no'),'');yes.id='pk-all-yes';b.disabled=true;no.onclick=()=>{ask.replaceChildren();b.disabled=false;b.focus()};
+    yes.onclick=async()=>{let i=0;try{for(const c of them){ask.replaceChildren(note(pkw('all_wait',{i:i+1,n:them.length})));await call('/v1/admin/tenants/'+encodeURIComponent(c.id)+'/remove-access',{confirmed:true});i++}
+        ask.replaceChildren(note(pkw('all_done',{n:i}),'ok'))}
+      catch(e){ask.replaceChildren(note(pkw('all_stop',{i,n:them.length,why:e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message}),'bad'));b.disabled=false;if(!i)return}
+      if(store)store.list=[];await again()};
+    ask.replaceChildren(el('p','',pkw('all_q',{n:them.length,used:them.filter((c)=>c.started_at).length})),el('span','pk-acts',[no,yes]));no.focus()};
+  return them.length?{b,ask}:{b:null,ask:null}}
+function progressCard(call,cs,again,store){
+  const now=Date.now(),clean=pkClean(call,cs,again,store);
   const re=btn(pkw('again'),'');re.id='pk-again';re.onclick=async()=>{re.disabled=true;try{await again()}finally{re.disabled=false}};
-  const num=(k,v)=>el('div','',[el('b','num',String(v)),el('span','',pkw(k))]);
   const row=(c)=>{const out=el('div','pk-did'),ask=el('div','pk-ask'),rm=c.removable?btn(pkw('rm'),'','x'):null;ask.setAttribute('role','status');
     ${/* A key taken back, asked twice: the server closes the test company and ends every key and passkey of it (./removeAccess.ts). */""}
     if(rm){rm.id='pk-rm-'+c.slug;rm.setAttribute('aria-label',pkw('rm')+' '+c.name);rm.onclick=()=>{const yes=btn(pkw('rm_yes'),'primary','x'),no=btn(pkw('rm_no'),'');rm.disabled=true;
@@ -93,11 +106,10 @@ function progressCard(call,cs,again){
         if(open)out.replaceChildren(steps.length?el('ol','pk-tl',steps.filter((s)=>PK_IC[s.what]).map((s)=>el('li','',[ic(PK_IC[s.what]),el('span','',pkw('d_'+s.what)+(s.n>1?' × '+s.n:'')),el('time','',pkAgo(s.at,Date.now()))]))):el('p','',pkw('did_none')))}
       catch(e){out.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'))}finally{more.disabled=false}};
     const no=/^pilot-(\d{2,4})-/.exec(c.slug),tag=no&&c.name!=='Pilot '+no[1]?'Pilot '+no[1]:null;
-    const line=c.started_at?[c.last_seen?pkw('seen',{when:pkAgo(c.last_seen,now)}):null,c.held?pkw('held',{n:c.held}):null]:[c.key_until?pkw('until',{day:stamp(c.key_until)}):pkw('dead')];
-    return el('li','pk-row'+(c.started_at?'':' off'),[el('div','pk-who',[el('b','',c.name),el('span','',[tag,...line].filter(Boolean).join(' · '))]),
+    const line=c.started_at?[c.last_seen?pkw('seen',{when:pkAgo(c.last_seen,now)}):null,c.held?pkw('held',{n:c.held}):null,c.claude_micros?pkw('cost',{usd:pkUsd(c.claude_micros)}):null]:[c.key_until?pkw('until',{day:stamp(c.key_until)}):pkw('dead')];
+    return el('li','pk-row'+(c.started_at?'':' off'),[el('div','pk-who',[el('div','pk-name',[el('b','',c.name),el('span','pill'+(c.started_at?' ok':''),pkw(c.started_at?'on':'off'))]),el('span','',[tag,...line].filter(Boolean).join(' · '))]),
       el('ol','pk-steps',pkSteps(c).map((s)=>el('li',s.done?'done':'',[el('i','',s.done?ic('circle-check'):null),el('span','',[pkw(s.k),s.n?el('b','num',String(s.n)):null])]))),el('div','pk-btns',[c.started_at?more:null,rm]),ask,out])};
-  return el('div','card pk',[el('div','pk-h',[el('h2','',pkw('w_h')),re]),
-    cs.length?el('div','pk-sum',[num('t_keys',cs.length),num('t_used',used.length),num('t_signed',sum('signed')),num('t_paid',sum('paid'))]):null,
+  return el('div','card pk',[el('div','pk-h',[el('h2','',pkw('w_h')),el('span','pk-acts',[clean.b,re])]),clean.ask,
     cs.length?el('ul','pk-rows',pkOrder(cs).map(row)):el('p','pk-none',pkw('w_none'))])}
 ${/** The page's tabs: one part in view, the others kept as they are. */ ""}
 let PK_TAB='keys';
@@ -115,7 +127,9 @@ export const PILOT_KEYS_CSS = `
 .pk-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; } .pk-h > div:first-child { flex: 1 1 320px; display: grid; gap: 6px; } .pk-go { display: flex; flex-wrap: wrap; gap: 10px; } :root body .pk-go select { width: auto; min-width: 76px; height: 44px; min-height: 44px; padding-top: 0; padding-bottom: 0; } :root body .pk-go .btn { min-height: 44px; }
 .pk-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
 .pk-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 10px; } .pk-list li { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 10px 14px; } .pk-list li + li { border-top: 1px solid var(--border); } .pk-list code { background: none; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pk-acts { display: flex; gap: 8px; }
-.pk-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--border); border-radius: 10px; } .pk-sum > div { display: grid; gap: 2px; padding: 14px 16px; } .pk-sum > div + div { border-left: 1px solid var(--border); } .pk-sum b { font-size: 26px; font-weight: 640; line-height: 1.1; } .pk-sum span { font-size: 14px; color: var(--muted); }
+.pk-name { display: flex; align-items: center; gap: 10px; min-width: 0; } .pk-who .pk-name .pill { flex: none; font-size: 13px; } .pk-who .pk-name .pill.ok { color: var(--ok); }
+.pk-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin: 0 0 20px; } .pk-t { display: grid; gap: 4px; padding: 18px 20px; } .pk-t b { font-size: 34px; font-weight: 660; line-height: 1.1; letter-spacing: -.02em; } .pk-t span { font-size: 14px; color: var(--muted); } .pk-t .pk-ti { display: grid; place-items: center; width: 36px; height: 36px; margin: 0 0 8px; border-radius: 11px; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); } .pk-ti .ic, .pk-ti svg { display: block; width: 19px; height: 19px; }
+.pft.open-only tr.gone { display: none; } .pf-more { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; } .pf-more > * { flex: 0 1 auto; } .pf-more > :has(.card, .note-ok, .note-bad, ul, table, form) { flex: 1 1 100%; } .tiles.pf.none .tile.wide { display: none; } .tiles.pf.none { grid-template-columns: repeat(3, minmax(0, 1fr)); } .pf-make { display: block; } .pf-make > summary { list-style: none; cursor: pointer; } .pf-make > summary::-webkit-details-marker { display: none; } .pf-make > summary .ic:last-child { margin-left: auto; color: var(--muted); } .pf-make[open] > summary .ic:last-child { transform: rotate(180deg); } .pf-make[open] > * + * { margin-top: 12px; } .pf-gone { margin: 14px 4px 0; }
 .pk-rows { list-style: none; margin: 0; padding: 0; } .pk-row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.5fr) auto; align-items: center; gap: 12px 20px; padding: 16px 0; border-top: 1px solid var(--border); } .pk-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; min-width: 250px; } .pk-btns .btn { justify-content: center; min-height: 44px; }
 .pk-ask { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 14px 16px; border-radius: 10px; background: var(--sunken); } .pk-ask:empty { display: none; } .pk-ask p { flex: 1 1 320px; max-width: 62ch; } .pk-ask .btn { min-height: 44px; }
 .pk-who { display: grid; gap: 3px; min-width: 0; } .pk-who b { overflow: hidden; text-overflow: ellipsis; } .pk-who span { font-size: 14px; color: var(--muted); }
@@ -124,5 +138,5 @@ export const PILOT_KEYS_CSS = `
 .pk-steps i { position: relative; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--border); background: var(--surface); } .pk-steps .done i { border-color: var(--accent); color: var(--accent); } .pk-steps i .ic, .pk-steps i svg { display: block; width: 18px; height: 18px; } .pk-steps .done { color: var(--text); } .pk-steps b { margin-left: 6px; }
 .pk-did { grid-column: 1 / -1; } .pk-did:empty { display: none; } .pk-tl { list-style: none; margin: 0; padding: 6px 16px; border-radius: 10px; background: var(--sunken); } .pk-tl li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 40px; } .pk-tl li + li { border-top: 1px solid var(--border); } .pk-tl .ic, .pk-tl svg { display: block; width: 18px; height: 18px; } .pk-tl time { font-size: 14px; color: var(--muted); }
 @media (max-width: 900px) { .pk-row { grid-template-columns: minmax(0, 1fr); } .pk-btns { justify-content: flex-start; min-width: 0; } }
-@media (max-width: 760px) { .pk { padding: 18px 16px; } .pk-sum { grid-template-columns: 1fr 1fr; } .pk-sum > div:nth-child(3) { border-left: 0; } .pk-sum > div:nth-child(n + 3) { border-top: 1px solid var(--border); } .pk-list li { grid-template-columns: minmax(0, 1fr); gap: 8px; } .pk-acts .btn, .pk-go .btn { flex: 1; justify-content: center; } .pk-go { width: 100%; } }
+@media (max-width: 760px) { .pk { padding: 18px 16px; } .pk-tiles { grid-template-columns: 1fr 1fr; gap: 10px; } .pk-t:last-child { grid-column: 1 / -1; } .pk-list li { grid-template-columns: minmax(0, 1fr); gap: 8px; } .pk-acts .btn, .pk-go .btn { flex: 1; justify-content: center; } .pk-go { width: 100%; } }
 `;
