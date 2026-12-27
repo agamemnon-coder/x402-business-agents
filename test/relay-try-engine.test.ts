@@ -8,7 +8,9 @@ import { AIRWALLEX_LOGO_DATA_URL } from "../cloud/src/awxLogo.gen.js";
 import { AIRWALLEX_LOGO_PATH } from "../src/ui/builtOn.js";
 import { LOGOS } from "../src/servers/dashboard.js";
 import { describe, expect, it } from "vitest";
-import { isTryEngineRequest, tryEngineResponse, TRY_ENGINE_PATHS, type TryEngine } from "../worker/src/tryEngine.js";
+import { pilotPage } from "../cloud/src/try/pilotFivePage.js";
+import { parseLegalEntity } from "../src/lib/legalEntity.js";
+import { isTryEngineRequest, tryEngineResponse, TRY_ENGINE_PATHS, withLegalFooter, type TryEngine } from "../worker/src/tryEngine.js";
 import { tryPage } from "../cloud/src/tryPage.js";
 import { INTER_WOFF2_SHA256 } from "../cloud/src/font.gen.js";
 import { pageResponse, type Pages } from "../worker/src/core.js";
@@ -127,6 +129,22 @@ describe("tryEngineResponse", () => {
     for (const [m, p] of SITE_OWN) expect(tryEngineResponse(req(m, p), engine), `${m} ${p}`).toBeNull();
     for (const [m, p] of PAGE_CALLS) expect(tryEngineResponse(req(m, p), undefined), `${m} ${p}`).toBeNull();
     expect(seen).toEqual([]);
+  });
+
+  it("fills who runs Purser and the terms' links in the footer of the trial's page, and leaves every other answer as it came", async () => {
+    const setting = (JSON.parse(stripJsonComments(readFileSync(new URL("../worker/wrangler.jsonc", import.meta.url), "utf8"))) as { vars: { PURSER_LEGAL_ENTITY: string } }).vars.PURSER_LEGAL_ENTITY;
+    const entity = parseLegalEntity(setting), html = { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-length": "5" };
+    for (const lang of ["en", "nl"] as const) {
+      const made = pilotPage("n", { rpId: "purseragent.com", open: true }, lang);
+      expect(made).not.toContain(entity!.kvk);
+      const res = await withLegalFooter(new Response(made, { headers: html }), entity), said = await res.text();
+      expect(said).toContain(entity!.kvk);
+      expect(said).toContain('href="/terms"');
+      expect([res.status, res.headers.get("cache-control"), res.headers.get("content-length")]).toEqual([200, "no-store", null]);
+      expect(await (await withLegalFooter(new Response(made, { headers: html }), null)).text()).toBe(made);
+    }
+    for (const same of [Response.json({ a: "<!--purser:legal:footer--><!--/purser:legal:footer-->" }), new Response(null, { status: 304, headers: html })]) expect(await withLegalFooter(same, entity)).toBe(same);
+    expect(readFileSync(new URL("../worker/src/index.ts", import.meta.url), "utf8")).toContain("return withLegalFooter(await tryEngine, parseLegalEntity(env.PURSER_LEGAL_ENTITY))");
   });
 
   it("is wired into the Worker after /go and before the pages, with the binding in wrangler.jsonc naming purser-try", () => {
