@@ -15,6 +15,7 @@ import { HIDDEN_SCAN_SOURCE, type HiddenText, type PdfBeside } from "./pdfHidden
 import { cutLines } from "./eInvoiceText.js";
 import { pastBounds } from "./textBounds.js";
 import { fewMarks } from "../lib/marks.js";
+import { LONGEST_DICT, MOST_STREAMS, streamAt } from "../lib/pdfStreams.js";
 
 export const isPdf = (bytes: Uint8Array) => bytes.length > 4 && Buffer.from(bytes.subarray(0, 5)).toString("latin1") === "%PDF-";
 
@@ -43,32 +44,43 @@ export interface PdfTextOptions {
 
 const mb = (n: number) => `${Math.round((n / 1024 / 1024) * 10) / 10} MB`;
 
-/** Every stream's raw bytes ("stream" EOL ... "endstream"), where they stand, its dictionary, and the filters that names (in order). */
-interface Stream { data: Buffer; from: number; to: number; dict: string; id: string; filters: string[] }
+/**
+ * Every stream's raw bytes, where they stand, its dictionary, and the filters that names, in order; `odd`: a filter it does
+ * not name itself (28 Dec 2026: "/Filter 9 0 R", or a name of no filter), which a reader looks up and nothing here follows.
+ */
+interface Stream { data: Buffer; from: number; to: number; dict: string; id: string; filters: string[]; odd: boolean }
+const FILTERS = /^(?:FlateDecode|Fl|ASCIIHexDecode|AHx|ASCII85Decode|A85|LZWDecode|LZW|RunLengthDecode|RL|DCTDecode|DCT|JPXDecode|CCITTFaxDecode|CCF|JBIG2Decode|Crypt)$/;
+/** A text of a PDF with its comments out and each name in plain letters ("/Fl#61te" is "/Flate"). */
+const plainNames = (t: string): string => t.replace(/%[^\r\n]*/g, " ").replace(/#([0-9A-Fa-f]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
 function streams(buf: Buffer): Stream[] {
   const out: Stream[] = [];
-  let i = 0;
-  while ((i = buf.indexOf("stream", i, "latin1")) !== -1) {
-    if (i >= 3 && buf.toString("latin1", i - 3, i) === "end") { i += 6; continue; }
-    let s = i + 6;
-    if (buf[s] === 0x0d) s++;
-    if (buf[s] === 0x0a) s++;
-    else if (buf[s - 1] !== 0x0d) { i = s; continue; }
-    const e = buf.indexOf("endstream", s, "latin1");
+  let e = 0, object = -1, same = 0;
+  for (let i = buf.indexOf("stream", 0, "latin1"); i !== -1; i = buf.indexOf("stream", i + 6, "latin1")) {
+    // The word can stand in a text before the stream it hides: each one is looked at, also inside what another one began.
+    const at = streamAt(buf, i);
+    if (!at) continue;
+    const s = at.start;
+    if (e < s) e = buf.indexOf("endstream", s, "latin1");
     if (e === -1) break;
+    if (out.length >= MOST_STREAMS) throw new Error(`the PDF has more than ${MOST_STREAMS} streams; it was not read`);
     // The stream's dictionary: from its object's start ("obj") to the stream keyword.
-    const from = Math.max(0, buf.lastIndexOf("obj", i, "latin1"));
-    const dict = buf.toString("latin1", from, i);
-    const f = /\/Filter\s*(\[[^\]]*\]|\/[A-Za-z0-9]+)/.exec(dict)?.[1] ?? "";
+    const from = Math.max(0, i - LONGEST_DICT, buf.lastIndexOf("obj", i, "latin1")), said = plainNames(buf.toString("latin1", from, i));
+    // One object holds one stream; a few by chance.
+    same = from === object ? same + 1 : 0; object = from;
+    if (same > 8) throw new Error("the PDF has many streams in one object; it was not read");
+    const written = [...said.matchAll(/\/F(?:ilter)?(?=[\s[/\d])\s*(\[[^\]]*\]?|\/[^\s<>[\](){}/%]*|\d+\s+\d+\s+R)/g)].map((m) => m[1]!), filters = written.flatMap((w) => [...w.matchAll(/\/([^\s<>[\](){}/%]+)/g)].map((m) => m[1]!));
     const id = /(\d+)\s+\d+\s*$/.exec(buf.toString("latin1", Math.max(0, from - 24), from))?.[1] ?? "";
-    out.push({ data: buf.subarray(s, e), from: s, to: e, dict, id, filters: [...f.matchAll(/\/([A-Za-z0-9]+)/g)].map((m) => m[1]!) });
-    i = e + 9;
+    // Its own length, where it says one past the first "endstream": that word may stand in its data.
+    const length = Number(/\/Length\s+(\d+)(?!\d|\s+\d+\s+R)/.exec(said)?.[1] ?? 0), to = s + length <= buf.length ? Math.max(e, s + length) : e;
+    out.push({ data: buf.subarray(s, to), from: s, to: e, dict: said, id, filters, odd: written.some((w) => /\d\s+R/.test(w)) || filters.some((f) => !FILTERS.test(f)) });
   }
   return out;
 }
 
 /** A zlib header (what pdf.js's FlateDecode reads). */
 const looksZlib = (b: Buffer) => b.length >= 2 && (b[0]! & 0x0f) === 8 && ((b[0]! << 8) | b[1]!) % 31 === 0;
+
+const tooLong = (e: unknown): boolean => (e as NodeJS.ErrnoException).code === "ERR_BUFFER_TOO_LARGE" || e instanceof RangeError;
 
 const FLATE = new Set(["FlateDecode", "Fl"]);
 const HEX = new Set(["ASCIIHexDecode", "AHx"]);
@@ -105,8 +117,10 @@ const fromA85 = (b: Buffer): Buffer => {
 export function checkDecodedSize(bytes: Uint8Array, max: number = PDF_MAX_DECODED_BYTES): number {
   let left = max;
   const tooBig = () => new Error(`the PDF's compressed streams decoded would be more than ${mb(max)} (a compression bomb?); it was not read`);
-  for (const st of streams(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength))) {
+  const raw = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  for (const st of streams(raw)) {
     if (st.filters.some((f) => EXPANDING.has(f))) throw new Error(`the PDF uses the ${st.filters.find((f) => EXPANDING.has(f))} filter, which an invoice never needs; it was not read`);
+    if (st.odd) throw new Error("the PDF names a stream's filter in a way that cannot be followed; it was not read");
     let data = st.data;
     // The text encodings before the deflate: decoded here, counted, and their output checked like any stream.
     for (const f of st.filters) {
@@ -120,9 +134,12 @@ export function checkDecodedSize(bytes: Uint8Array, max: number = PDF_MAX_DECODE
     for (let depth = 0; depth < 4 && looksZlib(data); depth++) {
       let out: Buffer;
       try {
-        out = inflateSync(data, { finishFlush: constants.Z_SYNC_FLUSH, maxOutputLength: Math.max(1, left + 1) });
+        // Cut short where the word "endstream" stands: a reader that knows its length reads on, so what follows counts too.
+        const most = { finishFlush: constants.Z_SYNC_FLUSH, maxOutputLength: Math.max(1, left + 1) };
+        out = inflateSync(data, most);
+        if (data === st.data && st.to + 9 < raw.length) try { const on = inflateSync(raw.subarray(st.from), most); if (on.length > out.length) out = on; } catch (e) { if (tooLong(e)) throw e; }
       } catch (e) {
-        if ((e as NodeJS.ErrnoException).code === "ERR_BUFFER_TOO_LARGE" || e instanceof RangeError) throw tooBig();
+        if (tooLong(e)) throw tooBig();
         break;
       }
       left -= out.length;
@@ -157,6 +174,37 @@ export function carriesFile(bytes: Uint8Array, max: number = PDF_MAX_DECODED_BYT
     } catch { return null; }
   }
   return says(raw, LOCKED) ? null : false;
+}
+
+/** The largest picture that is opened, in points: a page of A4 at 300 to the inch has 8.7 million. A larger one is left out by the reader. */
+export const PDF_MAX_PICTURE = 16_000_000;
+/**
+ * Whether the PDF says something about its drawing that a viewer follows and our reader does not, read from the file's own
+ * objects (28 Dec 2026): ink that is none ("/Separation /None": nothing is printed, the reader made it black), a transfer
+ * function (every colour turned into another), or a picture too large to open here. The page can then show another amount than
+ * the text says, so nobody checked it and a person looks. Names that only happen to be the same are left alone: a table row
+ * (/S /TR), a print setting, the ends of a line.
+ */
+export function drawsUnseen(bytes: Uint8Array, max: number = PDF_MAX_DECODED_BYTES): boolean {
+  const raw = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), objects = new Map<string, PdfDict | string>(), parts: { text: string; packed: boolean }[] = [];
+  let left = max, from = 0, rest = "";
+  try {
+    for (const st of streams(raw)) {
+      rest += raw.toString("latin1", from, st.from); from = Math.max(from, st.to);
+      // Only a part with a table of objects in it holds objects.
+      if (!/\/First\b/.test(st.dict)) continue;
+      let data = st.data;
+      for (const f of st.filters) { if (HEX.has(f)) data = fromHex(data); else if (A85.has(f)) data = fromA85(data); else break; }
+      if (looksZlib(data)) { data = inflateSync(data, { finishFlush: constants.Z_SYNC_FLUSH, maxOutputLength: Math.max(1, left) }); left -= data.length; }
+      parts.push({ text: data.toString("latin1"), packed: true });
+    }
+    parts.push({ text: rest + raw.toString("latin1", from), packed: false });
+    if (parts.some((p) => /\/None(?![^\s<>[\](){}/%])/.test(plainNames(p.text).replace(/\/(?:PrintScaling|LE|LL|S|Duplex)\s*(?:\[\s*)?(?:\/\w+\s*)?\/None(?![^\s<>[\](){}/%])/g, " ")))) return true;
+    const name = (v: string | PdfDict | undefined): boolean => typeof v === "string" && v[0] === "/", whole = (v: (string | PdfDict)[] | undefined): number => (v?.length === 1 && /^\+?\d+(?:\.0*)?$/.test(String(v[0])) ? Number(v[0]) : NaN);
+    return parts.flatMap((p) => dicts(p.text.replace(/%[^\r\n]*/g, " "), objects, p.packed)).some((d) =>
+      [d["/TR"], d["/TR2"]].some((v) => v?.length && !v.every(name))
+      || (d["/Subtype"]?.[0] === "/Image" && !(whole(d["/Width"] ?? d["/W"]) * whole(d["/Height"] ?? d["/H"]) <= PDF_MAX_PICTURE)));
+  } catch { return true; }
 }
 
 /** A dictionary of the PDF: its keys, each with what follows it (a name, a reference, a dictionary, a list). */
@@ -207,7 +255,7 @@ export function lettersUnknown(bytes: Uint8Array, max: number = PDF_MAX_DECODED_
   const packed: Stream[] = [];
   try {
     for (const st of streams(raw)) {
-      rest += raw.toString("latin1", from, st.from); from = st.to;
+      rest += raw.toString("latin1", from, st.from); from = Math.max(from, st.to);
       if (/\/ObjStm\b/.test(st.dict)) packed.push(st);
       // Only a letter table has no other use for these words; a page's content is not looked at.
       else if (st.id && !/\/(?:Subtype|Type|Length1)\b/.test(st.dict.replace(/\/Type\s*\/CMap\b/, "")) && /\bbegin(?:bf|cid)(?:char|range)\s*</.test(opened(st))) tables.add(st.id); else tables.delete(st.id);
@@ -239,7 +287,7 @@ const WORKER = `(async () => {
   const lib = await import(workerData.unpdf);
   parentPort.on("message", async (m) => {
     try {
-      const pdf = await lib.getDocumentProxy(new Uint8Array(m.bytes));
+      const pdf = await lib.getDocumentProxy(new Uint8Array(m.bytes), { maxImageSize: ${PDF_MAX_PICTURE} });
       try {
         if (pdf.numPages > m.maxPages) throw new Error("the PDF has " + pdf.numPages + " pages, more than the " + m.maxPages + " read");
         const { text, totalPages, hidden, layered, scanned, whole } = await scanPdfText(lib, pdf);
@@ -404,7 +452,8 @@ export function pdfText(bytes: Uint8Array, opts: PdfTextOptions = {}): Promise<P
   // 24 Dec 2026: a PDF of 2 KB can hold one line of 120,000 letters, and the checks look on from each word to the line's
   // end: minutes. It is read in shorter lines, and as a sentence may be cut in two, it is one nobody could check: a person signs. One
   // past the bounds of what the checks read (./textBounds.ts) is `past`: it is held, and nothing of it is read.
-  return run.then((r) => {
+  return run.then((r0) => {
+    const r = r0.unchecked || !r0.text || !drawsUnseen(bytes, opts.maxDecodedBytes) ? r0 : { ...r0, unchecked: true as const };
     const drawn = fewMarks(r.text), past = pastBounds(drawn), { text, longest } = cutLines(drawn);
     return { ...r, text, ...(past ? { past } : {}), ...(longest ? { unchecked: true as const } : {}), ...(r.hidden ? { hidden: r.hidden.map((h) => ({ ...h, text: fewMarks(h.text) })) } : {}) };
   });

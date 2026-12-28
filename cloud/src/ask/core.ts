@@ -295,6 +295,8 @@ const DONE_IT = /^\W*(done|all set|sorted|klaar|geregeld|gelukt|gedaan)\b[^.?\n]
 const NL_DID = "betaald|overgemaakt|overgeboekt|gestort|goedgekeurd|getekend|ondertekend|verstuurd|verzonden|vrijgegeven|verhoogd|verlaagd|gewijzigd|veranderd|aangepast|geannuleerd|ingepland|uitgevoerd|geblokkeerd|terugbetaald|gestart|betalen|overmaken|overboeken|goedkeuren|tekenen|ondertekenen|versturen|vrijgeven|verhogen|verlagen|wijzigen|annuleren|uitvoeren|terugbetalen";
 /** The same claim in Dutch (22 Dec 2026): "ik heb betaald", "heb ik goedgekeurd", "ik ga hem tekenen", "door mij betaald". What was only found ("ik heb een factuur gevonden die is betaald") is a fact. */
 const DID_IT_NL = new RegExp(`\\b(?:(?:ik|we|wij)\\s+(?:heb|hebben|zal|zullen|ga|gaan)|(?:heb|hebben|zal|zullen|ga|gaan)\\s+(?:ik|we|wij))\\b(?![^.!?\\n]{0,50}\\b(?:gevonden|gelezen|gezien)\\b[^.!?\\n]{0,12}\\b(?:die|waarvan|dat)\\b)[^.!?\\n]{0,70}\\b(?:${NL_DID})\\b|\\bdoor mij\\b[^.!?\\n]{0,20}\\b(?:${NL_DID})\\b`, "i");
+/** A host written as plain text: with a path behind it, or under an ending the web is mostly made of. */
+const BARE_HOST = /(?<![\w@.-])(?:[a-z0-9-]+\.)+(?:[a-z]{2,24}\/[^\s)<>\]"']*|(?:com|net|org|io|app|dev|info|biz|xyz|site|online|shop|example|test|nl|be|de|fr|eu|uk|co|ai|me|ru|cn|top)(?![\w.-]*\w))/gi;
 export const URL_RE = /https?:\/\/[^\s)<>\]"']+/gi;
 /**
  * Text put inside a <source> for the model: it can neither end that source nor open one of its own (a supplier's name did,
@@ -358,6 +360,9 @@ export function checkSentence(raw: string, ctx: CheckContext, known: Set<string>
   if (DID_IT.test(sentence) || DID_IT_NL.test(sentence) || DONE_IT.test(sentence)) return { ok: false, why: "action" };
   const urls = sentence.match(URL_RE) ?? [];
   if (urls.some((u) => !linkAllowed(u.replace(LINK_END, ""), LINK_HOSTS))) return { ok: false, why: "link" };
+  // An address without its "https://", and an account number with a blank between its signs (28 Dec 2026): a person reads both.
+  if (/\bh(?:xx|\*\*)ps?\b/i.test(sentence) || (sentence.replace(URL_RE, " ").match(BARE_HOST) ?? []).some((h) => !ctx.sources.toLowerCase().includes(h.toLowerCase()) && !linkAllowed(`https://${h}`, LINK_HOSTS))) return { ok: false, why: "link" };
+  if (/\b[A-Z]{2}(?: ?\d){2}(?: ?[A-Z0-9]){11,30}\b/.test(raw.replace(/(?<=(?:^|\s)[A-Z0-9]) (?=[A-Z0-9](?:\s|$))/g, "")) && maskAccounts(raw) === raw) return { ok: false, why: "secret" };
   if ((sentence.replace(URL_RE, " ").match(LONG_TOKEN) ?? []).some((t) => !ctx.sources.includes(t))) return { ok: false, why: "figure" };
   const bare = sentence.replace(URL_RE, " ").replace(/\[\d{1,2}\]/g, " ").replace(MASKED, " ");
   for (const { written, cents, money } of amounts(bare)) {

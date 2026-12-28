@@ -5,13 +5,14 @@ import { describe, expect, it } from "vitest";
 import { tryPage, TRY_DESCRIPTION } from "../cloud/src/tryPage.js";
 import { buildPages } from "../src/relay/assets.js";
 import { SITE_URL } from "../src/ui/meta.js";
+import { escapeHtml } from "../src/lib/escapeHtml.js";
 
 describe("final jury: small fixes", () => {
   it("/try has a meta description, in its head, once", () => {
     const html = tryPage("n0nce", { origin: "https://purser-try.example", rpId: "purser-try.example" });
     const head = /<head>[\s\S]*?<\/head>/.exec(html)![0];
     expect(head.match(/<meta name="description"/g)).toHaveLength(1);
-    expect(head).toContain(`<meta name="description" content="${TRY_DESCRIPTION}">`);
+    expect(head).toContain(`<meta name="description" content="${escapeHtml(TRY_DESCRIPTION)}">`);
     expect(TRY_DESCRIPTION).toMatch(/test money/i);
   });
 

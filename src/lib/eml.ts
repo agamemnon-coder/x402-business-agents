@@ -10,16 +10,20 @@ export interface ParsedEml { from: string; to: string; subject: string; date: st
 interface Part { headers: Map<string, string>; body: Buffer }
 
 function splitPart(raw: Buffer): Part {
-  const s = raw.toString("latin1");
-  const m = /\r?\n\r?\n/.exec(s);
-  const head = m ? s.slice(0, m.index) : s;
-  const bodyStart = m ? m.index + m[0].length : s.length;
+  // The first empty line; the body stays where it is, not one more copy of the mail for each part inside a part.
+  let end = raw.indexOf("\n\n"), size = 2;
+  const wide = raw.indexOf("\n\r\n");
+  if (wide !== -1 && (end === -1 || wide < end)) { end = wide; size = 3; }
+  const head = raw.toString("latin1", 0, end === -1 ? raw.length : end).replace(/\r$/, "");
   const headers = new Map<string, string>();
   for (const line of head.replace(/\r?\n[ \t]+/g, " ").split(/\r?\n/)) {
     const i = line.indexOf(":");
-    if (i > 0) headers.set(line.slice(0, i).trim().toLowerCase(), line.slice(i + 1).trim());
+    // A field's name is of visible letters, as the check of the sender reads it (./mailAuth.ts headersOf): "From" with a sign
+    // nobody sees beside it is no sender. And the first of two counts: that check reads a mail's first part only.
+    const name = line.slice(0, Math.max(0, i)).replace(/[ \t]+$/, "").toLowerCase();
+    if (/^[!-9;-~]+$/.test(name) && !headers.has(name)) headers.set(name, line.slice(i + 1).trim());
   }
-  return { headers, body: raw.subarray(Buffer.byteLength(s.slice(0, bodyStart), "latin1")) };
+  return { headers, body: end === -1 ? raw.subarray(raw.length) : raw.subarray(end + size) };
 }
 
 function param(header: string | undefined, name: string): string {

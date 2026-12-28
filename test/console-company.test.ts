@@ -32,7 +32,8 @@ describe("the company and the session", () => {
     // company's, so switching signs out first, and the menu says so.
     expect(fn("drawCoMenu")).toContain("switchTo('#/sign-in',o.slug)");
     expect(fn("drawCoMenu")).toContain("switchTo('#/start')");
-    expect(fn("switchTo")).toContain("api('/v1/auth/logout',{method:'POST'})");
+    expect(fn("switchTo")).toContain("await logOff();forget();");
+    expect(html).toContain("async function logOff(){for(let n=0;n<3;n++){try{await api('/v1/auth/logout',{method:'POST'});return}");
     expect(CO_WORDS.en.signs_out).toContain("signs you out");
   });
   it("remember only the address and name of companies this browser signed in to, never a token, and never the demo", () => {

@@ -299,8 +299,10 @@ export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(
     const pages: string[] = [], full: (string | null)[] = [];
     let cutAny = false;
     for (let p = 1; p <= pdf.numPages; p++) {
-      const page = (await pdf.getPage(p)) as { commonObjs?: Kept; objs?: Kept; getOperatorList(): Promise<{ fnArray: number[]; argsArray: unknown[][] }>; getTextContent(): Promise<{ items: Item[] }> };
+      const page = (await pdf.getPage(p)) as { commonObjs?: Kept; objs?: Kept; view?: number[]; cleanup?(): unknown; getAnnotations?(o: { intent: string }): Promise<Record<string, unknown>[]>; getOperatorList(): Promise<{ fnArray: number[]; argsArray: unknown[][] }>; getTextContent(): Promise<{ items: Item[] }> };
       const ops = await page.getOperatorList();
+      // Too small to read is measured on the page as it is shown: a page of two metres is shown as large as a sheet.
+      const view = page.view ?? [0, 0, 0, 0], tiny = TINY * Math.max(1, Math.max(Math.abs(view[2]! - view[0]!), Math.abs(view[3]! - view[1]!)) / 1800);
       const kept = (id: unknown): Kept | undefined => (typeof id === "string" && id.startsWith("g_") ? page.commonObjs : page.objs);
       /**
        * What q and Q keep. `group`: the opacity of the groups around; `laid`: how it is laid; `masked`: under a soft mask.
@@ -718,7 +720,7 @@ export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(
         return { cut: join(true), rest: join(false), most: gone * 2 >= some, points };
       };
       const why = (r: Run): HiddenWhy | null => {
-        if (r.high < TINY || r.wide < TINY) { if (r.sized) return "tiny"; sure = false; return null; }
+        if (r.high < tiny || r.wide < tiny) { if (r.sized) return "tiny"; sure = false; return null; }
         if (r.off) return "switched_off";
         if (r.heap) return "piled";
         // A drawing made to stall the walk: nothing more is asked of it.
@@ -767,6 +769,13 @@ export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(
         const w = why(r), c = cuts.get(r);
         return w ? [{ r, why: w, text: r.text, keep: "", part: false }] : c ? [{ r, why: "clipped", text: c.cut, keep: c.rest, part: !c.most }] : [];
       });
+      // A note on the page without a drawing of its own (28 Dec 2026): a viewer draws one, over what stands there, and nothing
+      // above says so. Only a link's thin border, and a note's window that is closed, are none.
+      for (const n of (await page.getAnnotations?.({ intent: "display" })) ?? []) {
+        const q = n.rect as number[] | undefined, line = Number((n.borderStyle as { width?: unknown } | undefined)?.width ?? 0);
+        if (n.hasAppearance || Number(n.annotationFlags ?? 0) & 2 || n.subtype === "Popup" || (n.subtype === "Link" && line <= 2)) continue;
+        if (!q || q.length !== 4 || runs.some((r) => { const b = shapeOf(r.points, null, false).box; return b[0] <= Math.max(q[0]!, q[2]!) + 2 && b[2] >= Math.min(q[0]!, q[2]!) - 2 && b[1] - r.size <= Math.max(q[1]!, q[3]!) && b[3] + r.size >= Math.min(q[1]!, q[3]!); })) sure = false;
+      }
       const read = (await page.getTextContent()).items.filter((it) => it.str != null).map((it) => ({ str: it.str, hasEOL: it.hasEOL, y: it.transform[5] ?? 0 }));
       for (const { why: w, text, part: some } of found) if (hidden.length < MAX_RUNS) hidden.push({ page: p, why: w, text: text.replace(/\s+/g, " ").trim().slice(0, MAX_CHARS), ...(some ? { part: true as const } : {}) });
       /** What is read of the page without these. */
@@ -807,6 +816,7 @@ export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(
       full.push(cutHere ? without(read.map((it) => ({ ...it })), found.filter((f) => f.why !== "clipped")) : null);
       cutAny ||= cutHere;
       pages.push(without(read, found));
+      page.cleanup?.(); // its pictures, before the next page's
     }
     texts = pages;
     if (cutAny) whole = merged(full.map((t, i) => t ?? pages[i]!));

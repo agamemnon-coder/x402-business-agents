@@ -16,7 +16,7 @@ import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { HIDDEN_MAX_CHARS, HIDDEN_MAX_RUNS, HIDDEN_SCAN_SOURCE, HIDDEN_WHYS } from "./pdfHidden.js";
-import { PDF_MAX_MS, PDF_WORKER_HEAP_MB, type PdfReader } from "./pdfText.js";
+import { PDF_MAX_PICTURE, PDF_MAX_MS, PDF_WORKER_HEAP_MB, type PdfReader } from "./pdfText.js";
 
 /** The most bytes of answer taken from the reading process (a text layer longer than this is refused, not cut). */
 const MAX_ANSWER = 8 * 1024 * 1024;
@@ -30,7 +30,7 @@ const CHILD = `(async () => {
   try {
     const lib = await import(process.argv[1]);
     const maxPages = Number(process.argv[2]);
-    const pdf = await lib.getDocumentProxy(bytes);
+    const pdf = await lib.getDocumentProxy(bytes, { maxImageSize: ${PDF_MAX_PICTURE} });
     if (pdf.numPages > maxPages) throw new Error("the PDF has " + pdf.numPages + " pages, more than the " + maxPages + " read");
     const { text, totalPages, hidden, layered, scanned, whole } = await scanPdfText(lib, pdf);
     out({ ok: true, text: String(text).split("\\u0000").join("").trim(), pages: totalPages, hidden, layered, unchecked: !scanned, ...(whole ? { whole: whole.split("\\u0000").join("").trim() } : {}), ...(process.argv[3] === "beside" ? { beside: await besidePdfText(lib, pdf) } : {}) });

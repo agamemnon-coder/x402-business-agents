@@ -13,7 +13,7 @@ import {
 } from "../src/agentpass/passport.js";
 import { challengeFor } from "../src/passkey/storedSignature.js";
 import { useCloudPqSecret } from "../cloud/src/pqSigning.js";
-import { addPerson, aDayOn, cloudAssertion, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
+import { gavePassport, addPerson, aDayOn, cloudAssertion, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
 const agent = compositeSigner(new Uint8Array(32).fill(7));
 const subAgent = compositeSigner(new Uint8Array(32).fill(11));
@@ -216,6 +216,7 @@ describe("the passport as a W3C credential, the status list and the verifier", (
 
   it("the status list is limited per caller; the delegation cap holds under concurrent registrations", async () => {
     const { RECEIPTS_PER_MINUTE } = await import("../cloud/src/agentPassRoutes.js");
+    await gavePassport(c, "northwind");
     for (let i = 0; i < RECEIPTS_PER_MINUTE; i++) expect((await c.req("GET", "/v1/agents/status-list?company=northwind")).status).toBe(200);
     expect((await c.req("GET", "/v1/agents/status-list?company=northwind")).json).toMatchObject({ code: "rate_limited" });
     const { TenantDb } = await import("../cloud/src/tenant.js");

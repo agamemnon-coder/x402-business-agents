@@ -18,6 +18,7 @@
 // (ClamAV behind a REST front, for example) and refuses on its verdict or its silence (src/ap/avScanner.ts).
 
 import { closedFormat, zipNames } from "./closedFormats.js";
+import { MOST_STREAMS, streamAt } from "./pdfStreams.js";
 
 export type ScanVerdict = { ok: true } | { ok: false; finding: string };
 
@@ -85,15 +86,13 @@ async function scanPdf(bytes: Uint8Array): Promise<ScanVerdict> {
   // in (../ap/fileQuarantine.ts), so a broken part put first must not hide the script, virus or program behind it.
   let unsure: string | null = null, program = false;
   const runs = (b: Uint8Array): boolean => ["program", "macros"].includes(closedFormat(b) ?? "");
+  let end = 0, seen = 0;
+  // Each place the word stands is looked at, also inside what another one began: a text before a stream can hold it too.
   for (let i = text.indexOf("stream"); i >= 0; i = text.indexOf("stream", i + 6)) {
-    if (text.startsWith("endstream", i - 3)) continue;
-    let start = i + 6;
-    if (text[start] === "\r") start++;
-    if (text[start] !== "\n") continue;
-    start++;
-    let j = i - 1;
-    while (j > 0 && /\s/.test(text[j]!)) j--;
-    if (text[j] !== ">" || text[j - 1] !== ">") continue;
+    const at = streamAt(bytes, i);
+    if (!at) continue;
+    if (++seen > MOST_STREAMS) { unsure ??= `a PDF with more than ${MOST_STREAMS} streams, which is not scanned`; break; }
+    const start = at.start, j = at.dictEnd - 1;
     // The stream's dictionary: back from its closing >> to the << that opens it, nested dictionaries counted.
     let depth = 0, k = j, from = -1;
     for (; k > 0 && j - k < 65_536; k--) {
@@ -102,13 +101,14 @@ async function scanPdf(bytes: Uint8Array): Promise<ScanVerdict> {
     if (from < 0) { unsure ??= "a PDF stream whose dictionary cannot be read, which cannot be scanned"; continue; }
     const dictText = text.slice(from, j + 1);
     const names = pdfNames(dictText);
-    const end = text.indexOf("endstream", start);
+    if (end < start) end = text.indexOf("endstream", start);
     if (end < 0) { unsure ??= "a PDF stream without its end, which cannot be scanned"; break; }
-    i = end;
-    if (!names.has("Filter")) { program ||= runs(bytes.subarray(start, end)); continue; }
+    if (!names.has("Filter") && !names.has("F")) { program ||= runs(bytes.subarray(start, end)); continue; }
     const flate = names.has("FlateDecode") || names.has("Fl");
     const otherFilter = ["LZWDecode", "ASCII85Decode", "ASCIIHexDecode", "RunLengthDecode", "LZW", "A85", "AHx", "RL"].some((f) => names.has(f));
-    if (names.has("ObjStm") && (!flate || otherFilter)) { unsure ??= "a PDF object stream under a filter other than Flate, which cannot be scanned"; continue; }
+    if ((names.has("ObjStm") || names.has("First")) && (!flate || otherFilter)) { unsure ??= "a PDF object stream under a filter other than Flate, which cannot be scanned"; continue; }
+    // A filter it does not name itself ("/Filter 9 0 R") is one a reader looks up, and nothing here can say what it is.
+    if (!flate && !otherFilter && !["DCTDecode", "DCT", "JPXDecode", "CCITTFaxDecode", "CCF", "JBIG2Decode"].some((f) => names.has(f))) { unsure ??= "a PDF stream whose filter is not named, which cannot be scanned"; continue; }
     if (!flate || otherFilter) continue; // an image or a font in its own format: no PDF objects inside
     // The stream's own /Length when it is given directly; else up to the end-of-line before endstream (\n, or \r\n
     // when the data does not inflate without its \r: a compressed byte may itself be \r).

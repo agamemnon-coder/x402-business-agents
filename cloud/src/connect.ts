@@ -336,8 +336,9 @@ export async function receivePartnerEvent(sql: Sql, env: ConnectEnv, headers: He
   let ended = 0;
   for (const id of e.data.account_ids.slice(0, 100)) {
     if (typeof id !== "string" || !ACCOUNT_ID.test(id)) continue;
-    const r = await sql.first<{ tenant_id: string }>("SELECT tenant_id FROM oauth_connections WHERE provider = 'airwallex' AND account_ref = ? AND status = 'connected'", [id]);
-    if (r) { await endConnection(sql, r.tenant_id, "airwallex", "provider", now); ended++; }
+    const r = await sql.first<{ tenant_id: string; connected_at: string | null }>("SELECT tenant_id, connected_at FROM oauth_connections WHERE provider = 'airwallex' AND account_ref = ? AND status = 'connected'", [id]);
+    // Sent before this connection was made (a message sent again): it speaks of the one before.
+    if (r && !(Date.parse(r.connected_at ?? "") > at)) { await endConnection(sql, r.tenant_id, "airwallex", "provider", now); ended++; }
   }
   return { ended };
 }
