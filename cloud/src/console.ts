@@ -682,7 +682,7 @@ async function api(path,o){
      paints an error over the sign-in. */""}
   ${/* The passkey was made while this one was under way: the key's own session is over and the person's stands in its place
      (28 Dec 2026: on a slow line the look at the events came back with that 401 and logged out who had just made a passkey). */""}
-  if(r.status===401&&!o.token&&token&&api.swap)await api.swap.then(()=>new Promise((ok)=>setTimeout(ok,0)),()=>{});
+  if(r.status===401&&!o.token&&token&&api.swap)await api.swap.then(()=>{},()=>{});
   if(r.status===401&&!o.token&&token&&S&&S.token!==token){if(gets&&S.slug===slug)return api(path,o);throw new TypeError(t('cs.no_answer'))}
   if(r.status===401&&!o.token&&(S||sessionEnded)){if(S){notice=endedWords();keepPage();sessBarOff();forget();S=null;ME=null;sessionEnded=true;go('#/sign-in')}throw new Expired('signed out')}
   if(o.raw){if(!r.ok){const j=await r.json().catch(()=>({error:r.statusText}));
