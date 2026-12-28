@@ -19,7 +19,8 @@ export interface EngineEvent {
   actor: string;
   event: string;
   subject: string | null;
-  fields: Record<string, string | number | boolean | null>;
+  /** Plain values; two are not: a list of codes (ap.checks), and what was read of an invoice (claude.read `fields`). */
+  fields: Record<string, string | number | boolean | null | string[] | Record<string, string>>;
 }
 
 /** An audit row as the ledger keeps it (src/audit/log.ts); the chain's hashes are not needed here. */
@@ -81,6 +82,43 @@ const lastRequest = (v: unknown): string | undefined => {
 };
 /** Why Claude was not asked (src/engine/budget.ts): one of these words, nothing else. */
 const CAPPED = new Set(["switch_off", "no_key", "action_budget", "company_cap", "pool_day_cap", "address_cap", "all_time_cap", "busy", "pilot_allowance", "company_off"]);
+/** The document an event is about, as the subjects of its reader's rows name it: the first 16 of its SHA-256. */
+const doc = (v: unknown): string | undefined => (typeof v === "string" && /^[0-9a-f]{64}$/.test(v) ? v.slice(0, 16) : undefined);
+/** A count, or milliseconds: a whole number from 0. */
+const whole = (v: unknown): number | undefined => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : undefined);
+/** Tokens in (what was read from and written to the cache counted, as GET /v1/sandbox/claude does) and out; absent when no call was billed. */
+const tokens = (v: unknown): { in?: number; out?: number } => {
+  const u = (v && typeof v === "object" ? v : {}) as Payload, got = ["input", "cache_read", "cache_write"].map((k) => whole(u[k]) ?? 0).reduce((a, b) => a + b, 0), out = whole(u.output) ?? 0;
+  return got + out > 0 ? { in: got, out } : {};
+};
+/** The lists and the readings made here, of parts held to their form: the only values of an event that are not plain. */
+const made = new WeakSet<object>();
+const ours = <T extends object>(v: T): T => { made.add(v); return v; };
+/** Finding codes, or a check's: short names code gives, never a sentence. */
+const list = (v: unknown): string[] | undefined => (Array.isArray(v) ? ours([...new Set(v.filter((x): x is string => typeof x === "string" && /^[A-Za-z][A-Za-z_.-]{1,39}$/.test(x)))].slice(0, 40)) : undefined);
+/** A VAT number in its country's own form (at most 14 characters, shorter than any IBAN); masked() would take a German one for the start of an IBAN. */
+const VAT = /^(?:ATU\d{8}|BE[01]\d{9}|BG\d{9,10}|CY\d{8}[A-Z]|CZ\d{8,10}|DE\d{9}|DK\d{8}|(?:EE|EL|GR|PT)\d{9}|ES[A-Z0-9]\d{7}[A-Z0-9]|(?:FI|HU|LU|MT|SI)\d{8}|FR[A-Z0-9]{2}\d{9}|(?:HR|IT|LV)\d{11}|IE\d[A-Z0-9]\d{5}[A-Z]{1,2}|LT(?:\d{9}|\d{12})|NL\d{9}B\d{2}|(?:PL|SK)\d{10}|RO\d{2,10}|SE\d{12}|GB(?:\d{9}|\d{12}))$/;
+/**
+ * What was read of an invoice, field by field (28 Dec 2026): only a row whose output has an invoice's shape (never a label or
+ * a note, which are words), only these fields, each held to its own form or masked. The account is its last four, always.
+ */
+const READ_TEXT = { vendor: 80, invoice_no: 40, reference: 60 } as const;
+function readFields(output: unknown): Record<string, string> | undefined {
+  if (!output || typeof output !== "object" || Array.isArray(output)) return undefined;
+  const o = output as Payload, out: Record<string, string> = {}, text = (k: string) => (typeof o[k] === "string" ? (o[k] as string).replace(/[\p{C}\s]+/gu, " ").trim() : "");
+  if (!["vendor", "invoice_no", "total", "iban"].every((k) => typeof o[k] === "string")) return undefined;
+  const keep = (k: string, v: string | undefined) => { if (v) out[k] = v; };
+  for (const [k, max] of Object.entries(READ_TEXT)) keep(k, masked(text(k), max));
+  const vat = text("vat_id").replace(/[\s.-]/g, "").toUpperCase();
+  keep("vat_id", VAT.test(vat) ? vat : masked(text("vat_id"), 40));
+  for (const k of ["issue_date", "due_date"]) if (/^\d{4}-\d{2}-\d{2}$/.test(text(k))) keep(k, text(k));
+  if (/^[A-Z]{3}$/.test(text("currency"))) keep("currency", text("currency"));
+  // An amount below ten million as it was read; anything longer could be an account number, so it is masked like one.
+  for (const k of ["subtotal", "tax", "total"]) keep(k, /^-?\d{1,7}(?:\.\d{1,2})?$/.test(text(k)) ? text(k) : masked(text(k), 24));
+  keep("iban", text("iban").replace(/[^A-Za-z0-9]/g, "").slice(-4));
+  if (/^[A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?$/.test(text("bic"))) keep("bic", text("bic"));
+  return ours(out);
+}
 const transfer: Pick = (p) => ({ ...money(p.amount), status: p.status, request_id: p.request_id });
 const conversion: Pick = (p) => ({ ...money(p.buy), request_id: p.request_id });
 const fee: Pick = (p) => money(p.fee);
@@ -90,8 +128,11 @@ const EVENTS: Record<string, Pick> = {
   // 18 Dec 2026: where it came from (upload, email, api…), one word, so the console can say "new invoice by mail".
   // 22 Dec 2026: an unread PDF read again has a second row. The console opens a card for each row that names its source, so
   // that one says read_again instead: one invoice, one card (the audit row itself keeps the source).
-  "ap.received": (p) => ({ status: p.status, read_by: p.read_by, amount: p.total, currency: p.currency, findings: codes(p.findings), read_again: p.read_again === true ? true : undefined, practice: p.practice === true ? true : undefined,
+  "ap.received": (p) => ({ doc: doc(p.doc_sha256), ms: whole(p.ms), status: p.status, read_by: p.read_by, amount: p.total, currency: p.currency, findings: codes(p.findings), read_again: p.read_again === true ? true : undefined, practice: p.practice === true ? true : undefined,
     source: p.read_again !== true && typeof p.source === "string" && /^[a-z_]{1,20}$/.test(p.source) ? p.source : undefined }),
+  // 28 Dec 2026: a document taken in, before anything is asked of anyone; and what code's own checks said of it.
+  "ap.filed": (p) => ({ doc: doc(p.doc_sha256), key: typeof p.key === "string" && /^[A-Za-z0-9_.:-]{1,120}$/.test(p.key) ? p.key : undefined, pages: whole(p.pages), words: whole(p.words), bytes: whole(p.bytes), ms: whole(p.ms) }),
+  "ap.checks": (p) => ({ doc: doc(p.doc_sha256), passed: list(p.passed), failed: list(p.failed), noted: list(p.noted), ms: whole(p.ms) }),
   "ap.status": (p) => ({ status: p.to, from: p.from, proposal_id: p.proposal_id }),
   "ap.paid_elsewhere": copy("how"),
   "ap.paid_elsewhere_reopened": copy("how"),
@@ -129,9 +170,9 @@ const EVENTS: Record<string, Pick> = {
   "payee.adopted": NONE,
   "payee.added": copy("currency"),
   // Claude (src/claude): which model, whether its answer or the fallback was used, the request and its cost.
-  "claude.read": (p) => ({ source: "claude", model: p.model, request_id: p.request_id, cost_usd_micros: p.cost_usd_micros }),
+  "claude.read": (p) => ({ source: "claude", model: p.model, request_id: p.request_id, cost_usd_micros: p.cost_usd_micros, ...tokens(p.usage), ms: whole(p.latency_ms), fields: readFields(p.output) }),
   // 21 Nov 2026: a call Claude answered but whose answer was not used still cost: its request id and cost, when it had them.
-  "claude.fallback": (p) => ({ source: "fallback", model: p.model, request_id: p.request_id, cost_usd_micros: p.cost_usd_micros }),
+  "claude.fallback": (p) => ({ source: "fallback", model: p.model, request_id: p.request_id, cost_usd_micros: p.cost_usd_micros, ...tokens(p.usage), ms: whole(p.latency_ms), fields: readFields(p.output) }),
   "claude.rejected": copy("model"),
   "document.injection_flagged": NONE,
   // A call on its way: written just before it is sent (by the reader with its role, by an agent with its turn). It says
@@ -144,13 +185,13 @@ const EVENTS: Record<string, Pick> = {
   // 15 Nov (/try's agent trace): how many fields the input has (0 for the Checker's six lookups, which take none; never
   // a name or a value), and whether code refused the call.
   "agent.tool": (p) => ({
-    agent: p.agent, tool: p.tool, turn: p.turn, model: p.model, request_id: p.request_id, ms: p.ms, answer: firstSentence(p.result, 160),
+    agent: p.agent, role: p.role, tool: p.tool, turn: p.turn, model: p.model, request_id: p.request_id, ms: p.ms, answer: firstSentence(p.result, 160),
     inputs: inputKeys(p.input), refused: typeof p.blocked_by === "string" && p.blocked_by ? true : undefined,
   }),
   "agent.said": (p) => ({ agent: p.agent, turn: p.turn, model: p.model, text: masked(p.text, 600) }),
   "agent.nudged": (p) => ({ agent: p.agent, reason: masked(p.reason, 160) }),
   // 15 Nov: each Claude call's own time in ms, in turn order ("812,640"), from the run's measurement (claude_ms).
-  "agent.run": (p) => ({ ...copy("agent", "model", "status", "turns", "cost_usd_micros", "latency_ms")(p), request_id: lastRequest(p.request_ids), claude_ms: msList(p.claude_ms) }),
+  "agent.run": (p) => ({ ...copy("agent", "role", "model", "status", "turns", "cost_usd_micros", "latency_ms")(p), request_id: lastRequest(p.request_ids), claude_ms: msList(p.claude_ms), ...tokens(p.tokens), ms: whole(p.latency_ms) }),
   // The agents' decisions (src/ap/checkerAgent.ts, src/ap/coderAgent.ts, src/ap/payerAgent.ts; task A6): who decided,
   // the agent's one-line reason (masked, its first sentence), what code required, enforced or overrode, and the request
   // that gave the answer. The codes of code's findings, never their words; never the payment's terms.
@@ -315,6 +356,9 @@ const EVENTS: Record<string, Pick> = {
 
 const isValue = (v: unknown): v is string | number | boolean | null => v === null || typeof v === "string" || typeof v === "number" || typeof v === "boolean";
 
+/** The two that are not plain, and only as list() and readFields() made them: an object out of a payload never passes. */
+const isMore = (v: unknown): v is string[] | Record<string, string> => typeof v === "object" && v !== null && made.has(v);
+
 /** An audit row as a page may show it: the event's own short list of fields, and only values that are plain. */
 export function publicEvent(row: EventRow): EngineEvent {
   const pick = Object.hasOwn(EVENTS, row.event) ? EVENTS[row.event] : undefined;
@@ -325,7 +369,7 @@ export function publicEvent(row: EventRow): EngineEvent {
       const parsed: unknown = JSON.parse(row.payload_json);
       if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) payload = parsed as Payload;
     } catch { /* a payload that does not parse carries nothing */ }
-    for (const [k, v] of Object.entries(pick(payload))) if (isValue(v)) fields[k] = v;
+    for (const [k, v] of Object.entries(pick(payload))) if (isValue(v) || isMore(v)) fields[k] = v;
   }
   return { seq: row.seq, ts: row.ts, actor: row.actor, event: row.event, subject: pick ? row.subject : null, fields };
 }

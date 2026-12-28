@@ -100,6 +100,14 @@ export class ActionBudgetSpent extends Error { readonly ofTheRequest = true; }
 /** An agent's call that was not sent because the company turned Claude off meanwhile: the agent's run ends, and code decides, labelled. */
 class CompanyOff extends Error {}
 
+type Params = { model: string; max_tokens: number; system?: unknown; tools?: unknown; messages: unknown; fallbacks?: unknown; output_config?: Record<string, unknown> };
+const fits = new WeakMap<object, (params: Params) => boolean>();
+/**
+ * Whether a turn of an agent may be announced (claude.asking, 28 Dec 2026): it runs in the cloud's engine, on a client
+ * within an action's budget, and the call fits what the action has left, so it is sent. Any other client: false.
+ */
+export const announces = (client: Anthropic, params: { model: string; max_tokens: number; system?: unknown; tools?: unknown; messages: unknown }): boolean => fits.get(client)?.(params) ?? false;
+
 /**
  * An agent's client within one action's budget (task A6): every call's max_tokens is held to `maxTokens`, and before it
  * is sent its worst case (worstCaseMicros, over every model that may answer it when a server-side fallback is asked for)
@@ -108,15 +116,18 @@ class CompanyOff extends Error {}
  * here because the company turned Claude off (tryClaudeClient `stop`) cost nothing: its worst case is given back.
  */
 export function budgetedClient(inner: Anthropic, budget: Budget, maxTokens = AGENT_MAX_TOKENS, effort: "low" | "medium" | "high" = AGENT_EFFORT, about?: string): Anthropic {
-  type Params = { model: string; max_tokens: number; system?: unknown; tools?: unknown; messages: unknown; fallbacks?: unknown; output_config?: Record<string, unknown> };
-  const create = async (params: Params, options?: unknown): Promise<unknown> => {
+  /** The request as it is sent, and the most it can cost. */
+  const made = (params: Params) => {
     // Haiku 5.5 thinks by default; a visitor waits on every turn, so the engine's Haiku agents answer without it
     // (accepted at effort high or below). Other models keep their adaptive thinking.
     const req = { ...params, max_tokens: Math.min(params.max_tokens, maxTokens), output_config: { ...(params.output_config ?? {}), effort },
       ...(params.model.startsWith("claude-haiku") ? { thinking: { type: "disabled" } } : {}) };
     const chars = promptSize(JSON.stringify([req.system ?? null, req.tools ?? null, req.messages]));
     const models = req.fallbacks ? [req.model, ...Object.keys(PRICES)] : [req.model];
-    const worst = Math.max(...models.map((m) => worstCaseMicros(m, req.max_tokens, chars)));
+    return { req, worst: Math.max(...models.map((m) => worstCaseMicros(m, req.max_tokens, chars))) };
+  };
+  const create = async (params: Params, options?: unknown): Promise<unknown> => {
+    const { req, worst } = made(params);
     if (!(worst <= budget.left())) throw new ActionBudgetSpent(`action_budget: the next call could cost up to ${worst} micro-USD and the action has ${Math.max(0, budget.left())} left`);
     budget.spend(worst);
     const c = typeof inner.withOptions === "function" ? inner.withOptions({ maxRetries: 0 }) : inner;
@@ -131,6 +142,7 @@ export function budgetedClient(inner: Anthropic, budget: Budget, maxTokens = AGE
     }
   };
   const wrapped = { beta: { messages: { create } }, withOptions: (): Anthropic => wrapped as unknown as Anthropic };
+  if (!isStandIn(inner)) fits.set(wrapped, (params) => made(params).worst <= budget.left());
   // A stand-in script stays a stand-in through the budget (src/claude/models.ts markStandIn); a live client is never marked.
   return (isStandIn(inner) ? markStandIn(wrapped) : wrapped) as unknown as Anthropic;
 }

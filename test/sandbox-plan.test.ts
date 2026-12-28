@@ -105,6 +105,14 @@ describe("a plan, then one at a time", () => {
     expect((await ask({ ...of, at: 3 })).status).toBe(400);
   }, 60_000);
 
+  it("asked beside each other, the read model holds all of them once the last has answered", async () => {
+    const p = await ask({ pack: "month_end", n: 4, plan: true }), of = { pack: "month_end", n: 4, seed: p.json.seed as string };
+    const out = await Promise.all((p.json.plan as PlannedInvoice[]).map((x) => ask({ ...of, at: x.k })));
+    const ids = out.map((r) => (r.json.filed as Filed[])[0]!.invoice!.id);
+    expect(new Set(ids).size).toBe(4);
+    for (const id of ids) expect(await c.env.sql.first("SELECT id FROM invoices WHERE tenant_id = ? AND id = ?", [A.id, id]), id).toBeTruthy();
+  }, 60_000);
+
   it("a typed invoice's answer names its document the way the events do", async () => {
     const r = await c.req("POST", "/v1/sandbox/invoices", { key: A.key, body: { supplier: { name: "Made Up Paper", iban: TEST_IBANS[0]!.iban }, invoice_no: "MP-1", issue_date: "2026-11-01", due_date: "2026-12-31", lines: [{ description: "Paper", quantity: 2, unit_price: "40.00" }], made_up: true } });
     expect(r.status, JSON.stringify(r.json)).toBe(201);

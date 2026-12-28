@@ -276,6 +276,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       guardPaused: async () => { const h = await host(); return frozenForRows(h.guardPaused(), (await engines.get(tenantId)!).otherLedger); },
       alarmPause: async (a) => (await host()).alarmPause(a),
       sync: async () => (await host()).sync(),
+      syncBeside: async () => (await host()).syncBeside(),
       booksPlan: async () => { const h = await host(); return (await engines.get(tenantId)!).books.actions(h).booksPlan(); },
       booksRepair: async (a) => { const h = await host(); return (await engines.get(tenantId)!).books.actions(h).booksRepair(a); },
       events: async (after, limit) => (await host()).events(after, limit),

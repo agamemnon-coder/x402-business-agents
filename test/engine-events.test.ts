@@ -64,7 +64,7 @@ describe("the agents' events on a page", () => {
       cost_usd_micros: 4210, latency_ms: 2100, from_seq: 4, run_id: "run_1", tokens: { input: 1000, output: 200 }, claude_ms: [700], claude_calls: [], request_ids: ["req_011"],
     });
     // Task A6: with the request id of the call that gave the answer.
-    expect(f).toEqual({ agent: "checker", model: "claude-haiku-4-5", status: "done", turns: 3, cost_usd_micros: 4210, latency_ms: 2100, request_id: "req_011", claude_ms: "700" });
+    expect(f).toEqual({ in: 1000, out: 200, ms: 2100, agent: "checker", model: "claude-haiku-4-5", status: "done", turns: 3, cost_usd_micros: 4210, latency_ms: 2100, request_id: "req_011", claude_ms: "700" });
   });
 
   it("ap.checker_decided: who decided and what code required; the codes of code's findings, never their words; the agent's reason and code's why, masked (task A6)", () => {

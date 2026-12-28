@@ -69,6 +69,7 @@ import type { CorrectionFields } from "../lib/correctionFields.js";
 import { creditedInvoiceNo } from "./creditNo.js";
 import { isPdf, pdfText, type PdfRead, PdfNotRead } from "./pdfText.js";
 import { cutOffSays, weighHidden } from "./cutOff.js";
+import { passedChecks } from "./passedChecks.js";
 import type { HiddenText } from "./pdfHidden.js";
 import { documentText, einvoiceText } from "./docText.js";
 import { looksLikeXml } from "./peppol.js";
@@ -351,6 +352,8 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
 }
 
 async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth: number, opts: IngestOptions, at: { filed?: string }, stopped?: string): Promise<IngestResult> {
+  // 28 Dec 2026: how long the work took, by a clock that runs (`now` below stands still at the start, and so do the rows that carry it).
+  const began = performance.now(), since = (from: number) => Math.max(0, Math.round(performance.now() - from));
   if (doc.bytes.length > MAX_DOCUMENT_BYTES) throw new Error(`${doc.filename} is larger than ${MAX_DOCUMENT_BYTES / 1024 / 1024} MB; nothing was filed`);
   if (isEml(doc)) {
     // An e-mail is opened once: an e-mail inside it is not opened again (red team G).
@@ -447,6 +450,15 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
   }
 
   at.filed = sha;
+  // Taken in, before anything is asked (28 Dec 2026; docs/engine-events.md): once for a document, never for one that was on file.
+  let taken = !!known;
+  const takenIn = (pages: number | undefined, words: string): void => {
+    if (taken) return;
+    taken = true;
+    const key = doc.meta?.practice_key;
+    audit(db, "system", "ap.filed", sha, { doc_sha256: sha, source: doc.source, ...(key ? { key } : {}), ...(pages === undefined ? {} : { pages }), words: words.split(/\s+/).filter(Boolean).length, bytes: bytes.length, ms: since(began) }, (deps.now ?? (() => new Date()))());
+  };
+  let pages: number | undefined;
   let text = "";
   let hidden: HiddenText[] = [];
   let whole: string | undefined;
@@ -464,6 +476,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     const read: PdfRead = own ? { text: fewMarks(own.text), pages: 1 } : await pdfText(bytes, { ledger: db });
     if (own?.long) partly = notReadInFull(own.long);
     text = read.text;
+    pages = read.pages;
     hidden = read.hidden ?? [];
     whole = read.whole;
     layered = read.layered === true;
@@ -476,6 +489,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     } else if (!text && !peppol) {
       // A scan (or a photo): read by a model as pages, twice, within the limits; otherwise it waits for a person.
       const why = scanRefusal(db, deps.reader, bytes, read.pages, now);
+      takenIn(read.pages, "");
       scan = why ? null : await readScan(db, deps.reader, bytes, sha, read.pages, EXPENSE_ACCOUNTS, now);
       if (!scan) noText = `needs a person: there is no text in this PDF (a scan)${why ? `; ${why}` : ", and no model reading of it came back"}`;
       const long = scan && pastBounds(scan.transcription ?? "");
@@ -521,6 +535,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     addMailWarning(db, sha, markedMail(db, doc.mail?.warning), now);
     noteDiscount(db, sha, text);
   }
+  takenIn(pages, text);
   // On record as this mail's notice, so the same mail read again is not a new one (src/policy/debitHold.ts).
   for (const c of told) noteCollects(db, sha, c, message, now);
   // Points where a test may stop the process (src/policy/saga.ts checkpoint); in a live run they do nothing.
@@ -603,6 +618,16 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     }
     return { c, findings };
   };
+  // What code's own checks said, as soon as they ran (28 Dec 2026): the page need not wait for an agent to see it. They run
+  // again right before the invoice is stored; that is written only when it says something else.
+  let lastSaid = "";
+  const checksRun = (): CodeChecks => {
+    const from = performance.now(), run = codeChecks(), ms = since(from), codes = (warn: boolean) => [...new Set(run.findings.filter((f) => (f.level === "warn") === warn).map((f) => f.code))];
+    const passed = run.c ? passedChecks(reading, run.findings.map((f) => f.code), { pdf: !peppol && !scan && !!text, sender: meta?.sender_auth ?? meta?.mail_auth }) : [], failed = codes(false), noted = codes(true), all = JSON.stringify([passed, failed, noted]);
+    if (all !== lastSaid) audit(db, "system", "ap.checks", sha, { doc_sha256: sha, passed, failed, noted, ms }, (deps.now ?? (() => new Date()))());
+    lastSaid = all;
+    return run;
+  };
   // KIT11_AP_AGENTS=on: the Checker agent decides on the case first. Code's checks then run as always, right before the
   // invoice is filed, and the agent's decision is enforced against them: it can make the outcome stricter, never looser.
   const gl = glFor(db, reading, readBy);
@@ -612,12 +637,12 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
   const earlyId = again ?? newId();
   // Only when code's own checks would let it be booked: the Checker can make an outcome stricter, never looser, so an
   // invoice code holds is never coded early (and costs nothing).
-  const first = agentsFor(deps) && !canary && !stopped && cls.kind === "invoice" ? codeChecks() : null;
+  const first = agentsFor(deps) && !canary && !stopped && cls.kind === "invoice" ? checksRun() : null;
   const early = first && bookable({ status: statusOf(first.findings), findings: first.findings, total: reading.total }) ? startCoder(db, {
     id: earlyId, reading, vendor: reading.vendor, gl_account: gl.account, gl_rule: gl.rule, cost_centre: AP_COST_CENTRE, received_at: now.toISOString(),
   } as ApInvoiceRow, checkText, { client: deps.coder, now: deps.now }) : null;
-  const ran = agentsFor(deps) && !canary && !stopped ? await askChecker(db, deps, sha, first ?? codeChecks(), undefined, again && !noText ? "reading" : undefined) : null;
-  const checked = codeChecks();
+  const ran = agentsFor(deps) && !canary && !stopped ? await askChecker(db, deps, sha, first ?? checksRun(), undefined, again && !noText ? "reading" : undefined) : null;
+  const checked = checksRun();
   const agent = ran ? enforced(ran, checked) : null;
   // Read again: what Claude said against it unread stands until Claude itself answers on its text (standingWords).
   const said = again ? standingWords(db, again, agent?.out) : null;
@@ -651,6 +676,8 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
   audit(db, "system", "ap.received", id, {
     doc_sha256: sha, filename: doc.filename.slice(0, 200), source: doc.source, doc_kind: kind, classified_by: cls.by, read_by: readBy, vendor: reading.vendor, invoice_no: reading.invoice_no,
     total: reading.total, currency: reading.currency, status, findings: findings.map((x) => ({ code: x.code, level: x.level })) as unknown as Json,
+    // From taking it in until its state was known, by a clock that runs; this row's own time is when it came in.
+    ms: since(began),
     // The second row of one invoice, which arrived once: whoever lists or counts what came in leaves it out.
     ...(again ? { read_again: true } : {}),
     // A practice invoice Purser made for a pilot (host.ts ingest): the console opens no "new invoice by e-mail" card for it.

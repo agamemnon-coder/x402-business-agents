@@ -3,7 +3,7 @@
 // stays strictly one at a time, and a copy is held whichever of the two is ready first.
 import { describe, expect, it } from "vitest";
 import { inLanes, GENERATE_LANES } from "../cloud/src/sandboxRoutes.js";
-import { PILOT_CLAUDE_CAPS } from "../cloud/src/pilotReads.js";
+import { PILOT_CLAUDE_CAPS, PILOT_INFLIGHT_EACH } from "../cloud/src/pilotReads.js";
 import { SAMPLES } from "../cloud/src/engine/samples.gen.js";
 import { useDocStore } from "../src/ap/docStore.js";
 import type { Asker } from "../src/ap/read.js";
@@ -22,7 +22,7 @@ const guard: ActGuard = { blocked: async () => "off in this test: the simulated 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** An engine whose stand-in Claude takes `ms` per action and says how many were open at once, and what each settled to. */
-async function company(ms: (n: number) => number, o: { sandbox?: boolean; busy?: () => boolean } = {}) {
+async function company(ms: (n: number) => number, o: { sandbox?: boolean; busy?: () => boolean; feed?: (db: import("../src/db/open.js").DB) => Promise<void> } = {}) {
   const db = openDb(":memory:"), kept = new Map<string, Buffer>(), seen = { open: 0, most: 0, log: [] as string[], settled: [] as number[], spare: 0 };
   useDocStore(db, { put: (sha, bytes) => { kept.set(`mem:${sha}`, Buffer.from(bytes)); return `mem:${sha}`; }, get: (p) => kept.get(p)! });
   const rail = new RoutedRail(new FakeAirwallex() as unknown as Rails3, new FakeAirwallex() as unknown as Rails3, memoryActStore(), guard);
@@ -50,7 +50,7 @@ async function company(ms: (n: number) => number, o: { sandbox?: boolean; busy?:
   const host = new EngineHost({
     db, reader: parserOnly, rails: { rail, sim: rail, get batches() { return rail.batches; } } as never, claude, earlyPayer: true,
     payeeVerifier: () => new ActVerifier(Object.assign(new FakePayeeNames(), { confirmAll: true }), guard, () => undefined), ...(o.sandbox === false ? {} : { sandbox: { ibanAllowed: isTestIban } }),
-    rp: { rpId: "engine.example.invalid", origin: "https://engine.example.invalid" }, company: { name: "Pilot Co", lang: "en" }, vault: null, feed: null, samples: SAMPLES,
+    rp: { rpId: "engine.example.invalid", origin: "https://engine.example.invalid" }, company: { name: "Pilot Co", lang: "en" }, vault: null, feed: o.feed ?? null, samples: SAMPLES,
   });
   await host.seed();
   seen.most = 0; seen.log.length = 0; seen.settled.length = 0;
@@ -142,8 +142,39 @@ describe("practice invoices filed beside each other", () => {
   }, 30_000);
 });
 
+describe("practice invoices filed one at a time, in three lanes (POST /v1/sandbox/generate { at })", () => {
+  it("the fastest answers before the slowest ends, the next starts then, and the last one feeds the read model once for all", async () => {
+    let told: string[] = [], feeds = 0;
+    const { host, seen } = await company((k) => [2500, 60, 250, 60][k - 1] ?? 10, { feed: async (d) => { feeds++; told = (d.prepare("SELECT invoice_no AS n FROM ap_invoices").all() as { n: string }[]).map((r) => r.n); } });
+    const xs = batch(6, "rolling").slice(0, 4), log: string[] = [];
+    feeds = 0;
+    // As the route does for each: filed, then the read model, unless others are still being read.
+    await inLanes([0, 1, 2, 3], 3, () => [], async (k) => { log.push(`asked ${k}`); await file(host, xs[k]!); await host.syncBeside(); log.push(`answered ${k}`); });
+    expect(log.indexOf("answered 1")).toBeLessThan(log.indexOf("answered 0")); expect(log.indexOf("asked 3")).toBe(log.indexOf("answered 1") + 1);
+    expect(log.at(-1)).toBe("answered 0"); expect(log.indexOf("answered 3")).toBeLessThan(log.indexOf("answered 0"));
+    expect(seen.most).toBe(3); expect(feeds).toBe(1);
+    expect(told.sort()).toEqual(xs.map((x) => x.invoiceNo).sort());
+    // The Payers early only then (the reserve above holds that none is asked while one is still read).
+    await host.earlySettled();
+    expect(seen.spare).toBeGreaterThan(0);
+  }, 30_000);
+
+  it("an action asked meanwhile keeps its place: it runs before what is filed after it, and the read model is fed after both", async () => {
+    let feeds = 0;
+    const { host, seen } = await company((k) => (k === 1 ? 200 : 20), { feed: async () => { feeds++; } }), [a, b, own, later] = batch(6, "place");
+    feeds = 0;
+    const one = (i: SandboxInvoice) => file(host, i).then(() => host.syncBeside());
+    const first = [one(a!), one(b!)], mine = host.fileSandbox(own!), after = one(later!);
+    await Promise.all([...first, mine, after]);
+    expect(seen.log.filter((x) => x.startsWith("start"))).toEqual(["start engine.practice", "start engine.practice", "start engine.upload", "start engine.practice"]);
+    expect(seen.log[seen.log.indexOf("start engine.upload") + 1]).toBe("end engine.upload");
+    expect(feeds).toBe(1);
+  }, 30_000);
+});
+
 describe("the lanes of one request (cloud/src/sandboxRoutes.ts)", () => {
-  it("are fewer than the Claude actions the pilots may have open together", () => {
+  it("are fewer than the Claude actions the pilots may have open together, and no more than one company may have", () => {
+    expect(GENERATE_LANES).toBeLessThanOrEqual(PILOT_INFLIGHT_EACH);
     expect(GENERATE_LANES).toBeLessThan(PILOT_CLAUDE_CAPS.max_inflight);
   });
   it("run each item once, at most so many at a time, and an item only after what it waits for", async () => {

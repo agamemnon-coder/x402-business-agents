@@ -396,6 +396,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     guardPaused: async () => frozenForRows(host.guardPaused(), otherLedger),
     alarmPause: async (a) => host.alarmPause(a),
     sync: async () => kept(host.sync()),
+    syncBeside: async () => kept(host.syncBeside()),
     ...books.actions(host),
     events: async (after, limit) => host.events(after, limit),
     newestEvent: async () => host.newestEvent(),

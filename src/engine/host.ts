@@ -24,6 +24,7 @@ import { feeReserveFor } from "../payouts/plan.js";
 import { readIsAi } from "../lib/aiMark.js";
 import { toCents } from "../lib/money.js";
 import { limitRule, payableAccount, statusOf, type Finding } from "../ap/checkerCore.js";
+import { supplierChecks } from "../ap/passedChecks.js";
 import { CFO_FINDINGS } from "../policy/simulate.js";
 import { aloneLimit, fxMarkupLimitBps, getSetting, setSetting } from "../world/settings.js";
 import { setSystemDefaultAloneLimit, TRIAL_DEFAULT_LABEL } from "../policy/aloneLimit.js";
@@ -615,14 +616,7 @@ const HELD: ReadonlySet<string> = new Set(["needs_review", "needs_vendor", "bloc
 const UNOPENED: FindingView = { level: "block", code: "reading_unopened", message: "what was read of this invoice is kept encrypted and does not open now: no payment of it is filed until it does. A payment filed before goes by its own signed terms. Its amount and supplier are shown as they were filed" };
 
 /** The checks examine() (src/ap/checkerCore.ts) ran on an invoice that left no finding: InvoiceView.checks_passed. */
-function checksPassed(inv: ApInvoiceRow): NonNullable<InvoiceView["checks_passed"]> {
-  if (inv.unopened) return [];
-  const codes = new Set(inv.findings.map((f) => f.code));
-  const out: NonNullable<InvoiceView["checks_passed"]> = [];
-  if (inv.vendor && inv.invoice_no && !["duplicate", "possible_duplicate", "rejected_before", "negotiated_before", "direct_debit", "old_invoice", "rejected_renumbered", "credited_by_note"].some((c) => codes.has(c))) out.push("not_paid_before");
-  if (inv.vendor && payableAccount(inv.reading) !== null && !codes.has("possible_fraud") && !codes.has("new_supplier") && !codes.has("account_denied") && !codes.has("account_denied_before")) out.push("bank_on_file", "known_supplier");
-  return out;
-}
+const checksPassed = (inv: ApInvoiceRow): NonNullable<InvoiceView["checks_passed"]> => (inv.unopened ? [] : supplierChecks(inv, new Set(inv.findings.map((f) => f.code))));
 
 /** Where things stand after the payments were followed, booked, archived and fed. */
 export interface Settled {
@@ -944,8 +938,10 @@ export class EngineHost {
     }
     const g = this.group;
     g.open++;
+    this.besideOpen++;
     const run = g.start.then(() => fn(g));
     const left = (): void => {
+      this.besideOpen--;
       if (--g.open > 0) return;
       if (this.group === g) this.group = null;
       g.end();
@@ -955,6 +951,20 @@ export class EngineHost {
     };
     run.then(left, left);
     return run;
+  }
+
+  /** Practice invoices asked for and not done yet, over every group. */
+  private besideOpen = 0;
+  /** A sync that waits for its turn, asked for by syncBeside: shared by those who ask before it begins. */
+  private quiet: Promise<Settled> | null = null;
+  /**
+   * The read model fed after a practice invoice filed one at a time (28 Dec 2026, POST /v1/sandbox/generate { at }). While
+   * others of them are still being read it answers at once: a sync is an action like any other, so it would wait for all of
+   * them, and what is asked next would wait behind it. Whoever ends last asks for the sync, once for all of them.
+   */
+  syncBeside(): Promise<Settled | null> {
+    if (this.besideOpen > 0) return Promise.resolve(null);
+    return this.quiet ??= this.act(() => { this.quiet = null; return this.settle(null); });
   }
 
   private earlies: Promise<void> = Promise.resolve();
@@ -1216,12 +1226,12 @@ export class EngineHost {
   // `source`: where a document filed before came from (filedDoc): an e-mail's PDF is no .eml.
   // `readKey`: the reservation it was first filed under, when that is not its own hash (an e-mail's: its PDFs share the
   // .eml's, kept with each as read_key), so a second reading is the same read of the allowance, not another one.
-  private async ingest(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; source?: IncomingDocument["source"] }, opts: IngestOptions & { practice?: boolean; task?: string; readKey?: string; group?: Beside; carry?: Carry } = {}): Promise<UploadResult> {
+  private async ingest(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; source?: IncomingDocument["source"] }, opts: IngestOptions & { practice?: boolean; /** Which practice invoice it is, so a page finds it in the events (ap.filed). */ practiceKey?: string; task?: string; readKey?: string; group?: Beside; carry?: Carry } = {}): Promise<UploadResult> {
     const { db } = this.deps;
     const bytes = Buffer.isBuffer(doc.bytes) ? doc.bytes : Buffer.from(doc.bytes.buffer, doc.bytes.byteOffset, doc.bytes.byteLength);
     this.pdfOnly(bytes, doc.filename);
     this.roomFor(sha256(bytes));
-    const { practice, task = practice ? "engine.practice" : "engine.upload", readKey, group, carry, ...inbox } = opts;
+    const { practice, practiceKey, task = practice ? "engine.practice" : "engine.upload", readKey, group, carry, ...inbox } = opts;
     // Its number is held while it is read, so two read beside each other never start on the same one.
     const ids: string[] = [];
     const newId = (): string => { const id = nextApId(db, this.heldIds); this.heldIds.add(id); ids.push(id); return id; };
@@ -1229,7 +1239,7 @@ export class EngineHost {
     const eml = /\.eml$/i.test(doc.filename) || doc.mime === "message/rfc822";
     const out = await this.withClaude(`${task}:${key}`, (reader, agents) =>
       // Task A6: the Checker decides on the invoice as it is read, and the Coder codes it before its accrual is booked.
-      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true, readsAgain: true, newId, ...(this.deps.maxDocuments === undefined ? {} : { keepsRefused: false as const }), ...(this.deps.keep ? { keep: this.deps.keep } : {}) }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: doc.source ?? (eml ? "email" : "upload"), ...(carry?.mail ? { mail: carry.mail } : {}), ...(carry?.message ? { message: carry.message } : {}), ...(carry?.collects ? { collects: carry.collects } : {}), meta: { ...carry?.meta, ...(typeof doc.sender_auth === "string" ? { sender_auth: doc.sender_auth.slice(0, 200) } : {}), ...(task === "engine.upload" ? {} : { read_task: task }), ...(practice ? { practice: "yes" } : {}), ...(eml ? { read_key: key } : {}) } }, 0, inbox), !!group).finally(() => { for (const id of ids) this.heldIds.delete(id); });
+      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true, readsAgain: true, newId, ...(this.deps.maxDocuments === undefined ? {} : { keepsRefused: false as const }), ...(this.deps.keep ? { keep: this.deps.keep } : {}) }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: doc.source ?? (eml ? "email" : "upload"), ...(carry?.mail ? { mail: carry.mail } : {}), ...(carry?.message ? { message: carry.message } : {}), ...(carry?.collects ? { collects: carry.collects } : {}), meta: { ...carry?.meta, ...(typeof doc.sender_auth === "string" ? { sender_auth: doc.sender_auth.slice(0, 200) } : {}), ...(task === "engine.upload" ? {} : { read_task: task }), ...(practice ? { practice: "yes" } : {}), ...(practice && practiceKey ? { practice_key: practiceKey.slice(0, 120) } : {}), ...(eml ? { read_key: key } : {}) } }, 0, inbox), !!group).finally(() => { for (const id of ids) this.heldIds.delete(id); });
     if (out.kind === "duplicate_document") {
       // The same file again: its invoice as it stands, with its cash check while the agent could still pay it (a second filing of the cash sample).
       const was = out.invoice_id ? this.invoice(out.invoice_id) : null;
@@ -4211,9 +4221,9 @@ export class EngineHost {
         const again = practice && !out.invoice && out.kind === "email" ? db.prepare("SELECT id FROM ap_invoices WHERE doc_sha256 = ?").get(docSha) as { id: string } | undefined : undefined;
         return again ? { kind: "duplicate_document", sha256: docSha, invoice: this.invoice(again.id) } : out;
       };
-      if (!eml) return made(await this.ingest({ bytes: pdf, filename, mime: "application/pdf" }, { practice, ...(group ? { group } : {}), ...(A2A_DOC_KEY.test(inv.key) ? { resumeUnread: true } : {}) }));
+      if (!eml) return made(await this.ingest({ bytes: pdf, filename, mime: "application/pdf" }, { practice, practiceKey: inv.key, ...(group ? { group } : {}), ...(A2A_DOC_KEY.test(inv.key) ? { resumeUnread: true } : {}) }));
       const auth = senderAuthOf(inv);
-      return made(await this.ingest({ bytes: eml, filename: `${filename.replace(/\.pdf$/, "")}.eml`, mime: "message/rfc822", ...(auth ? { sender_auth: auth } : {}) }, { practice, ...(group ? { group } : {}) }));
+      return made(await this.ingest({ bytes: eml, filename: `${filename.replace(/\.pdf$/, "")}.eml`, mime: "message/rfc822", ...(auth ? { sender_auth: auth } : {}) }, { practice, practiceKey: inv.key, ...(group ? { group } : {}) }));
     };
     return together ? this.beside(async (group) => { try { return await file(group); } finally { if (mine) { this.making.delete(mine); over(); } } }) : this.act(() => file());
   }

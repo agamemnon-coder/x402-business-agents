@@ -450,11 +450,11 @@ describe("the Payer, early (speed, 13 Nov)", () => {
     expect(up.invoice).toMatchObject({ status: "ready", payable: true });
     const before = { audit: count(db, "audit_log"), snapshots: count(db, "balance_snapshots"), quotes: count(db, "fx_quotes"), invoices: count(db, "invoices"), bankQuotes: bank.quotes.size };
     await h.earlySettled();
-    // Its own reservation, with room to spare; the plan was only read: the one new row is the agent's run.
+    // Its own reservation, with room to spare; the plan was only read: the new rows are the agent's own.
     expect(log.spare).toBe(1);
     expect(log.settled).toHaveLength(2);
     const added = db.prepare("SELECT actor, event FROM audit_log WHERE seq > ? ORDER BY seq").all(before.audit) as { actor: string; event: string }[];
-    expect(added.every((r) => r.actor === "payer" && (r.event === "agent.tool" || r.event === "agent.run"))).toBe(true);
+    expect(added.every((r) => r.actor === "payer" && (r.event === "agent.tool" || r.event === "agent.run" || r.event === "claude.asking"))).toBe(true);
     expect(added.at(-1)).toEqual({ actor: "payer", event: "agent.run" });
     expect({ audit: count(db, "audit_log") - added.length, snapshots: count(db, "balance_snapshots"), quotes: count(db, "fx_quotes"), invoices: count(db, "invoices"), bankQuotes: bank.quotes.size }).toEqual(before);
     expect(payerCalls(s.seen)).toBeGreaterThan(0);
