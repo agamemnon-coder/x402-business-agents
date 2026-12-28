@@ -29,13 +29,13 @@ export async function setQuota(sql: Sql, a: { tenantId: string; times: number; d
 
 /**
  * Why this request is one too many, in words, or null. The rows are counted before this one is written, so requests sent at
- * once all saw room (28 Dec 2026): of one minute's no more pass than a whole day may have.
+ * once all saw room (28 Dec 2026): of one minute's, no more than twice a day's number get this far, those that fail counted too.
  */
 export async function quotaRefusal(sql: Sql, c: Pick<Caller, "tenantId" | "purpose">, route: string, params: readonly string[], now: Date): Promise<string | null> {
   const why = await rowsRefusal(sql, c, route, params, now);
   if (why || (route !== PEOPLE_ROUTE && !KEY_ROUTES.has(route)) || c.purpose === "recovery" || c.purpose === "first-owner") return why;
   const [what, most] = route === PEOPLE_ROUTE ? ["people", QUOTA.people_day] : ["keys", QUOTA.keys_day], minute = Math.floor(now.getTime() / 60_000) * 60;
-  return (await bump(sql, `quota-${what}:${c.tenantId}`, minute, 1)) > most * ((await timesOf(sql, c.tenantId, now)) ?? 1) ? `your company made many ${what} at once; wait a minute and go on` : null;
+  return (await bump(sql, `quota-${what}:${c.tenantId}`, minute, 1)) > 2 * most * ((await timesOf(sql, c.tenantId, now)) ?? 1) ? `your company made many ${what} at once; wait a minute and go on` : null;
 }
 const timesOf = async (sql: Sql, tenantId: string, now: Date): Promise<number | undefined> => (await sql.first<{ times: number }>("SELECT times FROM company_quotas WHERE tenant_id = ? AND id = 'main' AND until > ?", [tenantId, now.toISOString()]))?.times;
 async function rowsRefusal(sql: Sql, c: Pick<Caller, "tenantId" | "purpose">, route: string, params: readonly string[], now: Date): Promise<string | null> {

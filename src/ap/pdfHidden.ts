@@ -301,8 +301,8 @@ export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(
     for (let p = 1; p <= pdf.numPages; p++) {
       const page = (await pdf.getPage(p)) as { commonObjs?: Kept; objs?: Kept; view?: number[]; cleanup?(): unknown; getAnnotations?(o: { intent: string }): Promise<Record<string, unknown>[]>; getOperatorList(): Promise<{ fnArray: number[]; argsArray: unknown[][] }>; getTextContent(): Promise<{ items: Item[] }> };
       const ops = await page.getOperatorList();
-      // Too small to read is measured on the page as it is shown: a page of two metres is shown as large as a sheet.
-      const view = page.view ?? [0, 0, 0, 0], tiny = TINY * Math.max(1, Math.max(Math.abs(view[2]! - view[0]!), Math.abs(view[3]! - view[1]!)) / 1800);
+      // Too small to read is measured on the page as it is shown: a page of two metres each way is shown as large as a sheet (by its shorter side: a long strip is scrolled).
+      const view = page.view ?? [0, 0, 0, 0], tiny = TINY * Math.max(1, Math.min(Math.abs(view[2]! - view[0]!), Math.abs(view[3]! - view[1]!)) / 1800);
       const kept = (id: unknown): Kept | undefined => (typeof id === "string" && id.startsWith("g_") ? page.commonObjs : page.objs);
       /**
        * What q and Q keep. `group`: the opacity of the groups around; `laid`: how it is laid; `masked`: under a soft mask.

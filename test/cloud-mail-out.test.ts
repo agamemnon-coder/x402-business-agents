@@ -12,7 +12,7 @@ import { addTarget, dispatchApprovalAlert, resendEmail, type EmailProvider } fro
 import { bump } from "../cloud/src/auth.js";
 import { breachNotice } from "../cloud/src/incidents.js";
 import { landLeaves } from "../cloud/src/eraseNow.js";
-import { cloudflareEmail, mailOf, MAILS_PER_DAY, withLimits } from "../cloud/src/mailOut.js";
+import { cloudflareEmail, mailOf, MAILS_ALWAYS, MAILS_OF_ONE_KIND, MAILS_PER_DAY, withLimits } from "../cloud/src/mailOut.js";
 import { tellEveryOwner } from "../cloud/src/ownerNotice.js";
 import { copyList } from "../cloud/src/copiesElsewhere.js";
 import { servicesTouching, useMailSetting } from "../cloud/src/pilotAgreement.js";
@@ -195,11 +195,27 @@ describe("not twice, and not without end", () => {
     expect((await p.send(mail({ idempotencyKey: "over" }))).ok).toBe(true);
   });
 
+  it("one kind of notice never uses up the others': its last mail says so, and another kind, or another rule, still arrives (28 Dec 2026)", async () => {
+    const { sent, b } = binding(), p = through(b);
+    for (const waits of [undefined, true] as const) {
+      sent.length = 0;
+      const one = (i: number, about: string) => p.send(mail({ idempotencyKey: `${String(waits)}-${about}-${i}`, about, ...(waits ? { waits } : {}) }));
+      for (let i = 0; i < MAILS_OF_ONE_KIND + 5; i++) expect((await one(i, "security.loosening_waits:small")).ok, String(i)).toBe(i < MAILS_OF_ONE_KIND);
+      expect(sent.map((m) => /last mail of this kind today/.test(m.text))).toEqual(Array.from({ length: MAILS_OF_ONE_KIND }, (_, i) => i === MAILS_OF_ONE_KIND - 1));
+      expect((await one(0, "security.loosening_waits:step_up")).ok).toBe(true);
+      expect((await one(0, "passkey.added:")).ok).toBe(true);
+    }
+  });
+
   it("a company, one address over all companies, and Purser as a whole have a number too; what was refused counts for nothing", async () => {
     const day = Date.parse("2026-12-27T00:00:00Z") / 1000, { sent, b } = binding(), p = through(b);
     const full = async (bucket: string, n: number, m: ReturnType<typeof mail>) => { await bump(c.env.sql, bucket, day, n); const r = await p.send(m); await bump(c.env.sql, bucket, day, -n); return r.capped; };
     expect(await full(`mail-notice:${TENANT}`, MAILS_PER_DAY.notice.company, mail())).toBe(true);
+    // Past what all of them may have, a company's first few of a day still go (28 Dec 2026), up to three times that number.
+    expect(await full("mail-notice", MAILS_PER_DAY.notice.all * 3, mail())).toBe(true);
+    await bump(c.env.sql, `mail-notice:${TENANT}`, day, MAILS_ALWAYS);
     expect(await full("mail-notice", MAILS_PER_DAY.notice.all, mail())).toBe(true);
+    await bump(c.env.sql, `mail-notice:${TENANT}`, day, -MAILS_ALWAYS);
     expect(await full("mail-alert", MAILS_PER_DAY.alert.all, mail({ alert: true }))).toBe(true);
     const seen = (await c.env.sql.all<{ bucket: string }>("SELECT bucket FROM rate_hits WHERE bucket LIKE 'mail-alert-to:%'", []))[0]!.bucket;
     expect(await full(seen, MAILS_PER_DAY.alert.everywhere, mail({ alert: true, tenant: "t_mailtest03" }))).toBe(true);
