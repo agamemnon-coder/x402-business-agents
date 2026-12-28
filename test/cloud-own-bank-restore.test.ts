@@ -14,6 +14,7 @@ import { FILED_TABLE, filedRegister } from "../cloud/src/engine/filedPayouts.js"
 import { nodeEngines } from "../cloud/src/engine/node.js";
 import { guardCron } from "../cloud/src/guard.js";
 import { sqliteSql } from "../cloud/src/node.js";
+import { DEMO_TENANT } from "../cloud/src/guest/guest.js";
 import type { Sql } from "../cloud/src/store.js";
 import { FakePayeeNames } from "../src/airwallex/payeeName.js";
 import type { Rails3 } from "../src/airwallex/routedRail.js";
@@ -855,6 +856,13 @@ describe("after any restore: the two ways round the register (24 Dec 2026)", () 
     expect(await statements()).toEqual({ why: null, asked: ["CREATE", "SELECT"] });
     await real.run("UPDATE engine_key_prints SET print = ?", ["f".repeat(64)]);
     expect((await statements()).why).toMatch(/another company key/);
+    // Opened again and again it refuses each time, and rings once a day (28 Dec 2026); the made-up demo company never.
+    const rang = async (id: string): Promise<number> => (await real.first<{ n: number }>("SELECT COUNT(*) AS n FROM security_log WHERE kind = 'integrity.alarm' AND tenant_id = ?", [id]))!.n, before = await rang(w.t.id);
+    for (let i = 0; i < 3; i++) expect(await companyKeyKept({ db: w.db(), sql: real, tenantId: w.t.id })()).toMatch(/another company key/);
+    expect(await rang(w.t.id)).toBe(Math.max(1, before));
+    await real.run("INSERT INTO engine_key_prints (tenant_id, print, kept_at) VALUES (?, ?, ?)", [DEMO_TENANT, "f".repeat(64), "2026-11-10"]);
+    expect(await companyKeyKept({ db: w.db(), sql: real, tenantId: DEMO_TENANT })()).toMatch(/another company key/);
+    expect(await rang(DEMO_TENANT)).toBe(0);
   }, 60_000);
 
   it("the migration makes the table the code makes", () => {

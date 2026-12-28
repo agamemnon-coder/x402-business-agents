@@ -2751,7 +2751,7 @@ function platformView(q){
          each finding that stands, with its company. The log's own words, never the event's address or person. */""}
       const alarms=el('div','card pfnew',[el('div','l',[ic('shield-check'),t('cs.pf.al.h')])]);alarms.id='pf-alarms';
       (async()=>{const from=new Date(Date.now()-864e5).toISOString(),log=async(k)=>opsCall('/v1/admin/security-log?limit=100&kind='+k+'&since='+encodeURIComponent(from)),who=(id)=>(cs.find((c)=>c.id===id)||{}).name||id||t('cs.pf.al.all'),said=(x)=>String(x||'').replace(/_/g,' ');
-        const raised=await log('alarm.raised'),seen=[...(await log('integrity.alarm')).items,...(await log('tamper.alarm')).items].filter((x)=>!x.standing&&x.detail.no_channel_yet!=='yes'),stand=raised.standing.filter((x)=>x.last_seen_at>from);
+        const raised=await log('alarm.raised'),seen=[...(await log('integrity.alarm')).items,...(await log('tamper.alarm')).items].filter((x)=>!x.standing&&x.detail.no_channel_yet!=='yes'&&!String(x.detail.alarm||'').startsWith('no:')),stand=raised.standing.filter((x)=>x.last_seen_at>from);
         const rows=[...stand.map((x)=>[said(x.what),who(x.tenant_id),x.first_at,x.seen]),...seen.filter((x)=>!stand.some((y)=>y.what===x.detail.what&&y.tenant_id===x.tenant_id)).map((x)=>[said(x.detail.what||x.kind),who(x.tenant_id),x.at,1]),...raised.items.filter((x)=>!['integrity','tamper'].includes(x.detail.rule)).map((x)=>[said(x.detail.rule),who(null),x.at,1])];
         ${/* The same alarm of the same company again is one line with its count, so a noisy one never pushes another off the page. */""}
         const once=new Map();for(const [w,c,at,k] of rows){const o=once.get(w+'\u0001'+c);if(o){o[3]+=k;if(at<o[2])o[2]=at}else once.set(w+'\u0001'+c,[w,c,at,k])}

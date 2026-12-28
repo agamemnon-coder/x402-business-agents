@@ -149,8 +149,11 @@ async function recordReset(sql: Sql, tenantId: string, r: { reason: CheckpointRe
     await sql.run("INSERT OR IGNORE INTO engine_checkpoint_resets (tenant_id, id, at, reason, stored, key_id, told_at) VALUES (?, ?, ?, ?, ?, ?, NULL)", [tenantId, id, iso, r.reason, r.stored, r.keyId]);
     // A /try visitor's new test company starts its checkpoints on every visit: recorded and told, but no alarm (v1.7.0;
     // it filled the live demo's alarm count). Any other start afresh, on any company, still raises one.
-    const expected = r.reason === "first_use" && tenantId.startsWith(TRY_TENANT_PREFIX);
-    await recordSecurityEvent(sql, { kind: "integrity.alarm", tenant: tenantId, actor: "purser", detail: { what: "audit_checkpoint_reset", reason: r.reason, stored: r.stored, key_id: r.keyId, ...(expected ? { alarm: "no: a /try company's first use is expected" } : {}) } }, now, expected ? [] : alarmRules(undefined));
+    // Nor a company in its first two days (28 Dec 2026): every new pilot's first engine starts them. An older one with no
+    // checkpoint and no anchor lost both, and rings.
+    const born = r.reason === "first_use" ? (await sql.first<{ created_at: string }>("SELECT created_at FROM tenants WHERE id = ?", [tenantId]).catch(() => null))?.created_at : undefined;
+    const expected = r.reason === "first_use" && (tenantId.startsWith(TRY_TENANT_PREFIX) || (!!born && now.getTime() - Date.parse(born) < 2 * 86_400_000));
+    await recordSecurityEvent(sql, { kind: "integrity.alarm", tenant: tenantId, actor: "purser", detail: { what: "audit_checkpoint_reset", reason: r.reason, stored: r.stored, key_id: r.keyId, ...(expected ? { alarm: "no: a new company's first use is expected" } : {}) } }, now, expected ? [] : alarmRules(undefined));
     const told = await tellEveryOwner({ sql, ...notice }, tenantId, { kind: "audit.checkpoint_reset", actor: "purser", detail: { reason: r.reason, stored_checkpoints: String(r.stored), key_id: r.keyId }, hook: "security.audit_checkpoint_reset" }, now);
     if (told.event_id) await sql.run("UPDATE engine_checkpoint_resets SET told_at = ? WHERE tenant_id = ? AND id = ?", [iso, tenantId, id]);
   } catch (e) {
