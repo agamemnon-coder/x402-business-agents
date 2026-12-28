@@ -660,7 +660,10 @@ ${/* Where a company without a starter key goes: the pilot's form on the public 
 const pilotLink=(words)=>{if(!/^https:\/\/[^\s"'<>]+$/.test(CFG.pilot||''))return null;const a=el('a','',words);a.href=CFG.pilot;a.rel='noopener';return a};
 
 class Expired extends Error{}
-async function api(path,o){
+${/* How many requests that change something are on their way (renewed() below waits for them). */""}
+let ASKING=0;
+async function api(path,o){const does=o&&o.method&&o.method!=='GET'?1:0;ASKING+=does;try{return await apiOnce(path,o)}finally{ASKING-=does}}
+async function apiOnce(path,o){
   o=o||{};const token=o.token||(S&&S.token);
   const headers={};if(token)headers.authorization='Bearer '+token;if(o.body!==undefined)headers['content-type']='application/json';if(o.xml!==undefined)headers['content-type']='application/xml';
   ${/* A sensitive setting needs a fresh passkey check (cloud/src/stepUp.ts): the step-up token of this session, while it lasts. */""}
@@ -2919,11 +2922,12 @@ ${/* A tab that stood open while Purser was renewed goes on with yesterday's pag
    the "#", and the browser loads nothing (28 Dec 2026: the owner tested a film that was gone for an hour). So a tab of more
    than five minutes old asks which version is served when somebody goes to another page, at most once in five minutes, and
    opens itself again when it is another one. The session lives in the tab, so nobody is logged out; not while something is
-   typed or a window is open. A link with a key waits for the answer: its page takes the key out of the address. */""}
+   typed, a window is open, something is being sent or a message waits. A link with a key waits for the answer: its page takes the key out of the address. */""}
 let LOOKED=Date.now();
-async function renewed(){if(!CFG.version||Date.now()-LOOKED<3e5||document.querySelector('dialog[open]')||[...document.querySelectorAll('#view input:not([type=checkbox]):not([type=radio]),#view textarea')].some((x)=>x.value&&x.value!==x.defaultValue))return false;LOOKED=Date.now();
-  try{const v=(await(await fetch('/v1/health',{cache:'no-store',signal:AbortSignal.timeout(2500)})).json()).version;if(!v||v===CFG.version)return false}catch(e){return false}location.reload();return true}
-window.addEventListener('hashchange',async()=>{const r=renewed();if(/^#\/start\?/.test(location.hash)&&await r)return;route()});
+const inUse=()=>WORK.busy>0||ASKING>0||!!fbDraft||!!notice||!!document.querySelector('dialog[open]')||[...document.querySelectorAll('#view input:not([type=checkbox]):not([type=radio]),:is(#view,#fbpanel) textarea')].some((x)=>x.value&&x.value!==x.defaultValue);
+async function renewed(){if(!CFG.version||Date.now()-LOOKED<3e5||inUse())return false;LOOKED=Date.now();
+  try{const v=(await(await fetch('/v1/health',{cache:'no-store',signal:AbortSignal.timeout(2500)})).json()).version;if(!v||v===CFG.version||inUse())return false}catch(e){return false}location.reload();return true}
+window.addEventListener('hashchange',async()=>{const r=renewed();if(/^#\/(?:start|enrol)\?/.test(location.hash)&&await r)return;route()});
 ${/* The installed app's service worker (cloud/src/pwa.ts, src/pwa/sw.ts): the shell and the offline page only; /v1/ (the
    engine, sign-in, the passkey ceremony) never meets its cache. */""}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});

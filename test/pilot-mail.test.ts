@@ -239,6 +239,15 @@ describe("the confirmation to the visitor", () => {
         const w = world({ signin: async () => via }); await w.ada({ signin: "ticket" }); expect(!!(await w.rows())[0]!.unconfirmed, via).toBe(waits); expect(w.told(), via).toBe(waits ? 0 : 1);
       }
     });
+    it("what others asked for with somebody's address does not hold back who proves it is theirs", async () => {
+      let via: "google" | "microsoft" = "google";
+      const w = world({ signin: async () => via });
+      for (let i = 0; i < 3; i++) await w.ada({ comments: `not me ${i}` });
+      const before = (await w.rows()).length; via = "microsoft"; await w.ada({ comments: "mine" });
+      expect(await w.rows(), "an address nobody vouches for: nothing more in a day").toHaveLength(before);
+      via = "google"; const told = w.told(), r = await w.ada({ comments: "mine", signin: "ticket" });
+      expect(r.status).toBe(201); expect(w.told()).toBe(told + 1); expect((await w.rows()).filter((x) => !x.unconfirmed)).toHaveLength(1);
+    });
     it("the owner's own address may ask again and again, a new button each time; nobody else's, not without end, and nobody can tell from the answers whose it is", async () => {
       const w = world({ owner: ` ${OWNER.toUpperCase()} `.trim() }), mine = (i: number, email = OWNER) => post(w.d, { name: "Owner", email, comments: `${i}` }, `203.0.113.${100 + i}`), asks = () => w.sent.filter((m) => m.to === OWNER && m.text.includes("/api/pilot-confirm?"));
       const said: unknown[] = [], other: unknown[] = [];

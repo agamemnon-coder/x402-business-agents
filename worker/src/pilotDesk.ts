@@ -652,10 +652,12 @@ export class PilotDesk {
     // The same request again within the window: its own key, or everything the person sent, give the first one's answer.
     // Everything, not the name and e-mail alone (22 Dec 2026): one sent again with an invoice, a number or a comment
     // is a new request, or what was added would be dropped while the page says it was received.
-    const given = typeof body.idempotency_key === "string" && IDEMPOTENCY_KEY.test(body.idempotency_key) ? `k:${body.idempotency_key}` : null;
+    // Sent again signed in is a new one too: the first may have been let go because nobody vouched for the address.
+    const signed = typeof body.signin === "string" && body.signin ? "signed" : "";
+    const given = typeof body.idempotency_key === "string" && IDEMPOTENCY_KEY.test(body.idempotency_key) ? `k:${body.idempotency_key}${signed}` : null;
     // Everything the visitor filled in: the same request sent again with more in it is a new one.
     const sent = checked.ok ? checked.value : null;
-    const fields = sent ? JSON.stringify([sent.email, sent.name, sent.phone ?? "", sent.residence ?? "", sent.comments ?? "", sent.invoice ? [sent.invoice.name, await sha256Hex(sent.invoice.bytes)] : null]) : null;
+    const fields = sent ? JSON.stringify([sent.email, sent.name, sent.phone ?? "", sent.residence ?? "", sent.comments ?? "", sent.invoice ? [sent.invoice.name, await sha256Hex(sent.invoice.bytes)] : null, ...(signed ? [signed] : [])]) : null;
     // Ten minutes in the store: a keyed fingerprint where there is a key, so a copy cannot be tested against a guess.
     const same = fields === null ? null : `h:${(await this.sealer.fingerprints(fields, "same request"))[0] ?? await sha256Hex(fields)}`;
     // The page's own key stands only for what cannot be compared: sent again under it with more filled in is new too.
@@ -705,21 +707,24 @@ export class PilotDesk {
     }
     // A domain that takes no mail is no address: said at once, so a typing mistake is seen while the form is open.
     if (this.o.takesMail && (await this.o.takesMail(v.email.slice(v.email.lastIndexOf("@") + 1)).catch(() => null)) === false) return refuse(400, "please check: email (this address cannot get e-mail)", { fields: { email: "this address cannot get e-mail; is it typed right?" } });
-    if (full) { this.logLine({ level: "info", event: "pilot_mails_full" }); return asStored(); }
+    // Signed in with a provider (./pilotSignin.ts): its name, when its ticket is good and names the e-mail sent.
+    if (this.o.signin && signed && typeof body.signin === "string") {
+      const via = await this.o.signin(body.signin, v.email, at).catch(() => null);
+      if (via) v.signedInWith = via;
+    }
+    // Whoever a provider vouches for needs no mail from here: what others asked for with their address does not hold them back.
+    const vouched = !!v.signedInWith && v.signedInWith !== "microsoft";
+    if (full && !vouched) { this.logLine({ level: "info", event: "pilot_mails_full" }); return asStored(); }
     if (v.invoice && (quiet || (this.sql.exec("SELECT COUNT(*) AS n FROM pilot_files WHERE at > ?", at - DAY_MS).toArray()[0] as { n: number }).n >= INVOICE_DAY_CAP)) return refuse(429, NO_FILE);
     // Asked again and taken in one step, after the last wait: two sent at the same moment cannot share a place.
     const share = this.shares(req, !!v.invoice);
     if (share.full) return refuse(429, share.full === "files" ? NO_FILE : SENT);
     share.take();
-    // Signed in with a provider (./pilotSignin.ts): its name, when its ticket is good and names the e-mail sent.
-    if (this.o.signin && typeof body.signin === "string" && body.signin) {
-      const via = await this.o.signin(body.signin, v.email, at).catch(() => null);
-      if (via) v.signedInWith = via;
-    }
     // One request for each address. One that stands is not stored again: its owner gets a mail that says so, and whoever
     // typed the address here learns nothing, since the answer is the same. Those never confirmed stay beside each other until one is (confirmAddress): only the
     // person who reads that mailbox decides which was theirs.
     const had = await this.refsOf(v.email), stands = own ? undefined : had.find((x) => !this.waits(x));
+    if (stands && full) return asStored();
     if (stands && this.o.confirm && !quiet) {
       this.sql.exec("INSERT INTO hits (ip, at) VALUES (?, ?)", mine, at);
       const d = await this.o.confirm(v.email, stands, PILOT_REPLY_WORKING_DAYS, undefined, { again: true }).catch(() => ({ ok: false, error: "send failed" }));
@@ -733,7 +738,7 @@ export class PilotDesk {
     await this.store(ref, v, at, fileSha);
     // Signed in at a provider that vouches for the address, it is known to be theirs; else its owner confirms it from the
     // mail. Microsoft's answer names an address its own tenant's admin filled in, so it is confirmed like a typed one.
-    const wait = (!v.signedInWith || v.signedInWith === "microsoft") && !!this.o.confirm;
+    const wait = !vouched && !!this.o.confirm;
     if (wait) this.sql.exec("INSERT OR REPLACE INTO pilot_verify (ref, confirmed_at) VALUES (?, NULL)", ref);
     if (terms) this.sql.exec("INSERT OR REPLACE INTO pilot_terms (ref, version, sha256, at) VALUES (?, ?, ?, ?)", ref, terms.version, terms.sha256, at);
     for (const key of [given, same]) if (key) this.sql.exec("INSERT OR REPLACE INTO pilot_idem (idem_key, ref, at) VALUES (?, ?, ?)", key, ref, at);
@@ -741,8 +746,8 @@ export class PilotDesk {
     // nothing to wait for: signed in, or no mail could be sent. Whatever that channel answers, the visitor's answer is the same.
     if (quiet) await this.tellFull(at);
     if (quiet) this.logLine({ level: "warn", event: "pilot_request_stored", reference: ref, notified: false, reason: `more than ${DAY_CAP} requests in a day: stored without a mail or a notice` });
-    if (!quiet && this.o.confirm) this.sql.exec("INSERT INTO hits (ip, at) VALUES (?, ?)", mine, at);
-    const [mailed] = quiet ? [null] : await Promise.all([this.confirmTo(ref, v.email, { name: v.name, show: body.pass_name === true }), wait ? null : this.tellOwner(ref, at)]);
+    if (!quiet && !full && this.o.confirm) this.sql.exec("INSERT INTO hits (ip, at) VALUES (?, ?)", mine, at);
+    const [mailed] = quiet ? [null] : await Promise.all([full ? null : this.confirmTo(ref, v.email, { name: v.name, show: body.pass_name === true }), wait ? null : this.tellOwner(ref, at)]);
     // No mail could be sent: the owner is told, a few times a day; the rest stands in the admin under "Not confirmed yet".
     if (wait && !quiet && mailed !== true && this.count("day-unmailed") < UNMAILED_NOTICES) { this.sql.exec("INSERT INTO hits (ip, at) VALUES (?, ?)", "day-unmailed", at); await this.tellOwner(ref, at); }
     return this.received(ref, 201, form, mailed, wait);

@@ -289,7 +289,7 @@ ${/* panel: what kind of note, the text, and the page it is on, sent as POST /v1
 ${/* team reads it on the Companies page (#/platform) and gets a ping without the text. */""}
 const FB_KINDS=['bug','idea','question'],FB_ICONS={bug:'triangle-alert',idea:'sparkles',question:'info'};
 function feedbackFab(){let b=$('#fbfab');const on=!!(S&&ME&&!ME.demo&&inSandbox(ME));
-  if(!on){if(b)b.hidden=true;const p=$('#fbpanel');if(p)p.remove();return}
+  if(!on){if(!S)fbDraft='';if(b)b.hidden=true;const p=$('#fbpanel');if(p)p.remove();return}
   if(b){b.hidden=false;return}
   b=el('button','',[cwm('fbx_open')]);b.id='fbfab';b.type='button';b.setAttribute('aria-haspopup','dialog');b.onclick=()=>openFb();const m=$('#helpmenu');if(m)m.prepend(b)}
 function fbPage(){const h=String(location.hash||'#/').toLowerCase().split('?')[0].replace(/[^#a-z0-9/_-]/g,'').slice(0,62);return /^#\/[a-z0-9/_-]{0,60}$/.test(h)?h:'#/'}
