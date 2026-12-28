@@ -209,7 +209,7 @@ async function booksView(){const onPage=running();
     bal.replaceChildren(el('h2','',t('cs.books.balance')),el('p','sub',t('cs.books.balance_at',{day:day(b.to)})),blocks.length?el('div','bsheet',blocks):el('p','sub',t('cs.no_entries')))},
     (e)=>{if(!(e instanceof Expired))bal.replaceChildren(el('h2','',t('cs.books.balance')),note(e.message,'bad'))});
   async function drawVat(){
-    const v=await api('/v1/reports/vat?quarter='+encodeURIComponent(pick.value));
+    const of=pick.value,v=await api('/v1/reports/vat?quarter='+encodeURIComponent(of));if(of!==pick.value)return;
     const tbl=el('table','table vat',[el('thead','',[el('tr','',[el('th','',t('cs.rubric')),el('th','sh',t('cs.vat.share')),el('th','r',t('cs.base')),el('th','r',t('dt.vat'))])])]);const tb=el('tbody','');
     const maxBase=Math.max(0,...Object.values(v.rubrics||{}).map(r=>Math.abs(r.base_cents||0)));
     const eur=(c)=>mc('EUR',c);

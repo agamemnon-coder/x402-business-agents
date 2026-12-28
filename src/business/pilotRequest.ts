@@ -73,8 +73,23 @@ export type PilotStatus = (typeof PILOT_STATUSES)[number];
 export const PilotStatusBody = z.object({ reference: z.string().regex(/^[A-Z0-9-]{4,40}$/), status: z.enum(PILOT_STATUSES) }).strict();
 /** The owner asks for the confirmation e-mail of one request once more. */
 export const PilotConfirmBody = z.object({ reference: z.string().regex(/^[A-Z0-9-]{4,40}$/), confirm: z.literal(true) }).strict();
+/**
+ * What became of a confirmation after the mail service took it (28 Dec 2026): its own event, brought by Purser Cloud's
+ * queue (cloud/src/mailEvents.ts). `why`: the receiving server's codes or the service's one word, never a sentence of theirs.
+ */
+export const MAIL_OUTCOMES = ["delivered", "deferred", "bounced", "failed", "rejected", "complained"] as const;
+export const PilotDeliveryBody = z.object({ reference: z.string().regex(/^PR-[A-Z0-9]{10}$/), delivery: z.object({ outcome: z.enum(MAIL_OUTCOMES), why: z.string().regex(/^[A-Za-z0-9 ._-]{0,80}$/), at: z.number().int().positive() }).strict() }).strict();
+/** The confirmation's subject; {ref} is the reference. The mail's own events are known by it. */
+export const PILOT_CONFIRM_SUBJECT = "Your Purser pilot request {ref}";
 /** What the person reads about their confirmation e-mail on the page itself. */
 export const CONFIRMATION_SENT = "We have just sent a confirmation to your e-mail address. Not there? Look in your spam folder.";
+/**
+ * An address counts once its owner pressed the button in the mail (28 Dec 2026, the owner: "emails should be real, else
+ * someone can spam us with fake emails"). Until then nobody is told of the request, and after these days it is deleted.
+ */
+export const PILOT_CONFIRM_PATH = "/api/pilot-confirm", PILOT_UNCONFIRMED_DAYS = 14;
+export const CONFIRM_HEAD = "Now check your e-mail", CONFIRM_FIRST = "Press the button in our e-mail.";
+export const CONFIRM_ASKED = "We sent you an e-mail with one button. Press it to confirm your address, and your request is in. Not there within a few minutes? Look in your spam folder.";
 export const CONFIRMATION_UNKNOWN = "We could not see in time whether the confirmation e-mail went out. Your request is safe with us: keep this reference.";
 export const CONFIRMATION_NOT_SENT = "The confirmation e-mail did not go out. Your request is safe with us: keep this reference.";
 /** What the owner does for a person who asked (PILOT_SUBJECT_PATH): a copy of their data, or its erasure. */
@@ -88,10 +103,11 @@ export const PILOT_RETENTION_WORDS = "12 months";
 export const PILOT_LIMITS = { name: 200, email: 254, phone: 32, residence: 100, comments: 1000 } as const;
 /**
  * The honeypot (30 Nov, the owner): a field a person never sees or reaches (visually hidden, aria-hidden, out of the tab
- * order), named like one a form-filling bot fills. Filled, the request is answered exactly as a stored one would be, a
- * reference and all, but nothing is stored and nothing counts toward anyone's limits. Its value is never kept.
+ * order). Until 28 Dec 2026 it was called "website", which a browser's own form filling knows: it filled the field for
+ * people, and their requests were thrown away. Now no browser knows its name, password managers are told to leave it,
+ * and a filled one throws nothing away (worker/src/pilotDesk.ts submit). Its value is never kept.
  */
-export const HONEYPOT_FIELD = "website";
+export const HONEYPOT_FIELD = "leave_this_blank";
 export const isHoneypotFilled = (body: Record<string, unknown>): boolean => typeof body[HONEYPOT_FIELD] === "string" && (body[HONEYPOT_FIELD] as string).trim() !== "";
 /** A form's own key, so a double click or a resubmit within the window is one request (the page makes one at random). */
 export const IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{16,64}$/;
@@ -235,8 +251,10 @@ export function checkPilotRequest(raw: unknown): PilotCheck {
  * What a messenger is told of a stored request (22 Dec 2026): that there is one, its reference and where to read it. ntfy,
  * Telegram, WhatsApp and Discord are other companies' servers, so nothing of the person goes there.
  */
+/** Where the owner reads and answers the requests: the Requests tab of Purser Cloud's own page (cloud/src/pilotAsks.ts), 28 Dec 2026; /inbox before. */
+export const PILOT_ASKS_URL = "https://app.purseragent.com/#/platform?tab=asks";
 export function pilotPing(reference: string, atIso: string): { id: string; key: string; kind: "info"; at: string; subject: string; text: string } {
-  return { id: `pilot:${reference}`, key: "pilot", kind: "info", at: atIso, subject: `New pilot request ${reference}`, text: `Reference: ${reference}\nRead it: https://purseragent.com/inbox` };
+  return { id: `pilot:${reference}`, key: "pilot", kind: "info", at: atIso, subject: `New pilot request ${reference}`, text: `Reference: ${reference}\nRead it: ${PILOT_ASKS_URL}` };
 }
 /**
  * The owner's answer to a request (15 Dec 2026, the owner: "a fast reply kit"): what /inbox's Reply opens in the mail

@@ -35,7 +35,7 @@ const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 /** The routes that are the passkey ceremonies themselves: a named key reaches them without a step-up. */
 export const ADMIN_PASSKEY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/admin/passkey/challenge", "POST /v1/admin/passkey", "POST /v1/admin/step-up"]);
 /** Routes that need a named admin's fresh passkey step-up in every deployment, not only where passkeys are required. */
-export const ADMIN_STEP_UP_ALWAYS: ReadonlySet<string> = new Set(["POST /v1/admin/freeze", "POST /v1/admin/tenants/{id}/agreement", "POST /v1/admin/tenants/{id}/books/repair", "POST /v1/admin/tenants/{id}/gateway-record", "POST /v1/admin/tenants/{id}/agreement/withdraw", "POST /v1/admin/tenants/{id}/remove-access", "GET /v1/admin/leak-contacts",
+export const ADMIN_STEP_UP_ALWAYS: ReadonlySet<string> = new Set(["POST /v1/admin/freeze", "GET /v1/admin/pilot-requests/{reference}/invoice", "POST /v1/admin/pilot-requests/{reference}/erase", "POST /v1/admin/tenants/{id}/agreement", "POST /v1/admin/tenants/{id}/books/repair", "POST /v1/admin/tenants/{id}/gateway-record", "POST /v1/admin/tenants/{id}/agreement/withdraw", "POST /v1/admin/tenants/{id}/remove-access", "GET /v1/admin/leak-contacts",
   "GET /v1/admin/tenants/{id}/agreement", "GET /v1/admin/subprocessor-agreements",
   "POST /v1/admin/subprocessor-agreements/{id}", "POST /v1/admin/subprocessor-agreements/{id}/withdraw",
   // What is asked of other services after an erasure (25 Dec 2026, ./copiesElsewhere.ts).

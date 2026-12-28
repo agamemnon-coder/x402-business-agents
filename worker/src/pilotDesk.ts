@@ -9,7 +9,7 @@
 //                             address); stored with those two, the time and a reference.
 //                             The same form sent again within IDEM_WINDOW_MS (a double click, a resubmit) is the same
 //                             request: its own key (the page's), or the same fields, return the first one's reference.
-//                             A filled honeypot field (HONEYPOT_FIELD) gets the same answer, and nothing is stored.
+//                             A filled honeypot field (HONEYPOT_FIELD) is only noted (see submit).
 //   GET  /api/pilot-requests  the owner's read, with the relay token or the inbox key (Authorization: Bearer); never
 //                             public. Failed tokens count per address and are refused after FAILS_MAX in the window.
 //   POST /api/pilot-requests  the owner's status for one request (new, replied, done, spam), same key; zod, strict.
@@ -29,15 +29,15 @@
 // stored request toward its sender's share of the day (a key for the address, one for an IPv6 /48) after one day.
 
 import { cappedText } from "../../src/lib/cappedBody.js";
-import { pilotMail, type PilotConfirmSend } from "./pilotMail.js";
+import { ADDRESS, pilotMail, type PilotConfirmSend } from "./pilotMail.js";
 import { PILOT_CHALLENGE_PATH, PILOT_FUNNEL_DAYS, PILOT_FUNNEL_PATH, PILOT_INVOICE_KEEP_DAYS, PILOT_INVOICE_PATH, PilotFunnelBody, invoiceName } from "../../src/business/pilotRequest.js";
 import { POW_TTL_MS, checkPow, makeChallenge, powBits, powKey } from "./pilotPow.js";
 import { TERMS_FIELD, type LegalTermsStamp } from "../../src/lib/legalEntity.js";
-import { PILOT_TERMS_CHANGED, PILOT_TERMS_REQUIRED } from "../../src/business/pilotRequest.js";
-import { IDEMPOTENCY_KEY, isHoneypotFilled, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_RETENTION_DAYS, PILOT_TEST_NOTICE_PATH, PilotConfirmBody, PilotStatusBody, checkPilotRequest, newReference, pilotPing, CONFIRMATION_NOT_SENT, CONFIRMATION_SENT, CONFIRMATION_UNKNOWN, receivedLine, type PilotRequest, PILOT_SUBJECT_PATH, PilotSubjectBody } from "../../src/business/pilotRequest.js";
+import { CONFIRM_ASKED, PILOT_ASKS_URL, PILOT_CONFIRM_PATH, PILOT_UNCONFIRMED_DAYS, PILOT_TERMS_CHANGED, PILOT_TERMS_REQUIRED } from "../../src/business/pilotRequest.js";
+import { HONEYPOT_FIELD, IDEMPOTENCY_KEY, isHoneypotFilled, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_RETENTION_DAYS, PILOT_TEST_NOTICE_PATH, PilotConfirmBody, PilotDeliveryBody, PilotStatusBody, checkPilotRequest, newReference, pilotPing, CONFIRMATION_NOT_SENT, CONFIRMATION_SENT, CONFIRMATION_UNKNOWN, receivedLine, type PilotRequest, PILOT_SUBJECT_PATH, PilotSubjectBody } from "../../src/business/pilotRequest.js";
 import { alertingFrom, deliver, type Alerting, type Channel, type ChannelKind, type Delivery, type Notice } from "../../src/ops/uptime.js";
 import type { FetchLike } from "../../src/ops/syntheticChecks.js";
-import type { PilotCorrection, PilotStatus, SigninProvider } from "../../src/business/pilotRequest.js";
+import type { PilotCheck, PilotCorrection, PilotStatus, SigninProvider } from "../../src/business/pilotRequest.js";
 import { GROWTH_PATH } from "../../src/growth/api.js";
 import { COMPANY_PATH } from "../../src/company/api.js";
 import { CRM_FILE_PATH, CRM_PATH } from "../../src/company/crm.js";
@@ -135,6 +135,10 @@ export const DAY_CEILING = 1_000;
 const FULL_TOLD = "day-full", FULL_FAILED = "full-failed";
 export const IDEM_WINDOW_MS = 10 * 60 * 1000;
 export const FAILS_MAX = 20;
+/** Presses and openings of the link in the mail, for one network address in the rate window. */
+export const CONFIRMS_MAX = 30;
+/** Where the link in the mail leads: the site itself, never the address a request came in on. */
+const PILOT_SITE = "https://purseragent.com";
 /** Test notices the owner may send in the rate window (each reaches every channel). */
 export const TEST_MAX = 5;
 /** Counts one network address may add to the form's counter in the rate window (a page load sends at most two). */
@@ -151,10 +155,10 @@ const MAX_BODY_BYTES = 3_000_000;
 export const INVOICE_DAY_CAP = 20;
 const DAY_MS = 86_400_000;
 
-export const isPilotPath = (path: string): boolean => path === PILOT_REQUEST_PATH || path === PILOT_REQUESTS_ADMIN_PATH || path === PILOT_TEST_NOTICE_PATH || path === PILOT_FUNNEL_PATH || path === PILOT_CHALLENGE_PATH || path === PILOT_INVOICE_PATH || path === PILOT_SUBJECT_PATH || path === GROWTH_PATH || path === COMPANY_PATH || path === CRM_PATH || path === CRM_FILE_PATH;
+export const isPilotPath = (path: string): boolean => path === PILOT_REQUEST_PATH || path === PILOT_CONFIRM_PATH || path === PILOT_REQUESTS_ADMIN_PATH || path === PILOT_TEST_NOTICE_PATH || path === PILOT_FUNNEL_PATH || path === PILOT_CHALLENGE_PATH || path === PILOT_INVOICE_PATH || path === PILOT_SUBJECT_PATH || path === GROWTH_PATH || path === COMPANY_PATH || path === CRM_PATH || path === CRM_FILE_PATH;
 
 /** A stored request as the owner reads it; `company` and `message` only on a request stored before 10 December. */
-export interface PilotRow { reference: string; name: string; email: string; signed_in_with?: SigninProvider; phone?: string; residence?: string; comments?: string; invoice?: { name: string; size: number }; company?: string; message?: string; received_at: string; status: PilotStatus; status_at?: string; /** Whether the confirmation e-mail went out, and the service's code when it did not. */ confirmation?: { sent: boolean; at: string; error?: string }; terms_accepted?: { version: string; sha256: string; at: string } }
+export interface PilotRow { reference: string; name: string; email: string; signed_in_with?: SigninProvider; phone?: string; residence?: string; comments?: string; invoice?: { name: string; size: number }; company?: string; message?: string; received_at: string; status: PilotStatus; status_at?: string; /** Whether the confirmation e-mail went out, and the service's code when it did not. */ unconfirmed?: boolean; confirmation?: { sent: boolean; at: string; error?: string; plain?: boolean; outcome?: string; why?: string }; terms_accepted?: { version: string; sha256: string; at: string } }
 export interface PilotOptions {
   adminToken: string;
   /**
@@ -176,6 +180,8 @@ export interface PilotOptions {
   botCheck?: boolean;
   /** The confirmation to the visitor (./pilotMail.ts pilotConfirm); missing or null: none is sent. */
   confirm?: PilotConfirmSend | null;
+  /** Whether a domain takes mail (./mailDomain.ts): false only when it surely does not. Unset: not asked. */
+  takesMail?: (domain: string) => Promise<boolean | null>;
   /**
    * The sign-in's ticket check (./pilotSignin.ts signinTicketCheck, 20 Dec 2026): the provider whose sign-in gave the
    * e-mail sent, or null. Only the provider's name is kept (pilot_signin), never the ticket; missing: none is read.
@@ -231,7 +237,7 @@ const PLAIN_FILE = `(hex(substr(data, 1, 5)) = '255044462D' OR (name <> '' AND n
 /** The download's name when the stored one does not open. */
 const NO_FILE_NAME = "sample.pdf";
 /** Where a request's rows are, and how an erasure counts them. */
-const REQUEST_TABLES = [["pilot_idem", "idem"], ["pilot_files", "files"], ["pilot_signin", "signin"], ["pilot_extra", "extra"], ["pilot_status", "status"], ["pilot_terms", "terms"], ["pilot_confirmed", "confirmation"], ["pilot_who", "who"], ["pilot_requests", "requests"]] as const;
+const REQUEST_TABLES = [["pilot_idem", "idem"], ["pilot_files", "files"], ["pilot_signin", "signin"], ["pilot_extra", "extra"], ["pilot_status", "status"], ["pilot_terms", "terms"], ["pilot_confirmed", "confirmation"], ["pilot_mail_way", "delivery"], ["pilot_verify", "verify"], ["pilot_who", "who"], ["pilot_requests", "requests"]] as const;
 /** Whether a confirmation went: yes, no, not known (no answer in time), or null where no mail can be sent. */
 type Mailed = boolean | "unknown" | null;
 /** The answer for a sample invoice whose sealed bytes do not open or do not match their SHA-256. */
@@ -243,6 +249,15 @@ const escHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").re
 function htmlAnswer(status: number, title: string, lines: string[]): Response {
   const body = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escHtml(title)} · Purser</title></head><body><main id="main"><h1>${escHtml(title)}</h1>${lines.map((l) => `<p>${escHtml(l)}</p>`).join("")}<p><a href="/business#pilot">Back to the pilot</a></p></main></body></html>`;
   return new Response(body, { status, headers: { ...PAGE_HEADERS, "content-security-policy": "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" } });
+}
+
+/** The pages behind the button in the mail: one heading, a few words, one button. No script, nothing loaded. */
+function confirmPage(status: number, title: string, lines: string[], post: { r: string; t: string } | null = null, go: { href: string; words: string } | null = null): Response {
+  const nonce = crypto.randomUUID(), button = post
+    ? `<form method="post" action="${PILOT_CONFIRM_PATH}"><input type="hidden" name="r" value="${escHtml(post.r)}"><input type="hidden" name="t" value="${escHtml(post.t)}"><button>Yes, confirm it</button></form>`
+    : go ? `<p><a class="b" href="${escHtml(go.href)}">${escHtml(go.words)}</a></p>` : "";
+  const body = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><meta name="color-scheme" content="light dark"><title>${escHtml(title)} · Purser</title><style nonce="${nonce}">:root{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;font:17px/1.5 "Mona Sans",Inter,system-ui,sans-serif;background:light-dark(#eef4f4,#0a141e);color:light-dark(#0b1c2c,#f2f6f8)}main{box-sizing:border-box;width:min(520px,100%);padding:32px 24px}h1{font-size:32px;line-height:1.15;letter-spacing:-.03em;margin:0 0 14px}p{margin:0 0 14px;text-wrap:pretty}header{font-weight:700;letter-spacing:-.02em;margin:0 0 28px}button,.b{display:inline-block;margin-top:12px;padding:15px 26px;border:0;border-radius:12px;font:inherit;font-weight:640;background:light-dark(#0b1c2c,#f2f6f8);color:light-dark(#fff,#0b1c2c);text-decoration:none;cursor:pointer}:focus-visible{outline:3px solid light-dark(#007f78,#3fd0bf);outline-offset:3px}</style></head><body><main id="main"><header>Purser</header><h1>${escHtml(title)}</h1>${lines.map((l) => `<p>${escHtml(l)}</p>`).join("")}${button}</main></body></html>`;
+  return new Response(body, { status, headers: { ...PAGE_HEADERS, "cache-control": "no-store", "referrer-policy": "no-referrer", "content-security-policy": `default-src 'none'; style-src 'nonce-${nonce}'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'` } });
 }
 
 async function sha256Hex(of: string | Uint8Array<ArrayBuffer>): Promise<string> {
@@ -297,6 +312,11 @@ export class PilotDesk {
     // only while the terms are live, deleted with its request.
     // Whether the confirmation went out (27 Dec 2026): it stood in the log only, where nobody saw that one never left.
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_confirmed (ref TEXT PRIMARY KEY, ok INTEGER NOT NULL, error TEXT, at INTEGER NOT NULL, tries INTEGER NOT NULL)");
+    // Whether the address was confirmed by its owner (28 Dec 2026): a row for each request that waits or waited for it. None:
+    // it came in before that day, or the person signed in with a provider that knows the address.
+    sql.exec("CREATE TABLE IF NOT EXISTS pilot_verify (ref TEXT PRIMARY KEY, confirmed_at INTEGER)");
+    // How the last one went out (the pass, or plain words only) and what the mail service said became of it (28 Dec 2026).
+    sql.exec("CREATE TABLE IF NOT EXISTS pilot_mail_way (ref TEXT PRIMARY KEY, plain INTEGER NOT NULL, outcome TEXT, why TEXT, at INTEGER NOT NULL, told_at INTEGER)");
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_terms (ref TEXT PRIMARY KEY, version TEXT NOT NULL, sha256 TEXT NOT NULL, at INTEGER NOT NULL)");
     this.growth = o.growth ? new GrowthDesk(sql, { ...o.growth, now: this.now, log: o.log ?? ((l) => console.log(JSON.stringify(l))), requests: () => this.waiting(), sealer: this.sealer }) : null;
     const support = o.growth && o.company ? new SupportDesk(sql, { now: this.now, sealer: this.sealer, sender: o.growth.sender }) : null;
@@ -315,8 +335,8 @@ export class PilotDesk {
   private waiting(): { new: number; this_week: number } {
     const n = (q: string, ...b: (string | number)[]) => (this.sql.exec(q, ...b).toArray()[0] as { n: number }).n;
     return {
-      new: n("SELECT COUNT(*) AS n FROM pilot_requests r LEFT JOIN pilot_status s ON s.ref = r.ref WHERE COALESCE(s.status, 'new') = 'new'"),
-      this_week: n("SELECT COUNT(*) AS n FROM pilot_requests WHERE at >= ?", Date.parse(`${mondayOf(this.now().getTime())}T00:00:00Z`)),
+      new: n("SELECT COUNT(*) AS n FROM pilot_requests r LEFT JOIN pilot_status s ON s.ref = r.ref WHERE COALESCE(s.status, 'new') = 'new' AND r.ref NOT IN (SELECT ref FROM pilot_verify WHERE confirmed_at IS NULL)"),
+      this_week: n("SELECT COUNT(*) AS n FROM pilot_requests WHERE at >= ? AND ref NOT IN (SELECT ref FROM pilot_verify WHERE confirmed_at IS NULL)", Date.parse(`${mondayOf(this.now().getTime())}T00:00:00Z`)),
     };
   }
 
@@ -325,11 +345,15 @@ export class PilotDesk {
     const t = this.now().getTime();
     const old = this.sql.exec("SELECT COUNT(*) AS n FROM pilot_requests WHERE at < ?", t - PILOT_RETENTION_DAYS * DAY_MS).toArray()[0] as { n: number };
     this.sql.exec("DELETE FROM pilot_requests WHERE at < ?", t - PILOT_RETENTION_DAYS * DAY_MS);
+    // Never confirmed, and nobody here did anything with it: gone after two weeks.
+    this.sql.exec("DELETE FROM pilot_requests WHERE at < ? AND ref IN (SELECT ref FROM pilot_verify WHERE confirmed_at IS NULL) AND ref NOT IN (SELECT ref FROM pilot_status WHERE status <> 'new')", t - PILOT_UNCONFIRMED_DAYS * DAY_MS);
+    this.sql.exec("DELETE FROM pilot_verify WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
     this.sql.exec("DELETE FROM pilot_who WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
     this.sql.exec("DELETE FROM pilot_status WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
     this.sql.exec("DELETE FROM pilot_extra WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
     this.sql.exec("DELETE FROM pilot_signin WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
     this.sql.exec("DELETE FROM pilot_confirmed WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
+    this.sql.exec("DELETE FROM pilot_mail_way WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
     this.sql.exec("DELETE FROM pilot_terms WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
     this.sql.exec("DELETE FROM pilot_files WHERE ref NOT IN (SELECT ref FROM pilot_requests) OR at < ?", t - PILOT_INVOICE_KEEP_DAYS * DAY_MS);
     this.sql.exec("DELETE FROM pilot_idem WHERE at <= ?", t - IDEM_WINDOW_MS);
@@ -546,6 +570,7 @@ export class PilotDesk {
     if (url.pathname === CRM_PATH || url.pathname === CRM_FILE_PATH) return this.crm ? (await this.refuseUnlessKeyed(req)) ?? this.crm.fetch(req) : json(404, { error: "not found" });
     if (url.pathname === PILOT_CHALLENGE_PATH) return req.method === "GET" ? this.challenge(req) : json(405, { error: "method not allowed: GET" });
     if (url.pathname === PILOT_FUNNEL_PATH) return req.method === "POST" ? this.funnel(req, url) : json(405, { error: "method not allowed: POST" });
+    if (url.pathname === PILOT_CONFIRM_PATH) return ["GET", "HEAD", "POST"].includes(req.method) ? this.confirmAddress(req, url) : json(405, { error: "method not allowed: GET, POST" });
     if (url.pathname !== PILOT_REQUEST_PATH) return json(404, { error: "not found" });
     if (req.method !== "POST") return json(405, { error: "method not allowed: POST" });
     return this.submit(req, url);
@@ -585,10 +610,26 @@ export class PilotDesk {
     else {
       try { const v = JSON.parse(raw) as unknown; body = typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {}; } catch { return json(400, { error: "the body is not JSON" }); }
     }
-    // The honeypot filled (a bot): the answer a stored request gets, with a reference of its own; nothing stored, nothing
-    // counted against any address or e-mail address, so a bot learns nothing and a person loses nothing.
-    if (isHoneypotFilled(body)) return this.received(this.reference(), 201, form, this.o.confirm ? true : null);
+    // The honeypot (28 Dec 2026): a browser that fills in forms by itself filled it for a person, the request was thrown
+    // away and the page said that a mail was sent. So it is only noted: the bot check and the button in the mail decide.
+    if (isHoneypotFilled(body)) this.logLine({ level: "info", event: "pilot_trap_filled" });
+    delete body[HONEYPOT_FIELD];
+    delete body["website"]; // its name until that day, still sent by a page that was open then
     const checked = checkPilotRequest(body);
+    // One at a time for one address: a double click, or two forms at the same moment, never become two requests.
+    return this.oneAtATime(checked.ok ? addressOf(checked.value.email) : crypto.randomUUID(), () => this.take(req, body, checked, form, refuse));
+  }
+
+  private readonly turns = new Map<string, Promise<unknown>>();
+  private async oneAtATime<T>(key: string, run: () => Promise<T>): Promise<T> {
+    while (this.turns.has(key)) await this.turns.get(key)!.catch(() => undefined);
+    const mine = run();
+    this.turns.set(key, mine);
+    try { return await mine; } finally { this.turns.delete(key); }
+  }
+
+  /** A form that came in whole: the limits, the bot check, the address, and then stored or not. */
+  private async take(req: Request, body: Record<string, unknown>, checked: PilotCheck, form: boolean, refuse: (status: number, error: string, extra?: Record<string, unknown>) => Response): Promise<Response> {
     const at = this.now().getTime();
     // The same request again within the window: its own key, or everything the person sent, give the first one's answer.
     // Everything, not the name and e-mail alone (22 Dec 2026): one sent again with an invoice, a number or a comment
@@ -625,14 +666,17 @@ export class PilotDesk {
     const SENT = "this network has sent its requests for today; please e-mail us instead", NO_FILE = "the day's sample invoices are full; please send the request without the PDF, or try tomorrow";
     const early = this.shares(req, !!v.invoice).full;
     if (early) return refuse(429, early === "files" ? NO_FILE : SENT);
-    const mine = (await this.refsOf(v.email, at - DAY_MS)).length;
-    if (mine >= PER_EMAIL_DAY) return refuse(429, "this e-mail address has sent its requests for today; we will answer those");
+    // Mails to one address in a day, whoever asks: a stranger's address cannot be filled from here.
+    const mine = `day-mail:${(await this.sealer.fingerprints(addressOf(v.email), "email"))[0] ?? await sha256Hex(addressOf(v.email))}`;
+    if ((this.o.confirm ? this.count(mine) : (await this.refsOf(v.email, at - DAY_MS)).length) >= PER_EMAIL_DAY) return refuse(429, "this e-mail address has sent its requests for today; we will answer those");
     // The bot check (./pilotPow.ts): a solved, signed, fresh challenge, used once; before anything is stored.
     if (this.o.botCheck) {
       const v = await checkPow(await this.powKey(), body.pow, at);
       if (!v.ok || this.sql.exec("SELECT 1 FROM pilot_pow_used WHERE rand = ?", v.rand).toArray().length) return refuse(403, POW_REFUSED, { code: "botcheck" });
       this.sql.exec("INSERT INTO pilot_pow_used (rand, at) VALUES (?, ?)", v.rand, at);
     }
+    // A domain that takes no mail is no address: said at once, so a typing mistake is seen while the form is open.
+    if (this.o.takesMail && (await this.o.takesMail(v.email.slice(v.email.lastIndexOf("@") + 1)).catch(() => null)) === false) return refuse(400, "please check: email (this address cannot get e-mail)", { fields: { email: "this address cannot get e-mail; is it typed right?" } });
     if (v.invoice && (quiet || (this.sql.exec("SELECT COUNT(*) AS n FROM pilot_files WHERE at > ?", at - DAY_MS).toArray()[0] as { n: number }).n >= INVOICE_DAY_CAP)) return refuse(429, NO_FILE);
     // Asked again and taken in one step, after the last wait: two sent at the same moment cannot share a place.
     const share = this.shares(req, !!v.invoice);
@@ -643,19 +687,62 @@ export class PilotDesk {
       const via = await this.o.signin(body.signin, v.email, at).catch(() => null);
       if (via) v.signedInWith = via;
     }
+    // One request for each address. One that stands is not stored again: its owner gets a mail that says so, and whoever
+    // typed the address here learns nothing, since the answer is the same. One never confirmed makes room for the new one.
+    const had = await this.refsOf(v.email), open = (x: string) => this.waits(x), stands = had.find((x) => !open(x));
+    if (stands && this.o.confirm && !quiet) {
+      this.sql.exec("INSERT INTO hits (ip, at) VALUES (?, ?)", mine, at);
+      const d = await this.o.confirm(v.email, stands, PILOT_REPLY_WORKING_DAYS, undefined, { again: true }).catch(() => ({ ok: false, error: "send failed" }));
+      this.logLine({ level: d.ok ? "info" : "warn", event: "pilot_request_again", reference: stands, sent: d.ok, ...(d.ok ? {} : { error: d.error }) });
+      return this.received(stands, 201, form, d.ok ? true : d.error === "timeout" ? "unknown" : false, true);
+    }
     let ref = this.reference();
     for (let i = 0; i < 5 && this.sql.exec("SELECT 1 FROM pilot_requests WHERE ref = ?", ref).toArray().length; i++) ref = this.reference();
     const fileSha = v.invoice ? await sha256Hex(v.invoice.bytes) : "";
     await this.store(ref, v, at, fileSha);
+    for (const x of had) if (open(x)) this.eraseRequest(x);
+    // Signed in at a provider, the address is known to be theirs; else its owner confirms it from the mail.
+    const wait = !v.signedInWith && !!this.o.confirm;
+    if (wait) this.sql.exec("INSERT OR REPLACE INTO pilot_verify (ref, confirmed_at) VALUES (?, NULL)", ref);
     if (terms) this.sql.exec("INSERT OR REPLACE INTO pilot_terms (ref, version, sha256, at) VALUES (?, ?, ?, ?)", ref, terms.version, terms.sha256, at);
     for (const key of [given, same]) if (key) this.sql.exec("INSERT OR REPLACE INTO pilot_idem (idem_key, ref, at) VALUES (?, ?, ?)", key, ref, at);
-    // Stored: tell the owner now (once per stored request; a repeat above returned before this). Whatever the channel
-    // answers, the visitor's answer is the same "Received".
-    // The owner's notice and the visitor's confirmation, side by side.
+    // The visitor's confirmation; the owner is told once the address is confirmed (confirmAddress), or now where there is
+    // nothing to wait for: signed in, or no mail could be sent. Whatever that channel answers, the visitor's answer is the same.
     if (quiet) await this.tellFull(at);
     if (quiet) this.logLine({ level: "warn", event: "pilot_request_stored", reference: ref, notified: false, reason: `more than ${DAY_CAP} requests in a day: stored without a mail or a notice` });
-    const mailed = quiet ? null : (await Promise.all([this.confirmTo(ref, v.email, { name: v.name, show: body.pass_name === true }), this.tellOwner(ref, at)]))[0];
-    return this.received(ref, 201, form, mailed);
+    if (!quiet && this.o.confirm) this.sql.exec("INSERT INTO hits (ip, at) VALUES (?, ?)", mine, at);
+    const [mailed] = quiet ? [null] : await Promise.all([this.confirmTo(ref, v.email, { name: v.name, show: body.pass_name === true }), wait ? null : this.tellOwner(ref, at)]);
+    if (wait && !quiet && mailed !== true) await this.tellOwner(ref, at);
+    return this.received(ref, 201, form, mailed, wait);
+  }
+
+  /** Whether this request still waits for its address to be confirmed. */
+  private waits(ref: string): boolean { return this.sql.exec("SELECT 1 FROM pilot_verify WHERE ref = ? AND confirmed_at IS NULL", ref).toArray().length > 0; }
+  /** What the button in the mail carries: made from the request and its address with this desk's own secret, stored nowhere. */
+  private async proofOf(ref: string, email: string): Promise<string> {
+    const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(`purser/pilot-confirm/v1:${this.o.adminToken}`), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    return [...new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(`${ref}|${addressOf(email)}`)))].slice(0, 20).map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  /**
+   * The link in the mail. Opening it (GET) only shows the button, since mail scanners open every link by themselves; the
+   * press (POST) confirms, tells the owner once, and says the same when pressed again.
+   */
+  private async confirmAddress(req: Request, url: URL): Promise<Response> {
+    const press = req.method === "POST", ip = `pilot-confirm:${this.addr(req)}`;
+    if (this.count(ip) >= CONFIRMS_MAX) return confirmPage(429, "Too many tries", ["Please wait ten minutes and open the link again."]);
+    this.sql.exec("INSERT INTO hits (ip, at) VALUES (?, ?)", ip, this.now().getTime());
+    const given = press ? new URLSearchParams((await cappedText(req, 2_000)) ?? "") : url.searchParams, ref = given.get("r") ?? "", t = given.get("t") ?? "";
+    const dead = () => confirmPage(404, "This link does not work any more", ["It was already replaced by a newer mail, or the request was deleted.", "You can ask for a pilot again."], null, { href: "/business", words: "Ask for a pilot" });
+    if (!/^PR-[A-Z0-9]{10}$/.test(ref) || !/^[0-9a-f]{40}$/.test(t) || !this.sql.exec("SELECT 1 FROM pilot_requests WHERE ref = ?", ref).toArray().length) return dead();
+    if (!(await sameSecret(t, await this.proofOf(ref, (await this.whoOf(ref)).email)))) return dead();
+    if (!press && this.waits(ref)) return confirmPage(200, "Is this your e-mail address?", ["Press the button, and your request for a pilot of Purser is in."], { r: ref, t });
+    const now = this.now().getTime(), first = this.waits(ref);
+    if (first) {
+      this.sql.exec("UPDATE pilot_verify SET confirmed_at = ? WHERE ref = ? AND confirmed_at IS NULL", now, ref);
+      this.logLine({ level: "info", event: "pilot_address_confirmed", reference: ref });
+      await this.tellOwner(ref, now);
+    }
+    return confirmPage(200, "Confirmed. Thank you", [`A person from Purser answers within ${PILOT_REPLY_WORKING_DAYS} working days. Your reference: ${ref}.`], null, { href: "/try", words: "Try Purser while you wait" });
   }
 
   private key: Promise<CryptoKey> | null = null;
@@ -710,12 +797,14 @@ export class PilotDesk {
   }
 
   /** The visitor's confirmation, once per stored request; its outcome in the log by the reference only, never the address. */
-  private async confirmTo(ref: string, email: string, pass: { name: string; show: boolean }): Promise<Mailed> {
+  private async confirmTo(ref: string, email: string, pass?: { name: string; show: boolean }): Promise<Mailed> {
     if (!this.o.confirm) return null;
     // Counted before it is sent, so no two at once can pass the limit together.
     this.sql.exec("INSERT INTO pilot_confirmed (ref, ok, error, at, tries) VALUES (?, 0, 'timeout', ?, 1) ON CONFLICT (ref) DO UPDATE SET tries = tries + 1", ref, this.now().getTime());
+    this.sql.exec("INSERT OR REPLACE INTO pilot_mail_way (ref, plain, outcome, why, at) VALUES (?, ?, NULL, NULL, ?)", ref, pass ? 0 : 1, this.now().getTime());
     const log = this.o.log ?? ((l: Record<string, unknown>) => console.log(JSON.stringify(l)));
-    const d = await this.o.confirm(email, ref, PILOT_REPLY_WORKING_DAYS, pass).catch(() => ({ ok: false, error: "send failed" }));
+    const link = this.waits(ref) ? `${PILOT_SITE}${PILOT_CONFIRM_PATH}?r=${ref}&t=${await this.proofOf(ref, email)}` : undefined;
+    const d = await this.o.confirm(email, ref, PILOT_REPLY_WORKING_DAYS, pass, link ? { link } : undefined).catch(() => ({ ok: false, error: "send failed" }));
     log({ level: d.ok ? "info" : "warn", event: "pilot_request_confirmed", reference: ref, sent: d.ok, ...(d.ok ? {} : { error: d.error }) });
     this.sql.exec("UPDATE pilot_confirmed SET ok = ?, error = ?, at = ? WHERE ref = ?", d.ok ? 1 : 0, d.ok ? null : d.error ?? "send failed", this.now().getTime(), ref);
     // No answer in time says nothing about the mail: it may well have gone.
@@ -770,16 +859,16 @@ export class PilotDesk {
     const iso = new Date(at).toISOString();
     const ok = await this.o.notify({
       id: `pilot-full:${iso.slice(0, 10)}`, key: "pilot-full", kind: "info", at: iso, subject: `Pilot form: more than ${DAY_CAP} requests in a day`,
-      text: `The requests that come in now are stored, but not sent to you one by one, and their senders get no confirmation e-mail. Past ${DAY_CEILING} in 24 hours the form is closed.\nRead them: https://purseragent.com/inbox`,
+      text: `The requests that come in now are stored, but not sent to you one by one, and their senders get no confirmation e-mail. Past ${DAY_CEILING} in 24 hours the form is closed.\nRead them: ${PILOT_ASKS_URL}`,
     }).then((sent) => sent.some((d) => d.ok), () => false);
     if (!ok) this.sql.exec("UPDATE hits SET ip = ? WHERE ip = ?", FULL_FAILED, FULL_TOLD);
     this.logLine({ level: "warn", event: "pilot_day_full", notified: ok });
   }
 
   /** `mailed`: whether the confirmation went out; null: none was to go, or it is not known here. */
-  private received(reference: string, status: number, form: boolean, mailed: Mailed = null): Response {
-    const message = receivedLine(reference) + (mailed === null ? "" : ` ${mailed === true ? CONFIRMATION_SENT : mailed ? CONFIRMATION_UNKNOWN : CONFIRMATION_NOT_SENT}`);
-    return form ? htmlAnswer(status, "Received", [message]) : json(status, { received: true, reference, reply_within_working_days: PILOT_REPLY_WORKING_DAYS, message, ...(mailed === null ? {} : { confirmation_sent: mailed === "unknown" ? null : mailed }) });
+  private received(reference: string, status: number, form: boolean, mailed: Mailed = null, press = false): Response {
+    const message = receivedLine(reference) + (mailed === null ? "" : ` ${mailed === true ? (press ? CONFIRM_ASKED : CONFIRMATION_SENT) : mailed ? CONFIRMATION_UNKNOWN : CONFIRMATION_NOT_SENT}`);
+    return form ? htmlAnswer(status, "Received", [message]) : json(status, { received: true, reference, reply_within_working_days: PILOT_REPLY_WORKING_DAYS, message, ...(mailed === null ? {} : { confirmation_sent: mailed === "unknown" ? null : mailed, ...(mailed === true && press ? { confirm_address: true } : {}) }) });
   }
 
   /** The owner's key (the inbox key; the relay token only while there is none), or the refusal; a wrong key counts toward FAILS_MAX. */
@@ -820,7 +909,7 @@ export class PilotDesk {
   }
   /** Every request as the owner reads it, the newest first: each sealed part opened. */
   private async requests(): Promise<PilotRow[]> {
-    const rows = (this.sql.exec("SELECT r.ref, r.at, s.status, s.at AS status_at, x.phone, x.residence, x.comments, g.provider, f.size AS file_size, t.version AS terms_version, t.sha256 AS terms_sha256, t.at AS terms_at, c.ok AS mail_ok, c.error AS mail_error, c.at AS mail_at FROM pilot_requests r LEFT JOIN pilot_confirmed c ON c.ref = r.ref LEFT JOIN pilot_status s ON s.ref = r.ref LEFT JOIN pilot_extra x ON x.ref = r.ref LEFT JOIN pilot_signin g ON g.ref = r.ref LEFT JOIN pilot_files f ON f.ref = r.ref LEFT JOIN pilot_terms t ON t.ref = r.ref ORDER BY r.at DESC").toArray() as { terms_version: string | null; terms_sha256: string | null; terms_at: number | null; file_size: number | null; phone: string | null; residence: string | null; comments: string | null; provider: SigninProvider | null; ref: string; at: number; status: string | null; status_at: number | null; mail_ok: number | null; mail_error: string | null; mail_at: number | null }[]);
+    const rows = (this.sql.exec("SELECT r.ref, r.at, s.status, s.at AS status_at, x.phone, x.residence, x.comments, g.provider, f.size AS file_size, t.version AS terms_version, t.sha256 AS terms_sha256, t.at AS terms_at, c.ok AS mail_ok, c.error AS mail_error, c.at AS mail_at, w.plain AS mail_plain, w.outcome AS mail_outcome, w.why AS mail_why, y.ref AS waits_ref FROM pilot_requests r LEFT JOIN pilot_confirmed c ON c.ref = r.ref LEFT JOIN pilot_mail_way w ON w.ref = r.ref LEFT JOIN pilot_verify y ON y.ref = r.ref AND y.confirmed_at IS NULL LEFT JOIN pilot_status s ON s.ref = r.ref LEFT JOIN pilot_extra x ON x.ref = r.ref LEFT JOIN pilot_signin g ON g.ref = r.ref LEFT JOIN pilot_files f ON f.ref = r.ref LEFT JOIN pilot_terms t ON t.ref = r.ref ORDER BY r.at DESC").toArray() as { terms_version: string | null; terms_sha256: string | null; terms_at: number | null; file_size: number | null; phone: string | null; residence: string | null; comments: string | null; provider: SigninProvider | null; ref: string; at: number; status: string | null; status_at: number | null; mail_ok: number | null; mail_error: string | null; mail_at: number | null; mail_plain: number | null; mail_outcome: string | null; mail_why: string | null; waits_ref: string | null }[]);
     return Promise.all(rows.map(async (r): Promise<PilotRow> => {
       const who = await this.whoOf(r.ref);
       for (const c of EXTRA_COLUMNS) r[c] = await this.extraField(r.ref, c, r[c]);
@@ -829,8 +918,8 @@ export class PilotDesk {
         ...(r.file_size ? { invoice: { name: await this.fileName(r.ref), size: r.file_size } } : {}),
         ...(r.terms_version && r.terms_sha256 && r.terms_at ? { terms_accepted: { version: r.terms_version, sha256: r.terms_sha256, at: new Date(r.terms_at).toISOString() } } : {}),
         ...(who.company ? { company: who.company } : {}), ...(who.message ? { message: who.message } : {}), received_at: new Date(r.at).toISOString(),
-        ...(r.mail_at ? { confirmation: { sent: !!r.mail_ok, at: new Date(r.mail_at).toISOString(), ...(r.mail_error ? { error: r.mail_error } : {}) } } : {}),
-        status: (r.status as PilotStatus | null) ?? "new", ...(r.status_at ? { status_at: new Date(r.status_at).toISOString() } : {}),
+        ...(r.mail_at ? { confirmation: { sent: !!r.mail_ok, at: new Date(r.mail_at).toISOString(), ...(r.mail_error ? { error: r.mail_error } : {}), ...(r.mail_plain ? { plain: true } : {}), ...(r.mail_outcome ? { outcome: r.mail_outcome, why: r.mail_why ?? "" } : {}) } } : {}),
+        ...(r.waits_ref ? { unconfirmed: true } : {}), status: (r.status as PilotStatus | null) ?? "new", ...(r.status_at ? { status_at: new Date(r.status_at).toISOString() } : {}),
       };
     }));
   }
@@ -852,12 +941,30 @@ export class PilotDesk {
     return new Response(pdf.slice().buffer, { headers: { ...COMMON_HEADERS, "content-type": "application/pdf", "content-disposition": `attachment; filename="${invoiceName(await this.fileName(ref))}"`, "content-security-policy": "default-src 'none'; sandbox", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
   }
 
-  /** The owner sends one confirmation again (at most CONFIRM_TRIES in all): the answer says whether it went, and why not. */
+  /**
+   * What the mail service says became of a confirmation it took. One that was stopped or sent back, unless the address does
+   * not exist, goes once more as plain words, by itself: a mailbox that would not have the pass often takes a letter. An
+   * event from before the last sending is about an older mail and says nothing now.
+   */
+  private async delivered(ref: string, e: { outcome: string; why: string; at: number }): Promise<Response> {
+    const was = this.sql.exec("SELECT w.plain, w.at, w.told_at, c.tries FROM pilot_mail_way w JOIN pilot_confirmed c ON c.ref = w.ref WHERE w.ref = ?", ref).toArray()[0] as { plain: number; at: number; told_at: number | null; tries: number } | undefined;
+    if (!was) return json(404, { error: "no such request" });
+    // The service's clock and this one may differ by some seconds.
+    // Two events can come in the other order than they happened: the later one stands.
+    if (e.at < was.at - 5_000 || e.at < (was.told_at ?? 0)) return json(200, { reference: ref, noted: false });
+    this.sql.exec("UPDATE pilot_mail_way SET outcome = ?, why = ?, told_at = ? WHERE ref = ?", e.outcome, e.why, e.at, ref);
+    this.logLine({ level: e.outcome === "delivered" ? "info" : "warn", event: "pilot_confirmation_outcome", reference: ref, outcome: e.outcome, why: e.why, plain: was.plain === 1 });
+    const again = ["bounced", "failed", "rejected"].includes(e.outcome) && !was.plain && was.tries < CONFIRM_TRIES && !/\b5\.1\.\d|suppress|recipient|limit/i.test(e.why);
+    if (again) { const who = await this.whoOf(ref); if (ADDRESS.test(who.email)) await this.confirmTo(ref, who.email); }
+    return json(200, { reference: ref, noted: true, sent_again: again });
+  }
+
+  /** The owner sends one confirmation again, in plain words (at most CONFIRM_TRIES in all): the answer says whether it went, and why not. */
   private async confirmAgain(ref: string): Promise<Response> {
     if (!this.sql.exec("SELECT 1 FROM pilot_requests WHERE ref = ?", ref).toArray().length) return json(404, { error: "no such request" });
     const was = this.sql.exec("SELECT tries FROM pilot_confirmed WHERE ref = ?", ref).toArray()[0] as { tries: number } | undefined;
     if ((was?.tries ?? 0) >= CONFIRM_TRIES) return json(429, { error: `this confirmation was sent or tried ${CONFIRM_TRIES} times: write to the person yourself` });
-    const who = await this.whoOf(ref), sent = await this.confirmTo(ref, who.email, { name: who.name, show: false });
+    const who = await this.whoOf(ref), sent = await this.confirmTo(ref, who.email);
     if (sent === null) return json(503, { error: "no mail can be sent here: the send_email binding PILOT_EMAIL is missing" });
     const now = this.sql.exec("SELECT ok, error, at FROM pilot_confirmed WHERE ref = ?", ref).toArray()[0] as { ok: number; error: string | null; at: number };
     return json(200, { reference: ref, confirmation: { sent: sent === true, at: new Date(now.at).toISOString(), ...(now.error ? { error: now.error } : {}) } });
@@ -875,6 +982,8 @@ export class PilotDesk {
     // The confirmation once more, to the address the request came with and to no other: { reference, confirm: true }.
     const again = PilotConfirmBody.safeParse(raw);
     if (again.success) return this.confirmAgain(again.data.reference);
+    const event = PilotDeliveryBody.safeParse(raw);
+    if (event.success) return this.delivered(event.data.reference, event.data.delivery);
     const parsed = PilotStatusBody.safeParse(raw);
     if (!parsed.success) return json(400, { error: "send {reference, status}; status is new, replied, done or spam" });
     const { reference, status } = parsed.data;
@@ -940,7 +1049,7 @@ export class PilotDesk {
       return json(200, { action: "export", format: "purser-pilot-subject/v1", generated_at: at, purpose: "answering a pilot request (GDPR Art. 6(1)(b))", kept_days: PILOT_RETENTION_DAYS, requests, ...unreadable, ...(this.growth && ask.email !== undefined ? await this.growth.exportFor(ask.email) : {}), ...(this.crm ? ask.email !== undefined ? await this.crm.exportFor(ask.email) : await this.crm.outlives(this.crm.recordsOf(refs.map((r) => r.ref)), keyed) : {}), elsewhere });
     }
     // Counted, then deleted: the Sql interface answers rows, not how many a statement changed.
-    const counts = { requests: 0, status: 0, extra: 0, signin: 0, files: 0, idem: 0, terms: 0, who: 0, confirmation: 0 };
+    const counts = { requests: 0, status: 0, extra: 0, signin: 0, files: 0, idem: 0, terms: 0, who: 0, confirmation: 0, delivery: 0, verify: 0 };
     for (const { ref } of refs) for (const [table, key] of REQUEST_TABLES) counts[key] += (this.sql.exec(`SELECT COUNT(*) AS n FROM ${table} WHERE ref = ?`, ref).toArray()[0] as { n: number }).n;
     // The company's records first, for what only they hold: they find the person by the request and the lead that still stand.
     const records = this.crm && ask.email !== undefined ? await this.crm.eraseFor(ask.email) : null, of = this.crm?.recordsOf(refs.map((r) => r.ref)) ?? [];

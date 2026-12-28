@@ -27,7 +27,8 @@ export const PORTAL_BUDGET = {
     // 27 December 2026: the alarms of the last day, so the operator sees why security is not ok.
     // The same day: the globe behind its log-in card (12,000), at the owner's word; only the platform's owner opens this page.
     // And the pilots' notes by pilot, kind and page (was 36,000).
-    platformView: 41_600,
+    // 28 Dec 2026: the pilot requests came in here from the site's own inbox (./consolePilotAsks.ts); only the operator loads it.
+    platformView: 46_600,
     // 24 December 2026, the real size and 3 percent, each for something the page shows that it did not before:
     // the thread of an invoice with its drawing (PurserThread, 6 KB) and why it was paid; the thread also on Suppliers and a supplier.
     // 25 December 2026: a bill's call to its supplier and the booked lines' own codes.
@@ -39,7 +40,7 @@ export const PORTAL_BUDGET = {
     // Who can see the company's data, the monthly summary and one's own data are on the same page (was 15,400).
     recordsView: 17_000,
     // The film of the opening (its own file: it is not in the first script).
-    openingView: 21_000,
+    openingView: 22_000,
   } as Readonly<Record<string, number>>,
   /** Requests for the portal's own files on a first visit, up to the first screen standing: the page, the look, the shell, its files. */
   requests: 7,

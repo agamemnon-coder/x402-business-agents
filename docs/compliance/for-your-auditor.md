@@ -15,7 +15,7 @@ did on the day it was written.
 
 <!-- fresh:start: made by npm run controls:fresh; do not edit by hand -->
 
-As read on 27 December 2026. A state with a day in it ends on that day: after it, read the row as too old, whatever it says. **Mapped to, not certified against: certification or an attestation needs an independent auditor, and nobody has audited Purser against any of these frameworks. Purser moves test money only, in the Airwallex sandbox and on Alta testnet.**
+As read on 28 December 2026. A state with a day in it ends on that day: after it, read the row as too old, whatever it says. **Mapped to, not certified against: certification or an attestation needs an independent auditor, and nobody has audited Purser against any of these frameworks. Purser moves test money only, in the Airwallex sandbox and on Alta testnet.**
 
 | What stands behind it | Controls | How to read it |
 |---|---|---|

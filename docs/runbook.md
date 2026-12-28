@@ -825,6 +825,18 @@ A company's address is flooded (a mail loop, a spam run).
 - Queued junk: the runner refuses mail it cannot read as an invoice and marks it `refused`; nothing is paid from mail
   without the inbox checks and the CFO's approval.
 
+### What became of a mail (added 28 December)
+
+A pilot's confirmation that never arrived: open Purser Cloud's own page, Requests. Each request says whether the mail
+service took the confirmation, and "Send as a plain letter" sends it once more without the pass. For what happened after
+that, Cloudflare has a log: Email Service, Email Sending, `purseragent.com`, Activity log (not Email Routing, which is the
+mail that comes in). A mail that is not in that log was never sent.
+
+To have Purser hear it by itself, once: Cloudflare, Queues, `purser-cloud-inbox`, Subscriptions, Subscribe to events; source
+Email Sending, domain `purseragent.com`, all message events. From then on a request says delivered, sent back or stopped
+as spam, and a confirmation that was stopped or sent back goes once more by itself, in plain words
+(`cloud/src/mailEvents.ts`). Without the subscription nothing else changes.
+
 ### Webhook abuse
 
 A company's webhook is used against someone else, or its receiver is down.

@@ -84,6 +84,7 @@ ${/* --- Set up your company: the pass and the form side by side (./consoleStart
 .st-card dl { margin: 0; padding-top: 14px; border-top: 1px solid var(--border); display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .st-card dt { font-size: 14px; color: var(--muted); } .st-card dd { margin: 0; font-size: 16px; font-weight: 640; }
 .auth .st-main { display: grid; align-content: center; gap: 16px; min-width: 0; padding: 40px; } .auth .st-main > p { margin: 0; color: var(--muted); font-size: 16px; } .auth .st-main h1 { margin: 0 !important; font-size: 34px; }
 .auth .st-main > div:empty { display: none; }
+.auth.start.given :is(ol.stepper, .stepsub, #start-key, label[for=start-key]) { display: none; } .auth.start.given .stage { gap: 20px; }
 .auth.start ol.stepper { margin: 6px 0 0; display: flex; gap: 8px; } .auth.start ol.stepper li { flex: 1 1 0; display: grid; justify-items: start; gap: 8px; padding-top: 12px; border-top: 3px solid var(--border); font-size: 14px; }
 .auth.start ol.stepper li:is(.now, .done) { border-top-color: var(--accent); } .auth.start ol.stepper li.done { color: var(--muted); } .auth.start ol.stepper li::after { content: none !important; } .auth.start ol.stepper li .n { display: none; } .auth.start ol.stepper li .sl { white-space: normal; }
 .auth.start p.stepsub { margin: 0; padding: 0; border: 0; color: var(--text); font-size: 16px; }

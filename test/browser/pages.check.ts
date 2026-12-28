@@ -1039,6 +1039,9 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
           await page.click("#pilot-open");
           await page.waitForSelector("#pilot-form", { state: "visible" });
           for (const k of ["name", "email"] as const) await page.fill(`#pilot-form [name="${k}"]`, f[k]);
+          // 28 Dec 2026: a browser's own form filling writes in the hidden field too (Edge did); the request arrives all the same,
+          // in Chromium here (Chrome and Edge), and in Firefox and Safari's engine where this walk runs with those.
+          await page.evaluate(`document.querySelector('#pilot-form [name="leave_this_blank"]').value = "https://northwind.example"`);
           await page.locator('#pilot-form button[type="submit"]').dblclick();
           await page.waitForSelector("#pilot-status.ok", { timeout: 5000 }).catch(() => undefined);
           const said = await page.locator("#pilot-status").innerText(), ref = await page.getAttribute("#pilot-form", "data-ref");

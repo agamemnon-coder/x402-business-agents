@@ -80,6 +80,8 @@ import { forRequest } from "./hostOrigin.js";
 import type { AwxReadBinding } from "./awxLive.js";
 import type { AwxReadPort } from "./claude/awxCodemode.js";
 import type { GatewayRecordPort } from "./gatewayRecord.js";
+import { takeMailEvents } from "./mailEvents.js";
+import type { PilotInboxPort } from "./pilotAsks.js";
 import type { CardsPort } from "./agentCards.js";
 import { passConfigFrom } from "./walletPass.js";
 import { httpsRedirect } from "../../src/lib/httpsRedirect.js";
@@ -343,6 +345,8 @@ export interface Bindings extends Pick<WrappedEnv, "PURSER_SETTINGS_KMS_KEY" | "
   AWX_CARDS?: CardsPort;
   /** kit11's Airwallex gateway (AwxGateway entrypoint, a service binding): /mcp/airwallex reads the sandbox through it (GET only). */
   AWX_GATEWAY?: AwxReadPort & GatewayRecordPort;
+  /** kit11's PilotInbox entrypoint, a service binding: who asked for a pilot, for the platform's own page (./pilotAsks.ts). */
+  PILOT_INBOX?: PilotInboxPort;
 }
 
 /** What approval alerts are sent with: Twilio for WhatsApp, and Resend or Cloudflare for e-mail (./mailOut.ts), each only when all its settings are there. */
@@ -465,7 +469,7 @@ function envOf(b: Bindings): CloudEnv {
     pilotClaude: { engine_claude: b.ENGINE_CLAUDE === "on", key: !!b.KIT11_ANTHROPIC_API_KEY },
     askSecrets: [b.SESSION_SECRET, ...(b.KIT11_ANTHROPIC_API_KEY ? [b.KIT11_ANTHROPIC_API_KEY] : []), ...(b.AWS_BEARER_TOKEN_BEDROCK ? [b.AWS_BEARER_TOKEN_BEDROCK] : [])],
     guard: { ...(b.GUARD_MODEL ? { model: b.GUARD_MODEL } : {}), triage: !!b.KIT11_ANTHROPIC_API_KEY && b.GUARD_TRIAGE !== "off", hourly: b.GUARD_EVERY === "hourly" && b.DEPLOYMENT !== "production" },
-    edge: { stats: b.STATS !== "off" }, production: true, integrity: integrityOf(b), ...(b.APPROVAL_KEY_COOLING_HOURS && /^\d{1,4}$/.test(b.APPROVAL_KEY_COOLING_HOURS) ? { approvalKeyCoolingHours: Number(b.APPROVAL_KEY_COOLING_HOURS) } : {}), ...(b.ALERT_TARGET_DELAY_HOURS && /^\d{1,3}$/.test(b.ALERT_TARGET_DELAY_HOURS) ? { targetActivationHours: Number(b.ALERT_TARGET_DELAY_HOURS) } : {}), ...(connect ? { connect } : {}), ...(oidc ? { oidc } : {}), alerts: alertsOf(b), ...(b.AWX_READ ? { awxRead: b.AWX_READ } : {}), ...(b.AWX_CARDS ? { awxCards: b.AWX_CARDS } : {}), ...(b.AWX_GATEWAY ? { awxGateway: b.AWX_GATEWAY } : {}) };
+    edge: { stats: b.STATS !== "off" }, production: true, integrity: integrityOf(b), ...(b.APPROVAL_KEY_COOLING_HOURS && /^\d{1,4}$/.test(b.APPROVAL_KEY_COOLING_HOURS) ? { approvalKeyCoolingHours: Number(b.APPROVAL_KEY_COOLING_HOURS) } : {}), ...(b.ALERT_TARGET_DELAY_HOURS && /^\d{1,3}$/.test(b.ALERT_TARGET_DELAY_HOURS) ? { targetActivationHours: Number(b.ALERT_TARGET_DELAY_HOURS) } : {}), ...(connect ? { connect } : {}), ...(oidc ? { oidc } : {}), alerts: alertsOf(b), ...(b.AWX_READ ? { awxRead: b.AWX_READ } : {}), ...(b.AWX_CARDS ? { awxCards: b.AWX_CARDS } : {}), ...(b.AWX_GATEWAY ? { awxGateway: b.AWX_GATEWAY } : {}), ...(b.PILOT_INBOX ? { pilotInbox: b.PILOT_INBOX } : {}) };
 }
 
 export default {
@@ -518,6 +522,9 @@ export default {
     const env = envOf(b);
     await cloudPqLibs(b);
     await ensureSchema(env.sql);
+    // What became of Purser's own mails comes over the same queue (./mailEvents.ts), and is no e-mail to file.
+    batch = { messages: await takeMailEvents(env.pilotInbox, batch.messages) };
+    if (!batch.messages.length) return;
     // No engine here (switched off since): the e-mail stays queued in the database for the company's runner.
     if (!env.engine) { for (const m of batch.messages) m.ack(); return; }
     // During the platform freeze nothing is filed: each message comes back in five minutes.

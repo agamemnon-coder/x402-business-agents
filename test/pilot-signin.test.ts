@@ -354,7 +354,7 @@ describe("the request keeps the provider's name, and nothing else of the sign-in
     const [row] = (await k.list()).requests;
     expect(row).toMatchObject({ name: "Ada Jansen", email: "ada@northwind.example", signed_in_with: "microsoft" });
     expect(k.db.prepare("SELECT * FROM pilot_signin").all()).toEqual([{ ref: row!.reference, provider: "microsoft" }]);
-    expect(k.told).toEqual([`Reference: ${row!.reference as string}\nRead it: https://purseragent.com/inbox`]);
+    expect(k.told).toEqual([`Reference: ${row!.reference as string}\nRead it: https://app.purseragent.com/#/platform?tab=asks`]);
     const dump = JSON.stringify(Object.fromEntries((k.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((t) => [t.name, k.db.prepare(`SELECT * FROM ${t.name}`).all()])));
     for (const s of [ticket, ACCESS, REFRESH]) expect(dump).not.toContain(s);
     expect(JSON.stringify(k.logs)).not.toContain(ticket);

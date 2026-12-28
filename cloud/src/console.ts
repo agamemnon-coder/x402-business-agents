@@ -60,6 +60,7 @@ import { EVENTS_CSS, EVENTS_JS } from "./consoleEvents.js";
 import { KYB_CSS, KYB_JS } from "./consoleKyb.js";
 import { FIX_CSS, FIX_JS } from "./consoleFix.js";
 import { OPS_CSS, OPS_JS } from "./consolePilotOps.js";
+import { PILOT_ASKS_CSS, PILOT_ASKS_JS } from "./consolePilotAsks.js";
 import { PILOT_KEYS_CSS, PILOT_KEYS_JS } from "./consolePilotKeys.js";
 import { START_CSS, START_JS } from "./consoleStart.js";
 import { WELCOME_CSS, WELCOME_JS } from "./consoleWelcome.js";
@@ -846,7 +847,12 @@ function startView(q){
   ${/* Each stage in a fresh block, so it fades in (CSS only, off for those who ask for less motion). */""}
   const body=el('div','');const stageOf=(kids)=>body.replaceChildren(el('div','stage',kids));
   ${/* Set up already, and here again by the same link: the way to the log-in page. */""}
-  const login=()=>el('p','hint',[t('cs.have_passkey')+' ',siLink(t('cs.log_in'),'#/sign-in')]);
+  const login=()=>el('p','hint keep',[t('cs.have_passkey')+' ',siLink(t('cs.log_in'),'#/sign-in')]);
+  ${/* A key that opens nothing (28 Dec 2026): most often one that was used, by the very person who has the passkey now. So the way in stands under it. */""}
+  ${/* Somebody who comes in with the link of their invite (28 Dec 2026) has nothing to set up: a welcome, the terms, one button. The key's
+     field and the three steps come back only when the key does not open. */""}
+  const invited=()=>{const h=box.querySelector('h1'),l=h&&h.nextElementSibling,g=$('#start-go');box.classList.add('given');const st=box.querySelector('.st-state');if(st)st.textContent=inLang(['Ready','Klaar']);if(h)h.textContent=inLang(['Welcome to your pilot','Welkom bij je pilot']);if(l)l.textContent=inLang(['A company of your own to try Purser with. Test money only: nothing you do here pays anyone.','Een eigen bedrijf om Purser mee te proberen. Alleen testgeld: niets wat je hier doet betaalt iemand.']);if(g)g.textContent=inLang(['Open my pilot','Open mijn pilot'])};
+  const deadKey=()=>{box.classList.remove('given');const a=siLink(t('cs.log_in'),'#/sign-in');a.className='btn primary';a.id='start-login';${/* Logged in at another company in this tab: out there first, or the page would show that one. */""}if(S)a.onclick=(e)=>{e.preventDefault();switchTo('#/sign-in',inv&&inv.c)};status.replaceChildren(note(t('cs.starter_bad'),'bad'),a)};
   function stage1(){
     draw(1);
     const k=el('input','field');k.type='password';k.placeholder='pck_…';k.autocomplete='off';k.id='start-key';
@@ -862,13 +868,13 @@ function startView(q){
     ${/* 23 Dec 2026: the key alone says which company it is for (GET /v1/me); a whole start link pasted here works too. */""}
     b.onclick=async()=>{key=keyOf(k.value);
       if(!key){status.replaceChildren(note(t('cs.starter_missing'),'bad'));return}
-      if(!/^pck_/.test(key)){status.replaceChildren(note(t('cs.starter_bad'),'bad'));return}
-      let got;try{got=await api('/v1/me',{token:key})}catch(e){status.replaceChildren(note(e.status===401||e.status===403?t('cs.starter_bad'):signInWords(e),'bad'));return}
+      if(!/^pck_/.test(key))return deadKey();
+      let got;try{got=await api('/v1/me',{token:key})}catch(e){if(e.status===401||e.status===403)deadKey();else status.replaceChildren(note(signInWords(e),'bad'));return}
       info=got;if(!info||!info.tenant||(inv&&key===inv.k&&info.tenant.slug!==inv.c)){status.replaceChildren(note(t('cs.other_company_key'),'bad'));return}
       if(!info.user){status.replaceChildren(note(t('cs.not_owner_key'),'bad'));return}
       ${/* A pilot key opens the company at once (23 Dec 2026, the owner: "first just get into the sandbox after putting in the key"). */""}
       if(info.sandbox&&info.sandbox.on&&!info.owner_has_passkey){b.disabled=true;status.replaceChildren();
-        try{await lookAround(key,info)}catch(e){b.disabled=false;status.replaceChildren(note(e.status===401||e.status===403?t('cs.starter_bad'):signInWords(e),'bad'))}return}
+        try{await lookAround(key,info)}catch(e){b.disabled=false;if(e.status===401||e.status===403)deadKey();else status.replaceChildren(note(signInWords(e),'bad'))}return}
       slug=info.tenant.slug;stage2()};
   }
   function stage2(){
@@ -924,7 +930,9 @@ function startView(q){
   siFrame(box);pass.show();stage1();
   ${/* From an invite link, or the key typed on the log-in page: filled and checked as if typed here; a link that is not well formed fills nothing. */""}
   const typed=keyIn;keyIn='';const give=!inv?typed:/^[a-z0-9][a-z0-9-]{1,40}$/.test(inv.c)&&/^pck_[A-Za-z0-9_-]{10,200}$/.test(inv.k)?inv.k:'';
-  if(/^pck_[A-Za-z0-9_-]{10,200}$/.test(give)){const k=$('#start-key'),o=$('#terms-ok');if(k&&o){k.value=give;sub.textContent=t('cs.step1_given');for(const h of body.querySelectorAll('.hint'))h.remove();o.focus()}}
+  if(/^pck_[A-Za-z0-9_-]{10,200}$/.test(give)){const k=$('#start-key'),o=$('#terms-ok');if(k&&o){k.value=give;sub.textContent=t('cs.step1_given');if(inv)invited();for(const h of body.querySelectorAll('.hint:not(.keep)'))h.remove();o.focus()}}
+  ${/* A reload, or "Open in Safari": the key left the address on purpose and is kept nowhere, so the page says where it is. */""}
+  else if(!inv&&!typed)status.replaceChildren(note(inLang(['Open the link in your mail once more, or paste it here.','Open de link in je mail nog een keer, of plak hem hier.']),'info'))
 }
 
 ${/* --- Overview ------------------------------------------------------------------------------------------------------ */""}
@@ -2043,7 +2051,8 @@ async function sandboxView(){
   if(money&&sb.pilot){const left=limitTile('wallet',stw('m_left'));left.el.classList.add('left');left.set(stw('of',{a:eur(money.balance_cents),b:eur(money.budget_cents)}),part(money.balance_cents,money.budget_cents));lt.push(left);
     if(money.caps&&money.used)for(const [k,u,cap] of [['m_day',money.used.day_cents,money.caps.day_cents],['m_month',money.used.month_cents,money.caps.month_cents]]){const x=limitTile('calendar-range',stw(k));x.set(stw('of',{a:eur(u),b:eur(cap)}),part(u,cap));lt.push(x)}}
   ${/* The count again after invoices went in, and the way to them (16 Dec 2026): the page said 0 of 100 after ten. */""}
-  const recount=()=>api('/v1/sandbox').then((s)=>{used(s.invoices||{})}).catch(()=>{});
+  ${/* The board of things to try follows what was made (28 Dec 2026); it is drawn further down. */""}
+  let boardAgain=()=>{};const recount=()=>{boardAgain();return api('/v1/sandbox').then((s)=>{used(s.invoices||{})}).catch(()=>{})};
   const seeLink=(id)=>{const a=el('a','btn',[ic('file-text'),t('cs.sbx.see')]);a.href=id?'#/invoices/'+encodeURIComponent(id):'#/invoices';return el('div','row2',[a])};
   const firstLink=(id)=>{const a=el('a','btn primary',t('cs.sbx.first'));a.href='#/invoices/'+encodeURIComponent(id);a.id='sbx-first';const r=seeLink();r.prepend(a);return r};
   const capsP=money&&money.caps&&sb.pilot?el('p','',stw('each',{each:eur(money.caps.invoice_max_cents)})):null;
@@ -2053,7 +2062,7 @@ async function sandboxView(){
   const pack=pickOne(stw('pick'),'cards',['mixed','fraud_week','month_end'].map((v)=>({v,art:sheetArt(v),h:stw(v),p:stw(v+'_p')})),'mixed');
   const n=pickOne(stw('many'),'gp-n',['5','10','25'].map((v)=>({v,h:v})),'10');
   const gen=btn(t('cs.sbx.generate'),'primary','sparkles');gen.id='sb-gen';
-  gen.onclick=async()=>{gen.disabled=true;genSaid.replaceChildren();
+  gen.onclick=async()=>{gen.disabled=true;genSaid.replaceChildren(el('p','wl-w',[el('i','wl-dot'),wlw('s_get_w')]));
     try{const r=await api('/v1/sandbox/generate',{method:'POST',body:{pack:pack.value(),n:Number(n.value())}});
       await smSync();engineStale();
       const held=r.filed.filter((f)=>f.invoice&&!f.invoice.payable).length;
@@ -2066,7 +2075,7 @@ async function sandboxView(){
   const fold=(icon,h,p,kids)=>el('details','card fold',[el('summary','',[el('span','gp-ic',ic(icon)),el('div','',[el('b','',h),p?el('span','m',p):null]),ic('chevron-down')]),el('div','in',kids)]);
   ${/* Claude's own work beside it (./consoleWelcome.ts), read again after each pack; the way back to the first steps on top. */""}
   const cc=claudeWork();cc.el.hidden=true;const readClaude=()=>api('/v1/sandbox/claude').then((c)=>cc.set(c,(inv.used||0)>0)).catch(()=>{});readClaude();
-  const board=el('div','');tryBoard().then((b)=>{if(live())board.replaceChildren(b)}).catch((e)=>{if(!(e instanceof Expired))board.remove()});const plAt=el('div','');practiceRow().then((c)=>{if(c&&live())plAt.replaceChildren(c)}).catch(()=>{});
+  const board=el('div','');boardAgain=()=>tryBoard().then((b)=>{if(live())board.replaceChildren(b)}).catch(()=>{});boardAgain();const plAt=el('div','');practiceRow().then((c)=>{if(c&&live())plAt.replaceChildren(c)}).catch(()=>{});
   const steps=el('a','btn',[ic('flag'),wlw('line_h')]);steps.href='#/welcome';const closed=agClosed(ME);
   view().replaceChildren(el('div','hu-top',[coMark(ME.tenant.name,'hu-mark'),el('div','',[el('h1','',t('cs.sbx.h')),el('p','lede',t('cs.sbx.lede'))]),el('div','sb-tools',[steps,program])]),el('div','sb',[board,
     el('div','sb-top',[el('section','card',[pack,el('div','sb-go',[n,gen]),genSaid]),cc.el]),
@@ -2280,7 +2289,7 @@ async function sessionsCard(){
     const r=await api('/v1/sessions');const list=[];
     for(const s of r.items){const end=btn(t('cs.ses.end'),'');end.disabled=!!s.current;
       end.onclick=async()=>{end.disabled=true;try{await api('/v1/sessions/'+encodeURIComponent(s.id),{method:'DELETE'});await draw();msg.replaceChildren(note(t('cs.ses.ended'),'ok'))}catch(e){end.disabled=false;if(!(e instanceof Expired))msg.replaceChildren(note(e.message,'bad'))}};
-      const ua=el('span','',(s.current?t('cs.ses.this')+' · ':'')+uaWords(s.user_agent)+' · '+s.ip+' · '+s.created_at.slice(0,16).replace('T',' '));ua.title=String(s.user_agent||'');
+      const ua=el('span','',(s.current?t('cs.ses.this')+' · ':'')+uaWords(s.user_agent)+' · '+s.ip+' · '+stamp(s.created_at));ua.title=String(s.user_agent||'');
       list.push(settingsRow(ua,null,end,{cls:s.current?'set-cur':''}))}
     ${/* Every session but this one, ended one by one: what a person does when someone else acted as them. */""}
     const rest=r.items.filter((s)=>!s.current),all=rest.length?btn(t('cs.stop.others'),'','log-out'):null;
@@ -2611,7 +2620,9 @@ async function connectionsView(q,one){const onPage=running();
 // --- The router
 ${/* --- The platform's companies: for Purser's operator, with the platform admin token (kept in this page only) --------- */""}
 ${DOOR_JS}
-function platformView(){
+function platformView(q){
+  ${/* From the notice of a new request (src/business/pilotRequest.ts PILOT_ASKS_URL): the page opens on them. */""}
+  if(q&&q.get('tab')==='asks')PK_TAB='asks';
   title(t('cs.pf.title'));
   const tok=el('input','field');tok.type='password';tok.autocomplete='off';tok.id='pf-token';tok.placeholder=t('cs.pf.token');tok.setAttribute('aria-label',t('cs.pf.token'));
   const b=btn(t('cs.pf.show'),'primary','users');const out=el('div','');const status=el('div','');status.setAttribute('role','status');
@@ -2751,10 +2762,12 @@ function platformView(){
       let far=[],bud=null,kpi=null;try{const g=await opsCall('/v1/admin/progress');far=g.companies;bud=g.claude;kpi=g.kpis}catch(e){}
       ${/* 24 Dec 2026 (./consoleClosing.ts): the pilots at their end, above it all while there are any: somebody may be waiting for an answer. */""}
       let ends=null;try{const e=await adminCall('/v1/admin/pilot/ends');if(e.r.ok)ends=e.j.items}catch(e){}
-      const redraw=async()=>{const again=await adminCall('/v1/admin/companies');if(again.r.ok)await draw(again.j,null)};
+      ${/* 28 Dec 2026 (./consolePilotAsks.ts): who asked for a pilot, read from the website's desk; not there: said in its own tab. */""}
+      let asks=null;try{const a=await adminCall('/v1/admin/pilot-requests');asks=a.r.ok?a.j:{error:a.j.error||'HTTP '+a.r.status}}catch(e){asks={error:e.message}}
+      const redraw=async()=>{const again=await adminCall('/v1/admin/companies');if(!again.r.ok)throw new Error(again.r.status===401?inLang(['Your login ended. Log in again above.','Je login is afgelopen. Log hierboven opnieuw in.']):again.j.error||'HTTP '+again.r.status);await draw(again.j,null)};
       const notes=el('div','',fb?[fb]:[]);
       const wts=opsWaits(j,opsCall,redraw);
-      out.replaceChildren(...(wts?[wts]:[]),alarms,...pkTabs([{k:'asks',box:el('div','',asksCard())},{k:'keys',box:el('div','',[...[pilotEndsCard(opsCall,ends,redraw)].filter(Boolean),pkTiles(far),...[pkKpis(kpi,far),pkBudget(bud)].filter(Boolean),pilotKeysCard(opsCall,cs.map((c)=>c.slug),redraw,keys),progressCard(opsCall,far,redraw,keys,kpi)])},
+      out.replaceChildren(...(wts?[wts]:[]),alarms,...pkTabs([{k:'asks',n:asks&&asks.requests?asks.requests.filter((r)=>r.status==='new'&&!r.unconfirmed).length:0,box:el('div','',asksCard(asks,opsCall,cs.map((c)=>c.slug),keys,redraw))},{k:'keys',box:el('div','',[...[pilotEndsCard(opsCall,ends,redraw)].filter(Boolean),pkTiles(far),...[pkKpis(kpi,far),pkBudget(bud)].filter(Boolean),pilotKeysCard(opsCall,cs.map((c)=>c.slug),redraw,keys),progressCard(opsCall,far,redraw,keys,kpi)])},
         {k:'companies',n:cs.length,box:el('div','',[tiles,el('section','section',[el('div','card list pfl',[el('div','scroll',tbl)]),old]),el('section','section',[make]),el('section','section pf-more',[leakContactsBox(opsCall),copiesBox(opsCall),subprocessorsBox(opsCall)])])},...(fb?[{k:'notes',n:fb.n,box:notes}]:[])]))};
       draw(j,null)}
     catch(e){token='';up=null;status.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'))}finally{b.disabled=false}};
@@ -2806,6 +2819,8 @@ async function route(){
     if(path==='/oidc')return oidcBack(q);
     if(path==='/passkey'&&S)return passkeyNextView();
     if(path==='/deleted')return deletedView(q);
+    ${/* Back from the first page: somebody who is in does not see the log-in card again (28 Dec 2026). A guest may log in, and a new link still opens. */""}
+    if(S&&!S.guest&&!notice&&!keyIn&&(path==='/sign-in'||(path==='/start'&&!q.get('k')))){history.replaceState(null,'',S.via==='starter'?'#/welcome':'#/overview');return route()}
     if(open[path])return open[path](q);
     ${/* Try as guest from a link (the hands-on demo's last step, 13 Nov): the demo company opens read only, as the sign-in's
        button does; a session already open is kept. */""}
@@ -2861,7 +2876,7 @@ async function route(){
 ${/* A session at its end: the page is kept for the next sign-in (keepPage), then the sign-in opens. */""}
 ${/* What the sign-in says when a session ended: a pilot who has no passkey yet is sent to the link they came with, never to a passkey they do not have. */""}
 let keyAgain=false;
-function endedWords(){keyAgain=!!(S&&S.via==='starter');return keyAgain?inLang(['Your visit ended. Open your pilot link again, or paste its key here.','Je bezoek is afgelopen. Open je pilotlink opnieuw, of plak de sleutel hier.']):t('cs.session_ended')}
+function endedWords(){keyAgain=!!(S&&S.via==='starter');return keyAgain?inLang(['Your visit ended. Made a passkey? Log in with it. If not, open your pilot link again, or paste its key here.','Je bezoek is afgelopen. Heb je een passkey gemaakt? Log daarmee in. Zo niet, open je pilotlink opnieuw of plak de sleutel hier.']):t('cs.session_ended')}
 function endSession(){notice=endedWords();keepPage();sessBarOff();forget();S=null;ME=null;go('#/sign-in')}
 ${/* Two minutes before a session ends (./sessionWarn.ts): a warning, whose "Stay signed in" signs in again with the
    person's passkey (the same ceremony as the sign-in, never a silent renewal); the page stays as it is. A guest opens the
@@ -3136,11 +3151,11 @@ const nonce = () => {
 const T0_CLOSE = t0CloseLine();
 
 /** The keys the console's script and HTML ask for by name: always in its catalogue, whatever the prefix rules say. */
-const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + EVENTS_JS + OPS_JS + PILOT_KEYS_JS + START_JS + WELCOME_JS + CLOSING_JS + OPENING_JS + TRACE_JS + HOLDS_JS + OUTSIDE_JS + MAIL_LEFT_JS + RECON_JS + WAYS_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + STILL_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + ORDERS_JS + FINDER_JS + INCIDENT_JS + BOOK_CODES_JS + STOPPED_JS + BATCH_OUT_JS + STOPPED_LINE_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + BATCH_STEP_JS + CHANGE_STEP_JS + PROPOSED_CHANGE_JS + SPC_JS + DOSSIER_JS + RECORDS_JS + PEOPLE_JS + GOV_JS + WAIT_JS + LAPTOPS_JS + MAY_JS + PROOF_JS + PRINT_CHECKS_JS + BODY);
+const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + EVENTS_JS + OPS_JS + PILOT_KEYS_JS + PILOT_ASKS_JS + START_JS + WELCOME_JS + CLOSING_JS + OPENING_JS + TRACE_JS + HOLDS_JS + OUTSIDE_JS + MAIL_LEFT_JS + RECON_JS + WAYS_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + STILL_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + ORDERS_JS + FINDER_JS + INCIDENT_JS + BOOK_CODES_JS + STOPPED_JS + BATCH_OUT_JS + STOPPED_LINE_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + BATCH_STEP_JS + CHANGE_STEP_JS + PROPOSED_CHANGE_JS + SPC_JS + DOSSIER_JS + RECORDS_JS + PEOPLE_JS + GOV_JS + WAIT_JS + LAPTOPS_JS + MAY_JS + PROOF_JS + PRINT_CHECKS_JS + BODY);
 
 /** The page's one stylesheet: each view's own rules on the look's scale (consoleLook.ts flatten), then the look. Made once per isolate. */
 let css = "";
-const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + BATCH_CARD_CSS + CLOUD_CSS + UI_CSS + CHARTS_CSS + COMPANY_CSS + WALLET_CSS + REGISTRY_CSS + TABLE_CSS + TOKEN_LIFE_CSS + AWX_UI_CSS + AWX_CSS + PROPOSED_CHANGE_CSS + PARTNER_VIEW_CSS + SHELL_CSS + VOICE_CSS + OVERVIEW_PLUS_CSS + COLOR_CSS + MONEY_CSS + PILOT_CSS + VALUE_CSS + EXIT_CSS + SUPPLIERS_CSS + FINDER_CSS + INCIDENT_CSS + BOOK_CODES_CSS + ONBOARD_CSS + SECURITY_CENTRE_CSS + KYB_CSS + AGREEMENT_CSS + EVENTS_CSS + OPS_CSS + PILOT_KEYS_CSS + HOLDS_CSS + OUTSIDE_CSS + MAIL_LEFT_CSS + RECON_CSS + WAYS_CSS + BILL_CALL_CSS + OWN_BANK_CSS + FIX_CSS + SECURITY_SETTINGS_CSS + ENCRYPTED_CSS + SETTINGS_CSS + READING_CSS + HUB_CSS + SANDBOX_MORE_CSS) + CONSOLE_LOOK + RECORDS_CSS + GOV_CSS + WAIT_CSS + LAPTOPS_CSS + MAY_CSS + PROOF_CSS + NEWS_CSS + START_CSS + WELCOME_CSS + CLOSING_CSS + OPENING_CSS + TRACE_CSS + FAQ_CSS + SEAL_CSS + EVERYONE_CONSOLE_CSS + PRINT_CHECKS_CSS + CARD_LIVE_CSS + STILL_CSS + DOOR_CSS);
+const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + BATCH_CARD_CSS + CLOUD_CSS + UI_CSS + CHARTS_CSS + COMPANY_CSS + WALLET_CSS + REGISTRY_CSS + TABLE_CSS + TOKEN_LIFE_CSS + AWX_UI_CSS + AWX_CSS + PROPOSED_CHANGE_CSS + PARTNER_VIEW_CSS + SHELL_CSS + VOICE_CSS + OVERVIEW_PLUS_CSS + COLOR_CSS + MONEY_CSS + PILOT_CSS + VALUE_CSS + EXIT_CSS + SUPPLIERS_CSS + FINDER_CSS + INCIDENT_CSS + BOOK_CODES_CSS + ONBOARD_CSS + SECURITY_CENTRE_CSS + KYB_CSS + AGREEMENT_CSS + EVENTS_CSS + OPS_CSS + PILOT_KEYS_CSS + PILOT_ASKS_CSS + HOLDS_CSS + OUTSIDE_CSS + MAIL_LEFT_CSS + RECON_CSS + WAYS_CSS + BILL_CALL_CSS + OWN_BANK_CSS + FIX_CSS + SECURITY_SETTINGS_CSS + ENCRYPTED_CSS + SETTINGS_CSS + READING_CSS + HUB_CSS + SANDBOX_MORE_CSS) + CONSOLE_LOOK + RECORDS_CSS + GOV_CSS + WAIT_CSS + LAPTOPS_CSS + MAY_CSS + PROOF_CSS + NEWS_CSS + START_CSS + WELCOME_CSS + CLOSING_CSS + OPENING_CSS + TRACE_CSS + FAQ_CSS + SEAL_CSS + EVERYONE_CONSOLE_CSS + PRINT_CHECKS_CSS + CARD_LIVE_CSS + STILL_CSS + DOOR_CSS);
 
 /**
  * What the page is told about this cloud, in its config tag: which accounts one may log in with, whether it holds the
@@ -3156,7 +3171,7 @@ export function consolePage(n: string, cfg: ConsoleConfig): string {
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
-  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS + SAY_JS + EASY_JS + KEEPER_JS + READ_JS + SIGN_SAY_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + EVENTS_JS + OPS_JS + PILOT_KEYS_JS + START_JS + WELCOME_JS + OPENING_STAGE_JS + OPENING_JS + CLOSING_JS + TRACE_JS + HOLDS_JS + OUTSIDE_JS + MAIL_LEFT_JS + RECON_JS + WAYS_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + FAQ_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + STILL_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + ORDERS_JS + FINDER_JS + INCIDENT_JS + BOOK_CODES_JS + STOPPED_JS + BATCH_OUT_JS + STOPPED_LINE_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + BATCH_STEP_JS + CHANGE_STEP_JS + PROPOSED_CHANGE_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + DOSSIER_JS + RECORDS_JS + GOV_JS + WAIT_JS + LAPTOPS_JS + MAY_JS + PROOF_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_LOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + ENCRYPTED_JS + SETTINGS_JS + READING_JS + COMPANY_MARK_JS + HUB_JS + SANDBOX_MORE_JS + GUARD_VIEW_JS + VOICE_JS + PRINT_CHECKS_JS + PEOPLE_JS);
+  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS + SAY_JS + EASY_JS + KEEPER_JS + READ_JS + SIGN_SAY_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + EVENTS_JS + OPS_JS + PILOT_KEYS_JS + PILOT_ASKS_JS + START_JS + WELCOME_JS + OPENING_STAGE_JS + OPENING_JS + CLOSING_JS + TRACE_JS + HOLDS_JS + OUTSIDE_JS + MAIL_LEFT_JS + RECON_JS + WAYS_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + FAQ_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + STILL_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + ORDERS_JS + FINDER_JS + INCIDENT_JS + BOOK_CODES_JS + STOPPED_JS + BATCH_OUT_JS + STOPPED_LINE_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + BATCH_STEP_JS + CHANGE_STEP_JS + PROPOSED_CHANGE_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + DOSSIER_JS + RECORDS_JS + GOV_JS + WAIT_JS + LAPTOPS_JS + MAY_JS + PROOF_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_LOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + ENCRYPTED_JS + SETTINGS_JS + READING_JS + COMPANY_MARK_JS + HUB_JS + SANDBOX_MORE_JS + GUARD_VIEW_JS + VOICE_JS + PRINT_CHECKS_JS + PEOPLE_JS);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
 <meta name="color-scheme" content="light dark"><meta name="robots" content="noindex, follow">

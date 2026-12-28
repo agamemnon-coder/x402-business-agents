@@ -416,8 +416,17 @@ relay's Durable Object ("pilot"). What is kept, why and for how long is in one p
 | `pilot_pow_used` | Since 15 December, the form's bot check (a proof of work in the browser, no third party): the random part of each challenge used, so one answer sends one request; nothing of a person | Technical | Security (f): keeping scripted requests out | 30 minutes | `prune` |
 | `hits` (the "pilot" instance) | The network address (an IPv6 address cut to its /64) of each attempt, for the rate limit: in front of the desk the site's Worker puts a key in its place that changes each UTC day. Since 24 December also one row for each request stored, and one for its IPv6 /48, so one network cannot fill the day; and one row with no address when the owner was told that the day is full | Personal: online identifier | Security (f) | Ten minutes; a stored request's row one day | `prune` |
 
-The form also carries a honeypot field (`website`, out of sight and out of the tab order): when it is filled the
-request is answered as a stored one would be, but nothing is stored and nothing is counted; its value is never kept.
+The form also carries a honeypot field (`leave_this_blank`, out of sight and out of the tab order). Since 28 December 2026
+a filled one is only noted in the log, without its value, and the bot check decides: a browser that fills in forms by
+itself had filled it for people, and their requests were lost. Its value is never kept.
+
+Since the same day an address counts once its owner pressed the button in the confirmation (`pilot_verify`: the reference and
+the time). Not pressed within 14 days, and not answered by the owner, the request is deleted with everything in it. The domain
+of an address, never the address, is asked at Cloudflare's DNS resolver to see whether it takes mail; nothing of it is kept.
+
+What became of a confirmation (delivered, sent back, stopped as spam) is kept with its request, as a word and the
+receiving server's codes (`pilot_mail_way`), and goes with it. Purser Cloud's admin page reads the requests from this desk
+over a service binding each time it is opened (`cloud/src/pilotAsks.ts`) and stores none of them.
 
 Who reads them: the owner only, at `/inbox` or `GET /api/pilot-requests`, with the inbox key (`PILOT_INBOX_KEY`) or after
 signing in at Cloudflare Access with an address on `PILOT_OWNER_EMAILS`; never public. Only a deployment without an inbox

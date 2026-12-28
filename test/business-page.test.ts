@@ -37,7 +37,7 @@ const main = (html: string) => /<main[\s\S]*<\/main>/.exec(html)![0];
  * what it sends, what it shows. `answer` is the Worker's answer (or a thrown error) for each call.
  */
 function browserForm(fields: Record<string, string>, answer: (n: number) => Promise<{ ok: boolean; json: () => Promise<unknown> }>) {
-  const els: Record<string, { value: string }> = Object.fromEntries(["name", "email", "idempotency_key", "website"].map((n) => [n, { value: fields[n] ?? "" }]));
+  const els: Record<string, { value: string }> = Object.fromEntries(["name", "email", "idempotency_key", "leave_this_blank"].map((n) => [n, { value: fields[n] ?? "" }]));
   const listeners: Record<string, ((e: { preventDefault(): void }) => void)[]> = {};
   const st = { textContent: "", className: "", hidden: true };
   const btn = { disabled: false };
@@ -107,7 +107,7 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(form).toMatch(/<input name="phone" type="tel"[^>]*maxlength="32"/);
     expect(form).toMatch(/<textarea name="comments" rows="3" maxlength="1000"/);
     expect(form).not.toMatch(/<select|name="company"|name="message"|name="role"|name="size"/);
-    expect([...form.matchAll(/\bname="([a-z_]+)"/g)].map((x) => x[1])).toEqual(["name", "email", "phone", "residence", "comments", "invoice", "idempotency_key", "signin", "website"]);
+    expect([...form.matchAll(/\bname="([a-z_]+)"/g)].map((x) => x[1])).toEqual(["name", "email", "phone", "residence", "comments", "invoice", "idempotency_key", "signin", "leave_this_blank"]);
     // 20 Dec 2026 (the owner: "a tight screen, as little text as possible"): name and work email in sight; the phone, the
     // place, the comment and the sample invoice folded behind one "Add details (optional)".
     const fold = /<details class="pr-more">[\s\S]*?<\/details>/.exec(form)![0];
@@ -118,7 +118,7 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(form).toContain('<input type="hidden" name="signin" value="">');
     expect(form).toContain('<input name="invoice" type="file" accept="application/pdf,.pdf">');
     // 30 Nov (the owner): the honeypot, out of sight, out of the accessibility tree and the tab order, no words of its own.
-    expect(form).toContain('<div class="hp" aria-hidden="true"><input name="website" type="text" tabindex="-1" autocomplete="off" value=""></div>');
+    expect(form).toContain('<div class="hp" aria-hidden="true"><input name="leave_this_blank" type="text" tabindex="-1" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" value=""></div>');
     expect(PAGE_CSS).toContain(".bzf-g .hp { position: absolute; left: -10000px;");
     expect(form).toContain('<input type="hidden" name="idempotency_key" value="">');
     expect(form).not.toMatch(/type="radio"|<select/);
@@ -175,7 +175,7 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(f.sent[0]!.init.method).toBe("POST");
     expect(f.sent[0]!.init.headers).toEqual({ "content-type": "application/json" });
     // Exactly what the Worker's strict check takes (src/business/pilotRequest.ts PILOT_FORM_FIELDS), nothing more.
-    expect(JSON.parse(f.sent[0]!.init.body)).toEqual({ name: "Ada Jansen", email: "ada@northwind.example", phone: "", residence: "", comments: "", signin: "", pass_name: false, website: "", idempotency_key: key, pow: "" });
+    expect(JSON.parse(f.sent[0]!.init.body)).toEqual({ name: "Ada Jansen", email: "ada@northwind.example", phone: "", residence: "", comments: "", signin: "", pass_name: false, leave_this_blank: "", idempotency_key: key, pow: "" });
     // The sample invoice goes only when a file is chosen (15 Dec 2026).
     expect(Object.keys(JSON.parse(f.sent[0]!.init.body)).sort()).toEqual(PILOT_FORM_FIELDS.filter((k) => k !== "invoice").sort());
     await f.settle();

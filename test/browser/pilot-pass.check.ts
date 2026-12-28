@@ -14,8 +14,10 @@ import { join } from "node:path";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import { BUSINESS_CSP, BUSINESS_PAGE } from "../../src/servers/dashboard.js";
 import { PilotDesk } from "../../worker/src/pilotDesk.js";
+import type { PilotConfirmSend } from "../../worker/src/pilotMail.js";
 import { pilotSigninResponse, PROVIDERS, signinTicketCheck, type SigninDeps } from "../../worker/src/pilotSignin.js";
 import { PILOT_CHALLENGE_PATH, PILOT_FUNNEL_PATH, PILOT_REQUEST_PATH } from "../../src/business/pilotRequest.js";
+import { CONFIRM_ASKED, PILOT_CONFIRM_PATH } from "../../src/business/pilotRequest.js";
 import { KEEP_WORDS, PASS_ALREADY, PASS_BEFORE, PASS_REQUESTED, PILOT_OFFLINE, PILOT_TOO_MANY } from "../../src/redesign/pilotPass.js";
 import { PILOT_SIGNIN_FAILED } from "../../src/redesign/business.js";
 import { sqlOver } from "../support/trySign.js";
@@ -30,7 +32,9 @@ let failed = 0, ips = 0;
 const ok = (cond: unknown, what: string) => { if (cond) console.log(`ok    ${what}`); else { failed++; console.log(`FAIL  ${what}`); } };
 
 // The desk with its bot check on (as the Worker runs it), its own database, the sign-in's ticket check.
-let desk = new PilotDesk(sqlOver(new Database(":memory:")), { adminToken: "t", botCheck: true, log: () => {}, signin: signinTicketCheck(RELAY) });
+const mails: { to: string; link: string | undefined }[] = [];
+const mailer: PilotConfirmSend = async (to, _ref, _days, _pass, more) => { mails.push({ to, link: more?.link }); return { channel: "email", ok: true, status: 200, error: null }; };
+let desk = new PilotDesk(sqlOver(new Database(":memory:")), { adminToken: "t", botCheck: true, log: () => {}, confirm: mailer, signin: signinTicketCheck(RELAY) });
 const SIGNIN_ENV: Record<string, string> = {
   OAUTH_GOOGLE_CLIENT_ID: "1234-test.apps.googleusercontent.com", OAUTH_GOOGLE_CLIENT_SECRET: "google-client-secret-for-tests",
   OAUTH_MICROSOFT_CLIENT_ID: "00000000-0000-0000-0000-000000000000", OAUTH_MICROSOFT_CLIENT_SECRET: "microsoft-secret-for-tests",
@@ -59,7 +63,7 @@ const server = createServer(async (req, res) => {
   if (path === "/business") r = new Response(BUSINESS_PAGE, { headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": BUSINESS_CSP } });
   else if (path === "/assets/inter.woff2") r = new Response(readFileSync("src/ui/inter.woff2"), { headers: { "content-type": "font/woff2" } });
   else if (path === "/assets/mona-sans.woff2") r = new Response(readFileSync("src/ui/mona-sans.woff2"), { headers: { "content-type": "font/woff2" } });
-  else if (path === PILOT_REQUEST_PATH || path === PILOT_CHALLENGE_PATH || path === PILOT_FUNNEL_PATH) r = await desk.fetch(request);
+  else if (path === PILOT_REQUEST_PATH || path === PILOT_CHALLENGE_PATH || path === PILOT_FUNNEL_PATH || path === PILOT_CONFIRM_PATH) r = await desk.fetch(request);
   else r = (await pilotSigninResponse(request, SIGNIN_ENV, { secret: RELAY, fetch: fakeFetch, log: () => {} })) ?? new Response("not found", { status: 404 });
   const h: Record<string, string | string[]> = {};
   r.headers.forEach((v, k) => { if (k !== "set-cookie") h[k] = v; });
@@ -189,6 +193,21 @@ async function walk(width: number, scheme: Scheme) {
   await shot(a.page, `pass-${tag}-5-already`);
   await a.ctx.close();
 
+  // A browser that fills in forms by itself (28 Dec 2026): the hidden field too. The mail comes, its link shows a button, and
+  // the press confirms the address.
+  const e = await open(width, scheme), auto = `auto-${width}-${scheme}@northwind.example`;
+  await e.page.goto(`${ORIGIN}/business`); await dialogOpen(e.page); await e.page.waitForSelector("#pilot-google:not([hidden])"); await e.page.click("#pilot-mail");
+  await e.page.fill('input[name="name"]', "Edge User"); await e.page.fill('input[name="email"]', auto);
+  await e.page.evaluate(`document.querySelector('[name="leave_this_blank"]').value = "https://northwind.example"`);
+  await e.page.click("#pilot-form .act button"); await e.page.waitForSelector("#pilot-done:not([hidden])", { timeout: 30_000 }); await settle(e.page, 900);
+  ok(await e.page.innerText("#pilot-done-mail") === CONFIRM_ASKED, `${tag}: a filled hidden field: sent all the same, and the page asks for the press in the mail`);
+  await shot(e.page, `pass-${tag}-5b-confirm-asked`);
+  const link = mails.find((m) => m.to === auto)?.link; ok(!!link, `${tag}: and the mail went out`);
+  await e.page.goto(link!.replace("https://purseragent.com", ORIGIN)); await shot(e.page, `pass-${tag}-5c-is-this-yours`);
+  ok(await e.page.evaluate("document.documentElement.scrollWidth <= innerWidth"), `${tag}: the page behind the link fits`);
+  await e.page.click("button"); await e.page.waitForSelector("h1:has-text('Confirmed')", { timeout: 10_000 }); ok(true, `${tag}: one press confirms it`); await shot(e.page, `pass-${tag}-5d-confirmed`);
+  await e.ctx.close();
+
   // Signed in with Google (the stand-in): the request sends itself, this tab started the sign-in.
   const s = await open(width, scheme);
   await s.page.goto(`${ORIGIN}/business`);
@@ -268,7 +287,7 @@ if (AXE) {
       await x.page.waitForSelector("#pilot-google:not([hidden])");
       await x.page.click("#pilot-mail");
       if (stage === "sent") {
-        desk = new PilotDesk(sqlOver(new Database(":memory:")), { adminToken: "t", botCheck: true, log: () => {}, signin: signinTicketCheck(RELAY) });
+        desk = new PilotDesk(sqlOver(new Database(":memory:")), { adminToken: "t", botCheck: true, log: () => {}, confirm: mailer, signin: signinTicketCheck(RELAY) });
         await x.page.fill('input[name="name"]', "Ada Jansen");
         await x.page.fill('input[name="email"]', `axe-${width}-${scheme}@northwind.example`);
         await x.page.click("#pilot-form .act button");

@@ -48,7 +48,7 @@ const rows = (db: Database.Database) => db.prepare("SELECT * FROM pilot_requests
 describe("checking a pilot request", () => {
   it("needs a name and an e-mail address of an e-mail's shape, and nothing else", () => {
     expect(checkPilotRequest(GOOD)).toEqual({ ok: true, value: { ...GOOD, email: "ada@northwind.example" } });
-    expect(checkPilotRequest({ ...GOOD, website: "", idempotency_key: "" })).toEqual({ ok: true, value: { ...GOOD, email: "ada@northwind.example" } });
+    expect(checkPilotRequest({ ...GOOD, leave_this_blank: "", idempotency_key: "" })).toEqual({ ok: true, value: { ...GOOD, email: "ada@northwind.example" } });
     expect(checkPilotRequest({})).toEqual({ ok: false, errors: { name: "required", email: "required" } });
     expect(checkPilotRequest({ name: "Ada" })).toEqual({ ok: false, errors: { email: "required" } });
     expect(checkPilotRequest({ email: "ada@northwind.example" })).toEqual({ ok: false, errors: { name: "required" } });
@@ -63,13 +63,13 @@ describe("checking a pilot request", () => {
   // 10 Dec (the owner): strict. The company and the message of 30 Nov, or any other field, are refused, not dropped.
   it("refuses any field it does not ask for, the company and the message of 30 Nov included, and a hidden one of the wrong kind", () => {
     // 20 Dec 2026: and the sign-in's ticket (worker/src/pilotSignin.ts), checked by the desk and never kept.
-    expect(PILOT_FORM_FIELDS).toEqual(["name", "email", "phone", "residence", "comments", "invoice", "website", "idempotency_key", "pow", "signin", "pass_name"]);
+    expect(PILOT_FORM_FIELDS).toEqual(["name", "email", "phone", "residence", "comments", "invoice", "leave_this_blank", "idempotency_key", "pow", "signin", "pass_name"]);
     for (const extra of [{ company: "Northwind B.V." }, { message: "Hello" }, { invoices: "100–500" }, { role: "CFO" }, JSON.parse('{"__proto__": "x"}') as Record<string, string>]) {
       const body = { ...GOOD };
       for (const [k, v] of Object.entries(extra)) Object.defineProperty(body, k, { value: v, enumerable: true });
       expect({ extra: Object.keys(extra), r: checkPilotRequest(body) }).toEqual({ extra: Object.keys(extra), r: { ok: false, errors: { fields: UNASKED } } });
     }
-    expect(checkPilotRequest({ ...GOOD, website: 3 })).toMatchObject({ ok: false, errors: { fields: expect.any(String) } });
+    expect(checkPilotRequest({ ...GOOD, leave_this_blank: 3 })).toMatchObject({ ok: false, errors: { fields: expect.any(String) } });
     expect(checkPilotRequest({ ...GOOD, idempotency_key: "k".repeat(129) })).toMatchObject({ ok: false, errors: { fields: expect.any(String) } });
     // Faults in the fields and an unasked field together: each said.
     expect(checkPilotRequest({ email: "bad", company: "x" })).toEqual({ ok: false, errors: { name: "required", email: "not an e-mail address", fields: UNASKED } });
@@ -96,7 +96,7 @@ describe("checking a pilot request", () => {
 describe("the Worker's pilot desk", () => {
   it("stores a good request with only its two fields, the time and its reference, and answers it", async () => {
     const { d, db } = world();
-    const r = await post(d, { ...GOOD, website: "", idempotency_key: "k".repeat(24) });
+    const r = await post(d, { ...GOOD, leave_this_blank: "", idempotency_key: "k".repeat(24) });
     expect(r.status).toBe(201);
     const b = await r.json() as { received: boolean; reference: string; reply_within_working_days: number; message: string };
     expect(b.received).toBe(true);
@@ -254,32 +254,16 @@ describe("the Worker's pilot desk", () => {
     expect((await d.fetch(new Request(`${BASE}${PILOT_REQUESTS_ADMIN_PATH}`, { method: "PUT", headers: { authorization: `Bearer ${TOKEN}` } }))).status).toBe(405);
   });
 
-  // 30 Nov (the owner): a honeypot beside the limits. Filled, the answer has the same status and shape as a stored
-  // request's, a reference included; nothing is stored and nothing counts toward any address's or e-mail's limits.
-  it("answers a filled honeypot as a success, stores nothing and counts nothing; an empty one is a normal request", async () => {
-    const { d, db } = world();
-    const ip = "203.0.113.77";
-    for (let i = 0; i < RATE_MAX + PER_EMAIL_DAY + 2; i++) {
-      const r = await post(d, { ...GOOD, name: `bot ${i}`, website: "https://spam.example" }, { ip });
-      expect(r.status).toBe(201);
-      const b = await r.json() as { received: boolean; reference: string; reply_within_working_days: number; message: string };
-      expect(Object.keys(b)).toEqual(["received", "reference", "reply_within_working_days", "message"]);
-      expect(b.reference).toMatch(REFERENCE);
-      expect(b.message).toBe(receivedLine(b.reference));
-    }
-    expect(rows(db)).toEqual([]);
-    expect(db.prepare("SELECT COUNT(*) AS n FROM hits").get()).toEqual({ n: 0 });
-    expect(db.prepare("SELECT COUNT(*) AS n FROM pilot_idem").get()).toEqual({ n: 0 });
-    // The same address and e-mail address, with the honeypot empty, are untouched by it.
-    const ok = await post(d, { ...GOOD, website: "" }, { ip });
-    expect(ok.status).toBe(201);
-    expect(rows(db)).toHaveLength(1);
-    expect(Object.keys(rows(db)[0]!)).not.toContain("website");
-    // A plain form post with it filled gets the same page a stored one gets.
-    const form = await post(d, new URLSearchParams({ ...GOOD, website: "x" }).toString(), { type: "application/x-www-form-urlencoded" });
-    expect(form.status).toBe(201);
-    expect(await form.text()).toMatch(/<h1>Received<\/h1><p>Received — we'll reply within 3 working days\. Your reference: PR-[A-Z2-9]{10}\.<\/p>/);
-    expect(rows(db)).toHaveLength(1);
+  // 28 Dec 2026: a browser's own form filling wrote in the honeypot for a person, and the request was thrown away. It is only
+  // noted now, on a page without script too: stored like any other, and counted like any other.
+  it("a filled honeypot throws nothing away, is not kept, and wins nobody a way round the limits", async () => {
+    const { d, db } = world(), ip = "203.0.113.77";
+    const r = await post(d, { ...GOOD, leave_this_blank: "https://northwind.example" }, { ip });
+    expect(r.status).toBe(201); expect(rows(db)).toHaveLength(1); expect(JSON.stringify(rows(db))).not.toContain("https://");
+    const form = await post(d, new URLSearchParams({ ...GOOD, email: "piet@northwind.example", leave_this_blank: "x" }).toString(), { type: "application/x-www-form-urlencoded" });
+    expect(form.status).toBe(201); expect(rows(db)).toHaveLength(2);
+    let last = 0; for (let i = 0; i <= RATE_MAX; i++) last = (await post(d, { ...GOOD, email: `p${i}@northwind.example`, leave_this_blank: "x" }, { ip })).status;
+    expect(last).toBe(429);
   });
 
   // A request stored before 10 Dec keeps its company and message until its 12 months are up; the owner still reads them.
@@ -308,20 +292,20 @@ describe("the owner is told of each stored request", () => {
   it("sends one notice per stored request: the reference and the link, nothing of the person, on every channel", async () => {
     const ch = channel();
     const { d, db, logs } = world({ notify: ch.notify });
-    const r = await post(d, { ...GOOD, website: "", idempotency_key: "owner_notice_key_0001" });
+    const r = await post(d, { ...GOOD, leave_this_blank: "", idempotency_key: "owner_notice_key_0001" });
     expect(r.status).toBe(201);
     const { reference } = (await r.json()) as { reference: string };
     expect(rows(db)).toHaveLength(1);
     expect(ch.sent).toHaveLength(1);
     const n = ch.sent[0]!;
     // The channels of other companies: that there is one, its reference and where to read it. Nothing of the person.
-    expect(n).toEqual({ id: `pilot:${reference}`, key: "pilot", kind: "info", at: T0.toISOString(), subject: `New pilot request ${reference}`, text: `Reference: ${reference}\nRead it: https://purseragent.com/inbox` });
+    expect(n).toEqual({ id: `pilot:${reference}`, key: "pilot", kind: "info", at: T0.toISOString(), subject: `New pilot request ${reference}`, text: `Reference: ${reference}\nRead it: https://app.purseragent.com/#/platform?tab=asks` });
     // The log says the reference and that it went; never the name or the e-mail address.
     expect(logs).toEqual([{ level: "info", event: "pilot_request_stored", reference, notified: true, deliveries: [{ channel: "ntfy", status: 200, error: null }] }]);
     expect(withoutReference(logs)).not.toMatch(/northwind|Ada/i);
   });
 
-  it("tells nobody of a repeat, a refusal or a filled honeypot", async () => {
+  it("tells nobody of a repeat or a refusal, a filled honeypot or not", async () => {
     const ch = channel();
     const { d, db } = world({ notify: ch.notify });
     const key = "owner_notice_key_0002";
@@ -330,7 +314,7 @@ describe("the owner is told of each stored request", () => {
     expect((await post(d, GOOD)).status).toBe(200);
     expect((await post(d, { ...GOOD, email: "bad" })).status).toBe(400);
     expect((await post(d, { ...GOOD, company: "x" })).status).toBe(400);
-    expect((await post(d, { ...GOOD, website: "https://spam.example" })).status).toBe(201);
+    expect((await post(d, { ...GOOD, leave_this_blank: "https://spam.example" })).status).toBe(200);
     expect((await post(d, GOOD, { origin: "https://evil.example" })).status).toBe(403);
     expect([rows(db).length, ch.sent.length]).toEqual([1, 1]);
     // A second, different request is a second notice.

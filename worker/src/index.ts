@@ -41,7 +41,9 @@ import type { UptimeStatus } from "../../src/ops/uptime.js";
 import { withChecks, type StatusSummary } from "../../src/ops/syntheticChecks.js";
 import { pushSender, vapidFromEnv } from "./webPush.js";
 import { withWorkerBuild } from "./healthBuild.js";
-import { CONFIRM_TIMEOUT_MS, PilotDesk, isPilotPath, pilotChannelReport, pilotNotifier } from "./pilotDesk.js";
+import { INBOX_KEY_MIN, CONFIRM_TIMEOUT_MS, PilotDesk, isPilotPath, pilotChannelReport, pilotNotifier } from "./pilotDesk.js";
+import { mailDomainCheck } from "./mailDomain.js";
+import { askDesk, type PilotInboxAnswer } from "./pilotInbox.js";
 import { pilotConfirm } from "./pilotMail.js";
 import { settingsFrom } from "../../src/company/watchReads.js";
 import { growthAgentSource, growthSender } from "./growthDesk.js";
@@ -281,7 +283,7 @@ export class RelayObject extends DurableObject<Env> {
   private pilotDesk(): PilotDesk {
     // The terms (src/lib/legalEntity.ts): asked for only while PURSER_LEGAL_ENTITY parses, as /terms is served only then.
     const terms = parseLegalEntity(this.env.PURSER_LEGAL_ENTITY) && PAGES.legalTerms ? PAGES.legalTerms : null;
-    return (this.pilot ??= new PilotDesk(this.ctx.storage.sql, { adminToken: this.env.RELAY_TOKEN, botCheck: true, terms, signin: signinTicketCheck(this.env.RELAY_TOKEN), confirm: pilotConfirm(this.env as unknown as Record<string, unknown>, CONFIRM_TIMEOUT_MS), ...(this.env.PILOT_INBOX_KEY ? { inboxKey: this.env.PILOT_INBOX_KEY } : {}), ...(this.env.PILOT_SEAL_KEY ? { sealKey: this.env.PILOT_SEAL_KEY } : {}), ...(this.env.PILOT_SEAL_KEY_PREVIOUS ? { sealKeyPrevious: this.env.PILOT_SEAL_KEY_PREVIOUS } : {}), notify: pilotNotifier(this.env as unknown as Record<string, unknown>, (url, init) => fetch(url, init)), channels: pilotChannelReport(this.env as unknown as Record<string, unknown>),
+    return (this.pilot ??= new PilotDesk(this.ctx.storage.sql, { adminToken: this.env.RELAY_TOKEN, botCheck: true, terms, signin: signinTicketCheck(this.env.RELAY_TOKEN), confirm: pilotConfirm(this.env as unknown as Record<string, unknown>, CONFIRM_TIMEOUT_MS), takesMail: mailDomainCheck((u, init) => fetch(u, init)), ...(this.env.PILOT_INBOX_KEY ? { inboxKey: this.env.PILOT_INBOX_KEY } : {}), ...(this.env.PILOT_SEAL_KEY ? { sealKey: this.env.PILOT_SEAL_KEY } : {}), ...(this.env.PILOT_SEAL_KEY_PREVIOUS ? { sealKeyPrevious: this.env.PILOT_SEAL_KEY_PREVIOUS } : {}), notify: pilotNotifier(this.env as unknown as Record<string, unknown>, (url, init) => fetch(url, init)), channels: pilotChannelReport(this.env as unknown as Record<string, unknown>),
       // The Growth desk behind the same key. It reads a company's page with the fetch that logs no host: the host names the company.
       growth: { agents: growthAgentSource(this.env, aiFetch(this.env)), page: pageReader((url, init) => fetchWithoutHostLog()(url, init)), sender: growthSender(this.env), work: PAGES.growthWork ?? [] },
       // The company desk: Watch asks the public health pages, GitHub and the registers, and this Worker's own probes.
@@ -492,6 +494,15 @@ export class AwxFx extends WorkerEntrypoint<Env> {
 
 /** The bank gateway as the site Worker still offers it, and its memory of proofs, read by the gateway's own Worker (./siteGateway.ts). */
 export { AwxGateway, AwxProofMemory } from "./siteGateway.js";
+
+/** The pilot requests for Purser Cloud's admin page (./pilotInbox.ts): its service binding only; the inbox key stays here. */
+export class PilotInbox extends WorkerEntrypoint<Env> {
+  async ask(a: { op: string; reference?: string; status?: string; delivery?: { outcome: string; why: string; at: number } }): Promise<PilotInboxAnswer> {
+    // As the desk itself judges it (./pilotDesk.ts): the relay token counts only while no inbox key is set.
+    const own = this.env.PILOT_INBOX_KEY?.trim() ?? "";
+    return askDesk((req) => this.env.RELAY.get(this.env.RELAY.idFromName("pilot")).fetch(req), own.length >= INBOX_KEY_MIN ? own : this.env.RELAY_TOKEN, a);
+  }
+}
 
 /**
  * The agents' live sandbox cards (14 Nov): the named entrypoint purser-try binds to (cloud/wrangler.try.jsonc,

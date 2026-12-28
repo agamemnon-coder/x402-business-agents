@@ -147,7 +147,7 @@ describe("every door for the old invoice", () => {
       // The hands-on demo's own world: no supplier's agent key reaches it.
       "try/engineRoutes.ts paySigned", "try/presentMode.ts propose",
       // A message queue's own retry(), no payment.
-      "edge/inbox.ts retry", "worker.ts retry",
+      "edge/inbox.ts retry", "mailEvents.ts retry", "worker.ts retry",
       // A second person's confirmation of a rule change (kind "rule"): it runs a policy change, never a payment.
       "looseningWait.ts retry",
     ];

@@ -105,6 +105,18 @@ describe("the mail", () => {
     for (let i = 0; i < 9; i++) await from("203.0.113.7");
     const before = mails.length; await from("203.0.113.7"); expect(mails.length, "its share is used").toBe(before);
     await from("198.51.100.9"); expect(mails.length, "another address").toBe(before + 1);
+    // One IPv6 line holds a whole /64 of addresses: that is one share too, or a stranger empties the hour for everybody.
+    later(3_700_000); const fresh = mails.length;
+    for (let i = 1; i < 30; i++) await from(`2001:db8:1:2::${i.toString(16)}`);
+    expect(mails.length - fresh, "one /64").toBeLessThanOrEqual(4); const mine = mails.length;
+    await from("198.51.100.9"); expect(mails.length, "the owner's still goes out").toBe(mine + 1);
+    // Many networks together empty the shared hour; a network an admin logged in from before still gets its own.
+    later(3_700_000); const first = (await from("192.0.2.50")).json.challenge_id as string; expect((await c.req("POST", "/v1/admin/signin/code", { body: { challenge_id: first, code: codeIn() }, headers: { "cf-connecting-ip": "192.0.2.50" } })).status).toBe(200);
+    later(3_700_000); for (let i = 1; i < 40; i++) await from(`203.0.113.${i}`);
+    const full = mails.length; await from("198.51.100.77"); expect(mails.length, "the shared hour is used up").toBe(full);
+    await from("192.0.2.50"); expect(mails.length, "known from an earlier login").toBe(full + 1);
+    for (let i = 0; i < 9; i++) await from("192.0.2.50"); expect(mails.length - full, "and it has its own limit too").toBeLessThanOrEqual(4);
+    expect(JSON.stringify(await c.env.sql.all("SELECT * FROM platform_admin_networks"))).not.toContain("192.0.2");
     delete c.env.adminMail; later(3_600_000); const n = mails.length;
     expect(shape(await c.req("POST", "/v1/admin/signin/mail", { body: {} }))).toEqual(shape(nobody));
     expect(mails).toHaveLength(n);

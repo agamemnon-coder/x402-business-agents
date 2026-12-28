@@ -36,16 +36,18 @@ const STYLE = `:root{color-scheme:light dark;supported-color-schemes:light dark}
 const fact = (k: string, v: string, w: string, mono = false) => `<td valign="top" width="${w}" style="width:${w};padding:0 6px 0 0;${FONT}"><div class="p-soft" style="font-size:13px;line-height:18px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:${l("soft")}">${k}</div><div class="p-ink" style="padding-top:3px;font-size:15px;line-height:22px;font-weight:600;white-space:nowrap;color:${l("ink")}${mono ? ";font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px" : ""}">${v}</div></td>`;
 const row = (cells: string) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${cells}</tr></table>`;
 
+/** The one button of the mail. */
+const button = (href: string, words: string) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td class="p-btn" align="center" bgcolor="${l("button")}" style="background-color:${l("button")};border-radius:14px"><a href="${href.replace(/&/g, "&amp;")}" style="display:block;padding:16px 24px;${FONT};font-size:16px;line-height:22px;font-weight:600;color:${l("on_button")};text-decoration:none">${words}</a></td></tr></table>`;
+
 /** The mail as a page. `reference` is the desk's own (PR- and ten signs), refused before it comes here when it is not; `name` went through nameOnPass. */
-export function pilotPassMail(m: { reference: string; at: Date; days: number; name: string | null }): string {
+export function pilotPassMail(m: { reference: string; at: Date; days: number; name: string | null; link?: string }): string {
   const p = (t: string, extra = "", c: "ink" | "soft" = "ink") => `<p class="p-${c}" style="margin:0 0 14px;${FONT};font-size:16px;line-height:25px;color:${l(c)};${extra}">${t}</p>`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>Your Purser pilot request</title><style>${STYLE}</style></head>
 <body class="p-page" style="margin:0;padding:0;background-color:${l("page")}">
-<div style="display:none;max-height:0;overflow:hidden">Your request has arrived. A person replies within ${m.days} working days.</div>
 <table role="presentation" class="p-page" width="100%" cellpadding="0" cellspacing="0" bgcolor="${l("page")}" style="background-color:${l("page")}"><tr><td align="center" style="padding:36px 14px 40px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:440px">
-<tr><td align="center" style="padding:0 4px 26px"><h1 class="p-ink" style="margin:0 0 8px;${FONT};font-size:27px;line-height:34px;font-weight:700;letter-spacing:-.02em;color:${l("ink")}">Your request has arrived</h1>
-<p class="p-soft" style="margin:0;${FONT};font-size:16px;line-height:24px;color:${l("soft")}">This is your pilot pass.</p></td></tr>
+<tr><td align="center" style="padding:0 4px 26px"><h1 class="p-ink" style="margin:0 0 8px;${FONT};font-size:27px;line-height:34px;font-weight:700;letter-spacing:-.02em;color:${l("ink")}">${m.link ? "Is this your e-mail address?" : "Your request has arrived"}</h1>
+<p class="p-soft" style="margin:0;${FONT};font-size:16px;line-height:24px;color:${l("soft")}">${m.link ? "Confirm it, and your request is in." : "This is your pilot pass."}</p>${m.link ? `<div style="padding-top:20px">${button(m.link, "Confirm my address")}</div>` : ""}</td></tr>
 <tr><td class="p-card p-line" bgcolor="${l("card")}" style="background-color:${l("card")};border:1px solid ${l("line")};border-radius:18px;padding:8px">
 <table role="presentation" class="p-line" width="100%" cellpadding="0" cellspacing="0" style="border:1px dashed ${l("line")};border-radius:12px;border-collapse:separate"><tr><td style="padding:20px 18px 18px">
 ${row(`<td class="p-ink" valign="middle" style="${FONT};font-size:22px;line-height:28px;font-weight:700;letter-spacing:-.02em;white-space:nowrap;color:${l("ink")}">${PASS_TITLE}</td><td class="p-soft" valign="middle" align="right" style="padding-left:10px;${FONT};font-size:13px;line-height:18px;font-weight:600;color:${l("soft")}">${PASS_REQUESTED.replace(", ", ",<br>")}</td>`)}
@@ -56,9 +58,9 @@ ${row(fact("Length", "30 days", "34%") + fact("Cost", "Free", "30%") + fact("Mon
 ${row(fact("Reference", m.reference, "52%", true) + fact("Date", passDay(m.at), "48%"))}
 </td></tr></table></td></tr>
 <tr><td style="padding:30px 6px 0">
-${p(`Thank you. A person from Purser replies within ${m.days} working days, from this address. To add anything, reply to this e-mail.`)}
-${p("While you wait, try it yourself with test invoices and test money.", "margin-bottom:22px;")}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td class="p-btn" align="center" bgcolor="${l("button")}" style="background-color:${l("button")};border-radius:14px"><a href="https://purseragent.com/try" style="display:block;padding:16px 24px;${FONT};font-size:16px;line-height:22px;font-weight:600;color:${l("on_button")};text-decoration:none">Try Purser now</a></td></tr></table>
+${p(`${m.link ? "Once you confirmed it, a person" : "Thank you. A person"} from Purser replies within ${m.days} working days, from this address. To add anything, reply to this e-mail.`)}
+${m.link ? "" : p("While you wait, try it yourself with test invoices and test money.", "margin-bottom:22px;")}
+${m.link ? "" : button("https://purseragent.com/try", "Try Purser now")}
 <div class="p-line" style="margin:30px 0 16px;border-top:1px solid ${l("line")};font-size:0;line-height:0">&nbsp;</div>
 ${p("Did you not ask for this? Then ignore this e-mail: nothing else will be sent.", "font-size:15px;line-height:23px;", "soft")}
 ${p(`Purser · <a class="p-link" href="https://purseragent.com" style="color:${l("link")};text-decoration:underline">purseragent.com</a>`, "margin:0;font-size:15px;", "soft")}

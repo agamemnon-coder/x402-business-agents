@@ -97,7 +97,16 @@ try {
     await page.waitForSelector("#opening .po-sign.on", { timeout: 90_000 }); await look(page, "b-end");
     ok(await page.locator("#opening #po-on").isVisible() && await page.locator("#opening .po-or").isVisible(), "two ways on, both in words: the tour, or sign now");
     await page.click("#po-on"); await page.waitForSelector("#opening", { state: "detached" }); await page.waitForSelector(".tr h1");
-    for (let k = 0; k < 5; k++) { await page.waitForTimeout(500); await look(page, `c-tour-${k}`); if (k < 4) await page.click("#tr-next"); }
+    for (let k = 0; k < 5; k++) { await page.waitForTimeout(500); await look(page, `c-tour-${k}`);
+      if (k === 1) {
+        // The game: a right answer, a wrong one, and what Purser did each time; a choice changes nothing in the company.
+        const before = await page.evaluate(() => document.querySelectorAll("#tg-pays").length);
+        await page.click("#tg-pays"); await page.waitForSelector(".tg-v.yes"); await page.click("#tg-next"); await page.waitForSelector(".tg-t:has-text('2')");
+        await page.click("#tg-sign"); await page.waitForSelector(".tg-v.no"); const why = await page.innerText(".tg-v"); await look(page, "c-tour-1b"); await page.click("#tg-next");
+        await page.click("#tg-sign"); await page.waitForSelector(".tg-v.yes"); await page.click("#tg-next"); await page.waitForSelector(".tg-e");
+        ok(before === 1 && /Purser stopped it\./.test(why) && /agreed on 2 of 3/.test(await page.innerText(".tg-e")) && await page.locator(".tr-way").count() === 3, `the tour's game: choose, then see what Purser did (${why.replace(/\s+/g, " ")})`); await look(page, "c-tour-1c");
+      }
+      if (k < 4) await page.click("#tr-next"); }
     await page.click("#tr-next"); await page.waitForSelector(".hu-steps .now"); await look(page, "d-steps", true);
     ok((await page.locator(".hu-steps li").count()) === 7 && (await page.locator(".hu-steps li.done").count()) >= 1, "seven steps by name, the done ones ticked");
     await page.unroute("**/v1/engine/invoices"); await page.unroute("**/v1/sandbox/generate");
