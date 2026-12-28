@@ -3283,7 +3283,7 @@ export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Pr
   if (url.pathname === "/") {
     const n = nonce();
     // The page in parts (./parts/page.ts, docs/portal-parts.md): consolePage cut into a shell and a file per screen.
-    const cfg: ConsoleConfig = { version: env.version ?? "dev", origin: env.origin, rpId: env.rpId, mailDomain: env.mailDomain ?? "", engine: !!env.engine, trial: await trialOpen(env), idps: offered(env.oidc), guest: !env.noSamples, tells: { email: !!env.alerts?.email, push: !!env.headless?.vapid } };
+    const cfg: ConsoleConfig = { origin: env.origin, rpId: env.rpId, mailDomain: env.mailDomain ?? "", engine: !!env.engine, trial: await trialOpen(env), idps: offered(env.oidc), guest: !env.noSamples, tells: { email: !!env.alerts?.email, push: !!env.headless?.vapid }, version: env.version ?? "dev" };
     return new Response(await portalPage(n, JSON.stringify(cfg), (x) => consolePage(x, cfg)), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": consoleCsp(n) } });
   }
   const part = await portalFile(url, (x) => consolePage(x, { origin: env.origin, rpId: env.rpId, mailDomain: "" }));

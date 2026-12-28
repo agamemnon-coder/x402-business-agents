@@ -92,6 +92,7 @@ const SET_BY_DEPLOYMENT: Readonly<Record<string, { shape: string; fits: (v: unkn
   idps: { shape: `a list of ${KNOWN_IDPS.join(", ")}`, fits: (v) => Array.isArray(v) && new Set(v).size === v.length && v.every((x) => KNOWN_IDPS.includes(x as string)) },
   guest: { shape: "true or false", fits: isFlag },
   tells: { shape: '{"email": true or false, "push": true or false}', fits: (v) => typeof v === "object" && v !== null && Object.keys(v).sort().join() === "email,push" && Object.values(v).every(isFlag) },
+  version: { shape: "the commit it was built from, or dev", fits: (v) => typeof v === "string" && /^(?:dev|[0-9a-f]{7,40})$/.test(v) },
 };
 /** What the code puts in the tag: compared, as every other byte of the page is. */
 const SET_BY_CODE: readonly string[] = ["engine", "t0Close", "pilot", "privacyNotice", "privacyUrl", "privacyUrlNl", "terms", "site", "worker"];
