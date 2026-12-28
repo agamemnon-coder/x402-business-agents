@@ -771,8 +771,13 @@ export async function decoyEnrol(sql: Sql, enrolmentId: string): Promise<never> 
  * from it, since the signature is checked next and every failure answers SIGN_IN_FAILED.
  */
 export async function companyOfPasskey(sql: Sql, credentialId: string): Promise<string | null> {
+  const all = await companiesOfPasskey(sql, credentialId);
+  return all.length === 1 ? all[0]! : null;
+}
+/** The open companies this passkey's id is in, two at most. */
+async function companiesOfPasskey(sql: Sql, credentialId: string): Promise<string[]> {
   const rows = await sql.all<{ tenant_id: string }>("SELECT c.tenant_id FROM credentials c JOIN tenants t ON t.id = c.tenant_id AND t.closed_at IS NULL WHERE c.credential_id = ? LIMIT 2", [credentialId]);
-  return rows.length === 1 ? rows[0]!.tenant_id : null;
+  return rows.map((r) => r.tenant_id);
 }
 
 /**
@@ -898,7 +903,8 @@ export async function enrolPasskey(sql: Sql, a: { tenantId: string; enrolmentId:
   if (await db.one("credentials", { credential_id: a.credentialId })) throw new AuthError(401, "this passkey is already enrolled");
   // Nor another key under the id of a passkey of another company (28 Dec 2026): ids are public, a key is not, and a sign-in
   // that names no company would not know which of the two is meant.
-  if (await sql.first("SELECT 1 AS x FROM credentials WHERE credential_id = ? AND tenant_id <> ? AND (x <> ? OR y <> ?)", [a.credentialId, a.tenantId, a.x, a.y])) throw new AuthError(401, "this passkey is already enrolled");
+  for (const other of await companiesOfPasskey(sql, a.credentialId))
+    if (await sql.first("SELECT 1 AS x FROM credentials WHERE tenant_id = ? AND credential_id = ? AND (x <> ? OR y <> ?)", [other, a.credentialId, a.x, a.y])) throw new AuthError(401, "this passkey is already enrolled");
   // Nor another key under the id of a CFO's passkey that was removed (./cfoStop.ts); that very passkey may come back.
   if (await sql.first("SELECT 1 AS x FROM cfo_old_passkeys WHERE tenant_id = ? AND credential_id = ? AND (x <> ? OR y <> ?)", [a.tenantId, a.credentialId, a.x, a.y])) throw new AuthError(401, "this passkey is already enrolled");
   // Checked again when the passkey is written (red team round 5: an owner enrolment the starter key started was still

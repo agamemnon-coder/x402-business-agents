@@ -214,8 +214,9 @@ async function cfoTrust(sql: Sql, tenantId: string, origin: string, rpId: string
  * other answers as one that does not exist (28 Dec 2026): nobody learns here who is with Purser.
  */
 async function companyBySlug(sql: Sql, slug: string): Promise<{ id: string; name: string }> {
-  const t = await sql.first<{ id: string; name: string; closed_at: string | null }>("SELECT id, name, closed_at FROM tenants WHERE slug = ? AND EXISTS (SELECT 1 FROM agent_passports p WHERE p.tenant_id = tenants.id)", [slug]);
-  if (!t || t.closed_at) throw new AgentPassRefused(404, "not_found", "no such company");
+  const t = await sql.first<{ id: string; name: string; closed_at: string | null }>("SELECT id, name, closed_at FROM tenants WHERE slug = ?", [slug]);
+  const known = await sql.first("SELECT 1 AS x FROM agent_passports WHERE tenant_id = ? LIMIT 1", [t?.id ?? ""]);
+  if (!t || t.closed_at || !known) throw new AgentPassRefused(404, "not_found", "no such company");
   return { id: t.id, name: t.name };
 }
 
