@@ -3526,6 +3526,11 @@ export class EngineHost {
     };
   }
 
+  /** The seq of the newest event, 0 when there is none: where a page starts to follow without reading what came before. */
+  newestEvent(): number {
+    return (this.deps.db.prepare("SELECT COALESCE(MAX(seq), 0) AS n FROM audit_log").get() as { n: number }).n;
+  }
+
   /** The engine's events after a seq, oldest first, at most 200 a page; next is the seq to ask after. */
   events(after: number, limit = 100): { items: EngineEvent[]; next: number } {
     const from = Number.isFinite(after) && after > 0 ? Math.trunc(after) : 0;
@@ -4182,24 +4187,38 @@ export class EngineHost {
   fileSandbox(inv: SandboxInvoice, inbox?: string, expectSha?: string, practice = false): Promise<UploadResult> {
     // One an A2A task wrote down (expectSha), a typed one and a submitted one: one at a time, as every other action.
     const together = practice && expectSha === undefined && !!this.deps.sandbox;
+    let mine: string | null = null, over!: () => void;
     const file = async (group?: Beside): Promise<UploadResult> => {
       const filename = fileNameOf(inv);
       const pdf = await sandboxPdf(inv, this.deps.company.name);
       // The caller wrote down which document this is (an A2A task): other bytes (the company was renamed in between) would
       // be a second document of it.
       if (expectSha !== undefined && sha256(pdf) !== expectSha) throw new Error(`${filename} is not the document it was; nothing was filed`);
+      // Asked twice at the same moment (28 Dec 2026): the second waits for the first, so one document is read once and both name its invoice.
+      const docSha = sha256(pdf);
+      if (together) {
+        await this.making.get(docSha);
+        if (!this.making.has(docSha)) { mine = docSha; this.making.set(docSha, new Promise<void>((r) => { over = r; })); }
+      }
       // An A2A task's own document (its key printed in it: cloud/src/a2aCounterparty.ts) filed by an earlier try that
       // stopped before it was read is read now, never answered as a duplicate with no invoice (money-path review A3).
       const { db } = this.deps, eml = inv.email ? sandboxEml(inv, pdf, inbox ?? "ap@your-company.example", filename) : null;
       // Asked before it is filed: a document somebody brought in first is theirs, also when Purser would make the same bytes.
       const brought = [pdf, ...(eml ? [eml] : [])].some((b) => !!db.prepare("SELECT 1 FROM ap_documents WHERE sha256 = ?").get(sha256(b)));
-      const made = (out: UploadResult): UploadResult => { if (practice && !brought && out.filed === 1) this.practiceMade(inv, sha256(pdf)); return out; };
+      const made = (out: UploadResult): UploadResult => {
+        if (practice && !brought && out.filed === 1) this.practiceMade(inv, docSha);
+        // The same e-mail again files nothing, and its answer names no invoice: the one its PDF is, as a PDF sent again is answered.
+        const again = practice && !out.invoice && out.kind === "email" ? db.prepare("SELECT id FROM ap_invoices WHERE doc_sha256 = ?").get(docSha) as { id: string } | undefined : undefined;
+        return again ? { kind: "duplicate_document", sha256: docSha, invoice: this.invoice(again.id) } : out;
+      };
       if (!eml) return made(await this.ingest({ bytes: pdf, filename, mime: "application/pdf" }, { practice, ...(group ? { group } : {}), ...(A2A_DOC_KEY.test(inv.key) ? { resumeUnread: true } : {}) }));
       const auth = senderAuthOf(inv);
       return made(await this.ingest({ bytes: eml, filename: `${filename.replace(/\.pdf$/, "")}.eml`, mime: "message/rfc822", ...(auth ? { sender_auth: auth } : {}) }, { practice, ...(group ? { group } : {}) }));
     };
-    return together ? this.beside(file) : this.act(() => file());
+    return together ? this.beside(async (group) => { try { return await file(group); } finally { if (mine) { this.making.delete(mine); over(); } } }) : this.act(() => file());
   }
+  /** The practice documents being read now, by their hash. */
+  private readonly making = new Map<string, Promise<void>>();
 
   /**
    * Purser made this document itself, a practice invoice for a sandbox company: written down with its full SHA-256 when
