@@ -734,7 +734,8 @@ the owner's passkey, shows the inbox address and makes the runner's sync key wit
 key can then be revoked from the same screen. A sandbox company's key opens the company at once, without a passkey: the
 welcome, then the first steps ([pilot/sandbox.md](pilot/sandbox.md#the-first-steps)). Where the company's engine runs in
 Purser Cloud (test money), an invoice is filed and signed on its own page with the passkey, and the engine pays it. A
-company with its own runner approves there, and the console only shows it.
+company with its own runner approves there, and the console only shows it. The hand-in film of 13 November shows it as it was then: "The console reads and manages; it never pays",
+and payments were approved on the CFO's phone with Face ID, through the runner.
 
 How it is kept safe: one page under a per-response nonce policy (no inline scripts, styles or handlers; `connect-src
 'self'`); every value from the API is set as text, never as HTML (only the page's own icons go through `innerHTML`, and
