@@ -76,7 +76,7 @@ it gets a new version number, the company signs that version, and you record it:
 | Way in | Answer |
 |---|---|
 | Upload (`POST /v1/engine/documents`) | 403 `agreement_missing` |
-| An invoice typed in (`POST /v1/sandbox/invoices`) | the same |
+| An invoice typed in as its own (`POST /v1/sandbox/invoices` without `made_up`) | the same. One the person marks as made up is a practice invoice and is taken |
 | The company's own AI (`POST /v1/ai/invoices`, `submit_invoice` over MCP) | the same |
 | A supplier's agent (`POST /v1/a2a`) | "not taken"; the supplier is not told why. The invoice itself is not stored; the task's row stays, with the invoice number, the document's hash and the reason, for the company only. A task whose first try ended halfway stays "submitted" |
 | E-mail to the company's address | Bounced, nothing kept; the supplier is not told why. Gmail's forwarding code is still shown to the owner; that message is not stored, a code already shown is not noted twice, and each counts against the company's daily mail quota |
@@ -92,7 +92,8 @@ it gets a new version number, the company signs that version, and you record it:
 
 ## What stays open
 
-Making the company, its keys and its people; practice invoices (`POST /v1/sandbox/generate`) and the made-up mailbox;
+Making the company, its keys and its people; practice invoices (`POST /v1/sandbox/generate`), invoices
+marked as made up (`POST /v1/sandbox/invoices` with `made_up`) and the made-up mailbox;
 the pilot programme's practice invoices; reading and exporting everything already there; paying, rejecting and
 cancelling what is already in. An ask that names an invoice already here, or that brings none (a limit, a rule, the
 emergency stop), is taken too.

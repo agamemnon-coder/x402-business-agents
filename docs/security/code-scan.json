@@ -2,8 +2,8 @@
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
   "network": 256,
-  "process": 158,
-  "file-write": 535,
+  "process": 156,
+  "file-write": 534,
   "dynamic-code": 17,
   "time-literal": 58,
   "opaque-blob": 0,
@@ -494,11 +494,6 @@
   },
   "src/cli/redteamPromote.ts": {
    "file-write": 3
-  },
-  "src/cli/relay-deploy.ts": {
-   "network": 1,
-   "process": 2,
-   "file-write": 1
   },
   "src/cli/relay-pages.ts": {
    "file-write": 1
@@ -1167,7 +1162,7 @@
    "time-literal": 1
   },
   "cloud/src/console.ts": {
-   "network": 6
+   "network": 7
   },
   "cloud/src/consoleCompany.ts": {
    "network": 1

@@ -22,4 +22,4 @@ Airi's mandate carried that hash, the purchase went through once and a replay wa
 consumer authentication as a Visa Intelligent Commerce pattern; a pilot with a business issuing virtual cards to
 its agents.
 
-Contact: through [purseragent.com/business](https://kit11.max-31b.workers.dev/business).
+Contact: through [purseragent.com/business](https://purseragent.com/business).

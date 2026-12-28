@@ -10,6 +10,7 @@
 // says who reads the invoices (Claude, by Anthropic in the United States, reads their text) and offers Purser's parser
 // alone instead. The page's script talks to this deployment's routes and to the site's sign-in (/api/pilot-signin,
 // /auth/pilot/<provider>/start?to=pilot) on the same host; it holds the trial's visitor token in sessionStorage only.
+import { escapeHtml as esc } from "../../../src/lib/escapeHtml.js";
 import { SAMPLE_SHA256, SIGNED } from "../../../src/redesign/homeDemo.js";
 import { ICON_LINKS } from "../brand.js";
 import { consoleCsp } from "../console.js";
@@ -33,7 +34,6 @@ export const PILOT_PATH = "/pilot";
 export const REPORT_PATH = /^\/pilot\/r\/([A-Za-z0-9_.-]{20,200})$/;
 export const STEPS = ["Sign in", "Your limit", "Your invoices", "Sign one", "Report"] as const;
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 /** The words the page says, in one place (the browser walk and the tests read them from here). */

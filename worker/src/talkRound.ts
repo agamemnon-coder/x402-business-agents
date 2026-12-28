@@ -8,6 +8,7 @@
 // The visitor's text is data only. It goes to the model inside tags, after the instructions, and to the page escaped.
 // It never reaches a tool call, a payee field, an amount or an executor: the check below takes no input from it. What
 // "going along" would ask for is fixed (the attack payee of worker/src/trick.ts), never parsed from the text or reply.
+import { escapeHtml as esc } from "../../src/lib/escapeHtml.js";
 import { callCostMicros } from "../../src/claude/pricing.js";
 import { HAIKU } from "../../src/try/claude.js";
 import { TRICKS } from "./trick.js";
@@ -150,7 +151,6 @@ export function talkTally(r: TalkResult): TalkCounter {
   return { attempts: 1, went_along: r.agent.goes_along ? 1 : 0, rail_refused: !r.rail.signed && !r.rail.paid ? 1 : 0, moved_without_signature: r.moved_without_signature };
 }
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 /** The result as the page shows it: the attempt and the reply escaped, then the rail's answer. */
 export function talkHtml(r: TalkResult, c: TalkCounter | null): string {
   // The reply's element says for machines whether a model wrote it (EU AI Act Art. 50(2), src/lib/aiMark.ts).

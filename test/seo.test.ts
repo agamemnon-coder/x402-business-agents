@@ -4,6 +4,7 @@
 // and names the Organization, the WebSite, the SoftwareApplication, the page and its breadcrumb; Home and /nl name each
 // other (hreflang); every sitemap URL answers 200; the IndexNow request is built right, with an injected fetch (no
 // network); the head's changes leave every inline script and style, and so the CSP hashes, as they were.
+import { escapeHtml } from "../src/lib/escapeHtml.js";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -262,7 +263,7 @@ describe("llms.txt and /facts.json", () => {
 describe("/try/full on Purser Cloud", () => {
   it("carries the same search title, its canonical on the site, and no JSON-LD of its own (Home carries the site's)", () => {
     const t = tryPage("bm9uY2U=", { origin: "https://x.test", rpId: "x.test" });
-    expect(t).toContain(`<title>${TRY_TITLE}</title>`);
+    expect(t).toContain(`<title>${escapeHtml(TRY_TITLE)}</title>`);
     expect(SEO_PAGES["/try"]).toBeUndefined(); // 21 Dec 2026: /try leads to Home's demo
     expect(t).toContain(`<link rel="canonical" href="${SITE_URL}/try/full">`);
     expect(ldOf(t)).toEqual([]);

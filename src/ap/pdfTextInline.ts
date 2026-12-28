@@ -6,11 +6,11 @@
 
 import { extractText, getDocumentProxy, getResolvedPDFJS } from "unpdf";
 import { besidePdfText, scanPdfText, type PdfLib } from "./pdfHidden.js";
-import type { PdfReader } from "./pdfText.js";
+import { PDF_MAX_PICTURE, type PdfReader } from "./pdfText.js";
 
 export const readPdfInline: PdfReader = async (bytes, maxPages, beside) => {
   // A copy: the library may take over the bytes it is given, and the caller keeps its own.
-  const pdf = await getDocumentProxy(new Uint8Array(bytes));
+  const pdf = await getDocumentProxy(new Uint8Array(bytes), { maxImageSize: PDF_MAX_PICTURE });
   try {
     if (pdf.numPages > maxPages) throw new Error(`the PDF has ${pdf.numPages} pages, more than the ${maxPages} read`);
     // The text a person sees; text hidden on the page is named and left out (./pdfHidden.ts).

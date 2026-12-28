@@ -49,6 +49,17 @@ describe("enrolment", () => {
     const r = await c.req("POST", "/v1/auth/enrol", { body: { privacy_notice: PRIVACY_NOTICE.version, tenant: "enrol", enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id: t.ownerPasskey.credential_id, x, y, assertion: signInAssertion(t.ownerPasskey, e.json.token as string) } });
     expect(r).toMatchObject({ status: 401, json: { error: "this passkey is already enrolled" } });
   });
+  it("nor another key under the id of another company's passkey; that very passkey may be used in both (28 Dec 2026)", async () => {
+    const first = await c.tenant("first"), second = await c.tenant("second"), theirs = first.ownerPasskey;
+    const enrol = async (key: typeof theirs) => {
+      const p = await addPerson(c, "second", second.session, "viewer"), e = await c.req("POST", `/v1/users/${p.id}/enrolment`, { key: second.session });
+      const xy = (h: string) => Buffer.from(h.slice(2), "hex").toString("base64url");
+      return c.req("POST", "/v1/auth/enrol", { body: { privacy_notice: PRIVACY_NOTICE.version, tenant: "second", enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id: theirs.credential_id, x: xy(key.pk.key.qx), y: xy(key.pk.key.qy), assertion: signInAssertion(key, e.json.token as string) } });
+    };
+    expect(await enrol({ ...second.ownerPasskey, credential_id: theirs.credential_id })).toMatchObject({ status: 401, json: { error: "this passkey is already enrolled" } });
+    expect(await c.env.sql.all("SELECT 1 FROM credentials WHERE tenant_id = ? AND credential_id = ?", [second.id, theirs.credential_id])).toHaveLength(0);
+    expect((await enrol(theirs)).status).toBeLessThan(300);
+  });
 });
 
 describe("the platform admin's token", () => {

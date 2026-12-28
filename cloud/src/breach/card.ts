@@ -1,6 +1,7 @@
 // The one page to print (/tools/breach-card, and docs/compliance/breach-card.nl.html and .en.html from the same words,
 // npm run breach:pages): the first hour, the first day, the first three days. On paper, because the laptop may be what is
 // gone. It holds nothing secret. A4, one side; nothing under 10.5pt.
+import { escapeHtml as esc } from "../../../src/lib/escapeHtml.js";
 import { AP_FORM, AP_PHONE, type Lang } from "../../../src/breach/law.js";
 import { DESK_CSS } from "./page.js";
 
@@ -58,7 +59,6 @@ const CARD: Record<Lang, { title: string; lede: string; parts: Part[]; rules: { 
     foot: "Not legal advice. Sources, read on 24 December 2026: docs/compliance/breach-law.md. Practise with npm run breach:drill, or press ‘Practise first’ on the page." },
 };
 
-const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const CSS = `${DESK_CSS}
 main{max-width:860px;margin:0 auto;padding:28px 20px 48px}h2{margin:22px 0 6px;padding-top:14px;border-top:2px solid var(--text);font-size:21px}ol,ul{margin:0;padding-left:26px}li{margin:6px 0}li::marker{font-weight:640}
 .blank{display:grid;grid-template-columns:auto 1fr;gap:10px 14px;align-items:end;margin:0}.blank dd{margin:0;border-bottom:1px solid var(--text);height:28px}.foot{margin:22px 0 0;color:var(--muted)}

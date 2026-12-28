@@ -2,8 +2,9 @@
 // the code does not open, a wrong, used, late or stolen code, too many tries and mails, and a cloud with nobody to mail.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { newAdminKey } from "../cloud/src/adminKeys.js";
-import { codeMail, MAIL_CODES_PER_HOUR, MAIL_CODE_TRIES, MAIL_CODE_TTL_MS, MAIL_ROUTES, MAIL_SESSION_TTL_MS } from "../cloud/src/adminMail.js";
+import { codeMail, MAIL_CODES_PER_HOUR, MAIL_CODES_STRANGERS_DAY, MAIL_CODE_TRIES, MAIL_CODE_TTL_MS, MAIL_ROUTES, MAIL_SESSION_TTL_MS } from "../cloud/src/adminMail.js";
 import { ROUTES } from "../cloud/src/app.js";
+import { withLimits } from "../cloud/src/mailOut.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
 import { dlpText } from "../src/lib/dlp.js";
 import { signInAssertion, testCloud, type TestCloud } from "./support/cloud.js";
@@ -121,6 +122,18 @@ describe("the mail", () => {
     expect(shape(await c.req("POST", "/v1/admin/signin/mail", { body: {} }))).toEqual(shape(nobody));
     expect(mails).toHaveLength(n);
   });
+  it("strangers on many networks, all day long, never leave the owner without a code at a network they logged in from, nor fill the mailbox", async () => {
+    // With the real limits on mails in front of the sender, as a deployment has them.
+    c.env.alerts = { ...c.env.alerts, email: withLimits({ name: "test", send: async (m) => { mails.push(m); return { ok: true, status: 200, retryable: false }; } }, c.env.sql, { marks: true, clock: () => c.clock.now, pauseMs: 0 }) };
+    c.clock.now = new Date("2026-12-28T23:50:00Z"); await admin(); const from = (ip: string) => c.req("POST", "/v1/admin/signin/mail", { body: {}, headers: { "cf-connecting-ip": ip } }), home = "192.0.2.50";
+    const id = (await from(home)).json.challenge_id as string; expect((await c.req("POST", "/v1/admin/signin/code", { body: { challenge_id: id, code: codeIn() }, headers: { "cf-connecting-ip": home } })).status).toBe(200);
+    later(20 * 60_000); mails = [];
+    for (let h = 0; h < 23; h++) {
+      for (let i = 0; i < 25; i++) await from(`2001:db8:${h}:${i}::1`);
+      const n = mails.length; await from(home); expect(mails.length, `hour ${h}`).toBe(n + 1); later(3_600_000);
+    }
+    expect(mails.length - 23, "from strangers, in a day").toBeLessThanOrEqual(2 * MAIL_CODES_STRANGERS_DAY);
+  }, 60_000);
   it("the code is stored as a keyed hash only, and passes the rule for what may leave", async () => {
     await admin(); await ask();
     const rows = JSON.stringify(await c.env.sql.all("SELECT * FROM platform_admin_challenges"));

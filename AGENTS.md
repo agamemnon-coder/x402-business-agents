@@ -24,7 +24,7 @@ figure no committed record shows.
 
 ```sh
 npm ci
-npx tsc --noEmit -p .                   # NODE_OPTIONS=--max-old-space-size=6144 if it runs out of memory
+npx tsc --noEmit -p .                   # NODE_OPTIONS=--max-old-space-size=8192 if it runs out of memory
 npm run lint
 npx vitest run <the test files your change touches>   # tests never use the network; fakes in test/fakes/
 ```

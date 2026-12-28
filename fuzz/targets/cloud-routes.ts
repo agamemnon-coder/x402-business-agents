@@ -37,7 +37,9 @@ export async function fuzz(data: Buffer): Promise<void> {
   } catch (e) {
     throw new Finding(`${method} ${route.path} threw instead of answering`, e);
   }
-  if (res.status >= 500) throw new Finding(`${method} ${route.path} answered ${res.status}: ${JSON.stringify(res.json).slice(0, 300)}`);
+  // A part this cloud was not given says so with its own code: an answer, not a fault. Only what the test cloud leaves out stands here.
+  const notHere = res.status === 503 && (res.json as { code?: unknown } | null)?.code === "pilot_inbox_unset";
+  if (res.status >= 500 && !notHere) throw new Finding(`${method} ${route.path} answered ${res.status}: ${JSON.stringify(res.json).slice(0, 300)}`);
   if (res.status >= 400 && res.res.headers.get("content-type")?.startsWith("application/json") && method !== "HEAD") {
     if (typeof res.json.error !== "string" || !res.json.error) throw new Finding(`${method} ${route.path} answered ${res.status} without its sentence`);
   }

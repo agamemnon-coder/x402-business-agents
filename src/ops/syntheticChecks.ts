@@ -13,11 +13,11 @@
 // Everything here is plain functions over an injected fetch and clock, so test/status-checks.test.ts runs it with a
 // fake clock and fake answers.
 
+import { escapeHtml as esc } from "../lib/escapeHtml.js";
 import { TRY_FULL_PATH } from "../lib/tryRedirect.js";
 import { SITE_URL } from "../ui/siteUrl.js";
 
 /** HTML-escapes text (kept here so the Worker bundle pulls in nothing of the site's page code). */
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /** The day the hourly checks were added. The "since start" window never reaches before it. */
 export const STATUS_SINCE = "2026-11-19";

@@ -18,7 +18,7 @@
 |---|---|
 | **127** attacks on the /try API held (red team v2), **894** tampered proof copies refused, **0** money invariants broken in 317 chaos scenarios | [redteam-api.md](../evidence/redteam-api.md) · [tamper-matrix.md](../evidence/tamper-matrix.md) · [chaos-money.md](../evidence/chaos-money.md) |
 | **3,725,769** states of the payment model checked by TLC, no error; **4,502** planted bugs that can change what the code does caught by mutation testing (16 module groups) | [formal-model.md](../evidence/formal-model.md) · [mutation-testing.md](../evidence/mutation-testing.md) |
-| **221 of 222** Actions pinned by SHA (the other, the SLSA generator, by its release tag, as its README requires); `v1.2.0` the first release with Sigstore-signed attestations, SLSA Build Level 3 provenance on every release after it (the latest, `v1.7.0`, a signed tag); OpenSSF Best Practices **Silver** | [releases/v1.2.0.md](../releases/v1.2.0.md) · [releases/v1.7.0.md](../releases/v1.7.0.md) · [openssf-silver.md](openssf-silver.md) |
+| **221 of 222** Actions pinned by SHA (the other, the SLSA generator, by its release tag, as its README requires); `v1.2.0` the first release with Sigstore-signed attestations, SLSA Build Level 3 provenance on every release after it (`v1.7.0`, a signed tag); OpenSSF Best Practices **Silver** | [releases/v1.2.0.md](../releases/v1.2.0.md) · [releases/v1.7.0.md](../releases/v1.7.0.md) · [openssf-silver.md](openssf-silver.md) |
 
 <img src="../assets/security/trust-globe-3200x1800.png" alt="The Purser Security trust network, statuses as of 4 December 2026: Purser Cloud on Cloudflare's edge and Sigstore Rekor (entry 4128274903) live; notaries N1 (Windows VPS, France) and N2 (Linux appliance, Netherlands) and OpenTimestamps integrated, not live; partner notaries planned, their places illustrative. Test money only." width="100%">
 
@@ -27,7 +27,7 @@ The trust architecture in seven layers, each part with its status, the six layer
 Test money only: the Airwallex sandbox and the Alta (formerly Metal) testnet. Nothing here is a certificate: no auditor
 has tested these controls, and no third-party penetration test has been run ([what is not in place
 yet](../controls.md#not-in-place-summary)). The same figures, by category and with the architecture they protect, are on
-[/security](https://kit11.max-31b.workers.dev/security#categories); `test/security-page.test.ts` holds the figures here to
+[/security](https://purseragent.com/security#categories); `test/security-page.test.ts` holds the figures here to
 the page, and the page to the records.
 
 **Purser Security**, the department that keeps checking all of this, lives in [security/](../../security/README.md): its
@@ -107,7 +107,7 @@ Each principle of Airwallex's governance article, mapped to the code line, the t
 | Formal model (TLA+, TLC) | **3,725,769** states, no error; 4 of 4 planted bugs caught | Offline; a model of the code, not the code | [formal-model.md](../evidence/formal-model.md), [PurserPayment.tla](../../formal/PurserPayment.tla) |
 | Mutation testing of the payment code, all 16 module groups | **4,502** planted bugs that can change what the code does caught: 4,404 by the run, 98 more by a named test; Stryker's score 83.9% before the new tests, 95.0% after; 132 equivalent or unreachable left out, each with its reason. The proof verifier: 50 of 51 (the one left is equivalent) | Offline | [mutation-testing.md](../evidence/mutation-testing.md) |
 | Scanners: OSV-Scanner with VEX, Semgrep, CodeQL, gitleaks, npm audit | **10** CI jobs on every change; 34 OSV findings left, all in CI tooling and test fixtures, each with an OpenVEX statement | CI | [osv-scanner.yml](../../.github/workflows/osv-scanner.yml), [vex/README.md](vex/README.md) |
-| Harden-Runner, pinned Actions, SBOM, Sigstore-signed releases | **324 of 325** Actions pinned to a commit SHA (the other is the SLSA generator, by its release tag as its README requires); Harden-Runner on 94 of 96 jobs (it does not run on Windows or macOS, so the `windows` workflow has none), blocking egress to all but a listed set of hosts in 64 jobs, among them those that release, publish, deploy, build or publish the Purser OS workstation image, report a failed night, test the Python client, run the weekly red team or upload what it held back, answer `@claude`, run the weekly AI audit or upload its findings to code scanning, run the AI security review of a pull request or post its comment, run the nightly agent run, run Purser Security's nightly sensors and weekly briefing, probe uptime from outside Cloudflare, check the age of the sanctions list, back D1 up off-site, report the nightly DAST into the alerting, or rebuild the committed WebAssembly, auditing in the rest (recounted 26 December 2026 with `supplyChain()` in `src/redesign/securityEvidence.ts`); 193 SBOM components; `v1.2.0` the first release with Sigstore-signed attestations, SLSA provenance on every release since (the latest, `v1.7.0`, a signed tag) | CI | [v1.2.0.md](../releases/v1.2.0.md), [v1.7.0.md](../releases/v1.7.0.md), [sbom.cdx.json](sbom.cdx.json) |
+| Harden-Runner, pinned Actions, SBOM, Sigstore-signed releases | **332 of 333** Actions pinned to a commit SHA (the other is the SLSA generator, by its release tag as its README requires); Harden-Runner on 96 of 98 jobs (it does not run on Windows or macOS, so the `windows` workflow has none), blocking egress to all but a listed set of hosts in 66 jobs, among them those that release, publish, deploy, build or publish the Purser OS workstation image, report a failed night, test the Python client, run the weekly red team or upload what it held back, answer `@claude`, run the weekly AI audit or upload its findings to code scanning, run the AI security review of a pull request or post its comment, run the nightly agent run, run Purser Security's nightly sensors and weekly briefing, probe uptime from outside Cloudflare, check the age of the sanctions list, back D1 up off-site, report the nightly DAST into the alerting, or rebuild the committed WebAssembly, auditing in the rest (recounted 28 December 2026 with `supplyChain()` in `src/redesign/securityEvidence.ts`); 193 SBOM components; `v1.2.0` the first release with Sigstore-signed attestations, SLSA provenance on every release since (the latest, `v1.7.0`, a signed tag) | CI | [v1.2.0.md](../releases/v1.2.0.md), [v1.7.0.md](../releases/v1.7.0.md), [sbom.cdx.json](sbom.cdx.json) |
 | Post-quantum: hybrid signatures, TLS key exchange, a Cryptography Bill of Materials | **51** cryptographic assets in the CBOM, each with its quantum status; audit checkpoints, money rows' intents (since 4 Dec) and signed manifests carry Ed25519 + ML-DSA-65 (both must verify), and so does the engine's signature on a /try proof bundle; both workers.dev hosts negotiated X25519MLKEM768 on 30 Nov 2026 (purseragent.com is not measured yet), and the runner offers it first to partners (all 7 partner hosts accepted it, 4 Dec 2026) | Test world (signatures); the live hosts (TLS, nightly) | [post-quantum.md](post-quantum.md), [cbom.cdx.json](cbom.cdx.json) |
 | What is still classical: which of our signatures and keys rest on an elliptic curve or RSA alone, and who has to move first | A table of both, held to the code by a test: a file that makes a classical signature and is not on the page fails it | Six of ours are still to move; the passkey, the certificates and the partners' formats wait on others | [classical-only.md](classical-only.md) |
 | A STARK proof per payment: that it met the company's committed policy (limit or the CFO's tier bit, payee allowlist, currency), hash-based, verified offline | **128** bits of security, conjectured and proven (Winterfell's estimate); a proof of about 90 kB, verified in about 20 ms by a 496 kB WebAssembly verifier in Node and in a Worker; SHA-256 of the terms bound by code, not proven inside; not formally zero-knowledge | Test world: committed fixtures, offline | [stark-proofs.md](stark-proofs.md) |
@@ -192,6 +192,20 @@ VI article by article and what a bank's Art. 30 contract will ask of Purser as i
 major-incident thresholds against Purser's events; what is ready and what needs the owner:
 [compliance/README.md](../compliance/README.md#dora-and-isoiec-27001-readiness). Readiness only: nobody has audited it.
 
+### More security pages, by subject
+
+For who checks a supplier: each page is short and says where its proof is.
+
+| Subject | Pages |
+|---|---|
+| What is trusted, and where the lines are | [trust boundaries](trust-boundaries.md) · [the trusted computing base](tcb.md) · [asset register](asset-register.md) · [what each credential reaches](blast-radius.md) |
+| How threats are looked at | [threats beyond STRIDE](threat-models-extra.md) · [abuse cases](abuse-cases.md) · [OWASP API Top 10](api-top10.md) |
+| Decisions and reviews | [documented decisions](documented-decisions.md) · [common-mode review](common-mode-review.md) · [component objectives](component-objectives.md) · [timing review](timing-review.md) · [proof obligations](proof-obligations.md) |
+| Running it | [region and failover](region-and-failover.md) · [decommissioning](decommissioning.md) · [time sources](time-sources.md) · [errors in cryptography](crypto-error-handling.md) · [the hypervisor](os/hypervisor.md) |
+| Building it | [secure development attestation (SSDF)](ssdf-attestation.md) · [engineering policy](policies/engineering.md) · [supported runtimes](policies/runtime-support.md) |
+| Policies | [DNS and time](policies/dns-and-time.md) · [randomness](policies/entropy.md) · [outbound TLS](policies/outbound-tls.md) |
+| Frameworks, mapped by us | [NIST CSF 2.0](frameworks/nist-csf-2.md) · [NIST SP 800-207](frameworks/nist-800-207.md) · [NIST SP 800-63](frameworks/nist-800-63.md) · [NIST AI RMF](frameworks/nist-ai-rmf.md) · [CIS Controls](frameworks/cis-controls.md) · [CNSA 2.0](frameworks/cnsa2.md) · [attack detection](frameworks/attack-detection.md) |
+
 ## Operations: monitoring, alerting, backups and logs (5 December)
 
 Built and tested. The uptime monitor runs, its results public as data at
@@ -224,7 +238,7 @@ Everything below runs offline on a clone, with no key of ours, unless it says ot
 
 | What | Command |
 |---|---|
-| The exact terms of a /try payment, its passkey signature and its ledger lines | `npm run verify-bundle -- purser-proof.json` (or drop the file on [/verify](https://kit11.max-31b.workers.dev/verify)) |
+| The exact terms of a /try payment, its passkey signature and its ledger lines | `npm run verify-bundle -- purser-proof.json` (or drop the file on [/verify](https://purseragent.com/verify)) |
 | The published audit log's hash chain | `npm run verify-log -- --jsonl docs/audit/friday-1-audit.jsonl` |
 | The anchor of the records on Alta testnet (reads the chain) | `npm run verify-anchor` |
 | Every forged copy refused | `npm run tamper-matrix` |

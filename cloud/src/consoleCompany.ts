@@ -58,7 +58,7 @@ export const CO_WORDS = {
     mcp_addr: "MCP address", rest_addr: "REST API", your_scopes: "This session may", keys_owner: "An owner makes keys, under API keys above.",
     fbx_chk_h: "Did Purser say this?", fbx_chk_s: "Paste an answer, word for word. Purser looks whether it gave your company that answer.", fbx_chk_ph: "Paste the answer here", fbx_chk_go: "Check",
     fbx_chk_yes: "Yes. Purser gave this answer on {at}.", fbx_chk_true: "That says it was given, not that it is right.", fbx_chk_no: "Not found: exactly these words are not in your company's record. One other word is enough.",
-    fbx_open: "Pilot desk", fbx_h: "Pilot desk", fbx_t_report: "Report", fbx_t_ask: "Ask Purser", fbx_t_mine: "My reports", fbx_ask_ph: "Ask about your invoices…", fbx_ask_send: "Ask", fbx_ask_wait: "Reading your records…", fbx_ask_off: "Ask Purser is not available right now. Use Report instead; the Purser team answers.", fbx_ask_fine: "AI · reads only your records · never pays", fbx_ask_s1: "What needs me today?", fbx_ask_s2: "Why was one stopped?", fbx_ask_s3: "What waits for approval?", fbx_mine_none: "Nothing sent yet.", fbx_loading: "Loading…", fbx_k_bug: "Bug", fbx_k_idea: "Idea", fbx_k_question: "Question", fbx_ph: "What happened? Want an answer? Add your e-mail or phone number.", fbx_send: "Send", fbx_close: "Close", fbx_thanks: "Thank you, received. The Purser team reads every note.", fbx_fail: "Not sent: ", 
+    fbx_open: "Pilot desk", fbx_h: "Pilot desk", fbx_t_report: "Write", fbx_t_ask: "Ask Purser", fbx_t_mine: "What I sent", fbx_ask_ph: "Ask about your invoices…", fbx_ask_send: "Ask", fbx_ask_wait: "Reading your records…", fbx_ask_off: "Ask Purser is not available right now. Use Write instead; the Purser team answers.", fbx_ask_fine: "AI · reads only your records · never pays", fbx_ask_s1: "What needs me today?", fbx_ask_s2: "Why was one stopped?", fbx_ask_s3: "What waits for approval?", fbx_mine_none: "Nothing sent yet.", fbx_loading: "Loading…", fbx_page: "With it goes which page you are on.", fbx_k_bug: "Problem", fbx_k_idea: "Idea", fbx_k_question: "Question", fbx_ph: "What happened? Want an answer? Add your e-mail or phone number.", fbx_send: "Send", fbx_close: "Close", fbx_thanks: "Thank you, received. The Purser team reads every note.", fbx_fail: "Not sent: ", 
     fb_h: "Feedback", fb_sub: "Tell us what works and what does not. The Purser team reads it; at most 2,000 characters.", fb_send: "Send", fb_thanks: "Thank you: received.", fb_fail: "Not sent: ",
     danger_sub: "Your session in this browser ends at once.", danger_guest: "Leave the demo company. Nothing you saw is kept.",
   },
@@ -95,7 +95,7 @@ export const CO_WORDS = {
     mcp_addr: "MCP-adres", rest_addr: "REST-API", your_scopes: "Deze sessie mag", keys_owner: "Een eigenaar maakt sleutels, onder API-sleutels hierboven.",
     fbx_chk_h: "Zei Purser dit?", fbx_chk_s: "Plak een antwoord, woord voor woord. Purser kijkt of het je bedrijf dat antwoord gaf.", fbx_chk_ph: "Plak het antwoord hier", fbx_chk_go: "Controleer",
     fbx_chk_yes: "Ja. Purser gaf dit antwoord op {at}.", fbx_chk_true: "Dat zegt dat het gegeven is, niet dat het klopt.", fbx_chk_no: "Niet gevonden: precies deze woorden staan niet in jullie gegevens. Eén ander woord is genoeg.",
-    fbx_open: "Pilotdesk", fbx_h: "Pilotdesk", fbx_t_report: "Melden", fbx_t_ask: "Vraag Purser", fbx_t_mine: "Mijn meldingen", fbx_ask_ph: "Vraag over je facturen…", fbx_ask_send: "Vraag", fbx_ask_wait: "Ik lees je gegevens…", fbx_ask_off: "Vraag Purser is nu niet beschikbaar. Gebruik Melden; het Purser-team antwoordt.", fbx_ask_fine: "AI · leest alleen jouw gegevens · betaalt nooit", fbx_ask_s1: "Wat vraagt mij vandaag?", fbx_ask_s2: "Waarom tegengehouden?", fbx_ask_s3: "Wat wacht op goedkeuring?", fbx_mine_none: "Nog niets verstuurd.", fbx_loading: "Laden…", fbx_k_bug: "Fout", fbx_k_idea: "Idee", fbx_k_question: "Vraag", fbx_ph: "Wat gebeurde er? Wil je antwoord? Zet je e-mailadres of telefoonnummer erbij.", fbx_send: "Versturen", fbx_close: "Sluiten", fbx_thanks: "Dank je, ontvangen. Het Purser-team leest elke melding.", fbx_fail: "Niet verstuurd: ", 
+    fbx_open: "Pilotdesk", fbx_h: "Pilotdesk", fbx_t_report: "Schrijven", fbx_t_ask: "Vraag Purser", fbx_t_mine: "Wat ik stuurde", fbx_ask_ph: "Vraag over je facturen…", fbx_ask_send: "Vraag", fbx_ask_wait: "Ik lees je gegevens…", fbx_ask_off: "Vraag Purser is nu niet beschikbaar. Gebruik Schrijven; het Purser-team antwoordt.", fbx_ask_fine: "AI · leest alleen jouw gegevens · betaalt nooit", fbx_ask_s1: "Wat vraagt mij vandaag?", fbx_ask_s2: "Waarom tegengehouden?", fbx_ask_s3: "Wat wacht op goedkeuring?", fbx_mine_none: "Nog niets verstuurd.", fbx_loading: "Laden…", fbx_page: "Er gaat mee op welke pagina je bent.", fbx_k_bug: "Fout", fbx_k_idea: "Idee", fbx_k_question: "Vraag", fbx_ph: "Wat gebeurde er? Wil je antwoord? Zet je e-mailadres of telefoonnummer erbij.", fbx_send: "Versturen", fbx_close: "Sluiten", fbx_thanks: "Dank je, ontvangen. Het Purser-team leest elke melding.", fbx_fail: "Niet verstuurd: ", 
     fb_h: "Feedback", fb_sub: "Vertel ons wat werkt en wat niet. Het Purser-team leest het; maximaal 2.000 tekens.", fb_send: "Versturen", fb_thanks: "Dank je: ontvangen.", fb_fail: "Niet verstuurd: ",
     danger_sub: "Je sessie in deze browser stopt meteen.", danger_guest: "Het demobedrijf verlaten. Er wordt niets bewaard.",
   },
@@ -135,7 +135,7 @@ const CO_SEEN_KEY='purser.cloud.companies';
 function seenCompanies(){try{const v=JSON.parse(localStorage.getItem(CO_SEEN_KEY)||'[]');return Array.isArray(v)?v.filter((x)=>x&&/^[a-z0-9][a-z0-9-]{1,40}$/.test(x.slug)).slice(0,6):[]}catch(e){return []}}
 function rememberCompany(m){if(!m||m.demo||!m.tenant||!m.tenant.slug)return;try{const rest=seenCompanies().filter((x)=>x.slug!==m.tenant.slug);localStorage.setItem(CO_SEEN_KEY,JSON.stringify([{slug:m.tenant.slug,name:String(m.tenant.name||'').slice(0,120)}].concat(rest).slice(0,6)))}catch(e){}}
 ${/* Leave this session and go on: to the sign-in with another company's address filled in, to the demo, or to the first run. */""}
-async function switchTo(hash,slug){workStop();try{await api('/v1/auth/logout',{method:'POST'})}catch(e){}forget();S=null;ME=null;
+async function switchTo(hash,slug){workStop();await logOff();forget();S=null;ME=null;
   if(slug)try{localStorage.setItem('purser.cloud.slug',slug)}catch(e){}
   if(hash==='#/guest'){location.hash='#/sign-in';return guestIn()}go(hash)}
 ${/* The company block: the name opens the Company page; the chevron opens the switcher. */""}
@@ -153,7 +153,7 @@ function drawCoMenu(){
   const item=(icon,b,sub,fn,cls)=>{const x=el('button','co-it'+(cls?' '+cls:''),[el('span','co-ic',typeof icon==='string'?ic(icon):icon),el('span','co-tx',[el('b','',b),sub?el('span','',sub):null])]);x.type='button';x.setAttribute('role','menuitem');x.onclick=()=>{closeCoMenu();fn()};return x};
   const kids=[el('p','co-lab',cwm('this_company')),item(coMark(c),c,ME.demo?t('cs.demo.chip'):null,()=>go('#/company'),'cur')];
   const others=seenCompanies().filter((x)=>x.slug!==ME.tenant.slug);
-  if(others.length){kids.push(el('p','co-lab',cwm('other_companies')));for(const o of others)kids.push(item(coMark(coCalled(o)),coCalled(o),cwm('sign_in_to'),()=>switchTo('#/sign-in',o.slug)))}
+  if(others.length){kids.push(el('p','co-lab',cwm('other_companies')));for(const o of others)kids.push(item(coMark(coCalled(o)),coCalled(o),cwm('sign_in_to'),()=>switchTo('#/sign-in',o.slug)));kids.push(item('x',inLang(['Forget these on this computer','Vergeet deze op deze computer']),null,()=>{try{localStorage.setItem(CO_SEEN_KEY,'[]')}catch(e){}}))}
   if(!ME.demo)kids.push(item('flask',cwm('open_demo'),cwm('demo_sub'),()=>switchTo('#/guest')));
   else kids.push(item('scan-face',cwm('sign_in_co'),cwm('sign_in_sub'),()=>switchTo('#/sign-in')));
   kids.push(el('hr',''),item('arrow-right',cwm('add_company'),cwm('add_sub'),()=>switchTo('#/start')),el('p','co-fine',cwm('signs_out',{name:c})));
@@ -289,11 +289,13 @@ ${/* panel: what kind of note, the text, and the page it is on, sent as POST /v1
 ${/* team reads it on the Companies page (#/platform) and gets a ping without the text. */""}
 const FB_KINDS=['bug','idea','question'],FB_ICONS={bug:'triangle-alert',idea:'sparkles',question:'info'};
 function feedbackFab(){let b=$('#fbfab');const on=!!(S&&ME&&!ME.demo&&inSandbox(ME));
-  if(!on){if(b)b.hidden=true;const p=$('#fbpanel');if(p)p.remove();return}
+  if(!on){if(!S)fbDraft='';if(b)b.hidden=true;const p=$('#fbpanel');if(p)p.remove();return}
   if(b){b.hidden=false;return}
   b=el('button','',[cwm('fbx_open')]);b.id='fbfab';b.type='button';b.setAttribute('aria-haspopup','dialog');b.onclick=()=>openFb();const m=$('#helpmenu');if(m)m.prepend(b)}
 function fbPage(){const h=String(location.hash||'#/').toLowerCase().split('?')[0].replace(/[^#a-z0-9/_-]/g,'').slice(0,62);return /^#\/[a-z0-9/_-]{0,60}$/.test(h)?h:'#/'}
 ${/* what: a kind of note (bug, idea, question), the tab with what was sent (mine) or the questions (ask); nothing: report. */""}
+${/* What was typed and not sent, kept while the page is open: closing the window or choosing another button never loses it. */""}
+let fbDraft='';
 function openFb(what){const old=$('#fbpanel');if(old){if(!what){const f=old.querySelector('textarea');if(f)f.focus();return}old.remove()}
   const page=fbPage();
   ${/* Three tabs: report something, ask Purser's agent about this company's own records, and the notes sent so far. */""}
@@ -310,12 +312,12 @@ function closeFb(){const p=$('#fbpanel');if(p)p.remove();const b=$('#helpbtn');i
 function fbReport(page,what){
   let kind=FB_KINDS.includes(what)?what:'bug';const seg=el('div','fb-kinds');seg.setAttribute('role','group');seg.setAttribute('aria-label',cwm('fbx_t_report'));
   for(const k of FB_KINDS){const x=el('button','',[ic(FB_ICONS[k]),cwm('fbx_k_'+k)]);x.type='button';x.dataset.kind=k;x.setAttribute('aria-pressed',String(k===kind));x.onclick=()=>{kind=k;for(const y of seg.children)y.setAttribute('aria-pressed',String(y===x))};seg.append(x)}
-  const ta=el('textarea','');ta.id='fbx-text';ta.maxLength=2000;ta.rows=4;ta.placeholder=cwm('fbx_ph');ta.setAttribute('aria-label',cwm('fbx_t_report'));
-  const out=el('div','');out.setAttribute('role','status');const send=btn(cwm('fbx_send'),'primary','check');send.id='fbx-send';
+  const ta=el('textarea','');ta.id='fbx-text';ta.maxLength=2000;ta.rows=4;ta.placeholder=cwm('fbx_ph');ta.setAttribute('aria-label',cwm('fbx_t_report'));ta.value=fbDraft;ta.oninput=()=>{fbDraft=ta.value};
+  const out=el('div','');out.setAttribute('role','status');const send=btn(cwm('fbx_send'),'primary','arrow-right');send.id='fbx-send';
   send.onclick=async()=>{const text=ta.value.trim();if(!text){ta.focus();return}send.disabled=true;out.replaceChildren();
-    try{await api('/v1/feedback',{method:'POST',body:{text,kind,page}});ta.value='';out.replaceChildren(note(cwm('fbx_thanks'),'ok'))}
+    try{await api('/v1/feedback',{method:'POST',body:{text,kind,page}});ta.value=fbDraft='';out.replaceChildren(note(cwm('fbx_thanks'),'ok'))}
     catch(e){if(e instanceof Expired)throw e;out.replaceChildren(note(cwm('fbx_fail')+(e&&e.message?e.message:''),'bad'))}finally{send.disabled=false}};
-  return {node:el('div','fb-pane',[seg,ta,el('div','fb-foot',[el('span','fb-page',[ic('link-2'),page]),send]),out]),open:()=>ta.focus()}}
+  return {node:el('div','fb-pane',[seg,ta,el('p','fb-page',cwm('fbx_page')),send,out]),open:()=>ta.focus()}}
 ${/* Ask Purser about this company (POST /v1/ask/company): an agent with read-only tools over this company's records only, */""}
 ${/* streamed as lines of JSON; the answer is shown as text, never as HTML. It pays nothing, approves nothing. */""}
 function fbAsk(){
@@ -350,7 +352,7 @@ function fbCheck(){
 ${/* The notes this company sent (GET /v1/feedback): newest first, its own only. */""}
 function fbMine(){const list=el('div','fb-mine');
   return {node:el('div','fb-pane',[list]),open:async()=>{list.replaceChildren(el('p','sub',cwm('fbx_loading')));
-    try{const j=await api('/v1/feedback');const items=j.items||[];
+    try{const j=await api('/v1/feedback');const items=(j.items||[]).filter((f)=>!/^\[(?:answer|count)\b/.test(String(f.text||'')));
       list.replaceChildren(items.length?el('ul','fb-ml',items.map((f)=>{const m=/^\[(bug|idea|question)(?: · ([^\]]*))?\] ([\s\S]*)$/.exec(String(f.text||''));const k=m?m[1]:null;
       return el('li','fb-mi',[el('div','fb-mh',[k?el('span','fb-kind k-'+k,[ic(FB_ICONS[k]),cwm('fbx_k_'+k)]):null,el('span','sub',f.at?stamp(f.at):'')]),el('p','pffb-t',m?m[3]:String(f.text||''))])})):el('p','sub fb-empty',cwm('fbx_mine_none')))}
     catch(e){if(e instanceof Expired)throw e;list.replaceChildren(note(e&&e.message?e.message:'','bad'))}}}}
@@ -361,42 +363,6 @@ function dangerCard(m){
 
 export const COMPANY_CSS = `
 ${/* The pilot desk (18 Dec 2026): in the Help menu of every pilot page, a calm panel with three tabs. */""}
-.fbpanel { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(74px, calc(env(safe-area-inset-bottom) + 74px)); z-index: 2147483002; width: min(400px, calc(100vw - 32px)); max-height: min(640px, calc(100vh - 110px)); display: flex; flex-direction: column; border-radius: 16px; border: 1px solid rgba(186, 198, 220, .16); background: #080e1c; color: #e8edf6; box-shadow: 0 24px 60px rgba(0,0,0,.45); overflow: hidden; animation: fbIn .18s ease-out; }
-@keyframes fbIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .fbpanel { animation: none; } }
-.fb-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 16px 16px 10px; }
-.fb-top h3 { margin: 2px 0 0; font-size: 17px; font-weight: 400; }
-.fb-eye { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: rgba(222, 228, 240, .6); }
-.fb-x { border: 0; background: transparent; color: rgba(222, 228, 240, .7); cursor: pointer; padding: 4px; border-radius: 8px; } .fb-x:hover { background: rgba(255,255,255,.06); }
-.fb-tabs { display: flex; gap: 4px; padding: 0 12px; border-bottom: 1px solid rgba(186, 198, 220, .12); }
-.fb-tabs button { flex: 1; border: 0; background: transparent; color: rgba(222, 228, 240, .65); font: inherit; font-size: 13px; padding: 10px 6px; cursor: pointer; border-bottom: 2px solid transparent; }
-.fb-tabs button[aria-selected="true"] { color: #e8edf6; border-bottom-color: #f0b354; }
-.fb-body { overflow: auto; padding: 14px 16px 16px; }
-.fb-pane { display: grid; gap: 10px; } .fb-pane .sub { margin: 0; color: rgba(222, 228, 240, .72); }
-.fb-pane textarea { width: 100%; box-sizing: border-box; border-radius: 10px; border: 1px solid rgba(186, 198, 220, .2); background: rgba(255,255,255,.03); color: inherit; font: inherit; padding: 10px 12px; resize: vertical; }
-.fb-kinds, .fb-tips { display: flex; flex-wrap: wrap; gap: 6px; }
-.fb-kinds button, .fb-tips button { border: 1px solid rgba(186, 198, 220, .2); background: transparent; color: rgba(222, 228, 240, .85); font: inherit; font-size: 12px; padding: 6px 11px; border-radius: 999px; cursor: pointer; }
-:root body .fbpanel .fb-kinds button { flex: 1 1 0; justify-content: center; min-height: 44px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 10px; background: var(--surface); color: var(--text); font-size: 15px; font-weight: 600; } :root body .fbpanel .fb-kinds button[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); } :root body .fbpanel .fb-kinds button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } :root body .fbpanel #fbx-text { height: 148px; min-height: 148px; padding: 12px 14px; line-height: 1.45; field-sizing: fixed; }
-.fb-tips button:hover, .fb-kinds button:hover { border-color: rgba(240, 179, 84, .6); }
-.fb-page { display: flex; align-items: center; gap: 6px; color: rgba(222, 228, 240, .55); }
-.fb-top h3 { display: flex; align-items: center; gap: 8px; } .fb-top h3 .ic { color: #f0b354; }
-.fb-kinds button { display: inline-flex; align-items: center; gap: 6px; } .fb-kinds button .ic { opacity: .8; }
-.fb-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.fb-page { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: rgba(222, 228, 240, .5); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-.fb-askrow { display: flex; gap: 8px; align-items: flex-end; } .fb-askrow textarea { flex: 1; min-height: 42px; resize: none; } .fb-go { flex: none; width: 42px; height: 42px; padding: 0 !important; justify-content: center; }
-.fb-ai { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 11px; color: rgba(222, 228, 240, .45); letter-spacing: .02em; }
-.fb-ml { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; } .fb-mi { border: 1px solid rgba(186, 198, 220, .12); border-radius: 10px; padding: 10px 12px; }
-.fb-mh { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .fb-mh .sub { font-size: 11px; }
-.fb-kind { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(186, 198, 220, .2); }
-.fb-kind.k-bug { color: #ffb4a8; border-color: rgba(255, 180, 168, .35); } .fb-kind.k-idea { color: #f0b354; border-color: rgba(240, 179, 84, .35); } .fb-kind.k-question { color: #3fd0bf; border-color: rgba(63, 208, 191, .35); }
-.fb-empty { text-align: center; padding: 18px 0; }
-.fb-log { display: grid; gap: 8px; max-height: 300px; overflow: auto; }
-.fb-log:empty { display: none; }
-.fb-msg { padding: 9px 12px; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.5; }
-.fb-msg.me { justify-self: end; background: rgba(240, 179, 84, .14); max-width: 85%; }
-.fb-msg.ai { justify-self: start; background: rgba(255,255,255,.05); max-width: 95%; } .fb-msg.bad { color: #ffb4a8; }
-@media (max-width: 720px) { .fbpanel { left: 12px; right: 12px; width: auto; } }
-.pffb-t { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cosw { position: relative; display: inline-flex; align-items: center; gap: 2px; min-width: 0; flex: 0 1 auto; }
 .cosw .co { min-width: 0; }
 .co-more { flex: none; display: inline-grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }

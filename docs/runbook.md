@@ -181,7 +181,7 @@ exercised live.
 | An agent's mandate key | Keys dir | Revoke the mandate (owners' quorum), then bind a new one; with a 2-of-2 account both owners sign (`npm run four-eyes` shows the calls) | Revoke exercised live in the four-eyes test world |
 | The CFO's passkey (lost phone) | The phone | `npm run relay -- --enrol --replace` prints a one-time code; the new phone enrols at `/enrol`; confirm its fingerprint with `npm run passkey -- confirm <fingerprint>`; the old passkey stops counting | Tested (`test/passkey-ledger.test.ts`); enrolment exercised live in every run |
 | The runner's owner key for the Metal account | Keys dir | Move the account to new owners: `addSigners` and `setThreshold` by the current quorum (keeps address, funds, mandates) | Not yet exercised |
-| The relay token (and the viewer link derived from it) | `.env`, the Worker's secrets | Set a new `KIT11_RELAY_TOKEN`, `npm run relay:deploy`, restart the runner, open the new viewer link once on each device | Not yet exercised |
+| The relay token (and the viewer link derived from it) | `.env`, the Worker's secrets | Set a new `KIT11_RELAY_TOKEN` in `.env` and in the GitHub environment `kit11`, check out the newest `main`, `npm run relay:deploy` (`npm run deploy -- --only kit11`: the same checks as every deploy, then the token is put; not with `--check-first`, which keeps the old one), restart the runner, open the new viewer link once on each device | Not yet exercised |
 | The Airwallex API key | `.env` | Make a new scoped key in Airwallex ([airwallex.md](airwallex.md#the-scoped-key)), put it in `.env`, `npm run health`, delete the old key in Airwallex | Not yet exercised |
 | The Airwallex webhook signing secret | Keys dir, the Worker's secrets | `npm run cards -- webhook --replace` (new subscription first, secret to relay and runner, then the old one deleted) | Exercised live (30 October) |
 | The compliance key (send policy) | Keys dir; in production a signer of its own | Cancel every unused decision (`cancel`, signed by the old key), then deploy a new contract with the new key and move the funds by policy | Cancel exercised live; rotation not yet exercised |
@@ -683,7 +683,7 @@ not read, or an empty or unset `ADMIN_KEYS` adds what it lists and removes nothi
    The holder keeps the key in their password manager. Never paste a key into chat, a ticket, a doc or a commit.
    An owner recovery takes **two** keys with the `recovery` scope, held by two different people: make the second one
    for the second person, on their own computer (`--id <second holder>-<quarter> --scopes recovery`).
-   **Without a terminal (a browser only):** open `/tools/admin-key` on the site (https://kit11.max-31b.workers.dev/tools/admin-key)
+   **Without a terminal (a browser only):** open `/tools/admin-key` on the site (https://purseragent.com/tools/admin-key)
    on the holder's own device. It makes the same key and the same entry as the command, with the same function
    (`cloud/src/adminKeys.ts` `adminKeyOf`; the page is `src/ops/adminKeyPage.ts`): fill in the id, tick the scopes,
    set the days, press **Make the key**. The 32 random bytes and the SHA-256 come from the browser's WebCrypto; the page
@@ -721,9 +721,11 @@ not read, or an empty or unset `ADMIN_KEYS` adds what it lists and removes nothi
    secret where it still is: `npx wrangler secret delete ADMIN_TOKEN_SHA256 -c <config>`.
 5. **Each admin's passkey (X-PLAN-002, `cloud/src/adminPasskeys.ts`):** a key alone is a bearer secret, so each named
    admin registers one passkey, bound to their id, and every platform action of theirs then needs that passkey's fresh
-   step-up (five minutes, that admin and that very key only). In the console: Platform (`#/platform`), paste the key,
-   **Show**: the first time it offers to make the passkey on this device (two Face ID prompts), then asks for it once
-   per five minutes. By API: `POST /v1/admin/passkey/challenge {"purpose":"register"}`, `POST /v1/admin/passkey`
+   step-up (five minutes, that admin and that very key only). In the console: Platform (`#/platform`). The first time, open
+   **First time here?**, paste the key and make the passkey on this device (two Face ID prompts). After that you log in with
+   Face ID, with your phone, or with **Mail me a code**. The code goes to the address in `ADMIN_MAIL`
+   (`cloud/wrangler.jsonc`) and only opens an hour that shows the companies, answers pilot requests and makes pilot keys;
+   everything else asks for the passkey, once per five minutes. By API: `POST /v1/admin/passkey/challenge {"purpose":"register"}`, `POST /v1/admin/passkey`
    (public key and its assertion), then `POST /v1/admin/passkey/challenge {"purpose":"step-up"}`, `POST /v1/admin/step-up`,
    and send the answer's `step_up` as `x-purser-admin-step-up`. An admin has one passkey: a lost passkey means a new
    admin key (a new id, step 1) and the old entry removed. On both deployments every platform action needs it: an admin
@@ -870,8 +872,8 @@ its output): `npm run deploy` (`scripts/deploy.ts`; ASVS V1.14.4, V14.1.1).
 2. It builds each Worker's bundle once (pdf.js copied into `cloud/public`, the relay's pages generated, then
    `wrangler deploy --dry-run --outdir`, purser-try's assets beside its script) into a temporary folder, and deploys
    exactly those files (`wrangler deploy <script> --no-bundle`, purser-try with `--assets`): purser-try
-   (`cloud/wrangler.try.jsonc`), then kit11 (`worker/wrangler.jsonc`, then its `RELAY_TOKEN` secret, as `npm run
-   relay:deploy` does), each with `--var GIT_SHA:<short sha> --var BUILT_AT:<build time>`. The product's `purser-cloud`
+   (`cloud/wrangler.try.jsonc`), then kit11 (`worker/wrangler.jsonc`, then its `RELAY_TOKEN` secret; `npm run
+   relay:deploy` is this command for kit11 alone), each with `--var GIT_SHA:<short sha> --var BUILT_AT:<build time>`. The product's `purser-cloud`
    (`cloud/wrangler.jsonc`) goes out only when it is named: `npm run deploy -- --only purser-cloud`. For purser-try and
    purser-cloud the script first prints a bookmark of the D1 database (keep it: the way back if a migration goes wrong)
    and applies the pending migrations; no bookmark, or a migration that fails, and nothing of that target is

@@ -87,18 +87,30 @@ describe("a start afresh is loud", () => {
 
   it("a /try visitor's new company: its first use is recorded and told, but raises no alarm (v1.7.0: every visit made one)", async () => {
     const T = "t_try_0123456789abcdef";
-    const db = cloud();
+    const db = cloud(), same = object(); // the visitor's own engine, opened twice
     db.prepare("INSERT INTO tenants (id, slug, name, language, created_at) VALUES (?, 'try-visitor', 'Try Co', 'en', '2026-11-01')").run(T);
     resetCheckpointMemory();
-    await openHost(object().ctx, ({ RP_ID: RP, ORIGIN, DB: d1(db), PURSER_CLOUD_CHECKPOINT_KEY: SECRET }) as never, T);
+    await openHost(same.ctx, ({ RP_ID: RP, ORIGIN, DB: d1(db), PURSER_CLOUD_CHECKPOINT_KEY: SECRET }) as never, T);
     const rows = db.prepare("SELECT detail_json FROM security_log WHERE kind = 'integrity.alarm' AND tenant_id = ?").all(T) as { detail_json: string }[];
-    expect(rows.map((a) => JSON.parse(a.detail_json))).toEqual([expect.objectContaining({ what: "audit_checkpoint_reset", reason: "first_use", alarm: "no: a /try company's first use is expected" })]);
+    expect(rows.map((a) => JSON.parse(a.detail_json))).toEqual([expect.objectContaining({ what: "audit_checkpoint_reset", reason: "first_use", alarm: "no: a new company's first use is expected" })]);
     expect(db.prepare("SELECT 1 FROM security_log WHERE kind = 'alarm.raised'").all()).toHaveLength(0);
     // Anything else on a /try company still raises one: an anchor an owner set back.
     db.prepare("UPDATE engine_checkpoint_anchors SET n = 0 WHERE tenant_id = ?").run(T);
     resetCheckpointMemory();
-    await openHost(object().ctx, ({ RP_ID: RP, ORIGIN, DB: d1(db), PURSER_CLOUD_CHECKPOINT_KEY: SECRET }) as never, T);
+    await openHost(same.ctx, ({ RP_ID: RP, ORIGIN, DB: d1(db), PURSER_CLOUD_CHECKPOINT_KEY: SECRET }) as never, T);
     expect(db.prepare("SELECT 1 FROM security_log WHERE kind = 'alarm.raised'").all()).toHaveLength(1);
+  });
+
+  it("a company made today: its first use is recorded and told, and rings no alarm; the same on an older company does (28 Dec 2026: every new pilot rang)", async () => {
+    const N = "t_newpilot01", raised = (d: Database.Database) => d.prepare("SELECT 1 FROM security_log WHERE kind = 'alarm.raised'").all().length;
+    for (const [born, rings] of [["2026-11-10T08:00:00.000Z", 0], ["2026-11-01T08:00:00.000Z", 1]] as const) {
+      const db = cloud();
+      db.prepare("INSERT INTO tenants (id, slug, name, language, created_at) VALUES (?, 'new-pilot', 'New Pilot', 'en', ?)").run(N, born);
+      resetCheckpointMemory();
+      await openHost(object().ctx, ({ RP_ID: RP, ORIGIN, DB: d1(db), PURSER_CLOUD_CHECKPOINT_KEY: SECRET }) as never, N);
+      expect(db.prepare("SELECT 1 FROM engine_checkpoint_resets WHERE tenant_id = ? AND told_at IS NOT NULL").all(N)).toHaveLength(1);
+      expect(raised(db), born).toBe(rings);
+    }
   });
 
   it("an anchor an owner set to 0, and an anchor missing while checkpoints are stored: each one told, never silent", async () => {

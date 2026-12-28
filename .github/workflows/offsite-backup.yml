@@ -2,7 +2,8 @@
 # 16 December) and purser-try's (the public demo), one job each, exported with wrangler, checked (integrity, every table's
 # rows, each company's audit and ledger hash chains), sealed with X-Wing (ML-KEM-768 + X25519) to the owner's recipient
 # key and pushed to the second location the owner set, then read back and compared (src/ops/offsiteBackup.ts). The SQL
-# in the clear lives only in the runner's temp directory for the minute it takes and is deleted. The owner's secret key,
+# in the clear lives only in the runner's temp directory for the minutes it takes and is deleted. The export step holds the
+# Cloudflare token and nothing else; the step that seals and pushes holds the backup's own secrets and no Cloudflare token. The owner's secret key,
 # which opens a backup, is never here: a restore drill runs where the owner keeps it (docs/ops/backup-and-restore.md).
 #
 # The companies' engines (Durable Objects) and the documents in R2 are not in it (docs/ops/backup-and-restore.md).
@@ -26,6 +27,7 @@ concurrency:
 jobs:
   d1:
     name: d1 (${{ matrix.database }})
+    if: github.ref == 'refs/heads/main' # it reads secrets, so main's code only
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: backup
@@ -72,22 +74,29 @@ jobs:
         with:
           node-version-file: .nvmrc
           # No npm cache: this job holds secrets, and a cache is shared with jobs that run other code.
-      - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm --prefix worker ci --ignore-scripts --no-audit --no-fund
-      - name: Export, check, seal and push
+      - name: Export (wrangler alone, with the Cloudflare token alone)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DATABASE: ${{ matrix.database }}
+          CONFIG: ${{ matrix.config }}
+        run: worker/node_modules/.bin/wrangler d1 export "$DATABASE" --remote --output "$RUNNER_TEMP/$DATABASE.sql" -c "$CONFIG"
+      # Installed after the export, so none of these packages is there while the Cloudflare token is.
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check, seal and push (no Cloudflare token)
+        env:
           PURSER_BACKUP_RECIPIENT: ${{ secrets.PURSER_BACKUP_RECIPIENT }}
           PURSER_BACKUP_DEST: ${{ secrets.PURSER_BACKUP_DEST }}
           PURSER_BACKUP_DEST_TOKEN: ${{ secrets.PURSER_BACKUP_DEST_TOKEN }}
           PURSER_BACKUP_SIGNING_KEY: ${{ secrets.PURSER_BACKUP_SIGNING_KEY }}
           DATABASE: ${{ matrix.database }}
-          CONFIG: ${{ matrix.config }}
         run: |
           # A failed backup must fail the job: without this, tee's own success hides it.
           set -euo pipefail
-          sql="$RUNNER_TEMP/$DATABASE.sql"
-          trap 'rm -f "$sql"' EXIT
-          worker/node_modules/.bin/wrangler d1 export "$DATABASE" --remote --output "$sql" -c "$CONFIG"
-          npx tsx src/cli/offsiteBackup.ts d1 --sql "$sql" --database "$DATABASE" | tee -a "$GITHUB_STEP_SUMMARY"
+          npx tsx src/cli/offsiteBackup.ts d1 --sql "$RUNNER_TEMP/$DATABASE.sql" --database "$DATABASE" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Delete the export (whatever happened above)
+        if: always()
+        env:
+          DATABASE: ${{ matrix.database }}
+        run: rm -f "$RUNNER_TEMP/$DATABASE.sql"

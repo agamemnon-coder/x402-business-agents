@@ -159,8 +159,8 @@ function pkTabs(parts){const bar=el('div','pk-tabs');bar.setAttribute('role','ta
 `;
 
 export const PILOT_KEYS_CSS = `
-.pk-tabs { display: flex; gap: 4px; margin: 0 0 20px; border-bottom: 1px solid var(--border); overflow-x: auto; }
-.pk-tabs button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: var(--muted); font: inherit; font-weight: 580; white-space: nowrap; cursor: pointer; }
+.pk-tabs { display: flex; gap: 4px; margin: 0 0 20px; border-bottom: 1px solid var(--border); overflow: auto hidden; scrollbar-width: none; }
+.pk-tabs button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent; margin-bottom: 0; background: none; color: var(--muted); font: inherit; font-weight: 580; white-space: nowrap; cursor: pointer; }
 .pk-tabs button[aria-selected=true] { color: var(--text); border-bottom-color: var(--accent); } .pk-tabs .num { min-width: 22px; padding: 1px 6px; border-radius: 6px; background: var(--sunken); color: var(--text); font-size: 13px; text-align: center; }
 .pk { padding: 22px; margin: 0 0 20px; display: grid; gap: 16px; } .pk > :empty { display: none; } .pk h2 { margin: 0; } .pk p { margin: 0; } .pk-said > * { margin: 0; }
 .pk-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; } .pk-h > div:first-child { flex: 1 1 320px; display: grid; gap: 6px; } .pk-go { display: flex; flex-wrap: wrap; gap: 10px; } :root body .pk-go select { width: auto; min-width: 76px; height: 44px; min-height: 44px; padding-top: 0; padding-bottom: 0; } :root body .pk-go .btn { min-height: 44px; }

@@ -93,11 +93,11 @@ function sheetArt(kind){
   const A={changed_iban:()=>[sheet(33,8,-3,{acc:'XX •• 4931',red:'acc',more:[ring(20.5,55,20,5)]})],
     lookalike:()=>[sheet(10,10,-7,{name:'Bergtex'}),sheet(56,8,5,{name:'Bergtexe',hue:1,more:[ring(27.5,12.6,6,5)]})],
     duplicate:()=>[sheet(22,6,-8,{}),sheet(44,10,5,{more:[ring(41,11,9.5,4.4)]})],
-    inflated:()=>[sheet(33,8,3,{amt:'€ 1,480',red:'amt',more:[ring(20,37.5,20,7)]})],
+    inflated:()=>[sheet(33,8,3,{amt:NL?'€ 1.480':'€ 1,480',red:'amt',more:[ring(20,37.5,20,7)]})],
     urgent_email:()=>[sheet(33,8,-3,{say:NL?'VANDAAG!':'TODAY!',more:[ring(17,64,17,5)]})],
     mixed:()=>[sheet(8,12,-10,{hue:1}),sheet(34,7,-1,{amt:'€ 240',hue:2}),sheet(60,11,9,{red:'acc',acc:'XX •• 4931',more:[ring(20.5,55,20,5)]})],
-    fraud_week:()=>[sheet(8,12,-10,{amt:'€ 1,480',red:'amt',more:[ring(20,37.5,20,7)]}),sheet(34,7,-1,{red:'acc',acc:'XX •• 4931',more:[ring(20.5,55,20,5)]}),sheet(60,11,9,{say:NL?'VANDAAG!':'TODAY!',more:[ring(17,64,17,5)]})],
-    month_end:()=>[sheet(8,12,-10,{amt:'$ 1,758',hue:1}),sheet(34,7,-1,{amt:'£ 912',hue:2}),sheet(60,11,9,{amt:'- € 96'})]};
+    fraud_week:()=>[sheet(8,12,-10,{amt:NL?'€ 1.480':'€ 1,480',red:'amt',more:[ring(20,37.5,20,7)]}),sheet(34,7,-1,{red:'acc',acc:'XX •• 4931',more:[ring(20.5,55,20,5)]}),sheet(60,11,9,{say:NL?'VANDAAG!':'TODAY!',more:[ring(17,64,17,5)]})],
+    month_end:()=>[sheet(8,12,-10,{amt:NL?'$ 1.758':'$ 1,758',hue:1}),sheet(34,7,-1,{amt:'£ 912',hue:2}),sheet(60,11,9,{amt:'- € 96'})]};
   return sv('svg',{viewBox:'0 0 122 92',class:'sa','aria-hidden':'true',focusable:'false'},A[kind]())}
 ${/* A trap as a card: the drawing, its name, one line. */""}
 function trapTile(k,act){const b=el('button','sm-t',[sheetArt(k),el('b','',smw(k)),el('span','',smw(k+'_p'))]);b.type='button';b.id='sm-'+k;b.onclick=act;return b}

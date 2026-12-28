@@ -34,7 +34,7 @@ import { scriptBlocks, scriptBody, withoutBlocks } from "./support/scriptBlocks.
 const record = await approvalPageRecord();
 /** The console as the Worker serves it: its document, which names each of its files with the SHA-384 the browser checks. */
 const servedConsole = (n: string, cfg: ConsoleConfig) => portalPage(n, JSON.stringify(cfg), (x) => consolePage(x, cfg));
-const switchedCfg = { origin: CLOUD_ORIGIN, rpId: CLOUD_RP, mailDomain: "mail.cloud.test", engine: true, trial: true, idps: ["google", "github"], guest: false, tells: { email: true, push: false } };
+const switchedCfg = { origin: CLOUD_ORIGIN, rpId: CLOUD_RP, mailDomain: "mail.cloud.test", engine: true, trial: true, idps: ["google", "github"], guest: false, tells: { email: true, push: false }, version: "dev" };
 const switched = await servedConsole("bg==", switchedCfg);
 const pages = buildPages();
 const RELAY = "https://kit11.example.workers.dev";
@@ -131,7 +131,7 @@ describe("npm run verify-approval-page", () => {
   });
 
   it("checks Purser Cloud's console with its nonces and its own addresses set aside, and refuses one changed or naming another origin", async () => {
-    const cfg = { origin: CLOUD_ORIGIN, rpId: CLOUD_RP, mailDomain: "mail.cloud.test", engine: true, trial: false, idps: [], guest: false, tells: { email: false, push: false } };
+    const cfg = { origin: CLOUD_ORIGIN, rpId: CLOUD_RP, mailDomain: "mail.cloud.test", engine: true, trial: false, idps: [], guest: false, tells: { email: false, push: false }, version: "dev" };
     for (const n of ["bm9uY2Ux", "c2Vjb25kbm9uY2U="]) {
       const c = checkServedPage(record, `${CLOUD_ORIGIN}/`, await servedConsole(n, cfg), `${consoleCsp(n)}; ${REPORT_TO}`);
       expect(c, c.problems.join("; ")).toMatchObject({ ok: true, page: "cloud-console" });
@@ -160,7 +160,7 @@ describe("npm run verify-approval-page", () => {
       const bare = await verifyApprovalPages([CLOUD_ORIGIN], record, (async (u: string | URL | Request) => get(new URL(String(u)).pathname)) as typeof fetch);
       expect(bare.lines, "the cloud's bare address checks both pages").toEqual([
         expect.stringMatching(/^ok .*cloud\.test\/ {2}cloud-console page.*as published$/), "      set by this deployment, not compared:",
-        `        origin: "${CLOUD_ORIGIN}"`, `        rpId: "${CLOUD_RP}"`, '        mailDomain: ""', "        trial: false", "        idps: []", "        guest: true", '        tells: {"email":false,"push":false}',
+        `        origin: "${CLOUD_ORIGIN}"`, `        rpId: "${CLOUD_RP}"`, '        mailDomain: ""', "        trial: false", "        idps: []", "        guest: true", '        tells: {"email":false,"push":false}', '        version: "dev"',
         expect.stringMatching(/^ok .*\/approve\/P-0001 {2}cloud-approve page.*as published$/), "      set by this deployment, not compared:", `        origin: "${CLOUD_ORIGIN}"`, `        rpId: "${CLOUD_RP}"`,
       ]);
       expect(bare.ok).toBe(true);
@@ -187,14 +187,14 @@ describe("npm run verify-approval-page", () => {
 
     it("passes with other switches than the record's, and names each of them", () => {
       const c = checkServedPage(record, at, page, csp);
-      expect(c, c.problems.join("; ")).toMatchObject({ ok: true, page: "cloud-console", deployment: [["origin", CLOUD_ORIGIN], ["rpId", CLOUD_RP], ["mailDomain", "mail.cloud.test"], ["trial", true], ["idps", ["google", "github"]], ["guest", false], ["tells", { email: true, push: false }]] });
+      expect(c, c.problems.join("; ")).toMatchObject({ ok: true, page: "cloud-console", deployment: [["origin", CLOUD_ORIGIN], ["rpId", CLOUD_RP], ["mailDomain", "mail.cloud.test"], ["trial", true], ["idps", ["google", "github"]], ["guest", false], ["tells", { email: true, push: false }], ["version", "dev"]] });
       expect(check(raw).ok).toBe(true);
     });
 
     it("the providers it knows are the console's", () => { expect([...KNOWN_IDPS].sort()).toEqual([...IDPS].sort()); });
 
     it.each<[string, Record<string, unknown>, RegExp]>([
-      ["a planted key", { helper: "x" }, /a key this check does not know/],
+      ["a planted key", { helper: "x" }, /a key this check does not know/], ["a version that is a link", { version: "https://evil.test" }, /version is not/], ["one that is no commit", { version: "dev<b>" }, /version is not/],
       ["a string where a flag belongs", { trial: "true" }, /trial is not/], ["markup in a flag", { guest: "<img src=x>" }, /guest is not/], ["a provider nobody knows", { idps: ["google", "https://evil.test"] }, /idps is not/],
       ["a provider twice", { idps: ["google", "google"] }, /idps is not/], ["another way of telling", { tells: { email: true, push: false, url: "https://evil.test" } }, /tells is not/], ["a flag of tells as a string", { tells: { email: "yes", push: false } }, /tells is not/],
       ["a mail domain that is markup", { mailDomain: "<b>" }, /mailDomain is not/], ["a mail domain that is an address", { mailDomain: "https://evil.test/x" }, /mailDomain is not/],

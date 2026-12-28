@@ -10,6 +10,7 @@
 // The visitor's test company: the one /try started in this tab (sessionStorage "purser.try"), else a new one, started
 // with /try's own start route and its limits. One page, one script under the console's nonce policy; every value from
 // the server goes on the page as text (textContent), never as markup.
+import { escapeHtml as esc } from "../../../src/lib/escapeHtml.js";
 import { ICON_LINKS } from "../brand.js";
 import { consoleCsp } from "../console.js";
 import { SITE_HEADER_CSS, siteHeader } from "../siteHeader.js";
@@ -82,7 +83,6 @@ export const NEGOTIATE_COPY = {
 } as const;
 
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 // 21 Dec 2026: the site's look (src/ui/siteLook.ts): the ground, the heading's face, flat cards, the solid button; what is
 // simulated is said in one plain line above the heading. The talk keeps the colours of ./negotiateKit.ts.

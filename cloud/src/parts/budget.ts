@@ -4,16 +4,16 @@ export const PORTAL_BUDGET = {
   /** The page at /: its head, its first lines and the list of its files. */
   document: 24_900, // 25 Dec 2026, was 24,400: purchase orders, the stopped files and the server's sentences in Dutch are three more files in that list; the first script lost 8,000 bytes. Before, was 23,650: Agent passports and Call-backs load late too, their files are in that list; the first script lost 11,000 bytes. Before, was 23,500: Records loads late now, so its file is in that list; the first script lost 5,800 bytes
   /** The shell's script, the larger of the two languages: the frame, the sign-in, every signing and the stop. */
-  shell: 212_000,
+  shell: 215_800, // 28 Dec 2026, was 213,300: the stage and the paper of a pilot's first pages (./consoleStage.ts): Home shows them too and already loads four files, so they come first. Before, was 212,000: one sentence on top of each page that says what it is for (./consoleWhy.ts), and a note in the feedback window that is never lost.
   /** The shell's stylesheet. */
-  look: 36_500,
+  look: 38_200, // 28 Dec 2026, was 36,500: the welcome's paper and that of the pages after it, white with its own inks, on every size of screen; the film's, the tiles' and the pass card's rules went
   /** The files one screen loads when it is opened, together (the larger language). A new screen has `screen`. */
   screen: 12_000,
   screens: {
     // 27 December 2026, the pilot's own screens (the owner: a tour after the film, the first steps by name, a page to say what is
     // wrong, more to try in the Sandbox): they share one file with the pilot's card and its words, which each of them counts whole.
     // None of it is in the first script, which became smaller the same day. airwallexView: no sandbox company opens it.
-    welcomeView: 16_500, sandboxView: 14_400, airwallexView: 13_500,
+    welcomeView: 9_500, sandboxView: 14_400, airwallexView: 13_500,
     agentsView: 32_500, booksView: 23_000, connectionsView: 21_500,
     // 25 December 2026, after the joins: Home was 48,000 and is 89 bytes over it. Settings (was 29,000) lists the laptops
     // now, and a person whose passkey goes sees which of their keys still work.
@@ -40,7 +40,7 @@ export const PORTAL_BUDGET = {
     // Who can see the company's data, the monthly summary and one's own data are on the same page (was 15,400).
     recordsView: 17_000,
     // The film of the opening (its own file: it is not in the first script).
-    // 28 December 2026: it became a story in five parts, with who makes Purser and why at its end (was 22,000).
+    // 28 December 2026: three screens and one invoice in the page's own elements; the drawing with WebGL went (was 24,500).
     openingView: 24_500,
   } as Readonly<Record<string, number>>,
   /** Requests for the portal's own files on a first visit, up to the first screen standing: the page, the look, the shell, its files. */

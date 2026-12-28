@@ -1442,11 +1442,11 @@ export const ROUTES: Route[] = [
       return adminRefusal(e);
     }
   } },
-  { method: "POST", path: "/v1/admin/signin/mail", summary: "The platform owner's second way in (27 Dec 2026): mails a one-time code to the one address in this deployment's configuration, never to one from the request, at most four an hour from one network (an IPv6 /64 counts as one), and twenty from all networks no admin logged in from before. Answers { challenge_id, expires_at }, the same whether a mail went out or not; ten minutes.", need: "public", run: async (c) => {
+  { method: "POST", path: "/v1/admin/signin/mail", summary: "The platform owner's second way in (27 Dec 2026): mails a one-time code to the one address in this deployment's configuration, never to one from the request, at most four an hour from one network (an IPv6 /64 counts as one), and twenty an hour and sixty a day from all networks no admin logged in from before. Answers { challenge_id, expires_at }, the same whether a mail went out or not; ten minutes.", need: "public", run: async (c) => {
     await body(c, z.object({}).strict());
     const mail = c.env.alerts?.email, to = c.env.adminMail;
     const r = await askMailCode(c.env.sql, c.env.sessionSecret, { now: c.now, from: edgeKey(c.req.headers.get("cf-connecting-ip") ?? "unknown"), entry: (id) => liveAdminKeySha(c.env, id, c.now),
-      send: mail && to ? async (code, id) => (await mail.send({ to, ...codeMail(code), idempotencyKey: `admin-code:${id}`, tenant: "platform" })).ok : null });
+      send: mail && to ? async (code, id) => (await mail.send({ to, ...codeMail(code), idempotencyKey: `admin-code:${id}`, tenant: "platform", waits: true })).ok : null });
     logEvent(r.sent ? "info" : "warn", "admin.code_asked", { sent: r.sent }, c.now);
     return json(200, { challenge_id: r.challenge_id, expires_at: r.expires_at, expires_in: MAIL_CODE_TTL_MS / 1000 });
   } },
@@ -2043,7 +2043,7 @@ export const ROUTES: Route[] = [
     // Someone who accepted their invite with a provider's account and has made no passkey yet: said at once, not after a
     // prompt no device can answer.
     if (c.caller!.via && !(await db(c).count("credentials", { user_id: c.caller!.user! }))) return json(409, { error: "you have no passkey here yet: make one with your invite, or ask an owner of your company for a new invite", code: "no_passkey" });
-    return json(200, await newChallenge(c.env.sql, c.caller!.tenantId, c.now, "step-up"));
+    return json(200, await newChallenge(c.env.sql, c.caller!.tenantId, c.now, "step-up", undefined, c.caller!.user!));
   } },
   { method: "POST", path: "/v1/auth/step-up", summary: "Finish the passkey check: { challenge_id, credential_id, assertion } signed with the signed-in person's own passkey. Answers a step-up token for five minutes, bound to this session; send it as x-purser-step-up on sensitive settings. Signed in with a linked Google, Microsoft, GitHub or Apple account, it also answers session: a passkey session in place of the read-only one, which ends; the step-up token is then bound to the new session.", need: "read", run: async (c) => {
     const b = await body(c, z.object({ challenge_id: z.string().max(80), credential_id: z.string().max(400),
@@ -2198,6 +2198,7 @@ export const ROUTES: Route[] = [
   { method: "POST", path: "/v1/me/name", summary: "Correct the signed-in person's own display name (GDPR Art. 16): { display_name }. Every owner is told; whoever just got another name is no second person for a day (POST /v1/waiting/{id}/confirm). Never an erased person, never under a legal hold. Sessions only.", need: "read", run: async (c) => {
     if (c.caller!.kind !== "session" || !c.caller!.user || isDemoTenant(c.caller!.tenantId)) throw new AuthError(403, "only a signed-in person corrects their own name");
     const b = await body(c, z.object({ display_name: z.string().trim().min(1).max(120) }).strict());
+    if (!(await withinRate(c.env.sql, `my-name:${c.caller!.tenantId}:${c.caller!.user}`, c.now, { windowSec: 86_400, max: 5 }))) return err(429, "you changed your name often today; try again tomorrow, or ask an owner");
     const { event, ...out } = await rectifyPerson(c.env.sql, c.caller!.tenantId, c.caller!.user, { display_name: b.display_name }, c.caller!.principal, c.now);
     c.audit.detail = { ...(c.audit.detail ?? {}), rectified: out.changed.join(",") || "nothing" };
     await tellCorrected(c, event, c.caller!.user, out.changed);
@@ -3255,7 +3256,9 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       // The consent page, where a person pastes a token, is held to the sign-in limit per address; so is the token request
       // (24 Dec 2026), because it can make Purser fetch a document from an address the caller names (./claude/oauth.ts).
       // Registration comes from a client's servers (claude.ai's share addresses), fetches nothing and carries nothing guessable.
-      if ((hit.r.path.startsWith("/v1/auth/") || hit.r.path.startsWith("/v1/admin/signin") || hit.r.path === "/oauth/authorize" || hit.r.path === "/oauth/token") && !(await withinRate(env.sql, `ip:${edgeKey(ip)}`, now, { windowSec: 60, max: rate.signInPerMinute }))) return err(429, "too many sign-in attempts; wait a minute");
+      // A read counts apart from a sign-in (28 Dec 2026): any page somebody opens can make their browser ask for a picture
+      // at these addresses, and would use up the sign-ins of the whole office.
+      if ((hit.r.path.startsWith("/v1/auth/") || hit.r.path.startsWith("/v1/admin/signin") || hit.r.path === "/oauth/authorize" || hit.r.path === "/oauth/token") && !(await withinRate(env.sql, `${req.method === "GET" || req.method === "HEAD" ? "ip-read" : "ip"}:${edgeKey(ip)}`, now, { windowSec: 60, max: rate.signInPerMinute }))) return err(429, "too many sign-in attempts; wait a minute");
     } else if (hit.r.need === "platform") {
       // Named, scoped, expiring admin keys (./adminKeys.ts), or the legacy token while it is set. No lockout: a flood of
       // wrong tokens from an address must never lock the right one out (test/try-redteam.test.ts; a key is 256 random
@@ -3295,6 +3298,8 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
         // A planted honeytoken (./auth.ts HoneytokenUsed): answered as an unknown key; its event names it, with the address.
         if (e instanceof HoneytokenUsed) audit.honeytoken = e.tokenId;
         if (e instanceof AuthError) {
+          // Nothing was given, so nothing was guessed (28 Dec 2026): a picture on a stranger's page asks like this from the
+          // address of whoever looks at it, and twenty of them shut out the office, its emergency stop too.
           // A try company's own session that no longer works (expired, or the company was swept) counts against that
           // company, never against the address (cloud/src/try/gate.ts); anything else counts per address, as ever.
           const tryTenant = await signedTrySession(env.sessionSecret, req.headers.get("authorization"));
@@ -3302,7 +3307,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
             // The page's own poller outliving its session (it renews once): logged, counted toward no alarm (2 Dec).
             audit.noAlarm = TRY_SESSION_NO_ALARM;
             if ((await noteTryFail(env.sql, tryTenant, now)) > DEAD_SESSIONS_PER_MINUTE) return tryError(json, 429, "limit", "This test company's old session was sent too often; renew the session, or wait a minute.");
-          } else if (!(isMcpPath(hit.r.path) && !req.headers.get("authorization"))) await noteFailedAuth(env.sql, ip, keyIdOf(credentialOf(req.headers.get("authorization")).token), now);
+          } else if (req.headers.get("authorization")) await noteFailedAuth(env.sql, ip, keyIdOf(credentialOf(req.headers.get("authorization")).token), now);
         }
         throw e;
       }

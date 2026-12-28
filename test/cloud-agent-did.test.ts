@@ -12,7 +12,7 @@ import { ed25519FromMultikey, verifyEddsaJcsProof } from "../src/crypto/dataInte
 import { passportChallenge, signDelegation, subPassportSha256, verifySubPassportVc, type PassportBody, type SubPassportBody } from "../src/agentpass/passport.js";
 import { useCloudPqSecret } from "../cloud/src/pqSigning.js";
 import { DID_MAX_AGE_SEC, RECEIPTS_PER_MINUTE } from "../cloud/src/agentPassRoutes.js";
-import { addPerson, cloudAssertion, testCloud, type TestCloud, type TestPerson } from "./support/cloud.js";
+import { addPerson, cloudAssertion, gavePassport, testCloud, type TestCloud, type TestPerson } from "./support/cloud.js";
 
 const agent = compositeSigner(new Uint8Array(32).fill(7));
 const subAgent = compositeSigner(new Uint8Array(32).fill(11));
@@ -53,6 +53,7 @@ async function genericCheck(vc: Record<string, unknown>): Promise<boolean> {
 }
 
 describe("GET /companies/{company}/did.json", () => {
+  beforeEach(() => gavePassport(c, "northwind"));
   it("is public and cacheable, names the company's DID, and lists both halves of its agent keys only", async () => {
     const r = await c.req("GET", "/companies/northwind/did.json");
     expect(r.status, JSON.stringify(r.json)).toBe(200);
@@ -75,7 +76,7 @@ describe("GET /companies/{company}/did.json", () => {
   });
 
   it("another company's document lists its own keys, never this one's; unknown or malformed is 404; no keys is 503", async () => {
-    await c.tenant("otherco");
+    await c.tenant("otherco"); await gavePassport(c, "otherco");
     const mine = (await c.req("GET", "/companies/northwind/did.json")).json as unknown as Doc;
     const theirs = (await c.req("GET", "/companies/otherco/did.json")).json as unknown as Doc;
     expect(theirs.id).toBe(didOf("otherco"));
@@ -150,7 +151,7 @@ describe("credentials issued by the company's DID, with both proofs", () => {
     expect(await verify(altered)).toMatchObject({ status: "invalid", reason: expect.stringMatching(/eddsa-jcs-2022/), proofs: [{ result: "passed" }, { cryptosuite: "eddsa-jcs-2022", result: "failed" }] });
     expect(await genericCheck(altered)).toBe(false);
     // Re-issued under another company's DID: refused, whichever company is named.
-    await c.tenant("otherco");
+    await c.tenant("otherco"); await gavePassport(c, "otherco");
     const otherDid = didOf("otherco");
     const moved = JSON.parse(JSON.stringify(vc).split(didOf("northwind")).join(otherDid)) as typeof vc;
     expect(await verify(moved)).toMatchObject({ status: "invalid" });

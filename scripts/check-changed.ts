@@ -28,7 +28,7 @@ if (process.argv[1]?.endsWith("check-changed.ts")) {
   const files = [...new Set([...git("diff", "--name-only", "--diff-filter=d", base), ...git("ls-files", "--others", "--exclude-standard")])];
   console.log(`${files.length} files changed since ${base}`);
   // The type check of the whole project needs more than Node's default heap on a large tree (CLAUDE.md).
-  const env = { ...process.env, NODE_OPTIONS: process.env.NODE_OPTIONS ?? "--max-old-space-size=6144" };
+  const env = { ...process.env, NODE_OPTIONS: process.env.NODE_OPTIONS ?? "--max-old-space-size=8192" };
   for (const [cmd, args] of plan(files, base)) {
     console.log(`\n> ${cmd} ${args.join(" ")}`);
     const r = spawnSync(cmd, args, { cwd: ROOT, stdio: "inherit", env, shell: process.platform === "win32" });

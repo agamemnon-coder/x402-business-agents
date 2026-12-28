@@ -3,6 +3,7 @@
 // signed with HMAC-SHA256, retried three times, capped per hour and turned off after twenty failures in a row. The
 // signing secret is sealed at rest (30 Nov; ./sealedFields.ts): D1 holds it encrypted, bound to the company.
 
+import { hmacHex } from "./hmacHex.js";
 import { dlpJson } from "../../src/lib/dlp.js";
 import { z } from "zod";
 import { WEBHOOK_PQ_HEADER, webhookPqHeader } from "../../src/crypto/compositeSig.js";
@@ -192,11 +193,6 @@ export async function webhookOf(sql: Sql, tenantId: string): Promise<Record<stri
   const { url, created_at, consecutive_failures, last_attempt_at, last_status, disabled_at } = h;
   const next = await new TenantDb(sql, tenantId).one<{ created_at: string }>("webhooks", { id: NEXT_SECRET });
   return { url, created_at, consecutive_failures, last_attempt_at, last_status, disabled_at, ...(next ? { both_secrets_until: new Date(Date.parse(next.created_at) + WEBHOOK_OVERLAP_MS).toISOString() } : {}) };
-}
-
-async function hmacHex(secret: string, message: string): Promise<string> {
-  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return [...new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(message)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 /**

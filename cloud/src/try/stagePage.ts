@@ -10,6 +10,7 @@
 // (textContent), the QR code's path is set as an attribute after a check that it holds only path commands and numbers.
 // The page itself sets nothing on the server: its controls (recorded run, count from now, full screen) change only
 // this screen. The admin's switches stay with POST /v1/try/admin.
+import { escapeHtml as esc } from "../../../src/lib/escapeHtml.js";
 import { ICON_LINKS } from "../brand.js";
 import { consoleCsp } from "../console.js";
 import { TOKENS } from "../../../src/redesign/ui.js";
@@ -47,7 +48,6 @@ export const STAGE_RECORDED = {
   seconds: 64.4,
 } as const;
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 const CSS = `${TOKENS.replace("url(assets/", "url(/assets/")}

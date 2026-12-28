@@ -130,4 +130,13 @@ describe("the cancel window in Purser Cloud", () => {
     expect(r.status, JSON.stringify(r.json)).toBe(200);
     expect(r.json).toMatchObject({ status: "retried", settled: { invoice_status: "paid" } });
   });
+
+  it("signed while payments are stopped: it is said that nothing is paid, no time is promised, and the window's end pays nothing", async () => {
+    const p = await invoiceToPay(), stop = await c.req("POST", "/v1/engine/payment-stop", { key: A.session, body: { on: true } });
+    expect(stop.status, JSON.stringify(stop.json)).toBe(200);
+    const a = await approve(p);
+    expect(a.json).toMatchObject({ status: "approved", settled: null }); expect(a.json.message).toMatch(/Payments are stopped now, so it is not paid until they are started again/); expect(a.json.message).not.toMatch(/then it is paid/);
+    await minutes(32);
+    const r = await c.req("POST", `/v1/engine/proposals/${p.id}/retry`, { key: A.session }); expect(r.json.settled ?? {}).not.toMatchObject({ invoice_status: "paid" }); expect(JSON.stringify(r.json)).toMatch(/nothing (?:is|was) paid/);
+  });
 });

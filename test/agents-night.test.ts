@@ -238,7 +238,8 @@ describe(".github/workflows/agents-nightly.yml", () => {
     expect(Object.keys(wf.on).sort()).toEqual(["schedule", "workflow_dispatch"]);
     expect(wf.permissions).toEqual({});
     expect(wf.jobs.key!.permissions).toEqual({});
-    expect(wf.jobs.night!.permissions).toEqual({ contents: "write", "pull-requests": "write" });
+    expect(wf.jobs.night!.permissions).toEqual({ contents: "read" });
+    expect(wf.jobs.propose!.permissions).toEqual({ contents: "write", "pull-requests": "write" });
     expect(wf.jobs.report!.permissions).toEqual({ issues: "write" });
   });
 
@@ -274,12 +275,13 @@ describe(".github/workflows/agents-nightly.yml", () => {
   it("publishes as the nightly runs do: an artifact, a pull request from its own branch (never main), and the failure issue", () => {
     const night = wf.jobs.night!.steps;
     expect(night.find((s) => s.uses?.startsWith("actions/upload-artifact@"))?.with?.name).toBe("agents-nightly");
-    const pr = night.find((s) => s.name === "Open the pull request (never a push to main)")!.run!;
+    const pr = wf.jobs.propose!.steps.find((s) => s.name === "Open the pull request (never a push to main)")!.run!;
     expect(pr).toContain('branch="agents/nightly-$day"');
     expect(pr).toContain('push -q origin "HEAD:refs/heads/$branch"');
     expect(pr).toContain("-f base=main");
     expect(pr).toContain("## Threat model");
     expect(text).not.toMatch(/refs\/heads\/main"/);
+    expect(wf.jobs.report!.needs).toEqual(["night", "propose"]);
     expect(night.find((s) => s.name?.startsWith("The night"))!.run).toContain("npm run -s agents:night -- --max-usd \"$MAX_USD\" --max-calls \"$MAX_CALLS\"");
     expect(wf.jobs.report!.if).toBe("${{ failure() }}");
     expect(wf.jobs.report!.steps.at(-1)!.run).toContain("labels[]=nightly-failure");

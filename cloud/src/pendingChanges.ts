@@ -105,6 +105,11 @@ export async function proposeChange(sql: Sql, a: { tenantId: string; route: stri
     status: "pending", decided_by: null, decided_at: null, result_status: null,
   };
   await db.apply([db.insert("pending_changes", { ...row })]);
+  // Counted again with this one in it: several sent at once all saw room (28 Dec 2026).
+  if (await db.count("pending_changes", { status: "pending", expires_at: { op: ">", v: iso } }) > MAX_OPEN) {
+    await db.change(db.update("pending_changes", { id: row.id, status: "pending" }, { status: "rejected", decided_by: "purser", decided_at: iso }));
+    throw new ChangeRefused(429, "too_many_pending_changes", `this company has ${MAX_OPEN} changes waiting for an owner: confirm or refuse some first`);
+  }
   return viewOf(row, a.now);
 }
 

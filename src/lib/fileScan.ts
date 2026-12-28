@@ -18,6 +18,7 @@
 // (ClamAV behind a REST front, for example) and refuses on its verdict or its silence (src/ap/avScanner.ts).
 
 import { closedFormat, zipNames } from "./closedFormats.js";
+import { DICT_COST, LONGEST_DICT, MOST_STREAMS, plainDict, spend, streamAt, TooMuchWork, workFor, type Work } from "./pdfStreams.js";
 
 export type ScanVerdict = { ok: true } | { ok: false; finding: string };
 
@@ -45,7 +46,8 @@ export function pdfNames(text: string): Set<string> {
   return out;
 }
 
-async function inflate(data: Uint8Array, budget: { left: number }): Promise<Uint8Array | null> {
+async function inflate(data: Uint8Array, budget: { left: number }, work: Work): Promise<Uint8Array | null> {
+  spend(work, data.length);
   try {
     const stream = new Blob([new Uint8Array(data)]).stream().pipeThrough(new DecompressionStream("deflate"));
     const reader = stream.getReader();
@@ -72,6 +74,29 @@ function activeIn(text: string): string | null {
   return ACTIVE.find((a) => names.has(a)) ?? null;
 }
 
+/**
+ * The dictionary that ends at `end` (behind its ">>"): from the "<<" that opens it, nested ones counted; where a text or a
+ * comment in it misleads that count, from the beginning of its object. Null when it has no beginning within reach.
+ */
+function dictionaryBefore(text: string, end: number, work: Work): { text: string; sound: boolean } | null {
+  let depth = 0, k = end - 1, from = -1;
+  for (; k > 0 && end - k < LONGEST_DICT; k--) {
+    if (text[k] === ">" && text[k - 1] === ">") { depth++; k--; } else if (text[k] === "<" && text[k - 1] === "<") { depth--; k--; if (depth === 0) { from = k; break; } }
+  }
+  spend(work, end - k);
+  if (from >= 0) {
+    // A "%" before it on its line: the "<<" may stand in a comment.
+    let line = from;
+    while (line > 0 && end - line < LONGEST_DICT && text[line - 1] !== "\n" && text[line - 1] !== "\r" && text[line - 1] !== "%") line--;
+    spend(work, from - line + DICT_COST * (end - from));
+    const near = plainDict(text.slice(from, end));
+    if (near.sound && text[line - 1] !== "%") return near;
+  }
+  const least = Math.max(0, end - LONGEST_DICT), window = text.slice(least, end), object = window.lastIndexOf("obj");
+  spend(work, DICT_COST * window.length);
+  return object < 0 ? null : plainDict(window.slice(object + 3));
+}
+
 /** A PDF's own scan: active content in its body or in any inflated stream; fail closed on what cannot be read. */
 async function scanPdf(bytes: Uint8Array): Promise<ScanVerdict> {
   const text = latin1(bytes);
@@ -85,37 +110,36 @@ async function scanPdf(bytes: Uint8Array): Promise<ScanVerdict> {
   // in (../ap/fileQuarantine.ts), so a broken part put first must not hide the script, virus or program behind it.
   let unsure: string | null = null, program = false;
   const runs = (b: Uint8Array): boolean => ["program", "macros"].includes(closedFormat(b) ?? "");
+  const work = workFor(bytes.length);
+  let end = 0, seen = 0;
+  try {
+  // Each place the word stands is looked at, also inside what another one began: a text before a stream can hold it too.
   for (let i = text.indexOf("stream"); i >= 0; i = text.indexOf("stream", i + 6)) {
-    if (text.startsWith("endstream", i - 3)) continue;
-    let start = i + 6;
-    if (text[start] === "\r") start++;
-    if (text[start] !== "\n") continue;
-    start++;
-    let j = i - 1;
-    while (j > 0 && /\s/.test(text[j]!)) j--;
-    if (text[j] !== ">" || text[j - 1] !== ">") continue;
-    // The stream's dictionary: back from its closing >> to the << that opens it, nested dictionaries counted.
-    let depth = 0, k = j, from = -1;
-    for (; k > 0 && j - k < 65_536; k--) {
-      if (text[k] === ">" && text[k - 1] === ">") { depth++; k--; } else if (text[k] === "<" && text[k - 1] === "<") { depth--; k--; if (depth === 0) { from = k; break; } }
-    }
-    if (from < 0) { unsure ??= "a PDF stream whose dictionary cannot be read, which cannot be scanned"; continue; }
-    const dictText = text.slice(from, j + 1);
-    const names = pdfNames(dictText);
-    const end = text.indexOf("endstream", start);
+    const at = streamAt(bytes, i, work);
+    if (!at) continue;
+    if (++seen > MOST_STREAMS) { unsure ??= `a PDF with more than ${MOST_STREAMS} streams, which is not scanned`; break; }
+    const start = at.start, dict = dictionaryBefore(text, at.dictEnd, work);
+    if (end < start) end = text.indexOf("endstream", start);
     if (end < 0) { unsure ??= "a PDF stream without its end, which cannot be scanned"; break; }
-    i = end;
-    if (!names.has("Filter")) { program ||= runs(bytes.subarray(start, end)); continue; }
-    const flate = names.has("FlateDecode") || names.has("Fl");
-    const otherFilter = ["LZWDecode", "ASCII85Decode", "ASCIIHexDecode", "RunLengthDecode", "LZW", "A85", "AHx", "RL"].some((f) => names.has(f));
-    if (names.has("ObjStm") && (!flate || otherFilter)) { unsure ??= "a PDF object stream under a filter other than Flate, which cannot be scanned"; continue; }
-    if (!flate || otherFilter) continue; // an image or a font in its own format: no PDF objects inside
+    const names = pdfNames(dict?.text ?? "");
+    // A dictionary that cannot be read says nothing about its data: that is opened all the same where it looks packed.
+    if (!dict?.sound) unsure ??= "a PDF stream whose dictionary cannot be read, which cannot be scanned";
+    else {
+      if (!names.has("Filter") && !names.has("F")) { if (bytes[start] === 0x50) spend(work, 70_000); program ||= runs(bytes.subarray(start, end)); continue; }
+      const flate = names.has("FlateDecode") || names.has("Fl");
+      const otherFilter = ["LZWDecode", "ASCII85Decode", "ASCIIHexDecode", "RunLengthDecode", "LZW", "A85", "AHx", "RL"].some((f) => names.has(f));
+      if ((names.has("ObjStm") || names.has("First")) && (!flate || otherFilter)) { unsure ??= "a PDF object stream under a filter other than Flate, which cannot be scanned"; continue; }
+      // A filter it does not name itself ("/Filter 9 0 R") is one a reader looks up, and nothing here can say what it is.
+      if (!flate && !otherFilter && !["DCTDecode", "DCT", "JPXDecode", "CCITTFaxDecode", "CCF", "JBIG2Decode"].some((f) => names.has(f))) { unsure ??= "a PDF stream whose filter is not named, which cannot be scanned"; continue; }
+      if (!flate || otherFilter) continue; // an image or a font in its own format: no PDF objects inside
+    }
+    if (!dict?.sound && (bytes[start]! & 0x0f) !== 8) continue;
     // The stream's own /Length when it is given directly; else up to the end-of-line before endstream (\n, or \r\n
     // when the data does not inflate without its \r: a compressed byte may itself be \r).
-    const direct = /\/Length\s+(\d+)(?!\d|\s+\d+\s+R)/.exec(dictText)?.[1];
+    const direct = dict?.sound ? /\/Length\s+(\d+)(?!\d|\s+\d+\s+R)/.exec(dict.text)?.[1] : undefined;
     const tries = direct && start + Number(direct) <= end ? [start + Number(direct)] : [end - (text[end - 1] === "\n" ? 1 : 0), end - (text.startsWith("\r\n", end - 2) ? 2 : 0)];
     let out: Uint8Array | null = null;
-    for (const stop of [...new Set(tries)]) if ((out = await inflate(bytes.subarray(start, stop), budget))) break;
+    for (const stop of [...new Set(tries)]) if ((out = await inflate(bytes.subarray(start, stop), budget, work))) break;
     if (!out && budget.left < 0) { unsure ??= `a PDF that inflates to more than ${MAX_INFLATED / 1024 / 1024} MB, which is not scanned`; break; }
     if (!out) { unsure ??= "a PDF stream that does not inflate, which cannot be scanned"; continue; }
     const said = latin1(out), inner = activeIn(said);
@@ -124,6 +148,10 @@ async function scanPdf(bytes: Uint8Array): Promise<ScanVerdict> {
     // An attachment is only named once every stream was looked at: a script in a later one is said before it.
     if (inner && ATTACHED.includes(inner)) attached = true;
     else if (inner) return { ok: false, finding: `a PDF with active content in a compressed stream (/${inner})` };
+  }
+  } catch (e) {
+    if (!(e instanceof TooMuchWork)) throw e;
+    unsure ??= "a PDF whose streams lie inside each other, or cost far more to read than their size, which is not scanned";
   }
   // Only beside an attachment: a picture's own bytes may begin like a program's by chance.
   if (attached && program) return { ok: false, finding: "a PDF with active content (a program attached inside it)" };

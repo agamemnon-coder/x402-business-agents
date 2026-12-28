@@ -25,7 +25,8 @@ Nothing here approves a payment on its own: within the passport the CFO already 
 
 A company's Purser Cloud answers at `/v1/agents/a2a`. The hands-on demo is at
 `https://purser-try.max-31b.workers.dev/v1/agents/a2a`, and a company's own Purser has the same path. The A2A agent card
-is at `/.well-known/agent-card.json`; its `additionalInterfaces` names the address.
+is at `/.well-known/agent-card.json`; its `additionalInterfaces` names the address. A company that never gave an agent a
+passport answers 404, as one that does not exist.
 
 ## A2A: one message, one answer
 

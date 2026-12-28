@@ -102,18 +102,20 @@ describe("@claude in issues and pull requests", () => {
       // Fixed commands, none of which runs code from the checkout: no lifecycle scripts (npm ci --ignore-scripts), no
       // package.json script or test file Claude could have edited itself (npm run lint, vitest); the tests and the
       // lint run in CI on the pull request, which holds no secret.
-      "Bash(npm ci --ignore-scripts)", "Bash(npx tsc --noEmit -p .)",
+      "Bash(npm ci --ignore-scripts)", "Bash(node node_modules/typescript/bin/tsc --noEmit -p .)",
     ]);
     for (const t of ["Edit", "MultiEdit", "Write", "NotebookEdit", "Bash", "Bash(*)", "WebFetch", "WebSearch"]) expect({ t, allowed: allowed.includes(t) }).toEqual({ t, allowed: false });
     // A Bash rule is a fixed command, never a prefix, and never git: `git diff` and `git log` take --output=<file>,
     // which writes any file (the AI security review on #553 found it), and the action brings its own git tools.
     for (const a of allowed.filter((x) => x.startsWith("Bash("))) expect({ a, ok: !a.includes("*") && !/^Bash\(git\b/.test(a) }).toEqual({ a, ok: true });
     expect(args).not.toMatch(/vitest|npm run/);
-    // No web, and no edit of what `npx tsc` runs or the npm settings it runs under.
+    // The compiler by its own file: npx looks a command up in package.json's "bin" before node_modules/.bin.
+    expect(args).not.toMatch(/\bnpx\b/);
+    // No web, and no edit of the packages, of what names them, or of the npm settings they are installed under.
     const denied = /--disallowedTools "([^"]+)"/.exec(args)![1]!.split(",");
     // Each file-editing tool is denied the same paths by name (an Edit rule covers them all in Claude Code; said twice).
     // 21 Dec 2026 (security audit): nor a workflow, which could read the repository's secrets when it runs.
-    expect(denied).toEqual(["WebFetch", "WebSearch", ...["Edit", "MultiEdit", "Write"].map((t) => `${t}(.github/**)`), ...["Edit", "MultiEdit", "Write"].flatMap((t) => ["node_modules/**", "package-lock.json", ".npmrc"].map((p) => `${t}(${p})`))]);
+    expect(denied).toEqual(["WebFetch", "WebSearch", ...["Edit", "MultiEdit", "Write"].map((t) => `${t}(.github/**)`), ...["Edit", "MultiEdit", "Write"].flatMap((t) => ["node_modules/**", "package-lock.json", ".npmrc"].map((p) => `${t}(${p})`)), ...["Edit", "MultiEdit", "Write"].flatMap((t) => ["package.json", "npm-shrinkwrap.json"].map((p) => `${t}(${p})`))]);
     // The header says the same, and says the action adds its own tools.
     for (const w of ["--permission-mode default", "auto mode", "mcp__github_comment__update_claude_comment", "WebFetch and WebSearch are denied"]) expect({ w, in: text.replace(/\n# /g, " ").includes(w) }).toEqual({ w, in: true });
     expect(text).not.toContain("nothing else is pre-approved");

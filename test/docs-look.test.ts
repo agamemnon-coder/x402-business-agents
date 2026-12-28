@@ -168,3 +168,11 @@ describe("the Markdown pages in the README's house style", () => {
     }
   });
 });
+
+// 28 Dec 2026: GitHub shows docs/accessibility.md on the repository's front page too (its "Accessibility" tab), where a link
+// that starts at the page's own folder leads nowhere: five of its badges were broken pictures there.
+describe("a page GitHub also shows on the front page", () => {
+  it("starts every link and picture at the root of the repository", () => {
+    expect(targets(readFileSync(`${ROOT}docs/accessibility.md`, "utf8")).filter((t) => !/^(?:https?:\/\/|mailto:|#|\/)/.test(t))).toEqual([]);
+  });
+});

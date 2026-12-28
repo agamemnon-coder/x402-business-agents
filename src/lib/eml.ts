@@ -1,6 +1,7 @@
 // Payables: an e-mail as raw RFC 822 bytes (a saved .eml, or later a mailbox poller) into its sender, subject and PDF
 // attachments. Small on purpose: multipart (nested), base64 and quoted-printable, header folding. Nothing in a mail
 // is trusted: its attachments are filed and read like any other document.
+import { headersOf } from "./mailAuth.js";
 import { closedFormat, type ClosedFormat } from "./closedFormats.js";
 import { fewMarks } from "./marks.js";
 
@@ -10,16 +11,15 @@ export interface ParsedEml { from: string; to: string; subject: string; date: st
 interface Part { headers: Map<string, string>; body: Buffer }
 
 function splitPart(raw: Buffer): Part {
-  const s = raw.toString("latin1");
-  const m = /\r?\n\r?\n/.exec(s);
-  const head = m ? s.slice(0, m.index) : s;
-  const bodyStart = m ? m.index + m[0].length : s.length;
+  // The first empty line; the body stays where it is, not one more copy of the mail for each part inside a part.
+  let end = raw.indexOf("\n\n"), size = 2;
+  const wide = raw.indexOf("\n\r\n");
+  if (wide !== -1 && (end === -1 || wide < end)) { end = wide; size = 3; }
+  // Read by the check of the sender itself (./mailAuth.ts), so what is shown as the sender is what was checked: a line it takes for
+  // no field is none here. The first of two counts.
   const headers = new Map<string, string>();
-  for (const line of head.replace(/\r?\n[ \t]+/g, " ").split(/\r?\n/)) {
-    const i = line.indexOf(":");
-    if (i > 0) headers.set(line.slice(0, i).trim().toLowerCase(), line.slice(i + 1).trim());
-  }
-  return { headers, body: raw.subarray(Buffer.byteLength(s.slice(0, bodyStart), "latin1")) };
+  for (const h of headersOf(end === -1 ? raw : raw.subarray(0, end + 1), raw.length)) if (!headers.has(h.name)) headers.set(h.name, h.value.trim());
+  return { headers, body: end === -1 ? raw.subarray(raw.length) : raw.subarray(end + size) };
 }
 
 function param(header: string | undefined, name: string): string {

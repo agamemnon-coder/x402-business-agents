@@ -79,7 +79,8 @@ jobs:
 
   brief:
     name: the analyst's briefing
-    if: github.event.schedule == '47 5 * * 1' || (github.event_name == 'workflow_dispatch' && inputs.brief)
+    # It reads a secret, so main's code only.
+    if: github.ref == 'refs/heads/main' && (github.event.schedule == '47 5 * * 1' || (github.event_name == 'workflow_dispatch' && inputs.brief))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:

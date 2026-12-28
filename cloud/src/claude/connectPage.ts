@@ -5,6 +5,7 @@
 // What each tab says was read from the client's own documentation on 13 Nov 2026 (docs/connect-claude.md lists the
 // pages). The demo token reads the made-up demo company; a company's own connector token is made in Purser Cloud.
 
+import { escapeHtml as esc } from "../../../src/lib/escapeHtml.js";
 import { DEMO_CONNECTOR_TOKEN } from "../auth.js";
 import { ICON_LINKS, PREVIEW_TAGS } from "../brand.js";
 import { randomToken } from "../crypto.js";
@@ -13,7 +14,6 @@ import { REPO_URL, sdkQuickstart } from "./sdkQuickstart.js";
 /** The MCP reference in the repository: tools, annotations, error codes, the safety model and how a proposal reaches the CFO. */
 export const MCP_REFERENCE = "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/mcp.md";
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
 const b64 = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 
 export interface ClientTab { id: string; name: string; intro: string; steps: string[]; snippets: { label: string; code: string }[]; links: { label: string; href: string }[]; note: string }

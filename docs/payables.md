@@ -92,7 +92,8 @@ Paid Airi purchases are booked by the ledger feed like a card charge (default ex
    than the page that a band of it may lie between two places it is read at) counts as black and as white.
    Text counts as seen only where it stands out against all of it. Where the drawing does not say whether a person sees
    all of the text (letters on a gradient or a picture as light as they are in one place, on a pattern, a picture laid
-   over it as ink, Darken over something see-through, another blend, thin lines side by side or a broken line over it),
+   over it as ink, Darken over something see-through, another blend, thin lines side by side or a broken line over it, a colour that prints nothing, a rule that turns
+   colours into others, a picture too large to open),
    or where there is more laid on the page than the check may walk through, the agent never pays it alone: the CFO signs,
    whatever the amount (`text_not_checked`).
    It is not a renderer: a band thinner than a letter inside a gradient, what a font draws for a letter, a letter drawn over another one, and what a picture shows, it

@@ -16,6 +16,7 @@
 // in Purser Cloud ends the connection at once. The consent page asks for a connector token made in Purser Cloud
 // (Settings, Connect your AI), so whoever connects Claude already holds the company's own consent for it.
 
+import { escapeHtml as esc } from "../../../src/lib/escapeHtml.js";
 import { checkProof, takeProof } from "../dpop.js";
 import { egressAllowed } from "../egress.js";
 import { accessToken, ACCESS_TOKEN_TTL_MS, AuthError, callerOf, DEMO_CONNECTOR_TOKEN, isConnector } from "../auth.js";
@@ -199,7 +200,6 @@ export async function authorizeAsk(secret: string, origin: string, q: URLSearchP
   return { ask: { client_id: q.get("client_id")!, redirect_uri: redirect, state, code_challenge: challenge, resource }, client };
 }
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
 
 /** Where the browser goes back to: the client's own redirect address with the code (or the error) and the state. */
 export function backTo(ask: AuthorizeAsk, origin: string, add: Record<string, string>): string {

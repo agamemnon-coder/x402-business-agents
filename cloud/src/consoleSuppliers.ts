@@ -64,7 +64,7 @@ async function payeeView(id){
   if(!await engineStatus()){view().replaceChildren(back,el('p','lede',suw('p_gone')));return}
   const [P,who]=await Promise.all([api('/v1/engine/payees'),me()]),p=(P.items||[]).find((x)=>x.beneficiary_id===id);
   if(!live())return;if(!p){view().replaceChildren(back,holdSaid(),el('h1','',suw('p_gone')));return}
-  title(p.name);{const b=$('#crumbs b');if(b)b.textContent=p.name}
+  {const b=$('#crumbs b');if(b)b.textContent=p.name}
   const D=await api('/v1/suppliers/summary?q='+encodeURIComponent(p.name.slice(0,80))),s=(D.items||[]).find((x)=>x.name.trim().toLowerCase()===p.name.trim().toLowerCase());
   if(!live())return;
   const R=await threadData().catch((e)=>{if(e instanceof Expired)throw e;return null});if(!live())return;

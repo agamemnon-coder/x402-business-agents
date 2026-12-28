@@ -8,10 +8,12 @@ import { TRACE_WORDS } from "../cloud/src/consoleTrace.js";
 import { NEXT, TODAY_WORDS, WHY } from "../cloud/src/consoleToday.js";
 import { CHECKER_ENDED, CLEARED_FINDING } from "../src/lib/holdClear.js";
 import { STEPS_DONE_JS, WELCOME_JS, WELCOME_WORDS } from "../cloud/src/consoleWelcome.js";
+import { HUB_JS, HUB_WORDS } from "../cloud/src/consolePilotHub.js";
+import { STAGE_JS, STAGE_WORDS } from "../cloud/src/consoleStage.js";
 import { no, openConsole } from "./support/consoleRun.js";
 import type { FakeElement } from "./support/fakeDom.js";
 import { OPENING_CSS, OPENING_JS, OPENING_WORDS } from "../cloud/src/consoleOpening.js";
-import { OPENING_STAGE_JS } from "../cloud/src/openingStage.js";
+import { EXAMPLES } from "../cloud/src/consoleExamples.js";
 
 type Steps = Record<"time" | "get" | "small" | "held" | "sign" | "saved", boolean>;
 const stepsDone = runInNewContext(STEPS_DONE_JS) as (x: { items: object[]; alone: number; signed: number; marks: object }) => Steps;
@@ -21,7 +23,7 @@ const page = consolePage("n", { origin: "https://cloud.test", rpId: "cloud.test"
 
 describe("the first steps of a sandbox company", () => {
   it("has the same words in both languages, and none is empty", () => {
-    for (const w of [WELCOME_WORDS, TRACE_WORDS]) {
+    for (const w of [WELCOME_WORDS, TRACE_WORDS, HUB_WORDS, STAGE_WORDS]) {
       expect(Object.keys(w.nl)).toEqual(Object.keys(w.en));
       for (const v of [...Object.values(w.en), ...Object.values(w.nl)]) expect(String(v).length).toBeGreaterThan(0);
       // The Dutch menu calls the first page Start (cs.nav.overview): no Dutch word names another.
@@ -29,7 +31,7 @@ describe("the first steps of a sandbox company", () => {
     }
   });
 
-  it("counts a step from what happened, never from having opened the page; a step skipped is a person's own word", () => {
+  it("counts a step from what happened, never from having opened the page or skipped the step", () => {
     const none = { items: [], alone: 0, signed: 0, marks: { held: true, own: true } };
     expect(Object.values(stepsDone(none))).toEqual([false, false, false, false, false]);
     const got = { items: [{}, {}], alone: 0, signed: 0, marks: {} };
@@ -40,9 +42,8 @@ describe("the first steps of a sandbox company", () => {
     expect(stepsDone({ ...got, marks: { own: true } })).toMatchObject({ own: false });
     expect(stepsDone({ ...got, items: [{}, { own: true }] })).toMatchObject({ own: false });
     expect(stepsDone({ ...got, items: [{}, { own: true }], marks: { own: true } })).toMatchObject({ own: true });
-    // Skipped: that step only, and never the first one, which is what the others stand on.
-    for (const k of ["held", "sign", "small", "own"]) expect(stepsDone({ ...got, marks: { [`no_${k}`]: true } })).toEqual({ get: true, held: false, sign: false, small: false, own: false, [k]: true });
-    expect(stepsDone({ ...none, marks: { no_get: true } })).toMatchObject({ get: false });
+    // Skipped is not done: no tick, no count; it is only not asked again by itself (wlNext), and stays in the list.
+    for (const k of ["held", "sign", "small", "own"]) expect(stepsDone({ ...got, marks: { [`no_${k}`]: true } })).toEqual({ get: true, held: false, sign: false, small: false, own: false });
     // The page holds this very text, whatever built it.
     expect(page).toContain(`const stepsDone=${STEPS_DONE_JS};`);
   });
@@ -52,17 +53,18 @@ describe("the first steps of a sandbox company", () => {
     // The one call that makes an invoice on this page stands in a button's own handler, and asks for one.
     const calls = [...WELCOME_JS.matchAll(/\/v1\/sandbox\/generate'[^}]*\}/g)].map((m) => m[0]);
     expect(calls).toHaveLength(1); expect(calls[0]).toContain("n:1");
-    expect(WELCOME_JS).toMatch(/b\.onclick=async\(\)=>\{[^\n]*\n\s*try\{const r=await api\('\/v1\/sandbox\/generate'/);
+    expect(WELCOME_JS).toMatch(/const bring=[^\n]*\n\s*b\.onclick=async\(\)=>\{[\s\S]{0,900}'\/v1\/sandbox\/generate'/);
   });
 
-  it("says what Purser did not pay itself once it is switched on, and why when it is the currency; before that the card does not say that Purser pays", () => {
+  it("says what Purser did not pay itself once it is switched on, and why when it is the currency; before that the paper says that it is not paid", () => {
     for (const lang of ["en", "nl"] as const) {
       const W = WELCOME_WORDS[lang], { f } = openConsole<{ f: (rs: object[]) => FakeElement[] }>("{f:wlLeft}", () => no(404, "none"), { lang });
       const said = (rs: object[]) => f(rs).map((n) => n.textContent);
       expect(said([])).toEqual([]);
       expect(said([{ alone_declined: { by: "cash" } }, { alone_declined: { by: "cash" } }, { alone_declined: { by: "payer" } }])).toEqual([W.s_left_fx.replace("{n}", "2"), W.s_left.replace("{n}", "1")]);
       expect(said([{ proposal: {} }])).toEqual([W.s_left.replace("{n}", "1")]);
-      expect(W.pl_pays).toMatch(lang === "en" ? /^Not switched on/ : /^Nog niet aangezet/);
+      expect(STAGE_WORDS[lang].off).toMatch(lang === "en" ? /^Not paid yet/ : /^Nog niet betaald/);
+      expect(WELCOME_JS).toMatch(/go:b,\.\.\.on\(xs\[0\],'off'\)/);
       // The practice bank holds enough for every one of them (test/practice-first-morning.test.ts), so the button says what follows: they are paid.
       expect([W.s_small_b, W.s_small_b1]).toEqual(lang === "en" ? ["Switch on and pay {n}", "Switch on and pay it"] : ["Aanzetten en {n} betalen", "Aanzetten en betalen"]);
     }
@@ -79,6 +81,18 @@ describe("the first steps of a sandbox company", () => {
       // A button says what happens, never only "go on".
       for (const v of Object.values(w)) expect(v).not.toMatch(/^(Go on|Verder|Next|Volgende|Continue)$/);
     }
+  });
+
+  it("puts an invoice on paper as text: a ring only round an account that is not the supplier's, and ticks only where every check passed", () => {
+    for (const js of [STAGE_JS, HUB_JS, WELCOME_JS]) expect(js).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML/);
+    const { f } = openConsole<{ f: (i: object | null, o: object) => FakeElement }>("{f:sgSheet}", () => no(404, "none"), {});
+    const inv = { id: "AP-1", vendor: "<b>Evil</b> B.V.", invoice_no: "1", total: "240.00", currency: "EUR", account_ending: "4931", findings: [] as object[] }, all = (e: FakeElement) => [e, ...e.descendants()], has = (e: FakeElement, c: string) => all(e).filter((x) => x.className.split(" ").includes(c)).length;
+    const fraud = { ...inv, findings: [{ code: "possible_fraud", level: "hold", signals: [{ code: "bank_details_changed", asked: "IBAN ...4931", on_file: "IBAN ...2051" }] }] };
+    const good = f(inv, { as: "ok", to: "x" }), bad = f(fraud, { as: "stop", to: "x" }), none = f(null, { to: "x" });
+    expect(good.textContent).toContain("<b>Evil</b> B.V."); expect([has(good, "iv-ok"), has(good, "iv-w")]).toEqual([3, 0]);
+    expect([has(bad, "iv-ok"), has(bad, "iv-w")]).toEqual([0, 1]); expect(bad.textContent).toMatch(/4931.*2051.*Stopped/);
+    // A note of a check, or a state nobody gave: no tick. The empty form says nothing of anybody.
+    expect(has(f(fraud, { as: "sign", to: "x" }), "iv-ok")).toBe(0); expect(has(f(inv, { to: "x" }), "iv-ok")).toBe(0); expect(has(none, "iv-ok") + has(none, "iv-s")).toBe(0);
   });
 
   it("hides Request a pilot for a company that is in one, and keeps no reset on the Sandbox page", () => {
@@ -145,28 +159,35 @@ describe("the first steps of a sandbox company", () => {
 describe("the first minute of a pilot (cloud/src/consoleOpening.ts)", () => {
   const cut = (from: RegExp, to: string) => { const m = from.exec(page)!; return page.slice(m.index, page.indexOf(to, m.index)); };
 
-  it("has the same words in both languages, and none is empty", () => {
+  it("has the same words in both languages, and none is empty; three screens, one button that says where it leads", () => {
     expect(Object.keys(OPENING_WORDS.nl)).toEqual(Object.keys(OPENING_WORDS.en));
-    for (const w of [OPENING_WORDS.en, OPENING_WORDS.nl]) { expect(w.n.length).toBe(11); for (const v of Object.values(w).flat()) expect(v.length).toBeGreaterThan(0); }
+    for (const w of [OPENING_WORDS.en, OPENING_WORDS.nl]) { expect([w.go.length, w.a.length, w.c.length]).toEqual([3, 3, 3]); for (const v of Object.values(w).flat()) expect(v.length).toBeGreaterThan(0); }
+    expect(OPENING_WORDS.en.h1.join(" ")).toBe("Thank you for testing Purser."); expect(OPENING_WORDS.nl.h1.join(" ")).toBe("Dank je wel voor het testen van Purser.");
+    expect(OPENING_CSS).toMatch(/--po-bg: var\(--bg\); --po-ink: var\(--text\)/); expect(OPENING_CSS).not.toMatch(/gradient/);
+    // Every word another file takes from here is there, in both languages.
+    const said = /const PO_S=(\{.*?\}\}),poS=/s.exec(OPENING_JS)![1]!, first = JSON.parse(said) as Record<string, Record<string, unknown>>;
+    for (const m of page.matchAll(/poS\('(\w+)'\)/g)) for (const l of ["en", "nl"]) expect(first[l]![m[1]!], `${l} ${m[1]}`).toBeTruthy();
+    // One button in all: nothing else on it can be pressed.
+    expect(OPENING_JS.match(/el\('(?:button|a)'/g)).toEqual(["el('button'"]);
   });
 
   it("is an example: it asks the server for nothing, and changes nothing", () => {
     expect([...OPENING_JS.matchAll(/(?:api|wlSoft|engineCall)\(/g)]).toEqual([]);
     expect(OPENING_JS).not.toMatch(/fetch\(|credentials|\/v1\/|\/approve|\/pay\b|practice-limit/);
-    for (const w of [OPENING_WORDS.en, OPENING_WORDS.nl]) expect(w.ty_p2).toMatch(/example|voorbeeld/);
+    for (const w of [OPENING_WORDS.en, OPENING_WORDS.nl]) { expect(w.turn).toMatch(/all test money|Alles is testgeld/); expect(w.test).toMatch(/Example|Voorbeeld/); }
   });
 
-  it("paints a supplier's words and never reads them as page, as the page's policies ask", () => {
-    for (const js of [OPENING_JS, OPENING_STAGE_JS]) expect(js).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|setAttribute\('style'|\beval\(|new Function|\.toString\(\)/);
-    expect(OPENING_CSS).not.toMatch(/url\(/);
+  it("shows a supplier's words as text and never as page, and asks for no picture from anywhere", () => {
+    expect(OPENING_JS).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|setAttribute\('style'|\beval\(|new Function|\.toString\(\)/);
+    expect(OPENING_CSS).not.toMatch(/url\((?!"data:image\/svg\+xml)/);
     expect(page).toContain(OPENING_JS);
   });
 
-  it("names the two accounts only where the check compared two", () => {
-    const bank = runInNewContext(`${cut(/const poBank=/, "\n")};poBank`) as (i: object) => { a: string; b: string } | null;
-    const inv = (asked: unknown, on_file: unknown) => ({ findings: [{ code: "possible_fraud", signals: [{ code: "bank_details_changed", asked, on_file }] }] });
-    expect(bank(inv("IBAN ...4931 (DE)", "IBAN ...2051"))).toEqual({ a: "4931", b: "2051" });
-    for (const x of [inv(undefined, "IBAN ...2051"), inv("IBAN ...2051", "IBAN ...2051"), inv("", ""), { findings: [{ code: "possible_duplicate" }] }, {}]) expect(bank(x), JSON.stringify(x)).toBeNull();
+  it("shows the invoice whose account is not the supplier's, and one that is right and above the limit", () => {
+    const bank = EXAMPLES.filter((i) => i.findings.some((f) => f.signals?.some((x) => x.code === "bank_details_changed")));
+    expect(bank).toHaveLength(1);
+    const s = bank[0]!.findings[0]!.signals![0]!; expect(s.asked.slice(-4)).toBe(bank[0]!.account_ending); expect(s.on_file.slice(-4)).not.toBe(s.asked.slice(-4));
+    expect(EXAMPLES.some((i) => i.status === "ready" && i.currency === "EUR" && Number(i.total) > 500)).toBe(true);
   });
 
   it("is a file of its own where the portal comes in parts, and part of the page where it does not", async () => {
@@ -180,7 +201,7 @@ describe("the first minute of a pilot (cloud/src/consoleOpening.ts)", () => {
     // route() names it, which is what cuts it off; and what comes with the sign-in reaches nothing of the film.
     expect(cut(/async function route\(\)/, "\n}\n")).toContain("pwFilm('openingView')");
     const first = cut(/async function pwPlay\(\)/, "async function openingView(");
-    expect(first).not.toMatch(/\b(?:pwStage|pwCard|pwPaper|pwThing|pwT|PO_W)\b/);
+    expect(first).not.toMatch(/\b(?:PO_W|pxItems|poMax)\b/);
     expect(first).not.toMatch(/openingView\(/);
   });
 
@@ -189,5 +210,19 @@ describe("the first minute of a pilot (cloud/src/consoleOpening.ts)", () => {
     for (const n of ["Pilot 07", "Pilot 123"]) { expect(named(n)).toBe(false); expect(firm(n)).toBe(n); }
     for (const n of ["", null, undefined]) { expect(named(n)).toBe(false); expect(firm(n)).toBe("Your company"); }
     for (const n of ["Bakker Techniek", "Pilot", "Pilot 07 Catering", "Pilot Pen B.V."]) expect(firm(n)).toBe(n);
+  });
+
+  it("a tab that stood open opens itself again when a newer page is served, and never while somebody types (28 Dec 2026)", async () => {
+    const code = `let LOOKED=0;${cut(/const inUse=\(\)=>WORK/, "return true}\n")}return true}`, at = async (o: { version?: string; served: unknown; age?: number; dialog?: boolean; typed?: boolean; draft?: string; notice?: string; asking?: number; late?: boolean }) => {
+      let reloads = 0, asked = false;
+      const renewed = runInNewContext(`${code.split("window.addEventListener")[0]};renewed`, { CFG: { version: o.version }, WORK: { busy: 0 }, api: { busy: o.asking ?? 0 }, fbDraft: o.draft ?? "", notice: o.notice ?? null, Date: { now: () => o.age ?? 3_600_000 }, AbortSignal, location: { reload: () => { reloads++; } },
+        document: { querySelector: () => (o.dialog || (o.late && asked) ? {} : null), querySelectorAll: () => (o.typed ? [{ value: "half a word", defaultValue: "" }] : []) },
+        fetch: async () => { asked = true; if (o.served instanceof Error) throw o.served; return { json: async () => ({ version: o.served }) }; } }) as () => Promise<boolean>;
+      return [await renewed(), reloads];
+    };
+    expect(await at({ version: "a", served: "b" })).toEqual([true, 1]);
+    for (const o of [{ version: "a", served: "a" }, { version: "a", served: "b", age: 60_000 }, { version: "a", served: "b", dialog: true }, { version: "a", served: "b", typed: true }, { version: "a", served: "b", draft: "a note" }, { version: "a", served: "b", notice: "Your visit ended" }, { version: "a", served: "b", asking: 1 }, { version: "a", served: "b", late: true }, { version: "a", served: undefined }, { version: "a", served: new Error("no network") }, { served: "b" }]) expect(await at(o), JSON.stringify(o)).toEqual([false, 0]);
+    // A link with a key in it waits for the answer, so the key is still in the address when the page opens again.
+    expect(page).toMatch(/if\(\/\^#\\\/\(\?:start\|enrol\)\\\?\/\.test\(location\.hash\)&&await r\)return;route\(\)/);
   });
 });

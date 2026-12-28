@@ -11,6 +11,7 @@
 // Off unless the cloud is configured for it (CloudEnv.connect, which needs the sealing key and an OAuth application
 // per provider the owner registered); no token is ever logged, returned to a person, exported or restored.
 
+import { hmacHex } from "./hmacHex.js";
 import { secretsInForce } from "../../src/lib/secretOverlap.js";
 import { ACCOUNT_ID } from "../../src/airwallex/platform.js";
 import { xeroTenantOf } from "./books/xero.js";
@@ -315,11 +316,6 @@ export async function disconnect(sql: Sql, tenantId: string, provider: OAuthProv
   return { disconnected: true, revoked_at_provider: revoked, note };
 }
 
-async function hmacHex(secret: string, message: string): Promise<string> {
-  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return [...new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(message)))].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
 /**
  * Airwallex's partner_connection.disconnected webhook (developer-tools/webhooks/listen-for-webhook-events/partner-connections):
  * data.account_ids lists every account a person disconnected from Purser in Airwallex; each one's connection ends here.
@@ -340,8 +336,9 @@ export async function receivePartnerEvent(sql: Sql, env: ConnectEnv, headers: He
   let ended = 0;
   for (const id of e.data.account_ids.slice(0, 100)) {
     if (typeof id !== "string" || !ACCOUNT_ID.test(id)) continue;
-    const r = await sql.first<{ tenant_id: string }>("SELECT tenant_id FROM oauth_connections WHERE provider = 'airwallex' AND account_ref = ? AND status = 'connected'", [id]);
-    if (r) { await endConnection(sql, r.tenant_id, "airwallex", "provider", now); ended++; }
+    const r = await sql.first<{ tenant_id: string; connected_at: string | null }>("SELECT tenant_id, connected_at FROM oauth_connections WHERE provider = 'airwallex' AND account_ref = ? AND status = 'connected'", [id]);
+    // Sent before this connection was made (a message sent again): it speaks of the one before.
+    if (r && !(Date.parse(r.connected_at ?? "") > at)) { await endConnection(sql, r.tenant_id, "airwallex", "provider", now); ended++; }
   }
   return { ended };
 }

@@ -8,8 +8,8 @@ in [cloud.md, Sandbox mode](../cloud.md#sandbox-mode-the-pilot-sandbox); this pa
 
 - **A sandbox, set when the platform makes it, never left.** The platform owner makes it with `pilot: true`
   (`POST /v1/admin/tenants`). The company itself cannot switch it off. Moving to real money is a new company.
-- **Visible everywhere.** A SANDBOX banner on every page of the console; a SANDBOX · TEST MONEY watermark on every
-  generated PDF; `GET /v1/me` and `GET /v1/sandbox` say so.
+- **Visible everywhere.** Every page of the console says "Test money only. Nothing real is paid."; a SANDBOX · TEST
+  MONEY watermark is on every generated PDF; `GET /v1/me` and `GET /v1/sandbox` say so.
 - **Test IBANs only.** Only the published example IBANs on `GET /v1/sandbox` are taken (`src/config/testIbans.ts`).
   A typed real IBAN is refused before anything is filed; an uploaded or mailed invoice with one is blocked and never paid.
 - **Never a live account or key.** Connecting an Airwallex or Moneybird account, opening an Airwallex account through
@@ -32,12 +32,17 @@ in [cloud.md, Sandbox mode](../cloud.md#sandbox-mode-the-pilot-sandbox); this pa
   as a PDF watermarked SANDBOX · TEST MONEY, mostly in the supplier's e-mail.
 - **The fraud in them.** A changed IBAN, a lookalike supplier, a duplicate under a new number, an inflated total, and
   an "urgent, pay today" e-mail from a spoofed sender. Purser's own checks hold each one; none of them can be paid.
-- **Your own.** The console's Sandbox page (the link in the SANDBOX banner) has a form to type an invoice in
-  (supplier, lines, amounts, an IBAN from the test list) and an upload for your own PDF. Both go into the same inbox as
-  e-mail, and the same checks decide.
+- **One trap at a time.** The Sandbox page (in the menu) has five traps. Pick one: Purser makes the invoice, and the page
+  says what its checks answered.
+- **Make your own.** The same page has three ways to make an invoice: type it, fill it in from a PDF of your own, or let
+  your own AI write a list. Such a PDF is read on your device and never sent; only the amount and the VAT rate are filled
+  in. You tick that the invoice is made up. It gets an IBAN from the test list, goes into the same inbox and through the
+  same checks, and counts as a practice invoice.
+- **Your real invoices.** They can be uploaded or mailed once your agreement is recorded
+  ([agreement-gate.md](agreement-gate.md)).
 - **A practice copy of your own.** Your own invoice carries a real bank account, so it is checked but never paid here.
-  Its page says what Purser would have done and offers a practice copy: the same supplier name and amount where the
-  sandbox's range allows it, its own number (`Practice-copy-…`), a test account, and "Practice copy" on the page, in
+  Its page says **Checked** or **Stopped**, and why. When it is checked, you pay it at your own bank and can say so there.
+  The page offers a practice copy: the same supplier name and amount where the sandbox's range allows it, its own number (`Practice-copy-…`), a test account, and "Practice copy" on the page, in
   the terms you sign and in the note. The original stays blocked. An invoice that Purser would have held (a duplicate, a
   changed account, a sender it cannot verify) gives no copy.
 - **Reset.** By API only (`POST /v1/sandbox/reset`, an owner with Face ID): it archives the invoices not yet paid, so the
@@ -47,11 +52,14 @@ in [cloud.md, Sandbox mode](../cloud.md#sandbox-mode-the-pilot-sandbox); this pa
 ## The first steps
 
 With a pilot key a person is in at once, with no passkey: the key opens a look around (`POST /v1/auth/starter`,
-[roles.md](../security/roles.md)). The first minute then plays over the whole screen (`cloud/src/consoleOpening.ts`): what
-invoices are like without Purser, what Purser does with them, why it exists, a thank-you from who builds it, and one button.
-Its ten invoices are examples (`cloud/src/consoleExamples.ts`): nothing is made, read by Claude or paid for it, and it says so.
-It can be skipped at any moment, plays once, and is under Help to see again; with less motion or without WebGL it is a still
-picture. The Welcome page (`#/welcome`) goes on from there, one thing at a time, and nothing comes in before a press:
+[roles.md](../security/roles.md)). A welcome then stands over the whole screen (`cloud/src/consoleOpening.ts`): three
+screens and one button that stays in its place. First a thank-you from who builds Purser; then one invoice, looked at from
+close by, with one number that is wrong; then a right one above the limit that waits for the person. A press goes on at once, and the last one,
+**Start**, opens the first steps. The invoices in it are examples (`cloud/src/consoleExamples.ts`): nothing is made, read by
+Claude or paid for it, and it says so. It opens by itself once, and is under Help to see again; with less motion everything
+stands at once. A tour of three pages (`cloud/src/consolePilotHub.ts`) is on the first steps and under Your pilot: three
+example invoices to judge yourself, that nothing can break, and how to say what is wrong.
+The Welcome page (`#/welcome`) goes on from there in five steps, one at a time, and nothing comes in before a press:
 
 - **One invoice, then one with a trap, then one to sign.** Each is asked for with a button
   (`POST /v1/sandbox/generate { one }` or `{ trap }`) and read when it comes. The passkey is made at the one that is signed.
@@ -61,6 +69,8 @@ picture. The Welcome page (`#/welcome`) goes on from there, one thing at a time,
   Purser then pays a practice invoice it made itself, up to EUR 500.00, at the made-up bank, at most 60 in all
   (`POST /v1/sandbox/practice-limit`, [assurance.md](../assurance.md)). The Sandbox page switches it off again. Every
   other invoice asks for the signature.
+- **One of your own.** Upload it or mail it in once your agreement is recorded. Until then the step leads to the Sandbox,
+  where a PDF of yours is read on your device only.
 - **Follow the money.** A paid invoice shows its whole way: the document, the checks, who signed, the bank's own
   reference and the entry in the books.
 - **What invoices cost you today.** Two questions: how many invoices, and how many hours (`POST /v1/sandbox/time`).
@@ -88,8 +98,8 @@ the CFO's limit only the CFO's passkey (Face ID) over the exact terms pays.
 Part 2, started 12 Dec 2026 (`cloud/src/pilotProgram.ts`, `cloud/src/pilotReads.ts`; the full reference:
 [cloud.md, Sandbox mode](../cloud.md#sandbox-mode-the-pilot-sandbox)).
 
-- **Start it.** The owner or the CFO, signed in, opens the console's Pilot programme page (`#/pilot`, linked from the SANDBOX
-  banner) and starts it. 100 generated invoices are scheduled over 30 days; the first arrives at once. Each goes into
+- **Start it.** The owner or the CFO, signed in, opens **Your pilot** in the menu (`#/pilot`), then **Practice
+  invoices**, and starts it. 100 generated invoices are scheduled over 30 days; the first arrives at once. Each goes into
   the same inbox and through the same checks as any invoice, and does not count against the company's own 100.
 - **The pace.** Real time (30 days), 10x (3 days) or now (the rest at once). The clock never goes back.
 - **Claude reads 100.** Claude reads up to 100 of the company's invoices, the programme's and its own; 60 are kept for
@@ -118,11 +128,11 @@ receipt page says the day they went ([retention.md](../privacy/retention.md)).
 A company that asked to go on or to talk is not closed while nobody answered it: it stays open to read, nothing is
 deleted, and the platform's owner is told every 3 days. Once answered it has at least 7 days more. The upper limit is 60
 days after the day it would have closed, however often it asks; its pages and the notice of the end say that day. A
-request still open at the limit stays on the Companies page until the company's data is deleted
+request still open at the limit stays on Purser's own page, under **Pilot keys**, until the company's data is deleted
 ([pilotEnd.ts](../../cloud/src/pilotEnd.ts)). If the person who asked is erased, their address and words go and the request
 itself waits on.
 
-A note in the Pilot desk (`POST /v1/feedback`) counts as such a request when it is a question, or when the pilot is in its
+A note sent from **Your pilot** (`POST /v1/feedback`) counts as such a request when it is a question, or when the pilot is in its
 last week, over, or out of invoices. It stands in the same list and waits until the owner of Purser ticks it as answered.
 
 From seven days before the end, Home leads to the closing page (`#/closing`): what Purser did for this company, its own
@@ -134,11 +144,10 @@ invoices and the practice ones apart, the statement as a PDF, and three choices.
 - **Stop.** The ways that existed already: Settings, Your data, or doing nothing.
 - **Three questions**, each optional. A quote is no unless they say yes, and is published only on a separate written yes.
 
-The owner of Purser reads the requests on the Companies page (`GET /v1/admin/pilot/ends`), with what to do next and a text to
-send by hand.
+The owner of Purser reads the requests on Purser's own page, under **Pilot keys** (`GET /v1/admin/pilot/ends`), with what to do
+next and a text to send by hand. The notes are there under **Notes**.
 
 ## Not built yet
 
-The 25/50/75/100 pop-ups, the welcome and the reports (issue #591). The usage milestones are in `GET /v1/usage`;
-feedback (`POST /v1/feedback`, the console's Feedback card) and the onboarding progress (`GET /v1/pilot/progress`) are
-built. Alta testnet and the Visa sandbox as pilot rails are follow-ups.
+The 25/50/75/100 pop-ups. The usage milestones are in `GET /v1/usage`. Alta testnet and the Visa sandbox as pilot rails
+are follow-ups.

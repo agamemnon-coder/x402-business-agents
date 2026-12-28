@@ -5,6 +5,7 @@
 // 10 Dec (the owner: "just fill in their e-mail and name and then boom, sent to me"): two fields, name and work e-mail,
 // parsed with zod, strict (any other field refused); each stored request tells the owner at once on PILOT_NTFY_URL, and
 // with no channel set it is stored and answered all the same. Fakes only: no network.
+import { escapeHtml } from "../src/lib/escapeHtml.js";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { sqlOver } from "./support/trySign.js";
@@ -143,7 +144,7 @@ describe("the Worker's pilot desk", () => {
     expect(r.headers.get("content-security-policy")).toBe("default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
     const html = await r.text();
     const ref = String(rows(db)[0]!.ref);
-    expect(html).toContain(`<p>${receivedLine(ref)}</p>`);
+    expect(html).toContain(`<p>${escapeHtml(receivedLine(ref))}</p>`);
     expect(html).not.toMatch(/<script|<style|<img/);
     // Its refusals are pages too, never a visitor's words as markup.
     const bad = await post(d, new URLSearchParams({ ...GOOD, email: "<b>x</b>" }).toString(), { type: "application/x-www-form-urlencoded" });

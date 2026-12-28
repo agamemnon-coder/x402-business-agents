@@ -209,9 +209,14 @@ async function cfoTrust(sql: Sql, tenantId: string, origin: string, rpId: string
   return rows.map((r) => ({ credential_id: r.credential_id, public_key: coseOf(r.x, r.y), rp_id: rpId, origin }));
 }
 
+/**
+ * A company whose agents a stranger may ask about: one that gave an agent a passport, so somebody holds a paper of it. Any
+ * other answers as one that does not exist (28 Dec 2026): nobody learns here who is with Purser.
+ */
 async function companyBySlug(sql: Sql, slug: string): Promise<{ id: string; name: string }> {
   const t = await sql.first<{ id: string; name: string; closed_at: string | null }>("SELECT id, name, closed_at FROM tenants WHERE slug = ?", [slug]);
-  if (!t || t.closed_at) throw new AgentPassRefused(404, "not_found", "no such company");
+  const known = await sql.first("SELECT 1 AS x FROM agent_passports WHERE tenant_id = ? LIMIT 1", [t?.id ?? ""]);
+  if (!t || t.closed_at || !known) throw new AgentPassRefused(404, "not_found", "no such company");
   return { id: t.id, name: t.name };
 }
 
@@ -324,10 +329,11 @@ async function revoke(c: AgentPassCtx, id: string) {
 /** Everything a verifier pins for this company's agents: its agent key and its CFO passkeys. Public keys only. */
 async function trust(sql: Sql, slug: string, origin: string, rpId: string) {
   const t = await companyBySlug(sql, slug);
-  return { company: { slug, name: t.name, agent_keys: companyVerifyKeys(t.id, "agentPassport").map(pub) }, cfo_passkeys: await cfoTrust(sql, t.id, origin, rpId) };
+  return { company: { slug, agent_keys: companyVerifyKeys(t.id, "agentPassport").map(pub) }, cfo_passkeys: await cfoTrust(sql, t.id, origin, rpId) };
 }
 
 export async function kya(c: AgentPassCtx, slug: string, sha: string) {
+  await limited(c, "agentkya");
   if (!/^[0-9a-f]{64}$/.test(sha)) throw new AgentPassRefused(404, "not_found", "no such passport");
   const t = await companyBySlug(c.env.sql, slug);
   const db = new TenantDb(c.env.sql, t.id), signer = agentSigner(t.id);
@@ -1174,7 +1180,11 @@ export function agentPassRoutes<C extends AgentPassCtx>(kit: AgentPassKit<C>): A
     { method: "GET", path: "/v1/agents/passports", summary: "The company's agent passports: each one's id, SHA-256, agent, limits, validity, who issued it and when, and whether it was revoked. Reads only.", need: "read", run: go(async (c) => ({ passports: (await c.db!.select<PassportRow>("agent_passports", {}, { order: ["issued_at"], desc: true, limit: 200 })).map((r) => ({ passport_id: r.passport_id, sha256: r.sha256, agent_id: r.agent_id, mandate: (JSON.parse(r.body_json) as PassportBodyT).mandate, issued_at: r.issued_at, issued_by: r.issued_by, revoked_at: r.revoked_at })) })) },
     { method: "GET", path: "/v1/agents/passports/{id}/activity", summary: "One passport's agent-to-agent activity in this company: its reserved spends (newest first, at most 200; each the agent's signed request a receiving agent checked, with who allowed it, passport or cfo_passkey, and the address of its signed receipt), its asks to the CFO and how each was decided, today's and this month's counter, and the addresses of its KYA card, the company's trust and the A2A endpoint. Refused spend checks are answered to the receiver and not kept. Reads only; another company's passport is 404.", need: "read", run: go(async (c) => passportActivity(c, c.params[0] ?? "")) },
     { method: "POST", path: "/v1/agents/passports/{id}/revoke", summary: "Revokes a passport for good: an owner or the CFO, signed in (a key is refused, 403). From then on every spend check under it is refused (revoked) and its KYA card says so. A revoked passport is never restored: a new one is issued instead.", need: "read", run: go(async (c) => revoke(c, c.params[0] ?? "")) },
-    { method: "GET", path: "/v1/agents/trust", summary: "Public: what a verifier pins for one company's agents (?company=<its address>): the company's agent keys (composite Ed25519 + ML-DSA-65, the current one and during a rotation the previous one) and its CFO passkeys (COSE, with the site they are bound to). Public keys only.", need: "public", run: go(async (c) => trust(c.env.sql, companyParam(c.url), c.env.origin, c.env.rpId)) },
+    { method: "GET", path: "/v1/agents/trust", summary: "Public: what a verifier pins for one company's agents (?company=<its address>): the company's agent keys (composite Ed25519 + ML-DSA-65, the current one and during a rotation the previous one) and its CFO passkeys (COSE, with the site they are bound to). Public keys only.", need: "public", run: go(async (c) => {
+      let fits: boolean; try { fits = await withinRate(c.env.sql, `agenttrust:${callerOf(c)}`, c.now, { windowSec: 60, max: RECEIPTS_PER_MINUTE }); } catch { fits = false; }
+      if (!fits) throw new AgentPassRefused(429, "rate_limited", "too many questions from this address; wait a minute");
+      return trust(c.env.sql, companyParam(c.url), c.env.origin, c.env.rpId);
+    }) },
     { method: "GET", path: "/v1/kya/{company}/{sha256}", summary: "Public: Know Your Agent. The company's signed card for one passport (by its SHA-256, which only those the agent showed it to know): the agent and its key id, the owner, the passport's status (active, revoked or expired), currency, per-payment limit and end, and its record of payments reserved within it. For a registered sub-passport's SHA-256, the sub-agent's card: its own limits and end, its status (revoked when it or a passport above it was), and the chain from the CFO's passport down to it (depth, SHA-256, agent), signed with the rest. Check it against GET /v1/agents/trust.", need: "public", run: go(async (c) => kya(c, c.params[0] ?? "", c.params[1] ?? "")) },
     { method: "POST", path: "/v1/agents/spend-check", summary: "Public: a receiver asks whether an agent's signed spend request is within its passport, for exactly what it is about to charge: { company, passport_sha256, request, signature (the agent's own, Ed25519 + ML-DSA-65), charge: { payee, amount_cents, currency, checkout_session_id? }, chain? (a sub-agent's registered sub-passports from this passport down to the agent that signed: counted against every link and the passport) }. Within: ok, reserved once on Purser's counter for the passport (one count across every receiver), with what is left today and this month. Over a limit: needs_cfo, with where the agent asks; the CFO signs the exact terms with a passkey on Purser. Refused, with a code: a revoked or expired passport, another charge, a stale or replayed request, a payee or category not allowed; at most 60 checks a minute per passport (rate_limited).", need: "public", run: go(async (c) => spendCheck(c, await kit.body(c, SpendCheckBody, 64_000), (t) => kit.stopped(c, t))) },
     { method: "POST", path: "/v1/agents/delegations", summary: "Public: a sub-agent's chain registered under one of the company's passports: { company, passport_sha256 (the CFO's passport), chain (1 to 3 sub-passports, each signed by the agent above it, purser.agent-delegation/v1) }. The passport must verify and be live; every link must be no wider than its parent (limits, currency, payees, categories, validity, action scopes), or it is refused by the field's name; at most 50 under one passport. A spend under the chain (POST /v1/agents/spend-check with chain) is accepted only for registered, live links and counted against every link and the passport; over a limit the CFO signs. At most 30 a minute per caller.", need: "public", run: go(async (c) => registerDelegations(c, await kit.body(c, DelegationsBody, 64_000))) },

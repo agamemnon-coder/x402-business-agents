@@ -12,6 +12,7 @@
 // authenticator data and the client data's hash. Change one cent and the hash, so the challenge, no longer matches.
 //
 // Behind the switch `end_card` (off when missing). Plain HTML and a script string; the page (lane B) places them.
+import { escapeHtml as esc } from "../lib/escapeHtml.js";
 
 /** The verdicts, word for word. */
 export const END_VERDICT = { ok: "Signature matches these terms", bad: "Does not match" } as const;
@@ -68,7 +69,6 @@ export function endSteps(a: {
   return s;
 }
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /** The seed's links: the same seed again, or a new one. A seed is a scenario's number, never anything about the visitor. */
 export function seedLinks(seed: number, base = "/try"): { replay: string; another: string } {

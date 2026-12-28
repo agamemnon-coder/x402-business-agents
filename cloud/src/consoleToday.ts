@@ -179,17 +179,20 @@ function todayTop(m,items,H,o){
   if(idNote&&!String(location.hash).startsWith('#/settings')){out.push(el('div','td-note',note(idNote[0],idNote[1])));idNote=null}
   ${/* Once per person and per text: what the AI can get wrong (./consoleMay.ts). */""}
   const told=aiCard(m);if(told)out.push(told);
-  const box=o.box,way=box&&!over?welcomeLine(box.steps||items,H):null,later=[];const ends=pilotEndLine(o.pilot);if(ends)out.push(ends);
-  if(!way&&!over&&!items.length&&!m.demo){const b=el('a','btn primary',td('empty_b'));b.href='#/invoices';out.push(el('div','card rows td-first',[el('div','row-s',[tdMark('receipt'),el('div','',[el('b','',td('empty_h')),el('span','m',td('empty_p'))]),b])]))}
+  const box=o.box,way=box&&!over?welcomeLine(box.steps||items,H):null,later=[],on=!!box&&!over&&!off&&!solo;let staged=null;const ends=pilotEndLine(o.pilot);if(ends)out.push(ends);
+  if(!on&&!way&&!over&&!items.length&&!m.demo){const b=el('a','btn primary',td('empty_b'));b.href='#/invoices';out.push(el('div','card rows td-first',[el('div','row-s',[tdMark('receipt'),el('div','',[el('b','',td('empty_h')),el('span','m',td('empty_p'))]),b])]))}
   const first=over||off||way||!Q.may?null:items.find((i)=>i.id===o.first&&['ready','waiting_cfo'].includes(i.status));
-  if(first){const a=el('a','btn primary',td('try_b'));a.href=at(first);a.setAttribute('aria-label',td('try_b')+': '+(first.vendor||first.id));
+  if(first&&!on){const a=el('a','btn primary',td('try_b'));a.href=at(first);a.setAttribute('aria-label',td('try_b')+': '+(first.vendor||first.id));
     const c=el('div','card rows',[el('div','row-s',[tdMark('scan-face'),el('div','',[el('b','',String(first.vendor||first.id)),el('span','m',td('try_p',{amt:ma(first.currency,first.total)}))]),a])]);c.id='td-try';out.push(tdLab(td('try_h')),c)}
   const st=(i)=>((H&&H.stands)||{})[i.id],T=(H&&H.terms)||{},due=(i)=>[i.invoice_no,i.due_date?nb(td('due',{day:dday(i.due_date)})):null].filter(Boolean).join(', ');
   const link=(k,cls,i)=>{const a=el('a','btn'+(cls?' '+cls:''),td(k));a.href=at(i);a.setAttribute('aria-label',td(k)+': '+(i.vendor||i.id));return a};
   const more=(list,max,f)=>{if(list.length<=max)return null;const a=el('a','td-all',td('see_all',{n:list.length}));a.href='#/invoices?f='+f;return a};
   const folds=[];
+  ${/* A sandbox company (28 Dec 2026): the one thing first stands on the stage of its first steps (./consoleStage.ts), its paper beside it. */""}
+  const stand=(k,i,row,label,id,rest)=>{staged=tdStage({h:first===i&&i?td('try_h'):h,line:line===td('sub',{company:m.tenant.name||'',day:stampDay(now)})?'':line,k,i,row,label,way});if(id)staged.id=id;if(rest&&rest[0].childNodes.length)staged.append(el('div','sg-b',rest));out[out.indexOf(top)]=staged};
   const group=(id,k,list,f,row,word,open)=>{if(!list.length)return;const plain=(i)=>{const r=row(i);r.firstChild.remove();return r};
-    if(Q.k===k){const c=el('div','td-now',[tdSheet(k,list[0],row(list[0]),k==='sign'&&st(list[0])?td('need_h2'):null),el('div','td-list',list.slice(1,4).map(plain)),more(list,4,f)]);c.id=id;out.push(c);return}
+    if(Q.k===k){const lab=k==='sign'&&st(list[0])?td('need_h2'):null,rest=[el('div','td-list',list.slice(1,4).map(plain)),more(list,4,f)];if(on){stand(k,list[0],row(list[0]),lab,id,rest);return}
+      const c=el('div','td-now',[tdSheet(k,list[0],row(list[0]),lab),...rest]);c.id=id;out.push(c);return}
     const c=el('div','td-list',[...list.slice(0,6).map(plain),more(list,6,f)]);c.id=id;const d=el('details','td-fold',[el('summary','',td(word==='f_open'&&list.length===1?'f_open1':word,{n:tdN(list.length)})),c]);d.open=!!open;folds.push(d)};
   const atWords=(i)=>td('at_'+st(i),{why:stoppedWhy(((H&&H.stopped_by)||{})[i.id])}),bad=(i)=>['blocked','unfinished','refused_there'].includes(st(i));
   const markOf=(i)=>bad(i)?tdMark('triangle-alert'):T[i.id]?tdSeal(T[i.id],st(i)==='no_channel'?'signed':'waiting'):tdMark('clock');
@@ -214,12 +217,13 @@ function todayTop(m,items,H,o){
   if(file.length){const c=el('div','card rows',file.slice(0,3).map((i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:i.own_bank?obState(i.own_bank):obw('cooling'),amt:maI(i),mark:tdMark(i.own_bank?OB_IC[i.own_bank.state]:'clock'),right:(()=>{const a=el('a','btn',obw('open'));a.href=at(i);a.setAttribute('aria-label',obw('open')+': '+(i.vendor||i.id));return a})()})));c.id='td-file';
     out.push(tdLab(obw('home_h'),file.length>3?td('see_all',{n:file.length}):null,'#/invoices?f=bank_file'),c)}
   ${/* Nobody has anything to do: the newest payment is the sheet, stamped. */""}
-  const lastPaid=!Q.k&&!first&&!off&&H&&H.paid[0];if(lastPaid)out.push(tdSheet('paid',lastPaid,null));
+  const lastPaid=!Q.k&&!first&&!off&&H&&H.paid[0];if(lastPaid&&!on)out.push(tdSheet('paid',lastPaid,null));
+  if(on&&!staged){if(first){const a=el('a','btn',td('try_b'));a.href=at(first);stand(first.status==='ready'?'ready':'sign',first,el('div','',el('div','td-do',a)))}else stand(lastPaid?'paid':'none',lastPaid?{...lastPaid,vendor:lastPaid.payee,total:lastPaid.amount,...items.find((i)=>i.id===lastPaid.invoice_id)}:null)}
   const fo=el('div','td-folds',folds);fo.hidden=!folds.length;if(folds.length||items.length)out.push(fo);if(items.length&&!over&&!off&&!m.demo)finderLine(fo);
   ${/* After an update, once, under everything that is held or waits (./consoleNews.ts); not while payments are stopped. */""}
   const news=items.length&&!over&&!off?newsLine(m):null,last=[news].filter(Boolean);
   ${/* A pilot's first steps stand right under the heading until they are done: that is what they came for (27 Dec 2026). */""}
-  if(way)out.splice(out.indexOf(top)+1,0,way);
+  if(way&&!on){const a=el('a','td-way',way);a.href='#/welcome';a.id='td-welcome';out.splice(out.indexOf(top)+1,0,a)}
   if(o.pilot&&o.pilot.pilot)(o.pilot.ended||o.pilot.warned?out:later).push(...pilotLines(o.pilot));
   if(!box&&H&&(H.totals.alone+H.totals.signed||H.held.total))later.push(el('div','td-fig',[paidCard(H),heldCard(H)]));
   if(H&&H.paid.length){const c=el('div','card rows',H.paid.map((p)=>tdRow({name:p.payee||p.invoice_id||p.id,href:p.invoice_id?'#/invoices/'+encodeURIComponent(p.invoice_id):null,
@@ -233,6 +237,13 @@ function tdWave(){const P=Math.PI,N=22,steps=22,W=440,at=(u,f)=>122+62*(.24+.76*
     for(let i=0;i<steps;i++){const a=at(i/steps,f),b=at((i+1)/steps,f);d+='c'+[dx/3,sl(i),2*dx/3,b-a-sl(i+1),dx,b-a].map((v)=>v.toFixed(1)).join(' ')}}
   const ink=pcEl('linearGradient',{id:'td-ink',gradientUnits:'userSpaceOnUse',x1:70,x2:410},['#1f3fd6','#1f3fd6','#7429cf','#cc1f73','#007f78'].map((c,i)=>pcEl('stop',{offset:i/4,'stop-color':c,'stop-opacity':i?1:0})));
   return pcEl('svg',{class:'td-wave',viewBox:'0 40 428 170','aria-hidden':'true',focusable:'false',preserveAspectRatio:'xMidYMid slice'},[pcEl('defs',{},ink),pcEl('path',{d,fill:'none',stroke:'url(#td-ink)','stroke-width':.9,'stroke-opacity':.62})])}
+${/** The one thing first of a sandbox company: the heading, why it lies here and one button; its paper beside them. o.way: how far the first steps
+   are. o.label: it was decided on and waits for something else, said in the row's own words; the paper then names no state. */""}
+function tdStage(o){const {k,i,way}=o,st=sgStage('low words'),name=i?String(i.vendor||i.payee||i.id):'',paid=k==='paid',noted=k==='ready'&&readyWhy(i)!==td('n_ready'),link=o.row&&o.row.querySelector('.td-do .btn'),steps=way?'#/welcome':null;
+  const why=!i?(way?way+'.':td('empty_p')):paid?name+', '+maI(i)+'. '+td(i.by==='alone'?'by_purser':i.signatures==='passkey,pq'?'by_signed_pq':'by_signed',{day:dday(i.at)})+'.':name+', '+maI(i)+'. '+(k==='held'?heldWhy(i)+(heldNext(i)?'. '+heldNext(i):''):noted?readyWhy(i):k==='sign'?(o.label&&o.row.querySelector('.td-m .m')||{textContent:td('sh_sign')}).textContent:td('n_ready')).replace(/\.$/,'')+'.';
+  const word=link?(k==='sign'&&link.textContent===td('sign')?td('sheet_sign'):link.textContent===td('send')?td('try_b'):link.textContent):'',go=link?sgGo(word,link.getAttribute('href'),'',k==='sign'&&!o.label?'scan-face':''):steps?sgGo(wlw('line_go'),steps,'td-welcome'):sgGo(td(i?'all_inv':'empty_b'),'#/invoices');if(link)go.setAttribute('aria-label',word+': '+name);
+  st.show({h:o.h,bad:k==='held',kids:[el('p','',why),o.line?el('p','',o.line):null],go,quiet:link&&steps?sgAside(way,steps,'td-welcome'):null,sheet:sgSheet(i,{as:!i?'':k==='held'?'stop':paid?(i.by==='alone'?'alone':i.settled?'signed':'way'):k==='sign'?(o.label?'':'sign'):noted?'off':'ok'}),id:i?i.id:'none'});
+  return el('div','sg-page td-h td-now',st.el)}
 ${/** The one thing first, as a sheet of the family's paper with its ribbon: who, how
  *  much, why it lies here, and one button. A paid one carries the stamp. */""}
 function tdSheet(k,i,row,label){const paid=k==='paid',name=String(paid?i.payee||i.invoice_id||i.id:i.vendor||i.id),href=paid?(i.invoice_id?'#/invoices/'+encodeURIComponent(i.invoice_id):null):'#/invoices/'+encodeURIComponent(i.id);

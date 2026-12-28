@@ -138,7 +138,9 @@ describe("a wrong date from the model never lets a same-total copy through", () 
     const own = parseApFallback(EN);
     for (const k of ["issue_date", "due_date"] as const) {
       for (const bad of ["2 November 2026", "2026-02-30", "02-11-2026", "2026-11-2", "2026-11-02T00:00:00Z", "unknown", "2026-13-01"]) expect(readingCheck({ ...own, [k]: bad }, EN), `${k} ${bad}`).toMatch(/calendar date/);
-      for (const fine of ["", "2026-11-05"]) expect(readingCheck({ ...own, [k]: fine }, EN)).toBeNull();
+      for (const fine of k === "due_date" ? ["2026-11-05"] : ["", "2026-11-05"]) expect(readingCheck({ ...own, [k]: fine }, EN)).toBeNull();
     }
+    // The due date stands in this document (28 Dec 2026): a reading that drops it, or puts it in a year that is nowhere there, is not of this document.
+    for (const gone of ["", "2031-11-05"]) expect(readingCheck({ ...own, due_date: gone }, EN), gone).toMatch(/due date/);
   });
 });

@@ -725,13 +725,16 @@ function dueLine(ls: string[], named: readonly Named[], first: Labelled | null, 
 function leftBelow(ls: string[]): { total: string; line: string; amount: string } | null {
   const total = chosenTotal(ls);
   if (!total) return null;
-  const own = ownMarks(ls, total), asked = readingsOf(whole(total.amounts.at(-1)!, own)).map(toCentsPlain), off: Sum[] = [];
+  const own = ownMarks(ls, total), asked = readingsOf(whole(total.amounts.at(-1)!, own)).map(toCentsPlain);
+  // What the total less any of the amounts so far comes to, one amount at a time (28 Dec 2026: all of them again for each line took minutes).
+  let off: Set<number> | null = new Set(asked), some0 = false;
   for (const l of ls.slice(ls.indexOf(total.line) + 1)) {
     const { money, marked } = namedOn(l, own), [sum, more] = money.length ? money : marked; // "Balance 3 € 525.57": the count is no amount
     if (!sum || more || !some(sum) || CAPITAL.test(l) || VAT_LINE.test(l) || NET_LINE.test(foldLine(l)) || labelled(l)?.kind === "subtotal") continue;
-    const rest = off.length ? ways(new Set(asked), off, { skip: true, plus: false }) : null, left = sum.find((x) => x > 0 && !asked.includes(x) && rest?.has(x));
+    const rest: Set<number> | null = off, left = some0 ? sum.find((x) => x > 0 && !asked.includes(x) && rest.has(x)) : undefined;
     if (left !== undefined) return { total: total.line, line: l, amount: `${Math.floor(left / 100)}.${String(left % 100).padStart(2, "0")}` };
-    off.push(sum);
+    off = ways(off, [sum], { skip: true, plus: false }); some0 = true;
+    if (!off) return null; // too many ways: nothing is proven, as before
   }
   return null;
 }
@@ -1242,6 +1245,9 @@ export function readingCheck(r: ApReading, text: string): string | null {
   if (r.iban && !bankDoc.includes(plainAccount(r.iban)) && !bare(bankDoc).includes(plainAccount(r.iban))) return "the IBAN is not in the document";
   if (r.account_number && !bankDoc.replace(/-/g, "").includes(plainAccount(r.account_number).replace(/-/g, ""))) return "the account number is not in the document";
   const own = parseApFallback(text);
+  // The due date (28 Dec 2026): where the document's own line gives one, a model may not drop it, nor name a year that is
+  // nowhere in the document. A day and a month that read two ways stay the model's.
+  if (own.due_date && (!r.due_date || !new RegExp(`(?<!\\d)(?:${r.due_date.slice(0, 4)}|${r.due_date.slice(2, 4)})(?!\\d)`).test(plainDigits(text.normalize("NFKC"))))) return "the due date is not the document's";
   // A model's figure alone is never accepted: the document's own total line must give the same (red team B).
   if (!own.total) return "the document's own lines give no total that code can check the reading against";
   // The invoice number too: one the document's own lines cannot read (a lookalike letter, another script's digits) is

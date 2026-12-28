@@ -3,7 +3,7 @@
 // challenges are bounded per company.
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { MAX_OPEN_CHALLENGES } from "../cloud/src/auth.js";
+import { MAX_OPEN_CHALLENGES, newChallenge } from "../cloud/src/auth.js";
 import { receiveEmail, type InboundEmail } from "../cloud/src/mail.js";
 import { testCloud } from "./support/cloud.js";
 
@@ -74,11 +74,15 @@ describe("red team 4, cloud data", () => {
     const c = testCloud({ rate: { windowSec: 60, max: 100_000 } as never });
     try {
       await c.tenant("acme", { bare: true });
-      let last = 0;
-      for (let i = 0; i <= MAX_OPEN_CHALLENGES; i++) last = (await c.req("POST", "/v1/auth/challenge", { body: { tenant: "acme" }, headers: { "cf-connecting-ip": `198.51.100.${i % 250}` } })).status;
-      expect(last).toBe(429);
-      const n = await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM challenges");
-      expect(n!.n).toBeLessThanOrEqual(MAX_OPEN_CHALLENGES);
+      const open = async () => (await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM challenges"))!.n, id = (await c.env.sql.first<{ id: string }>("SELECT id FROM tenants WHERE slug = 'acme'"))!.id;
+      // Asking to sign in writes nothing, however often a stranger does; one network is stopped at once.
+      const got: number[] = []; for (let i = 0; i < 300 && got.at(-1) !== 429; i++) got.push((await c.req("POST", "/v1/auth/challenge", { body: { tenant: "acme" }, headers: { "cf-connecting-ip": `198.51.100.${i % 250}` } })).status);
+      expect(got.at(-1)).toBe(429); expect(await open()).toBe(0);
+      // Those a company does keep: all but one of the most there may be, the last one, and then no more.
+      const now = c.clock.now, ends = new Date(now.getTime() + 300_000).toISOString();
+      await c.env.sql.run("WITH RECURSIVE k(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM k WHERE n < ?) INSERT INTO challenges (id, tenant_id, challenge, expires_at) SELECT 'full-' || n, ?, 'x', ? FROM k", [MAX_OPEN_CHALLENGES - 1, id, ends]);
+      await newChallenge(c.env.sql, id, now); await expect(newChallenge(c.env.sql, id, now)).rejects.toMatchObject({ status: 429 });
+      expect(await open()).toBe(MAX_OPEN_CHALLENGES);
     } finally { c.close(); }
   });
 });

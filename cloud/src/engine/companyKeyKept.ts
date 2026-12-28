@@ -18,8 +18,9 @@ import { companyKey } from "../../../src/payouts/requestId.js";
 import { alarmRules } from "../../../src/lib/securityEvents.js";
 import { logEvent } from "../log.js";
 import { PILOT_KINDS, SPEND_TABLE } from "../pilot.js";
-import { recordSecurityEvent } from "../securityLog.js";
+import { recordFinding } from "../securityLog.js";
 import type { Sql } from "../store.js";
+import { raisesEvents } from "./events.js";
 import { FILED_TABLE } from "./filedPayouts.js";
 
 export const KEY_PRINTS_TABLE = "CREATE TABLE IF NOT EXISTS engine_key_prints (tenant_id TEXT PRIMARY KEY, print TEXT NOT NULL, kept_at TEXT NOT NULL)";
@@ -62,11 +63,15 @@ export const acceptedOnly = (otherLedger: () => Promise<string | null>) => async
  */
 export function companyKeyKept(o: { db: DB; sql: Sql; tenantId: string; now?: () => Date }): () => Promise<string | null> {
   let told = false, made = false;
-  const refuse = async (why: "another_key" | "not_the_ledger_that_paid"): Promise<string> => {
+  // A finding that stands (28 Dec 2026): it rings when it first appears and once a day after, not each time the engine opens
+  // (the demo company, which nobody can use on the live site, rang 99 times in a day). The refusal itself is every time.
+  const refuse = async (why: "another_key" | "not_the_ledger_that_paid", print: string): Promise<string> => {
     if (told) return OTHER_KEY_WORDS;
     told = true;
     logEvent("error", "engine_key_changed", { tenant: o.tenantId, why });
-    try { await recordSecurityEvent(o.sql, { kind: "integrity.alarm", tenant: o.tenantId, actor: "purser", detail: { what: "engine_key_changed", why } }, (o.now ?? (() => new Date()))(), alarmRules(undefined)); } catch { /* it pays nothing all the same */ }
+    if (!raisesEvents(o.tenantId)) return OTHER_KEY_WORDS; // the demo's and a visitor's made-up companies: nobody's money
+    try { await recordFinding(o.sql, { tenant: o.tenantId, what: "engine_key_changed", key: { why, print },
+      event: { kind: "integrity.alarm", tenant: o.tenantId, actor: "purser", detail: { what: "engine_key_changed", why } } }, (o.now ?? (() => new Date()))(), alarmRules(undefined)); } catch { /* it pays nothing all the same */ }
     return OTHER_KEY_WORDS;
   };
   const row = () => o.sql.first<{ print: string }>("SELECT print FROM engine_key_prints WHERE tenant_id = ?", [o.tenantId]);
@@ -78,7 +83,7 @@ export function companyKeyKept(o: { db: DB; sql: Sql; tenantId: string; now?: ()
       let kept = await row();
       if (!kept) {
         const before = await paidBefore(o.db, o.sql, o.tenantId);
-        if (before.any && !before.here) return await refuse("not_the_ledger_that_paid");
+        if (before.any && !before.here) return await refuse("not_the_ledger_that_paid", mine);
         await o.sql.run("INSERT INTO engine_key_prints (tenant_id, print, kept_at) VALUES (?, ?, ?) ON CONFLICT(tenant_id) DO NOTHING", [o.tenantId, mine, (o.now ?? (() => new Date()))().toISOString()]);
         kept = await row();
       }
@@ -87,7 +92,7 @@ export function companyKeyKept(o: { db: DB; sql: Sql; tenantId: string; now?: ()
         logEvent("warn", "engine_key_accepted", { tenant: o.tenantId });
         kept = await row();
       }
-      return kept?.print === mine ? null : await refuse("another_key");
+      return kept?.print === mine ? null : await refuse("another_key", mine);
     } catch (e) {
       made = false;
       logEvent("error", "engine_key_unread", { tenant: o.tenantId, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });

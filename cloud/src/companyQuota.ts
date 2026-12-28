@@ -6,7 +6,7 @@
 // Past a number: 429 with the plain reason and the day it opens again. The platform may give one company more for some days
 // (POST /v1/admin/tenants/{id}/quota). An owner who gets their access back with a recovery key, and a new company's first
 // owner, are never held up by it. Making a company itself stays the operator's.
-import type { Caller } from "./auth.js";
+import { bump, type Caller } from "./auth.js";
 import { oncePerDb } from "./oncePerDb.js";
 import type { Sql } from "./store.js";
 
@@ -27,12 +27,22 @@ export async function setQuota(sql: Sql, a: { tenantId: string; times: number; d
   return { times: a.times, until };
 }
 
-/** Why this request is one too many, in words, or null. */
-export async function quotaRefusal(sql: Sql, c: Pick<Caller, "tenantId" | "purpose">, route: string, params: readonly string[], now: Date): Promise<string | null> {
+/**
+ * Why this request is one too many, in words, or null. The rows are counted before this one is written, so requests sent at
+ * once all saw room (28 Dec 2026): of one minute's, no more than three times a day's number get this far, those that fail counted too. Each caller has its own count: one key's requests never keep an owner from adding somebody.
+ */
+export async function quotaRefusal(sql: Sql, c: Pick<Caller, "tenantId" | "purpose"> & { principal?: string }, route: string, params: readonly string[], now: Date): Promise<string | null> {
+  const why = await rowsRefusal(sql, c, route, params, now);
+  if (why || (route !== PEOPLE_ROUTE && !KEY_ROUTES.has(route)) || c.purpose === "recovery" || c.purpose === "first-owner") return why;
+  const [what, most] = route === PEOPLE_ROUTE ? ["people", QUOTA.people_day] : ["keys", QUOTA.keys_day], minute = Math.floor(now.getTime() / 60_000) * 60;
+  return (await bump(sql, `quota-${what}:${c.tenantId}:${c.principal ?? ""}`, minute, 1)) > 3 * most * ((await timesOf(sql, c.tenantId, now)) ?? 1) ? `your company made many ${what} at once; wait a minute and go on` : null;
+}
+const timesOf = async (sql: Sql, tenantId: string, now: Date): Promise<number | undefined> => (await sql.first<{ times: number }>("SELECT times FROM company_quotas WHERE tenant_id = ? AND id = 'main' AND until > ?", [tenantId, now.toISOString()]))?.times;
+async function rowsRefusal(sql: Sql, c: Pick<Caller, "tenantId" | "purpose">, route: string, params: readonly string[], now: Date): Promise<string | null> {
   if ((route !== PEOPLE_ROUTE && route !== INVITE_ROUTE && !KEY_ROUTES.has(route)) || c.purpose === "recovery" || c.purpose === "first-owner") return null;
   await table(sql);
   const day = `${now.toISOString().slice(0, 10)}T00:00:00.000Z`, again = new Date(Date.parse(day) + 86_400_000).toISOString().slice(0, 10), T = c.tenantId;
-  const times = (await sql.first<{ times: number }>("SELECT times FROM company_quotas WHERE tenant_id = ? AND id = 'main' AND until > ?", [T, now.toISOString()]))?.times ?? 1;
+  const times = (await timesOf(sql, T, now)) ?? 1;
   const count = async (q: string, p: (string | number)[]): Promise<number> => (await sql.first<{ n: number }>(q, p))?.n ?? 0;
   const tomorrow = (what: string): string => `your company made ${what} today, which is the most in one day. You can go on from ${again} (UTC). Do you need more now? Ask Purser`;
   if (route === PEOPLE_ROUTE) {

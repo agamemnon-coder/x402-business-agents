@@ -131,7 +131,7 @@ try {
   // The page, and Home, send her to the one invoice her first signature pays at once.
   const start = await page.locator("#sbx-first").getAttribute("href");
   await go("overview", "#td-welcome"); await seen("04a-home-start");
-  ok(!!start && await page.locator("#td-welcome a").getAttribute("href") === "#/welcome", `after generating there is one to sign (${start}), and Home leads back to the first steps`);
+  ok(!!start && await page.locator("#td-welcome").getAttribute("href") === "#/welcome", `after generating there is one to sign (${start}), and Home leads back to the first steps`);
   await go("invoices", "a[href^='#/invoices/AP-']"); await seen("04-invoices");
   const one = async (status: string) => (await c.env.sql.first<{ id: string }>("SELECT id FROM invoices WHERE tenant_id = ? AND status = ? AND invoice_no <> '2026-0412' ORDER BY id LIMIT 1", [t.id, status]))?.id;
   const held = await one("needs_review");
@@ -179,7 +179,7 @@ try {
   ok(stood === await beside() && stood !== "0", `the number beside Invoices is right at once: ${stood}, and ${await beside()} read afresh`);
   ok(await paidInLedger() === 1, "it is not paid in the waiting time");
   await go("overview", "main .card, main h1"); await seen("08-home");
-  const row = page.locator("#td-need .td-r", { has: page.locator(`a[href='#/invoices/${ready}']`) });
+  const row = page.locator("#td-need :is(.td-r, .sg)", { has: page.locator(`a[href='#/invoices/${ready}']`) });
   ok(await row.count() === 1 && W.tap.test(await row.innerText()), "home asks for it, and says it is signed");
 
   // 5. A question, answered from her own books.

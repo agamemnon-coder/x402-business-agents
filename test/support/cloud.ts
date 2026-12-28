@@ -357,3 +357,8 @@ export function usedMeanwhile(c: Pick<TestCloud, "env">, table = "credentials"):
   sql.batch = async (s) => { await step(s.map((x) => x.sql)); return batch(s); };
   return () => done;
 }
+
+/** A company that gave an agent a passport once: only such a one answers on the public agent addresses (cloud/src/agentPassRoutes.ts companyBySlug). */
+export const gavePassport = (c: TestCloud, slug: string): Promise<unknown> => c.env.sql.run(
+  `INSERT INTO agent_passports (tenant_id, passport_id, sha256, agent_id, body_json, company_sig_json, cfo_sig_json, issued_at, issued_by) SELECT id, 'ap_earlier' || slug, ?, 'earlier', '{}', '{}', '{}', ?, 'test' FROM tenants WHERE slug = ?`,
+  ["e".repeat(64), c.clock.now.toISOString(), slug]);

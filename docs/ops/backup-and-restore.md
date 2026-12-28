@@ -134,7 +134,7 @@ Since 5 December (`src/ops/offsiteBackup.ts`; [runbook.md](../runbook.md#recover
 | Store | Command | Where it goes |
 |---|---|---|
 | The runner's ledger | `npm run backup:offsite -- ledger --to <owner.pub>` (the runner's scheduler, nightly) | The second location: `PURSER_BACKUP_DEST` (https PUT/GET) or `--dest dir:<path>` outside any repository |
-| Purser Cloud's D1 (purser-cloud and purser-try, a job each) | `offsite-backup.yml`, nightly: `wrangler d1 export`, then `npm run backup:offsite -- d1` | The same |
+| Purser Cloud's D1 (purser-cloud and purser-try, a job each) | `offsite-backup.yml`, nightly, on `main` only: `wrangler d1 export` with the Cloudflare token alone, then `npm run backup:offsite -- d1` without it | The same |
 | D1 in place, to a minute | `npm run cloud:time-travel -- restore …` (the undo bookmark first; production only with `--confirm <name>` and `--keys-file <new file>`: `tenant_deks`, `sealed_files` and `engine_file_keys` are copied there first and put back after; delete the file once the restore is checked) | Cloudflare's Time Travel window |
 
 **How long.** The nightly job writes a new copy every night. That is a sealed off-site copy of everything in the database,

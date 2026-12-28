@@ -18,7 +18,7 @@ export interface SendEmailBinding {
 export const PILOT_MAIL_ENV = { binding: "PILOT_EMAIL", to: "PILOT_EMAIL_TO", from: "PILOT_EMAIL_FROM" } as const;
 export const PILOT_MAIL_FROM_DEFAULT = "pilot@purseragent.com";
 /** A plain address: no name, no angle brackets, no spaces, commas or line breaks (nothing a header could be built from). */
-export const ADDRESS = /^[A-Za-z0-9._%+-]{1,64}@(?:[A-Za-z0-9-]{1,63}\.){1,8}[A-Za-z]{2,24}$/;
+export const ADDRESS = /^[A-Za-z0-9._%+'-]{1,64}@(?:[A-Za-z0-9-]{1,63}\.){1,8}[A-Za-z]{2,24}$/;
 
 export type PilotMailSend = (n: Notice) => Promise<Delivery>;
 

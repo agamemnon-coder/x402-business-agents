@@ -225,8 +225,9 @@ describe("what one person made less strict (cloud/src/consoleWait.ts)", () => {
     const run = open<(breach: unknown, waits: boolean) => FakeElement[]>("((b,x)=>{const w=el('div','');w.id='td-waiting';return todayTop({role:'owner',scopes:['admin'],tenant:{name:'Northwind',sandbox:true}},[],null,{now:new Date(),breach:b,waits:x?w:null,box:{time:null,claude:null}}).now})");
     const breach = { text: "Data breach: 52 hours left to report it" }, unread = { text: "We could not see whether a data breach is open.", unread: true };
     for (const [b, w] of [[null, false], [null, true], [breach, false], [breach, true], [unread, true]] as const) {
-      const out = run(b, w), head = out.findIndex((x) => x.className.split(" ").includes("td-h")), way = out.findIndex((x) => x.id === "td-welcome");
-      expect(head).toBeGreaterThanOrEqual(0); expect(way, JSON.stringify([b, w])).toBe(head + 1);
+      const out = run(b, w), head = out.findIndex((x) => x.className.split(" ").includes("td-h")), way = out.findIndex((x) => [x, ...x.descendants()].some((y) => y.id === "td-welcome"));
+      expect(head).toBeGreaterThanOrEqual(0); // Nothing else to do: they are the heading's own button (28 Dec 2026); a breach or its unread clocks as the heading: right under it.
+      expect([head, head + 1], JSON.stringify([b, w])).toContain(way);
       expect(out.flatMap((x) => [x, ...x.descendants()]).filter((x) => ["form", "input"].includes(x.tagName))).toEqual([]);
     }
     expect(page).not.toContain("td-ask");

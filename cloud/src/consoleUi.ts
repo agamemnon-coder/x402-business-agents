@@ -306,7 +306,7 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
   const eng=await engineStatus();let engNow=eng;
   let bank=null;const readBank=async()=>{bank=eng?bankOf(await awxView(true),id):null};
   const [i,ev]=await Promise.all([api('/v1/invoices/'+encodeURIComponent(id)),eng?api('/v1/engine/invoices').catch((e)=>{if(e instanceof Expired)throw e;return null}):null,readBank()]);if(!live())return;
-  title((i.vendor||t('cs.invoice'))+' '+(i.invoice_no||i.id));
+  title(t('cs.invoice')+' '+i.id);${/* The title stays in the browser's history, also after logging out: no supplier in it (28 Dec 2026). */""}
   const back=wlOn()?wlBack():el('a','back',[ic('arrow-left'),' '+pmw('all')]);if(!wlOn())back.href='#/invoices';
   let cur0=i,entries=null;
   const mine=ev&&(ev.items||[]).find((x)=>x.id===id);let req=mine&&mine.proposal||null,evs=null;

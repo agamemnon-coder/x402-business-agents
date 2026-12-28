@@ -1,6 +1,7 @@
 // The hands-on page at /try (cloud/src/tryPage.ts): one page, one script under the console's nonce policy, values put
 // on the page only as text, timers only for the three things that need one, the token read from the fragment and then
 // removed from the address bar, and every word in cloud/src/tryCopy.ts inside each screen's budget.
+import { escapeHtml } from "../src/lib/escapeHtml.js";
 import { REPORT_TO } from "../cloud/src/baseHeaders.js";
 import { readFileSync } from "node:fs";
 import { Script } from "node:vm";
@@ -198,7 +199,7 @@ describe("the page", () => {
     // script, its own words; it is held below, so it is left out here.
     expect(textOutsideTags(withoutBlocks(own, ["script", "style", "title", "svg", "noscript"])).trim().split(/\s+/)).toEqual([COPY.CHROME.brand]);
     const nojs = /<noscript>[\s\S]*?<\/noscript>/.exec(html)![0];
-    expect(nojs).toContain(`<p>${NOSCRIPT_LEAD}</p>`);
+    expect(nojs).toContain(`<p>${escapeHtml(NOSCRIPT_LEAD)}</p>`);
     expect(nojs).toContain(`<a href="${FILM_URL}" target="_blank" rel="noopener">Watch the demo video</a>`);
     for (const fact of ["Bergtex Textil GmbH", "BTX-2026-21", "EUR 1,850.00"]) expect(nojs).toContain(fact);
     expect(html.indexOf("<noscript>")).toBeGreaterThan(html.indexOf('<main id="main">'));

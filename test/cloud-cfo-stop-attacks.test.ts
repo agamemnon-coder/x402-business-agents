@@ -90,7 +90,8 @@ describe("the CFO's passkey still counts", () => {
     await planted(puppet.id, cfo.passkey.credential_id);
     for (const slug of ["shell-one", "shell-two"]) {
       const B = await c.tenant(slug), p = await addPerson(c, slug, B.session, "cfo", "Shell CFO");
-      await addPasskey(c, slug, B.session, p.id, copy());
+      // Not in a company of their own either (28 Dec 2026): an id belongs to one key, in every company.
+      await expect(addPasskey(c, slug, B.session, p.id, copy())).rejects.toThrow(/already enrolled/);
     }
     expect((await stop(cfo.passkey)).json).toEqual({ removal: true, keys: 0 });
     // The copies stop nothing here.

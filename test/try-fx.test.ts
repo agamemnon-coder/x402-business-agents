@@ -66,7 +66,7 @@ describe("the key: Max's scoped sandbox key, set by Max, never by the repo", () 
     }
     expect(readFileSync(join(root, "worker/wrangler.jsonc"), "utf8")).not.toMatch(/AIRWALLEX_(CLIENT_ID|API_KEY)/);
     // The deploy script puts exactly one secret: the relay's token.
-    expect(readFileSync(join(root, "src/cli/relay-deploy.ts"), "utf8").match(/\["secret", "put", "([A-Z_]+)"\]/g)).toEqual(['["secret", "put", "RELAY_TOKEN"]']);
+    expect(readFileSync(join(root, "scripts/deploy.ts"), "utf8").match(/"secret", "put", "([A-Z_]+)"/g)).toEqual(['"secret", "put", "RELAY_TOKEN"']);
   });
 
   // The same guard for two more names: the Anthropic key is a Worker secret Max sets himself, and Alta's keyed RPC URL
@@ -90,7 +90,7 @@ describe("the key: Max's scoped sandbox key, set by Max, never by the repo", () 
       expect({ f: f.slice(root.length), sets }).toEqual({ f: f.slice(root.length), sets: [] });
     }
     expect(readFileSync(join(root, "worker/wrangler.jsonc"), "utf8")).not.toMatch(new RegExp(name));
-    expect(readFileSync(join(root, "src/cli/relay-deploy.ts"), "utf8")).not.toMatch(new RegExp(name));
+    expect(readFileSync(join(root, "scripts/deploy.ts"), "utf8")).not.toMatch(new RegExp(name));
   });
 
   it("the Worker reads the key from its secrets only, and only into the quote client", () => {

@@ -21,7 +21,7 @@ export async function approvalPageRecord(o: { client?: string; css?: string } = 
   const relay = (name: "approve" | "enrol" | "policy", path: string) => ({ name, path, served_by: "relay" as const, sha256: sha256Hex(phone[name].page), csp: phone[name].csp, build: phone[name].build });
   // The console as it is served: a document that names each of its files with the SHA-384 the browser checks, so its hash
   // covers them all (cloud/src/parts/page.ts).
-  const cfg = { ...EXAMPLE, mailDomain: "", engine: true, trial: false, idps: [], guest: false, tells: { email: false, push: false } };
+  const cfg = { ...EXAMPLE, mailDomain: "", engine: true, trial: false, idps: [], guest: false, tells: { email: false, push: false }, version: "dev" };
   const console = normaliseConsole(await portalPage(NONCE_PLACEHOLDER, JSON.stringify(cfg), (n) => consolePage(n, cfg)), `${consoleCsp(NONCE_PLACEHOLDER)}; ${REPORT_TO}`);
   const screen = normaliseConsole(approveViewPage(NONCE_PLACEHOLDER, EXAMPLE), `${approveViewCsp(NONCE_PLACEHOLDER)}; ${REPORT_TO}`);
   return {
