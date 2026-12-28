@@ -62,7 +62,7 @@ async function pilot(o: { n: number; calm?: boolean; width?: number; height?: nu
   await page.exposeFunction("__file", (k: number) => { filed.push(k); return new Promise((res) => waiting.set(k, res)); });
   const answer = (k: number, payable: boolean, status = payable ? "ready" : "blocked") => { waiting.get(k)!({ doc: doc(k), invoice: { id: `AP-000${k}`, status, payable } }); waiting.delete(k); };
   const start = (stay: boolean) => page.evaluate(`window.__out = null; void liveRun({ stay: ${stay}, plan: async () => ({ next: 1000, items: ${JSON.stringify(planned(o.n).map((p) => ({ ...p, you: p.total === "655.34" })))} }), file: (i) => window.__file(i.k), done: async (r) => { window.__done = r.length } }).then((r) => { window.__out = r.length }, (e) => { window.__out = String(e) })`);
-  const text = async () => (await page.locator("dialog.lvs .lv-t").innerText()).replace(/\s+/g, " "), got = () => page.locator(".lv-pp.at-on .got").count(), meter = async (n: number) => (await page.locator(".lv-m b").nth(n).innerText());
+  const text = async () => (await page.locator("dialog.lvs .lv-t").innerText()).replace(/\s+/g, " "), got = () => page.locator(".lv-pp.at-on .got").count(), meter = async (n: number) => (await page.locator(".lv-m b").nth(n).textContent());
   const shot = async (name: string) => { if (shots) { await page.waitForTimeout(350); await page.screenshot({ path: join(shots, `${name}.png`) }); } };
   // The page's own policy allows no eval in it, so what is waited for is asked from outside.
   const until = async (f: string, ms = 6_000) => { for (const end = Date.now() + ms * SLOW; Date.now() < end; await page.waitForTimeout(25)) if (await page.evaluate(`!!(${f})`)) return true; return false; };
@@ -78,7 +78,7 @@ try {
     await p.start(false); await p.until("!!document.querySelector('.lv-pp.at-on [data-f=total]')");
     ok(/304\.92/.test(await p.page.locator(".lv-pp.at-on [data-f=total]").innerText()) && /3000/.test(await p.page.locator(".lv-pp.at-on [data-f=iban]").innerText()), "the paper says what will be filed");
     await p.page.waitForTimeout(700);
-    ok(await p.meter(0) === "0" && await p.meter(1) === "0" && await p.got() === 0 && await p.page.locator(".lv-l li").count() === 0, "nothing happened yet: no token, no call, no field, no step");
+    ok(await p.meter(0) === "0" && await p.meter(1) === "0" && !/tokens/.test(await p.text()) && await p.got() === 0 && await p.page.locator(".lv-l li").count() === 0, "nothing happened yet: no token, no call, no field, no step");
     p.say("ap.filed", `ap.${doc(1)}`, { doc: doc(1), key: "p-1", pages: 1, words: 96, ms: 164 }); p.say("claude.asking", `ap.read:${doc(1)}`, { role: "reader" });
     await p.until("document.querySelectorAll('.lv-l li').length === 2"); const a = await p.text();
     ok(/1 page, 96 words/.test(a) && /Claude reads the invoice/.test(a) && /Claude reads it/.test(a) && await p.meter(0) === "0" && await p.meter(1) === "1" && await p.got() === 0, `asked: one call, and no token before it ended (${a})`); await p.shot("one-read");
