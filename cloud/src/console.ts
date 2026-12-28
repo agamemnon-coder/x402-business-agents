@@ -2835,7 +2835,8 @@ async function route(){
     ${/* The phone ping's link to an agent ask: kept in this tab, so Face ID's sign-in opens the ask (./sessionWarn.ts). */""}
     if(!S&&path==='/passports'&&/^ask_[0-9a-f]{32}$/.test(q.get('ask')||'')){try{sessionStorage.setItem(RETURN_KEY,JSON.stringify({hash:'#/passports?ask='+q.get('ask'),slug:'*',at:Date.now()}))}catch(e){}}
     if(!S)return go('#/sign-in');
-    if(path==='/'||path==='')return go('#/overview');
+    ${/* Not when somebody went on meanwhile: that page's own event is on its way. */""}
+    if(path==='/'||path===''){if((location.hash||'#/')===h)go('#/overview');return}
     ${/* 11 Dec: which pages this person opens, counted in this browser only (consoleOverviewPlus.ts wgUse): the Overview's quick links. */""}
     if(ME&&typeof wgUse==='function'&&/^\/[a-z-]{2,20}$/.test(path))wgUse(ME,'p:'+path);
     ${/* Back from Airwallex's or Moneybird's consent screen (GET /v1/connect/{provider}/callback put the code here, in the
