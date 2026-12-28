@@ -105,7 +105,7 @@ function access(o: { refuse?: CappedReason; refuseSpare?: CappedReason; micros?:
   return { access: a, log };
 }
 
-function host(claude?: ClaudeAccess, opts: { earlyPayer?: boolean; aloneLimit?: { currency: "EUR"; amount: string } } = {}) {
+function host(claude?: ClaudeAccess, opts: { earlyPayer?: boolean; earlyPayerWaitMs?: number; aloneLimit?: { currency: "EUR"; amount: string } } = {}) {
   const db = openDb(":memory:");
   const docs = new Map<string, Buffer>();
   useDocStore(db, { put: (sha, b) => { docs.set(`mem:${sha}`, Buffer.from(b)); return `mem:${sha}`; }, get: (p) => docs.get(p)! });
@@ -114,7 +114,7 @@ function host(claude?: ClaudeAccess, opts: { earlyPayer?: boolean; aloneLimit?: 
   const h = new EngineHost({
     db, reader: parserOnly, rails: { rail: bank, sim: bank }, afterMoney: () => store.save(bankToText(bank)),
     rp: { rpId: "engine.example.invalid", origin: "https://engine.example.invalid" }, company: { name: "Agents Test Co", lang: "en" }, vault: null, feed: null,
-    ...(claude ? { claude } : {}), ...(opts.earlyPayer ? { earlyPayer: true } : {}), ...(opts.aloneLimit ? { aloneLimit: opts.aloneLimit } : {}),
+    ...(claude ? { claude } : {}), ...(opts.earlyPayer ? { earlyPayer: true } : {}), ...(opts.earlyPayerWaitMs !== undefined ? { earlyPayerWaitMs: opts.earlyPayerWaitMs } : {}), ...(opts.aloneLimit ? { aloneLimit: opts.aloneLimit } : {}),
   });
   return { db, host: h, bank };
 }
@@ -450,11 +450,11 @@ describe("the Payer, early (speed, 13 Nov)", () => {
     expect(up.invoice).toMatchObject({ status: "ready", payable: true });
     const before = { audit: count(db, "audit_log"), snapshots: count(db, "balance_snapshots"), quotes: count(db, "fx_quotes"), invoices: count(db, "invoices"), bankQuotes: bank.quotes.size };
     await h.earlySettled();
-    // Its own reservation, with room to spare; the plan was only read: the one new row is the agent's run.
+    // Its own reservation, with room to spare; the plan was only read: the new rows are the agent's own.
     expect(log.spare).toBe(1);
     expect(log.settled).toHaveLength(2);
     const added = db.prepare("SELECT actor, event FROM audit_log WHERE seq > ? ORDER BY seq").all(before.audit) as { actor: string; event: string }[];
-    expect(added.every((r) => r.actor === "payer" && (r.event === "agent.tool" || r.event === "agent.run"))).toBe(true);
+    expect(added.every((r) => r.actor === "payer" && (r.event === "agent.tool" || r.event === "agent.run" || r.event === "claude.asking"))).toBe(true);
     expect(added.at(-1)).toEqual({ actor: "payer", event: "agent.run" });
     expect({ audit: count(db, "audit_log") - added.length, snapshots: count(db, "balance_snapshots"), quotes: count(db, "fx_quotes"), invoices: count(db, "invoices"), bankQuotes: bank.quotes.size }).toEqual(before);
     expect(payerCalls(s.seen)).toBeGreaterThan(0);
@@ -487,25 +487,91 @@ describe("the Payer, early (speed, 13 Nov)", () => {
     expect(decided(db, "ap.payer_proposed")[0]!.fields).not.toHaveProperty("early");
   });
 
-  it("not finished when Pay comes: Pay runs the Payer itself and files as before", async () => {
+  /** An invoice filed, with the early Payer's first call out and unanswered; release() lets it go on, or fail. */
+  async function underWay(earlyPayerWaitMs?: number) {
     const s = standInClaude();
-    let release: () => void = () => undefined;
-    const gate = new Promise<void>((r) => { release = r; });
-    let held = true;
+    let release: (fails?: boolean) => void = () => undefined;
+    const gate = new Promise<void>((ok, no) => { release = (fails) => (fails ? no(new Error("the stand-in fell over")) : ok()); });
     let waiting = 0;
     const slow = { beta: { messages: { create: async (r: Req) => {
-      if (held && (r.tools ?? []).some((t) => t.name === "propose_payment")) { waiting++; await gate; }
+      if (!waiting && (r.tools ?? []).some((t) => t.name === "propose_payment")) { waiting++; await gate; }
       return (s.client.beta.messages.create as unknown as (x: Req) => Promise<unknown>)(r);
     } } } } as unknown as Anthropic;
-    const { access: a } = access({ client: slow });
-    const { db, host: h } = host(a, { earlyPayer: true });
+    const { access: a, log } = access({ client: slow });
+    const { db, host: h, bank } = host(a, { earlyPayer: true, ...(earlyPayerWaitMs !== undefined ? { earlyPayerWaitMs } : {}) });
     await h.seed();
     const up = await h.upload({ bytes: await pdfOf(EN), filename: "bergtex.pdf" });
-    // The early Payer's call is out and unanswered when Pay comes.
     for (let i = 0; i < 50 && waiting === 0; i++) await new Promise((r) => setTimeout(r, 1));
     expect(waiting).toBe(1);
-    held = false;
-    const p = await h.propose(up.invoice!.id);
+    return { db, h, bank, log, release, id: up.invoice!.id, runs: () => decided(db, "agent.run").filter((r) => r.fields.agent === "payer").length };
+  }
+  const soon = (ms = 60) => new Promise((r) => setTimeout(r, ms));
+
+  it("under way when Pay comes: Pay waits for that answer, and there is no second run", async () => {
+    const { db, h, log, release, id, runs } = await underWay();
+    let answered = false;
+    const paying = h.propose(id).then((p) => { answered = true; return p; });
+    await soon();
+    // Nothing is filed, and no budget for Pay's own run is reserved, before that answer is in.
+    expect({ answered, reserved: log.reserved, filed: count(db, "proposals") }).toEqual({ answered: false, reserved: 2, filed: 0 });
+    release();
+    expect(await paying).toMatchObject({ ok: true, proposal: { status: "PENDING_APPROVAL" } });
+    expect(decided(db, "ap.payer_proposed")[0]!.fields).toMatchObject({ source: "claude", early: true });
+    expect(runs()).toBe(1);
+    await h.earlySettled();
+  });
+
+  it("the case changed while it was under way: its answer is not used, and the Payer proposes again on Pay's own plan", async () => {
+    const { db, h, bank, release, id, runs } = await underWay();
+    const paying = h.propose(id);
+    bank.bal.EUR.availableCents += 12_345;
+    release();
+    expect(await paying).toMatchObject({ ok: true });
+    expect(decided(db, "ap.payer_proposed")[0]!.fields).not.toHaveProperty("early");
+    expect(runs()).toBe(2);
+  });
+
+  it("another version of the invoice, before Pay or during the wait: the run under way is not used", async () => {
+    for (const when of ["before", "during"] as const) {
+      const { db, h, release, id, runs } = await underWay();
+      const change = () => db.prepare("UPDATE ap_invoices SET updated_at = ? WHERE id = ?").run("2026-01-02T03:04:05.000Z", id);
+      if (when === "before") change();
+      const paying = h.propose(id);
+      if (when === "during") { await soon(); change(); release(); }
+      expect(await paying, when).toMatchObject({ ok: true });
+      expect(decided(db, "ap.payer_proposed")[0]!.fields, when).not.toHaveProperty("early");
+      release();
+      await h.earlySettled();
+      await soon(20);
+      expect(runs(), when).toBe(2);
+    }
+  });
+
+  it("the run under way fails: Pay runs the Payer itself", async () => {
+    const { db, h, release, id } = await underWay();
+    const paying = h.propose(id);
+    await soon();
+    release(true);
+    expect(await paying).toMatchObject({ ok: true, proposal: { status: "PENDING_APPROVAL" } });
+    expect(decided(db, "ap.payer_proposed")[0]!.fields).toMatchObject({ source: "claude" });
+    expect(decided(db, "ap.payer_proposed")[0]!.fields).not.toHaveProperty("early");
+  });
+
+  it("somebody stops the payments while Pay waits: it waits no longer", async () => {
+    const { db, h, release, id } = await underWay(60_000);
+    const paying = h.propose(id);
+    await soon();
+    const stop = h.emergencyStop(true);
+    await paying;
+    expect(await stop).toMatchObject({ ok: true });
+    expect(decided(db, "ap.payer_proposed").every((r) => !("early" in r.fields))).toBe(true);
+    release();
+    await h.earlySettled();
+  });
+
+  it("not finished in time: Pay runs the Payer itself and files as before", async () => {
+    const { db, h, release, id } = await underWay(30);
+    const p = await h.propose(id);
     expect(p).toMatchObject({ ok: true, proposal: { status: "PENDING_APPROVAL" } });
     const [payer] = decided(db, "ap.payer_proposed");
     expect(payer!.fields.source).toBe("claude");

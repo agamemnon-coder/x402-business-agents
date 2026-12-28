@@ -396,8 +396,10 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     guardPaused: async () => frozenForRows(host.guardPaused(), otherLedger),
     alarmPause: async (a) => host.alarmPause(a),
     sync: async () => kept(host.sync()),
+    syncBeside: async () => kept(host.syncBeside()),
     ...books.actions(host),
     events: async (after, limit) => host.events(after, limit),
+    newestEvent: async () => host.newestEvent(),
     vaultFiles: async () => host.vaultFiles(),
     vaultFile: async (path) => host.vaultFile(path),
     forgetPasskey: async (person, o) => host.forgetPasskey(person, o),
@@ -546,7 +548,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   const keyModels = cloudKeyModels({ db, sql, tenantId, notice, otherLedger });
   const lists = { ensure: async () => { await sanctions.ensure(); await keyModels.ensure(); } };
   const screened = withEngineFiles(withSanctionsList(restart, lists), companyFiles);
-  return { api: withEngineFiles(withSanctionsList(canaryReporting(endMirroring(revocationMirroring(stopMirroring(keyLogging(anchoring(api, checkpoints), keyLog), { sql, tenantId, at: () => ({ db, stops: keptStops.known }) }), { db: () => db, sql, tenantId, known: () => keptRevocations.known, held: () => keptRevocations.held }), { sql, tenantId, at: () => ({ db, ended: keptEnds.known }) }), { db, sql, tenantId, state }), lists), companyFiles), resume: screened.resume, pending: () => host.resumable(), reconcile: screened.reconcile, reconcilable: () => acts.reconcilable(), settleLeft: screened.settleLeft, unsettled: () => host.unsettled(), readAgain: screened.readAgain, readAgainAt: () => host.readAgainAt() };
+  return { api: withEngineFiles(withSanctionsList(canaryReporting(endMirroring(revocationMirroring(stopMirroring(keyLogging(anchoring(api, checkpoints), keyLog), { sql, tenantId, at: () => ({ db, stops: keptStops.known }) }), { db: () => db, sql, tenantId, known: () => keptRevocations.known, held: () => keptRevocations.held }), { sql, tenantId, at: () => ({ db, ended: keptEnds.known }) }), { db, sql, tenantId, state }), lists), companyFiles), resume: screened.resume, pending: () => host.resumable(), reconcile: screened.reconcile, reconcilable: () => acts.reconcilable(), settleLeft: screened.settleLeft, unsettled: () => host.unsettled(), readAgain: screened.readAgain, notesSettled: () => host.notesSettled(), readAgainAt: () => host.readAgainAt() };
 }
 
 /** Claude under the caps when the Worker says so (ENGINE_CLAUDE "on"); otherwise nothing, and the parser reads. */

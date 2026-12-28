@@ -24,6 +24,8 @@ import { feeReserveFor } from "../payouts/plan.js";
 import { readIsAi } from "../lib/aiMark.js";
 import { toCents } from "../lib/money.js";
 import { limitRule, payableAccount, statusOf, type Finding } from "../ap/checkerCore.js";
+import type { NoteBehind } from "../ap/review.js";
+import { supplierChecks } from "../ap/passedChecks.js";
 import { CFO_FINDINGS } from "../policy/simulate.js";
 import { aloneLimit, fxMarkupLimitBps, getSetting, setSetting } from "../world/settings.js";
 import { setSystemDefaultAloneLimit, TRIAL_DEFAULT_LABEL } from "../policy/aloneLimit.js";
@@ -120,6 +122,7 @@ import { sandboxEml, sandboxPdf, senderAuthOf } from "./sandboxDocs.js";
 import { fileNameOf, totalOf, type SandboxInvoice } from "../sandbox/generator.js";
 import { endAgreed, openAgreed, recordedAsAgreed, startAgreed, type AgreedStart } from "../policy/agreedStart.js";
 import { practiceLimitInForce, switchPracticeLimitOff, switchPracticeLimitOn } from "../policy/practiceAlone.js";
+import { oneCouldSign, recordOneSigns, stillOne, type TestSupplier } from "../policy/testSupplier.js";
 import { PRACTICE_MADE, practiceFirst, practiceNowIfSigned, recordPracticeMade, recordPracticePlanned } from "../policy/practiceNow.js";
 /** An A2A task's document key (cloud/src/a2aCounterparty.ts): a2a-<task id>, printed into its PDF (./sandboxDocs.ts). */
 const A2A_DOC_KEY = /^a2a-tsk_[0-9a-f]{32}$/;
@@ -240,6 +243,8 @@ export interface EngineDeps {
    * uses that answer when its plan is the same case (startEarlyPayer). Default false; the cloud's Worker turns it on.
    */
   earlyPayer?: boolean;
+  /** How long Pay waits for an early Payer that is under way on this very invoice before it runs its own (takeEarlyPayer). Default: EARLY_PAYER_WAIT_MS. */
+  earlyPayerWaitMs?: number;
   /**
    * The hands-on demo (try-fixes, 13 Nov): the test company starts with one invoice already paid, the PDF of the sample
    * keyed `paid` (a supplier's earlier invoice), so the two duplicate samples meet a paid original and are caught.
@@ -384,6 +389,8 @@ export interface ProposalView {
   cosigned_by?: string[];
   /** While it waits for a signature: one person is not enough for it (src/policy/fourEyes.ts), so a page can say so before the first one signs. */
   needs_two?: true;
+  /** 28 Dec 2026: a new supplier with a word to read beyond what every new supplier's terms say: no page goes on to the passkey by itself. */
+  read_first?: true;
   /** The signed batch this payment is a line of: it runs, is held and is let go with it. */
   batch?: string;
   /** The waiting batch this payment is in: it is signed or cancelled only as that batch, never on its own. */
@@ -572,6 +579,13 @@ export interface InvoiceView {
   /** 23 Dec 2026: a practice invoice Purser made itself (src/policy/practiceNow.ts PRACTICE_MADE), never one a person brought in. */
   practice?: true;
   /**
+   * 28 Dec 2026: on an invoice that waits for a new supplier, what putting that supplier on file takes, said before a person
+   * starts. test_account: a sandbox company's published test IBAN, behind which there is nobody to call. two_people: the
+   * company's rule asks two people to sign it (src/policy/fourEyes.ts). proposal: the request that waits for a signature
+   * already. To show only: the routes and the guard decide, as before.
+   */
+  new_supplier?: { test_account: boolean; two_people: boolean; proposal: ProposalView | null };
+  /**
    * 21 Dec 2026 (the pilot in 5 minutes, cloud/src/try/pilotFive.ts): a sandbox company's own invoice shows the last
    * four characters of the account it names, never the whole IBAN, so its visitor knows which invoice is which.
    */
@@ -615,14 +629,7 @@ const HELD: ReadonlySet<string> = new Set(["needs_review", "needs_vendor", "bloc
 const UNOPENED: FindingView = { level: "block", code: "reading_unopened", message: "what was read of this invoice is kept encrypted and does not open now: no payment of it is filed until it does. A payment filed before goes by its own signed terms. Its amount and supplier are shown as they were filed" };
 
 /** The checks examine() (src/ap/checkerCore.ts) ran on an invoice that left no finding: InvoiceView.checks_passed. */
-function checksPassed(inv: ApInvoiceRow): NonNullable<InvoiceView["checks_passed"]> {
-  if (inv.unopened) return [];
-  const codes = new Set(inv.findings.map((f) => f.code));
-  const out: NonNullable<InvoiceView["checks_passed"]> = [];
-  if (inv.vendor && inv.invoice_no && !["duplicate", "possible_duplicate", "rejected_before", "negotiated_before", "direct_debit", "old_invoice", "rejected_renumbered", "credited_by_note"].some((c) => codes.has(c))) out.push("not_paid_before");
-  if (inv.vendor && payableAccount(inv.reading) !== null && !codes.has("possible_fraud") && !codes.has("new_supplier") && !codes.has("account_denied") && !codes.has("account_denied_before")) out.push("bank_on_file", "known_supplier");
-  return out;
-}
+const checksPassed = (inv: ApInvoiceRow): NonNullable<InvoiceView["checks_passed"]> => (inv.unopened ? [] : supplierChecks(inv, new Set(inv.findings.map((f) => f.code))));
 
 /** Where things stand after the payments were followed, booked, archived and fed. */
 export interface Settled {
@@ -853,6 +860,11 @@ const allInvoices = (r: IngestResult): ApInvoiceRow[] =>
 /** Documents filed beside each other: where the group starts in the queue, how many are open, and what came in ready to pay. */
 interface Beside { start: Promise<unknown>; open: number; end: () => void; ready: string[] }
 
+
+/** How long Pay waits for an early Payer under way: about one run of it (each turn some seconds); after that it asks itself. */
+const EARLY_PAYER_WAIT_MS = 15_000;
+/** One early Payer: the invoice's row as it began (of), whether Claude was asked, and its answer once it is done. */
+interface EarlySlot { of: string; asked: boolean; done: boolean; value: EarlyPayer | null; settled: Promise<void> }
 export class EngineHost {
   private readonly deps: EngineDeps;
   /** The end of the last write: the next one starts after it. */
@@ -861,7 +873,7 @@ export class EngineHost {
   private group: Beside | null = null;
   private heldIds = new Set<string>();
   /** The Payer's early answers, by invoice, while they are worked out and once they are (startEarlyPayer). */
-  private early = new Map<string, { done: boolean; value: EarlyPayer | null; settled: Promise<void> }>();
+  private early = new Map<string, EarlySlot>();
 
   /** Security keys switched off as this engine opened, or at an earlier open the owners were not told of, and what they signed that went back (22 Dec 2026): the cloud tells every owner, then says so (stoppedAtOpenTold). */
   readonly stoppedAtOpen: { keys: string[]; voided: string[] };
@@ -944,17 +956,34 @@ export class EngineHost {
     }
     const g = this.group;
     g.open++;
+    this.besideOpen++;
     const run = g.start.then(() => fn(g));
     const left = (): void => {
+      this.besideOpen--;
       if (--g.open > 0) return;
       if (this.group === g) this.group = null;
       g.end();
       // After those of the group before it: two at a time in all, and earlySettled() waits for every one.
-      const next = (): Promise<void> => this.earlyPayers(g.ready);
+      // And after the group's notes, whose reservations are still open: it would find no room beside them.
+      const next = (): Promise<void> => this.notesPaid.then(() => this.earlyPayers(g.ready));
       this.earlies = this.earlies.then(next, next);
     };
     run.then(left, left);
     return run;
+  }
+
+  /** Practice invoices asked for and not done yet, over every group. */
+  private besideOpen = 0;
+  /** A sync that waits for its turn, asked for by syncBeside: shared by those who ask before it begins. */
+  private quiet: Promise<Settled> | null = null;
+  /**
+   * The read model fed after a practice invoice filed one at a time (28 Dec 2026, POST /v1/sandbox/generate { at }). While
+   * others of them are still being read it answers at once: a sync is an action like any other, so it would wait for all of
+   * them, and what is asked next would wait behind it. Whoever ends last asks for the sync, once for all of them.
+   */
+  syncBeside(): Promise<Settled | null> {
+    if (this.besideOpen > 0) return Promise.resolve(null);
+    return this.quiet ??= this.act(() => { this.quiet = null; return this.settle(null); });
   }
 
   private earlies: Promise<void> = Promise.resolve();
@@ -1067,7 +1096,10 @@ export class EngineHost {
    */
   // `beside`: other documents are read at the same time, so the ledger's new rows are not this action's alone; its own
   // budget is, and counts every call it sent (a reading at its cost, an agent's turn at its worst case).
-  private async withClaude<T>(task: string, run: (reader: Asker, agents: ActionAgents) => Promise<T>, beside = false): Promise<T> {
+  // 28 Dec 2026: the note on an irregular invoice, and beside a proposal, is asked for behind the action's answer
+  // (`notes`, src/ap/review.ts): on the same reservation, which is settled when the note has come, so the caps and the
+  // cost are what they were. Without Claude there is nothing to wait for, and the note is written as before.
+  private async withClaude<T>(task: string, run: (reader: Asker, agents: ActionAgents, notes?: NoteBehind) => Promise<T>, beside = false): Promise<T> {
     const { db, claude } = this.deps;
     // Task A6: the payables agents run wherever the engine has Claude access that offers them. Refused a reservation
     // (a switch, no key, a cap), they still run, with no client: each writes its run as unavailable and code's own
@@ -1082,13 +1114,37 @@ export class EngineHost {
     }
     const { micros, settle } = got.reservation;
     const budget = actionBudget(micros);
-    const from = lastSeq(db);
+    const from = lastSeq(db), behind: Promise<boolean>[] = [];
+    const notes: NoteBehind = { run: (work) => { behind.push(work.catch(() => false)); }, now: () => this.now() };
     try {
       const about = this.aboutOf(task.slice(task.lastIndexOf(":") + 1));
-      return await run(claude.reader(db, budget, about), { on: agentsOn, client: claude.agents?.(budget, about) ?? null });
+      return await run(claude.reader(db, budget, about), { on: agentsOn, client: claude.agents?.(budget, about) ?? null }, notes);
     } finally {
-      await settle(Math.max(beside ? 0 : claudeCost(db, from), micros - budget.left()));
+      const rows = beside ? 0 : claudeCost(db, from, true), pay = (): Promise<void> => settle(Math.max(rows, micros - budget.left()));
+      if (behind.length) this.afterNotes(behind, pay); else await pay();
     }
+  }
+
+  private notesOpen = 0;
+  private notesWritten = false;
+  private notes: Promise<unknown> = Promise.resolve();
+  private notesPaid: Promise<unknown> = Promise.resolve();
+  /** The notes of one action that has answered: settled when they have come, and the read model told when the last one open was written. */
+  private afterNotes(behind: readonly Promise<boolean>[], pay: () => Promise<void>): void {
+    this.notesOpen++;
+    const paid = Promise.all(behind).then(async (wrote) => { if (wrote.some(Boolean)) this.notesWritten = true; await pay(); }).catch(() => undefined);
+    const told = paid.then(async () => {
+      if (--this.notesOpen > 0 || !this.notesWritten) return;
+      this.notesWritten = false;
+      // In the queue like every feed: nothing it reads is half done.
+      if (this.deps.feed) await this.act(() => this.tell());
+    }).catch(() => undefined);
+    this.notesPaid = Promise.all([this.notesPaid, paid]);
+    this.notes = Promise.all([this.notes, told]);
+  }
+  /** Waits until every note asked for behind an answer has come, or failed, and the read model was told (tests, and a host that is closing). */
+  async notesSettled(): Promise<void> {
+    for (let seen: Promise<unknown> | null = null; seen !== this.notes;) { seen = this.notes; await seen; }
   }
 
   /**
@@ -1096,7 +1152,7 @@ export class EngineHost {
    * in the background (src/ap/pay.ts earlyPayer: nothing filed, locked or written but the agent's own run), so Pay can
    * read the finished answer instead of asking Claude while the visitor waits. Its Claude calls count against the same
    * caps, under their own reservation, and only with room to spare (cloud/src/engine/spend.ts: never when the day's cap,
-   * the company's or the total is near). Not finished or failed when Pay comes: Pay runs the Payer as before. Outside the
+   * the company's or the total is near). Under way when Pay comes: Pay waits for it (takeEarlyPayer). Failed, or not finished in time: Pay runs the Payer as before. Outside the
    * action queue: it only reads, and its one write (the agent's run row) is a single statement.
    */
   private startEarlyPayer(invoiceId: string): void {
@@ -1106,7 +1162,7 @@ export class EngineHost {
     if (!inv || inv.status !== "ready" || !actionsFor(inv).pay.allowed) return;
     // A company holds at most a few unpaid answers; the oldest goes first.
     if (this.early.size >= 16) this.early.delete(this.early.keys().next().value!);
-    const slot: { done: boolean; value: EarlyPayer | null; settled: Promise<void> } = { done: false, value: null, settled: Promise.resolve() };
+    const slot: EarlySlot = { of: JSON.stringify(inv), asked: false, done: false, value: null, settled: Promise.resolve() };
     this.early.set(invoiceId, slot);
     slot.settled = (async () => {
       try {
@@ -1115,6 +1171,7 @@ export class EngineHost {
         const { micros, settle } = got.reservation;
         const budget = actionBudget(micros);
         let cost = 0;
+        slot.asked = true;
         try {
           slot.value = await earlyPayer(db, rails.rail, invoiceId, this.now(), claude.agents!(budget, this.aboutOf(invoiceId)));
           cost = slot.value?.out.run.costMicros ?? 0;
@@ -1130,12 +1187,24 @@ export class EngineHost {
     })();
   }
 
-  /** The Payer's early answer for Pay, when it is finished; taken once. Not finished: null, and Pay runs the Payer itself. */
-  private takeEarlyPayer(invoiceId: string): EarlyPayer | null {
+  /**
+   * The Payer's early answer for Pay; taken once. While Claude is still at it for exactly this invoice as it stands now,
+   * Pay waits for that answer instead of asking the same a second time (28 Dec 2026: a second run doubled the wait and
+   * the cost). It is no more than an answer that came early: payerGate uses it only when Pay's own plan, made after this,
+   * is the same case, and code enforces it there. null, and Pay runs the Payer itself, as before: nothing was asked yet,
+   * the invoice's row is another one than the run began on (before the wait or after it), the run failed, it took too
+   * long, or somebody stops the payments meanwhile, who waits behind this action. No Claude budget is held while it waits.
+   */
+  private async takeEarlyPayer(invoiceId: string): Promise<EarlyPayer | null> {
     const slot = this.early.get(invoiceId);
     if (!slot) return null;
     this.early.delete(invoiceId);
-    return slot.done ? slot.value : null;
+    if (slot.done) return slot.value;
+    const same = (): boolean => JSON.stringify(apInvoice(this.deps.db, invoiceId)) === slot.of;
+    if (!slot.asked || !same()) return null;
+    const until = Date.now() + (this.deps.earlyPayerWaitMs ?? EARLY_PAYER_WAIT_MS);
+    while (!slot.done && Date.now() < until && this.stopsAsked === 0) await new Promise((r) => setTimeout(r, 25));
+    return slot.done && same() ? slot.value : null;
   }
 
   /** Waits until every early Payer started so far has finished and settled (tests, and a host that is closing). */
@@ -1216,20 +1285,20 @@ export class EngineHost {
   // `source`: where a document filed before came from (filedDoc): an e-mail's PDF is no .eml.
   // `readKey`: the reservation it was first filed under, when that is not its own hash (an e-mail's: its PDFs share the
   // .eml's, kept with each as read_key), so a second reading is the same read of the allowance, not another one.
-  private async ingest(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; source?: IncomingDocument["source"] }, opts: IngestOptions & { practice?: boolean; task?: string; readKey?: string; group?: Beside; carry?: Carry } = {}): Promise<UploadResult> {
+  private async ingest(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; seen_on_device?: string; source?: IncomingDocument["source"] }, opts: IngestOptions & { practice?: boolean; /** Which practice invoice it is, so a page finds it in the events (ap.filed). */ practiceKey?: string; task?: string; readKey?: string; group?: Beside; carry?: Carry } = {}): Promise<UploadResult> {
     const { db } = this.deps;
     const bytes = Buffer.isBuffer(doc.bytes) ? doc.bytes : Buffer.from(doc.bytes.buffer, doc.bytes.byteOffset, doc.bytes.byteLength);
     this.pdfOnly(bytes, doc.filename);
     this.roomFor(sha256(bytes));
-    const { practice, task = practice ? "engine.practice" : "engine.upload", readKey, group, carry, ...inbox } = opts;
+    const { practice, practiceKey, task = practice ? "engine.practice" : "engine.upload", readKey, group, carry, ...inbox } = opts;
     // Its number is held while it is read, so two read beside each other never start on the same one.
     const ids: string[] = [];
     const newId = (): string => { const id = nextApId(db, this.heldIds); this.heldIds.add(id); ids.push(id); return id; };
     const key = readKey ?? sha256(bytes).slice(0, 16);
     const eml = /\.eml$/i.test(doc.filename) || doc.mime === "message/rfc822";
-    const out = await this.withClaude(`${task}:${key}`, (reader, agents) =>
+    const out = await this.withClaude(`${task}:${key}`, (reader, agents, notes) =>
       // Task A6: the Checker decides on the invoice as it is read, and the Coder codes it before its accrual is booked.
-      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true, readsAgain: true, newId, ...(this.deps.maxDocuments === undefined ? {} : { keepsRefused: false as const }), ...(this.deps.keep ? { keep: this.deps.keep } : {}) }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: doc.source ?? (eml ? "email" : "upload"), ...(carry?.mail ? { mail: carry.mail } : {}), ...(carry?.message ? { message: carry.message } : {}), ...(carry?.collects ? { collects: carry.collects } : {}), meta: { ...carry?.meta, ...(typeof doc.sender_auth === "string" ? { sender_auth: doc.sender_auth.slice(0, 200) } : {}), ...(task === "engine.upload" ? {} : { read_task: task }), ...(practice ? { practice: "yes" } : {}), ...(eml ? { read_key: key } : {}) } }, 0, inbox), !!group).finally(() => { for (const id of ids) this.heldIds.delete(id); });
+      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true, readsAgain: true, newId, ...(notes ? { notes } : {}), ...(this.deps.maxDocuments === undefined ? {} : { keepsRefused: false as const }), ...(this.deps.keep ? { keep: this.deps.keep } : {}) }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: doc.source ?? (eml ? "email" : "upload"), ...(carry?.mail ? { mail: carry.mail } : {}), ...(carry?.message ? { message: carry.message } : {}), ...(carry?.collects ? { collects: carry.collects } : {}), meta: { ...carry?.meta, ...(typeof doc.sender_auth === "string" ? { sender_auth: doc.sender_auth.slice(0, 200) } : {}), ...(typeof doc.seen_on_device === "string" ? { seen_on_device: doc.seen_on_device.slice(0, 200) } : {}), ...(task === "engine.upload" ? {} : { read_task: task }), ...(practice ? { practice: "yes" } : {}), ...(practice && practiceKey ? { practice_key: practiceKey.slice(0, 120) } : {}), ...(eml ? { read_key: key } : {}) } }, 0, inbox), !!group).finally(() => { for (const id of ids) this.heldIds.delete(id); });
     if (out.kind === "duplicate_document") {
       // The same file again: its invoice as it stands, with its cash check while the agent could still pay it (a second filing of the cash sample).
       const was = out.invoice_id ? this.invoice(out.invoice_id) : null;
@@ -1394,12 +1463,24 @@ export class EngineHost {
       ...(!inv.unopened && inv.findings.some((f) => f.code === "sandbox_real_iban") && inv.status === "blocked" ? { would: { ...this.wouldOf(inv), copy: copyRangeRefusal({ id: inv.id, invoice_no: inv.invoice_no, currency: inv.currency, total: inv.total, due_date: inv.due_date }) }, own_checked: ownCheckStands(this.deps.db, inv, this.now(), history), ...((d) => (d === undefined ? {} : { own_debit: d }))(ownDebit(this.deps.db, inv, held)), ...((a) => (a ? { account_sha256: a, account_token: this.accountTokens([ibanSha(inv.reading.iban)])[0]! } : {}))(history ? this.askedAccount(inv) : null) } : {}),
       ...(this.deps.sandbox ? ((c) => (c ? { practice_copy: c } : {}))(this.copyLinkOf(inv.id)) : {}),
       ...(this.deps.sandbox && this.deps.db.prepare("SELECT 1 FROM audit_log WHERE event = ? AND subject = ? LIMIT 1").get(PRACTICE_MADE, inv.id) ? { practice: true as const } : {}),
+      ...(inv.status === "needs_vendor" && !inv.unopened ? { new_supplier: this.newSupplierOf(inv, held) } : {}),
       ...(this.deps.sandbox && !inv.unopened && inv.reading.iban && inv.reading.iban.replace(/\s+/g, "").length >= 8 ? { account_ending: inv.reading.iban.replace(/\s+/g, "").slice(-4) } : {}),
       ...(inv.doc_kind === "credit_note" ? { credit_note: { of: inv.credits_no ?? "" } } : {}),
       ...((d) => (d ? { account_denied: d } : {}))(accountDenied(this.deps.db, inv)),
       ...this.fixOf(inv),
       ...((d) => (d ? { printed_discount: d } : {}))(this.discountOn(inv)),
     };
+  }
+
+  /** What decides whether one passkey is enough for a new supplier (src/policy/testSupplier.ts). */
+  private testSupplier(): TestSupplier {
+    return { ibanAllowed: this.deps.sandbox ? (iban) => this.deps.sandbox!.ibanAllowed(iban) : null, bank: this.deps.bankNow?.() ?? null };
+  }
+
+  /** InvoiceView.new_supplier. Read only. */
+  private newSupplierOf(inv: ApInvoiceRow, held?: readonly Held[]): NonNullable<InvoiceView["new_supplier"]> {
+    const { db, sandbox } = this.deps, waits = db.prepare("SELECT p.proposal_id FROM payee_adds a JOIN proposals p ON p.proposal_id = a.proposal_id WHERE a.source = ? AND a.status = 'PROPOSED' AND p.status = 'PENDING_APPROVAL' ORDER BY a.created_at DESC LIMIT 1").get(inv.id) as { proposal_id: string } | undefined;
+    return { test_account: !!sandbox && sandbox.ibanAllowed(inv.reading.iban), two_people: waits ? fourEyes(db, db.prepare("SELECT kind, terms_json FROM proposals WHERE proposal_id = ?").get(waits.proposal_id) as { kind: string; terms_json: string }, undefined, this.now()) : fourEyes(db, { kind: "payee_add", terms_json: "{}" }, undefined, this.now()) && !oneCouldSign(db, this.testSupplier(), { iban: inv.reading.iban, accountNumber: inv.reading.account_number, routingValue: inv.reading.routing_value }), proposal: waits ? this.proposal(waits.proposal_id, held) : null };
   }
 
   /** Whether a model could be asked to read a document again: the engine's Claude access, or a reader that reads pages. */
@@ -1546,11 +1627,11 @@ export class EngineHost {
       try {
         // Task A6: the Payer proposes the rail, the day and the currency on the engine's plan when the CFO opens Pay. It may
         // only propose within that plan: held or off the plan, code's plan stands and is filed for Face ID, labelled.
-        // The Payer's early answer, when it is finished, is used if Pay's plan is the same case (src/ap/payerAgent.ts payerGate).
+        // The Payer's early answer, finished or on its way, is used if Pay's plan is the same case (src/ap/payerAgent.ts payerGate).
         this.settleAgreed(); // Negotiated terms cut off half way are finished, or taken back, before anything is paid.
-        const early = from ? null : this.takeEarlyPayer(invoiceId);
+        const early = from ? null : await this.takeEarlyPayer(invoiceId);
         // Who asked (via) is written by createProposal in the proposal's own transaction (src/engine/requestedBy.ts).
-        const out = await withRequester(via, invoiceId, () => this.withClaude(`engine.propose:${invoiceId}`, (reader, agents) => payApInvoice(db, rails.rail, invoiceId, this.now(), this.deps.reviewNoteOnPay === false ? undefined : reader, { on: agents.on, claude: agents.client, planStands: true, ...(early ? { early } : {}), ...(from ? { from } : {}), ...(via ? { neverAlone: true } : {}), ...(this.deps.sandbox ? { practiceBank: (terms: string) => this.planBankOf(terms) } : {}), ...this.vopAgent() })));
+        const out = await withRequester(via, invoiceId, () => this.withClaude(`engine.propose:${invoiceId}`, (reader, agents, notes) => payApInvoice(db, rails.rail, invoiceId, this.now(), this.deps.reviewNoteOnPay === false ? undefined : reader, { on: agents.on, claude: agents.client, planStands: true, ...(notes ? { notes } : {}), ...(early ? { early } : {}), ...(from ? { from } : {}), ...(via ? { neverAlone: true } : {}), ...(this.deps.sandbox ? { practiceBank: (terms: string) => this.planBankOf(terms) } : {}), ...this.vopAgent() })));
         if (out.kind !== "proposed") return { ok: false, reason: out.reason };
         // A pilot's practice payment, planned at the made-up bank: written down with its terms (src/policy/practiceNow.ts).
         if (!from && !out.alone && this.deps.sandbox) recordPracticePlanned(db, out.proposal.proposal_id, this.planBankOf(out.proposal.terms_json), this.now());
@@ -1650,6 +1731,7 @@ export class EngineHost {
     return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, ...(p.status === "PENDING_APPROVAL" ? { expires_at: p.expires_at } : {}), challenge: challengeFor(p.terms_sha256), ...(reads.some((r) => readIsAi(r)) ? { read_by_ai: true as const } : {}), ...said, ...(JSON.stringify(saidOther) === JSON.stringify(said) ? {} : { other_language: { lang: other, ...saidOther } }), ...((b) => (b ? { in_batch: b } : {}))(p.status === "PENDING_APPROVAL" ? openBatchOf(this.deps.db, p.proposal_id) : null), ...(held.length ? { copy_held: true as const } : {}), ...(debit.length ? { supplier_collects: true as const } : {}), ...(cosigned.length ? { cosigned_by: cosigned } : {}), ...(signed ? { signed_note: signed } : {}), ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
       payees: payeeNamesOf(this.deps.db, shownTerms), ...(p.kind !== "policy_change" && frozenNow(this.deps.db, shownTerms) ? { payee_frozen: true as const } : {}),
       ...(p.status === "PENDING_APPROVAL" && fourEyes(this.deps.db, p, undefined, this.now()) ? { needs_two: true as const } : {}),
+      ...(p.kind === "payee_add" && p.status === "PENDING_APPROVAL" && said.warnings.length > termsFacts(shownTerms, this.deps.company.lang).warnings.length ? { read_first: true as const } : {}),
       ...(p.status === "PENDING_APPROVAL" && accountDiffers(this.deps.db, p.proposal_id) ? { account_differs: true as const } : {}),
       ...(p.status === "PENDING_APPROVAL" && p.kind === BATCH_KIND ? { removals: batchLinesOf(this.deps.db, id).filter((l) => /^P-\d{4,}$/.test(l.proposal_id)).map((l) => ({ line: l.proposal_id, challenge: challengeFor(batchRemovalSha256(p.terms_sha256, l.proposal_id)) })) } : {}),
       ...((above) => (above ? { pq_large: { above, required: pqAsked(this.deps.db, p, this.now()) !== null } } : {}))(p.status === "PENDING_APPROVAL" ? pqLargeOffer(this.deps.db, p, this.now()) : null),
@@ -2981,6 +3063,8 @@ export class EngineHost {
       // money is at risk; but an approval sent with other terms is not the one the person saw, and is refused as such.
       const held = db.prepare("SELECT terms_sha256, kind, terms_json FROM proposals WHERE proposal_id = ?").get(a.proposal_id) as { terms_sha256: string; kind: string; terms_json: string } | undefined;
       if (held && held.terms_sha256 !== a.terms_sha256) return { status: "refused", message: REFUSED_TERMS_NOT_ON_SCREEN, settled: null };
+      // A test supplier that one person could sign (src/policy/testSupplier.ts): looked at again, with the bank this goes to.
+      if (held?.kind === "payee_add") stillOne(db, db.prepare("SELECT proposal_id, kind, terms_json, status FROM proposals WHERE proposal_id = ?").get(a.proposal_id) as { proposal_id: string; kind: string; terms_json: string; status: string }, this.testSupplier(), now);
       // One payment of a batch that waits is signed with its batch: refused before the signature is looked at or kept.
       const batch = openBatchOf(db, a.proposal_id);
       if (batch) return { status: "refused", message: `${a.proposal_id} is in batch ${batch}: approve or cancel the batch. Nothing was signed.`, settled: null };
@@ -3526,6 +3610,11 @@ export class EngineHost {
     };
   }
 
+  /** The seq of the newest event, 0 when there is none: where a page starts to follow without reading what came before. */
+  newestEvent(): number {
+    return (this.deps.db.prepare("SELECT COALESCE(MAX(seq), 0) AS n FROM audit_log").get() as { n: number }).n;
+  }
+
   /** The engine's events after a seq, oldest first, at most 200 a page; next is the seq to ask after. */
   events(after: number, limit = 100): { items: EngineEvent[]; next: number } {
     const from = Number.isFinite(after) && after > 0 ? Math.trunc(after) : 0;
@@ -3646,7 +3735,7 @@ export class EngineHost {
   clearHold(id: string, twins: readonly string[]): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }> {
     return this.act(async () => {
       try {
-        const next = await this.withClaude(`engine.clear:${id}`, (reader) => clearPossibleDuplicate(this.deps.db, { now: () => this.now(), reader }, id,
+        const next = await this.withClaude(`engine.clear:${id}`, (reader, _agents, notes) => clearPossibleDuplicate(this.deps.db, { now: () => this.now(), reader, ...(notes ? { notes } : {}) }, id,
           { by: "You (visitor)", note: "cleared on the hands-on demo (sandbox): a new invoice, not the same one", actor: "human", twins }));
         if (next.status === "ready") this.startEarlyPayer(next.id);
         return { ok: true as const, invoice: this.view(next) };
@@ -4021,7 +4110,7 @@ export class EngineHost {
       if (!a.person.trim()) return { ok: false as const, code: "refused" as const, reason: "only a signed-in person says they checked an invoice" };
       if (stopped) return { ok: false as const, code: "stopped" as const, reason: `payments are stopped, so no hold ends now: ${stopped}` };
       try {
-        const out = await this.withClaude(`engine.clear-hold:${a.invoice_id}`, (reader) => clearReasons(db, { now: () => this.now(), reader }, a.invoice_id, { by: a.person, note: a.note, actor: "human", hold_sha256: a.hold_sha256 }));
+        const out = await this.withClaude(`engine.clear-hold:${a.invoice_id}`, (reader, _agents, notes) => clearReasons(db, { now: () => this.now(), reader, ...(notes ? { notes } : {}) }, a.invoice_id, { by: a.person, note: a.note, actor: "human", hold_sha256: a.hold_sha256 }));
         return out.cleared ? { ok: true as const, invoice: this.view(out.invoice) } : { ok: false as const, code: "changed" as const, reason: `${a.invoice_id} was checked again and something new holds it: look at it again` };
       } catch (e) { return { ok: false as const, code: "refused" as const, reason: message(e) }; }
     });
@@ -4041,7 +4130,7 @@ export class EngineHost {
       const notice = /^N-(\d{1,12})$/.exec(a.notice)?.[1];
       if (!notice) return { ok: false as const, code: "refused" as const, reason: "say which notice was shown, N-…" };
       try {
-        const next = await this.withClaude(`engine.release-debit:${a.invoice_id}`, (reader) => releaseDirectDebit(db, { now: () => this.now(), reader }, a.invoice_id, { by: a.person, note: a.note, actor: "human", notice: Number(notice) }));
+        const next = await this.withClaude(`engine.release-debit:${a.invoice_id}`, (reader, _agents, notes) => releaseDirectDebit(db, { now: () => this.now(), reader, ...(notes ? { notes } : {}) }, a.invoice_id, { by: a.person, note: a.note, actor: "human", notice: Number(notice) }));
         // A payment closed because it was signed before, of this copy of the bill or of another: its invoice can be filed again at once.
         await this.settle(null);
         return { ok: true as const, invoice: this.view(apInvoice(db, next.id) ?? next) };
@@ -4091,7 +4180,7 @@ export class EngineHost {
     return this.act(async () => {
       if (!a.person.trim()) return { ok: false as const, reason: "only a signed-in person releases two invoices held as possible copies" };
       try {
-        const next = await this.withClaude(`engine.release-copy:${a.invoice_id}`, (reader) => releaseCloneMatch(this.deps.db, { now: () => this.now(), reader }, a.invoice_id, a.other_id, { by: a.person, note: a.note, actor: "human" }));
+        const next = await this.withClaude(`engine.release-copy:${a.invoice_id}`, (reader, _agents, notes) => releaseCloneMatch(this.deps.db, { now: () => this.now(), reader, ...(notes ? { notes } : {}) }, a.invoice_id, a.other_id, { by: a.person, note: a.note, actor: "human" }));
         return { ok: true as const, invoice: this.view(next) };
       } catch (e) { return { ok: false as const, reason: message(e) }; }
     });
@@ -4182,24 +4271,38 @@ export class EngineHost {
   fileSandbox(inv: SandboxInvoice, inbox?: string, expectSha?: string, practice = false): Promise<UploadResult> {
     // One an A2A task wrote down (expectSha), a typed one and a submitted one: one at a time, as every other action.
     const together = practice && expectSha === undefined && !!this.deps.sandbox;
+    let mine: string | null = null, over!: () => void;
     const file = async (group?: Beside): Promise<UploadResult> => {
       const filename = fileNameOf(inv);
       const pdf = await sandboxPdf(inv, this.deps.company.name);
       // The caller wrote down which document this is (an A2A task): other bytes (the company was renamed in between) would
       // be a second document of it.
       if (expectSha !== undefined && sha256(pdf) !== expectSha) throw new Error(`${filename} is not the document it was; nothing was filed`);
+      // Asked twice at the same moment (28 Dec 2026): the second waits for the first, so one document is read once and both name its invoice.
+      const docSha = sha256(pdf);
+      if (together) {
+        await this.making.get(docSha);
+        if (!this.making.has(docSha)) { mine = docSha; this.making.set(docSha, new Promise<void>((r) => { over = r; })); }
+      }
       // An A2A task's own document (its key printed in it: cloud/src/a2aCounterparty.ts) filed by an earlier try that
       // stopped before it was read is read now, never answered as a duplicate with no invoice (money-path review A3).
       const { db } = this.deps, eml = inv.email ? sandboxEml(inv, pdf, inbox ?? "ap@your-company.example", filename) : null;
       // Asked before it is filed: a document somebody brought in first is theirs, also when Purser would make the same bytes.
       const brought = [pdf, ...(eml ? [eml] : [])].some((b) => !!db.prepare("SELECT 1 FROM ap_documents WHERE sha256 = ?").get(sha256(b)));
-      const made = (out: UploadResult): UploadResult => { if (practice && !brought && out.filed === 1) this.practiceMade(inv, sha256(pdf)); return out; };
-      if (!eml) return made(await this.ingest({ bytes: pdf, filename, mime: "application/pdf" }, { practice, ...(group ? { group } : {}), ...(A2A_DOC_KEY.test(inv.key) ? { resumeUnread: true } : {}) }));
+      const made = (out: UploadResult): UploadResult => {
+        if (practice && !brought && out.filed === 1) this.practiceMade(inv, docSha);
+        // The same e-mail again files nothing, and its answer names no invoice: the one its PDF is, as a PDF sent again is answered.
+        const again = practice && !out.invoice && out.kind === "email" ? db.prepare("SELECT id FROM ap_invoices WHERE doc_sha256 = ?").get(docSha) as { id: string } | undefined : undefined;
+        return again ? { kind: "duplicate_document", sha256: docSha, invoice: this.invoice(again.id) } : out;
+      };
+      if (!eml) return made(await this.ingest({ bytes: pdf, filename, mime: "application/pdf", ...(inv.seenOnDevice?.length ? { seen_on_device: inv.seenOnDevice.join(",") } : {}) }, { practice, practiceKey: inv.key, ...(group ? { group } : {}), ...(A2A_DOC_KEY.test(inv.key) ? { resumeUnread: true } : {}) }));
       const auth = senderAuthOf(inv);
-      return made(await this.ingest({ bytes: eml, filename: `${filename.replace(/\.pdf$/, "")}.eml`, mime: "message/rfc822", ...(auth ? { sender_auth: auth } : {}) }, { practice, ...(group ? { group } : {}) }));
+      return made(await this.ingest({ bytes: eml, filename: `${filename.replace(/\.pdf$/, "")}.eml`, mime: "message/rfc822", ...(auth ? { sender_auth: auth } : {}) }, { practice, practiceKey: inv.key, ...(group ? { group } : {}) }));
     };
-    return together ? this.beside(file) : this.act(() => file());
+    return together ? this.beside(async (group) => { try { return await file(group); } finally { if (mine) { this.making.delete(mine); over(); } } }) : this.act(() => file());
   }
+  /** The practice documents being read now, by their hash. */
+  private readonly making = new Map<string, Promise<void>>();
 
   /**
    * Purser made this document itself, a practice invoice for a sandbox company: written down with its full SHA-256 when
@@ -4504,6 +4607,7 @@ export class EngineHost {
         recordPayeeAddVerification(db, req.add_id, { by: v.by, how: v.how, actor: "human", address: v.address }, now);
         const verifier = this.deps.payeeVerifier?.() ?? Object.assign(new FakePayeeNames(), { confirmAll: true });
         const p = await checkThenProposePayeeAdd(db, verifier, req.add_id, "human", now);
+        recordOneSigns(db, p, this.testSupplier(), now);
         const proposal = this.proposal(p.proposal_id);
         if (!proposal) return { ok: false, reason: `${p.proposal_id} was filed but is not in the ledger`, name_check: null };
         return { ok: true, proposal, name_check: this.lastNameCheck() };
@@ -4745,9 +4849,12 @@ function lastSeq(db: DB): number {
   return (db.prepare("SELECT COALESCE(MAX(seq), 0) AS n FROM audit_log").get() as { n: number }).n;
 }
 
-/** What the Claude calls written after `afterSeq` cost, in micro-USD: the readings' and the agents' runs' own figures. */
-function claudeCost(db: DB, afterSeq: number): number {
-  const rows = db.prepare("SELECT payload_json FROM audit_log WHERE seq > ? AND event IN ('claude.read', 'agent.run')").all(afterSeq) as { payload_json: string }[];
+/**
+ * What the Claude calls written after `afterSeq` cost, in micro-USD: the readings' and the agents' runs' own figures.
+ * `ownOnly`: without the notes, which may be those of an action before this one; this one's own are in its budget.
+ */
+function claudeCost(db: DB, afterSeq: number, ownOnly = false): number {
+  const rows = db.prepare(`SELECT payload_json FROM audit_log WHERE seq > ? AND event IN ('claude.read', 'agent.run')${ownOnly ? " AND subject NOT LIKE 'ap.review:%'" : ""}`).all(afterSeq) as { payload_json: string }[];
   let n = 0;
   for (const r of rows) {
     try { const c = (JSON.parse(r.payload_json) as { cost_usd_micros?: unknown }).cost_usd_micros; if (typeof c === "number" && c > 0) n += c; } catch { /* a row without a cost adds nothing */ }

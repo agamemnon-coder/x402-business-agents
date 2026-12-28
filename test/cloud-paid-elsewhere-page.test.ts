@@ -11,6 +11,7 @@ import { TODAY_JS } from "../cloud/src/consoleToday.js";
 import { FIX_JS } from "../cloud/src/consoleFix.js";
 import { HOLDS_JS } from "../cloud/src/consoleHolds.js";
 import { OWN_WORDS } from "../cloud/src/ownInvoice.js";
+import { STAGE_JS } from "../cloud/src/consoleStage.js";
 import { WAYS_JS, WAYS_WORDS } from "../cloud/src/consoleWays.js";
 import { MAIL_LEFT_JS, MAIL_WORDS } from "../cloud/src/consoleMailLeft.js";
 
@@ -21,6 +22,9 @@ interface Page {
 }
 const all = (e: El): El[] => [e, ...e.kids.flatMap(all)];
 const words = (e: El): string => (e.text + e.kids.map(words).join(" ")).replace(/\s+/g, " ").trim();
+
+/** The quiet link under a card, the page's own (cloud/src/consoleStage.ts). */
+const ASIDE = /function sgAside\(.*/.exec(STAGE_JS)![0];
 
 function page(nl: boolean, answer: (path: string, o: { body?: object }) => Promise<object>, kept: string[] = [], ways = false): Page {
   const el = (tag: string, _c?: string, kids?: unknown): El => {
@@ -34,7 +38,7 @@ function page(nl: boolean, answer: (path: string, o: { body?: object }) => Promi
   class Expired extends Error {}
   const text = { NL: nl, el, ic: () => null, btn: (l: string) => el("button", "", l), fld: (l: string, x: unknown) => el("div", "", [l, x]), note: (s: string) => el("p", "", s), t: (k: string) => k, finding: (f: { detail?: string }) => f.detail ?? "", cap: (x: string) => x, nb: (s: string) => s, day: (d: string) => d, today: "2026-12-24", isCn: () => false,
     how: (k: string) => k, answerLost: () => false, hoKeep: (s: string) => { kept.push(s); }, Expired, api: answer, encodeURIComponent, document: { querySelector: () => null }, S: null };
-  return runInNewContext(`${ways ? `${FIX_JS};${HOLDS_JS};${WAYS_JS}` : ""};${OUTSIDE_JS};${TODAY_JS};({${ways ? "waysCard," : ""}outsideCard,ownBillCard,ownSays,ownPay,ownChip,ownNext,ownFindings,heldWhy,homeCount,ouOpen})`, text) as Page;
+  return runInNewContext(`${ways ? `${FIX_JS};${HOLDS_JS};${ASIDE};${WAYS_JS}` : ""};${OUTSIDE_JS};${TODAY_JS};({${ways ? "waysCard," : ""}outsideCard,ownBillCard,ownSays,ownPay,ownChip,ownNext,ownFindings,heldWhy,homeCount,ouOpen})`, text) as Page;
 }
 const none = async () => ({});
 const REAL = { code: "sandbox_real_iban", level: "block" }, FRESH = { code: "new_supplier", level: "wait" };
@@ -72,8 +76,10 @@ describe("only the answer 'pay' reads as fine", () => {
     expect(card(LATE)).toContain(Q.heldWhy(LATE));
     expect(card(NOT)).toContain(nl ? "Nog niet vergeleken met je andere facturen. Betaal hem nog niet." : "Not checked against your other invoices yet. Do not pay it yet.");
     for (const i of [CHECK, LATE, NOT]) { expect(card(i)).not.toContain(WAYS_WORDS[lang].supplier); expect(card(i)).not.toContain(OWN_WORDS[lang].pay); }
-    // Any other invoice of a supplier not on file keeps its sentence; one that is to pay has its own card.
-    expect(card({ id: "AP-0001", status: "needs_vendor", findings: [FRESH] })).toContain(WAYS_WORDS[lang].supplier);
+    // Any other invoice of a supplier not on file keeps its sentence when something else is held too. With nothing else to
+    // solve, the payment's card says what to do (test/new-supplier-way.test.ts) and this one is the quiet no under it.
+    expect(card({ id: "AP-0001", status: "needs_vendor", findings: [FRESH, { code: "hidden_text", level: "review" }] })).toContain(WAYS_WORDS[lang].supplier);
+    expect(card({ id: "AP-0001", status: "needs_vendor", findings: [FRESH] })).toBe(WAYS_WORDS[lang].stop);
     expect(Q.waysCard({ ...PAY, hold }, may)).toBeNull();
   });
   it.each([["en", false], ["nl", true]] as const)("a bill its supplier collects: the card says so and leads to the copy that says it (%s)", (lang, nl) => {

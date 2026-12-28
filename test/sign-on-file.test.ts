@@ -130,6 +130,9 @@ it("wherever a page asks for the approval passkey, it has read the account on fi
   for (const [html, n] of [[HTML, 2], [approveViewPage("n", cfg), 1]] as const) {
     const asks = [...html.matchAll(/(?<!function )approvalCredential\((?:p|signed),allow/g)];
     expect(asks).toHaveLength(n);
-    for (const a of asks) expect(html.slice(Math.max(0, a.index - 900), a.index)).toMatch(/moved=await [^;]*\.again\(\);if\(moved\)/);
+    for (const a of asks) {
+      // Asked for after the press, beside the other reads (28 Dec 2026), and waited for before the passkey is: nothing may stand between a change and its words.
+      const before = html.slice(Math.max(0, a.index - 1_700), a.index); expect(before).toMatch(/moved=await (?:[^;]*\.again\(\)|seen);if\(moved\)/); if (/moved=await seen/.test(before)) expect(before).toMatch(/const seen=[a-z]+\.again\(\)/);
+    }
   }
 });

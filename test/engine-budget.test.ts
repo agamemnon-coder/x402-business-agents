@@ -198,6 +198,9 @@ describe("the engine's actions with Claude under caps (src/engine/host.ts)", () 
     expect(s.seen.length).toBeGreaterThan(0);
     expect(log.reserved).toBe(1);
     expect(up.invoice!.read_by).toMatch(/claude/);
+    // The note comes behind the answer, on the same reservation: settled once, when it has come.
+    expect(log.settled).toEqual([]);
+    await h.notesSettled();
     const cost = rows(db).filter((r) => r.event === "claude.read").reduce((n, r) => n + (JSON.parse(r.payload_json) as { cost_usd_micros: number }).cost_usd_micros, 0);
     expect(log.settled).toEqual([cost]);
     // Each call announced before its reading.
@@ -223,6 +226,7 @@ describe("the engine's actions with Claude under caps (src/engine/host.ts)", () 
     const { access: a, log } = access({ micros: 300_000, client: new Anthropic({ apiKey: "stand-in-not-a-key", fetch: f, maxRetries: 0 }) });
     const { host: h } = host(a);
     await h.upload({ bytes: await pdfOf(EN), filename: "bergtex.pdf" });
+    await h.notesSettled();
     expect(log.settled).toHaveLength(1);
     expect(log.settled[0]).toBeGreaterThan(0);
     expect(log.settled[0]).toBeLessThanOrEqual(300_000);

@@ -86,7 +86,7 @@ const signIn = async (key: string) => {
   const p = await person(); await p.page.goto(`${ORIGIN}/login`); await p.page.waitForSelector("#pilot-key"); await p.page.fill("#pilot-key", key); await p.page.press("#pilot-key", "Enter");
   await onWelcome(p.page); return p;
 };
-const open = async (p: Page, at: string, sel: string) => { await p.goto(`${ORIGIN}/`); await p.goto(`${ORIGIN}/#${at}`); await p.waitForSelector(sel, { timeout: 25_000 }); await p.waitForTimeout(900); };
+const open = async (p: Page, at: string, sel: string) => { await p.goto(`${ORIGIN}/`); await p.waitForURL(/#\/./); await p.goto(`${ORIGIN}/#${at}`); await p.waitForSelector(sel, { timeout: 25_000 }); await p.waitForTimeout(900); };
 const text = async (p: Page, sel: string) => (await p.innerText(sel)).replace(/\s+/g, " ");
 
 try {
@@ -142,8 +142,9 @@ try {
   await page.click("#pc-answer"); ok(await page.locator("#pc-questions .note-bad").count() === 1 && !(await page.isChecked("#pc-quote")), "a quote is no unless they say yes, and nothing empty is sent");
   await page.check("#pc-miss-very"); await page.fill("#pc-missing", "Our own bank"); await page.click("#pc-answer"); await page.waitForSelector("#pc-questions .note-ok");
   await page.click("#pc-talk"); await page.fill("#pc-contact", "sam@firm.example"); await page.click("#pc-send"); await page.waitForSelector("#pc-panel h3"); ok(/mails you himself/.test(await text(page, "#pc-panel")), "talk to Max, by mail");
-  await page.evaluate("localStorage.setItem('purser.cloud.language','nl')"); await open(page, "/closing", "#pc-next");
-  console.log("      the page in the other language:", (await text(page, ".pc h1")), "|", (await text(page, "#pc-next")).slice(0, 200));
+  // The person's own language, as Settings sets it: one kept in the browser alone gives way to it, with a reload.
+  await page.evaluate("(async()=>{const r=await api('/v1/me/language',{method:'POST',body:{language:'nl'}});localStorage.setItem('purser.cloud.language',r.language)})()"); await open(page, "/closing", "#pc-next");
+  const dutch = await text(page, "#pc-next"); ok(await page.evaluate("document.documentElement.lang") === "nl" && !/What next\?/.test(dutch), `the same page in Dutch (${await text(page, ".pc h1")} | ${dutch.slice(0, 160)})`);
 
   // A company that did nothing: an honest page, and no passkey was made: sending makes one first.
   const b = await company("pilot-twee", "Studio Lent", "nl"), two = await signIn(b.key); await endsIn(b.id, 6);

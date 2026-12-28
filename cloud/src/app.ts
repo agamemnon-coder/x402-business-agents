@@ -161,6 +161,7 @@ import { pilotProgress } from "./pilotProgress.js";
 import { removeAccess, RemoveAccessRefused } from "./removeAccess.js";
 import { newStarterLink, StarterLinkRefused } from "./starterLink.js";
 import { companyMode, intakeUsage, PILOT_DEFAULTS, pilotMoney, type PilotCaps, PilotRefused, raisedLimits, refuseLiveForSandbox, SANDBOX_LIVE_ROUTES, setCompanyMode, TEST_IBANS } from "./pilot.js";
+import { endReportRoutes, ENOUGH_ID, seenEnough } from "./endReport.js";
 import { requireSandbox, sandboxRoutes } from "./sandboxRoutes.js";
 import { deskAsk, pilotNextRoutes } from "./pilotNext.js";
 import { pilotProgramRoutes } from "./pilotProgram.js";
@@ -168,6 +169,7 @@ import { dropClosedKeys } from "./closing.js";
 import { closeCopy, copiesByReceipt, copiesOf, copiesPage, copiesToAsk, namesSomeone, OUTCOMES } from "./copiesElsewhere.js";
 import { pilotEndRoutes, pilotsNotTold } from "./pilotEnd.js";
 import { portalHomeRoutes } from "./portalHome.js";
+import { ANSWER_MAX, answeredAt, answerNote, ANSWERS_PER_NOTE, NoteAnswer, NoteAnswerRefused, notesOf, type OwnerNote, withAnswers } from "./noteAnswers.js";
 import { FINDER_BODIES, finderRoutes } from "./finder.js";
 import { INCIDENT_BODIES, incidentRoutes, readsRecord } from "./incidents.js";
 import { VALUE_BODIES, valueRoutes } from "./valueRoutes.js";
@@ -2066,10 +2068,16 @@ export const ROUTES: Route[] = [
   } },
 
   // The signed-in person's active sessions, to see and end one by one (./sessions.ts; ASVS V3.3.4).
-  { method: "POST", path: "/v1/feedback", summary: "A pilot user's feedback (X-591-074): { text } of at most 2,000 characters, for this company; any signed-in person or key. Only the platform operator reads it; no other company. A question, and any note of a pilot company in its last week, after its end or once its invoices are used, also waits for an answer: the company is not closed before one (GET /v1/pilot/closing). At most 20 a day per person or key (429).", need: "read", run: async (c) => {
+  { method: "POST", path: "/v1/feedback", summary: "A pilot user's feedback (X-591-074): { text } of at most 2,000 characters, for this company; any signed-in person or key. Only the platform operator reads it; no other company. A question, and any note of a pilot company in its last week, after its end or once its invoices are used, also waits for an answer: the company is not closed before one (GET /v1/pilot/closing). At most 20 a day per person or key (429). { kind: enough, text: seen } is a sandbox company's own word that it has seen enough: kept once, and it stops nothing.", need: "read", run: async (c) => {
     // 18 Dec 2026 (the tester portal): what kind of note, and the console page it was sent from, filed in front of the text.
-    const b = await body(c, z.object({ text: z.string().trim().min(1).max(2000), kind: z.enum([...FEEDBACK_KINDS, "answer", "count"]).optional(), page: z.string().regex(/^#\/[a-z0-9/_-]{0,60}$/i).optional() }).strict().refine((x) => x.kind !== "answer" || (ANSWERS as readonly string[]).includes(x.text), { message: "an answer is yes, maybe or no", path: ["text"] }).refine((x) => x.kind !== "count" || x.text === "on" || x.text === "off", { message: "count is on or off", path: ["text"] }), 4_000);
+    const b = await body(c, z.object({ text: z.string().trim().min(1).max(2000), kind: z.enum([...FEEDBACK_KINDS, "answer", "count", "enough"]).optional(), page: z.string().regex(/^#\/[a-z0-9/_-]{0,60}$/i).optional() }).strict().refine((x) => x.kind !== "answer" || (ANSWERS as readonly string[]).includes(x.text), { message: "an answer is yes, maybe or no", path: ["text"] }).refine((x) => x.kind !== "count" || x.text === "on" || x.text === "off", { message: "count is on or off", path: ["text"] }).refine((x) => x.kind !== "enough" || x.text === "seen", { message: "enough is seen", path: ["text"] }), 4_000);
     const actor = c.caller!.principal;
+    // "I have seen enough" (./endReport.ts): one note a company, ever, so it takes none of the day's notes and rings once.
+    if (b.kind === "enough") {
+      const first = await seenEnough(c.env.sql, c.caller!.tenantId, actor, c.now), tell = first ? operatorPing(c, "word that they have seen enough") : null;
+      if (tell) { if (c.env.waitUntil) c.env.waitUntil(tell); else await tell; }
+      return json(first ? 201 : 200, { received: true, id: ENOUGH_ID });
+    }
     const since = new Date(c.now.getTime() - 86_400_000).toISOString();
     const n = await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM pilot_feedback WHERE tenant_id = ? AND by_actor = ? AND at > ?", [c.caller!.tenantId, actor, since]);
     if ((n?.n ?? 0) >= 20) return err(429, "at most 20 notes a day from one person or key; thank you, the next is welcome tomorrow");
@@ -2088,11 +2096,21 @@ export const ROUTES: Route[] = [
     json(200, await pilotProgress(c.env.sql, c.caller!.tenantId)) },
   { method: "GET", path: "/v1/admin/tenants/{id}/pilot/progress", summary: "For the platform operator: one pilot company's onboarding progress, as GET /v1/pilot/progress gives it to the company (kinds and counts, never who).", need: "platform", run: async (c) =>
     json(200, await pilotProgress(c.env.sql, c.params[0]!)) },
-  { method: "GET", path: "/v1/feedback", summary: "The notes this company sent (the pilot desk's My reports): newest first, at most 50: id, the text (its kind and page in front) and when. This company's only.", need: "read", run: async (c) =>
+  { method: "GET", path: "/v1/feedback", summary: "The notes this company sent (the pilot desk's My reports): newest first, at most 50 and every one that was answered: id, the text (its kind and page in front), when, and answers (what Purser's owner answered, each with when; ./noteAnswers.ts). answered_at: when a note of the person who asks was last answered, or null. This company's only.", need: "read", run: async (c) => {
     // The demo company's guests are strangers to each other: none reads another's note.
-    json(200, { items: isDemoTenant(c.caller!.tenantId) ? [] : await c.env.sql.all<{ id: string; text: string; at: string }>("SELECT id, text, at FROM pilot_feedback WHERE tenant_id = ? ORDER BY at DESC LIMIT 50", [c.caller!.tenantId]) }) },
-  { method: "GET", path: "/v1/admin/feedback", summary: "For the platform operator: the pilot users' feedback, newest first (at most 200): company (its id and name), who sent it (an id), the text and when.", need: "platform", run: async (c) =>
-    json(200, { items: await c.env.sql.all<{ tenant_id: string; company: string | null; id: string; by_actor: string; text: string; at: string }>("SELECT f.tenant_id, t.name AS company, f.id, f.by_actor, f.text, f.at FROM pilot_feedback f LEFT JOIN tenants t ON t.id = f.tenant_id ORDER BY f.at DESC LIMIT 200") }) },
+    const { tenantId, kind, user } = c.caller!, demo = isDemoTenant(tenantId);
+    return json(200, { items: demo ? [] : await notesOf(c.env.sql, tenantId), answered_at: demo ? null : await answeredAt(c.env.sql, tenantId, kind === "session" ? user : null) });
+  } },
+  { method: "GET", path: "/v1/admin/feedback", summary: "For the platform operator: the pilot users' feedback, newest first (at most 200): company (its id and name), who sent it (an id), the text, when, whether somebody there can still read an answer (open), and the answers: the words, by whom, when and what became of the mail that said so (sent: the mail service took it; no_address, no_access, no_provider, not_sent; null: not known).", need: "platform", run: async (c) =>
+    json(200, { items: await withAnswers(c.env.sql, await c.env.sql.all<OwnerNote>("SELECT f.tenant_id, t.name AS company, t.closed_at IS NOT NULL AS closed, f.id, f.by_actor, f.text, f.at FROM pilot_feedback f LEFT JOIN tenants t ON t.id = f.tenant_id ORDER BY f.at DESC LIMIT 200")) }) },
+  { method: "POST", path: "/v1/admin/tenants/{id}/feedback/{note}/answer", summary: `For the platform operator: an answer under one note of a pilot company: { text }, at most ${ANSWER_MAX} characters, shown as text. The company reads it under its own note (GET /v1/feedback); whoever sent the note gets one e-mail where an address is on record and they still have access: that there is an answer and where, never a word of it. A note that waited for an answer (GET /v1/admin/pilot/ends) no longer waits. At most ${ANSWERS_PER_NOTE} under one note (409 answers_full); 409 same_answer, not_a_note, company_closed or demo_company; 404 when this company has no such note. Answers { n, at, by, text, mail }.`, need: "platform", run: async (c) => {
+    const [tenantId, noteId] = c.params as [string, string], b = await body(c, NoteAnswer, 20_000);
+    try {
+      const r = await answerNote({ sql: c.env.sql, origin: c.env.origin, alerts: c.env.alerts }, { tenantId, noteId, text: b.text, admin: c.audit.admin ?? "legacy" }, c.now);
+      c.audit.detail = { company: tenantId, note: noteId, n: r.n, mail: r.mail };
+      return json(201, r);
+    } catch (e) { if (e instanceof NoteAnswerRefused) return json(e.status, { error: e.message, code: e.code }); throw e; }
+  } },
   { method: "GET", path: "/v1/sessions", summary: "The signed-in person's active sessions: when each began, until when, the browser and the network it signed in from; the current one marked. Never a token.", need: "read", run: async (c) => {
     if (c.caller!.kind !== "session") return err(403, "sessions are a signed-in person's; a key has none");
     return json(200, { items: await listSessions(c.env.sql, c.caller!.tenantId, c.caller!.principal, c.now, c.caller!.sessionId ?? null) });
@@ -3029,6 +3047,7 @@ export const ROUTES: Route[] = [
 
   // The pilot sandbox (cloud/src/sandboxRoutes.ts): generated invoices into a sandbox company's inbox, and its reset.
   ...sandboxRoutes<Ctx>({ json, err, body }),
+  ...endReportRoutes<Ctx>({ json }),
   // The pilot programme (cloud/src/pilotProgram.ts): 100 invoices over 30 days, the pace, Claude's 100 reads, time saved.
   ...pilotProgramRoutes<Ctx>({ json, body, switchOff: async (c) => { try { return (await readSwitches(c.env.sql)).claude === "off"; } catch { return false; } } }),
 

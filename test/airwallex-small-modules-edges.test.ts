@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { bankNameFromBic } from "../src/airwallex/bankNames.js";
+import { bankNameFromBic, bankNameFromIban } from "../src/airwallex/bankNames.js";
 import { budgetedFetch } from "../src/airwallex/callBudget.js";
 import { createControlsBody } from "../src/airwallex/cardBody.js";
 import { AirwallexAmbiguous, AirwallexError, type Airwallex } from "../src/airwallex/client.js";
@@ -126,5 +126,8 @@ describe("names, bodies and scopes", () => {
     });
     expect(bankNameFromBic(undefined)).toBeUndefined();
     expect(bankNameFromBic("ZZZZDEFF")).toBeUndefined();
+    // A Dutch IBAN names its bank by itself; a German one, one with a wrong check digit and an unlisted bank do not.
+    expect(bankNameFromIban("NL91 ABNA 0417 1643 00")).toBe("ABN AMRO Bank N.V."); expect(bankNameFromIban("nl91abna0417164300")).toBe("ABN AMRO Bank N.V.");
+    for (const x of [undefined, "", "NL92ABNA0417164300", "DE89370400440532013000", "NL91ABNA041716430", "GB82WEST12345698765432"]) expect(bankNameFromIban(x), String(x)).toBeUndefined();
   });
 });

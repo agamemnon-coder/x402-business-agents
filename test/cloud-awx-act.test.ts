@@ -15,6 +15,7 @@ import { EngineHost, parserOnly } from "../src/engine/host.js";
 import { canonicalTerms, sha256Hex } from "../src/lib/terms.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
 import { batchRemovalSha256 } from "../src/policy/batch.js";
+import { applyCompanyDefaults, CLOUD_COMPANY_DEFAULTS } from "../src/policy/companyDefaults.js";
 import { useGatewayAloneCap } from "../src/policy/aloneCap.js";
 import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
@@ -199,7 +200,7 @@ function memoryDocs(): DocStore {
 }
 
 /** A company's engine on both banks, its passkey set up, the new supplier's invoice filed (the sample, or the bill given). */
-async function company(bill?: Buffer) {
+async function company(bill?: Buffer, sandbox?: { ibanAllowed(iban: string): boolean }) {
   const db = openDb(":memory:");
   useDocStore(db, memoryDocs());
   const sim = new FakeAirwallex();
@@ -212,7 +213,7 @@ async function company(bill?: Buffer) {
   const host = new EngineHost({
     db, reader: parserOnly, rails: { rail, sim: rail, get batches() { return rail.batches; } } as never,
     payeeVerifier: () => new ActVerifier(named, guard, () => undefined),
-    rp: { rpId: RP, origin: ORIGIN }, company: { name: "Act Co", lang: "en" }, vault: null, feed: null, samples: SAMPLES,
+    rp: { rpId: RP, origin: ORIGIN }, company: { name: "Act Co", lang: "en" }, vault: null, feed: null, samples: SAMPLES, ...(sandbox ? { sandbox, bankNow: () => rail.current } : {}),
   });
   const acts = airwallexActions({ host, db, rail, guard, store });
   await host.seed();
@@ -375,6 +376,29 @@ describe("the engine's chain on the routed rail", () => {
     const v = (await w.acts.view()).invoices.find((i) => i.invoice_id === w.invoiceId)!;
     expect(v.payee).toMatchObject({ bank: "simulated" });
     expect((await w.acts.view()).notes.map((n) => n.label).join(" | ")).toMatch(/adding .* on the simulated bank: Airwallex answered HTTP 400 invalid_argument/);
+  });
+
+  it("a test supplier that one person signed is added at the made-up bank and never at Airwallex, whatever is on by then or noted before (28 Dec 2026)", async () => {
+    const start = async () => {
+      const w = await company(undefined, { ibanAllowed: () => true }); applyCompanyDefaults(w.db, CLOUD_COMPANY_DEFAULTS, new Date());
+      w.guard.off = "the switch is off";
+      const added = await w.acts.addSupplier(w.invoiceId, { by: "Test Owner", how: "Called Zeeland's finance desk on the number in our contract file", address: { street: "Havenweg 1", city: "Vlissingen", postcode: "4381 AA" } });
+      if (!added.ok) throw new Error(added.reason);
+      expect(added.proposal.needs_two).toBeUndefined(); return { w, p: added.proposal };
+    };
+    // Airwallex is on again when the signature comes: it would go there, so one is not enough and nothing is added anywhere.
+    { const { w, p } = await start(); w.guard.off = null; await w.acts.approve(w.sign(p));
+      expect(w.host.proposal(p.id)).toMatchObject({ status: "PENDING_APPROVAL", needs_two: true }); expect(awxFake(w).payoutBeneficiaries ?? []).toHaveLength(0);
+      // And it stays two when the switch goes off once more.
+      w.guard.off = "the switch is off"; await w.acts.approve(w.sign(p)); expect(w.host.proposal(p.id)!.status).toBe("PENDING_APPROVAL"); }
+    // A tap with other terms noted Airwallex; signed at the made-up bank, where adding failed; tried again with Airwallex on.
+    { const { w, p } = await start(); w.guard.off = null; expect((await w.acts.approve({ ...w.sign(p), terms_sha256: "0".repeat(64) })).status).toBe("refused");
+      w.guard.off = "the switch is off"; const sim = w.sim as unknown as { createPayoutBeneficiary?: unknown }, was = Object.getOwnPropertyDescriptor(sim, "createPayoutBeneficiary");
+      sim.createPayoutBeneficiary = async () => { throw new Error("the made-up bank is away"); };
+      await w.acts.approve(w.sign(p)).catch(() => undefined); expect(w.host.proposal(p.id)!.status).not.toBe("PENDING_APPROVAL");
+      if (was) Object.defineProperty(sim, "createPayoutBeneficiary", was); else delete sim.createPayoutBeneficiary;
+      w.guard.off = null; await w.acts.retry(p.id); await w.acts.resume();
+      expect(awxFake(w).payoutBeneficiaries ?? []).toHaveLength(0); }
   });
 
   it("plans again on the simulated bank, labelled, when Airwallex fails during the plan", async () => {

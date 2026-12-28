@@ -53,6 +53,8 @@ const EVENT_WORDS: Record<string, string> = {
   "treasury.seeded": "The test treasury was funded with test money",
   "setting.changed": "A treasury setting was set",
   "ap.received": "An invoice came in, was read and checked",
+  "ap.filed": "A document was taken in and stored",
+  "ap.checks": "Purser's code did its own checks",
   "ap.status": "An invoice's status changed",
   "ap.review_note": "A note for the reviewer was added",
   "ap.corrected": "A person corrected what was read from an invoice",

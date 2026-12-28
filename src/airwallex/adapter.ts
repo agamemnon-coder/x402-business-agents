@@ -3,7 +3,7 @@
 // strings (conversions, transfers); responses are numbers in major units. We convert to integer cents
 // at this boundary and nowhere else.
 
-import { bankNameFromBic } from "./bankNames.js";
+import { bankNameFromBic, bankNameFromIban } from "./bankNames.js";
 import { randomUUID } from "node:crypto";
 import { Airwallex, fromEnv } from "./client.js";
 import type { AirwallexRail, AnyQuote, Balance, Beneficiary, Conversion, Currency, Deposit, NewBeneficiary, NewPayoutBeneficiary, NewPayoutTransfer, NewTransfer, PayeeRead, PayoutRail, ApplicationFee, Quote, SandboxSim, Transfer, MarketRate } from "./port.js";
@@ -98,7 +98,7 @@ export function payoutBeneficiaryBody(b: NewPayoutBeneficiary): Record<string, u
   if (k.routingType && k.routingValue) { bank_details.account_routing_type1 = k.routingType; bank_details.account_routing_value1 = k.routingValue; }
   if (k.swiftCode) bank_details.swift_code = k.swiftCode;
   if (b.clearing) bank_details.local_clearing_system = b.clearing;
-  const bankName = k.bankName ?? bankNameFromBic(k.swiftCode);
+  const bankName = k.bankName ?? bankNameFromBic(k.swiftCode) ?? (k.swiftCode ? undefined : bankNameFromIban(k.iban));
   if (bankName) bank_details.bank_name = bankName;
   return {
     beneficiary: {

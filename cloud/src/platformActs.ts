@@ -97,6 +97,7 @@ export const PLATFORM_WRITES: Readonly<Record<string, { waits: readonly ActWhat[
   "POST /v1/admin/tenants/{id}/gateway-record": { waits: ["payments_go_on"], why: "the bank gateway takes an older record than the one it saw, and payments go on from there" },
   "POST /v1/admin/tenants/{id}/breach-notice": { waits: [], why: "tells the company; the law gives hours for it" },
   "POST /v1/admin/tenants/{id}/pilot/next/{request}/done": { waits: [], why: "marks a request as answered" },
+  "POST /v1/admin/tenants/{id}/feedback/{note}/answer": { waits: [], why: "words under a note the company itself sent; it changes nothing else there" },
 };
 
 export class ActRefused extends Error {

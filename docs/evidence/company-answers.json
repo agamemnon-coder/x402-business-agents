@@ -257,7 +257,7 @@
    "doc": "docs/pilot/sandbox.md",
    "title": "The pilot sandbox: Invoices to try it with",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#invoices-to-try-it-with",
-   "text": "- Scenario packs. POST /v1/sandbox/generate { pack, n, trap?, one?, seed? } puts realistic test invoices in the company's\n inbox: mixed (a normal week with some fraud), fraud_week (every fraud scenario) or month_end (many lines,\n credit notes, foreign currency). The same seed gives the same invoices, so a run can be repeated exactly.\n- What they are. Fictitious suppliers (SaaS, freight, cleaning, hardware, consultants, utilities) from the\n Netherlands, Germany, Austria, Belgium, France, Ireland and the UK, each in its own language and layout, with real VAT\n cases (21%, 9%, 0%, reverse charge, intra-EU, outside the EU), credit notes, several lines, GBP and USD. Each arrives\n as a PDF watermarked SANDBOX · TEST MONEY, mostly in the supplier's e-mail.\n- The fraud in them. A changed IBAN, a lookalike supplier, a duplicate under a new number, an inflated total, and\n an \"urgent, pay today\" e-mail from a spoofed sender. Purser's own checks hold each one; none of them can be paid.\n- One trap at a time. The Sandbox page (in the menu) has five traps. Pick one: Purser makes the invoice, and the page\n says what its checks answered.\n- Make your own. …",
+   "text": "- Scenario packs. POST /v1/sandbox/generate { pack, n, trap?, one?, seed? } puts realistic test invoices in the company's\n inbox: mixed (a normal week with some fraud), fraud_week (every fraud scenario) or month_end (many lines,\n credit notes, foreign currency). The same seed gives the same invoices, so a run can be repeated exactly.\n- Seen while they are made (28 Dec 2026). plan: true files nothing and asks Claude nothing: it answers what each\n paper will say, in order, and never which one holds a trap. at: k, with the seed the plan answered, files only that\n one; asked again it is the same invoice, never a second. A plan counts as one pack asked for; at has its own hourly\n count (750). A plan's seed keeps its day, so its papers do not change at midnight; after two days it is over.\n- What they are. Fictitious suppliers (SaaS, freight, cleaning, hardware, consultants, utilities) from the\n Netherlands, Germany, Austria, Belgium, France, Ireland and the UK, each in its own language and layout, with real VAT\n cases (21%, 9%, 0%, reverse charge, intra-EU, outside the EU), credit notes, several lines, GBP and USD. …",
    "lang": "en"
   },
   {
@@ -294,6 +294,14 @@
   },
   {
    "id": 10034,
+   "doc": "docs/pilot/sandbox.md",
+   "title": "The pilot sandbox: Who signs a new supplier in a test",
+   "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#who-signs-a-new-supplier-in-a-test",
+   "text": "A new supplier needs two people at any amount. One exception, for a test alone: one of the published test accounts, in a\nsandbox company, paid by Purser's own made-up bank, while nobody else in the company holds an approval key. Then one passkey\nover the exact terms is enough. The engine writes that down before the signature and looks again when it comes; with a second\nperson, another bank, an account number beside the test IBAN, or one other letter in the terms, two people sign as everywhere\n(src/policy/testSupplier.ts).",
+   "lang": "en"
+  },
+  {
+   "id": 10035,
    "doc": "docs/pilot/guide.md",
    "title": "Your pilot guide: Purser pilot: your one-page guide (X-591-074)",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/guide.md#purser-pilot-your-one-page-guide-x-591-074",
@@ -301,7 +309,7 @@
    "lang": "en"
   },
   {
-   "id": 10035,
+   "id": 10036,
    "doc": "docs/pilot/guide.md",
    "title": "Your pilot guide: Day 1 (a quarter of an hour)",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/guide.md#day-1-a-quarter-of-an-hour",
@@ -309,7 +317,7 @@
    "lang": "en"
   },
   {
-   "id": 10036,
+   "id": 10037,
    "doc": "docs/pilot/guide.md",
    "title": "Your pilot guide: What you see then",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/guide.md#what-you-see-then",
@@ -317,15 +325,15 @@
    "lang": "en"
   },
   {
-   "id": 10037,
+   "id": 10038,
    "doc": "docs/pilot/guide.md",
    "title": "Your pilot guide: Week 1",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/guide.md#week-1",
-   "text": "- Give Purser every invoice as it comes in: up to 20 at a time, 100 in the month. Your own AI can send one too\n (submit_invoice, Settings → Connect your AI). It can submit; it can never approve or pay.\n- Compare supplier, amount, date and account number with the paper. Wrong? Press Correct what was read.\n- A new or changed supplier account waits until you called the supplier on a phone number you already had (Call-backs\n page); an e-mail does not count. A bill your supplier collects itself is held: do not pay it.\n- More practice: the Sandbox page makes invoices, also with a trap in them. Your pilot, Practice invoices\n starts 100 invoices over 30 days, at the pace you choose; Claude reads up to 100 of your invoices\n (sandbox.md).\n- If anything looks wrong: press Stop all payments. An owner, or whoever may sign, stops everything at once;\n starting again takes Face ID. Then tell us.\n- Feedback: in the menu, press Your pilot, then Report a problem, Share an idea or Ask a question.\n What I sent shows your notes. There is also a box in Settings. Every note is read by a person. A security problem:\n report it privately (SECURITY.md). …",
+   "text": "- Give Purser every invoice as it comes in: up to 20 at a time, 100 in the month. Your own AI can send one too\n (submit_invoice, Settings → Connect your AI). It can submit; it can never approve or pay.\n- Compare supplier, amount, date and account number with the paper. Wrong? Press Correct what was read.\n- A new or changed supplier account waits until you called the supplier on a phone number you already had (Call-backs\n page); an e-mail does not count. A bill your supplier collects itself is held: do not pay it.\n- More practice: the Sandbox page makes invoices, also with a trap in them. Your pilot, Practice invoices\n starts 100 invoices over 30 days, at the pace you choose; Claude reads up to 100 of your invoices\n (sandbox.md).\n- If anything looks wrong: press Stop all payments. An owner, or whoever may sign, stops everything at once;\n starting again takes Face ID. Then tell us.\n- Feedback: in the menu, press Your pilot, then Report a problem, Share an idea or Ask a question.\n What I sent shows your notes. There is also a box in Settings. Every note is read by a person. …",
    "lang": "en"
   },
   {
-   "id": 10038,
+   "id": 10039,
    "doc": "docs/pilot/guide.md",
    "title": "Your pilot guide: The end (after 30 days)",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/guide.md#the-end-after-30-days",
@@ -333,7 +341,7 @@
    "lang": "en"
   },
   {
-   "id": 10039,
+   "id": 10040,
    "doc": "docs/pilot/guide.md",
    "title": "Your pilot guide: Your invoices and your data",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/guide.md#your-invoices-and-your-data",

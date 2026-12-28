@@ -23,6 +23,8 @@ const ENGINE = /^src\/(ap|executors|vault|passkey|engine|db|agents|claude|clouds
  * setting loosens it (src/guard/events.ts, 24 Dec 2026), in the engine's own words.
  */
 const CLOUD_POLICY = ["cardHours", "cooldownRule", "corridorRule", "deviceBoundWords", "fraudDefenseRule", "loosens", "measuredEngineRule", "payeeCheckRule", "paymentControlsRule", "pqPolicyRule", "structuringRule"].map((f) => `src/policy/${f}.ts`);
+/** 28 Dec 2026: two small modules without imports of their own: how text can be hidden in a PDF (the device's scan of one's own invoice is served from it), and Claude's list prices for the end report. */
+const CLOUD_SMALL = ["src/ap/pdfHidden.ts", "src/claude/pricing.ts"];
 /** The engine's ledger. The cloud's own reports already use the ledger's pure modules (accounts, vat, reports). */
 const CLOUD_LEDGER = ["src/ledger/accounts.ts", "src/ledger/reports.ts", "src/ledger/vat.ts"];
 
@@ -69,7 +71,7 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   it("reaches nothing of the engine by a static import: the Worker starts without it", () => {
     const eager = [...reach(ENTRY, false)];
     expect(eager).toEqual(expect.arrayContaining(["cloud/src/worker.ts", "cloud/src/engine/object.ts", "cloud/src/engine/routes.ts"]));
-    expect(eager.filter((p) => ENGINE.test(p)).sort()).toEqual(CLOUD_POLICY);
+    expect(eager.filter((p) => ENGINE.test(p)).sort()).toEqual([...CLOUD_POLICY, ...CLOUD_SMALL].sort());
     expect(eager.filter((p) => p.startsWith("src/ledger/")).sort()).toEqual(CLOUD_LEDGER);
     expect(eager).not.toContain(HOST);
     expect(eager).not.toContain("cloud/src/engine/node.ts");
@@ -87,7 +89,7 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
       // The daily renewal of the sanctions list (24 Dec): its XML parser is loaded only when the job runs.
       "cloud/src/sanctionsRenewal.ts -> cloud/src/sanctionsFetch.ts",
       // The daily reading of the FIDO Alliance's list of unsafe kinds of key (26 Dec): its certificate reader, only then.
-      "cloud/src/keyModels.ts -> cloud/src/keyModelsFetch.ts", "cloud/src/sandboxRoutes.ts -> cloud/src/keepsFile.ts", "cloud/src/sandboxRoutes.ts -> cloud/src/savingsPdf.ts"].sort());
+      "cloud/src/keyModels.ts -> cloud/src/keyModelsFetch.ts", "cloud/src/endReport.ts -> cloud/src/endReportPdf.ts", "cloud/src/sandboxRoutes.ts -> cloud/src/keepsFile.ts", "cloud/src/sandboxRoutes.ts -> cloud/src/savingsPdf.ts"].sort());
     const engine = [...reach(HOST, true)];
     for (const part of ["src/engine/host.ts", "src/ap/inbox.ts", "src/executors/index.ts", "src/ledger/core.ts", "src/ledger/feed.ts", "src/vault/build.ts", "src/passkey/process.ts", "src/db/doSql.ts", "src/db/migrate.ts", "src/db/ledgerSchema.ts"]) expect(engine, part).toContain(part);
     // A package by its node_modules path wherever node_modules is (a symbolic link to another checkout's included).
@@ -155,9 +157,11 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   // messages in some fifty languages, which nothing read, left the Worker (cloud/src/zodAll.ts, an alias): 4,435,345.
   // 27 December 2026: 4.35 MiB. The pilot's own pages in two languages (the tour, the page to say what is wrong, more to try in
   // the Sandbox, the figures for the platform's owner): 4,484,059 bytes gzipped, about 27 KB over; all of it in late files.
-  it("stays under 13.5 MB, and under 4.35 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
+  // 28 December 2026: 4.4 MiB. Purser at work, one's own invoice, the end report and the answers under notes, in two languages: 4,565,465
+  // bytes gzipped, about 4 KB over; the pages are in late files, and the report's PDF is loaded only when it is asked for.
+  it("stays under 13.5 MB, and under 4.4 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
     expect(bytes).toBeGreaterThan(1_000_000);
     expect(bytes).toBeLessThan(13.5 * 1024 * 1024);
-    expect(gzipped).toBeLessThan(4.35 * 1024 * 1024);
+    expect(gzipped).toBeLessThan(4.4 * 1024 * 1024);
   });
 });

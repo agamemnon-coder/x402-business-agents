@@ -236,7 +236,7 @@ describe("the console's value pages", () => {
     for (const f of ["G.yours.invoices_handled", "G.practice.invoices_handled", "R.used", "F.outcomes.stopped", "C[g].held_for_review", "C[g].stopped", "m.median_ms", "gcol(g).minutes_saved", "A.manual_minutes_per_invoice", "A.label", "vxPeriod(P.period)"]) expect(EXIT_JS).toContain(f);
     expect(EXIT_JS).toContain("vxPill(xrw('assumption'),'warn')");
     expect(EXIT_JS).toContain("window.print()");
-    expect(html).toMatch(/@media print \{\s*body:has\(\.xr\)/);
+    expect(html).toMatch(/@media print \{\s*body\.w-xr/);
   });
 
   it("answers the exit report's figures for a pilot company from its records", async () => {

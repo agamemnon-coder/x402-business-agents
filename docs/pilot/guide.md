@@ -42,8 +42,9 @@ and never paid here.
 - **If anything looks wrong:** press **Stop all payments**. An owner, or whoever may sign, stops everything at once;
   starting again takes Face ID. Then tell us.
 - **Feedback:** in the menu, press **Your pilot**, then **Report a problem**, **Share an idea** or **Ask a question**.
-  **What I sent** shows your notes. There is also a box in Settings. Every note is read by a person. A security problem:
-  report it privately ([SECURITY.md](../../SECURITY.md)).
+  **What I sent** shows your notes. There is also a box in Settings. Every note is read by a person. An answer stands under
+  your note there; Home and **Your pilot** say so until you open it, and you get an e-mail when Purser has your address. A
+  security problem: report it privately ([SECURITY.md](../../SECURITY.md)).
 - **Your progress:** **Your pilot**, **Onboarding progress**, or `GET /v1/pilot/progress`, shows which onboarding steps
   your records show done, and your next step on top with a link to the page where you do it.
 

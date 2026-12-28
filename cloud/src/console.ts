@@ -65,8 +65,10 @@ import { PILOT_KEYS_CSS, PILOT_KEYS_JS } from "./consolePilotKeys.js";
 import { START_CSS, START_JS } from "./consoleStart.js";
 import { WELCOME_CSS, WELCOME_JS } from "./consoleWelcome.js";
 import { EXAMPLES_CSS, EXAMPLES_JS } from "./consoleExamples.js";
+import { LIVE_CSS, LIVE_JS } from "./consoleLive.js";
 import { OPENING_CSS, OPENING_JS } from "./consoleOpening.js";
 import { CLOSING_CSS, CLOSING_JS } from "./consoleClosing.js";
+import { REPORT_CSS, REPORT_JS } from "./consoleReport.js";
 import { TRACE_CSS, TRACE_JS } from "./consoleTrace.js";
 import { HELD_JS } from "./consoleHeld.js";
 import { SIGN_CARD_JS } from "./consoleSignCard.js";
@@ -122,8 +124,12 @@ import { SETTINGS_CSS, SETTINGS_JS } from "./consoleSettings.js";
 import { READING_CSS, READING_JS } from "./consoleReading.js";
 import { COMPANY_MARK_JS } from "./companyMark.js";
 import { HUB_CSS, HUB_JS } from "./consolePilotHub.js";
+import { FAST_CSS, FAST_JS } from "./consoleFast.js";
 import { STAGE_CSS, STAGE_JS } from "./consoleStage.js";
+import { scriptJson } from "../../src/lib/scriptJson.js";
 import { SANDBOX_MORE_CSS, SANDBOX_MORE_JS } from "./consoleSandboxMore.js";
+import { OWN_INVOICE_CSS, OWN_INVOICE_JS } from "./consoleOwn.js";
+import { OWN_MARKS_CSS, OWN_MARKS_JS, ownReaderJs, PDF_HIDDEN_PATH, pdfHiddenModule, READ_LIMIT_MS } from "./ownRead.js";
 import { GUARD_VIEW_JS } from "./guardView.js";
 import { t0CloseLine } from "./t0Close.js";
 import { SITE_ORIGIN } from "./siteHeader.js";
@@ -621,6 +627,7 @@ ${/* Who decided, without the key's id. The demo's payments were signed with a k
 const whoSaid=(by)=>/virtual test passkey/.test(by)?t('cs.demo_cfo'):String(by||'').replace(/ \((?:passkey|signed) .*$/,'').replace(/ \([^)]*\)$/,'');
 ${/* One name for one state, in the list, its filters, Home and Welcome: stopped by a check, or waiting for a signature. */""}
 const stWord=(s,words)=>['needs_review','needs_vendor','blocked'].includes(s)?td('f_held'):s==='waiting_cfo'?t('filter.waiting_cfo'):statusWords(s,words);
+const newChip=(i)=>newSup(i)?el('span','st needs_vendor',[ic('users'),td('f_new')]):null;
 ${/* A form field with its label tied to it (axe select-name, production walkthrough, 3 Dec: the filters' selects had none). */""}
 let FLD=0;const fld=(text,ctrl)=>{if(!ctrl.id)ctrl.id='fld-'+(++FLD);const l=el('label','',text);l.htmlFor=ctrl.id;return el('div','',[l,ctrl])};
 const dl=(pairs)=>{const d=el('dl','read');for(const [k,v,cls] of pairs){if(v===null||v===undefined||v==='')continue;d.append(el('dt','',k));const dd=el('dd',cls||'');if(v instanceof Node)dd.append(v);else dd.append(...evEnds(String(v)));d.append(dd)}return d};
@@ -643,7 +650,7 @@ const load=()=>{try{const s=JSON.parse(sessionStorage.getItem(KEY)||'null');retu
 const save=(s)=>{sessionEnded=false;try{sessionStorage.setItem(KEY,JSON.stringify(s))}catch(e){}};
 ${/* The Overview's last live Airwallex read (awxUi.ts) is kept beside it in this tab (ASVS V8.2.2) and goes with it (V8.2.3). */""}
 const AWL_OV_KEY='purser.awl.ov';
-const forget=()=>{try{sessionStorage.removeItem(KEY);sessionStorage.removeItem(AWL_OV_KEY)}catch(e){}};
+const forget=()=>{fastForget();try{sessionStorage.removeItem(KEY);sessionStorage.removeItem(AWL_OV_KEY)}catch(e){}};
 ${/* An older page kept that read in localStorage, past sign-out: it is removed. */""}
 const dropOldCopies=()=>{try{localStorage.removeItem(AWL_OV_KEY)}catch(e){}};
 dropOldCopies();
@@ -662,7 +669,8 @@ const pilotLink=(words)=>{if(!/^https:\/\/[^\s"'<>]+$/.test(CFG.pilot||''))retur
 
 class Expired extends Error{}
 async function api(path,o){
-  o=o||{};const token=o.token||(S&&S.token);
+  o=o||{};const gets=!o.method||o.method==='GET',has=gets&&fastHas(path,o);if(has)return has;
+  const token=o.token||(S&&S.token),slug=S&&S.slug;
   const headers={};if(token)headers.authorization='Bearer '+token;if(o.body!==undefined)headers['content-type']='application/json';if(o.xml!==undefined)headers['content-type']='application/xml';
   ${/* A sensitive setting needs a fresh passkey check (cloud/src/stepUp.ts): the step-up token of this session, while it lasts. */""}
   if(!o.token&&S&&S.up&&S.up.exp>Date.now())headers['x-purser-step-up']=S.up.token;
@@ -671,13 +679,17 @@ async function api(path,o){
   ${/* No answer at all (offline, or lost on the way): said in the page's words, never the browser's "Failed to fetch".
      Still a TypeError: an approval whose answer was lost is told by that name (./approvalAnswer.ts answerLost). */""}
   ${/* How many that change something are on their way (renewed() below waits for them). */""}
-  const does=o.method&&o.method!=='GET'?1:0;api.busy=(api.busy||0)+does;
-  const r=await fetch(path,{method:o.method||'GET',headers,body:o.xml!==undefined?o.xml:o.body===undefined?undefined:JSON.stringify(o.body)}).catch(()=>{throw new TypeError(t('cs.no_answer'))}).finally(()=>{api.busy-=does});
+  const does=gets?0:1;api.busy=(api.busy||0)+does;if(does)fastForget();const asked=FAST.n;
+  const r=await fetch(path,{method:o.method||'GET',headers,body:o.xml!==undefined?o.xml:o.body===undefined?undefined:JSON.stringify(o.body)}).catch(()=>{throw new TypeError(t('cs.no_answer'))}).finally(()=>{api.busy-=does;if(does)fastForget()});
   ${/* How long the session has left if the person does nothing more (its idle end, moved on by this request): the warning
      two minutes before it (./sessionWarn.ts) follows it. */""}
   const left=Number(r.headers.get('x-purser-session-left'));if(!o.token&&S&&token===S.token&&r.headers.has('x-purser-session-left')&&Number.isFinite(left)){S.exp=Date.now()+left*1000-5000;save(S)}
   ${/* A 401 ends the session once; a request that was in flight beside it gets the same answer (Expired), so no page
      paints an error over the sign-in. */""}
+  ${/* The passkey was made while this one was under way: the key's own session is over and the person's stands in its place
+     (28 Dec 2026: on a slow line the look at the events came back with that 401 and logged out who had just made a passkey). */""}
+  if(r.status===401&&!o.token&&token&&api.swap)await api.swap.then(()=>{},()=>{});
+  if(r.status===401&&!o.token&&token&&S&&S.token!==token){if(gets&&S.slug===slug)return api(path,o);throw new TypeError(t('cs.no_answer'))}
   if(r.status===401&&!o.token&&(S||sessionEnded)){if(S){notice=endedWords();keepPage();sessBarOff();forget();S=null;ME=null;sessionEnded=true;go('#/sign-in')}throw new Expired('signed out')}
   if(o.raw){if(!r.ok){const j=await r.json().catch(()=>({error:r.statusText}));
     ${/* A download the server asks the passkey for (the company's export): one Face ID prompt, then the same download once more. */""}
@@ -692,12 +704,13 @@ async function api(path,o){
   if(r.status===403&&j.code==='step_up_required'&&!o.token&&!o.stepped&&S){await stepUp();return api(path,Object.assign({},o,{stepped:true}))}
   ${/* Signed in with an account, something to change (cloud/src/auth.ts PasskeyRequired): the person's passkey once, which
      makes this a passkey session, then the same request. A read that needs it never prompts: the page offers it instead. */""}
-  if(r.status===403&&j.code==='passkey_required'&&!o.token&&!o.stepped&&S){if(o.method&&o.method!=='GET'){const first=S.via==='starter';await stepUp();return api(path,Object.assign({},o,{stepped:!first}))}if(!o.bg)setTimeout(()=>{if(S&&S.via&&!(S.via==='starter'&&/^#\/welcome/.test(location.hash)))askPasskeyBar()},400)}
+  if(r.status===403&&j.code==='passkey_required'&&!o.token&&!o.stepped&&S){if(o.method&&o.method!=='GET'){const first=S.via==='starter';await stepUp();return api(path,Object.assign({},o,{stepped:!first}))}if(!o.bg&&!o.ahead)setTimeout(()=>{if(S&&S.via&&!(S.via==='starter'&&/^#\/welcome/.test(location.hash)))askPasskeyBar()},400)}
   ${/* The answer's code, body and status go with the error (a new approval key's endorsement asks for a second step; a
      gateway's 5xx is an answer that did not arrive, cloud/src/approvalAnswer.ts). */""}
   if(r.status===503&&j.code==='platform_frozen')frozenNow();
   if(r.ok&&o.method&&!o.bg)navCountSoon();
-  if(!r.ok){const x=new Error(plainly(j.error||r.statusText));x.code=j.code;x.body=j;x.status=r.status;throw x}
+  if(!r.ok){if(gets&&(r.status===403||r.status===404))fastKeep(path,j,asked,token);const x=new Error(plainly(j.error||r.statusText));x.code=j.code;x.body=j;x.status=r.status;throw x}
+  if(gets)fastKeep(path,j,asked,token,1);
   return j}
 // The passkey check before a sensitive setting (alert targets, keys, people, connector tokens): the person's own passkey
 ${/* signs a fresh challenge; the step-up token lasts five minutes and works with this session only. */""}
@@ -726,7 +739,7 @@ ${/* A page of the console; or the approval page a session ended on (./sessionWa
 const go=(h)=>{if(APPROVE_PATH.test(h))location.assign(h);else if(location.hash===h)route();else location.hash=h};
 
 function shell(){
-  document.body.className=S?'signed-in':'signed-out';
+  document.body.className=S?'signed-in':'signed-out';pageMarks();
   ${/* 21 Nov: the company block (its page and the switcher), one session block. 26 Nov: no test-money pill; the switcher's
      workspace line says it (the demo, or the engine's test money). */""}
   if(S){sessionBlock();companyBlock();if(ME){rememberCompany(ME);menuTabs();connState().catch(()=>{})}}
@@ -1209,12 +1222,12 @@ function invoiceRow(i){
   const no=el('span','no',[i.invoice_no||t('no_number'),el('span','sub',[el('code','idc',i.id)])]);no.title=i.invoice_no||'';
   const late=i.due_date&&i.due_date<today&&!['paid','paid_elsewhere','rejected'].includes(i.status)&&!obDone(i.own_bank);
   ${/* Why it is not paid, and what a person does about it; nothing where nothing is left to do. */""}
-  const w=rowWhy(i);const st=i.status,open=!['paid','rejected'].includes(st)&&billOpen(i),[y,nxt]=open?['','']:st==='ready'?[readyWhy(i),td('n_pay')]:st==='waiting_cfo'?['',i.own_bank||!['','half'].includes(waitsAt(i))||!(ME&&ME.scopes||[]).includes('approve')?'':td('n_sign')]:['paid','paid_elsewhere','bank_file'].includes(st)?['','']:ownPay(i)?['',ouw('n_pay')]:['needs_review','needs_vendor','blocked'].includes(st)?[heldWhy(i),heldNext(i)]:[w[1],''];const wy=el('span','why',[y?el('span','',y):null,nxt?el('b','',nxt):null]);wy.title=w[2]||w[1];
-  if(ownChip(i))a.classList.add('own');a.append(sup,no,el('span','due num'+(late?' late':''),i.due_date?day(i.due_date):'–'),el('span','amt',[isCn(i)&&i.total?'-':null,el('span','c',cur(i.currency)),gap(i.currency)+(amount(i.total)||'–')]),el('span','stc',[open||i.status==='waiting_cfo'&&!i.own_bank?waitChip(i):ownChip(i)||chip(i.status,i.own_bank?obState(i.own_bank):i.status_words)]),wy);
+  const w=rowWhy(i);const st=i.status,open=!['paid','rejected'].includes(st)&&billOpen(i),[y,nxt]=open?['','']:st==='ready'?[readyWhy(i),td('n_pay')]:st==='waiting_cfo'?['',i.own_bank||!['','half'].includes(waitsAt(i))||!(ME&&ME.scopes||[]).includes('approve')?'':td('n_sign')]:['paid','paid_elsewhere','bank_file'].includes(st)?['','']:ownPay(i)?['',ouw('n_pay')]:newSup(i)?['',td('new_b')]:['needs_review','needs_vendor','blocked'].includes(st)?[heldWhy(i),heldNext(i)]:[w[1],''];const wy=el('span','why',[y?el('span','',y):null,nxt?el('b','',nxt):null]);wy.title=w[2]||w[1];
+  if(ownChip(i))a.classList.add('own');a.append(sup,no,el('span','due num'+(late?' late':''),i.due_date?day(i.due_date):'–'),el('span','amt',[isCn(i)&&i.total?'-':null,el('span','c',cur(i.currency)),gap(i.currency)+(amount(i.total)||'–')]),el('span','stc',[open||i.status==='waiting_cfo'&&!i.own_bank?waitChip(i):ownChip(i)||newChip(i)||chip(i.status,i.own_bank?obState(i.own_bank):i.status_words)]),wy);
   const g=ic('chevron-right');g.className='go';a.append(g);return a}
 ${/* Which invoices the ledger books (GET /v1/books/bookings), for the Booked filter; read with the list. */""}
 let BOOKED={};
-const FILTERS=[['all',t('filter.all'),()=>true],['open',t('cs.filter.open'),(i)=>!['paid','paid_elsewhere','rejected','blocked'].includes(i.status)||ownPay(i)],['act',t('filter.act'),(i)=>['ready','needs_review','needs_vendor'].includes(i.status)],['waiting_cfo',t('filter.waiting_cfo'),(i)=>i.status==='waiting_cfo'],['held','',(i)=>['needs_review','needs_vendor','blocked'].includes(i.status)&&!ownPay(i)],['own','',(i)=>ownPay(i)],['ready','',(i)=>i.status==='ready'],['bank_file','',(i)=>i.status==='bank_file'],['paid',t('filter.paid'),(i)=>i.status==='paid'],['paid_elsewhere','',(i)=>i.status==='paid_elsewhere'],['booked',t('cs.filter.booked'),(i)=>!!(BOOKED[i.id]&&BOOKED[i.id].length)],['blocked',t('filter.blocked'),(i)=>i.status==='blocked'&&!ownPay(i)],['rejected',t('filter.rejected'),(i)=>i.status==='rejected']];
+const FILTERS=[['all',t('filter.all'),()=>true],['open',t('cs.filter.open'),(i)=>!['paid','paid_elsewhere','rejected','blocked'].includes(i.status)||ownPay(i)],['act',t('filter.act'),(i)=>['ready','needs_review','needs_vendor'].includes(i.status)],['waiting_cfo',t('filter.waiting_cfo'),(i)=>i.status==='waiting_cfo'],['held','',(i)=>['needs_review','needs_vendor','blocked'].includes(i.status)&&!ownPay(i)&&!newSup(i)],['own','',(i)=>ownPay(i)],['ready','',(i)=>i.status==='ready'],['bank_file','',(i)=>i.status==='bank_file'],['paid',t('filter.paid'),(i)=>i.status==='paid'],['paid_elsewhere','',(i)=>i.status==='paid_elsewhere'],['booked',t('cs.filter.booked'),(i)=>!!(BOOKED[i.id]&&BOOKED[i.id].length)],['blocked',t('filter.blocked'),(i)=>i.status==='blocked'&&!ownPay(i)],['rejected',t('filter.rejected'),(i)=>i.status==='rejected']];
 async function invoicesView(q,embed){
   const live=running();if(!embed)title(t('nav.invoices'));
   ${/* Which invoices the ledger books, for the Booked filter (read with the list since Invoices is its own tab again, 14 Nov). */""}
@@ -1520,7 +1533,7 @@ function payCard(o){
   const myIds=()=>((eng&&eng.my_passkeys)||[]).map((k)=>k.credential_id);
   ${/* A payment on the bank's statement that may be this bill (./consoleOwnBank.ts): before any button. While it waits for a signature the terms say it. */""}
   o.strays=obStrays().fill(i.unmatched_lines);
-  let head=t('cs.eng.pay_h');const draw=(kids,tools)=>box.replaceChildren(tools?el('div','ev-head',[el('h2','',head),tools]):el('h2','',head),o.strays,...kids.filter(Boolean));
+  let head=t('cs.eng.pay_h'),supplies=false;const draw=(kids,tools)=>box.replaceChildren(tools?el('div','ev-head',[el('h2','',head),tools]):el('h2','',head),o.strays,...kids.filter(Boolean));
   ${/* A payment from the company's own bank (./consoleOwnBank.ts): the same card and signature; its bank is a file, and what became of it stands first. */""}
   const own=(p)=>p.kind===OB_KIND,bankLine=(p)=>own(p)?obHow():awxBankNote(i.id),fileOf=(p)=>own(p)&&p.status==='EXECUTED'?obFile(o,p):null;
   const act=(b,run)=>{const kids=[...b.childNodes];b.onclick=async()=>{if(b.disabled)return;b.disabled=true;b.textContent=t('cs.eng.working');said.replaceChildren();
@@ -1591,14 +1604,16 @@ function payCard(o){
     const allow=keyNext?keyIds(p,eng).map((id)=>({type:'public-key',id:fromB64u(id)})):myAllow(eng,mine);
     if(keyNext&&!allow.length)throw new Error(t('cs.sec.no_key'));
     ${/* Changed or cancelled while this page stood open (./consoleSignCard.ts): the card says how it is now, and only a new press signs. */""}
+    ${/* The three reads before Face ID go beside each other (28 Dec 2026), all of them after the press; what they say counts in the same order as before, and no prompt opens until each has answered. */""}
+    const seen=say.again(),wraps=pqWraps();for(const x of [seen,wraps])x.catch(()=>{});
     const other=await timingChanged(p,async()=>(await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id))).proposal);
     if(other){engineStale();eng=await engineStatus().catch(()=>eng);proposal(other);if(!said.isConnected)box.append(said);said.replaceChildren(note(changedWords(p,other,eng),'warn'));if(movedOn(p,other))await o.moved();return}
     ${/* The account on file is read again too: what the page showed of it may no longer be so (./everyone.ts signSay). */""}
-    const moved=await say.again();if(moved){said.replaceChildren(note(moved,'warn'));return}
+    const moved=await seen;if(moved){said.replaceChildren(note(moved,'warn'));return}
     ${/* SPC (cloud/src/consoleSpc.ts) and the post-quantum leg (./pqHybridUi.ts) exclude each other: SPC's payment dialog
        returns no PRF output, which the worker leg needs. A key with a worker leg signs through WebAuthn with PRF; SPC
        stays for keys without one; the security key as before. */""}
-    await pqWraps();
+    await wraps;
     const legged=!keyNext&&allow.some((a)=>!!pqLegOf(b64u(a.id)));
     try{c=await approvalCredential(p,allow,keyNext||legged,pqExt())}
     catch(e){if(e&&e.name==='NotAllowedError')throw new Error(t('cs.eng.cancelled')+' '+t('cs.eng.other_device',{name:mine.label}));throw e}
@@ -1621,16 +1636,24 @@ function payCard(o){
     ${/* The engine's own words, for a refusal as for an approval. */""}
     if(r.status!=='approved'){said.replaceChildren(note(r.code==='pq_key_missing'?t('cs.pq.lost_here'):r.message,'bad'));return}
     ${/* Which signatures the seal draws is the engine's to say: the post-quantum rings only when that leg is bound to this payment. */""}
-    const nt=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)).then((q)=>q.proposal&&q.proposal.signed_note,(e)=>{if(e instanceof Expired)throw e;return null});
-    sealOf(p).to('signed',null,noteSigs(nt));
-    engineStale();eng=await engineStatus();
+    engineStale();const [nt,now]=await Promise.all([engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)).then((q)=>q.proposal&&q.proposal.signed_note,(e)=>{if(e instanceof Expired)throw e;return null}),engineStatus()]);
+    sealOf(p).to('signed',null,noteSigs(nt));eng=now;
     if(r.cooldown_until&&decidedCard(Object.assign({},p,{status:'APPROVED'}),eng,decided(p))){await o.moved();return}
     o.strays.hidden=false;
     if(r.cooldown_until){draw([goesNote(eng,r.cooldown_until,goesAt(p,r.cooldown_until,true),'warn'),cancelBtn(p),el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p)]),said]);await o.moved();return}
     ${/* The answer is to this person's own passkey: it says so, and the key's id and the engine's own words are in the fold. */""}
     const s=r.settled||{};
     draw([sealOf(p),note(t('cs.eng.you_signed',{when:stamp(new Date().toISOString())}),'ok'),s.error?note(plainly(s.error)+' '+t('cs.eng.approval_stays'),'warn'):null,s.transfer_status==='FILED'?fileOf({...p,status:'EXECUTED'}):null,pqOffer(),el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p),el('p','fine',r.message)]),said]);
-    await o.moved()}
+    await o.moved();if(!supplies||s.error)return;if(p.kind==='payee_add')await paysNext();else scrollTo({top:0})}
+  ${/* The card's own button for these terms, as soon as it may be pressed (what is on file is read first); a passkey to sign with is
+     made on the way when there is none. Anything in between, a prompt turned down or a word to read, leaves the card as it stands. */""}
+  async function signOn(p){if(p.needs_two||p.read_first)return;for(let n=0;n<2;n++){let b=null;for(let k=0;k<60;k++){b=box.querySelector('.acts .btn.sign');if(!b||!b.isConnected)return;if(!b.disabled)break;await new Promise((ok)=>setTimeout(ok,100))}
+    if(!b||b.disabled||said.querySelector('.note-bad,.note-warn'))return;const had=!!myKey();await b.onclick();if(had||!myKey())return}}
+  ${/* The supplier is on file: the same card goes on with the invoice it was for. With a test account its payment is put on the card at
+     once, to be read and signed: nothing of it is paid by that. Any other, and one that Purser may pay alone, is the page's own next step. */""}
+  async function paysNext(){const x=await api('/v1/engine/invoices').then((r)=>(r.items||[]).find((y)=>y.id===i.id));if(!x||!x.payable||x.status!=='ready'||!box.isConnected)return;engineStale();eng=await engineStatus();
+    if(!(i.new_supplier&&i.new_supplier.test_account)||askWhy(x,eng&&eng.practice_limit).alone)return route();
+    const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(i.id)+'/pay',{method:'POST'});said.replaceChildren();proposal(r.proposal);box.insertBefore(note(aw('sup_done'),'ok'),box.children[1]);await engineCall('/v1/engine/sync',{method:'POST'}).catch(()=>null);await o.moved();${/* From its first line: what is signed is read before the button. */""}box.tabIndex=-1;box.focus({preventScroll:true});box.scrollIntoView({block:'start'})}
   if(i.status==='waiting_cfo'&&i.proposal)proposal(i.proposal);
   else if(i.payable&&earlier(null)==='out')draw([earlierNote(null,'out'),said]);
   else if(i.payable&&inSandbox(ME)&&ME.sandbox.max_cents&&i.currency==='EUR'&&toCents(i.total)>ME.sandbox.max_cents)draw([note(pmw('over_cap',{max:mc('EUR',ME.sandbox.max_cents)}),'info'),said]);
@@ -1639,7 +1662,8 @@ function payCard(o){
     ${/* Filed: the proposal shows; the engine then feeds the read model, so the head says what the engine says.
        The limit may have been switched on or off since this was drawn: a button that asks to sign never pays, and
        the other way round. The page is drawn again then; with no answer nothing is asked. */""}
-    if(b)act(b,async()=>{engineStale();const now=await engineStatus();if(!now)throw new Error(t('cs.no_answer'));if(askWhy(i,now.practice_limit).alone!==why.alone){await route();return}
+    ${/* With the pilot key alone nothing is sent before there is a passkey: its window opens on the press itself, not after two answers. */""}
+    if(b)act(b,async()=>{if(S.via==='starter')await stepUp();engineStale();const now=await engineStatus();if(!now)throw new Error(t('cs.no_answer'));if(askWhy(i,now.practice_limit).alone!==why.alone){await route();return}
       const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(i.id)+'/pay',{method:'POST'});head=t('cs.eng.pay_h');box.classList.remove('next');proposal(r.proposal);await engineCall('/v1/engine/sync',{method:'POST'});await o.moved()});
     ${/* Or as a file for the company's own bank: the same request with from, the same card after it. */""}
     const other=o.write?obOffer(i,act,async()=>{const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(i.id)+'/pay',{method:'POST',body:{from:'own_bank'}});head=t('cs.eng.pay_h');box.classList.remove('next');proposal(r.proposal);await engineCall('/v1/engine/sync',{method:'POST'});await o.moved()}):null;
@@ -1647,8 +1671,13 @@ function payCard(o){
   ${/* Not ready: the checks further down say why (the pay route's 409 is never asked just to learn it); where the reason is
      not a check, the rule the engine's payable comes from (src/ap/detail.ts actionsFor) says it. */""}
   else{const why=i.status==='needs_vendor'?t('action.needs_vendor'):i.status==='ready'?t('action.currency_not_paid',{currency:i.currency||''}):'';
-    ${/* A new supplier (14 Nov): the owner's check, the payee's bank through Airwallex, then the CFO's passkey (cloud/src/awxActUi.ts). */""}
-    const sup=o.write&&i.status==='needs_vendor'?awxSupplier(i,(p,checked)=>{proposal(p);if(checked)box.insertBefore(checked,box.children[1])}):null;
+    ${/* A new supplier (14 Nov): the owner's check, the payee's bank through Airwallex, then the CFO's passkey (cloud/src/awxActUi.ts).
+       A request that waits already is the card, for whoever signs next. on: go on to the passkey on this same press: the card's own
+       button is pressed, once it is awake, so what it reads and shows before a signature is the same. */""}
+    const N=i.new_supplier,lone=!!(eng&&eng.continuity&&eng.continuity.checks&&eng.continuity.checks.two_approvers===false);
+    const sup=o.write&&i.status==='needs_vendor'?awxSupplier(i,async(p,checked,on)=>{head=t('cs.eng.pay_h');box.classList.remove('next');proposal(p);if(checked)box.insertBefore(checked,box.children[1]);if(on&&o.approve)await signOn(p)},{lone}):null;
+    if(N&&N.proposal){supplies=true;proposal(N.proposal);return box}
+    if(sup&&newSup(i)){supplies=true;head=aw('sup_h');box.classList.add('next');box.told=()=>{box.dataset.idle='false'};box.told();draw([sup]);return box}supplies=!!sup;
     ${/* Money that came back is the thread's to know (./consoleTrace.ts); told() says it again once the thread was read. */""}
     const lead=el('p','lead','');box.told=()=>{const th=threadOfHead(i,i.proposal||null,false),back=!!th&&th.steps[3]==='back';box.dataset.idle=String(!sup&&!why&&!back);if(back)box.hidden=false;lead.textContent=back?pmw('card_back'):why?t('cs.eng.not_yet_why',{why}):t('cs.eng.not_yet')};box.told();draw([lead,sup])}
   return box}
@@ -2067,11 +2096,9 @@ async function sandboxView(){
   const pack=pickOne(stw('pick'),'cards',['mixed','fraud_week','month_end'].map((v)=>({v,art:sheetArt(v),h:stw(v),p:stw(v+'_p')})),'mixed');
   const n=pickOne(stw('many'),'gp-n',['5','10','25'].map((v)=>({v,h:v})),'10');
   const gen=btn(t('cs.sbx.generate'),'primary','sparkles');gen.id='sb-gen';
-  gen.onclick=async()=>{gen.disabled=true;genSaid.replaceChildren(el('p','wl-w',[el('i','wl-dot'),wlw('s_get_w')]));
-    try{const r=await api('/v1/sandbox/generate',{method:'POST',body:{pack:pack.value(),n:Number(n.value())}});
-      await smSync();engineStale();
+  gen.onclick=async()=>{gen.disabled=true;genSaid.replaceChildren();
+    try{let r={filed:[],not_filed:[]};await liveMake({pack:pack.value(),n:Number(n.value())},{stay:true,done:async(rs)=>{r={filed:rs.filter((x)=>x.answer).map((x)=>x.answer),not_filed:rs.filter((x)=>x.error).map((x)=>({reason:x.error.message}))};engineStale();recount();readClaude()},go:{to:'#/invoices'}});if(!live())return;
       const held=r.filed.filter((f)=>f.invoice&&!f.invoice.payable).length;
-      recount();readClaude();
       const first=await engineStatus().then((x)=>x&&x.practice_first,()=>null);
       genSaid.replaceChildren(note(t('cs.sbx.generated',{n:String(r.filed.length),held:String(held)}),'ok'),first?firstLink(first):seeLink(),...[filedRows(r.filed)].filter(Boolean),...(r.not_filed.length?[note(r.not_filed[0].reason,'bad')]:[]))}
     catch(e){if(!(e instanceof Expired))genSaid.replaceChildren(note(e.message,'bad'))}finally{gen.disabled=false}};
@@ -2082,10 +2109,10 @@ async function sandboxView(){
   const cc=claudeWork();cc.el.hidden=true;const readClaude=()=>api('/v1/sandbox/claude').then((c)=>cc.set(c,(inv.used||0)>0)).catch(()=>{});readClaude();
   const board=el('div','');boardAgain=()=>tryBoard().then((b)=>{if(live())board.replaceChildren(b)}).catch(()=>{});boardAgain();const plAt=el('div','');practiceRow().then((c)=>{if(c&&live())plAt.replaceChildren(c)}).catch(()=>{});
   const steps=el('a','btn',[ic('flag'),wlw('line_h')]);steps.href='#/welcome';const closed=agClosed(ME);
-  view().replaceChildren(el('div','hu-top',[coMark(ME.tenant.name,'hu-mark'),el('div','',[el('h1','',t('cs.sbx.h')),el('p','lede',t('cs.sbx.lede'))]),el('div','sb-tools',[steps,program])]),el('div','sb',[board,
+  view().replaceChildren(el('div','hu-top',[coMark(ME.tenant.name,'hu-mark'),el('div','',[el('h1','',t('cs.sbx.h')),el('p','lede',t('cs.sbx.lede'))]),el('div','sb-tools',[steps,program])]),el('div','sb',[ownInvoiceCard(),board,
     el('div','sb-top',[el('section','card',[pack,el('div','sb-go',[n,gen]),genSaid]),cc.el]),
     trapCard(()=>{recount();readClaude()}),
-    ${/* Its own documents come in once the agreement is on record (./pilotAgreement.ts); made-up ones, also filled in from an own PDF that stays on the device, at any time. */""}
+    ${/* Its own documents come in once the agreement is on record (./pilotAgreement.ts); a test with the values of an own PDF that stays on the device (./consoleOwn.ts), and made-up ones, at any time. */""}
     closed?null:fold('file-text',stw('up_h'),null,[uploadRow({filed:async()=>{}})]),...madeUp(sb,recount,seeLink,fold),
     ${/* What there is to spend, last: nobody comes here for it, and it says so before somebody meets it. */""}
     ...(sb.pilot||nearQuota?[el('h2','',smw('l_h')),el('section','card lts',[...lt.map((x)=>x.el),capsP,nearQuota])]:[]),plAt,
@@ -2762,11 +2789,12 @@ function platformView(q){
       const make=el('details','card pfnew pf-make',[el('summary','l',[ic('users'),t('cs.pf.new.title'),ic('chevron-down')]),el('div','pfin',[nSlug,nName,nOwner]),fld(t('cs.pf.new.language'),nLang),el('label','fine',[nPilot,' ',t('cs.pf.new.pilot')]),kyb.box,el('div','row2',[nBtn]),nOut]);
       make.id='pf-make';if(made){make.open=true;nOut.replaceChildren(...made)}
       ${/* The testers' notes (18 Dec 2026, the tester portal): the operator reads them here, by company name. */""}
-      let fb=null;try{const f=await adminCall('/v1/admin/feedback');if(f.r.ok){fb=el('section','section',[notesCard(f.j.items)]);fb.n=f.j.items.length}else fb=el('section','section',[note(f.j.error||t('cs.load_failed',{error:'HTTP '+f.r.status}),'bad')])}catch(e){}
+      ${/* An answer to a note that waited for one takes it off the list of what to do: read again then. */""}
+      let ends=null,fb=null;try{const f=await adminCall('/v1/admin/feedback');if(f.r.ok){fb=el('section','section',[notesCard(f.j.items,opsCall,(id)=>(ends||[]).some((x)=>x.requests.some((r)=>r.id===id&&!r.handled_at))?redraw():null)]);fb.n=f.j.items.length}else fb=el('section','section',[note(f.j.error||t('cs.load_failed',{error:'HTTP '+f.r.status}),'bad')])}catch(e){}
       ${/* 23 Dec 2026 (./consolePilotKeys.ts): the pilot keys and how far each got come first; the companies and the notes are a tab away. */""}
       let far=[],bud=null,kpi=null;try{const g=await opsCall('/v1/admin/progress');far=g.companies;bud=g.claude;kpi=g.kpis}catch(e){}
       ${/* 24 Dec 2026 (./consoleClosing.ts): the pilots at their end, above it all while there are any: somebody may be waiting for an answer. */""}
-      let ends=null;try{const e=await adminCall('/v1/admin/pilot/ends');if(e.r.ok)ends=e.j.items}catch(e){}
+      try{const e=await adminCall('/v1/admin/pilot/ends');if(e.r.ok)ends=e.j.items}catch(e){}
       ${/* 28 Dec 2026 (./consolePilotAsks.ts): who asked for a pilot, read from the website's desk; not there: said in its own tab. */""}
       let asks=null;try{const a=await adminCall('/v1/admin/pilot-requests');asks=a.r.ok?a.j:{error:a.j.error||'HTTP '+a.r.status}}catch(e){asks={error:e.message}}
       const redraw=async()=>{const again=await adminCall('/v1/admin/companies');if(!again.r.ok)throw new Error(again.r.status===401?inLang(['Your login ended. Log in again above.','Je login is afgelopen. Log hierboven opnieuw in.']):again.j.error||'HTTP '+again.r.status);await draw(again.j,null)};
@@ -2806,13 +2834,14 @@ function keyCard(){const say=el('div',''),b=btn(S.via==='starter'?wlw('pk_b'):t(
   const home=el('a','btn',[t('cs.state.home')]);home.href='#/overview';
   const c=still('key',inLang(['This opens with your passkey','Dit gaat open met je passkey']),inLang(['It shows or changes how this company is protected, so Purser checks that it is you.','Hier staat hoe dit bedrijf is beveiligd. Daarom kijkt Purser eerst of jij het bent.']),[b,home]);c.append(say);return c}
 const KEY_PAGES=['/security-settings','/callbacks'];
-async function route(){
+${/* anew: the same page once more, because what it was drawn from is no longer so (./consoleFast.ts). */""}
+async function route(anew){
   const run=++RUN;CRUMB='';
   const h=location.hash||'#/';const [path,qs]=h.slice(1).split('?');const q=new URLSearchParams(qs||'');
   S=load();shell();askContext(path);
   ${/* The person and the demo's day first, so every page counts due and overdue from the same day (cached after once). */""}
   if(S&&!ME){try{await me()}catch(e){}if(run!==RUN)return}
-  sandboxBar();
+  fastOpen(h,anew);sandboxBar();
   ${/* No timer of the panel "At work" outlives the view it was mounted in. */""}
   workStop();
   ${/* The emergency stop's banner is asked afresh on every page: another person's Face ID may have pulled it meanwhile. */""}
@@ -2846,12 +2875,14 @@ async function route(){
       history.replaceState(null,'','#/connections/connect');
       try{await api('/v1/connect/'+p+'/finish',{method:'POST',body:Object.assign({code:q.get('code'),state:q.get('state')},q.get('realm_id')?{realm_id:q.get('realm_id')}:{})});connNote=[t('cs.conn.done'),'ok']}catch(e){if(e instanceof Expired)return;connNote=[e.message,'bad']}
       return route()}
-    ${/* Jury review, 13 Nov: a skeleton of the page while it loads, not a blank "Loading …" (still said to a screen reader). */""}
-    view().replaceChildren(el('div','skel',[el('span','vh',t('loading')),el('i','sk-h'),el('i','sk-l'),el('div','sk-cards',[el('i',''),el('i',''),el('i','')]),el('i','sk-b')]));
+    ${/* Jury review, 13 Nov: a skeleton of the page while it loads, never a blank "Loading …" (still said to a screen reader). */""}
+    if(!anew)fastLeave(run);
     ${/* The first minute's film is asked for as the first steps open, where it has not been played (./consoleOpening.ts). */""}
     if(path==='/welcome'&&S.via==='starter'&&!wlMarks().opened)pwFilm('openingView').catch(()=>{});
+    ${/* The stage where Purser is seen at work (./consoleLive.ts): there before somebody presses. */""}
+    if(['/welcome','/sandbox','/own'].includes(path)&&inSandbox(ME))pwFilm('liveView').catch(()=>{});
     const m=/^\/invoices\/([^/]+)(?:\/([a-z]{1,12}))?$/.exec(path);
-    if(m){await invoiceView(decodeURIComponent(m[1]),m[2]);return navCountOnce()}
+    if(m){await invoiceView(decodeURIComponent(m[1]),m[2]);FAST.near.clear();return navCountOnce()}
     const sp=/^\/suppliers\/([^/]+)$/.exec(path);
     if(sp)return await payeeView(decodeURIComponent(sp[1]));
     const bo=/^\/batch\/(P-\d{4,12})(?:\/(P-\d{4,12}))?$/.exec(path);
@@ -2865,11 +2896,11 @@ async function route(){
       ${/* The line on top names the tab in words, not its address. */""}
       if(rcf[1])crumbSay(run);return}
     ${/* 14 Nov: Invoices has its tab back (the invoices only); Books holds the ledger, the VAT overview and the exports. */""}
-    const pages={'/welcome':welcomeView,'/tour':tourView,'/company':companyView,'/claude':claudeView,'/overview':overviewView,'/agents':agentsView,'/invoices':invoicesView,'/books':booksView,'/transactions':transactionsView,'/cash':cashView,'/receivables':receivablesView,'/tokenisation':tokensView,'/airwallex':airwallexView,'/connections':connectionsView,'/settings':settingsView,'/security':securityView,'/security-settings':securitySettingsView,'/encrypted':encryptedView,'/laptops':laptopsView,'/shadow':shadowView,'/passports':passportsView,'/register':registerView,'/approval-log':logsView,'/pq':pqView,'/suppliers':suppliersView,'/finder':finderView,'/exit':exitView,'/closing':closingView,'/incident':incidentView,'/onboarding':onboardingView,'/more':moreView,'/whats-new':newsView,...(CFG.engine?{'/orders':ordersView,'/stopped':stoppedView,'/archive':archiveView,'/callbacks':callbacksView,'/sandbox':sandboxView,'/pilot':pilotView}:{})};
+    const pages={'/welcome':welcomeView,'/tour':tourView,'/company':companyView,'/claude':claudeView,'/overview':overviewView,'/agents':agentsView,'/invoices':invoicesView,'/books':booksView,'/transactions':transactionsView,'/cash':cashView,'/receivables':receivablesView,'/tokenisation':tokensView,'/airwallex':airwallexView,'/connections':connectionsView,'/settings':settingsView,'/security':securityView,'/security-settings':securitySettingsView,'/encrypted':encryptedView,'/laptops':laptopsView,'/shadow':shadowView,'/passports':passportsView,'/register':registerView,'/approval-log':logsView,'/pq':pqView,'/suppliers':suppliersView,'/finder':finderView,'/exit':exitView,'/closing':closingView,'/report':reportView,'/incident':incidentView,'/onboarding':onboardingView,'/more':moreView,'/whats-new':newsView,...(CFG.engine?{'/orders':ordersView,'/stopped':stoppedView,'/archive':archiveView,'/callbacks':callbacksView,'/sandbox':sandboxView,'/own':ownView,'/pilot':pilotView}:{})};
     ${/* An address the console has no page for: its own title (the top bar read the last page's: production walkthrough, 3 Dec). */""}
     if(!pages[path]){title(t('cs.not_here'));view().replaceChildren(el('div','expired',[el('h1','',t('cs.not_here')),(()=>{const a=el('a','btn',t('cs.back_overview'));a.href='#/overview';return a})()]));shell();return}
     if(S.via==='starter'&&KEY_PAGES.includes(path)){view().replaceChildren(keyCard());shell();return}
-    await pages[path](q);shell();navCountOnce();
+    await pages[path](q);shell();navCountOnce();fastAfter(run).catch(()=>{});
   ${/* A session that ended while the page loaded (another request met the 401 first) has gone to the sign-in already:
      its page is not overwritten by this one's failure.
      Nor is the page opened after it. */""}
@@ -3169,11 +3200,11 @@ const nonce = () => {
 const T0_CLOSE = t0CloseLine();
 
 /** The keys the console's script and HTML ask for by name: always in its catalogue, whatever the prefix rules say. */
-const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + EVENTS_JS + OPS_JS + PILOT_KEYS_JS + PILOT_ASKS_JS + START_JS + WELCOME_JS + CLOSING_JS + EXAMPLES_JS + OPENING_JS + TRACE_JS + HOLDS_JS + OUTSIDE_JS + MAIL_LEFT_JS + RECON_JS + WAYS_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + STILL_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + ORDERS_JS + FINDER_JS + INCIDENT_JS + BOOK_CODES_JS + STOPPED_JS + BATCH_OUT_JS + STOPPED_LINE_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + BATCH_STEP_JS + CHANGE_STEP_JS + PROPOSED_CHANGE_JS + SPC_JS + DOSSIER_JS + RECORDS_JS + PEOPLE_JS + GOV_JS + WAIT_JS + LAPTOPS_JS + MAY_JS + PROOF_JS + PRINT_CHECKS_JS + BODY);
+const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + EVENTS_JS + OPS_JS + PILOT_KEYS_JS + PILOT_ASKS_JS + START_JS + WELCOME_JS + CLOSING_JS + REPORT_JS + EXAMPLES_JS + OWN_INVOICE_JS + OPENING_JS + LIVE_JS + TRACE_JS + HOLDS_JS + OUTSIDE_JS + MAIL_LEFT_JS + RECON_JS + WAYS_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + STILL_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + ORDERS_JS + FINDER_JS + INCIDENT_JS + BOOK_CODES_JS + STOPPED_JS + BATCH_OUT_JS + STOPPED_LINE_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + BATCH_STEP_JS + CHANGE_STEP_JS + PROPOSED_CHANGE_JS + SPC_JS + DOSSIER_JS + RECORDS_JS + PEOPLE_JS + GOV_JS + WAIT_JS + LAPTOPS_JS + MAY_JS + PROOF_JS + PRINT_CHECKS_JS + BODY);
 
 /** The page's one stylesheet: each view's own rules on the look's scale (consoleLook.ts flatten), then the look. Made once per isolate. */
 let css = "";
-const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + BATCH_CARD_CSS + CLOUD_CSS + UI_CSS + CHARTS_CSS + COMPANY_CSS + WALLET_CSS + REGISTRY_CSS + TABLE_CSS + TOKEN_LIFE_CSS + AWX_UI_CSS + AWX_CSS + PROPOSED_CHANGE_CSS + PARTNER_VIEW_CSS + SHELL_CSS + VOICE_CSS + OVERVIEW_PLUS_CSS + COLOR_CSS + MONEY_CSS + PILOT_CSS + VALUE_CSS + EXIT_CSS + SUPPLIERS_CSS + FINDER_CSS + INCIDENT_CSS + BOOK_CODES_CSS + ONBOARD_CSS + SECURITY_CENTRE_CSS + KYB_CSS + AGREEMENT_CSS + EVENTS_CSS + OPS_CSS + PILOT_KEYS_CSS + PILOT_ASKS_CSS + HOLDS_CSS + OUTSIDE_CSS + MAIL_LEFT_CSS + RECON_CSS + WAYS_CSS + BILL_CALL_CSS + OWN_BANK_CSS + FIX_CSS + SECURITY_SETTINGS_CSS + ENCRYPTED_CSS + SETTINGS_CSS + READING_CSS + SANDBOX_MORE_CSS) + CONSOLE_LOOK + RECORDS_CSS + GOV_CSS + WAIT_CSS + LAPTOPS_CSS + MAY_CSS + PROOF_CSS + NEWS_CSS + START_CSS + WELCOME_CSS + STAGE_CSS + HUB_CSS + CLOSING_CSS + EXAMPLES_CSS + OPENING_CSS + TRACE_CSS + FAQ_CSS + SEAL_CSS + EVERYONE_CONSOLE_CSS + PRINT_CHECKS_CSS + CARD_LIVE_CSS + STILL_CSS + DOOR_CSS);
+const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + BATCH_CARD_CSS + CLOUD_CSS + UI_CSS + CHARTS_CSS + COMPANY_CSS + WALLET_CSS + REGISTRY_CSS + TABLE_CSS + TOKEN_LIFE_CSS + AWX_UI_CSS + AWX_CSS + PROPOSED_CHANGE_CSS + PARTNER_VIEW_CSS + SHELL_CSS + VOICE_CSS + OVERVIEW_PLUS_CSS + COLOR_CSS + MONEY_CSS + PILOT_CSS + VALUE_CSS + EXIT_CSS + SUPPLIERS_CSS + FINDER_CSS + INCIDENT_CSS + BOOK_CODES_CSS + ONBOARD_CSS + SECURITY_CENTRE_CSS + KYB_CSS + AGREEMENT_CSS + EVENTS_CSS + OPS_CSS + PILOT_KEYS_CSS + PILOT_ASKS_CSS + HOLDS_CSS + OUTSIDE_CSS + MAIL_LEFT_CSS + RECON_CSS + WAYS_CSS + BILL_CALL_CSS + OWN_BANK_CSS + FIX_CSS + SECURITY_SETTINGS_CSS + ENCRYPTED_CSS + SETTINGS_CSS + READING_CSS + SANDBOX_MORE_CSS) + CONSOLE_LOOK + RECORDS_CSS + GOV_CSS + WAIT_CSS + LAPTOPS_CSS + MAY_CSS + PROOF_CSS + NEWS_CSS + START_CSS + WELCOME_CSS + STAGE_CSS + OWN_INVOICE_CSS + FAST_CSS + HUB_CSS + CLOSING_CSS + REPORT_CSS + EXAMPLES_CSS + OPENING_CSS + LIVE_CSS + TRACE_CSS + FAQ_CSS + SEAL_CSS + EVERYONE_CONSOLE_CSS + PRINT_CHECKS_CSS + CARD_LIVE_CSS + STILL_CSS + DOOR_CSS);
 
 /**
  * What the page is told about this cloud, in its config tag: which accounts one may log in with, whether it holds the
@@ -3189,7 +3220,7 @@ export function consolePage(n: string, cfg: ConsoleConfig): string {
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
-  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS + SAY_JS + EASY_JS + KEEPER_JS + READ_JS + SIGN_SAY_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + EVENTS_JS + OPS_JS + PILOT_KEYS_JS + PILOT_ASKS_JS + START_JS + WELCOME_JS + EXAMPLES_JS + OPENING_JS + CLOSING_JS + TRACE_JS + HOLDS_JS + OUTSIDE_JS + MAIL_LEFT_JS + RECON_JS + WAYS_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + FAQ_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + STILL_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + ORDERS_JS + FINDER_JS + INCIDENT_JS + BOOK_CODES_JS + STOPPED_JS + BATCH_OUT_JS + STOPPED_LINE_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + BATCH_STEP_JS + CHANGE_STEP_JS + PROPOSED_CHANGE_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + DOSSIER_JS + RECORDS_JS + GOV_JS + WAIT_JS + LAPTOPS_JS + MAY_JS + PROOF_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_LOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + ENCRYPTED_JS + SETTINGS_JS + READING_JS + COMPANY_MARK_JS + STAGE_JS + HUB_JS + SANDBOX_MORE_JS + GUARD_VIEW_JS + VOICE_JS + PRINT_CHECKS_JS + PEOPLE_JS);
+  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS + SAY_JS + EASY_JS + KEEPER_JS + READ_JS + SIGN_SAY_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => FAST_JS + SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + EVENTS_JS + OPS_JS + PILOT_KEYS_JS + PILOT_ASKS_JS + START_JS + WELCOME_JS + EXAMPLES_JS + OPENING_JS + LIVE_JS + CLOSING_JS + REPORT_JS + TRACE_JS + HOLDS_JS + OUTSIDE_JS + MAIL_LEFT_JS + RECON_JS + WAYS_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + FAQ_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + STILL_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + ORDERS_JS + FINDER_JS + INCIDENT_JS + BOOK_CODES_JS + STOPPED_JS + BATCH_OUT_JS + STOPPED_LINE_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + BATCH_STEP_JS + CHANGE_STEP_JS + PROPOSED_CHANGE_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + DOSSIER_JS + RECORDS_JS + GOV_JS + WAIT_JS + LAPTOPS_JS + MAY_JS + PROOF_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_LOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + ENCRYPTED_JS + SETTINGS_JS + READING_JS + COMPANY_MARK_JS + STAGE_JS + HUB_JS + SANDBOX_MORE_JS + OWN_INVOICE_JS + GUARD_VIEW_JS + VOICE_JS + PRINT_CHECKS_JS + PEOPLE_JS);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
 <meta name="color-scheme" content="light dark"><meta name="robots" content="noindex, follow">
@@ -3214,32 +3245,40 @@ export function pdfViewPage(n: string, origin: string): string {
   const lib = JSON.stringify(`${origin}/assets/pdfjs.mjs`);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<style nonce="${n}">html,body{margin:0;background:#fff}canvas{display:block;width:100%;height:auto;margin:0 0 8px}p{font:14px system-ui,sans-serif;color:#555;margin:8px}</style></head><body>
+<style nonce="${n}">html,body{margin:0;background:#fff}canvas{display:block;width:100%;height:auto}p{font:14px system-ui,sans-serif;color:#555;margin:8px}${OWN_MARKS_CSS}</style></head><body>
 <script type="module" nonce="${n}">
 import {getDocument,GlobalWorkerOptions} from ${lib};
-const LIMIT_MS=15000,MAX_PAGES=6;
-let worker=null,task=null,timer=null,done=false,made='';
+const LIMIT_MS=15000,MAX_PAGES=6,MAX_DOTS=12000000;
+let worker=null,task=null,timer=null,done=false,taken=false,made='',reader=null,readTimer=null,readSaid=false;
 ${/* A frame below the edge of the screen gets no animation frames from the browser, and pdf.js draws in those: the drawing stood still
    and was given up after LIMIT_MS (27 Dec 2026). Timers do run there. */""}
 window.requestAnimationFrame=(f)=>setTimeout(()=>f(performance.now()),0);window.cancelAnimationFrame=(n)=>clearTimeout(n);
 ${/* Trusted Types: this frame's one policy lets through the one worker address it made itself, nothing else. */""}
 const urls=window.trustedTypes?trustedTypes.createPolicy('purser-pdf',{createScriptURL:(u)=>u===made?u:null}):null;
-const size=()=>parent.postMessage({type:'size',h:document.documentElement.scrollHeight},'*');
+const size=()=>parent.postMessage({type:'size',h:document.documentElement.scrollHeight,w:document.documentElement.clientWidth,own:Math.ceil(document.body.getBoundingClientRect().height)},'*');
+${/* A worker from a script this page holds itself; the policy above knows only the address made last. */""}
+const start=(js)=>{made=URL.createObjectURL(new Blob([js],{type:'text/javascript'}));return new Worker(urls?urls.createScriptURL(made):made)};
 function fail(){if(done)return;done=true;try{task&&task.destroy()}catch(e){}try{worker&&worker.terminate()}catch(e){}document.body.textContent='';parent.postMessage({type:'failed'},'*')}
+${/* pdf.js in the worker says it is ready once its import has run; anything sent before that would be lost. */""}
+let up=null;const draws=()=>up||(up=new Promise((ok,no)=>{worker=start('import('+JSON.stringify(${lib})+');');worker.addEventListener('message',ok,{once:true});worker.addEventListener('error',no,{once:true})}));
+${/* The other worker reads the words, for a person's own invoice (./ownRead.ts), and is ended when it takes too long. */""}
+const READER=${scriptJson(ownReaderJs(origin))};
+const reads=()=>{if(!reader){reader=start(READER);reader.addEventListener('message',(ev)=>{if(ev.data&&ev.data.own)readDone(ev.data.own)});reader.addEventListener('error',()=>readDone({failed:'read'}))}return reader};
+${OWN_MARKS_JS}
 addEventListener('message',async(ev)=>{
-  if(ev.source!==parent||done)return;const d=ev.data||{};if(d.type!=='pdf'||!(d.data instanceof ArrayBuffer))return;
+  if(ev.source!==parent)return;const d=ev.data||{};
+  ${/* Before a file is chosen: both workers load what they need, so the file is on the page in a moment. */""}
+  if(d.type==='warm'){draws().catch(()=>{});reads();return}
+  if(d.type==='mark'){if(typeof d.k==='string')mark(d.k,typeof d.label==='string'?d.label.slice(0,40):'');return}
+  if(done||taken||d.type!=='pdf'||!(d.data instanceof ArrayBuffer))return;taken=true;
   timer=setTimeout(fail,LIMIT_MS);
-  made=URL.createObjectURL(new Blob(['import('+JSON.stringify(${lib})+');'],{type:'text/javascript'}));
-  worker=new Worker(urls?urls.createScriptURL(made):made);
   try{
-    ${/* pdf.js in the worker says it is ready once its import has run; anything sent before that would be lost. */""}
-    await new Promise((ok,no)=>{worker.addEventListener('message',ok,{once:true});worker.addEventListener('error',no,{once:true})});
+    if(d.read===true){const copy=d.data.slice(0);readTimer=setTimeout(()=>readDone({failed:'read'}),${String(READ_LIMIT_MS)});reads().postMessage({own:'read',data:copy},[copy])}
+    await draws();
     GlobalWorkerOptions.workerPort=worker;
     task=getDocument({data:new Uint8Array(d.data),isEvalSupported:false,enableXfa:false,useSystemFonts:false,stopAtErrors:false,verbosity:0});
     const doc=await task.promise;
-    ${/* Asked for its words only (./consoleSandboxMore.ts): said to the page that sent the file, line by line, and nothing is drawn. */""}
-    if(d.words===true){let text='';for(let i=1;i<=Math.min(doc.numPages,MAX_PAGES);i++){const c=await (await doc.getPage(i)).getTextContent();let y=null;for(const x of c.items){if(typeof x.str!=='string')continue;const at=Math.round(x.transform[5]);text+=y!==null&&Math.abs(at-y)>3?'\\n'+x.str:(text&&!/\\s$/.test(text)?' ':'')+x.str;y=at}text+='\\n'}clearTimeout(timer);done=true;parent.postMessage({type:'words',text},'*');return}
-    for(let i=1;i<=Math.min(doc.numPages,MAX_PAGES)&&!done;i++){const page=await doc.getPage(i);const vp=page.getViewport({scale:2});const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;c.setAttribute('aria-label','Page '+i+' of the invoice');document.body.append(c);await page.render({canvasContext:c.getContext('2d'),viewport:vp,canvas:c}).promise;size()}
+    for(let i=1;i<=Math.min(doc.numPages,MAX_PAGES)&&!done;i++){const page=await doc.getPage(i);${/* A page may say it is as large as a street: never more dots than a screen shows. */""}const v1=page.getViewport({scale:1}),vp=page.getViewport({scale:Math.min(2,Math.sqrt(MAX_DOTS/Math.max(1,v1.width*v1.height)))});const c=document.createElement('canvas'),pg=document.createElement('div');pg.className='pg';c.width=vp.width;c.height=vp.height;c.setAttribute('aria-label','Page '+i+' of the invoice');pg.append(c);document.body.append(pg);await page.render({canvasContext:c.getContext('2d'),viewport:vp,canvas:c}).promise;size()}
     if(doc.numPages>MAX_PAGES){const p=document.createElement('p');p.textContent=(doc.numPages-MAX_PAGES)+' more page(s): download the PDF to see them';document.body.append(p)}
     clearTimeout(timer);done=true;size();
   }catch(e){clearTimeout(timer);fail()}
@@ -3249,7 +3288,7 @@ parent.postMessage({type:'ready'},'*');
 }
 
 export const pdfViewCsp = (n: string, origin: string) =>
-  `sandbox allow-scripts; default-src 'none'; script-src 'nonce-${n}' ${origin}/assets/pdfjs.mjs; worker-src blob:; style-src 'nonce-${n}'; img-src blob: data:; font-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; require-trusted-types-for 'script'; trusted-types purser-pdf`;
+  `sandbox allow-scripts; default-src 'none'; script-src 'nonce-${n}' ${origin}/assets/pdfjs.mjs ${origin}${PDF_HIDDEN_PATH}; worker-src blob:; style-src 'nonce-${n}'; img-src blob: data:; font-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; require-trusted-types-for 'script'; trusted-types purser-pdf`;
 
 /** The worker's own policy (a worker runs under the CSP of its own response): no fetch, no import, no eval, nothing framed. */
 export const PQ_WORKER_CSP = "default-src 'none'; script-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
@@ -3375,5 +3414,8 @@ export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Pr
       // Loaded by the sandboxed PDF frame (an opaque origin) and its worker, so it is a CORS fetch: the library is public.
       "access-control-allow-origin": "*", "cross-origin-resource-policy": "cross-origin" } });
   }
+  // The walk for text a person does not see, for the reader in the PDF frame (./ownRead.ts): the engine's own function, by its source.
+  if (url.pathname === PDF_HIDDEN_PATH) return new Response(pdfHiddenModule(), { status: 200, headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=3600", "x-content-type-options": "nosniff",
+    "access-control-allow-origin": "*", "cross-origin-resource-policy": "cross-origin" } });
   return new Response("not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "x-content-type-options": "nosniff", "strict-transport-security": "max-age=31536000; includeSubDomains" } });
 }

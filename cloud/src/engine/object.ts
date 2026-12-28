@@ -68,6 +68,8 @@ export interface EngineHandle {
   /** The invoices whose PDF was not got to: reads those that are due, and when the next one is (ms since the epoch; null: none). */
   readAgain?: () => Promise<void>;
   readAgainAt?: () => number | null;
+  /** Every note asked for behind an answer has come, or failed, and the read model was told. */
+  notesSettled?: () => Promise<void>;
 }
 
 const STATE_TABLE = "CREATE TABLE IF NOT EXISTS do_state (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID";
@@ -101,7 +103,7 @@ const READ_AGAIN_PAUSE_MS = 10 * 60_000;
 /** The engine's actions that file a document (src/engine/host.ts: those that hand one to the inbox). */
 const FILING_METHODS: ReadonlySet<string> = new Set(["upload", "uploadSample", "compose", "practiceCopy", "fileSandbox", "readFiled", "readInvoiceAgain", "letFileIn", "agreed", "negotiated"]);
 /** Those after which an invoice may be checked again (a rejection, a release, a supplier added, a payment followed): one whose PDF was not got to then is checked by the alarm too. */
-const CHECKING_METHODS: ReadonlySet<string> = new Set(["propose", "cancel", "removeLine", "approve", "retry", "sync", "clearHold", "rejectHold", "rejectInvoice", "releaseCopyMatch", "releaseDebit", "paySigned", "depositIn", "proposeBatch", "correctInvoice", "clearInvoiceHold", "doNotPay", "changeBooking", "outside"]);
+const CHECKING_METHODS: ReadonlySet<string> = new Set(["propose", "cancel", "removeLine", "approve", "retry", "sync", "syncBeside", "clearHold", "rejectHold", "rejectInvoice", "releaseCopyMatch", "releaseDebit", "paySigned", "depositIn", "proposeBatch", "correctInvoice", "clearInvoiceHold", "doNotPay", "changeBooking", "outside"]);
 const backoff = (tries: number) => Math.min(RESUME_BACKOFF_MS * 2 ** Math.max(0, tries - 1), RESUME_BACKOFF_MAX_MS);
 
 export class CompanyEngine extends DurableObject<HostEnv> {
@@ -518,6 +520,9 @@ export class CompanyEngine extends DurableObject<HostEnv> {
     this.wiping = true;
     try {
       await Promise.allSettled([...this.running]);
+      // A note asked for behind an answer (28 Dec 2026) still feeds the read model when it comes: waited for, never for long.
+      const host = await this.host?.catch(() => null);
+      if (host?.notesSettled) await Promise.race([host.notesSettled(), new Promise((ok) => setTimeout(ok, 20_000))]);
       // 30 Nov: the company's latest audit checkpoint as the cloud's D1 keeps it (./checkpoints.ts) goes first, with the
       // ledger it vouches for; a wipe that fails here leaves the object as it was, so the sweep tries it again.
       if (this.pinned) await this.forgetCheckpointAnchor(this.pinned);

@@ -93,6 +93,8 @@ async function walk(how: { key: string } | { link: string }, pay: boolean, snaps
   await page.goto(`${ORIGIN}/#/sandbox`); await page.click("button:has-text('Generate')");
   await page.waitForSelector(".note-ok", { timeout: 60_000 });
   if (pay) {
+    // Purser was seen at work on them; the stage's last screen is closed.
+    await page.waitForSelector("dialog.lvs.end", { timeout: 30_000 }); await page.keyboard.press("Escape"); await page.waitForSelector("dialog.lvs", { state: "detached" });
     await page.waitForSelector("#sbx-first", { timeout: 15_000 });
     if (snaps) await look(page, "4b-practice-invoices", true);
     await page.click("#sbx-first"); await page.waitForSelector("#pay .btn", { timeout: 15_000 });

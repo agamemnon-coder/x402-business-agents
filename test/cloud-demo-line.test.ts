@@ -63,7 +63,7 @@ describe("the Overview's figures", () => {
 describe("while a page loads", () => {
   it("shows a skeleton, with 'Loading …' kept for a screen reader, still under reduced motion", () => {
     const html = consolePage("n0nce", { origin: "https://cloud.test", rpId: "cloud.test", mailDomain: "in.cloud.test" });
-    expect(html).toContain("view().replaceChildren(el('div','skel',[el('span','vh',t('loading')),");
+    expect(html).toContain("el('div','skel',[el('span','vh',t('loading')),");
     expect(html).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{ \.skel i \{ animation:/);
   });
 });

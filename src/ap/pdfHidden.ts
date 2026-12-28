@@ -44,11 +44,14 @@
 /** Why a run of text is taken for hidden. */
 export const HIDDEN_WHYS = ["no_contrast", "transparent", "invisible", "tiny", "covered", "clipped", "switched_off", "piled"] as const;
 export type HiddenWhy = (typeof HIDDEN_WHYS)[number];
+/** How text can be out of a person's sight, as the person's own device may say it (cloud/src/ownRead.ts): the page's rules, and a note the file does not show. Here, not in the inbox: the Cloud's routes read the list without loading the engine. */
+export const DEVICE_WHYS = [...HIDDEN_WHYS, "note"] as const;
+export type DeviceWhy = (typeof DEVICE_WHYS)[number];
 /**
  * One run of hidden text: its page (from 1), why, and its own words, capped. Data from the document, never an instruction.
  * `part` (clipped only): the words cut off at the end of a line most of which a person does see (what that says: ./cutOff.ts).
  */
-export interface HiddenText { page: number; why: HiddenWhy; text: string; part?: true }
+export interface HiddenText { page: number; why: HiddenWhy; text: string; part?: true; /** Only when asked for (`places`): the box of it in the page's own coordinates, to show it to a person. */ at?: [number, number, number, number] }
 /** The most hidden runs reported for one document, and the most characters kept of each. */
 export const HIDDEN_MAX_RUNS = 40;
 export const HIDDEN_MAX_CHARS = 200;
@@ -61,8 +64,9 @@ export interface PdfLib { getResolvedPDFJS(): Promise<{ OPS: Record<string, numb
  * reads exactly as lib.extractText reads it. `scanned`: the walk finished and could tell for every run of text whether a
  * person sees it. A walk that fails reports nothing and reads the text as before. `whole`: where words were cut off by a clip
  * path, the text with them in it: never read as the invoice, only asked what those words say (./cutOff.ts).
+ * `where`: each hidden run also says where it stands, for the page that shows it to a person (cloud/src/ownRead.ts); nothing else changes.
  */
-export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(n: number): Promise<unknown> }): Promise<{ text: string; totalPages: number; hidden: HiddenText[]; scanned: boolean; layered: boolean; whole?: string }> {
+export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(n: number): Promise<unknown> }, where = false): Promise<{ text: string; totalPages: number; hidden: HiddenText[]; scanned: boolean; layered: boolean; whole?: string }> {
   type M = [number, number, number, number, number, number];
   /** A closed shape on the page: its box, and its outline as polygons where it is no upright rectangle ("odd": how those are counted). */
   interface Shape { box: Box; poly: number[][] | null; odd: boolean; line?: Line }
@@ -781,7 +785,9 @@ export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(
         if (!q || q.length !== 4 || places.some(({ b, size }) => b[0] <= Math.max(q[0]!, q[2]!) + 2 && b[2] >= Math.min(q[0]!, q[2]!) - 2 && b[1] - size <= Math.max(q[1]!, q[3]!) && b[3] + size >= Math.min(q[1]!, q[3]!))) sure = false;
       }
       const read = (await page.getTextContent()).items.filter((it) => it.str != null).map((it) => ({ str: it.str, hasEOL: it.hasEOL, y: it.transform[5] ?? 0 }));
-      for (const { why: w, text, part: some } of found) if (hidden.length < MAX_RUNS) hidden.push({ page: p, why: w, text: text.replace(/\s+/g, " ").trim().slice(0, MAX_CHARS), ...(some ? { part: true as const } : {}) });
+      /** The box of a run: its letters' own points, and a letter's height around them. */
+      const stands = (r: Run): Box => { const b = shapeOf(r.points, null, false).box, d = r.high / 2; return [b[0] - d, b[1] - d, b[2] + d, b[3] + d]; };
+      for (const { r, why: w, text, part: some } of found) if (hidden.length < MAX_RUNS) hidden.push({ page: p, why: w, text: text.replace(/\s+/g, " ").trim().slice(0, MAX_CHARS), ...(some ? { part: true as const } : {}), ...(where && r.points.length ? { at: stands(r) } : {}) });
       /** What is read of the page without these. */
       const without = (items: typeof read, list: typeof found): string => {
         for (const { r, why: w, keep } of list) {

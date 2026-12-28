@@ -50,6 +50,8 @@ const COLUMNS = {
   security_choices: ["id", "idle_minutes", "mail_days", "updated_at", "updated_by"],
   ask_settings: ["id", "live", "updated_at", "updated_by"],
   pilot_feedback: ["id", "by_actor", "text", "at"],
+  // What the platform's owner answered under such a note (28 Dec 2026; cloud/src/noteAnswers.ts).
+  note_answers: ["note_id", "n", "text", "by_admin", "at", "mail"],
   people_access: ["user_id", "deactivated_at", "deactivated_by", "last_sign_in_at", "updated_at"],
   console_pages: ["id", "non_ap", "updated_at", "updated_by"],
   supplier_list: ["id", "name", "name_key", "country", "iban_last4", "iban_sha256", "imported_at", "imported_by"],

@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![510 tables, each once, by protection level](../assets/badges/tables-510_~C2~B7_each_once~2C_by_level-007f78.svg)](#inventory)&nbsp;[![Secret: 36 tables](../assets/badges/Secret-36_tables-46596a.svg)](#secret)&nbsp;[![Restricted: 279 tables](../assets/badges/Restricted-279_tables-46596a.svg)](#restricted)&nbsp;[![Internal: 195 tables](../assets/badges/Internal-195_tables-007f78.svg)](#internal)&nbsp;[![Test money only](../assets/badges/money-test_only-46596a.svg)](../../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![511 tables, each once, by protection level](../assets/badges/tables-511_~C2~B7_each_once~2C_by_level-007f78.svg)](#inventory)&nbsp;[![Secret: 36 tables](../assets/badges/Secret-36_tables-46596a.svg)](#secret)&nbsp;[![Restricted: 280 tables](../assets/badges/Restricted-280_tables-46596a.svg)](#restricted)&nbsp;[![Internal: 195 tables](../assets/badges/Internal-195_tables-007f78.svg)](#internal)&nbsp;[![Test money only](../assets/badges/money-test_only-46596a.svg)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -20,12 +20,12 @@ Every table Purser creates, by protection level, with the requirements each leve
 %%{init: {"themeVariables": {"pie1": "#f59e0b", "pie2": "#0ea5e9", "pie3": "#f43f5e"}}}%%
 pie showData
   title The tables by protection level
-  "Restricted" : 279
+  "Restricted" : 280
   "Internal" : 195
   "Secret" : 36
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 510 tables, each named once; Restricted 279, Internal 195, Secret 36; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 511 tables, each named once; Restricted 280, Internal 195, Secret 36; none Public.</sub>
 
 ### Secret
 
@@ -195,6 +195,7 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `key_ip_allowlist` | Internal |  | Since 5 December (controls A8): the networks a company's API keys may call from, as CIDR ranges, and who set them when (cloud/src/keyNetwork.ts). Set only by a signed-in owner with a fresh passkey assertion |
 | `security_choices` | Internal |  | Since 25 December: how soon a session nobody uses ends for the whole company, how many days an e-mail stays that brought no invoice, and who set them when (cloud/src/securityChoices.ts, cloud/migrations/0120). Set only by a signed-in owner with a fresh passkey assertion; D1 (cloud) |
 | `pilot_feedback` | Restricted | `text` | Since 11 December (X-591-074): a pilot user's feedback for the company, free text of at most 2,000 characters, who sent it (an id) and when; read only by the platform operator (GET /v1/admin/feedback); purged with the company; D1 |
+| `note_answers` | Restricted | `text` | Since 28 December: what the platform's owner answered under such a note, free text of at most 2,000 characters, which admin, when, and whether an e-mail said so; read by the company the note is from and the platform operator; deleted with the note's sender and with the company; D1 |
 | `pilot_program` | Restricted | `total` | Since 12 December: a pilot company's programme of 100 generated invoices: pace, clock, how many released, the manual baseline as an assumption, and who started it (an id); `total` is a count of invoices, not money, named because the rule reads columns by name; D1 |
 | `pilot_releases`, `claude_reads`, `claude_reads_next` | Internal |  | Since 12 December: each released pilot invoice's place, scenario, filed status and finding codes (made-up suppliers and amounts), and Claude's reads per document hash with the time each took and whether it was a practice invoice (`_next`: its name while the migration rebuilds it); no personal data; D1 |
 | `company_claude` | Internal |  | Since 17 December: a pilot company's own say over Claude (`on` or `off`), who set it (an id) and when; off keeps every invoice's text from Anthropic (cloud/src/pilotReads.ts, cloud/migrations/0037); no personal data; D1 |

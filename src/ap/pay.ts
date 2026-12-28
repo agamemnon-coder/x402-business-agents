@@ -50,7 +50,7 @@ import { PAY_LATER, paymentCase, payerGate, runPayer, type EarlyPayer } from "./
 import { documentText } from "./docText.js";
 import { NOT_READ_IN_FULL, notReadInFull, TextNotInFull } from "./textBounds.js";
 import type { Asker } from "./read.js";
-import { writeReviewNote } from "./review.js";
+import { reviewNoteBehind, writeReviewNote, type NoteBehind } from "./review.js";
 import { ledgerInvoiceNo } from "./ledgerKey.js";
 import { cleanText, totalLine, totalLineCurrency } from "./reading.js";
 import { scanTotalLine, scanTranscription, scanView } from "./detail.js";
@@ -89,6 +89,8 @@ export { MAX_REFERENCE };
  */
 export interface PayAgents {
   claude?: Anthropic | null; on?: boolean; planStands?: boolean; early?: EarlyPayer;
+  /** The note beside a filed proposal is written behind the answer (the cloud engine). Absent: it is waited for. */
+  notes?: NoteBehind;
   /** The agent's task token (src/policy/taskTokens.ts): paid alone, the payment stands on that token's task mandate only. */
   taskToken?: string;
   /**
@@ -459,11 +461,16 @@ export async function payApInvoice(db: DB, rail: AirwallexRail & PayoutRail, id:
     setStatus(db, id, "waiting_cfo", "treasury", { proposal_id: out.proposal.proposal_id, reason: alone ? `approved by code ${alone.why}; the agent pays it, no signature` : declined ? `within the limit to pay alone, filed for the CFO's Face ID: ${declined.why}`.slice(0, 600) : "payment filed for the CFO's Face ID", ...(later ? { findings: inv.findings.filter((f) => f.code !== PAY_LATER) } : {}) }, now);
     if (alone) return { ...out, alone };
     // Opus's advisory note goes with the proposal the CFO sees (its explanation; never part of the signed terms).
-    const noted = await writeReviewNote(db, reader, id, now);
     // Stored as every review is ("[model] RECOMMENDATION: text"), so the phone names its real source: the model, or
     // Purser's code when no model wrote it (screenshot pass S3).
-    const source = noted.review_by?.startsWith("claude:") ? noted.review_by.slice("claude:".length) : "no model";
-    db.prepare("UPDATE proposals SET explanation = ? WHERE proposal_id = ? AND explanation IS NULL").run(`[${source}] NOTE: ${noted.review_note ?? ""}`, out.proposal.proposal_id);
+    const words = (n: ApInvoiceRow): string => `[${n.review_by?.startsWith("claude:") ? n.review_by.slice("claude:".length) : "no model"}] NOTE: ${n.review_note ?? ""}`;
+    // Behind the answer (28 Dec 2026), code's words stand here at once; the model's take their place only while exactly
+    // these terms still wait for the signature. The terms, and what is signed of them, never hold either.
+    const { proposal_id: pid, terms_sha256: terms } = out.proposal;
+    const noted: ApInvoiceRow = agents.notes && reader
+      ? reviewNoteBehind(db, reader, id, agents.notes, now, (n) => { db.prepare("UPDATE proposals SET explanation = ? WHERE proposal_id = ? AND explanation = ? AND terms_sha256 = ? AND status = 'PENDING_APPROVAL'").run(words(n), pid, words(noted), terms); })
+      : await writeReviewNote(db, reader, id, now);
+    db.prepare("UPDATE proposals SET explanation = ? WHERE proposal_id = ? AND explanation IS NULL").run(words(noted), pid);
     return declined ? { ...out, declined } : out;
   }
   // Not planned (the reserve is short, a quote refused, a duplicate found late): the invoice stays as it is, with the reason.

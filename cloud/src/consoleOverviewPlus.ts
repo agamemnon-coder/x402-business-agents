@@ -139,11 +139,11 @@ function ovFill(dash){if(typeof ResizeObserver!=='function')return;const high=(e
 async function overviewNext(){
   const here=location.hash;title(t('cs.nav.overview'));
   const soft=(p)=>api(p).catch((e)=>{if(e instanceof Expired)throw e;return null});
-  const [m,all,D,BK,AG,PS,AK,PQ]=await Promise.all([me(),api('/v1/invoices?limit=200'),soft('/v1/dashboard'),soft('/v1/books/bookings'),soft('/v1/agents'),soft('/v1/agents/passports'),soft('/v1/agents/asks'),soft('/v1/pq')]);shell();
-  ${/* The clocks of a data breach are read with the rest: Home never says that nothing waits while one runs (./consoleGov.ts). */""}
-  const [H,clocks,waits,pilot,eng]=await Promise.all([soft('/v1/home'),...(gvMay(m)&&S.via!=='starter'?[soft('/v1/incidents?running=1'),soft('/v1/waiting')]:[undefined,undefined]),m.sandbox&&m.sandbox.pilot?soft('/v1/pilot/summary'):null,CFG.engine?engineStatus().catch(()=>null):null]);
-  ${/* A sandbox company: the hours saved and Claude's work, as its figures (./consoleWelcome.ts). */""}
-  const [time,claude,ev]=inSandbox(m)?await Promise.all([soft('/v1/sandbox/time'),soft('/v1/sandbox/claude'),soft('/v1/engine/invoices')]):[null,null,null];
+  const m=await me(),gov=gvMay(m)&&S.via!=='starter',box=inSandbox(m);
+  ${/* All of it beside each other: one round of requests, however far the server is (28 Dec 2026). The clocks of a data breach are among them: Home never
+     says that nothing waits while one runs (./consoleGov.ts). For a sandbox company also the hours saved and Claude's work (./consoleWelcome.ts). */""}
+  const [all,D,BK,AG,PS,AK,PQ,H,clocks,waits,pilot,eng,time,claude,ev]=await Promise.all([api('/v1/invoices?limit=200'),soft('/v1/dashboard'),soft('/v1/books/bookings'),soft('/v1/agents'),soft('/v1/agents/passports'),soft('/v1/agents/asks'),soft('/v1/pq'),soft('/v1/home'),
+    gov?soft('/v1/incidents?running=1'):undefined,gov?soft('/v1/waiting'):undefined,m.sandbox&&m.sandbox.pilot?soft('/v1/pilot/summary'):null,CFG.engine?engineStatus().catch(()=>null):null,...(box?['time','claude'].map((k)=>soft('/v1/sandbox/'+k)):[null,null]),box?soft('/v1/engine/invoices'):null]);shell();
   ${/* Another page was opened while these were read: this one is not drawn over it (22 Dec 2026). */""}
   if(location.hash!==here)return;
   const items=all.items||[],C=(D&&D.currency)||'EUR',now=m.demo&&m.demo.as_of?Date.parse(m.demo.as_of):Date.now();
@@ -305,7 +305,7 @@ ${/* 11 Dec: widgets (Max: "as Apple does, enterprise grade"). The bar says how 
 .wg-freq { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .wg-fl { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
 .wg-fl svg { width: 14px; height: 14px; color: var(--accent); }
-.wg-chip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--border); background: color-mix(in srgb, var(--surface) 80%, transparent); backdrop-filter: blur(10px); color: inherit; font-size: 13.5px; font-weight: 600; text-decoration: none; transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease; }
+.wg-chip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--border); background: color-mix(in srgb, var(--surface) 80%, transparent); backdrop-filter: blur(10px); color: inherit; font-size: 13.5px; font-weight: 600; text-decoration: none; transition: transform .15s ease; }
 .wg-chip:hover { transform: translateY(-1px); border-color: var(--accent); box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 18%, transparent); }
 .wg-chip svg { width: 14px; height: 14px; color: var(--accent); }
 .wg-edit { position: relative; padding: 12px; border-radius: 22px; border: 1.5px dashed color-mix(in srgb, var(--accent) 45%, var(--border)); background: color-mix(in srgb, var(--accent) 4%, transparent); animation: wg-in .3s cubic-bezier(.2,.7,.2,1) both; }

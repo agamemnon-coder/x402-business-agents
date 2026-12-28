@@ -5,7 +5,7 @@
 // PART=film takes the first half (the minute, the tour), PART=pages the second (the pages, the Sandbox, paper); none: both.
 // Run: npx tsx test/browser/pilot-guide.check.ts [screenshot dir] [only pictures with this in their name]
 import { acceptTerms, makePasskey, onWelcome } from "./pilotEnter.js";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,7 +15,6 @@ import { handle, type CloudEnv } from "../../cloud/src/app.js";
 import { newAdminKey } from "../../cloud/src/adminKeys.js";
 import { nodeEngines } from "../../cloud/src/engine/node.js";
 import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
-import { pdfOf } from "../fakes/pdf.js";
 import { seedCommittedSanctionsList } from "../support/sanctionsCloud.js";
 
 process.env["OAUTH_TOKEN_KEY"] ??= Buffer.from("test-field-seal-key-not-a-secret").toString("base64");
@@ -101,7 +100,8 @@ try {
     ok((await page.locator(".hu-steps li").count()) === 5 && (await page.locator(".hu-steps li.done").count()) === 1, "five steps by name, the done one ticked");
     // Pressed again after an answer that was lost, or while it is still on its way elsewhere: the same invoice, never a second.
     const count = async () => (await page.evaluate("api('/v1/engine/invoices').then((r)=>r.items.length)")) as number;
-    await page.route("**/v1/sandbox/generate", async (r) => { await r.fetch(); await r.abort(); }, { times: 1 }); await page.click("#wl-held-in"); await page.waitForSelector("#wl-now .note-bad"); await page.click("#wl-held-in"); await page.waitForSelector("a#wl-held", { timeout: 30_000 });
+    let lost = false; await page.route("**/v1/sandbox/generate", async (r) => { if (lost || !/"at":/.test(r.request().postData() ?? "")) return r.fallback(); lost = true; await r.fetch(); await r.abort(); });
+    await page.click("#wl-held-in"); await page.waitForSelector("dialog.lvs.end .lv-go"); ok(/did not come in|did not work/.test(await page.innerText("dialog.lvs")), "a lost answer is said on the stage"); await page.click("dialog.lvs .lv-go"); await page.click("#wl-held-in"); await page.waitForSelector("a#wl-held", { timeout: 30_000 });
     ok(await count() === 2, "an answer that was lost costs no second invoice");
     // Skipped is not done: no tick, still in the list, and the end does not say it was seen.
     for (const k of ["held", "sign", "small", "own"]) { await page.waitForSelector(`#wl-${k}-step.now`, { state: "attached" }); await page.click("#wl-skip1"); }
@@ -131,14 +131,8 @@ try {
   await page.goto(`${ORIGIN}/#/sandbox`); await page.waitForSelector("#sm-changed_iban"); await page.click("#sm-changed_iban"); await page.waitForSelector(".sm-said .note-ok, .sm-said .note-warn, .sm-said .note-bad", { timeout: 30_000 });
   ok(/^Caught\. .*account/i.test(await page.innerText(".sm-said")), `a changed account is caught: ${(await page.innerText(".sm-said")).replace(/\s+/g, " ")}`); await look(page, "p-trap", true);
   const sent: string[] = []; page.on("request", (r) => { if (r.method() === "POST") sent.push(`${r.url()} ${r.postData() ?? ""}`); });
-  await makePasskey(page); await page.goto(`${ORIGIN}/#/sandbox`); await page.waitForSelector("#sm-pdf", { state: "attached" });
-  const pdf = join(dir, "own.pdf"); writeFileSync(pdf, await pdfOf("Jansen Loodgieters\nFactuur nummer: JL-2026-77\nFactuurdatum: 03-12-2026\nVervaldatum: 02-01-2027\nNL91 ABNA 0417 1643 00\nBTW 21%\nTotaal te betalen EUR 1.210,00"));
-  await page.evaluate("document.querySelectorAll('details.fold').forEach((d)=>{d.open=true})"); await page.setInputFiles("#sm-pdf", pdf); await page.waitForSelector("#smp-price >> visible=true", { timeout: 25_000 });
-  const f = page.locator("details.fold", { has: page.locator("#sm-pdf") });
-  ok(await f.locator("#smp-price").inputValue() === "1000.00" && !(await f.locator("#smp-no").inputValue()).includes("JL-") && /JL-2026-77/.test(await f.innerText()) && await f.locator("#smp-name").inputValue() === "Example Supplier B.V.", `the amount is filled in from the PDF; its number is shown and stays here, its supplier is not even read (${await f.locator("#smp-price").inputValue()}, ${await f.locator("#smp-no").inputValue()}, ${await f.locator("#smp-name").inputValue()})`); await look(page, "q-own-pdf", true);
-  await f.locator(".btn.primary").click(); ok(/Tick the box/.test(await f.innerText()), "nothing is sent before the person ticks that they choose it");
-  await f.locator(".sm-ok input").check(); await f.locator(".btn.primary").click(); await f.locator(".note-ok").nth(1).waitFor({ timeout: 25_000 });
-  ok(!sent.some((x) => /Jansen|ABNA|%PDF|JL-2026/.test(x)) && sent.some((x) => /sandbox\/invoices .*"made_up":true/.test(x)), "what went out: the fields, said to be made up; no name, no account, no number, no file");
+  // A PDF of one's own has a walk of its own (own-invoice.check.ts); here only that the Sandbox leads there.
+  await makePasskey(page); await page.goto(`${ORIGIN}/#/sandbox`); await page.waitForSelector("#own-card #own-pick"); ok(await page.locator("#sm-x-pdf").getAttribute("href") === "#/own", "the Sandbox leads to an invoice of one's own"); await page.evaluate("document.querySelectorAll('details.fold').forEach((d)=>{d.open=true})");
   await page.fill("#sm-ai", 'Sure! ```json\n[{"supplier":"Made Up Paper","invoice_no":"MP-1","issue_date":"2026-12-01","due_date":"2026-12-31","vat_rate":21,"lines":[{"description":"Paper","quantity":2,"unit_price":"40.00"}]}]\n```');
   const g = page.locator("details.fold", { has: page.locator("#sm-ai") }); await g.locator(".sm-ok input").check(); await g.locator(".btn.primary").click(); await g.locator(".note-ok, .note-bad").first().waitFor({ timeout: 25_000 }); ok(/^1 came in/.test(await g.locator("[role=status]").innerText()), "and what their own AI made");
   if (shots) { await page.goto(`${ORIGIN}/#/books`); await page.waitForSelector("#view .bsc"); await page.waitForTimeout(900); await page.pdf({ path: join(shots, "books.pdf"), format: "A4" }); }

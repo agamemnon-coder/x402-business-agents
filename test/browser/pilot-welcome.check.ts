@@ -94,7 +94,7 @@ try {
   const calls = Array.from({ length: 10 }, (_x, k) => ({ at: new Date().toISOString(), what: k % 4 === 3 ? "decide" : "read", tokens: 2980 + (k * 733) % 1900, ms: 1200 + k * 90 }));
   const sum = (w: string) => ({ calls: calls.filter((c) => c.what === w).length, tokens: calls.filter((c) => c.what === w).reduce((n, c) => n + c.tokens, 0) });
   await page.route("**/v1/sandbox/claude", (r) => r.fulfill({ json: { on: true, calls: 10, tokens: sum("read").tokens + sum("decide").tokens, input: 0, output: 0, cost_usd_micros: 41000, read: sum("read"), decide: sum("decide"), last_at: calls[0]!.at, recent: calls, reads: { used: 10, limit: 40, left: 30 } } }));
-  let asked1 = 0; page.on("request", (r) => { if (/\/v1\/sandbox\/generate$/.test(r.url())) asked1++; });
+  let asked1 = 0; page.on("request", (r) => { if (/\/v1\/sandbox\/generate$/.test(r.url()) && !/"plan":true/.test(r.postData() ?? "")) asked1++; });
   await page.goto(`${ORIGIN}/login`); await page.waitForSelector("#pilot-key");
   await page.fill("#pilot-key", one); await page.press("#pilot-key", "Enter");
   // 27 Dec 2026: the terms first: the key is filled in, the box is not, and nothing opened yet.
@@ -167,20 +167,20 @@ try {
   ok(await page.locator("#wl-lane-pays .wl-why.ok").count() === 1, `the small one is paid without a signature (${(await page.innerText("#wl-lane-pays")).replace(/\s+/g, " ")})`);
   ok(/up to €500/.test(await page.innerText("#wl-lane-pays")) && /Everything else/.test(await page.innerText("#wl-lane-sign")), "after the switch, the page says Purser pays up to the limit");
   await look(page, "10-small-paid", true);
-  // The last step. No agreement on record: it says why, and there is nothing to upload.
+  // The last step (cloud/src/consoleOwn.ts; its own walk is own-invoice.check.ts). No agreement on record: a test, and it says so.
   const words = async (sel: string) => (await page.innerText(sel)).replace(/\s+/g, " ");
-  await page.waitForSelector("#wl-own-step.now", { state: "attached", timeout: 20_000 * SLOW });
-  ok(/cannot come in yet/.test(await words("#wl-now")) && await page.locator("#wl-now input[type=file]").count() === 0, `its own invoices wait for the agreement (${await words("#wl-now")})`);
+  await page.waitForSelector("#own-pick", { timeout: 20_000 * SLOW });
+  ok(!/cannot come in yet/.test(await words("#wl-now")) && /the file stays on this device/.test(await words("#wl-now")) && await page.locator("#wl-now .btn").count() === 1, `one of one's own: one button, and nothing against it (${await words("#wl-now")})`);
   await look(page, "10-own-closed", true);
   await recordTestAgreement(env.sql, companies.get("pilot-een")!, new Date());
   await page.goto(`${ORIGIN}/#/overview`); await page.reload(); await page.goto(`${ORIGIN}/#/welcome`);
-  await page.waitForSelector("#wl-now #eng-file", { state: "attached", timeout: 20_000 * SLOW });
-  ok(/pilot-een@in\.localhost\.test/.test(await words("#wl-now")), "with it, the page takes a file and names the address"); await look(page, "11-own-open", true);
+  await page.waitForSelector("#own-pick", { timeout: 20_000 * SLOW });
+  ok(/pilot-een@in\.localhost\.test/.test(await words("#wl-now")) && /hand it in/.test(await words("#wl-now")), "with it, the page takes the file itself and names the address"); await look(page, "11-own-open", true);
   // Made-up accounts with a right check number, on no list of test accounts: read as real ones.
   const REAL = "NL02ABNA0123456789", OTHER = "NL71INGB0009876543";
   const bill = async (n: number, iban: string, who: string) => pdfOf(BILL(n, iban, who));
   const take = async (n: number, iban: string, who: string) => { await page.setInputFiles("#eng-file", { name: `${n}.pdf`, mimeType: "application/pdf", buffer: await bill(n, iban, who) }); };
-  await take(91, OTHER, "Van Dijk Techniek B.V."); await page.waitForSelector("a#wl-own", { timeout: 40_000 * SLOW });
+  await page.setInputFiles("#own-file", { name: "91.pdf", mimeType: "application/pdf", buffer: await bill(91, OTHER, "Van Dijk Techniek B.V.") }); await page.waitForSelector("#own-go"); await page.click("#own-go"); await page.waitForSelector("a#wl-own", { timeout: 40_000 * SLOW });
   ok(/Check this account with the supplier first/.test(await words("#wl-now")), `an account that is on no list is never "pay" (${await words("#wl-now")})`); await look(page, "12-own-check", true);
   await page.click("a#wl-own"); await page.waitForSelector("#ways", { timeout: 20_000 * SLOW }); await page.waitForTimeout(600);
   ok(await page.locator("#own-answer").count() === 0 && !/pilot never pays|only test accounts/i.test(await words("#ways")), `its page says what to do (${await words("#ways")})`); await look(page, "13-own-check-page", true);
@@ -233,14 +233,14 @@ try {
   ok(asked1 === sofar && await page.locator("#opening").count() === 0, "played again from Help, it makes nothing either; nobody waits for it, and it stays closed");
 
   // Somebody who asked for less motion, with the keyboard: the button has the focus, and Enter goes through all three.
-  const B = await person(true); let asked = 0; B.page.on("request", (r) => { if (/\/v1\/sandbox\/generate$/.test(r.url())) asked++; });
+  const B = await person(true); let asked = 0; B.page.on("request", (r) => { if (/\/v1\/sandbox\/generate$/.test(r.url()) && !/"plan":true/.test(r.postData() ?? "")) asked++; });
   await B.page.goto(`${ORIGIN}/login`); await B.page.waitForSelector("#pilot-key"); await B.page.fill("#pilot-key", two); await B.page.press("#pilot-key", "Enter"); await B.page.waitForSelector("#terms-ok"); await acceptTerms(B.page);
   await B.page.waitForSelector("#opening .po-win.in", { timeout: 15_000 }); await look(B.page, "20-still-thanks");
   ok(await B.page.evaluate("document.activeElement.id") === "po-next" && await B.page.locator("#opening [role=status]").count() === 1, "the one button has the focus, and what changes is read out");
   await B.page.keyboard.press("Enter"); await B.page.waitForSelector("#opening.bad .po-late.on", { timeout: 1_500 }); await look(B.page, "21-still-wrong"); ok(await B.page.evaluate("document.getAnimations().filter((a)=>a.playState==='running').length") === 0, "with less motion everything stands at once, and nothing moves");
   await B.page.keyboard.press("Enter"); await B.page.waitForSelector(".po-doc.d1.k5", { timeout: 1_500 }); await look(B.page, "22-still-decide"); await B.page.waitForTimeout(400); await B.page.keyboard.press("Enter");
   await B.page.waitForSelector("#opening", { state: "detached" }); await B.page.waitForSelector("#wl-get", { timeout: 30_000 }); ok(asked === 0, "and nothing came in");
-  await B.page.click("#wl-get"); await B.page.waitForSelector("#wl-next", { timeout: 30_000 }); ok(asked === 1 && (await record(B.page)).length === 1, "one press, one invoice");
+  await B.page.click("#wl-get"); await B.page.waitForSelector("#wl-next", { timeout: 30_000 }); ok(asked === 1 && (await record(B.page)).length === 1, `one press, one invoice (${asked}, ${(await record(B.page)).length})`);
   // Her key came from a batch: "Pilot 07" is nobody's name. The card says so, and takes the real one.
   const card = async () => (await B.page.locator(".wl-cn").textContent())!;
   ok(await card() === "Pilot 07", "it is called what it is, and no name is made up"); await look(B.page, "21b-no-name", true);

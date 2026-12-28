@@ -26,6 +26,10 @@ in [cloud.md, Sandbox mode](../cloud.md#sandbox-mode-the-pilot-sandbox); this pa
 - **Scenario packs.** `POST /v1/sandbox/generate { pack, n, trap?, one?, seed? }` puts realistic test invoices in the company's
   inbox: `mixed` (a normal week with some fraud), `fraud_week` (every fraud scenario) or `month_end` (many lines,
   credit notes, foreign currency). The same seed gives the same invoices, so a run can be repeated exactly.
+- **Seen while they are made (28 Dec 2026).** `plan: true` files nothing and asks Claude nothing: it answers what each
+  paper will say, in order, and never which one holds a trap. `at: k`, with the seed the plan answered, files only that
+  one; asked again it is the same invoice, never a second. A plan counts as one pack asked for; `at` has its own hourly
+  count (750). A plan's seed keeps its day, so its papers do not change at midnight; after two days it is over.
 - **What they are.** Fictitious suppliers (SaaS, freight, cleaning, hardware, consultants, utilities) from the
   Netherlands, Germany, Austria, Belgium, France, Ireland and the UK, each in its own language and layout, with real VAT
   cases (21%, 9%, 0%, reverse charge, intra-EU, outside the EU), credit notes, several lines, GBP and USD. Each arrives
@@ -34,12 +38,20 @@ in [cloud.md, Sandbox mode](../cloud.md#sandbox-mode-the-pilot-sandbox); this pa
   an "urgent, pay today" e-mail from a spoofed sender. Purser's own checks hold each one; none of them can be paid.
 - **One trap at a time.** The Sandbox page (in the menu) has five traps. Pick one: Purser makes the invoice, and the page
   says what its checks answered.
-- **Make your own.** The same page has three ways to make an invoice: type it, fill it in from a PDF of your own, or let
-  your own AI write a list. Such a PDF is read on your device and never sent; only the amount and the VAT rate are filled
-  in. You tick that the invoice is made up. It gets an IBAN from the test list, goes into the same inbox and through the
-  same checks, and counts as a practice invoice.
+- **An invoice of your own.** Choose a PDF, or drop it on the page (`#/own`, and the last of the first steps). It is drawn
+  and read on your device: each field is marked where it stands, and so is text you do not see but a computer would. Then
+  one button tests it. Purser gets the total, the VAT rate and the two dates, with a made-up supplier and an account
+  from the test list. The file, the supplier, the number and the account stay on your device. If there was hidden text,
+  only how it was hidden goes along, and that holds the invoice for a person. The supplier is new to Purser, so the
+  invoice says **New supplier**: one button checks the supplier and signs for it, and then you sign the payment. Two rules
+  of Purser Cloud stay as they are: two people sign for a new supplier (for a test account, alone, one: see the end of this page), and a signed
+  payment waits so that you can still cancel it.
+- **Make your own.** The same page has two ways to make an invoice: type it, or let your own AI write a list. You tick
+  that the invoice is made up. It gets an IBAN from the test list, goes into the same inbox and through the same checks,
+  and counts as a practice invoice.
 - **Your real invoices.** They can be uploaded or mailed once your agreement is recorded
-  ([agreement-gate.md](agreement-gate.md)).
+  ([agreement-gate.md](agreement-gate.md)). The page then shows you what is on it first, in the same way, and hands in
+  the file itself.
 - **A practice copy of your own.** Your own invoice carries a real bank account, so it is checked but never paid here.
   Its page says **Checked** or **Stopped**, and why. When it is checked, you pay it at your own bank and can say so there.
   The page offers a practice copy: the same supplier name and amount where the sandbox's range allows it, its own number (`Practice-copy-…`), a test account, and "Practice copy" on the page, in
@@ -133,7 +145,13 @@ request still open at the limit stays on Purser's own page, under **Pilot keys**
 itself waits on.
 
 A note sent from **Your pilot** (`POST /v1/feedback`) counts as such a request when it is a question, or when the pilot is in its
-last week, over, or out of invoices. It stands in the same list and waits until the owner of Purser ticks it as answered.
+last week, over, or out of invoices. It stands in the same list and waits until the owner of Purser answers under it or ticks it as answered.
+
+On any day, a person can press "I have seen enough" on Your pilot, after the first steps or in the Sandbox. It opens the end
+report (`#/report`, `GET /v1/sandbox/end`): what happened to every invoice, how long one took, what Claude used and what that
+costs in US dollars at list price, and what it saves by the company's own two answers; also as a PDF. Nothing stops by it. A
+company made with a pilot key has no end date, so `#/closing` and `#/exit` lead there too. The operator sees the word at that
+company once.
 
 From seven days before the end, Home leads to the closing page (`#/closing`): what Purser did for this company, its own
 invoices and the practice ones apart, the statement as a PDF, and three choices.
@@ -151,3 +169,11 @@ next and a text to send by hand. The notes are there under **Notes**.
 
 The 25/50/75/100 pop-ups. The usage milestones are in `GET /v1/usage`. Alta testnet and the Visa sandbox as pilot rails
 are follow-ups.
+
+## Who signs a new supplier in a test
+
+A new supplier needs two people at any amount. One exception, for a test alone: one of the published test accounts, in a
+sandbox company, paid by Purser's own made-up bank, while nobody else in the company holds an approval key. Then one passkey
+over the exact terms is enough. The engine writes that down before the signature and looks again when it comes; with a second
+person, another bank, an account number beside the test IBAN, or one other letter in the terms, two people sign as everywhere
+(`src/policy/testSupplier.ts`).

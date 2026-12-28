@@ -2130,7 +2130,7 @@ paths:
       operationId: sendFeedback
       tags:
         - Company
-      summary: "A pilot user's feedback (X-591-074): { text } of at most 2,000 characters, for this company; any signed-in person or key. Only the platform operator reads it; no other company. A question, and any note of a pilot company in its last week, after its end or once its invoices are used, also waits for an answer: the company is not closed before one (GET /v1/pilot/closing). At most 20 a day per person or key (429)."
+      summary: "A pilot user's feedback (X-591-074): { text } of at most 2,000 characters, for this company; any signed-in person or key. Only the platform operator reads it; no other company. A question, and any note of a pilot company in its last week, after its end or once its invoices are used, also waits for an answer: the company is not closed before one (GET /v1/pilot/closing). At most 20 a day per person or key (429). { kind: enough, text: seen } is a sandbox company's own word that it has seen enough: kept once, and it stops nothing."
       security:
         - bearer:
             - read
@@ -2152,7 +2152,7 @@ paths:
       operationId: listFeedback
       tags:
         - Company
-      summary: "The notes this company sent (the pilot desk's My reports): newest first, at most 50: id, the text (its kind and page in front) and when. This company's only."
+      summary: "The notes this company sent (the pilot desk's My reports): newest first, at most 50 and every one that was answered: id, the text (its kind and page in front), when, and answers (what Purser's owner answered, each with when; ./noteAnswers.ts). answered_at: when a note of the person who asks was last answered, or null. This company's only."
       security:
         - bearer:
             - read
@@ -9226,7 +9226,7 @@ paths:
       operationId: listEngineEvents
       tags:
         - Engine (payments)
-      summary: "What the engine did, oldest first: ?after=<seq>&limit=<1 to 200>; { items, next }, where next is the seq to ask after. An event carries a short list of fields, never a bank account. 429 slow_down with retry_ms past 2 reads a second per company."
+      summary: "What the engine did, oldest first: ?after=<seq>&limit=<1 to 200>; { items, next }, where next is the seq to ask after. ?after=now: no items, only where to begin, for a page that follows what it is about to ask for. An event carries a short list of fields, never a bank account. 429 slow_down with retry_ms past 2 reads a second per company."
       security:
         - bearer:
             - read
@@ -9894,7 +9894,7 @@ paths:
       operationId: submitSandboxInvoice
       tags:
         - Company
-      summary: "A sandbox company only: the console's manual form, an invoice typed in: { supplier: { name, iban (a test IBAN only), street?, city?, country?, vat_id?, bic?, language? (nl, de, fr, en) }, invoice_no, issue_date, due_date, currency? (EUR, GBP, USD), lines: [{ description, quantity, unit_price }] (1 to 20), vat_rate?, vat_case?, credit_note?, note?, made_up? (true: the person says it is made up, so it is a practice invoice and needs no agreement) }. Untrusted data: parsed strictly, its IBAN held to the test IBANs (400 sandbox_real_iban), written into a PDF watermarked SANDBOX · TEST MONEY and filed through the same inbox as an upload or an e-mail, so the same checks decide; it counts against the monthly quota, or with made_up against the month's practice invoices. Answers as POST /v1/engine/documents. To file one's own PDF instead, use POST /v1/engine/documents."
+      summary: "A sandbox company only: the console's manual form, an invoice typed in: { supplier: { name, iban (a test IBAN only), street?, city?, country?, vat_id?, bic?, language? (nl, de, fr, en) }, invoice_no, issue_date, due_date, currency? (EUR, GBP, USD), lines: [{ description, quantity, unit_price }] (1 to 20), vat_rate?, vat_case?, credit_note?, note?, made_up? (true: the person says it is made up, so it is a practice invoice and needs no agreement), seen_on_device? (the ways text was hidden in the PDF the values are from, as the person's own device found them; the PDF and its words are never sent. It only holds the invoice for a person: finding hidden_text) }. Untrusted data: parsed strictly, its IBAN held to the test IBANs (400 sandbox_real_iban), written into a PDF watermarked SANDBOX · TEST MONEY and filed through the same inbox as an upload or an e-mail, so the same checks decide; it counts against the monthly quota, or with made_up against the month's practice invoices. Answers as POST /v1/engine/documents, and doc: the first 16 of the document's SHA-256, as the events name it. To file one's own PDF instead, use POST /v1/engine/documents."
       security:
         - bearer:
             - ap
@@ -9940,7 +9940,7 @@ paths:
       operationId: generateSandboxInvoices
       tags:
         - Company
-      summary: "A sandbox company only: generate a scenario pack of realistic test invoices into the company's inbox: { pack (mixed, fraud_week, month_end), n (1 to 25), trap? (one invoice with this trap instead), one? (small or big: one ordinary invoice instead), seed? }. Deterministic from the seed (one is made and returned when none is given). Each invoice is a fictitious supplier's (SaaS, freight, cleaning, hardware, consultants, utilities; NL, DE, FR, EN; VAT 21%, 9%, 0%, reverse charge, intra-EU; credit notes, several lines, GBP and USD), rendered to a PDF watermarked SANDBOX · TEST MONEY and, mostly, the e-mail that carries it, with fraud mixed in (a changed IBAN, a lookalike supplier, a duplicate, an inflated total, an urgent pay-today e-mail). Every one is filed through the engine's inbox and checked like any invoice, and counts against the month's practice invoices, never against the company's own quota; past them the rest are not filed. Answers { pack, seed, filed: [{ scenario, fraud, expected, invoice: { id, status, findings } }], not_filed }."
+      summary: "A sandbox company only: generate a scenario pack of realistic test invoices into the company's inbox: { pack (mixed, fraud_week, month_end), n (1 to 25), trap? (one invoice with this trap instead), one? (small or big: one ordinary invoice instead), seed? }. Deterministic from the seed (one is made and returned when none is given). Each invoice is a fictitious supplier's (SaaS, freight, cleaning, hardware, consultants, utilities; NL, DE, FR, EN; VAT 21%, 9%, 0%, reverse charge, intra-EU; credit notes, several lines, GBP and USD), rendered to a PDF watermarked SANDBOX · TEST MONEY and, mostly, the e-mail that carries it, with fraud mixed in (a changed IBAN, a lookalike supplier, a duplicate, an inflated total, an urgent pay-today e-mail). Every one is filed through the engine's inbox and checked like any invoice, and counts against the month's practice invoices, never against the company's own quota; past them the rest are not filed. Answers { pack, seed, filed: [{ scenario, fraud, expected, doc (first 16 of the document's SHA-256, as the events name it), invoice: { id, status, findings } }], not_filed }. plan: true files nothing, asks Claude nothing and counts no invoice: 200 { pack, seed, plan: [{ k, key, doc, supplier, invoice_no, issue_date, due_date, currency, lines, subtotal, tax, total, account_ending, reference, language, after (the k to file first, for a copy; else null) }], next (the seq of the company's newest event: follow GET /v1/engine/events from there) }; it never says which one holds a trap. at: k, with that seed and the same pack, n, trap and one, files only the k-th (from 1); asked again, the same invoice. The plan's own seed keeps its day for two days, then 409 plan_over; 400 not_in_pack for a k outside the pack; plan and at together 400."
       security:
         - bearer:
             - ap
@@ -10131,6 +10131,52 @@ paths:
       x-purser-needs: admin
       x-purser-session-only: true
       x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/sandbox/end":
+    get:
+      operationId: getSandboxEndReport
+      tags:
+        - Company
+      summary: "A sandbox company only: its end report, on any day; nothing is stopped by it. From its own records: { invoices (own and practice, credit notes apart), ended (alone, signed, stopped, waiting, other), paid and stopped (cents per currency, never added together), time (checked: from coming in until its state was known; paid: all of Purser's own work on a paid one; waited: for a person's signature, never counted as Purser's; each the middle one and the quickest), claude (answered calls, tokens in and out, US dollars at Anthropic's list price read on prices_read, per invoice), saved (minutes, only from the company's own two answers; a month only from its own finished invoices), rows (the newest 200, each with its times, tokens and cost), more, pilot }. A figure no record holds is null. The newest 1000 invoices are read, at most 30 times a minute."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/sandbox/end.pdf":
+    get:
+      operationId: getSandboxEndReportPdf
+      tags:
+        - Company
+      summary: "A sandbox company only: its end report as a PDF of one or two pages, with the figures of GET /v1/sandbox/end. ?lang= en or nl, else the company's language."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
       responses:
         "200":
           description: OK
@@ -10383,7 +10429,7 @@ paths:
       operationId: getHome
       tags:
         - Company
-      summary: "The console's first screen, from the company's own rows: `weeks` (eight, each week's Monday: payments an agent made within its limits, `alone` (`alone_invoices`: those that paid an invoice, not a purchase on a card), and those a person had to sign, `signed`, with integer cents) and `totals` in the currency most payments used (`other_currencies` names the rest); `held` (invoices of those weeks the checks held for a person: total, waiting now, paid later, and by reason: a finding's code); `terms` (the SHA-256 of the exact terms each waiting invoice's payment asks to sign); `stands` (where a payment somebody decided on stands, by invoice: signed, alone (Purser pays it within the limit, nobody signed), no_channel (signed, held until the approver lets it go), guard (held by Sentinel Guard), blocked (stopped after the decision, by the check in `stopped_by`), running (on its way) or unfinished; a line of a batch stands where its batch does; an invoice not in it still needs its signature); `paid` (the last five payments: settled says the bank confirmed it, signatures is passkey, or passkey,pq when a post-quantum signature over the same terms is in the audit log). Reads only."
+      summary: "The console's first screen, from the company's own rows: `weeks` (eight, each week's Monday: payments an agent made within its limits, `alone` (`alone_invoices`: those that paid an invoice, not a purchase on a card), and those a person had to sign, `signed`, with integer cents) and `totals` in the currency most payments used (`other_currencies` names the rest); `held` (invoices of those weeks the checks held for a person: total, waiting now, paid later, and by reason: a finding's code); `terms` (the SHA-256 of the exact terms each waiting invoice's payment asks to sign); `stands` (where a payment somebody decided on stands, by invoice: signed, alone (Purser pays it within the limit, nobody signed), no_channel (signed, held until the approver lets it go), guard (held by Sentinel Guard), blocked (stopped after the decision, by the check in `stopped_by`), running (on its way) or unfinished; a line of a batch stands where its batch does; an invoice not in it still needs its signature); `paid` (the last five payments: settled says the bank confirmed it, signatures is passkey, or passkey,pq when a post-quantum signature over the same terms is in the audit log); `answered_at` (when a note the signed-in person sent Purser was last answered, or null; GET /v1/feedback has the words). Reads only."
       security:
         - bearer:
             - read

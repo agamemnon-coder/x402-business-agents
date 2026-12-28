@@ -111,17 +111,20 @@ try {
   ok(!(await cut("#crumbs b")), `the line on top can be read: ${await cut("#crumbs b") ?? (await page.locator("#crumbs b").innerText())}`);
   await page.waitForSelector("#as-received .fn"); ok(!(await cut("#as-received .fn")), "so can the heading of the invoice as received");
   // A supplier she never paid before: who she called and the address, then the bank's answer and the supplier to sign for.
+  // She is alone, and it is a published test account: one passkey is enough for it (src/policy/testSupplier.ts), and nothing asks for a second person.
+  ok(await page.locator("#sup-two").count() === 0 && !/twee mensen|two people/i.test(flat(await page.innerText("#pay"))), "alone, with a test account: nobody else is asked for"); await page.click(".sup-a > summary");
   const form = page.locator(".awx-form"), asks = flat(await form.innerText());
   ok(!/\b[Uu]w?\b|CFO/.test(asks), `the card for a new supplier speaks to her, and names no CFO in a firm of one: ${asks.slice(0, 80)}`);
   for (const [name, v] of [["how", "Kees, 040 555 01 42"], ["street", "Havenstraat 12"], ["city", "Eindhoven"], ["postcode", "5611 AB"]] as const) await form.locator(`input[name=${name}]`).fill(v);
   // Too short an answer is said in her language with an example, before anything is asked; her words stay.
-  await form.locator(".btn.primary").click(); const hint = flat(await form.locator(".note-bad").innerText());
+  await form.locator("[data-act=new_supplier]").click(); const hint = flat(await form.locator(".note-bad").innerText());
   ok((nl ? /Schrijf wie je belde.*zoals: Kim/ : /Write who you called.*such as: Kim/).test(hint) && await form.locator("input[name=how]").inputValue() !== "", `a short answer is met with what to write: ${hint}`);
   await form.locator("input[name=how]").fill("Kees, 040 555 01 42, uit ons contract");
-  const checked = answer(/\/supplier$/); await form.locator(".btn.primary").click();
-  ok((await checked).ok(), "the supplier is checked, and put to her"); await page.waitForSelector("#pay .btn", { timeout: 20_000 }); const bank = flat(await seen("03b-supplier-to-sign"));
-  ok((nl ? /op naam van de leverancier staat.*geen echte bank/ : /in the supplier's name.*no real bank/).test(bank) && !/FULL_MATCH|VERIFIED/.test(bank), "what the bank said is told in words, without its codes");
-  ok(!/nog een keer bevestigt|confirm it once more/.test(bank), "a new supplier is on file once it is signed: no second confirmation is promised");
+  const checked = answer(/\/supplier$/); await form.locator("[data-act=new_supplier]").click();
+  ok((await checked).ok(), "the supplier is checked, and put to her");
+  // The same press goes on to her passkey for the supplier; then the payment itself stands on the card, for her to read and sign.
+  const known = nl ? /De leverancier is nu bekend/ : /The supplier is on file now/; for (let n = 0; n < 240 && !known.test(flat(await page.innerText("#pay"))); n++) await page.waitForTimeout(250);
+  const bank = flat(await seen("03b-supplier-to-sign")); ok(known.test(bank) && /1[.,]210[.,]00/.test(bank), `one press later the supplier is on file, and the payment waits for her signature: ${bank.slice(0, 120)}`);
 
   // 3. Practice invoices, and one that is held.
   await go("sandbox", `button:has-text('${W.generate}')`);
@@ -141,7 +144,7 @@ try {
   await page.goto(`${ORIGIN}/${start}`); await page.waitForSelector("#pay .btn", { timeout: 20_000 }); await page.waitForTimeout(700);
   const put = answer(/\/pay$/); await page.click("#pay .btn"); ok((await put).ok(), "a practice payment is put to her");
   await page.waitForSelector("#pay details.about-sign", { timeout: 30_000 });
-  const first = answer(/\/v1\/engine\/passkey\/finish$/); await page.locator("#pay .btn:visible").first().click(); ok((await first).ok(), "this phone can sign");
+  ok(await page.locator("#pay .acts .btn.sign").count() === 1, "this phone can sign already: its key was made at the supplier");
   await page.waitForTimeout(1200);
   const promise = MESSAGES[nl ? "nl" : "en"]["cs.eng.practice_now"]!.replace(/\s+/g, " "), before = (await seen("05a-practice-to-sign")).replace(/\s+/g, " ");
   ok(before.includes(promise) && !W.tap.test(await page.locator("#pay").innerText()), `before she signs, the page says it goes out at once: ${promise}`);

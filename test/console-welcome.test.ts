@@ -50,10 +50,10 @@ describe("the first steps of a sandbox company", () => {
 
   it("goes one at a time: one small invoice, one trap, one to sign, one Purser pays, one of your own; each is asked for by a press", () => {
     expect(JSON.parse(/WL_STEPS=(\[[^\]]*\])/.exec(page)![1]!.replace(/'/g, '"'))).toEqual(["get", "held", "sign", "small", "own"]);
-    // The one call that makes an invoice on this page stands in a button's own handler, and asks for one.
-    const calls = [...WELCOME_JS.matchAll(/\/v1\/sandbox\/generate'[^}]*\}/g)].map((m) => m[0]);
-    expect(calls).toHaveLength(1); expect(calls[0]).toContain("n:1");
-    expect(WELCOME_JS).toMatch(/const bring=[^\n]*\n\s*b\.onclick=async\(\)=>\{[\s\S]{0,900}'\/v1\/sandbox\/generate'/);
+    // The one call that makes an invoice on this page stands in a button's own handler, and asks for one (./consoleLive.ts files it).
+    const calls = [...WELCOME_JS.matchAll(/liveMake\(\{[^}]*\}/g)].map((m) => m[0]);
+    expect(calls).toHaveLength(1); expect(calls[0]).toContain("n:1"); expect(WELCOME_JS).not.toContain("'/v1/sandbox/generate'");
+    expect(WELCOME_JS).toMatch(/const bring=[^\n]*\n\s*b\.onclick=async\(\)=>\{[\s\S]{0,900}liveMake\(/);
   });
 
   it("says what Purser did not pay itself once it is switched on, and why when it is the currency; before that the paper says that it is not paid", () => {
@@ -109,12 +109,15 @@ describe("the first steps of a sandbox company", () => {
   const cut = (from: RegExp, to: string) => { const m = from.exec(page)!; return page.slice(m.index, page.indexOf(to, m.index)); };
 
   it("puts an invoice in the lane of whoever acts on it, and never one Purser may not pay in its own", () => {
-    const lane = runInNewContext(`const WL_MAX=50000,toCents=(v)=>Math.round(Number(v)*100),isCn=(i)=>i.doc_kind==='credit_note';${cut(/const ownSays=/, "const OWN_IC")};${cut(/const ASK_CODES=/, "function askWhy(")};${cut(/const wlSize=/, "const wlDone")};${cut(/function wlLane\(/, "const wlFraud")};wlLane`) as (i: object, by: object) => string | null;
+    const lane = runInNewContext(`const WL_MAX=50000,toCents=(v)=>Math.round(Number(v)*100),isCn=(i)=>i.doc_kind==='credit_note';${cut(/const ownSays=/, "const OWN_IC")};${cut(/const ASK_CODES=/, "function askWhy(")};${/const newSup=.*/.exec(page)![0]};${cut(/const wlSize=/, "const wlDone")};${cut(/function wlLane\(/, "const wlFraud")};wlLane`) as (i: object, by: object) => string | null;
     const inv = (x: object) => ({ id: "AP-1", status: "ready", currency: "EUR", total: "500.00", practice: true, ...x });
     expect(lane(inv({}), {})).toBe("pays");
     // One cent above the limit, another currency, the company's own bill, or one a check asks a person about: the person signs.
     for (const x of [{ total: "500.01" }, { currency: "GBP", total: "10.00" }, { practice: false, total: "10.00" }, { status: "waiting_cfo", total: "900.00" }, { total: "10.00", findings: [{ code: "unusual_amount", level: "warn" }] }]) expect(lane(inv(x), {}), JSON.stringify(x)).toBe("sign");
-    for (const status of ["blocked", "needs_review", "needs_vendor"]) expect(lane(inv({ status }), { "AP-1": "alone" }), status).toBe("stop");
+    for (const status of ["blocked", "needs_review"]) expect(lane(inv({ status }), { "AP-1": "alone" }), status).toBe("stop");
+    // A supplier that is only new is checked once and signed; with any other finding that holds it, it is stopped.
+    expect(lane(inv({ status: "needs_vendor", findings: [{ code: "new_supplier", level: "wait" }, { code: "overdue", level: "warn" }] }), {})).toBe("sign");
+    for (const f of [{ code: "hidden_text", level: "review" }, { code: "earlier_account_unread", level: "wait" }, { code: "possible_fraud", level: "block" }]) expect(lane(inv({ status: "needs_vendor", findings: [{ code: "new_supplier", level: "wait" }, f] }), {}), f.code).toBe("stop");
     expect([lane(inv({ status: "rejected" }), {}), lane(inv({ doc_kind: "credit_note" }), {})]).toEqual([null, null]);
     // The company's own (./cloud/src/ownInvoice.ts): what passed is not among what is stopped; anything less still is.
     expect(lane(inv({ status: "blocked", practice: false, own: { say: "pay" } }), {})).toBeNull();
@@ -199,7 +202,7 @@ describe("the first minute of a pilot (cloud/src/consoleOpening.ts)", () => {
     expect(asked).toEqual(["openingView"]);
     await expect(bring({ PART_VIEW: {}, partsOf: async () => { throw new Error("did not come"); } })).rejects.toThrow("did not come");
     // route() names it, which is what cuts it off; and what comes with the sign-in reaches nothing of the film.
-    expect(cut(/async function route\(\)/, "\n}\n")).toContain("pwFilm('openingView')");
+    expect(cut(/async function route\(anew\)/, "\n}\n")).toContain("pwFilm('openingView')");
     const first = cut(/async function pwPlay\(\)/, "async function openingView(");
     expect(first).not.toMatch(/\b(?:PO_W|pxItems|poMax)\b/);
     expect(first).not.toMatch(/openingView\(/);

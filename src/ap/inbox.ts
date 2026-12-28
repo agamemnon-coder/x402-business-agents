@@ -57,7 +57,7 @@ import { FREED_AFTER_UNREADABLE, PAYEE_AT_BANK, PAYEES_UNREADABLE, payeeAtBankFi
 import { payoutUnderWay } from "../policy/signedApproval.js";
 import { FILE_GIVEN_BACK } from "../lib/ownBankWords.js";
 import { asHeld, clearedBy, contentSha256, dropClearance, forgetChangedPairs, holdAsked, realIbanOf, recordClearance, settleClearance, standingClearance, withClearance } from "./holdClearance.js";
-import { needsNote, writeReviewNote } from "./review.js";
+import { needsNote, reviewNoteBehind, writeReviewNote, type NoteBehind } from "./review.js";
 import { cleanText, parseApFallback } from "./reading.js";
 import { sameInvoiceNo } from "../lib/invoiceKey.js";
 import { fromCents } from "../lib/money.js";
@@ -69,7 +69,8 @@ import type { CorrectionFields } from "../lib/correctionFields.js";
 import { creditedInvoiceNo } from "./creditNo.js";
 import { isPdf, pdfText, type PdfRead, PdfNotRead } from "./pdfText.js";
 import { cutOffSays, weighHidden } from "./cutOff.js";
-import type { HiddenText } from "./pdfHidden.js";
+import { passedChecks } from "./passedChecks.js";
+import type { DeviceWhy, HiddenText } from "./pdfHidden.js";
 import { documentText, einvoiceText } from "./docText.js";
 import { looksLikeXml } from "./peppol.js";
 import { receiveStructured, type StructuredResult } from "./structured.js";
@@ -121,6 +122,8 @@ export interface InboxDeps {
   readsAgain?: boolean;
   /** Puts what the ledger holds now on disk, where that is a step of its own (the cloud engine); absent: a write is kept as it is made. */
   keep?: () => Promise<void>;
+  /** The note on an irregular invoice is written behind the answer (the cloud engine, src/engine/host.ts). Absent: it is waited for. */
+  notes?: NoteBehind;
   /** The invoice's number, held for it while it is read (src/engine/host.ts, documents read beside each other). Absent: the next free one. */
   newId?: () => string;
 }
@@ -219,6 +222,9 @@ function notAnInvoice(kind: DocKind | "unread"): { findings: Finding[] } {
     : { findings: [{ code: "not_an_invoice", level: "review", detail: "this document does not look like an invoice, credit note or reminder; a person looks at it" }] };
 }
 
+/** Each way text is hidden, in words. */
+const HOW_HIDDEN: Record<HiddenText["why"], string> = { no_contrast: "in the colour of the page behind it", transparent: "drawn without opacity", invisible: "in invisible mode", tiny: "too small to read", covered: "under a shape drawn over it", clipped: "outside the part of the page it is drawn in", switched_off: "on a layer that is switched off", piled: "its letters on top of each other" };
+
 /**
  * An invoice from an e-mail the cloud received whose sender Cloudflare Email Routing could not show (SPF, DKIM and DMARC,
  * cloud/src/mailAuth.ts): `sender_auth` is that verdict in words, kept with the document. Anything but a pass holds the
@@ -234,11 +240,24 @@ function notAnInvoice(kind: DocKind | "unread"): { findings: Finding[] } {
 export function hiddenFinding(hidden: readonly HiddenText[] | undefined, says: readonly Finding[] = []): Finding | null {
   hidden = weighHidden(hidden, says).held;
   if (!hidden.length) return null;
-  const how: Record<HiddenText["why"], string> = { no_contrast: "in the colour of the page behind it", transparent: "drawn without opacity", invisible: "in invisible mode", tiny: "too small to read", covered: "under a shape drawn over it", clipped: "outside the part of the page it is drawn in", switched_off: "on a layer that is switched off", piled: "its letters on top of each other" };
-  const shown = hidden.slice(0, 3).map((h) => `"${cleanText(h.text, 80)}" (page ${h.page}, ${how[h.why]})`).join("; ");
+  const shown = hidden.slice(0, 3).map((h) => `"${cleanText(h.text, 80)}" (page ${h.page}, ${HOW_HIDDEN[h.why]})`).join("; ");
   const more = hidden.length - Math.min(3, hidden.length);
   const held = says.filter((f) => f.level !== "warn"), found = held.length ? `. With the words that were cut off: ${held.map((f) => cleanText(f.detail, 260)).join("; ")}` : "";
   return { code: "hidden_text", level: "review", detail: `the PDF holds text a person does not see on the page: ${shown}${more ? `, and ${more} more` : ""}${found}. It was not read as part of the invoice; a person checks why it is there before anything is paid` };
+}
+
+export { DEVICE_WHYS } from "./pdfHidden.js";
+
+/**
+ * A practice invoice made from the values of a person's own PDF, whose own device found text in that PDF that a person does
+ * not see (28 Dec 2026; cloud/src/sandboxRoutes.ts, meta seen_on_device). The PDF never came here and neither did the words:
+ * only how they were hidden. It can only hold: a word that is not on the list still holds, and nothing sent takes one away.
+ */
+export function deviceFinding(meta: Record<string, string> | undefined): Finding | null {
+  if (!meta?.seen_on_device) return null;
+  const how: Record<DeviceWhy, string> = { ...HOW_HIDDEN, note: "in a note the file does not show" };
+  const said = [...new Set(meta.seen_on_device.split(","))].map((w) => (Object.hasOwn(how, w) ? how[w as DeviceWhy] : "in another way"));
+  return { code: "hidden_text", level: "review", detail: `the person's own device found text a person does not see in the PDF these values are from: ${[...new Set(said)].join("; ")}. The PDF stayed on that device, so nothing of it was read here; a person looks at it there before anything is paid` };
 }
 
 /**
@@ -351,6 +370,8 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
 }
 
 async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth: number, opts: IngestOptions, at: { filed?: string }, stopped?: string): Promise<IngestResult> {
+  // 28 Dec 2026: how long the work took, by a clock that runs (`now` below stands still at the start, and so do the rows that carry it).
+  const began = performance.now(), since = (from: number) => Math.max(0, Math.round(performance.now() - from));
   if (doc.bytes.length > MAX_DOCUMENT_BYTES) throw new Error(`${doc.filename} is larger than ${MAX_DOCUMENT_BYTES / 1024 / 1024} MB; nothing was filed`);
   if (isEml(doc)) {
     // An e-mail is opened once: an e-mail inside it is not opened again (red team G).
@@ -420,6 +441,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
       notePrinted(db, sha, [doc.mail?.printed ?? ""]);
       for (const c of told) { if (inv) await supplierCollects(db, deps, inv.id, sha, c, message, now); else noteCollects(db, sha, c, message, now); }
       await mailWarns(db, deps, inv?.id, sha, doc.mail?.warning, now);
+      await deviceWarns(db, deps, inv?.id, sha, doc.meta?.seen_on_device, now);
       return { kind: "duplicate_document", sha256: sha, invoice_id: inv?.id ?? null };
     } else if (!stopped) {
       // Its first reading ended before an invoice was stored (the process stopped, or ran out of its time).
@@ -447,6 +469,15 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
   }
 
   at.filed = sha;
+  // Taken in, before anything is asked (28 Dec 2026; docs/engine-events.md): once for a document, never for one that was on file.
+  let taken = !!known;
+  const takenIn = (pages: number | undefined, words: string): void => {
+    if (taken) return;
+    taken = true;
+    const key = doc.meta?.practice_key;
+    audit(db, "system", "ap.filed", sha, { doc_sha256: sha, source: doc.source, ...(key ? { key } : {}), ...(pages === undefined ? {} : { pages }), words: words.split(/\s+/).filter(Boolean).length, bytes: bytes.length, ms: since(began) }, (deps.now ?? (() => new Date()))());
+  };
+  let pages: number | undefined;
   let text = "";
   let hidden: HiddenText[] = [];
   let whole: string | undefined;
@@ -464,6 +495,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     const read: PdfRead = own ? { text: fewMarks(own.text), pages: 1 } : await pdfText(bytes, { ledger: db });
     if (own?.long) partly = notReadInFull(own.long);
     text = read.text;
+    pages = read.pages;
     hidden = read.hidden ?? [];
     whole = read.whole;
     layered = read.layered === true;
@@ -476,6 +508,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     } else if (!text && !peppol) {
       // A scan (or a photo): read by a model as pages, twice, within the limits; otherwise it waits for a person.
       const why = scanRefusal(db, deps.reader, bytes, read.pages, now);
+      takenIn(read.pages, "");
       scan = why ? null : await readScan(db, deps.reader, bytes, sha, read.pages, EXPENSE_ACCOUNTS, now);
       if (!scan) noText = `needs a person: there is no text in this PDF (a scan)${why ? `; ${why}` : ", and no model reading of it came back"}`;
       const long = scan && pastBounds(scan.transcription ?? "");
@@ -521,6 +554,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     addMailWarning(db, sha, markedMail(db, doc.mail?.warning), now);
     noteDiscount(db, sha, text);
   }
+  takenIn(pages, text);
   // On record as this mail's notice, so the same mail read again is not a new one (src/policy/debitHold.ts).
   for (const c of told) noteCollects(db, sha, c, message, now);
   // Points where a test may stop the process (src/policy/saga.ts checkpoint); in a live run they do nothing.
@@ -582,6 +616,8 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     if (sent) findings.push(sent);
     const letThrough = releasedFinding(again || known ? keptMeta(db, bytes) : meta);
     if (letThrough) findings.push(letThrough);
+    const onDevice = deviceFinding(again || known ? keptMeta(db, bytes) : meta);
+    if (onDevice) findings.push(onDevice);
     const unseen = hiddenFinding(hidden, says);
     if (unseen) findings.push(unseen);
     const under = layeredFinding(layered);
@@ -603,6 +639,16 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     }
     return { c, findings };
   };
+  // What code's own checks said, as soon as they ran (28 Dec 2026): the page need not wait for an agent to see it. They run
+  // again right before the invoice is stored; that is written only when it says something else.
+  let lastSaid = "";
+  const checksRun = (): CodeChecks => {
+    const from = performance.now(), run = codeChecks(), ms = since(from), codes = (warn: boolean) => [...new Set(run.findings.filter((f) => (f.level === "warn") === warn).map((f) => f.code))];
+    const passed = run.c ? passedChecks(reading, run.findings.map((f) => f.code), { pdf: !peppol && !scan && !!text, sender: meta?.sender_auth ?? meta?.mail_auth }) : [], failed = codes(false), noted = codes(true), all = JSON.stringify([passed, failed, noted]);
+    if (all !== lastSaid) audit(db, "system", "ap.checks", sha, { doc_sha256: sha, passed, failed, noted, ms }, (deps.now ?? (() => new Date()))());
+    lastSaid = all;
+    return run;
+  };
   // KIT11_AP_AGENTS=on: the Checker agent decides on the case first. Code's checks then run as always, right before the
   // invoice is filed, and the agent's decision is enforced against them: it can make the outcome stricter, never looser.
   const gl = glFor(db, reading, readBy);
@@ -612,12 +658,12 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
   const earlyId = again ?? newId();
   // Only when code's own checks would let it be booked: the Checker can make an outcome stricter, never looser, so an
   // invoice code holds is never coded early (and costs nothing).
-  const first = agentsFor(deps) && !canary && !stopped && cls.kind === "invoice" ? codeChecks() : null;
+  const first = agentsFor(deps) && !canary && !stopped && cls.kind === "invoice" ? checksRun() : null;
   const early = first && bookable({ status: statusOf(first.findings), findings: first.findings, total: reading.total }) ? startCoder(db, {
     id: earlyId, reading, vendor: reading.vendor, gl_account: gl.account, gl_rule: gl.rule, cost_centre: AP_COST_CENTRE, received_at: now.toISOString(),
   } as ApInvoiceRow, checkText, { client: deps.coder, now: deps.now }) : null;
-  const ran = agentsFor(deps) && !canary && !stopped ? await askChecker(db, deps, sha, first ?? codeChecks(), undefined, again && !noText ? "reading" : undefined) : null;
-  const checked = codeChecks();
+  const ran = agentsFor(deps) && !canary && !stopped ? await askChecker(db, deps, sha, first ?? checksRun(), undefined, again && !noText ? "reading" : undefined) : null;
+  const checked = checksRun();
   const agent = ran ? enforced(ran, checked) : null;
   // Read again: what Claude said against it unread stands until Claude itself answers on its text (standingWords).
   const said = again ? standingWords(db, again, agent?.out) : null;
@@ -651,6 +697,8 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
   audit(db, "system", "ap.received", id, {
     doc_sha256: sha, filename: doc.filename.slice(0, 200), source: doc.source, doc_kind: kind, classified_by: cls.by, read_by: readBy, vendor: reading.vendor, invoice_no: reading.invoice_no,
     total: reading.total, currency: reading.currency, status, findings: findings.map((x) => ({ code: x.code, level: x.level })) as unknown as Json,
+    // From taking it in until its state was known, by a clock that runs; this row's own time is when it came in.
+    ms: since(began),
     // The second row of one invoice, which arrived once: whoever lists or counts what came in leaves it out.
     ...(again ? { read_again: true } : {}),
     // A practice invoice Purser made for a pilot (host.ts ingest): the console opens no "new invoice by e-mail" card for it.
@@ -663,7 +711,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
   if (agent) recordChecked(db, id, agent.out, status, now);
   if (said) recordEnded(db, id, said, now);
   await checkpoint("ap.ingest:stored");
-  if (needsNote({ status, findings })) await writeReviewNote(db, deps.reader, id, now);
+  if (needsNote({ status, findings })) { if (deps.notes) reviewNoteBehind(db, deps.reader, id, deps.notes, now); else await writeReviewNote(db, deps.reader, id, now); }
   const inv = apInvoice(db, id)!;
   // The early answer is the Coder's only when the invoice is still the one it started on (the same id).
   await book(db, { ...deps, ...(early && inv.id === earlyId ? { early } : {}) }, inv, checkText);
@@ -779,6 +827,19 @@ async function mailWarns(db: DB, deps: InboxDeps, id: string | undefined, docSha
   if (says.length) setStatus(db, id, inv.status, "system", { findings: [...inv.findings.filter((f) => !says.some((m) => m.code === f.code && m.detail === f.detail)), ...says] }, now);
 }
 
+/** The same document sent again, and now a person's device says that its PDF holds hidden text: kept with it, and the invoice waits for a person. It never takes such a word away. */
+async function deviceWarns(db: DB, deps: InboxDeps, id: string | undefined, docSha: string, seen: string | undefined, now: Date): Promise<void> {
+  const row = seen ? db.prepare("SELECT meta_json FROM ap_documents WHERE sha256 = ?").get(docSha) as { meta_json: string } | undefined : undefined;
+  if (!seen || !row) return;
+  const meta = JSON.parse(row.meta_json) as Record<string, string>, had = (meta.seen_on_device ?? "").split(",").filter(Boolean), all = [...new Set([...had, ...seen.split(",")])];
+  if (all.length === had.length) return;
+  db.prepare("UPDATE ap_documents SET meta_json = ? WHERE sha256 = ?").run(JSON.stringify({ ...meta, seen_on_device: all.join(",").slice(0, 200) }), docSha);
+  const inv = id ? apInvoice(db, id) : null, said = deviceFinding({ seen_on_device: all.join(",") });
+  if (!inv || !said || inv.status === "paid" || inv.status === "rejected") return;
+  if (inv.status !== "waiting_cfo") { await recheck(db, deps, [inv.id]); return; }
+  setStatus(db, inv.id, inv.status, "system", { findings: [...inv.findings.filter((f) => !(f.code === said.code && f.detail === said.detail)), said] }, now);
+}
+
 /** Whether nothing of this invoice's payment went out: no proposal, or one that never began (never EXECUTING, EXECUTED, FAILED). */
 export function nothingSent(db: DB, inv: ApInvoiceRow): boolean {
   if (!inv.proposal_id) return true;
@@ -790,7 +851,7 @@ export function nothingSent(db: DB, inv: ApInvoiceRow): boolean {
  * Checks these invoices again, leaving out one whose payment went out (third review F6): an invoice waiting for a person
  * after its payout failed once sent never goes back to ready through a clone's release or rejection.
  */
-export function recheckUnsent(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "claude" | "coder" | "agents"> & { reader?: Asker }, ids: readonly string[], opts: { byAlarm?: true } = {}): Promise<ApInvoiceRow[]> {
+export function recheckUnsent(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "claude" | "coder" | "agents" | "notes"> & { reader?: Asker }, ids: readonly string[], opts: { byAlarm?: true } = {}): Promise<ApInvoiceRow[]> {
   const unsent = [...new Set(ids)].filter((x) => { const i = apInvoice(db, x); return !!i && nothingSent(db, i); });
   return unsent.length ? recheck(db, deps, unsent, opts) : Promise.resolve([]);
 }
@@ -801,7 +862,7 @@ export function recheckUnsent(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
  * again, so one that went back to a person after its payment expired is not left stuck. The same for a payment that
  * failed before anything of it could reach the bank; one that may be there stays open, to be looked up and adopted.
  */
-async function endedHolds(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, ended: readonly CloneHold[], now: Date): Promise<void> {
+async function endedHolds(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "notes"> & { reader?: Asker }, ended: readonly CloneHold[], now: Date): Promise<void> {
   for (const h of ended) {
     const inv = apInvoice(db, h.invoice_id);
     for (const pid of new Set([inv?.proposal_id, h.proposal_id].filter((x): x is string => !!x))) {
@@ -883,7 +944,7 @@ const RECHECKED = new Set<string>(["needs_vendor", "needs_review", "blocked", "r
  * Claude's answer end what it said against that supplier's bill before (./checkerAgent.ts standingWords): every other
  * check may have been started by a document that came in.
  */
-export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "claude" | "coder" | "agents"> & { reader?: Asker }, ids?: string[], opts: { byAlarm?: true; supplierAdded?: string; /** A sandbox company's own bill, by code alone (./ownBills.ts): its note stays while nothing changed. */ ownBill?: true } = {}): Promise<ApInvoiceRow[]> {
+export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "claude" | "coder" | "agents" | "notes"> & { reader?: Asker }, ids?: string[], opts: { byAlarm?: true; supplierAdded?: string; /** A sandbox company's own bill, by code alone (./ownBills.ts): its note stays while nothing changed. */ ownBill?: true } = {}): Promise<ApInvoiceRow[]> {
   const now = (deps.now ?? (() => new Date()))();
   // A bill whose payment was filed and never linked is marked with it first: its own payment is not another bill's.
   const ready = (ids ?? []).filter((id) => { const x = apInvoice(db, id); return x?.status === "ready" && !x.proposal_id; });
@@ -966,6 +1027,9 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       // Nor that a person let in a file the scan could not check.
       const letThrough = releasedFinding(keptMeta(db, null, inv.doc_sha256));
       if (letThrough) findings.push(letThrough);
+      // Nor what the person's own device found in the PDF its values are from.
+      const onDevice = deviceFinding(keptMeta(db, null, inv.doc_sha256));
+      if (onDevice) findings.push(onDevice);
       // Nor what Airwallex had for the payee when a payment of it was stopped (src/policy/payeeAtBank.ts): a person looks.
       // Nor that an owner gave its own-bank file back (src/ap/pay.ts): a second look by code never makes that payable again.
       // That no supplier's account could be read holds only as long as that lasts: it says nothing of this supplier.
@@ -1054,7 +1118,7 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     holdFiledClones(db, next.id, next.findings, now);
     const told = (f: readonly Finding[]) => JSON.stringify(f.map((x) => [x.code, x.level, x.detail]).sort());
     const same = opts.ownBill === true && !!inv.review_note && told(inv.findings) === told(next.findings);
-    out.push(needsNote(next) && !same ? await writeReviewNote(db, deps.reader, next.id, now) : next);
+    out.push(needsNote(next) && !same ? (deps.notes && deps.reader ? reviewNoteBehind(db, deps.reader, next.id, deps.notes, now) : await writeReviewNote(db, deps.reader, next.id, now)) : next);
   }
   return out;
 }
@@ -1064,7 +1128,7 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
  * was read, and every check run again on the new values. No agent is asked about it, and nothing of it is paid before a
  * person has looked (finding "corrected"). Throws at once on a refusal; the promise is the invoice as it stands after.
  */
-export function correctReading(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, id: string, by: { by: string; actor: string; note?: string; fields: CorrectionFields }): Promise<ApInvoiceRow> {
+export function correctReading(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "notes"> & { reader?: Asker }, id: string, by: { by: string; actor: string; note?: string; fields: CorrectionFields }): Promise<ApInvoiceRow> {
   const partners = storeCorrection(db, id, by, (deps.now ?? (() => new Date()))());
   // The invoices it was compared with are asked about again at once; what the Checker said of one stands (recheck).
   return recheck(db, { ...deps, agents: false }, [id, ...partners]).then((all) => all.find((x) => x.id === id) ?? apInvoice(db, id)!);
@@ -1122,7 +1186,7 @@ export async function checkHeldAgain(db: DB, deps: Pick<InboxDeps, "now" | "sink
  * all of them, each pair recorded; a pair this invoice waits on that was not shown is not cleared and holds it still,
  * and a shown one it does not wait on refuses the whole clearing: what was on the screen is no longer what stands.
  */
-export function clearPossibleDuplicate(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, id: string, by: { by: string; note: string; actor: string; twins: readonly string[] }): Promise<ApInvoiceRow> {
+export function clearPossibleDuplicate(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "notes"> & { reader?: Asker }, id: string, by: { by: string; note: string; actor: string; twins: readonly string[] }): Promise<ApInvoiceRow> {
   if (by.actor !== "human") throw new Error("only a person can say an invoice is not a duplicate; an agent cannot");
   const who = by.by.trim();
   const note = by.note.trim();
@@ -1155,7 +1219,7 @@ export function clearPossibleDuplicate(db: DB, deps: Pick<InboxDeps, "now" | "si
  * ap_duplicate_clearances both ways and in the audit log (ap.clone_released), any hold on either invoice's payment for
  * this pair ends (src/policy/cloneHold.ts), and both invoices are checked again; every other check still applies.
  */
-export async function releaseCloneMatch(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, id: string, other: string, by: { by: string; note: string; actor: string }): Promise<ApInvoiceRow> {
+export async function releaseCloneMatch(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "notes"> & { reader?: Asker }, id: string, other: string, by: { by: string; note: string; actor: string }): Promise<ApInvoiceRow> {
   if (by.actor !== "human") {
     audit(db, "system", "ap.clone_release_refused", id, { actor: String(by.actor).slice(0, 40), other, why: "only a person releases a possible invoice clone" }, (deps.now ?? (() => new Date()))());
     throw new Error("only a person can release two invoices held as possible copies of each other; an agent cannot");
@@ -1188,7 +1252,7 @@ export async function releaseCloneMatch(db: DB, deps: Pick<InboxDeps, "now" | "s
  * its copy (joined review of 22 Dec, finding 49), which then goes to a person as a copy of a rejected invoice
  * (rejected_before), never back to ready by itself. Called by rejectApInvoice and syncPayments (src/ap/pay.ts).
  */
-export async function afterCloneRejected(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, rejected: string, by: string): Promise<void> {
+export async function afterCloneRejected(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "notes"> & { reader?: Asker }, rejected: string, by: string): Promise<void> {
   const now = (deps.now ?? (() => new Date()))();
   const ended = releaseCloneHolds(db, { invoiceId: rejected, by, how: `${rejected} was rejected` }, now);
   await endedHolds(db, deps, ended, now);
@@ -1204,14 +1268,14 @@ export async function afterCloneRejected(db: DB, deps: Pick<InboxDeps, "now" | "
  * ("human") may do this. Never for a bill its supplier says it collects: that is asked by itself, with the supplier's own
  * words (releaseDirectDebit), so nobody ends it while answering for other words. Throws before anything changes.
  */
-export const releaseFlaggedWords = (db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, id: string, by: { by: string; note: string; actor: string }): Promise<ApInvoiceRow> => releaseWords(db, deps, id, by, WORDS_FINDINGS.filter((c) => c !== DIRECT_DEBIT));
+export const releaseFlaggedWords = (db: DB, deps: Pick<InboxDeps, "now" | "sink" | "notes"> & { reader?: Asker }, id: string, by: { by: string; note: string; actor: string }): Promise<ApInvoiceRow> => releaseWords(db, deps, id, by, WORDS_FINDINGS.filter((c) => c !== DIRECT_DEBIT));
 
 /**
  * The same for one thing alone: that the supplier collects this bill itself (22 Dec 2026, Purser Cloud's own way out of
  * that hold). `notice`: the place of the latest notice the person was shown (src/policy/debitHold.ts latestNotice, 0 for
  * the bill's own words); refused when another came since. Whatever else holds the invoice still holds it.
  */
-export function releaseDirectDebit(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, id: string, by: { by: string; note: string; actor: string; notice: number }): Promise<ApInvoiceRow> {
+export function releaseDirectDebit(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "notes"> & { reader?: Asker }, id: string, by: { by: string; note: string; actor: string; notice: number }): Promise<ApInvoiceRow> {
   if (latestNotice(db, id) !== by.notice) throw new Error(`another mail says the supplier collects ${id} since you were asked: look at it again`);
   return releaseWords(db, deps, id, by, [DIRECT_DEBIT]);
 }
@@ -1257,7 +1321,7 @@ function recordRelease(db: DB, id: string, who: string, note: string, codes: rea
   })();
 }
 
-function releaseWords(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, id: string, by: { by: string; note: string; actor: string }, codes: readonly string[]): Promise<ApInvoiceRow> {
+function releaseWords(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "notes"> & { reader?: Asker }, id: string, by: { by: string; note: string; actor: string }, codes: readonly string[]): Promise<ApInvoiceRow> {
   if (by.actor !== "human") throw new Error("only a person can release an invoice held for its words; an agent cannot");
   const who = by.by.trim();
   const note = by.note.trim();
@@ -1297,7 +1361,7 @@ function releaseWords(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?:
  * The payment then takes the approver's own signature, as always; it is never paid alone. The caller's route is a signed-in
  * owner's, with their passkey over this one clearance (cloud/src/holdActions.ts). Throws before anything changes.
  */
-export async function clearReasons(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, id: string, by: { by: string; note: string; actor: string; hold_sha256: string }): Promise<{ cleared: boolean; invoice: ApInvoiceRow }> {
+export async function clearReasons(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "notes"> & { reader?: Asker }, id: string, by: { by: string; note: string; actor: string; hold_sha256: string }): Promise<{ cleared: boolean; invoice: ApInvoiceRow }> {
   if (by.actor !== "human") throw new Error("only a person can say they checked a held invoice; an agent cannot");
   const who = by.by.trim(), note = by.note.trim();
   if (!who || who.length > 100) throw new Error("say who checked it (at most 100 characters)");

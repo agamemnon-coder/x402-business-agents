@@ -49,7 +49,7 @@ describe("the console's browser storage", () => {
     sessionStorage.setItem("purser.other", "kept");
     localStorage.setItem("purser.awl.ov", '{"b":{}}');
     localStorage.setItem("purser.cloud.slug", "acme");
-    const ctx = { sessionStorage, localStorage, out: null as unknown };
+    let emptied = 0; const ctx = { sessionStorage, localStorage, fastForget: () => { emptied++; }, out: null as unknown };
     new Script(`${statement("KEY")}\n${statement("AWL_OV_KEY")}\n${statement("forget")}\n${statement("dropOldCopies")}\ndropOldCopies();out=forget`).runInNewContext(ctx);
     expect(localStorage.getItem("purser.awl.ov")).toBeNull();
     expect(localStorage.getItem("purser.cloud.slug")).toBe("acme");
@@ -57,6 +57,8 @@ describe("the console's browser storage", () => {
     expect(sessionStorage.getItem("purser.cloud.session")).toBeNull();
     expect(sessionStorage.getItem("purser.awl.ov")).toBeNull();
     expect(sessionStorage.getItem("purser.other")).toBe("kept");
+    // And what the page remembers of the answers it read (cloud/src/consoleFast.ts).
+    expect(emptied).toBe(1);
   });
 
   it("calls forget wherever a session ends: sign-out, a 401 and the 15 minutes", () => {
