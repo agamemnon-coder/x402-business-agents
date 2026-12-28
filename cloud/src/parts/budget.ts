@@ -6,14 +6,16 @@ export const PORTAL_BUDGET = {
   /** The shell's script, the larger of the two languages: the frame, the sign-in, every signing and the stop. */
   shell: 215_800, // 28 Dec 2026, was 213,300: the stage and the paper of a pilot's first pages (./consoleStage.ts): Home shows them too and already loads four files, so they come first. Before, was 212,000: one sentence on top of each page that says what it is for (./consoleWhy.ts), and a note in the feedback window that is never lost.
   /** The shell's stylesheet. */
-  look: 38_200, // 28 Dec 2026, was 36,500: the welcome's paper and that of the pages after it, white with its own inks, on every size of screen; the film's, the tiles' and the pass card's rules went
+  look: 38_400, // 28 Dec 2026, was 38,200: "I have seen enough" and the end report (./consoleReport.ts). Before, was 36,500: the welcome's paper and that of the pages after it, white with its own inks, on every size of screen; the film's, the tiles' and the pass card's rules went
   /** The files one screen loads when it is opened, together (the larger language). A new screen has `screen`. */
   screen: 12_000,
   screens: {
     // 27 December 2026, the pilot's own screens (the owner: a tour after the film, the first steps by name, a page to say what is
     // wrong, more to try in the Sandbox): they share one file with the pilot's card and its words, which each of them counts whole.
     // None of it is in the first script, which became smaller the same day. airwallexView: no sandbox company opens it.
-    welcomeView: 9_500, sandboxView: 14_400, airwallexView: 13_500,
+    // 28 December 2026: "I have seen enough" stands on three pilot screens, so the words of the pilot's own place are a small file they
+    // share now (2,000 bytes); the first script lost 1,000 by it. Was 9,500 and 14,400.
+    welcomeView: 10_500, sandboxView: 16_500, airwallexView: 13_500,
     agentsView: 32_500, booksView: 23_000, connectionsView: 21_500,
     // 25 December 2026, after the joins: Home was 48,000 and is 89 bytes over it. Settings (was 29,000) lists the laptops
     // now, and a person whose passkey goes sees which of their keys still work.
@@ -28,7 +30,7 @@ export const PORTAL_BUDGET = {
     // The same day: the globe behind its log-in card (12,000), at the owner's word; only the platform's owner opens this page.
     // And the pilots' notes by pilot, kind and page (was 36,000).
     // 28 Dec 2026: the pilot requests came in here from the site's own inbox (./consolePilotAsks.ts); only the operator loads it.
-    platformView: 46_600,
+    platformView: 46_800, // 28 Dec 2026, was 46,600: who has seen enough
     // 24 December 2026, the real size and 3 percent, each for something the page shows that it did not before:
     // the thread of an invoice with its drawing (PurserThread, 6 KB) and why it was paid; the thread also on Suppliers and a supplier.
     // 25 December 2026: a bill's call to its supplier and the booked lines' own codes.

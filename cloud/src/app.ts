@@ -161,6 +161,7 @@ import { pilotProgress } from "./pilotProgress.js";
 import { removeAccess, RemoveAccessRefused } from "./removeAccess.js";
 import { newStarterLink, StarterLinkRefused } from "./starterLink.js";
 import { companyMode, intakeUsage, PILOT_DEFAULTS, pilotMoney, type PilotCaps, PilotRefused, raisedLimits, refuseLiveForSandbox, SANDBOX_LIVE_ROUTES, setCompanyMode, TEST_IBANS } from "./pilot.js";
+import { endReportRoutes, ENOUGH_ID, seenEnough } from "./endReport.js";
 import { requireSandbox, sandboxRoutes } from "./sandboxRoutes.js";
 import { deskAsk, pilotNextRoutes } from "./pilotNext.js";
 import { pilotProgramRoutes } from "./pilotProgram.js";
@@ -2066,10 +2067,16 @@ export const ROUTES: Route[] = [
   } },
 
   // The signed-in person's active sessions, to see and end one by one (./sessions.ts; ASVS V3.3.4).
-  { method: "POST", path: "/v1/feedback", summary: "A pilot user's feedback (X-591-074): { text } of at most 2,000 characters, for this company; any signed-in person or key. Only the platform operator reads it; no other company. A question, and any note of a pilot company in its last week, after its end or once its invoices are used, also waits for an answer: the company is not closed before one (GET /v1/pilot/closing). At most 20 a day per person or key (429).", need: "read", run: async (c) => {
+  { method: "POST", path: "/v1/feedback", summary: "A pilot user's feedback (X-591-074): { text } of at most 2,000 characters, for this company; any signed-in person or key. Only the platform operator reads it; no other company. A question, and any note of a pilot company in its last week, after its end or once its invoices are used, also waits for an answer: the company is not closed before one (GET /v1/pilot/closing). At most 20 a day per person or key (429). { kind: enough, text: seen } is a sandbox company's own word that it has seen enough: kept once, and it stops nothing.", need: "read", run: async (c) => {
     // 18 Dec 2026 (the tester portal): what kind of note, and the console page it was sent from, filed in front of the text.
-    const b = await body(c, z.object({ text: z.string().trim().min(1).max(2000), kind: z.enum([...FEEDBACK_KINDS, "answer", "count"]).optional(), page: z.string().regex(/^#\/[a-z0-9/_-]{0,60}$/i).optional() }).strict().refine((x) => x.kind !== "answer" || (ANSWERS as readonly string[]).includes(x.text), { message: "an answer is yes, maybe or no", path: ["text"] }).refine((x) => x.kind !== "count" || x.text === "on" || x.text === "off", { message: "count is on or off", path: ["text"] }), 4_000);
+    const b = await body(c, z.object({ text: z.string().trim().min(1).max(2000), kind: z.enum([...FEEDBACK_KINDS, "answer", "count", "enough"]).optional(), page: z.string().regex(/^#\/[a-z0-9/_-]{0,60}$/i).optional() }).strict().refine((x) => x.kind !== "answer" || (ANSWERS as readonly string[]).includes(x.text), { message: "an answer is yes, maybe or no", path: ["text"] }).refine((x) => x.kind !== "count" || x.text === "on" || x.text === "off", { message: "count is on or off", path: ["text"] }).refine((x) => x.kind !== "enough" || x.text === "seen", { message: "enough is seen", path: ["text"] }), 4_000);
     const actor = c.caller!.principal;
+    // "I have seen enough" (./endReport.ts): one note a company, ever, so it takes none of the day's notes and rings once.
+    if (b.kind === "enough") {
+      const first = await seenEnough(c.env.sql, c.caller!.tenantId, actor, c.now), tell = first ? operatorPing(c, "word that they have seen enough") : null;
+      if (tell) { if (c.env.waitUntil) c.env.waitUntil(tell); else await tell; }
+      return json(first ? 201 : 200, { received: true, id: ENOUGH_ID });
+    }
     const since = new Date(c.now.getTime() - 86_400_000).toISOString();
     const n = await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM pilot_feedback WHERE tenant_id = ? AND by_actor = ? AND at > ?", [c.caller!.tenantId, actor, since]);
     if ((n?.n ?? 0) >= 20) return err(429, "at most 20 notes a day from one person or key; thank you, the next is welcome tomorrow");
@@ -3029,6 +3036,7 @@ export const ROUTES: Route[] = [
 
   // The pilot sandbox (cloud/src/sandboxRoutes.ts): generated invoices into a sandbox company's inbox, and its reset.
   ...sandboxRoutes<Ctx>({ json, err, body }),
+  ...endReportRoutes<Ctx>({ json }),
   // The pilot programme (cloud/src/pilotProgram.ts): 100 invoices over 30 days, the pace, Claude's 100 reads, time saved.
   ...pilotProgramRoutes<Ctx>({ json, body, switchOff: async (c) => { try { return (await readSwitches(c.env.sql)).claude === "off"; } catch { return false; } } }),
 

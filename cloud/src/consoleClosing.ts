@@ -16,7 +16,7 @@ export const CLOSING_WORDS = {
     not: "This company is not in a pilot.",
     p_hours: "An estimate: if every month goes as {n} of your own invoices did, Purser saves you {h} a month.", p_own: "It checked {n} invoices of your own.", p_own1: "It checked one invoice of your own.", p_bad: "In {n} it saw possible fraud or a double bill.", p_bad1: "In one it saw possible fraud or a double bill.",
     p_little: "Not much was tried yet. That is fine, but it is too little to judge Purser on.", p_none: "It read and checked your practice invoices.",
-    pdf: "Download your report", pdf_ask: "Your report needs two numbers from you.", pdf_go: "Make my report", all: "See every figure",
+    pdf: "Download your report", pdf_ask: "Your report needs two numbers from you.", pdf_go: "Make my report", all: "See every figure", cost_l: "What it cost, and how long one took",
     s_own: "Your invoices", s_checked: "read and checked", s_saved: "a month, estimate",
     try_h: "Still worth trying", t_own: "Put in one invoice of your own", t_practice: "Let ten practice invoices come in", t_signed: "Sign a payment with Face ID", t_questions: "See what invoices cost you now", t_go: "Try it",
     own_h: "Your own invoices", own_0: "None went in.", k_clean: "Nothing wrong found", k_unknown: "Read and checked, supplier not known yet", k_collected: "Your supplier collects this itself", k_stopped: "Possible fraud or a double bill", k_held: "A person had to look", k_paid: "Paid with test money", k_open: "Not finished", own_hours: "Time saved: {h} a month, an estimate from {n} invoices", own_few: "Time saved a month: {n} finished is too few to say", own_time: "Time saved: not measured yet",
@@ -40,7 +40,7 @@ export const CLOSING_WORDS = {
     not: "Dit bedrijf zit niet in een pilot.",
     p_hours: "Een schatting: gaat elke maand zoals {n} van je eigen facturen, dan scheelt Purser je {h} per maand.", p_own: "Het controleerde {n} facturen van jezelf.", p_own1: "Het controleerde één factuur van jezelf.", p_bad: "Bij {n} zag het mogelijke fraude of een dubbele factuur.", p_bad1: "Bij één zag het mogelijke fraude of een dubbele factuur.",
     p_little: "Er is nog weinig geprobeerd. Dat geeft niet, maar het is te weinig om Purser op te beoordelen.", p_none: "Het las en controleerde je oefenfacturen.",
-    pdf: "Download je rapport", pdf_ask: "Voor je rapport zijn twee getallen van jou nodig.", pdf_go: "Maak mijn rapport", all: "Bekijk alle cijfers",
+    pdf: "Download je rapport", pdf_ask: "Voor je rapport zijn twee getallen van jou nodig.", pdf_go: "Maak mijn rapport", all: "Bekijk alle cijfers", cost_l: "Wat het kostte, en hoe lang er een duurde",
     s_own: "Je facturen", s_checked: "gelezen en gecontroleerd", s_saved: "per maand, schatting",
     try_h: "Nog de moeite waard", t_own: "Stuur één factuur van jezelf in", t_practice: "Laat tien oefenfacturen binnenkomen", t_signed: "Teken een betaling met Face ID", t_questions: "Zie wat facturen je nu kosten", t_go: "Proberen",
     own_h: "Je eigen facturen", own_0: "Er gingen er geen in.", k_clean: "Niets mis gevonden", k_unknown: "Gelezen en gecontroleerd, leverancier nog niet bekend", k_collected: "Je leverancier schrijft dit zelf af", k_stopped: "Mogelijke fraude of dubbele factuur", k_held: "Iemand moest kijken", k_paid: "Betaald met testgeld", k_open: "Niet afgerond", own_hours: "Tijd bespaard: {h} per maand, een schatting uit {n} facturen", own_few: "Tijd bespaard per maand: {n} afgerond is te weinig om iets te zeggen", own_time: "Tijd bespaard: nog niet gemeten",
@@ -97,6 +97,8 @@ function pcAsk(a){const M=['very','bit','not'],miss=pcPick('pc-miss',pcw('q_miss
   return f}
 
 async function closingView(){const live=running(),m=await me(),[C,T]=await Promise.all([api('/v1/pilot/closing'),wlSoft('/v1/sandbox/time')]);if(!live())return;title(pcw('h'));
+  ${/* A company made with a pilot key has no dates and no closing: its end report is there on any day (./consoleReport.ts). */""}
+  if(!C.pilot&&inSandbox(m)){history.replaceState(null,'','#/report');return route()}
   if(!C.pilot){view().replaceChildren(stateBox('info','info',pcw('h'),pcw('not'),[]));return}
   const over=C.phase==='over',late=C.phase!=='running',told=!!(T&&T.told),O=C.own,P=C.practice,hours=C.hours_minutes===null?null:nb(hm(wlHours(C.hours_minutes))),link=(k,h,cls)=>{const a=el('a','btn'+(cls||''),k);a.href=h;return a};
   ${/* What it did: one sentence of its own figures, the report, and the firm's own card with the one that says most. */""}
@@ -136,7 +138,7 @@ async function closingView(){const live=running(),m=await me(),[C,T]=await Promi
   const dataOf=()=>{const early=(d)=>over&&!C.waits?pcDay(d):pcw(over?'d_late':'d_early',{day:pcDay(d)}),days=[[pcDay(C.ends_on),over?'d_ended':'d_end']];if(C.closes_on)days.push([early(C.closes_on),'d_close'],[early(C.deletes_on),'d_gone'],[early(C.copies_gone_on),'d_copies']);
   ${/* Only what is on record stays. */""}
   const K=C.kept||{},stays=K.agreement&&K.check?'d_stays':K.agreement?'d_stays_a':K.check?'d_stays_c':'',s=el('section','pc-s',[el('h2','',pcw('d_h')),el('ol','pc-days',days.map(([d,k],n)=>el('li',over&&!n?'done':'',[el('b','',d),el('span','',pcw(k))]))),C.closes_on?null:el('p','',pcw('stop_wait_x')),stays?el('p','',pcw(stays)):null,el('p','',[pcw('d_move'),C.latest_on&&!C.waits?pcw('d_ask',{day:pcDay(C.latest_on)}):''].filter(Boolean).join(' ')),el('div','row2',[link(pcw('export'),'#/settings?at=set-data')])].filter(Boolean));s.id='pc-data';return s};let data=dataOf();
-  const left=el('div','wl-now in',kids);view().replaceChildren(el('div','wl pc',[el('div','wl-hero',[left,seal]),figs,trying,next,ask,late?data:null].filter(Boolean)))}
+  const left=el('div','wl-now in',kids);view().replaceChildren(el('div','wl pc',[el('div','wl-hero',[left,seal]),figs,figs?el('div','row2',[link(pcw('cost_l'),'#/report')]):null,trying,next,ask,late?data:null].filter(Boolean)))}
 
 ${/** For the operator: the pilots at their end, who asked first; what to do, how to reach them and a text to send by hand. Null when there is none. */ ""}
 function pilotEndsCard(call,items,redraw){if(!items||!items.length)return null;
