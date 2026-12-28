@@ -43,6 +43,8 @@ let failed = 0;
 const ok = (cond: unknown, what: string) => { if (cond) console.log(`ok    ${what}`); else { failed++; console.log(`FAIL  ${what}`); } };
 const browser = await chromium.launch(), errors: string[] = [];
 const names = ["Bergtex Textil GmbH", "Duinwater Levering N.V.", "Stockline Data GmbH", "Kvistlund Papir ApS", "Moorgate Freight Ltd"];
+/** A value as a script may hold it: what could end the script or a line of it is written as a code. */
+const inScript = (v: unknown): string => JSON.stringify(v).replace(/[<>\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 /** What the server would plan: papers, the first three of one supplier's country, the third with another account. */
 const planned = (n: number) => names.slice(0, n).map((name, i) => ({ k: i + 1, key: `p-${i + 1}`, supplier: { name, city: "Haarlem", country: "NL", vat_id: `NL81234567${i}B01` }, invoice_no: `2026-51${i}`, issue_date: "2026-12-17", due_date: "2027-01-16", currency: "EUR",
   lines: [{ description: "Cotton fabric, 12 metres", net: "200.00" }, { description: "Transport", net: "52.00" }], subtotal: "252.00", tax: "52.92", total: i === 3 ? "655.34" : "304.92", account_ending: i === 2 ? "4931" : "3000", reference: "", after: null }));
@@ -61,7 +63,7 @@ async function pilot(o: { n: number; calm?: boolean; width?: number; height?: nu
   const say = (kind: string, subject: string, fields: unknown = {}) => { events.push({ seq: ++seq, kind, subject, fields }); };
   await page.exposeFunction("__file", (k: number) => { filed.push(k); return new Promise((res) => waiting.set(k, res)); });
   const answer = (k: number, payable: boolean, status = payable ? "ready" : "blocked") => { waiting.get(k)!({ doc: doc(k), invoice: { id: `AP-000${k}`, status, payable } }); waiting.delete(k); };
-  const start = (stay: boolean) => page.evaluate(`window.__out = null; void liveRun({ stay: ${stay}, plan: async () => ({ next: 1000, items: ${JSON.stringify(planned(o.n).map((p) => ({ ...p, you: p.total === "655.34" })))} }), file: (i) => window.__file(i.k), done: async (r) => { window.__done = r.length } }).then((r) => { window.__out = r.length }, (e) => { window.__out = String(e) })`);
+  const start = (stay: boolean) => page.evaluate(`window.__out = null; void liveRun({ stay: ${stay}, plan: async () => ({ next: 1000, items: ${inScript(planned(o.n).map((p) => ({ ...p, you: p.total === "655.34" })))} }), file: (i) => window.__file(i.k), done: async (r) => { window.__done = r.length } }).then((r) => { window.__out = r.length }, (e) => { window.__out = String(e) })`);
   const text = async () => (await page.locator("dialog.lvs .lv-t").innerText()).replace(/\s+/g, " "), got = () => page.locator(".lv-pp.at-on .got").count(), meter = async (n: number) => (await page.locator(".lv-m b").nth(n).textContent());
   const shot = async (name: string) => { if (shots) { await page.waitForTimeout(350); await page.screenshot({ path: join(shots, `${name}.png`) }); } };
   // The page's own policy allows no eval in it, so what is waited for is asked from outside.

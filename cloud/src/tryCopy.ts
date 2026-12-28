@@ -1322,6 +1322,8 @@ export const LIVE = {
     "payee.add_requested": "A new supplier account was put forward. It is checked first.",
     "payee.add_verified": "You checked the new supplier account.",
     "payee.add_closed": "The request to add a supplier account was closed without approval.",
+    "payee.test_account_one_signs": "A new supplier with a published test account: one passkey is enough, because nobody else here can sign.",
+    "payee.test_account_one_ended": "Two people sign this test supplier after all: something changed before the signature came.",
     "payee.adopted": "The supplier's account was already at the simulated bank. None was added.",
     "payee.added": "The supplier's account was added at the simulated bank.",
     "claude.read": "Answered live. Its answer was used.",

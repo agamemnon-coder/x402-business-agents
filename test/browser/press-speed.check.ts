@@ -23,6 +23,8 @@ import { seedCommittedSanctionsList } from "../support/sanctionsCloud.js";
 import { onWelcome } from "./pilotEnter.js";
 
 process.env["OAUTH_TOKEN_KEY"] ??= Buffer.from("test-field-seal-key-not-a-secret").toString("base64");
+/** A value as a script may hold it: what could end the script or a line of it is written as a code. */
+const inScript = (v: unknown): string => JSON.stringify(v).replace(/[<>\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 const LAG = Number(process.env.LAG ?? 120), SLOW = Number(process.env.CHECK_SLOW ?? 1), REPORT = process.env.REPORT === "1", LIMIT = 100;
 const PORT = 9100 + Math.floor(Math.random() * 90), ORIGIN = `http://localhost:${PORT}`, dir = mkdtempSync(join(tmpdir(), "press-speed-"));
 let failed = 0, lag = 0;
@@ -110,11 +112,11 @@ try {
     ok(w.done && r.n <= max, `${name}: ${w.done ? `there after ${done} ms and ${r.n} of at most ${max} round${max === 1 ? "" : "s"}` : "never came"}${r.n > max ? `: ${r.row.join(", then ")}` : ""}`);
   }
   /** What was in the page is gone, no grey form stands in its place, and sel is there. */
-  const page_ = (hash: string, sel: string) => `location.hash.startsWith(${JSON.stringify(hash)})&&__w.old&&!__w.old.isConnected&&!document.querySelector('.skel')&&!!document.querySelector(${JSON.stringify(`#view ${sel}`)})`;
+  const page_ = (hash: string, sel: string) => `location.hash.startsWith(${inScript(hash)})&&__w.old&&!__w.old.isConnected&&!document.querySelector('.skel')&&!!document.querySelector(${inScript(`#view ${sel}`)})`;
   /** The stage has another heading. */
   const next = "document.querySelector('#view h1').textContent!==__w.h1";
   const step = (n: number) => `.hu-steps li:nth-child(${n}) button`, more = () => page.evaluate("document.querySelector('#wl-more').open=true");
-  const go = async (hash: string, sel: string) => { await page.evaluate(`location.hash=${JSON.stringify(hash)}`); await page.waitForSelector(sel); await page.waitForTimeout(1200); };
+  const go = async (hash: string, sel: string) => { await page.evaluate(`location.hash=${inScript(hash)}`); await page.waitForSelector(sel); await page.waitForTimeout(1200); };
 
   // --- The first steps, with the pilot key alone ---------------------------------------------------------------------------
   await page.goto(`${ORIGIN}/login`); await page.fill("#pilot-key", made.api_key); await page.press("#pilot-key", "Enter");

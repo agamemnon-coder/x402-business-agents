@@ -61,7 +61,7 @@ export function recordOneSigns(db: DB, p: Pick<ProposalRow, "proposal_id" | "kin
  * Asked by the engine as a signature comes in, before it is judged, while the proposal still waits: the bank it goes to and
  * the people with a key are looked at again. No longer so: written down, and two people sign it from then on.
  */
-export function stillOne(db: DB, p: Pick<ProposalRow, "proposal_id" | "kind" | "terms_json" | "status">, a: TestSupplier, now: Date): boolean {
+export function stillOne(db: DB, p: Pick<ProposalRow, "proposal_id" | "kind" | "terms_json"> & { status: string }, a: TestSupplier, now: Date): boolean {
   if (!oneSigns(db, p)) return false;
   if (p.status !== "PENDING_APPROVAL" || oneCouldSign(db, a, accountIn(p.terms_json))) return true;
   audit(db, "system", ONE_ENDED, p.proposal_id, { bank: a.bank, people_with_keys: peopleWithKeys(db) }, now);
