@@ -224,7 +224,7 @@ async function overviewNext(){
   ${/* A sandbox company never reads Airwallex's account (it would be refused): no card for it. */""}
   const live=m.sandbox&&m.sandbox.on?null:awlOverview(),tail=net&&!phone&&live?el('div','ov-row ov-r66',[net,live]):live;ovFill(dash);
   ${/* What was on this page before stays, folded under its own line: open or closed as this person left it. */""}
-  const rest=items.length||m.demo?el('details','td-rest',[el('summary','',td('rest')),...later,dash,tail]):dash;
+  const rest=items.length||m.demo||inSandbox(m)?el('details','td-rest',[el('summary','',td('rest')),...later,dash,tail]):dash;
   if(rest!==dash){const k='purser.cloud.rest';try{rest.open=localStorage.getItem(k)==='1'}catch(e){}rest.addEventListener('toggle',()=>{try{localStorage.setItem(k,rest.open?'1':'')}catch(e){}})}
   view().replaceChildren(el('div','td-page',[...today1,...(rest===dash?later:[]),rest,...end]));PurserSeal.slots(view());
   ${/* The small Earth measures its card, so it is drawn once the card shows. */""}

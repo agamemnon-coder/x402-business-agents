@@ -38,5 +38,5 @@ const poMax=()=>{const i=el('img','');i.src=PX_MAX;i.alt='';i.width=i.height=72;
 `;
 
 export const EXAMPLES_CSS = `
-.po-max { display: flex; align-items: center; gap: 16px; } .po-face { flex: none; display: block; width: 78px; height: 78px; padding: 3px; border-radius: 50%; background: conic-gradient(from 210deg, #6d7cf0, #b56bd6, #ee6fae, #2cc9b0, #6d7cf0); } .po-face img { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; } .po-who { display: grid; gap: 2px; } .po-who b { font-size: 20px; font-weight: 680; letter-spacing: -.02em; } .po-who span { font-size: 16px; }
+.po-max { display: flex; align-items: center; gap: 16px; } .po-face { flex: none; display: block; width: 78px; height: 78px; padding: 3px; border-radius: 50%; background: var(--line); } .po-face img { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; } .po-who { display: grid; gap: 2px; } .po-who b { font-size: 20px; font-weight: 680; letter-spacing: -.02em; } .po-who span { font-size: 16px; }
 `;
