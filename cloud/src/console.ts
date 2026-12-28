@@ -739,7 +739,7 @@ ${/* A page of the console; or the approval page a session ended on (./sessionWa
 const go=(h)=>{if(APPROVE_PATH.test(h))location.assign(h);else if(location.hash===h)route();else location.hash=h};
 
 function shell(){
-  document.body.className=S?'signed-in':'signed-out';
+  document.body.className=S?'signed-in':'signed-out';pageMarks();
   ${/* 21 Nov: the company block (its page and the switcher), one session block. 26 Nov: no test-money pill; the switcher's
      workspace line says it (the demo, or the engine's test money). */""}
   if(S){sessionBlock();companyBlock();if(ME){rememberCompany(ME);menuTabs();connState().catch(()=>{})}}

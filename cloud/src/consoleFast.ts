@@ -7,6 +7,8 @@
 //   memory        what those GETs answered last, in this tab's memory only: a page seen before is drawn from it at once, read
 //                 again behind it, and drawn anew when something is different (the first steps, Home and the lists)
 //   the old page  stays, dimmed and out of reach, until the new one is drawn; the grey form comes only after 150 ms
+//   the marks     what stands on a page and changes the frame around it is written on <body> (pageMarks), not watched by a rule
+//                 with body:has(): with such a rule the browser styles every element again at every small change anywhere
 //
 // The memory is one session's: another token (another person, another company, a sign-out) empties it, and so does anything
 // that is sent (POST, PATCH, PUT, DELETE), when it goes and when it is answered. An invoice's own page, a payment, its terms
@@ -16,6 +18,10 @@
 // Plain JavaScript in one string, as the console's modules are.
 
 export const FAST_JS = String.raw`
+${/* What is on the page and changes something outside it: its mark on <body>, set in the same moment as the change and only when it is another one. */""}
+const PAGE_MARKS=[['.sg-page','w-sg'],['.rg-page','w-rg'],['.xr','w-xr'],['.ml-tags','w-ml'],['.set-wrap[data-mode="one"]','w-one'],['.signbar:not([hidden])','w-sign']];
+const pageMarks=()=>{const v=view(),c=document.body.classList;for(const [q,k] of PAGE_MARKS){const on=!!v.querySelector(q);if(c.contains(k)!==on)c.toggle(k,on)}};
+new MutationObserver(pageMarks).observe(view(),{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','data-mode']});
 ${/* mem: path to its last answer, as text. no: the paths this session may not read. near: path to a request under way or just answered, for the page that opens next and whatever it asks twice. used: what the page being opened was drawn from; null when it reads the server. n: goes up when something is sent. */""}
 const FAST={of:null,n:0,mem:new Map(),no:new Set(),near:new Map(),used:null};
 const FAST_NEAR=5000,FAST_KEEPS=/^\/v1\/(?:engine|engine\/(?:invoices|payees|stopped-files|airwallex)|invoices\?limit=200|transactions\?limit=200|home|dashboard|books\/bookings|agents|agents\/(?:passports|asks)|pq|suppliers\/summary|sandbox|sandbox\/(?:time|claude)|pilot\/(?:program|summary)|usage|feedback|finder)$/;

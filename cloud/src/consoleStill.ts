@@ -84,7 +84,7 @@ ${/* People: a person on one line, what can be done with them on the next; nothi
   :root .signed-in #view table.ppl td.acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; } :root .signed-in #view table.ppl td.acts:empty { display: none; } :root .signed-in #view table.ppl td.acts .btn { margin: 0; }
 }
 ${/* One part of Settings open: the part is the title; the page's own name stays for a screen reader. */ ""}
-:root .signed-in #view:has(.set-wrap[data-mode="one"]) > .head .lede { display: none; } :root .signed-in #view:has(.set-wrap[data-mode="one"]) > .head { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+:root .signed-in.w-one #view > .head .lede { display: none; } :root .signed-in.w-one #view > .head { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 :root .signed-in #view .set-wrap[data-mode="one"] .set-sec > h2.set-sh { margin: 4px 0 6px; font-size: 28px; line-height: 1.2; }
 :root .signed-in #view .set-sec > h2.set-sh { margin: 12px 0 0; font-size: 18px; font-weight: 600 !important; letter-spacing: 0; text-transform: none; color: var(--text); }
 .signed-in #view .tl-grid { gap: 0 48px; }

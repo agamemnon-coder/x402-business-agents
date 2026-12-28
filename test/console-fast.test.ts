@@ -2,6 +2,7 @@
 // memory is of one session only, is emptied by whatever is sent, and never stands in for what a payment or a signature
 // reads; the three reads before Face ID go beside each other and each of them can still stop it.
 import { describe, expect, it } from "vitest";
+import { consolePage } from "../cloud/src/console.js";
 import { buttons, CREDENTIAL, ENGINE, me, no, ok, openConsole, press, settle, tags } from "./support/consoleRun.js";
 import type { FakeElement } from "./support/fakeDom.js";
 import type { PageAnswer } from "./support/pageScript.js";
@@ -146,5 +147,12 @@ describe("the three reads before Face ID", () => {
     for (const x of [...reads].reverse()) await c.answer(x);
     expect(c.prompts()).toBe(0);
     expect(c.asked.some((a) => a.endsWith("/approve"))).toBe(false);
+  });
+
+  it("no rule of the portal watches the whole page: one with body:has() makes the browser style every element at each small change", () => {
+    const css = consolePage("n", { origin: "https://x.test", rpId: "x.test", mailDomain: "", engine: true });
+    expect(css.match(/(?:body|html|main)(?:\.[\w-]+)*:has\(\s*(?!>)[^{]*\{/g) ?? []).toEqual([]);
+    // (One that looks at its own children alone, :has(> x), is asked again only when those change.) What such rules asked is on <body> as a mark, and each mark has its rule.
+    for (const [, k] of [...css.matchAll(/\['[^']+','(w-[a-z]+)'\]/g)]) expect(css, k).toMatch(new RegExp(`\\.${k}[ ,]`));
   });
 });

@@ -147,7 +147,7 @@ async function agentsView(q){const onPage=running();
 
 export const REGISTRY_CSS = `
 ${/* The Agents page (cloud/src/consoleRegistry.ts): the cards, a sentence each, and two closed lines. No boxes. */""}
-.rg-page { max-width: 1180px; display: grid; } body:has(.rg-page) #foot { display: none; }
+.rg-page { max-width: 1180px; display: grid; } body.w-rg #foot { display: none; }
 .rg-head { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: start; justify-content: space-between; margin: 8px 0 44px; } .rg-head > div { min-width: 0; flex: 1 1 380px; }
 .rg-head h1 { margin: 0 0 10px; font-size: clamp(30px, 4.4vw, 46px); line-height: 1.06; letter-spacing: -.03em; font-weight: 680; text-wrap: balance; } .rg-head p { margin: 0; font-size: 18px; color: var(--muted); }
 .rg-cards { list-style: none; margin: 0 0 40px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 44px 36px; } .rg-cards[hidden] { display: none; }

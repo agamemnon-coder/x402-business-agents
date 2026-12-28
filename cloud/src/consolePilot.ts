@@ -388,8 +388,6 @@ ${/* Discover more (18 Dec 2026): closed by default, four calm tiles when opened
 .pp-links { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .pp-set code { word-break: break-all; white-space: pre-wrap; display: inline-block; max-width: 100%; } .pp-codes { display: grid; gap: 8px; max-width: 560px; } ul.plain.pp-codes li { display: grid; grid-template-columns: minmax(0, 200px) 1fr 28px; align-items: center; gap: 12px; } .pp-cl { color: rgba(222, 228, 240, .85); font-size: 13px; } .pp-cbar { height: 6px; border-radius: 3px; background: rgba(186, 198, 220, .1); overflow: hidden; } .pp-cbar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #f0b354, #f59e0b); border-radius: 3px; transition: width .8s cubic-bezier(.2,.8,.2,1); }
 ${/* The pilot page, private-equity calm (12 Dec): light figures, hairlines, platinum and ivory, no coloured badges. */""}
-main:has(.pp-grid) h1 { font-weight: 300; letter-spacing: -0.02em; }
-main:has(.pp-grid) .lede, main:has(.pp-grid) .sub { color: rgba(214, 222, 236, .62); font-weight: 400; }
 .pp-claude, .pp-drip, .pp-saved, .pp-where { background: rgba(8, 14, 28, .72) !important; border: 1px solid rgba(186, 198, 220, .12) !important; border-radius: 12px !important; box-shadow: none !important; }
 .pp-claude h2, .pp-drip h2, .pp-saved h2, .pp-where h2 { font-weight: 400 !important; font-size: 13px !important; letter-spacing: .14em; text-transform: uppercase; color: rgba(222, 228, 240, .78) !important; }
 .pp-big { font-size: 12.5px; letter-spacing: .02em; } .pp-big b { font-size: 44px; font-weight: 200; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: #eef2f8; }

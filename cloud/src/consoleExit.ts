@@ -176,8 +176,8 @@ export const EXIT_CSS = `
 .xr-cases summary { cursor: pointer; font-size: 12.5px; color: var(--muted); margin-top: 8px; }
 @media (min-width: 1101px) { .xr-figs > .vx-fig { display: grid; grid-template-rows: subgrid; grid-row: span 3; row-gap: 4px; align-items: end; } .xr-figs > .vx-fig > :last-child { align-self: start; } }
 @media print {
-  body:has(.xr) { background: #fff !important; color: #111 !important; }
-  body:has(.xr) .btabs, body:has(.xr) #subnav, body:has(.xr) .sandboxbar, body:has(.xr) #pask-fab, body:has(.xr) .sessbar, body:has(.xr) .head .tools, body:has(.xr) #crumbs { display: none !important; }
+  body.w-xr { background: #fff !important; color: #111 !important; }
+  body.w-xr .btabs, body.w-xr #subnav, body.w-xr .sandboxbar, body.w-xr #pask-fab, body.w-xr .sessbar, body.w-xr .head .tools, body.w-xr #crumbs { display: none !important; }
   .xr .flat { break-inside: avoid; border-color: #ccc !important; }
   .xr .vx-card { border: 1px solid #ccc !important; background: #fff !important; break-inside: avoid; }
   .xr .vx-v { color: #111 !important; } .xr .vx-l, .xr .vx-s, .xr .vx-fine { color: #444 !important; }
