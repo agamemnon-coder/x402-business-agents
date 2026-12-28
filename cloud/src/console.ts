@@ -2915,7 +2915,15 @@ ${/* Logged out on the server too, tried three times; when it cannot be reached 
 async function logOff(){for(let n=0;n<3;n++){try{await api('/v1/auth/logout',{method:'POST'});return}catch(e){if(e instanceof Expired||e.status===401)return;await new Promise((ok)=>setTimeout(ok,300*(n+1)))}}
   notice=inLang(['You are logged out on this computer. Purser could not be reached to end the session there too: it ends by itself after a while. On a computer of somebody else, close the browser.','Je bent uitgelogd op deze computer. Purser was niet bereikbaar om de sessie daar ook te beëindigen: die stopt vanzelf na een tijdje. Op een computer van iemand anders: sluit de browser.'])}
 $('#out').onclick=async()=>{workStop();sessBarOff();await logOff();forget();dropPage();S=null;ME=null;go('#/sign-in')};
-window.addEventListener('hashchange',route);
+${/* A tab that stood open while Purser was renewed goes on with yesterday's page: a link put in it only changes the part behind
+   the "#", and the browser loads nothing (28 Dec 2026: the owner tested a film that was gone for an hour). So a tab of more
+   than five minutes old asks which version is served when somebody goes to another page, at most once in five minutes, and
+   opens itself again when it is another one. The session lives in the tab, so nobody is logged out; not while something is
+   typed or a window is open. A link with a key waits for the answer: its page takes the key out of the address. */""}
+let LOOKED=Date.now();
+async function renewed(){if(!CFG.version||Date.now()-LOOKED<3e5||document.querySelector('dialog[open]')||[...document.querySelectorAll('#view input:not([type=checkbox]):not([type=radio]),#view textarea')].some((x)=>x.value&&x.value!==x.defaultValue))return false;LOOKED=Date.now();
+  try{const v=(await(await fetch('/v1/health',{cache:'no-store',signal:AbortSignal.timeout(2500)})).json()).version;if(!v||v===CFG.version)return false}catch(e){return false}location.reload();return true}
+window.addEventListener('hashchange',async()=>{const r=renewed();if(/^#\/start\?/.test(location.hash)&&await r)return;route()});
 ${/* The installed app's service worker (cloud/src/pwa.ts, src/pwa/sw.ts): the shell and the offline page only; /v1/ (the
    engine, sign-in, the passkey ceremony) never meets its cache. */""}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
@@ -3166,7 +3174,7 @@ const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + BATCH_
  * What the page is told about this cloud, in its config tag: which accounts one may log in with, whether it holds the
  * demo company, and which ways of telling people are set up (never a secret: names and yes or no).
  */
-export interface ConsoleConfig { origin: string; rpId: string; mailDomain: string; engine?: boolean; trial?: boolean; idps?: string[]; guest?: boolean; tells?: { email: boolean; push: boolean } }
+export interface ConsoleConfig { /** The version this page came with: a tab left open sees that a newer one is served. */ version?: string; origin: string; rpId: string; mailDomain: string; engine?: boolean; trial?: boolean; idps?: string[]; guest?: boolean; tells?: { email: boolean; push: boolean } }
 
 /** The console's page: one document, its config in a meta tag (the origin, the passkey RP id, the mail domain, whether the cloud runs an engine). */
 export function consolePage(n: string, cfg: ConsoleConfig): string {
@@ -3271,7 +3279,7 @@ export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Pr
   if (url.pathname === "/") {
     const n = nonce();
     // The page in parts (./parts/page.ts, docs/portal-parts.md): consolePage cut into a shell and a file per screen.
-    const cfg: ConsoleConfig = { origin: env.origin, rpId: env.rpId, mailDomain: env.mailDomain ?? "", engine: !!env.engine, trial: await trialOpen(env), idps: offered(env.oidc), guest: !env.noSamples, tells: { email: !!env.alerts?.email, push: !!env.headless?.vapid } };
+    const cfg: ConsoleConfig = { version: env.version ?? "dev", origin: env.origin, rpId: env.rpId, mailDomain: env.mailDomain ?? "", engine: !!env.engine, trial: await trialOpen(env), idps: offered(env.oidc), guest: !env.noSamples, tells: { email: !!env.alerts?.email, push: !!env.headless?.vapid } };
     return new Response(await portalPage(n, JSON.stringify(cfg), (x) => consolePage(x, cfg)), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": consoleCsp(n) } });
   }
   const part = await portalFile(url, (x) => consolePage(x, { origin: env.origin, rpId: env.rpId, mailDomain: "" }));

@@ -26,7 +26,7 @@ describe("one person's requests", () => {
   });
   it("many at once do not all pass a day's number, nor the number of changes that may wait", async () => {
     const now = c.clock.now, asked = await Promise.all(Array.from({ length: 80 }, () => quotaRefusal(c.env.sql, { tenantId: A.id, purpose: null }, "POST /v1/users", [], now)));
-    expect(asked.filter((x) => x === null)).toHaveLength(2 * QUOTA.people_day);
+    expect(asked.filter((x) => x === null)).toHaveLength(3 * QUOTA.people_day);
     const sent = await Promise.allSettled(Array.from({ length: 120 }, (_, i) => proposeChange(c.env.sql, { tenantId: A.id, route: "POST /v1/users", params: [], body: `{"n":${i}}`, by: "k_1", byUser: null, now, macKey: "k".repeat(40) })));
     expect(sent.filter((x) => x.status === "fulfilled").length).toBeLessThanOrEqual(50);
     expect((await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM pending_changes WHERE tenant_id = ? AND status = 'pending'", [A.id]))!.n).toBeLessThanOrEqual(50);

@@ -81,17 +81,10 @@ try {
     const made1: string[] = []; page.on("request", (r) => { if (r.method() === "POST" && !/auth|usage|company$/.test(r.url())) made1.push(r.url()); });
     await page.goto(`${ORIGIN}/login`); await page.fill("#pilot-key", made.api_key); await page.press("#pilot-key", "Enter"); await page.waitForSelector("#terms-ok"); await acceptTerms(page);
     await page.waitForSelector("#opening[open]", { timeout: 15_000 });
-    const lines: string[] = [];
-    for (let n = 0; n < 400 && !(await page.locator("#opening .po-sign.on").count()); n++) {
-      const say = await page.evaluate(() => document.querySelector("#opening .po-say.on")?.textContent ?? "");
-      if (say && lines.at(-1) !== say) lines.push(say);
-      if (shots && n % 30 === 10) await page.screenshot({ path: join(shots, `a-film-${n}.png`), timeout: 40_000 }).catch(() => undefined);
-      await page.waitForTimeout(200);
-    }
-    ok(new Set(lines).size === lines.length && lines.length >= 7, `each line is said once: ${lines.join(" | ")}`); await look(page, "b-piles");
-    await page.waitForSelector("#po-start", { timeout: 90_000 }); await page.waitForTimeout(800); await look(page, "b-end");
-    ok(await page.locator("#po-start").isVisible() && await page.locator("#po-on").isVisible() && made1.length === 0, `two ways on, both in words: start, or be shown around first; nothing was sent for the film ${made1.join(" ")}`);
-    await page.click("#po-on"); await page.waitForSelector("#opening", { state: "detached" }); await page.waitForSelector(".tr h1");
+    await page.waitForSelector("#opening .po-win.in"); const heads: string[] = [];
+    for (let k = 0; k < 3; k++) { await page.waitForTimeout(k === 1 ? 6000 : 900); heads.push(await page.innerText("#opening h1")); await page.click("#po-next"); }
+    ok(new Set(heads).size === 3 && made1.length === 0, `three screens, each says its own, and nothing was sent for them (${heads.join(" | ")}) ${made1.join(" ")}`);
+    await page.waitForSelector("#opening", { state: "detached" }); await page.waitForSelector("#wl-get"); await page.goto(`${ORIGIN}/#/tour`); await page.waitForSelector(".tr h1");
     for (let k = 0; k < 3; k++) { await page.waitForTimeout(500); await look(page, `c-tour-${k}`);
       if (k === 0) {
         // The game: a right answer, a wrong one, and what Purser does each time; the invoices in it are examples.

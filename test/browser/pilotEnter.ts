@@ -1,20 +1,20 @@
 // How a person of a pilot gets in, for the walks (23 Dec 2026): the key alone opens the company on its Welcome page, and
 // the passkey is made at the first step that needs one, in the page's own window. The first minute (cloud/src/consoleOpening.ts)
-// plays over it; these walks skip it and press Start. Since 28 Dec 2026 nothing comes in by itself: a walk about what a company
+// plays over it; these walks press its one button three times. Since 28 Dec 2026 nothing comes in by itself: a walk about what a company
 // does with invoices asks for a pack of ten here (the Sandbox's own route), and one about the first steps does not (ten: false).
 import type { Page } from "playwright";
 
 /** The key is in (typed, or in the link that was opened): skip the first minute, wait for the Welcome page. No passkey may be asked on the way. */
 export async function onWelcome(page: Page, o: { ten?: boolean } = {}): Promise<void> {
   // 27 Dec 2026: the terms first. The key is filled in already, the button waits for the box, and nothing is open before it.
-  await page.waitForSelector("#terms-ok, #opening .po-skip, #wl-now h1", { timeout: 30_000 });
+  await page.waitForSelector("#terms-ok, #opening #po-next, #wl-now h1", { timeout: 30_000 });
   if (await page.locator("#terms-ok").count()) {
     if (!(await page.isDisabled("#start-go")) || await page.isChecked("#terms-ok")) throw new Error("the terms were accepted for somebody");
     await acceptTerms(page);
   }
   // It plays once in a browser: whoever comes back with the same link lands on the page itself.
-  await page.waitForSelector("#opening .po-skip, #wl-now h1", { timeout: 30_000 });
-  if (await page.locator("#opening").count()) { await page.click("#opening .po-skip"); await page.waitForTimeout(200); if (await page.locator("#po-start").count()) await page.click("#po-start"); await page.waitForSelector("#opening", { state: "detached" }); }
+  await page.waitForSelector("#opening #po-next, #wl-now h1", { timeout: 30_000 });
+  if (await page.locator("#opening").count()) { await page.waitForSelector("#opening .po-win.in"); for (let n = 0; n < 3; n++) await page.click("#po-next"); await page.waitForSelector("#opening", { state: "detached" }); }
   await page.waitForSelector("#wl-now h1", { timeout: 30_000 });
   if (o.ten !== false) await tenInvoices(page);
   if (await page.locator("dialog.pkdlg").count()) throw new Error("a passkey was asked before the first step that needs one");
