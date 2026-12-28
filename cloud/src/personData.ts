@@ -23,7 +23,7 @@ import { retentionHere } from "./yourData.js";
 /** Tables shown as a part of their own in the file, and which. */
 export const PERSON_OWN: Readonly<Record<string, string>> = {
   users: "person", people_access: "access", identity_links: "identities", credentials: "passkeys", sessions: "sessions", sign_in_places: "sign_in_places", security_events: "security_events, about_you", guard_baselines: "usual_way",
-  headless_push_subs: "devices", alert_targets: "alert_addresses, done", enrolments: "invites", api_keys: "keys_made", headless_delegations: "stand_ins", pilot_feedback: "messages", pilot_next: "pilot_requests", erasures: "about_you",
+  headless_push_subs: "devices", alert_targets: "alert_addresses, done", enrolments: "invites", api_keys: "keys_made", headless_delegations: "stand_ins", pilot_feedback: "messages", note_answers: "messages", pilot_next: "pilot_requests", erasures: "about_you",
 };
 
 /** One table whose rows a person made: the column with their id, the row's time, and what may be shown of it. */
@@ -172,7 +172,7 @@ const untold = (detail: string): string => {
 
 /** The person's whole file; the same company check as personalDataOf (another company's person is refused as unknown). */
 export async function personFile(sql: Sql, tenantId: string, userId: string, now: Date, o: { nl?: boolean; deployment?: Deployment } = {}): Promise<Record<string, unknown>> {
-  const lang = o.nl ? "nl" : "en", base = await personalDataOf(sql, tenantId, userId, now) as Record<string, unknown> & { person: Named; security_events: { at: string; kind: string; detail: string }[]; feedback_sent: { at: string; text: string }[] };
+  const lang = o.nl ? "nl" : "en", base = await personalDataOf(sql, tenantId, userId, now) as Record<string, unknown> & { person: Named; security_events: { at: string; kind: string; detail: string }[]; feedback_sent: { at: string; text: string; answers: { text: string; at: string }[] }[] };
   const mine = [tenantId, userId];
   const others = await sql.all<{ id: string; display_name: string; email: string | null }>("SELECT id, display_name, email FROM users WHERE tenant_id = ? AND id <> ?", mine);
   const keys = await sql.all<{ id: string }>("SELECT id FROM api_keys WHERE tenant_id = ? AND COALESCE(created_by_user, '') <> ? AND COALESCE(created_by, '') <> ?", [tenantId, userId, userId]);
@@ -191,8 +191,8 @@ export async function personFile(sql: Sql, tenantId: string, userId: string, now
   const keys_made = (await rowsOf(sql, "SELECT name, purpose, scopes AS may, created_at, expires_at, last_used_at, revoked_at FROM api_keys WHERE tenant_id = ? AND (created_by_user = ? OR created_by = ?) ORDER BY created_at", [tenantId, userId, userId])).map(shown);
   const stand_ins = (await rowsOf<{ deputy_user: string; max_cents: number; currency: string; starts_at: string; ends_at: string; signed_at: string; revoked_at: string | null }>(sql, "SELECT deputy_user, max_cents, currency, starts_at, ends_at, signed_at, revoked_at FROM headless_delegations WHERE tenant_id = ? AND (deputy_user = ? OR cfo_user = ?) ORDER BY signed_at", [tenantId, userId, userId]))
     .map(({ deputy_user, ...r }) => ({ as: deputy_user === userId ? "stand_in" : "the_one_who_gave_it", ...r }));
-  // What they wrote to Purser, by themselves or with a key of theirs (./privacy.ts), a colleague taken out of it.
-  const messages = base.feedback_sent.map((n) => shown({ at: n.at, text: n.text }));
+  // What they wrote to Purser, by themselves or with a key of theirs (./privacy.ts), and what was answered (./noteAnswers.ts), a colleague taken out of it.
+  const messages = base.feedback_sent.map((n) => ({ ...shown({ at: n.at, text: n.text }), answers: n.answers.map(shown) }));
   // What they asked at the end of a pilot, and a note's copy that waits there (./pilotNext.ts); how to reach them is sealed. Null: it does not open here.
   const pilot_requests: object[] = [];
   for (const r of await rowsOf<{ id: string; at: string; kind: string; want: string | null; reach: string; contact: string; suits: string; question: string; answered_at: string | null }>(sql, `SELECT id, at, kind, want, reach, contact, suits, question, handled_at AS answered_at FROM pilot_next WHERE ${OWN_PILOT_ASKS} ORDER BY at, id`, ownFeedback(tenantId, userId))) {

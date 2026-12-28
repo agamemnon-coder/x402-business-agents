@@ -349,12 +349,19 @@ function fbCheck(){
       out.replaceChildren(r.on_record?note(cwm('fbx_chk_yes').replace('{at}',new Date(r.at).toLocaleString(NL?'nl-NL':'en-GB',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'}))+' '+cwm('fbx_chk_true'),'ok'):note(cwm('fbx_chk_no'),'bad'))}
     catch(e){if(e instanceof Expired)throw e;out.replaceChildren(note(e&&e.message?e.message:'','bad'))}finally{b.disabled=false}};
   return el('details','fb-chk',[el('summary','',cwm('fbx_chk_h')),el('p','',cwm('fbx_chk_s')),w,b,out])}
-${/* The notes this company sent (GET /v1/feedback): newest first, its own only. */""}
+${/* Purser's owner answered a note of this person (./noteAnswers.ts) and they did not open it yet. Kept in this browser, for this person, as
+   for What's new: nobody is told who read what. A mark is a button with na-new; opened, it says again what it said before (data-was), or goes. */""}
+const NA={},naKey=()=>'purser.cloud.answered.'+(ME&&ME.user?ME.user.id:'');
+function naSeen(){const k=naKey();try{NA[k]=localStorage.getItem(k)||NA[k]}catch(e){}return NA[k]||''}
+const naNew=(at)=>!!at&&at>naSeen();
+function naMark(b,was){b.classList.add('na-new');b.dataset.was=was;return b}
+function naOpened(at){if(!naNew(at))return;const k=naKey();NA[k]=at;try{localStorage.setItem(k,at)}catch(e){}for(const b of document.querySelectorAll('.na-new')){b.classList.remove('na-new');b.textContent=b.dataset.was;if(!b.textContent)b.remove()}}
+${/* The notes this company sent (GET /v1/feedback): newest first, its own only, each with what was answered; an answer nobody opened yet stands on top. */""}
 function fbMine(){const list=el('div','fb-mine');
   return {node:el('div','fb-pane',[list]),open:async()=>{list.replaceChildren(el('p','sub',cwm('fbx_loading')));
-    try{const j=await api('/v1/feedback');const items=(j.items||[]).filter((f)=>!/^\[(?:answer|count)\b/.test(String(f.text||'')));
+    try{const j=await api('/v1/feedback');const items=(j.items||[]).filter((f)=>!/^\[(?:answer|count)\b/.test(String(f.text||''))),up=(f)=>naNew(j.answered_at)&&f.answers.some((a)=>naNew(a.at));items.sort((a,b)=>up(b)-up(a));
       list.replaceChildren(items.length?el('ul','fb-ml',items.map((f)=>{const m=/^\[(bug|idea|question)(?: · ([^\]]*))?\] ([\s\S]*)$/.exec(String(f.text||''));const k=m?m[1]:null;
-      return el('li','fb-mi',[el('div','fb-mh',[k?el('span','fb-kind k-'+k,[ic(FB_ICONS[k]),cwm('fbx_k_'+k)]):null,el('span','sub',f.at?stamp(f.at):'')]),el('p','pffb-t',m?m[3]:String(f.text||''))])})):el('p','sub fb-empty',cwm('fbx_mine_none')))}
+      return el('li','fb-mi',[el('div','fb-mh',[k?el('span','fb-kind k-'+k,[ic(FB_ICONS[k]),cwm('fbx_k_'+k)]):null,el('span','sub',f.at?stamp(f.at):'')]),el('p','pffb-t',m?m[3]:String(f.text||'')),...f.answers.map((a)=>el('div','fb-an',[el('div','fb-mh',[el('b','','Max'),el('span','sub',stamp(a.at))]),el('p','pffb-t',a.text)]))])})):el('p','sub fb-empty',cwm('fbx_mine_none')));naOpened(j.answered_at)}
     catch(e){if(e instanceof Expired)throw e;list.replaceChildren(note(e&&e.message?e.message:'','bad'))}}}}
 function dangerCard(m){
   const out=btn(t('cs.sign_out'),'danger','log-out');out.onclick=()=>$('#out').click();

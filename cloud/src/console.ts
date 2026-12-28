@@ -2761,11 +2761,12 @@ function platformView(q){
       const make=el('details','card pfnew pf-make',[el('summary','l',[ic('users'),t('cs.pf.new.title'),ic('chevron-down')]),el('div','pfin',[nSlug,nName,nOwner]),fld(t('cs.pf.new.language'),nLang),el('label','fine',[nPilot,' ',t('cs.pf.new.pilot')]),kyb.box,el('div','row2',[nBtn]),nOut]);
       make.id='pf-make';if(made){make.open=true;nOut.replaceChildren(...made)}
       ${/* The testers' notes (18 Dec 2026, the tester portal): the operator reads them here, by company name. */""}
-      let fb=null;try{const f=await adminCall('/v1/admin/feedback');if(f.r.ok){fb=el('section','section',[notesCard(f.j.items)]);fb.n=f.j.items.length}else fb=el('section','section',[note(f.j.error||t('cs.load_failed',{error:'HTTP '+f.r.status}),'bad')])}catch(e){}
+      ${/* An answer to a note that waited for one takes it off the list of what to do: read again then. */""}
+      let ends=null,fb=null;try{const f=await adminCall('/v1/admin/feedback');if(f.r.ok){fb=el('section','section',[notesCard(f.j.items,opsCall,(id)=>(ends||[]).some((x)=>x.requests.some((r)=>r.id===id&&!r.handled_at))?redraw():null)]);fb.n=f.j.items.length}else fb=el('section','section',[note(f.j.error||t('cs.load_failed',{error:'HTTP '+f.r.status}),'bad')])}catch(e){}
       ${/* 23 Dec 2026 (./consolePilotKeys.ts): the pilot keys and how far each got come first; the companies and the notes are a tab away. */""}
       let far=[],bud=null,kpi=null;try{const g=await opsCall('/v1/admin/progress');far=g.companies;bud=g.claude;kpi=g.kpis}catch(e){}
       ${/* 24 Dec 2026 (./consoleClosing.ts): the pilots at their end, above it all while there are any: somebody may be waiting for an answer. */""}
-      let ends=null;try{const e=await adminCall('/v1/admin/pilot/ends');if(e.r.ok)ends=e.j.items}catch(e){}
+      try{const e=await adminCall('/v1/admin/pilot/ends');if(e.r.ok)ends=e.j.items}catch(e){}
       ${/* 28 Dec 2026 (./consolePilotAsks.ts): who asked for a pilot, read from the website's desk; not there: said in its own tab. */""}
       let asks=null;try{const a=await adminCall('/v1/admin/pilot-requests');asks=a.r.ok?a.j:{error:a.j.error||'HTTP '+a.r.status}}catch(e){asks={error:e.message}}
       const redraw=async()=>{const again=await adminCall('/v1/admin/companies');if(!again.r.ok)throw new Error(again.r.status===401?inLang(['Your login ended. Log in again above.','Je login is afgelopen. Log hierboven opnieuw in.']):again.j.error||'HTTP '+again.r.status);await draw(again.j,null)};
