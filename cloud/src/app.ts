@@ -1442,11 +1442,11 @@ export const ROUTES: Route[] = [
       return adminRefusal(e);
     }
   } },
-  { method: "POST", path: "/v1/admin/signin/mail", summary: "The platform owner's second way in (27 Dec 2026): mails a one-time code to the one address in this deployment's configuration, never to one from the request, at most four an hour from one network (an IPv6 /64 counts as one), and twenty from all networks no admin logged in from before. Answers { challenge_id, expires_at }, the same whether a mail went out or not; ten minutes.", need: "public", run: async (c) => {
+  { method: "POST", path: "/v1/admin/signin/mail", summary: "The platform owner's second way in (27 Dec 2026): mails a one-time code to the one address in this deployment's configuration, never to one from the request, at most four an hour from one network (an IPv6 /64 counts as one), and twenty an hour and fifteen a day from all networks no admin logged in from before. Answers { challenge_id, expires_at }, the same whether a mail went out or not; ten minutes.", need: "public", run: async (c) => {
     await body(c, z.object({}).strict());
     const mail = c.env.alerts?.email, to = c.env.adminMail;
     const r = await askMailCode(c.env.sql, c.env.sessionSecret, { now: c.now, from: edgeKey(c.req.headers.get("cf-connecting-ip") ?? "unknown"), entry: (id) => liveAdminKeySha(c.env, id, c.now),
-      send: mail && to ? async (code, id) => (await mail.send({ to, ...codeMail(code), idempotencyKey: `admin-code:${id}`, tenant: "platform" })).ok : null });
+      send: mail && to ? async (code, id) => (await mail.send({ to, ...codeMail(code), idempotencyKey: `admin-code:${id}`, tenant: "platform", waits: true })).ok : null });
     logEvent(r.sent ? "info" : "warn", "admin.code_asked", { sent: r.sent }, c.now);
     return json(200, { challenge_id: r.challenge_id, expires_at: r.expires_at, expires_in: MAIL_CODE_TTL_MS / 1000 });
   } },

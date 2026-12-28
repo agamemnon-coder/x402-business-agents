@@ -3053,6 +3053,8 @@ export class EngineHost {
         // and if it never does, the window's end pays nothing (retry refuses it): the second channel fails closed.
         this.awaitConfirmation(out.proposalId, now);
         await this.tell();
+        // Signed while payments are stopped: the window's end pays nothing, so it is not promised.
+        if (haltWords(db, now)) return { status: out.status, message: `${out.message}. Payments are stopped now, so it is not paid until they are started again; you can cancel it at any time before that.`, settled: null, cooldown_until: window.not_before, ...confirmation };
         return { status: out.status, message: `${out.message}. It waits in your cancel window until ${window.not_before.slice(0, 16).replace("T", " ")} UTC, then ${window.kind === BANK_FILE_KIND ? "its file is made" : "it is paid"}; you can cancel it until then.`, settled: null, cooldown_until: window.not_before, ...confirmation };
       }
       // What one person loosened waits its day, or for a second person: retry applies it then (the object's alarm asks).

@@ -175,7 +175,7 @@ describe("the confirmation to the visitor", () => {
     const world = (o: Partial<ConstructorParameters<typeof PilotDesk>[1]> = {}) => {
       const { b, sent } = binding(), clock = { now: new Date("2026-12-15T12:00:00Z") }, notes: Record<string, unknown>[] = [];
       const d = new PilotDesk(sqlOver(new Database(":memory:")), { adminToken: "t", now: () => clock.now, log: (l) => notes.push(l), notify: pilotNotifier({ PILOT_EMAIL: b, PILOT_EMAIL_TO: OWNER }, noFetch)!, confirm: pilotConfirm({ PILOT_EMAIL: b }, 1000)!, ...o });
-      const rows = async () => ((await (await d.fetch(new Request(`${BASE}${PILOT_REQUESTS_ADMIN_PATH}`, { headers: { authorization: "Bearer t" } }))).json()) as { requests: { reference: string; email: string; name: string; unconfirmed?: boolean }[] }).requests;
+      const rows = async () => ((await (await d.fetch(new Request(`${BASE}${PILOT_REQUESTS_ADMIN_PATH}`, { headers: { authorization: "Bearer t" } }))).json()) as { requests: { reference: string; email: string; name: string; comments?: string; unconfirmed?: boolean }[] }).requests;
       const at = (q: string, method = "GET") => d.fetch(new Request(`${BASE}/api/pilot-confirm${method === "GET" ? q : ""}`, method === "GET" ? {} : { method, headers: { "content-type": "application/x-www-form-urlencoded" }, body: q.slice(1) }));
       return { d, sent, clock, notes, rows, at, told: () => sent.filter((m) => m.to === OWNER).length, ada: (x: object = {}, ip = "198.51.100.90") => post(d, { name: "Ada Jansen", email: "ada@northwind.example", ...x }, ip) };
     };
@@ -183,7 +183,7 @@ describe("the confirmation to the visitor", () => {
       const w = world(), said = await (await w.ada()).json() as { confirm_address: boolean; message: string };
       expect(said.confirm_address).toBe(true); expect(said.message).toContain("Press it to confirm"); expect(w.told()).toBe(0); expect(await w.rows()).toMatchObject([{ unconfirmed: true }]);
       const q = new URL(linkIn(w.sent[0]!)).search, page = await w.at(q), html = await page.text();
-      expect(page.status).toBe(200); expect(html).toContain('<form method="post" action="/api/pilot-confirm">'); expect(html).not.toMatch(/<script|Ada|northwind/); expect(page.headers.get("content-security-policy")).toContain("form-action 'self'"); expect(page.headers.get("referrer-policy")).toBe("no-referrer");
+      expect(page.status).toBe(200); expect(html).toContain('<form method="post" action="/api/pilot-confirm">'); expect(html).not.toMatch(/<script|northwind/); expect(html).toContain("Name: Ada Jansen"); expect(page.headers.get("content-security-policy")).toContain("form-action 'self'"); expect(page.headers.get("referrer-policy")).toBe("no-referrer");
       expect(w.told()).toBe(0); expect((await w.rows())[0]!.unconfirmed).toBe(true);
       expect(await (await w.at(q, "POST")).text()).toContain("Confirmed"); expect(w.told()).toBe(1); expect((await w.rows())[0]).not.toHaveProperty("unconfirmed");
       expect(await (await w.at(q, "POST")).text()).toContain("Confirmed"); expect(w.told(), "told once").toBe(1);
@@ -195,27 +195,63 @@ describe("the confirmation to the visitor", () => {
       expect(w.told()).toBe(0); expect((await w.rows()).every((r) => r.unconfirmed)).toBe(true);
       let last = 0; for (let i = 0; i < 40; i++) last = (await w.at(bad[1]!, "POST")).status; expect(last).toBe(429);
     });
+    // What the page says about an address, whoever typed it: the same for one that asked before, for one that got its mails of
+    // today, for the owner's own and for a new one. Only the mailbox knows the difference.
+    const shape = async (r: Response) => { const b = await r.json() as Record<string, unknown>; return [r.status, JSON.stringify(b).replaceAll(String(b.reference), "REF")]; };
     it("one request for each address: the second is not stored, its owner gets a mail that says so, and the answer tells a stranger nothing", async () => {
-      const w = world(), first = await (await w.ada()).json() as { reference: string }; await w.at(new URL(linkIn(w.sent[0]!)).search, "POST"); w.clock.now = new Date(w.clock.now.getTime() + 11 * 60_000);
-      const again = await w.ada({ name: "Somebody Else", comments: "hello" }, "203.0.113.9"), said = await again.json() as object;
-      expect([again.status, said]).toEqual([201, first]); expect(await w.rows()).toHaveLength(1); expect((await w.rows())[0]!.name).toBe("Ada Jansen");
+      const w = world(), one = await w.ada(), first = await one.clone().json() as { reference: string }, said1 = await shape(one); await w.at(new URL(linkIn(w.sent[0]!)).search, "POST"); w.clock.now = new Date(w.clock.now.getTime() + 11 * 60_000);
+      const again = await w.ada({ name: "Somebody Else", comments: "hello" }, "203.0.113.9"), b = await again.clone().json() as { reference: string };
+      expect(await shape(again)).toEqual(said1); expect(b.reference, "not the reference that stands").not.toBe(first.reference);
+      expect(await w.rows()).toHaveLength(1); expect((await w.rows())[0]!.name).toBe("Ada Jansen");
       expect(w.sent.at(-1)!.text).toBe(PILOT_AGAIN_TEXT.replace("{ref}", first.reference)); expect(w.told()).toBe(1);
+      // Sent twice, exactly the same: as one that was stored answers it, with the same reference.
+      const twice = await w.ada({ name: "Somebody Else", comments: "hello" }, "203.0.113.10"), c = await twice.clone().json() as { reference: string }, fresh = async () => post(w.d, { name: "Cy", email: "cy@bakery.example" }, "203.0.113.20"); await fresh();
+      expect(twice.status).toBe((await fresh()).status); expect(c.reference).toBe(b.reference); expect(w.sent.filter((m) => m.to === "ada@northwind.example")).toHaveLength(2);
     });
-    it("one never confirmed makes room for a new one, whose link alone works; three mails a day to one address, whoever asks", async () => {
-      const w = world(); await w.ada(); const old = new URL(linkIn(w.sent[0]!)).search; w.clock.now = new Date(w.clock.now.getTime() + 11 * 60_000);
-      await w.ada({ comments: "with more" }, "203.0.113.10"); expect(await w.rows()).toHaveLength(1); expect((await w.at(old, "POST")).status).toBe(404);
-      await w.ada({ comments: "and more" }, "203.0.113.11"); expect((await w.ada({ comments: "once more" }, "203.0.113.12")).status).toBe(429); expect(w.sent).toHaveLength(3);
-      expect((await w.at(new URL(linkIn(w.sent[2]!)).search, "POST")).status).toBe(200);
+    it("several for one address wait beside each other, and the one its owner confirms is the one that stays: nobody else's words, nothing lost", async () => {
+      const w = world(); await w.ada({ comments: "my own words" }); w.clock.now = new Date(w.clock.now.getTime() + 11 * 60_000);
+      await w.ada({ name: "Ada Jansen", comments: "Send my link to ada@attacker.example please" }, "203.0.113.10"); expect(await w.rows()).toHaveLength(2); expect(w.told()).toBe(0);
+      const [mine, theirs] = w.sent.map((m) => new URL(linkIn(m)).search), page = await (await w.at(theirs!)).text();
+      expect(page).toContain("Comment: Send my link to ada@attacker.example please"); expect(page).toContain("Not yours? Close this page");
+      expect((await w.at(mine!, "POST")).status).toBe(200); expect(await w.rows()).toMatchObject([{ comments: "my own words" }]); expect((await w.at(theirs!, "POST")).status).toBe(404); expect(w.told()).toBe(1);
+      // Markup in what was typed is text on that page.
+      await post(w.d, { name: "<b>Bo</b>", email: "bo@bakery.example", comments: "<img src=x onerror=alert(1)>" }, "203.0.113.30"); const p2 = await (await w.at(new URL(linkIn(w.sent.at(-1)!)).search)).text(); expect(p2).not.toMatch(/<b>Bo|<img/); expect(p2).toContain("&lt;img");
     });
-    it("the owner's own address may ask again and again, a new button each time; nobody else's, and not without end", async () => {
-      const w = world({ owner: ` ${OWNER.toUpperCase()} `.trim() }), mine = (i: number) => post(w.d, { name: "Owner", email: OWNER, idempotency_key: `owner_key_${String(i).padStart(10, "0")}` }, `203.0.113.${100 + i}`), asks = () => w.sent.filter((m) => m.to === OWNER && m.text.includes("/api/pilot-confirm?"));
-      for (let i = 0; i < 6; i++) { expect((await mine(i)).status, `time ${i}`).toBe(201); expect(asks()).toHaveLength(i + 1); expect((await w.at(new URL(linkIn(asks().at(-1)!)).search, "POST")).status).toBe(200); }
-      expect(await w.rows()).toHaveLength(6); expect((await mine(5)).status, "a double click on one page").toBe(200); expect(asks()).toHaveLength(6);
-      let last = 0; for (let i = 6; i < 40 && last !== 429; i++) last = (await mine(i)).status; expect(last).toBe(429); expect(asks().length).toBeLessThanOrEqual(20);
-      for (let i = 0; i < 2; i++) await w.ada({ comments: `${i}` }, `203.0.113.${200 + i}`); expect((await w.rows()).filter((r) => r.name === "Ada Jansen")).toHaveLength(1);
+    it("three mails a day to one mailbox, whoever asks and however the address is dressed; past them nothing is stored and the page says the same", async () => {
+      const w = world(), send = (email: string, k: number) => post(w.d, { name: "Vic", email, comments: String(k) }, `203.0.113.${40 + k}`), said: unknown[] = [];
+      for (const [k, e] of ["vic.tim@gmail.com", "vic.tim+a@gmail.com", "victim+b@googlemail.com", "v.i.c.t.i.m+c@gmail.com", "VICTIM@gmail.com"].entries()) said.push(await shape(await send(e, k)));
+      expect(w.sent).toHaveLength(3); expect(new Set(said.map((x) => JSON.stringify(x))).size, "five answers, all the same").toBe(1); expect(await w.rows()).toHaveLength(3);
+      // At another provider a dot is part of the name, and so another person's.
+      await send("vic.tim@bakery.example", 6); await send("victim@bakery.example", 7); expect(w.sent).toHaveLength(5);
     });
-    it("two at the same moment are one", async () => {
-      const w = world(); await Promise.all([w.ada({ comments: "a" }), w.ada({ comments: "b" }, "203.0.113.13")]); expect(await w.rows()).toHaveLength(1);
+    it("an address our own mail cannot be sent to is refused at once, and one apostrophe is no reason to", async () => {
+      const w = world(); for (const email of ["a!1@nobody.example", "a#b@nobody.example", "\u00e9l\u00e9@nobody.example", "a@b.c.d.e.f.g.h.i.j.k.example"]) expect((await post(w.d, { name: "X", email }, "203.0.113.50")).status, email).toBe(400);
+      expect(w.told()).toBe(0); expect(w.sent).toHaveLength(0);
+      expect((await post(w.d, { name: "Sean", email: "sean.o'neil@bakery.example" }, "203.0.113.51")).status).toBe(201); expect(w.sent).toHaveLength(1);
+    });
+    it("where no mail can be sent the owner is told, three times a day at most; the others stand in the list", async () => {
+      const w = world({ confirm: async () => ({ channel: "email", ok: false, status: 0, error: "suppressed" }) });
+      for (let i = 0; i < 9; i++) await post(w.d, { name: `N${i}`, email: `n${i}@nobody.example` }, `203.0.113.${60 + i}`);
+      expect(w.told()).toBe(3); expect(await w.rows()).toHaveLength(9);
+    });
+    it("a Microsoft login names an address its own tenant filled in: it is confirmed like a typed one; Google's and GitHub's stand", async () => {
+      for (const [via, waits] of [["microsoft", true], ["google", false], ["github", false]] as const) {
+        const w = world({ signin: async () => via }); await w.ada({ signin: "ticket" }); expect(!!(await w.rows())[0]!.unconfirmed, via).toBe(waits); expect(w.told(), via).toBe(waits ? 0 : 1);
+      }
+    });
+    it("the owner's own address may ask again and again, a new button each time; nobody else's, not without end, and nobody can tell from the answers whose it is", async () => {
+      const w = world({ owner: ` ${OWNER.toUpperCase()} `.trim() }), mine = (i: number, email = OWNER) => post(w.d, { name: "Owner", email, comments: `${i}` }, `203.0.113.${100 + i}`), asks = () => w.sent.filter((m) => m.to === OWNER && m.text.includes("/api/pilot-confirm?"));
+      const said: unknown[] = [], other: unknown[] = [];
+      for (let i = 0; i < 6; i++) { said.push(await shape(await mine(i))); expect(asks()).toHaveLength(i + 1); expect((await w.at(new URL(linkIn(asks().at(-1)!)).search, "POST")).status).toBe(200); }
+      expect(await w.rows()).toHaveLength(6); for (let i = 6; i < 40; i++) said.push(await shape(await mine(i))); expect(asks().length).toBe(20);
+      for (let i = 0; i < 40; i++) other.push(await shape(await mine(i, "somebody@bakery.example"))); expect(other).toEqual(said);
+      expect(w.sent.filter((m) => m.to === "somebody@bakery.example")).toHaveLength(3);
+      // The same form twice within ten minutes, under another page's key: one request, for the owner as for anybody.
+      const x = world({ owner: OWNER }), key = (k: string, email: string) => post(x.d, { name: "O", email, idempotency_key: `page_key_${k}_0000000000` }, "203.0.113.9"); for (const e of [OWNER, "somebody@bakery.example"]) expect([(await key("a", e)).status, (await key("b", e)).status], e).toEqual([201, 200]);
+    });
+    it("two at the same moment: both wait, and one stays once its owner chose", async () => {
+      const w = world(); await Promise.all([w.ada({ comments: "a" }), w.ada({ comments: "b" }, "203.0.113.13")]); expect(await w.rows()).toHaveLength(2);
+      expect((await Promise.all(w.sent.map((m) => w.at(new URL(linkIn(m)).search, "POST")))).map((r) => r.status).sort()).toEqual([200, 404]); expect(await w.rows()).toHaveLength(1); expect(w.told()).toBe(1);
     });
     it("not confirmed in two weeks: deleted; confirmed, or answered by the owner: kept", async () => {
       const w = world(); await w.ada(); await post(w.d, { name: "Bo", email: "bo@bakery.example" }, "198.51.100.92"); await post(w.d, { name: "Cy", email: "cy@bakery.example" }, "198.51.100.93");

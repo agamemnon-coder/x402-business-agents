@@ -124,7 +124,8 @@ export class CrmDesk {
     }
     const links = new Map(this.rows<{ kind: string; ref: string; company_id: string }>("SELECT * FROM crm_links").map((l) => [`${l.kind}:${l.ref}`, l.company_id]));
     for (const l of leads) { const id = links.get(`lead:${l.lead.id}`), c = id && companies.get(id); if (c) c.lead = l; }
-    const requests = asked.rows.filter((r) => r.status !== "spam" && !asked.unreadable.has(r.reference));
+    // One whose address nobody confirmed is nobody's yet: it changes no record and asks for nothing.
+    const requests = asked.rows.filter((r) => r.status !== "spam" && !r.unconfirmed && !asked.unreadable.has(r.reference));
     for (const r of requests) { const id = links.get(`request:${r.reference}`), c = id && companies.get(id); if (c) c.requests.push(r); }
     // What has no record yet: the company with the same site, or a new one.
     const place = async (kind: "lead" | "request", ref: string, host: string | null, at: number): Promise<Company> => {

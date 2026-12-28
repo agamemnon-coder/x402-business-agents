@@ -89,7 +89,7 @@ export const CONFIRMATION_SENT = "We have just sent a confirmation to your e-mai
  */
 export const PILOT_CONFIRM_PATH = "/api/pilot-confirm", PILOT_UNCONFIRMED_DAYS = 14;
 export const CONFIRM_HEAD = "Now check your e-mail", CONFIRM_FIRST = "Press the button in our e-mail.";
-export const CONFIRM_ASKED = "We sent you an e-mail with one button. Press it to confirm your address, and your request is in. Not there within a few minutes? Look in your spam folder.";
+export const CONFIRM_ASKED = "We sent you an e-mail with one button. Press it to confirm your address, and your request is in. Not there within a few minutes? Look in your spam folder. One address gets three of these a day at most.";
 export const CONFIRMATION_UNKNOWN = "We could not see in time whether the confirmation e-mail went out. Your request is safe with us: keep this reference.";
 export const CONFIRMATION_NOT_SENT = "The confirmation e-mail did not go out. Your request is safe with us: keep this reference.";
 /** What the owner does for a person who asked (PILOT_SUBJECT_PATH): a copy of their data, or its erasure. */
@@ -155,10 +155,10 @@ export const UNASKED = "only the name, the work e-mail address, a phone number, 
 export const PHONE_SHAPE = /^\+?[0-9 ().-]{6,32}$/;
 
 /**
- * An e-mail address's shape: one "@", a local part without spaces or the characters that would make it a list or a
- * header, and a domain of dotted labels ending in letters. Not a proof the address exists: the reply is.
+ * An e-mail address's shape: one "@", a local part of the characters our own mail can be sent to (worker/src/pilotMail.ts
+ * ADDRESS: no address is taken that could never be answered), and a domain of dotted labels ending in letters. Not a proof the address exists: the reply is.
  */
-export const EMAIL_SHAPE = /^[^\s@<>()[\]\\,;:"]{1,64}@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/;
+export const EMAIL_SHAPE = /^[A-Za-z0-9._%+'-]{1,64}@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.){1,8}[A-Za-z]{2,24}$/;
 
 /** Each control character (U+0000 to U+001F, U+007F) as a space. */
 const noControls = (s: string) => [...s].map((c) => { const n = c.charCodeAt(0); return n < 32 || n === 127 ? " " : c; }).join("");

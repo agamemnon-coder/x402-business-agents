@@ -253,6 +253,11 @@ describe("one record per company, from what exists", () => {
     expect((await s.list()).companies.map((c) => c.name)).toEqual(["Sanne Voorbeeld"]);
   });
 
+  it("a request whose address nobody confirmed changes no record and makes none: a stranger may have typed it", async () => {
+    const s = setup({ confirms: true }), c = await add(s), before = JSON.stringify((await s.list()).companies.map((x) => [x.name, x.stage]));
+    await s.request("Piet Voorbeeld", `cfo@${SITE}`, { comments: "There was a data breach, please call the authority" }); await s.request("Kees Voorbeeld", "kees@somebody-else.example");
+    expect(JSON.stringify((await s.list()).companies.map((x) => [x.name, x.stage]))).toBe(before); expect(c).toBeTruthy();
+  });
   it("moves the stage by what happened, and the owner can set it", async () => {
     const s = setup(), c = await add(s), stage = async (body: Record<string, unknown>) => { const r = await s.crm({ id: c.id, ...body }); expect(r.status, r.j.error).toBe(200); return r.j.record!.stage; };
     expect(c.stage).toBe("found");
