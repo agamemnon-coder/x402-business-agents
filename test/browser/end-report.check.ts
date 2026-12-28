@@ -67,7 +67,7 @@ try {
   const says = await text(page, "#view h1"); ok(says === "5 facturen. Purser betaalde er 3 zelf, jij tekende er 1 en 1 is tegengehouden.", `one sentence says it: ${says}`);
   ok(await page.locator(".rp-r").count() === 5 && await page.locator(".rp-r.bad .rp-why").count() === 1, "each invoice has its line, and the stopped one says why");
   ok(/Claude las er geen/.test(await text(page, "#rp-ai")) && !/\$\d/.test(await text(page, "#view")), "no Claude, no cost: it says so and shows no dollars");
-  ok(!/tot gecontroleerd/.test(await text(page, "#rp-time")) && /geen tijd vastgelegd/.test(await text(page, "#rp-time")), `nobody measured the checks: dashes, and no figure made from nothing (${await text(page, "#rp-time")})`);
+  const times = await text(page, "#rp-time"); ok(/s van binnen tot gecontroleerd/.test(times) && /wachten op jouw handtekening/.test(times) && !/geen tijd vastgelegd/.test(times), `the engine measured each check itself, and a person's own waiting stands apart (${times})`);
   await look(page, "4-report-five");
   await page.click("#rp-save"); ok(await page.locator("#rp-saves .note-bad").count() === 1, "the two questions are asked for by name when they are empty");
   await page.fill("#wl-n", "60"); await page.fill("#wl-h", "10"); await page.click("#rp-save"); await page.waitForSelector("#rp-saves .rp-f"); ok(/39 min/.test(await text(page, "#rp-saves")) && /niets over je eigen maand/.test(await text(page, "#rp-saves")), "with the two answers it says what the test saved, and no month");
