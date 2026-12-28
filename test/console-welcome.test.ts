@@ -7,15 +7,14 @@ import { consolePage } from "../cloud/src/console.js";
 import { TRACE_WORDS } from "../cloud/src/consoleTrace.js";
 import { NEXT, TODAY_WORDS, WHY } from "../cloud/src/consoleToday.js";
 import { CHECKER_ENDED, CLEARED_FINDING } from "../src/lib/holdClear.js";
-import { STEPS_DONE_JS, WELCOME_WORDS } from "../cloud/src/consoleWelcome.js";
+import { STEPS_DONE_JS, WELCOME_JS, WELCOME_WORDS } from "../cloud/src/consoleWelcome.js";
 import { no, openConsole } from "./support/consoleRun.js";
 import type { FakeElement } from "./support/fakeDom.js";
-import { STARTER_WRITES } from "../cloud/src/auth.js";
 import { OPENING_CSS, OPENING_JS, OPENING_WORDS } from "../cloud/src/consoleOpening.js";
 import { OPENING_STAGE_JS } from "../cloud/src/openingStage.js";
 
 type Steps = Record<"time" | "get" | "small" | "held" | "sign" | "saved", boolean>;
-const stepsDone = runInNewContext(STEPS_DONE_JS) as (x: { told: boolean; items: object[]; alone: number; signed: number; marks: object }) => Steps;
+const stepsDone = runInNewContext(STEPS_DONE_JS) as (x: { items: object[]; alone: number; signed: number; marks: object }) => Steps;
 /** The findings with which code sends a payable invoice to the CFO whatever the limit, read from the rule itself. */
 const asks = [...readFileSync("src/ap/checkerCore.ts", "utf8").split("const cfo = findings.find(")[1]!.split(" ?? ")[0]!.matchAll(/f\.code === (?:"([a-z_]+)"|CLEARED_FINDING)/g)].map((m) => m[1] ?? CLEARED_FINDING);
 const page = consolePage("n", { origin: "https://cloud.test", rpId: "cloud.test", mailDomain: "", engine: true });
@@ -30,29 +29,30 @@ describe("the first steps of a sandbox company", () => {
     }
   });
 
-  it("counts a step from what happened, never from having opened the page", () => {
-    const none = { told: false, items: [], alone: 0, signed: 0, marks: { held: true, saved: true, own: true } };
-    expect(Object.values(stepsDone(none))).toEqual([false, false, false, false, false, false, false]);
-    const items = [{ status: "ready", small: true }, { status: "ready", big: true }, { status: "needs_review", held: true }];
-    const got = { told: true, items, alone: 0, signed: 0, marks: {} };
-    expect(stepsDone(got)).toMatchObject({ time: true, get: true, small: false, held: false, sign: false, saved: false });
+  it("counts a step from what happened, never from having opened the page; a step skipped is a person's own word", () => {
+    const none = { items: [], alone: 0, signed: 0, marks: { held: true, own: true } };
+    expect(Object.values(stepsDone(none))).toEqual([false, false, false, false, false]);
+    const got = { items: [{}, {}], alone: 0, signed: 0, marks: {} };
+    expect(stepsDone(got)).toEqual({ get: true, held: false, sign: false, small: false, own: false });
     expect(stepsDone({ ...got, alone: 2 })).toMatchObject({ small: true, sign: false });
-    expect(stepsDone({ ...got, alone: 2, signed: 1, marks: { held: true } })).toMatchObject({ small: true, held: true, sign: true, saved: false });
-    // Skipping the two questions counts only after the invoices came in: before that there is nothing to skip.
-    expect(stepsDone({ ...got, told: false }).time).toBe(false);
-    expect(stepsDone({ ...got, told: false, marks: { skip: true } }).time).toBe(true);
-    expect(stepsDone({ ...none, marks: { skip: true } }).time).toBe(false);
+    expect(stepsDone({ ...got, signed: 1, marks: { held: true } })).toMatchObject({ small: false, held: true, sign: true });
     // One of their own: only once there is one, and a person looked at what Purser says of it.
     expect(stepsDone({ ...got, marks: { own: true } })).toMatchObject({ own: false });
-    expect(stepsDone({ ...got, items: [...items, { status: "blocked", own: true }] })).toMatchObject({ own: false });
-    expect(stepsDone({ ...got, items: [...items, { status: "blocked", own: true }], marks: { own: true } })).toMatchObject({ own: true });
+    expect(stepsDone({ ...got, items: [{}, { own: true }] })).toMatchObject({ own: false });
+    expect(stepsDone({ ...got, items: [{}, { own: true }], marks: { own: true } })).toMatchObject({ own: true });
+    // Skipped: that step only, and never the first one, which is what the others stand on.
+    for (const k of ["held", "sign", "small", "own"]) expect(stepsDone({ ...got, marks: { [`no_${k}`]: true } })).toEqual({ get: true, held: false, sign: false, small: false, own: false, [k]: true });
+    expect(stepsDone({ ...none, marks: { no_get: true } })).toMatchObject({ get: false });
     // The page holds this very text, whatever built it.
     expect(page).toContain(`const stepsDone=${STEPS_DONE_JS};`);
   });
 
-  it("shows Purser at work first, and asks its two questions just before the report", () => {
-    const order = JSON.parse(/WL_STEPS=(\[[^\]]*\])/.exec(page)![1]!.replace(/'/g, '"')) as string[];
-    expect(order).toEqual(["get", "small", "held", "sign", "time", "saved", "own"]);
+  it("goes one at a time: one small invoice, one trap, one to sign, one Purser pays, one of your own; each is asked for by a press", () => {
+    expect(JSON.parse(/WL_STEPS=(\[[^\]]*\])/.exec(page)![1]!.replace(/'/g, '"'))).toEqual(["get", "held", "sign", "small", "own"]);
+    // The one call that makes an invoice on this page stands in a button's own handler, and asks for one.
+    const calls = [...WELCOME_JS.matchAll(/\/v1\/sandbox\/generate'[^}]*\}/g)].map((m) => m[0]);
+    expect(calls).toHaveLength(1); expect(calls[0]).toContain("n:1");
+    expect(WELCOME_JS).toMatch(/b\.onclick=async\(\)=>\{[^\n]*\n\s*try\{const r=await api\('\/v1\/sandbox\/generate'/);
   });
 
   it("says what Purser did not pay itself once it is switched on, and why when it is the currency; before that the card does not say that Purser pays", () => {
@@ -150,11 +150,10 @@ describe("the first minute of a pilot (cloud/src/consoleOpening.ts)", () => {
     for (const w of [OPENING_WORDS.en, OPENING_WORDS.nl]) { expect(w.n.length).toBe(11); for (const v of Object.values(w).flat()) expect(v.length).toBeGreaterThan(0); }
   });
 
-  it("asks for ten practice invoices and for nothing else that changes anything", () => {
-    const calls = [...OPENING_JS.matchAll(/(?:api|wlSoft|engineCall)\('([^']+)'(,\{method:'([A-Z]+)')?/g)].map((m) => `${m[3] ?? "GET"} ${m[1]}`);
-    expect(new Set(calls)).toEqual(new Set(["GET /v1/engine/invoices", "POST /v1/sandbox/generate", "GET /v1/home"]));
-    expect(STARTER_WRITES.has("POST /v1/sandbox/generate")).toBe(true);
-    expect(OPENING_JS).not.toMatch(/fetch\(|credentials|\/approve|\/pay\b|practice-limit/);
+  it("is an example: it asks the server for nothing, and changes nothing", () => {
+    expect([...OPENING_JS.matchAll(/(?:api|wlSoft|engineCall)\(/g)]).toEqual([]);
+    expect(OPENING_JS).not.toMatch(/fetch\(|credentials|\/v1\/|\/approve|\/pay\b|practice-limit/);
+    for (const w of [OPENING_WORDS.en, OPENING_WORDS.nl]) expect(w.ty_p2).toMatch(/example|voorbeeld/);
   });
 
   it("paints a supplier's words and never reads them as page, as the page's policies ask", () => {
@@ -163,14 +162,11 @@ describe("the first minute of a pilot (cloud/src/consoleOpening.ts)", () => {
     expect(page).toContain(OPENING_JS);
   });
 
-  it("names the two accounts only where the check compared two, and says paid only of what is paid", () => {
-    const bank = runInNewContext(`${cut(/const poBank=/, "const poWhy=")};poBank`) as (i: object) => { a: string; b: string } | null;
+  it("names the two accounts only where the check compared two", () => {
+    const bank = runInNewContext(`${cut(/const poBank=/, "\n")};poBank`) as (i: object) => { a: string; b: string } | null;
     const inv = (asked: unknown, on_file: unknown) => ({ findings: [{ code: "possible_fraud", signals: [{ code: "bank_details_changed", asked, on_file }] }] });
     expect(bank(inv("IBAN ...4931 (DE)", "IBAN ...2051"))).toEqual({ a: "4931", b: "2051" });
     for (const x of [inv(undefined, "IBAN ...2051"), inv("IBAN ...2051", "IBAN ...2051"), inv("", ""), { findings: [{ code: "possible_duplicate" }] }, {}]) expect(bank(x), JSON.stringify(x)).toBeNull();
-    // The two headings in the past tense hang on the status of every invoice in the pile, and on nothing else.
-    expect(OPENING_JS).toContain("paid=(k)=>L[k].length&&L[k].every((i)=>i.status==='paid')");
-for (const w of ["pwT(paid('pays')?'paid_p':alone?'pays_p':'can_p')", "h(paid('pays')?'paid':alone?'pays':'can','pays')", "h(paid('sign')?'signed':'sign','sign')"]) expect(OPENING_JS).toContain(w);
   });
 
   it("is a file of its own where the portal comes in parts, and part of the page where it does not", async () => {
@@ -183,7 +179,7 @@ for (const w of ["pwT(paid('pays')?'paid_p':alone?'pays_p':'can_p')", "h(paid('p
     await expect(bring({ PART_VIEW: {}, partsOf: async () => { throw new Error("did not come"); } })).rejects.toThrow("did not come");
     // route() names it, which is what cuts it off; and what comes with the sign-in reaches nothing of the film.
     expect(cut(/async function route\(\)/, "\n}\n")).toContain("pwFilm('openingView')");
-    const first = cut(/async function pwPlay\(o\)/, "async function openingView(");
+    const first = cut(/async function pwPlay\(\)/, "async function openingView(");
     expect(first).not.toMatch(/\b(?:pwStage|pwCard|pwPaper|pwThing|pwT|PO_W)\b/);
     expect(first).not.toMatch(/openingView\(/);
   });
@@ -193,9 +189,5 @@ for (const w of ["pwT(paid('pays')?'paid_p':alone?'pays_p':'can_p')", "h(paid('p
     for (const n of ["Pilot 07", "Pilot 123"]) { expect(named(n)).toBe(false); expect(firm(n)).toBe(n); }
     for (const n of ["", null, undefined]) { expect(named(n)).toBe(false); expect(firm(n)).toBe("Your company"); }
     for (const n of ["Bakker Techniek", "Pilot", "Pilot 07 Catering", "Pilot Pen B.V."]) expect(firm(n)).toBe(n);
-  });
-  it("says a reason once, with a number and every invoice behind it", () => {
-    const group = runInNewContext(`${/const poGroups=.*/.exec(page)![0]};poGroups`) as (xs: string[], why: (x: string) => string) => unknown;
-    expect(JSON.stringify(group(["a1", "b1", "a2"], (x) => x[0]!))).toBe('[["a",["a1","a2"]],["b",["b1"]]]');
   });
 });

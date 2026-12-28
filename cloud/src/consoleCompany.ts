@@ -376,7 +376,7 @@ ${/* The pilot desk (18 Dec 2026): in the Help menu of every pilot page, a calm 
 .fb-pane textarea { width: 100%; box-sizing: border-box; border-radius: 10px; border: 1px solid rgba(186, 198, 220, .2); background: rgba(255,255,255,.03); color: inherit; font: inherit; padding: 10px 12px; resize: vertical; }
 .fb-kinds, .fb-tips { display: flex; flex-wrap: wrap; gap: 6px; }
 .fb-kinds button, .fb-tips button { border: 1px solid rgba(186, 198, 220, .2); background: transparent; color: rgba(222, 228, 240, .85); font: inherit; font-size: 12px; padding: 6px 11px; border-radius: 999px; cursor: pointer; }
-.fb-kinds button[aria-pressed="true"] { border-color: #f0b354; color: #f0b354; }
+:root body .fbpanel .fb-kinds button { flex: 1 1 0; justify-content: center; min-height: 44px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 10px; background: var(--surface); color: var(--text); font-size: 15px; font-weight: 600; } :root body .fbpanel .fb-kinds button[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); } :root body .fbpanel .fb-kinds button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } :root body .fbpanel #fbx-text { height: 148px; min-height: 148px; padding: 12px 14px; line-height: 1.45; field-sizing: fixed; }
 .fb-tips button:hover, .fb-kinds button:hover { border-color: rgba(240, 179, 84, .6); }
 .fb-page { display: flex; align-items: center; gap: 6px; color: rgba(222, 228, 240, .55); }
 .fb-top h3 { display: flex; align-items: center; gap: 8px; } .fb-top h3 .ic { color: #f0b354; }

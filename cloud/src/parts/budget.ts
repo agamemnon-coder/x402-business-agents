@@ -40,7 +40,8 @@ export const PORTAL_BUDGET = {
     // Who can see the company's data, the monthly summary and one's own data are on the same page (was 15,400).
     recordsView: 17_000,
     // The film of the opening (its own file: it is not in the first script).
-    openingView: 22_000,
+    // 28 December 2026: it became a story in five parts, with who makes Purser and why at its end (was 22,000).
+    openingView: 24_500,
   } as Readonly<Record<string, number>>,
   /** Requests for the portal's own files on a first visit, up to the first screen standing: the page, the look, the shell, its files. */
   requests: 7,

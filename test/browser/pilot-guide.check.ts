@@ -77,40 +77,36 @@ try {
   const { page, errors } = await person();
   const PART = process.env.PART ?? "";
   if (PART !== "pages") {
-    // Reading takes a while, as it does with Claude: the invoices come in one by one.
-    let answer = () => {}; const held = new Promise<void>((r) => { answer = r; });
-    await page.route("**/v1/sandbox/generate", async (r) => { const res = await r.fetch(); await held; await r.fulfill({ response: res }); });
-    let shown = 0;
-    await page.route("**/v1/engine/invoices", async (r) => { const res = await r.fetch(), b = await res.json() as { items: unknown[] }; if (shown < 10) shown = Math.min(10, shown + 1); await r.fulfill({ response: res, json: { ...b, items: b.items.slice(-shown) } }); });
+    // The film, by its own clock: each line once, and nothing asked of the server for it.
+    const made1: string[] = []; page.on("request", (r) => { if (r.method() === "POST" && !/auth|usage|company$/.test(r.url())) made1.push(r.url()); });
     await page.goto(`${ORIGIN}/login`); await page.fill("#pilot-key", made.api_key); await page.press("#pilot-key", "Enter"); await page.waitForSelector("#terms-ok"); await acceptTerms(page);
     await page.waitForSelector("#opening[open]", { timeout: 15_000 });
-    const lines: string[] = [], counts: number[] = [];
-    for (let n = 0; n < 130; n++) {
-      const now = await page.evaluate(() => ({ say: document.querySelector("#opening .po-say")?.textContent ?? "", n: Number(/^(\d+)/.exec(document.querySelector("#opening .po-tally .num")?.textContent ?? "")?.[1] ?? 0) }));
-      if (now.say && lines.at(-1) !== now.say) lines.push(now.say); counts.push(now.n);
-      if (shots && [40, 90].includes(n)) await page.screenshot({ path: join(shots, `a-film-${n}.png`), timeout: 40_000 }).catch(() => undefined);
+    const lines: string[] = [];
+    for (let n = 0; n < 400 && !(await page.locator("#opening .po-sign.on").count()); n++) {
+      const say = await page.evaluate(() => document.querySelector("#opening .po-say.on")?.textContent ?? "");
+      if (say && lines.at(-1) !== say) lines.push(say);
+      if (shots && n % 30 === 10) await page.screenshot({ path: join(shots, `a-film-${n}.png`), timeout: 40_000 }).catch(() => undefined);
       await page.waitForTimeout(200);
     }
-    ok(new Set(lines).size === lines.length && lines.length >= 5, `while it reads, each line is said once: ${lines.join(" | ")}`);
-    ok(counts.every((c, k) => !k || c >= counts[k - 1]!) && Math.max(...counts) >= 6, "the count under it only rises");
-    answer();
-    await page.waitForSelector("#opening .po-sign.on", { timeout: 90_000 }); await look(page, "b-end");
-    ok(await page.locator("#opening #po-on").isVisible() && await page.locator("#opening .po-or").isVisible(), "two ways on, both in words: the tour, or sign now");
+    ok(new Set(lines).size === lines.length && lines.length >= 7, `each line is said once: ${lines.join(" | ")}`); await look(page, "b-piles");
+    await page.waitForSelector("#po-start", { timeout: 90_000 }); await page.waitForTimeout(800); await look(page, "b-end");
+    ok(await page.locator("#po-start").isVisible() && await page.locator("#po-on").isVisible() && made1.length === 0, `two ways on, both in words: start, or be shown around first; nothing was sent for the film ${made1.join(" ")}`);
     await page.click("#po-on"); await page.waitForSelector("#opening", { state: "detached" }); await page.waitForSelector(".tr h1");
-    for (let k = 0; k < 5; k++) { await page.waitForTimeout(500); await look(page, `c-tour-${k}`);
-      if (k === 1) {
-        // The game: a right answer, a wrong one, and what Purser did each time; a choice changes nothing in the company.
+    for (let k = 0; k < 3; k++) { await page.waitForTimeout(500); await look(page, `c-tour-${k}`);
+      if (k === 0) {
+        // The game: a right answer, a wrong one, and what Purser does each time; the invoices in it are examples.
         const before = await page.evaluate(() => document.querySelectorAll("#tg-pays").length);
         await page.click("#tg-pays"); await page.waitForSelector(".tg-v.yes"); await page.click("#tg-next"); await page.waitForSelector(".tg-t:has-text('2')");
-        await page.click("#tg-sign"); await page.waitForSelector(".tg-v.no"); const why = await page.innerText(".tg-v"); await look(page, "c-tour-1b"); await page.click("#tg-next");
+        await page.click("#tg-sign"); await page.waitForSelector(".tg-v.no"); const why = await page.innerText(".tg-v"); await look(page, "c-tour-0b"); await page.click("#tg-next");
         await page.click("#tg-sign"); await page.waitForSelector(".tg-v.yes"); await page.click("#tg-next"); await page.waitForSelector(".tg-e");
-        ok(before === 1 && /Purser stopped it\./.test(why) && /agreed on 2 of 3/.test(await page.innerText(".tg-e")) && await page.locator(".tr-way").count() === 3, `the tour's game: choose, then see what Purser did (${why.replace(/\s+/g, " ")})`); await look(page, "c-tour-1c");
+        ok(before === 1 && /Purser stops it\./.test(why) && /agree on 2 of 3/.test(await page.innerText(".tg-e")) && await page.locator(".tr-way").count() === 3, `the tour's game: choose, then see what Purser does (${why.replace(/\s+/g, " ")})`); await look(page, "c-tour-0c");
       }
-      if (k < 4) await page.click("#tr-next"); }
-    await page.click("#tr-next"); await page.waitForSelector(".hu-steps .now"); await look(page, "d-steps", true);
-    ok((await page.locator(".hu-steps li").count()) === 7 && (await page.locator(".hu-steps li.done").count()) >= 1, "seven steps by name, the done ones ticked");
-    await page.unroute("**/v1/engine/invoices"); await page.unroute("**/v1/sandbox/generate");
-  } else { await page.goto(`${ORIGIN}/login`); await page.fill("#pilot-key", made.api_key); await page.press("#pilot-key", "Enter"); await onWelcome(page); await page.waitForSelector("#wl-small-step.now", { timeout: 60_000 }); }
+      if (k < 2) await page.click("#tr-next"); }
+    ok(/Max Geurtsen/.test(await page.innerText(".tr")), "the last page says who reads what you write");
+    await page.click("#tr-next"); await page.waitForSelector("#wl-get"); await look(page, "d-start", true); ok(made1.length === 0, "and still nothing was made");
+    await page.click("#wl-get"); await page.waitForSelector("#wl-next", { timeout: 30_000 }); await page.click("#wl-next"); await page.click("#wl-more > summary"); await look(page, "d-steps", true);
+    ok((await page.locator(".hu-steps li").count()) === 5 && (await page.locator(".hu-steps li.done").count()) === 1, "five steps by name, the done one ticked");
+  } else { await page.goto(`${ORIGIN}/login`); await page.fill("#pilot-key", made.api_key); await page.press("#pilot-key", "Enter"); await onWelcome(page); await page.waitForSelector("#wl-held-step.now", { state: "attached", timeout: 60_000 }); }
   if (PART !== "film") {
   await page.goto(`${ORIGIN}/#/pilot`); await page.waitForSelector("#hu-bug"); await look(page, "e-pilot", true);
   await page.click("#hu-idea"); await page.fill("#fbx-text", "A made-up note"); await page.click("#fbx-send"); await page.waitForSelector("#fbpanel .note-ok, #fbpanel .note-bad"); ok(await page.locator("#fbpanel .note-ok").count() === 1, `sent: ${await page.locator("#fbpanel [role=status]").last().innerText()}`);

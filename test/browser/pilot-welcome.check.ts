@@ -1,10 +1,8 @@
-// The first ten minutes of a pilot in Chromium (23 Dec 2026): a pilot key opens the company at once, with no passkey asked;
-// the first minute plays (cloud/src/consoleOpening.ts), and what it shows is what the record holds; its one button leads to
-// the invoice, where the passkey is made and the payment signed; then the other steps of the Welcome page: the small ones paid
-// by Purser, a held one looked at, the two questions, the statement taken, and one
-// of the company's own: refused until the agreement is on record, then checked, paid at its own bank and closed; and a mail
-// without an invoice, closed by a person. A second person skips it while it still loads.
-// A virtual authenticator stands in for Face ID and a stand-in for Claude, so nothing leaves this machine.
+// The first ten minutes of a pilot in Chromium (23 Dec 2026; one thing at a time since 28 Dec): a pilot key opens the company at
+// once, with no passkey asked; the first minute plays (cloud/src/consoleOpening.ts), an example that makes nothing, and ends in
+// the thank-you and one button; then the Welcome page, a step at a time: one invoice, one with a trap, one that is signed (there
+// the passkey is made), a small one Purser pays, one of the company's own. Until a button is pressed nothing comes in.
+// A virtual authenticator stands in for Face ID; nothing leaves this machine. Test money only.
 // Run: npx tsx test/browser/pilot-welcome.check.ts [screenshot dir]
 import { acceptTerms } from "./pilotEnter.js";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -90,13 +88,13 @@ try {
   /** The company's invoices as the engine holds them, read with the page's own session. */
   type Inv = { id: string; status: string; vendor: string; total: string; findings: { code: string }[] };
   const record = async (p: Page): Promise<Inv[]> => (await p.evaluate("fetch('/v1/engine/invoices',{headers:{authorization:'Bearer '+JSON.parse(sessionStorage.getItem('purser.cloud.session')).token}}).then((r)=>r.json()).then((x)=>x.items)")) as Inv[];
-  const N = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"].map((x) => x.toLowerCase());
   const one = await firm("pilot-een", "Bakker Techniek"), two = await firm("pilot-twee", "Pilot 07");
   const { page, errors } = await person();
   // A stand-in for Claude's answer (no key here, and nothing leaves this machine): the tokens of ten calls.
   const calls = Array.from({ length: 10 }, (_x, k) => ({ at: new Date().toISOString(), what: k % 4 === 3 ? "decide" : "read", tokens: 2980 + (k * 733) % 1900, ms: 1200 + k * 90 }));
   const sum = (w: string) => ({ calls: calls.filter((c) => c.what === w).length, tokens: calls.filter((c) => c.what === w).reduce((n, c) => n + c.tokens, 0) });
   await page.route("**/v1/sandbox/claude", (r) => r.fulfill({ json: { on: true, calls: 10, tokens: sum("read").tokens + sum("decide").tokens, input: 0, output: 0, cost_usd_micros: 41000, read: sum("read"), decide: sum("decide"), last_at: calls[0]!.at, recent: calls, reads: { used: 10, limit: 40, left: 30 } } }));
+  let asked1 = 0; page.on("request", (r) => { if (/\/v1\/sandbox\/generate$/.test(r.url())) asked1++; });
   await page.goto(`${ORIGIN}/login`); await page.waitForSelector("#pilot-key");
   await page.fill("#pilot-key", one); await page.press("#pilot-key", "Enter");
   // 27 Dec 2026: the terms first: the key is filled in, the box is not, and nothing opened yet.
@@ -105,26 +103,32 @@ try {
   await page.waitForSelector("#opening[open]", { timeout: 15_000 });
   ok(await page.locator("#opening .po-skip").isVisible(), "the key alone opens the company: the first minute, with Skip in sight");
   if (shots) for (let n = 0; n < 9; n++) { await page.waitForTimeout(1500); await page.screenshot({ path: join(shots, `1-minute-${n}.png`) }); }
-  await page.waitForSelector("#opening .po-sign.on", { timeout: 90_000 });
-  ok(await page.locator("dialog.pkdlg").count() === 0, "and no passkey is asked for");
-  const inv = await record(page), held = inv.filter((i) => ["blocked", "needs_review", "needs_vendor"].includes(i.status)), ends = (await page.innerText("#opening .po-end")).replace(/\s+/g, " ");
-  ok(inv.length === 10 && ends.includes(`Purser stopped ${N[held.length]}`), `the picture counts what the record holds: ${ends.slice(0, 200)}`);
-  ok(await page.locator("#opening .po-stop li a").count() === held.length && !/\bpaid\b|\bsigned\b/i.test(ends) && inv.every((i) => i.status !== "paid"), "each stopped one with its reason; nothing is said to be paid, because nothing is");
-  await look(page, "1-end");
-  const toSign = (await page.locator("#opening .po-sign a.po-or").getAttribute("href"))!, big = inv.find((i) => toSign.endsWith(i.id))!;
-  ok(big.status === "ready" && (await page.innerText("#opening .po-sign a.po-or")).includes(`€${Number(big.total).toLocaleString("en-GB", { minimumFractionDigits: 2 })}`), `one button, with the amount that is signed (${big.total})`);
-  await page.click("#opening .po-sign a.po-or"); await page.waitForSelector("#opening", { state: "detached" }); await page.waitForSelector("#pay .btn", { timeout: 20_000 });
-  ok(page.url().endsWith(toSign), "it opens that invoice"); await look(page, "2-big", true);
+  await page.waitForSelector("#opening #po-next", { timeout: 120_000 }); await page.waitForSelector("#opening .po-sign.on", { timeout: 30_000 });
+  const ends = (await page.innerText("#opening .po-end")).replace(/\s+/g, " ");
+  ok(/Purser stops four/.test(ends) && /Purser pays four/.test(ends) && /You sign two/.test(ends) && await page.locator("#opening .po-end a").count() === 0, `the three ways an invoice goes, as an example: ${ends}`);
+  await page.click("#po-next"); await page.waitForSelector("#po-start", { timeout: 60_000 }); await page.waitForTimeout(900); await look(page, "1-end");
+  const thanks = (await page.innerText("#opening .po-thx")).replace(/\s+/g, " ");
+  ok(/^Max Geurtsen Founder of Purser Thank you\./.test(thanks) && /The film was an example/.test(thanks) && !/Bakker/.test(await page.innerText("#opening")), `it ends with who made it, a thank-you and one button; no company's name is in it: ${thanks}`);
+  ok(asked1 === 0 && (await record(page)).length === 0 && await page.locator("dialog.pkdlg").count() === 0, "the film made nothing, read nothing and asked for no passkey");
+  await page.click("#po-start"); await page.waitForSelector("#opening", { state: "detached" }); await page.waitForSelector("#wl-get"); await look(page, "2-get", true);
+  ok(await page.locator("#wl-now .btn").count() === 1 && await page.locator("#wl-more").isHidden() && /Step 1 of 5/.test(await page.innerText(".wl-at")), "the first step: one sentence, one button, nothing under it");
+  // Pressed: one invoice comes in, and only one.
+  await page.click("#wl-get"); await page.waitForSelector("#wl-next", { timeout: 30_000 }); let inv = await record(page);
+  ok(asked1 === 1 && inv.length === 1 && inv[0]!.status === "ready" && /Purser found nothing wrong/.test(await page.innerText("#wl-now")), `one invoice, read and checked (${inv[0]!.vendor} ${inv[0]!.total})`); await look(page, "3-first", true);
+  await page.reload(); await page.waitForSelector("#wl-held-in", { timeout: 20_000 }); ok(await page.locator("#opening").count() === 0 && asked1 === 1, "the film plays once, and a reload asks for nothing"); ok(await page.locator("#rqp").isHidden(), "somebody in a pilot is not asked to request one");
+  await page.click("#wl-held-in"); await page.waitForSelector("a#wl-held", { timeout: 30_000 }); inv = await record(page);
+  const held = inv.filter((i) => ["blocked", "needs_review", "needs_vendor"].includes(i.status)); ok(inv.length === 2 && held.length === 1 && /Bank account differs/.test(await page.innerText("#wl-now")), "the trap is stopped, with why"); await look(page, "4-trap", true);
+  await page.click("a#wl-held"); await page.waitForSelector(".dhead", { timeout: 20_000 }); await page.waitForTimeout(800); await look(page, "5-held", true);
+  await page.click("a.wl-back"); await page.waitForSelector("#wl-sign-in", { timeout: 20_000 }); await page.click("#wl-sign-in"); await page.waitForSelector("a#wl-sign", { timeout: 30_000 }); await look(page, "6-sign", true);
+  await page.click("#wl-more > summary"); await look(page, "6b-everything", true);
+  ok(/Nothing yet/.test(await page.innerText("#wl-lane-pays")) && /Every payment/.test(await page.innerText("#wl-lane-sign")), "before the switch, the page says that every payment is signed"); await page.click("#wl-more > summary");
+  const toSign = (await page.locator("a#wl-sign").getAttribute("href"))!; inv = await record(page); const big = inv.find((i) => toSign.endsWith(i.id))!;
+  ok(inv.length === 3 && asked1 === 3 && Number(big.total) > 500 && big.status === "ready", `three invoices for three presses; the one to sign is ${big.total}`);
+  await page.click("a#wl-sign"); await page.waitForSelector("#pay .btn", { timeout: 20_000 }); ok(page.url().endsWith(toSign), "it opens that invoice"); await look(page, "7-big", true);
   // The passkey is made here, at the first thing that needs it. Put off, nothing is asked for.
-  await page.click("#pay .btn"); await page.waitForSelector("dialog.pkdlg[open]"); await look(page, "3-passkey");
+  await page.click("#pay .btn"); await page.waitForSelector("dialog.pkdlg[open]"); await look(page, "7a-passkey");
   await page.click(".pkdlg .pk-b .btn:last-child"); await page.waitForSelector("dialog.pkdlg", { state: "detached" });
   ok((await record(page)).find((i) => i.id === big.id)!.status === "ready", "without the passkey nothing is asked or signed");
-  await page.reload(); await page.goto(`${ORIGIN}/#/welcome`); await page.waitForSelector("#wl-small", { timeout: 20_000 });
-  ok(await page.locator("#opening").count() === 0, "the first minute plays once: a reload shows the Welcome page");
-  ok(await page.locator("#rqp").isHidden(), "somebody in a pilot is not asked to request one");
-  await look(page, "4-welcome", true);
-  ok(/Nothing yet/.test(await page.innerText("#wl-lane-pays")) && /Every payment/.test(await page.innerText("#wl-lane-sign")), "before the switch, the page says that every payment is signed");
-  await page.goto(`${ORIGIN}/${toSign}`); await page.waitForSelector("#pay .btn", { timeout: 20_000 });
   await page.click("#pay .btn"); await page.waitForSelector("dialog.pkdlg[open]"); await page.check("#privacy-ok"); await page.click("#pk-first");
   await page.waitForSelector("#pay details.about-sign", { timeout: 30_000 });
   await look(page, "7b-terms", true);
@@ -154,28 +158,14 @@ try {
   const now = (await other.innerText("#pay")).replace(/\s+/g, " ");
   ok(/needs a signature/i.test(before) && pays.length === 0 && !/needs a signature/i.test(now), `a button that said "sign" pays nothing once the limit is on (${before.slice(0, 90)} -> ${now.slice(0, 160)})`);
   await other.close();
-  await page.click("#wl-small");
-  await page.waitForSelector("#wl-small-step.done", { timeout: 60_000 * SLOW });
-  ok(await page.locator("#wl-lane-pays .wl-why.ok").count() >= 2, `the small ones are paid without a signature (${(await page.innerText("#wl-lane-pays")).replace(/\s+/g, " ")})`);
+  await page.evaluate("document.querySelector('#wl-more').open=true"); await page.click("#wl-small");
+  await page.waitForSelector("#wl-small-step.done", { state: "attached", timeout: 60_000 * SLOW });
+  ok(await page.locator("#wl-lane-pays .wl-why.ok").count() === 1, `the small one is paid without a signature (${(await page.innerText("#wl-lane-pays")).replace(/\s+/g, " ")})`);
   ok(/up to €500/.test(await page.innerText("#wl-lane-pays")) && /Everything else/.test(await page.innerText("#wl-lane-sign")), "after the switch, the page says Purser pays up to the limit");
   await look(page, "10-small-paid", true);
-  await page.click("#wl-held"); await page.waitForSelector(".dhead", { timeout: 20_000 }); await page.waitForTimeout(800);
-  await look(page, "11-held", true);
-  await page.click("a.wl-back"); await page.waitForSelector("#wl-n", { timeout: 20_000 }); await look(page, "12-questions", true);
-  ok(await page.locator("#wl-skip").isVisible(), "the two questions come when the answer pays off, and can be skipped");
-  await page.click("#wl-skip"); await page.waitForSelector("#wl-ask", { timeout: 20_000 });
-  ok(await page.locator("#wl-own-step.now").count() === 1, "the two questions can be skipped, and are one button away"); await look(page, "12b-skipped", true);
-  await page.click("#wl-ask"); await page.waitForSelector("#wl-n");
-  await page.evaluate("(() => { const k = Object.keys(localStorage).find((x) => x.startsWith('purser.cloud.steps.')), v = JSON.parse(localStorage.getItem(k)); delete v.saved; localStorage.setItem(k, JSON.stringify(v)); })()");
-  await page.fill("#wl-n", "120"); await page.fill("#wl-h", "26");
-  ok(/Show what it saves me/.test(await page.innerText(".wl-q button[type=submit]")), "the button says what comes next");
-  await page.click(".wl-q button[type=submit]"); await page.waitForSelector("#wl-pdf", { timeout: 20_000 });
-  await look(page, "13-saved", true);
-  const file = page.waitForEvent("download"); await page.click("#wl-pdf");
-  ok((await file).suggestedFilename() === "purser-hours-saved.pdf", "the statement is a PDF");
-  // The seventh step. No agreement on record: it says why, and there is nothing to upload.
+  // The last step. No agreement on record: it says why, and there is nothing to upload.
   const words = async (sel: string) => (await page.innerText(sel)).replace(/\s+/g, " ");
-  await page.waitForSelector("#wl-own-step.now", { timeout: 20_000 * SLOW });
+  await page.waitForSelector("#wl-own-step.now", { state: "attached", timeout: 20_000 * SLOW });
   ok(/cannot come in yet/.test(await words("#wl-now")) && await page.locator("#wl-now input[type=file]").count() === 0, `its own invoices wait for the agreement (${await words("#wl-now")})`);
   await look(page, "10-own-closed", true);
   await recordTestAgreement(env.sql, companies.get("pilot-een")!, new Date());
@@ -196,7 +186,7 @@ try {
   ok(((await (await listed).json()) as { added?: number }).added === 1, "the supplier list is in, through its own page");
   await page.goto(`${ORIGIN}/#/invoices`); await page.waitForSelector("a.row", { timeout: 20_000 * SLOW });
   await take(92, REAL, "Smit Installaties B.V."); await page.waitForSelector("a.row.own:has-text('Smit')", { timeout: 40_000 * SLOW }); // the first own bill has a row already
-  await page.goto(`${ORIGIN}/#/welcome`); await page.waitForSelector(".wl-mine .wl-row", { timeout: 20_000 * SLOW });
+  await page.goto(`${ORIGIN}/#/welcome`); await page.waitForSelector(".wl-mine .wl-row", { state: "attached", timeout: 20_000 * SLOW }); ok(await page.locator("#wl-more[open]").count() === 1, "all five done: everything stands open, once");
   ok(!/Smit/.test(await words("#wl-lane-stop")) && /Smit/.test(await words(".wl-mine")), "the one that passed is not under Purser stops"); await look(page, "14-own-pay-welcome", true);
   await page.click(".wl-mine .wl-row"); await page.waitForSelector("#own-answer", { timeout: 20_000 * SLOW }); await page.waitForTimeout(600);
   ok(/Pay this one at your own bank/.test(await words("#own-answer")) && await page.locator("#ways").count() === 0, `its page says it may be paid at the company's own bank (${await words("#own-answer")})`); await look(page, "15-own-pay-page", true);
@@ -218,6 +208,10 @@ try {
   await page.waitForSelector("#outside[data-state=closed]", { timeout: 20_000 * SLOW }); await page.waitForTimeout(600);
   ok(/Purser did not pay it/.test(await words("#outside")) && await page.locator("#own-answer").count() === 0, `closed (${await words("#outside")})`); ok(!/Blocks payment|Blocked/.test(await words("#view")), "and nothing on its page says it is blocked"); await look(page, "18-own-closed", true);
   await page.goto(`${ORIGIN}/#/welcome`); await page.waitForSelector(".wl-all", { timeout: 20_000 * SLOW }); await look(page, "19-all", true);
+  // What it saves is asked at the end, for who wants to know: two questions, and the statement.
+  await page.click("#wl-ask"); await page.waitForSelector("#wl-n"); await look(page, "19b-questions", true); await page.fill("#wl-n", "120"); await page.fill("#wl-h", "26");
+  await page.click(".wl-q button[type=submit]"); await page.waitForSelector("#wl-pdf", { timeout: 20_000 }); await look(page, "19c-saved", true);
+  const file = page.waitForEvent("download"); await page.click("#wl-pdf"); ok((await file).suggestedFilename() === "purser-hours-saved.pdf", "the statement is a PDF");
   await page.goto(`${ORIGIN}/#/overview`); await page.waitForSelector(".td-h", { timeout: 20_000 * SLOW }); await page.waitForTimeout(1200); await look(page, "20-home", true);
   await page.goto(`${ORIGIN}/#/invoices`); await page.waitForSelector("a.row", { timeout: 20_000 * SLOW });
   const said = await page.$$eval("a.row", (l) => l.filter((x) => !x.matches(".s-paid, .s-paid_elsewhere")).map((x) => x.querySelector(".why")!.textContent));
@@ -225,38 +219,32 @@ try {
   await page.goto(`${ORIGIN}/#/sandbox`); await page.waitForSelector(".sb", { timeout: 20_000 * SLOW }); await look(page, "22-sandbox", true);
   await page.goto(`${ORIGIN}/#/settings`); await page.waitForSelector("#negotiation-agent", { state: "attached", timeout: 20_000 * SLOW });
   ok(await page.locator("#negotiation-agent a[href$='/try/negotiate']").count() === 1, "the negotiation agent is a beta in Settings");
-  // Played again from Help: the same company, its first ten as they stand now. The one that was signed is not offered again.
-  await page.click("#helpbtn"); await page.click("#again"); await page.waitForSelector("#opening .po-end .on", { timeout: 90_000 }); await page.waitForSelector("#opening .po-sign.on", { timeout: 30_000 });
-  const again = (await page.innerText("#opening .po-end")).replace(/\s+/g, " "), now2 = await record(page);
-  // By now the company has bills of its own beside the ten (the walk above took them in).
-  ok(now2.length >= 10 && /Purser paid /.test(again) === now2.filter((i) => i.status === "paid" && i.id !== big.id).length > 0 && await page.locator(`#opening a.po-or[href$="${big.id}"]`).count() === 0, `again from Help, by the record of now: ${again.slice(0, 260)}`);
-  await look(page, "18-again"); await page.keyboard.press("Escape"); await page.waitForSelector("#opening", { state: "detached" });
+  // Played again from Help: the same example, whatever the company has by now; Escape closes it.
+  const sofar = asked1; await page.click("#helpbtn"); await page.click("#again"); await page.waitForSelector("#opening .po-cv", { timeout: 30_000 }); await page.keyboard.press("Escape"); await page.waitForSelector("#opening", { state: "detached" }); ok(asked1 === sofar, "played again from Help, it makes nothing either");
   // Skip is pressed in the same turn it appears, before the card is painted: the first minute goes, stays gone, and can be played again.
   const gone = async () => { await page.click("#helpbtn"); return page.evaluate(() => { document.querySelector<HTMLElement>("#again")!.click(); const early = !!document.querySelector("#opening .po-skip"); document.querySelector<HTMLElement>("#opening .po-skip")?.click(); return early; }); };
-  for (const n of [1, 2]) { const early = await gone(); await page.waitForSelector("#opening", { state: "detached", timeout: 2_000 }); await page.waitForTimeout(600); ok(early && await page.locator("#opening").count() === 0, `Skip before anything is ready closes the first minute, and it stays closed (${n})`); }
+  for (const n of [1, 2]) { const early = await gone(); await page.waitForTimeout(700); if (await page.locator("#po-start").count()) { await look(page, `18-skip-${n}`); await page.click("#po-start"); } await page.waitForSelector("#opening", { state: "detached", timeout: 4_000 }); await page.waitForTimeout(600); ok(early && await page.locator("#opening").count() === 0, `Skip before anything is ready leads to the thank-you or closes, and it stays closed (${n})`); }
 
-  // Somebody who asked for less motion, and skips it while the ten are still coming in: the page goes on with the same ten.
-  const B = await person(true); let asked = 0;
-  let let10 = (): void => undefined; const wait10 = new Promise<void>((go) => { let10 = go; });
-  await B.page.route("**/v1/sandbox/generate", async (r) => { asked++; await wait10; await r.continue(); });
+  // Somebody who asked for less motion, with the keyboard: Skip is the first stop, and leads to the thank-you with Start under it.
+  const B = await person(true); let asked = 0; B.page.on("request", (r) => { if (/\/v1\/sandbox\/generate$/.test(r.url())) asked++; });
   await B.page.goto(`${ORIGIN}/login`); await B.page.waitForSelector("#pilot-key"); await B.page.fill("#pilot-key", two); await B.page.press("#pilot-key", "Enter"); await B.page.waitForSelector("#terms-ok"); await acceptTerms(B.page);
   await B.page.waitForSelector("#opening .po-card", { timeout: 15_000 }); await look(B.page, "20-still-card");
   ok(await B.page.locator("#opening canvas.po-cv").count() === 0, "with less motion nothing moves: the card stands still");
   await B.page.keyboard.press("Tab"); ok(await B.page.evaluate("document.activeElement.className") === "po-skip", "Skip is the first stop of the Tab key"); await B.page.keyboard.press("Enter");
-  await B.page.waitForSelector("#opening", { state: "detached" }); await B.page.waitForSelector("#wl-now .wl-w", { timeout: 30_000 });
-  ok(await B.page.locator("#wl-now .wl-w").count() === 1 && await B.page.locator("#wl-get").count() === 0, "skipped: the page says they are being read, and offers no second ten"); await look(B.page, "21-skipped", true); let10();
-  await B.page.waitForSelector("#wl-small", { timeout: 30_000 }); ok(asked === 1 && (await record(B.page)).length === 10, "ten came in, once");
+  await B.page.waitForSelector("#po-start"); await look(B.page, "21-skipped"); ok(await B.page.evaluate("document.activeElement.tagName") === "H1", "the thank-you is read out first"); await B.page.keyboard.press("Tab"); await B.page.keyboard.press("Enter");
+  await B.page.waitForSelector("#opening", { state: "detached" }); await B.page.waitForSelector("#wl-get", { timeout: 30_000 }); ok(asked === 0, "skipped, nothing came in either");
+  await B.page.click("#wl-get"); await B.page.waitForSelector("#wl-next", { timeout: 30_000 }); ok(asked === 1 && (await record(B.page)).length === 1, "one press, one invoice");
   // Her key came from a batch: "Pilot 07" is nobody's name. The card says so, and takes the real one.
   const card = async () => (await B.page.locator(".wl-cn").textContent())!;
   ok(await card() === "Pilot 07", "it is called what it is, and no name is made up"); await look(B.page, "21b-no-name", true);
   await B.page.click("#wl-co"); await B.page.fill("#wl-name", "Van den Bergh & Zonen Installatietechniek B.V."); await look(B.page, "21c-name"); await B.page.click(".wl-askf button");
   await B.page.waitForSelector(".wl-askf", { state: "detached", timeout: 20_000 });
   ok(await card() === "Van den Bergh & Zonen Installatietechniek B.V." && await B.page.locator("#wl-co, dialog.pkdlg").count() === 0, "the name is kept, without a passkey, and not asked again");
-  await B.page.click("#helpbtn"); await B.page.click("#again"); await B.page.waitForSelector("#opening .po-sign.on", { timeout: 30_000 }); await look(B.page, "22-still-end");
+  await B.page.click("#helpbtn"); await B.page.click("#again"); await B.page.waitForSelector("#opening .po-sign.on", { timeout: 40_000 }); await look(B.page, "22-still-end");
   ok(await B.page.locator("#opening .po-paper").count() === 10, "the still picture has all ten"); ok(B.errors.length === 0, `and logs no error ${B.errors.join(" | ").slice(0, 300)}`);
 
   // The film is a file of its own where the portal comes in parts. Here that file is slow, and then never comes: the first
-  // picture stands meanwhile with Skip, and the page goes on without the film, with the same ten invoices. (Where the page
+  // picture stands meanwhile with Skip, and the page goes on without the film. (Where the page
   // is still one, partsOf is this check's own; where it comes in parts, the file's request is.)
   const three = await firm("pilot-drie", "Bakker Techniek"), C = await person(); let made10 = 0, fail = (): void => undefined; const failed10 = new Promise<void>((go) => { fail = go; });
   await C.page.exposeFunction("filmWaits", () => failed10);
@@ -266,11 +254,11 @@ try {
   await C.page.goto(`${ORIGIN}/login`); await C.page.fill("#pilot-key", three); await C.page.press("#pilot-key", "Enter"); await C.page.waitForSelector("#terms-ok"); await acceptTerms(C.page);
   await C.page.waitForSelector("#opening[open] .po-skip"); await C.page.waitForTimeout(700); await look(C.page, "23-first-picture");
   const at = async () => JSON.stringify(await C.page.locator("#opening .po-say").boundingBox()), was = await at(); await C.page.waitForTimeout(400);
-  ok(await C.page.locator("#opening .po-say").innerText() === "Purser checks your invoices and pays what you approve." && await C.page.locator("#opening .po-skip").isVisible() && was === await at() && await C.page.locator("#opening :is(canvas, .po-asks, .po-end)").count() === 0, "while the film is on its way: one sentence and Skip, and nothing empty");
-  fail(); await C.page.waitForSelector("#opening", { state: "detached" }); await C.page.waitForSelector("#wl-small", { timeout: 30_000 });
-  ok(made10 === 1 && (await record(C.page)).length === 10 && await C.page.locator("#wl-now .note-bad").count() === 0, "the film never came: the page goes on without it, with the ten invoices, asked for once"); await look(C.page, "24-no-film", true);
+  ok(await C.page.locator("#opening .po-say").innerText() === "Welcome to Purser." && await C.page.locator("#opening .po-skip").isVisible() && was === await at() && await C.page.locator("#opening :is(canvas, .po-asks, .po-end)").count() === 0, "while the film is on its way: one sentence and Skip, and nothing empty");
+  fail(); await C.page.waitForSelector("#opening", { state: "detached" }); await C.page.waitForSelector("#wl-get", { timeout: 30_000 });
+  ok(made10 === 0 && await C.page.locator("#wl-now .note-bad").count() === 0, "the film never came: the page goes on without it"); await look(C.page, "24-no-film", true);
   await C.page.click("#helpbtn"); await C.page.click("#again"); await C.page.waitForTimeout(500);
-  ok(await C.page.locator("#opening").count() === 0 && await C.page.locator("#wl-small").count() === 1, "asked for again from Help: the first steps, and no empty film");
+  ok(await C.page.locator("#opening").count() === 0 && await C.page.locator("#wl-get").count() === 1, "asked for again from Help: the first steps, and no empty film");
   ok(C.errors.length === 0, `and logs no error ${C.errors.join(" | ").slice(0, 300)}`);
   ok(errors.length === 0, `no page logs an error ${errors.join(" | ").slice(0, 400)}`);
 } catch (e) { failed++; console.log("FAIL ", String(e).slice(0, 600), "|", seen.join(" | ").slice(0, 900)); if (shots) for (const c of browser.contexts()) for (const p of c.pages()) await p.screenshot({ path: join(shots, "failed.png"), fullPage: true }).catch(() => undefined);

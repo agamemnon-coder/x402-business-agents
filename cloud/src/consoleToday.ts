@@ -179,7 +179,7 @@ function todayTop(m,items,H,o){
   if(idNote&&!String(location.hash).startsWith('#/settings')){out.push(el('div','td-note',note(idNote[0],idNote[1])));idNote=null}
   ${/* Once per person and per text: what the AI can get wrong (./consoleMay.ts). */""}
   const told=aiCard(m);if(told)out.push(told);
-  const box=o.box,way=box&&!over?welcomeLine(box.time&&box.time.told,box.steps||items,H):null,later=[];const ends=pilotEndLine(o.pilot);if(ends)out.push(ends);
+  const box=o.box,way=box&&!over?welcomeLine(box.steps||items,H):null,later=[];const ends=pilotEndLine(o.pilot);if(ends)out.push(ends);
   if(!way&&!over&&!items.length&&!m.demo){const b=el('a','btn primary',td('empty_b'));b.href='#/invoices';out.push(el('div','card rows td-first',[el('div','row-s',[tdMark('receipt'),el('div','',[el('b','',td('empty_h')),el('span','m',td('empty_p'))]),b])]))}
   const first=over||off||way||!Q.may?null:items.find((i)=>i.id===o.first&&['ready','waiting_cfo'].includes(i.status));
   if(first){const a=el('a','btn primary',td('try_b'));a.href=at(first);a.setAttribute('aria-label',td('try_b')+': '+(first.vendor||first.id));

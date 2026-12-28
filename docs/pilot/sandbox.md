@@ -23,7 +23,7 @@ in [cloud.md, Sandbox mode](../cloud.md#sandbox-mode-the-pilot-sandbox); this pa
 
 ## Invoices to try it with
 
-- **Scenario packs.** `POST /v1/sandbox/generate { pack, n, seed? }` puts realistic test invoices in the company's
+- **Scenario packs.** `POST /v1/sandbox/generate { pack, n, trap?, one?, seed? }` puts realistic test invoices in the company's
   inbox: `mixed` (a normal week with some fraud), `fraud_week` (every fraud scenario) or `month_end` (many lines,
   credit notes, foreign currency). The same seed gives the same invoices, so a run can be repeated exactly.
 - **What they are.** Fictitious suppliers (SaaS, freight, cleaning, hardware, consultants, utilities) from the
@@ -47,22 +47,24 @@ in [cloud.md, Sandbox mode](../cloud.md#sandbox-mode-the-pilot-sandbox); this pa
 ## The first steps
 
 With a pilot key a person is in at once, with no passkey: the key opens a look around (`POST /v1/auth/starter`,
-[roles.md](../security/roles.md)). The first minute then plays over the whole screen (`cloud/src/consoleOpening.ts`): the
-company's own card, ten practice invoices that come in, and what the engine did with each, read from the company's record:
-stopped with the reason, waiting for a signature, or small enough for Purser to pay once that is switched on. Nothing is
-said to be paid that is not. It can be skipped at any moment, plays once, and is under Help to see again; with less motion
-or without WebGL it is a still picture. The Welcome page (`#/welcome`) goes on from there:
+[roles.md](../security/roles.md)). The first minute then plays over the whole screen (`cloud/src/consoleOpening.ts`): what
+invoices are like without Purser, what Purser does with them, why it exists, a thank-you from who builds it, and one button.
+Its ten invoices are examples (`cloud/src/consoleExamples.ts`): nothing is made, read by Claude or paid for it, and it says so.
+It can be skipped at any moment, plays once, and is under Help to see again; with less motion or without WebGL it is a still
+picture. The Welcome page (`#/welcome`) goes on from there, one thing at a time, and nothing comes in before a press:
 
-- **Practice invoices.** Ten of them, already in when the first minute has played. Claude reads each one, and the page
-  shows the tokens it used, counted from the company's own audit log (`GET /v1/sandbox/claude`).
-- **Small ones go alone, a big one waits for Face ID.** Whoever approves switches the practice limit on with a passkey:
+- **One invoice, then one with a trap, then one to sign.** Each is asked for with a button
+  (`POST /v1/sandbox/generate { one }` or `{ trap }`) and read when it comes. The passkey is made at the one that is signed.
+  A step can be skipped. What Claude used so far, counted from the company's own audit log (`GET /v1/sandbox/claude`), is under
+  "Show everything", with the list of steps and where each invoice stands.
+- **A small one goes alone.** Whoever approves switches the practice limit on with a passkey:
   Purser then pays a practice invoice it made itself, up to EUR 500.00, at the made-up bank, at most 60 in all
   (`POST /v1/sandbox/practice-limit`, [assurance.md](../assurance.md)). The Sandbox page switches it off again. Every
   other invoice asks for the signature.
 - **Follow the money.** A paid invoice shows its whole way: the document, the checks, who signed, the bank's own
   reference and the entry in the books.
 - **What invoices cost you today.** Two questions: how many invoices, and how many hours (`POST /v1/sandbox/time`).
-  Asked just before the report, and it can be skipped.
+  Asked when the steps are done, by whoever wants to know.
 - **What it saved.** The hours saved on the invoices Purser finished, against the company's own answer, as a statement
   to download (`GET /v1/sandbox/time.pdf`). An invoice a person still had to decide on counts for less, and one that
   waits counts for nothing (`cloud/src/savings.ts`).

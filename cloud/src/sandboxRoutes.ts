@@ -23,7 +23,7 @@ import { PRACTICE_ALONE_LIMIT, PRACTICE_NOW_MAX_CENTS } from "../../src/config/p
 import { allowanceFor, claudeReadsUsed, companyClaudeOff } from "./pilotReads.js";
 import { claudeUse, readTold, savings, savedHeadline, saveTold, TimeTold, toldOf } from "./savings.js";
 import { TenantDb } from "./tenant.js";
-import { FRAUD_SCENARIOS, PACKS, pilotPack, type SandboxInvoice, trapPack } from "../../src/sandbox/generator.js";
+import { FRAUD_SCENARIOS, onePack, PACKS, pilotPack, type SandboxInvoice, trapPack } from "../../src/sandbox/generator.js";
 import { randomToken } from "./crypto.js";
 import { SubmitInvoice, submittedInvoice } from "./sandboxSubmit.js";
 
@@ -71,7 +71,7 @@ export async function inLanes<T>(items: readonly T[], lanes: number, after: (x: 
   }
   if (failed) throw (failed as { e: unknown }).e;
 }
-const Generate = z.object({ pack: z.enum(PACKS), n: z.number().int().min(1).max(GENERATE_MAX), /** One trap of this kind instead of a pack (n is not read). */ trap: z.enum(FRAUD_SCENARIOS).optional(), seed: z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/).optional() }).strict();
+const Generate = z.object({ pack: z.enum(PACKS), n: z.number().int().min(1).max(GENERATE_MAX), /** One trap of this kind instead of a pack (n is not read). */ trap: z.enum(FRAUD_SCENARIOS).optional(), /** One ordinary invoice instead of a pack (n is not read): small, or one a person signs. */ one: z.enum(["small", "big"]).optional(), seed: z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/).optional() }).strict();
 /** The typed invoice, and whether the person ticked that it is made up. */
 const ManualInvoice = z.unknown().transform((b, ctx) => {
   const { made_up, ...invoice } = (b && typeof b === "object" && !Array.isArray(b) ? b : {}) as Record<string, unknown>;
@@ -157,7 +157,7 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
       }
       return json(out.again ? 200 : 201, { invoice: out.copy, of: out.of });
     } },
-    { method: "POST", path: "/v1/sandbox/generate", summary: "A sandbox company only: generate a scenario pack of realistic test invoices into the company's inbox: { pack (mixed, fraud_week, month_end), n (1 to 25), seed? }. Deterministic from the seed (one is made and returned when none is given). Each invoice is a fictitious supplier's (SaaS, freight, cleaning, hardware, consultants, utilities; NL, DE, FR, EN; VAT 21%, 9%, 0%, reverse charge, intra-EU; credit notes, several lines, GBP and USD), rendered to a PDF watermarked SANDBOX · TEST MONEY and, mostly, the e-mail that carries it, with fraud mixed in (a changed IBAN, a lookalike supplier, a duplicate, an inflated total, an urgent pay-today e-mail). Every one is filed through the engine's inbox and checked like any invoice, and counts against the monthly quota; past it the rest are not filed. Answers { pack, seed, filed: [{ scenario, fraud, expected, invoice: { id, status, findings } }], not_filed }.", need: "ap", run: async (c) => {
+    { method: "POST", path: "/v1/sandbox/generate", summary: "A sandbox company only: generate a scenario pack of realistic test invoices into the company's inbox: { pack (mixed, fraud_week, month_end), n (1 to 25), trap? (one invoice with this trap instead), one? (small or big: one ordinary invoice instead), seed? }. Deterministic from the seed (one is made and returned when none is given). Each invoice is a fictitious supplier's (SaaS, freight, cleaning, hardware, consultants, utilities; NL, DE, FR, EN; VAT 21%, 9%, 0%, reverse charge, intra-EU; credit notes, several lines, GBP and USD), rendered to a PDF watermarked SANDBOX · TEST MONEY and, mostly, the e-mail that carries it, with fraud mixed in (a changed IBAN, a lookalike supplier, a duplicate, an inflated total, an urgent pay-today e-mail). Every one is filed through the engine's inbox and checked like any invoice, and counts against the monthly quota; past it the rest are not filed. Answers { pack, seed, filed: [{ scenario, fraud, expected, invoice: { id, status, findings } }], not_filed }.", need: "ap", run: async (c) => {
       await requireSandbox(c.env.sql, c.caller!.tenantId);
       const engine = engineOf(c);
       const b = await kit.body(c, Generate, 2_000);
@@ -166,7 +166,7 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
       const seed = b.seed ?? `s-${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
       const company = (await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [c.caller!.tenantId]))?.name ?? "Your company";
       const today = c.now.toISOString().slice(0, 10);
-      const batch = b.trap ? trapPack({ seed, trap: b.trap, today }) : pilotPack({ seed, pack: b.pack, n: b.n, today, billTo: company }, { small: PRACTICE_ALONE_LIMIT.cents, big: PRACTICE_NOW_MAX_CENTS });
+      const batch = b.trap ? trapPack({ seed, trap: b.trap, today }) : b.one ? onePack({ seed, one: b.one, today, billTo: company }, { small: PRACTICE_ALONE_LIMIT.cents }) : pilotPack({ seed, pack: b.pack, n: b.n, today, billTo: company }, { small: PRACTICE_ALONE_LIMIT.cents, big: PRACTICE_NOW_MAX_CENTS });
       type NotFiled = { key: string; reason: string; code: string };
       const outcome = new Map<SandboxInvoice, { filed: ReturnType<typeof filedView> } | { not: NotFiled }>();
       let past: PilotRefused | null = null;
