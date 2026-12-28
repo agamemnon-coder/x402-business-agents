@@ -14,7 +14,7 @@ export async function onWelcome(page: Page, o: { ten?: boolean } = {}): Promise<
   }
   // It plays once in a browser: whoever comes back with the same link lands on the page itself.
   await page.waitForSelector("#opening #po-next, #wl-now h1", { timeout: 30_000 });
-  if (await page.locator("#opening").count()) { await page.waitForSelector("#opening .po-win.in"); for (let n = 0; n < 4; n++) { await page.click("#po-next"); await page.waitForTimeout(380); } await page.waitForSelector("#opening", { state: "detached" }); }
+  if (await page.locator("#opening").count()) { await page.waitForSelector("#opening .po-win.in"); for (let n = 0; n < 4 && await page.locator("#po-next").count(); n++) { await page.click("#po-next", { timeout: 3_000 }).catch(() => undefined); await page.waitForTimeout(380); } await page.waitForSelector("#opening", { state: "detached" }); }
   await page.waitForSelector("#wl-now h1", { timeout: 30_000 });
   if (o.ten !== false) await tenInvoices(page);
   if (await page.locator("dialog.pkdlg").count()) throw new Error("a passkey was asked before the first step that needs one");
