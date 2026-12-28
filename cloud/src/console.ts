@@ -847,12 +847,12 @@ function startView(q){
   ${/* Each stage in a fresh block, so it fades in (CSS only, off for those who ask for less motion). */""}
   const body=el('div','');const stageOf=(kids)=>body.replaceChildren(el('div','stage',kids));
   ${/* Set up already, and here again by the same link: the way to the log-in page. */""}
-  const login=()=>el('p','hint keep',[t('cs.have_passkey')+' ',siLink(t('cs.log_in'),'#/sign-in')]);
+  let way=null;const login=()=>way=el('p','hint keep',[t('cs.have_passkey')+' ',siLink(t('cs.log_in'),'#/sign-in')]);
   ${/* A key that opens nothing (28 Dec 2026): most often one that was used, by the very person who has the passkey now. So the way in stands under it. */""}
   ${/* Somebody who comes in with the link of their invite (28 Dec 2026) has nothing to set up: a welcome, the terms, one button. The key's
      field and the three steps come back only when the key does not open. */""}
   const invited=()=>{const h=box.querySelector('h1'),l=h&&h.nextElementSibling,g=$('#start-go');box.classList.add('given');const st=box.querySelector('.st-state');if(st)st.textContent=inLang(['Ready','Klaar']);if(h)h.textContent=inLang(['Welcome to your pilot','Welkom bij je pilot']);if(l)l.textContent=inLang(['A company of your own to try Purser with. Test money only: nothing you do here pays anyone.','Een eigen bedrijf om Purser mee te proberen. Alleen testgeld: niets wat je hier doet betaalt iemand.']);if(g)g.textContent=inLang(['Open my pilot','Open mijn pilot'])};
-  const deadKey=()=>{box.classList.remove('given');const a=siLink(t('cs.log_in'),'#/sign-in');a.className='btn primary';a.id='start-login';${/* Logged in at another company in this tab: out there first, or the page would show that one. */""}if(S)a.onclick=(e)=>{e.preventDefault();switchTo('#/sign-in',inv&&inv.c)};status.replaceChildren(note(t('cs.starter_bad'),'bad'),a)};
+  const deadKey=()=>{box.classList.remove('given');const a=siLink(t('cs.log_in'),'#/sign-in');a.className='btn primary';a.id='start-login';if(way)way.remove();${/* Logged in at another company in this tab: out there first, or the page would show that one. */""}if(S)a.onclick=(e)=>{e.preventDefault();switchTo('#/sign-in',inv&&inv.c)};status.replaceChildren(note(t('cs.starter_bad'),'bad'),a)};
   function stage1(){
     draw(1);
     const k=el('input','field');k.type='password';k.placeholder='pck_…';k.autocomplete='off';k.id='start-key';

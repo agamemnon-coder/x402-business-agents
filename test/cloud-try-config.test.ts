@@ -77,9 +77,9 @@ describe("the engine's deployment of its own on test money (cloud/wrangler.try.j
       "placement.mode": [undefined, "targeted"],
       "placement.region": [undefined, "aws:eu-central-1"],
       // /try's live FX quote (14 Nov): the kit11 Worker's named entrypoint, which holds the Airwallex sandbox key; no key here.
-      "services.1.binding": [undefined, "AWX_FX"],
-      "services.1.service": [undefined, "kit11"],
-      "services.1.entrypoint": [undefined, "AwxFx"],
+      // 28 Dec 2026: the product alone reads who asked for a pilot (PILOT_INBOX); a visitor's site never does.
+      "services.1.binding": ["PILOT_INBOX", "AWX_FX"],
+      "services.1.entrypoint": ["PilotInbox", "AwxFx"],
       // The live Airwallex tab (14 Nov): the site Worker's read-only sandbox gateway, a named entrypoint; no key here.
       "services.2.binding": [undefined, "AWX_READ"],
       "services.2.service": [undefined, "kit11"],

@@ -98,7 +98,7 @@ describe("past the day's number", () => {
     await w.send("198.51.100.4");
     await w.send("198.51.100.5");
     expect(w.notices.slice(before)).toHaveLength(1);
-    expect(w.tries.at(-1)).toMatchObject({ subject: `Pilot form: more than ${DAY_CAP} requests in a day`, text: expect.stringMatching(/no confirmation e-mail[\s\S]*\/inbox/) });
+    expect(w.tries.at(-1)).toMatchObject({ subject: `Pilot form: more than ${DAY_CAP} requests in a day`, text: expect.stringMatching(/no confirmation e-mail[\s\S]*\/platform\?tab=asks/) });
     expect(JSON.stringify(w.tries.at(-1))).not.toMatch(/PR-|@|198\.51/);
     // What the visitor reads promises a reply, not a mail that is not sent.
     for (const a of said) { expect(a.status).toBe(201); expect(a.text).toMatch(/reply within/); expect(a.text).not.toMatch(/confirmation|sent you|your inbox/i); }

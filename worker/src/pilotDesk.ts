@@ -118,6 +118,11 @@ export const RATE_WINDOW_MS = 10 * 60 * 1000;
 export const RATE_MAX = 5;
 /** Requests one e-mail address may store in a day. */
 export const PER_EMAIL_DAY = 3;
+/**
+ * The same for the owner's own address (28 Dec 2026, the owner: "so that I can always request things"), which may also ask
+ * again while a request of theirs stands. Not without end: whoever knows the address could fill the mailbox from here.
+ */
+export const OWNER_EMAIL_DAY = 20;
 /** Requests one network address may store in a day (an office behind one address too), and one IPv6 /48 together. */
 export const ADDRESS_DAY = 10;
 export const NETWORK_DAY = 30;
@@ -135,6 +140,8 @@ export const DAY_CEILING = 1_000;
 const FULL_TOLD = "day-full", FULL_FAILED = "full-failed";
 export const IDEM_WINDOW_MS = 10 * 60 * 1000;
 export const FAILS_MAX = 20;
+/** The longest one form may take: its mail is waited for ten seconds (CONFIRM_TIMEOUT_MS). */
+const TURN_MS = 20_000;
 /** Presses and openings of the link in the mail, for one network address in the rate window. */
 export const CONFIRMS_MAX = 30;
 /** Where the link in the mail leads: the site itself, never the address a request came in on. */
@@ -180,6 +187,8 @@ export interface PilotOptions {
   botCheck?: boolean;
   /** The confirmation to the visitor (./pilotMail.ts pilotConfirm); missing or null: none is sent. */
   confirm?: PilotConfirmSend | null;
+  /** The owner's own address (the secret PILOT_EMAIL_TO): it may ask as often as it likes (OWNER_EMAIL_DAY). */
+  owner?: string;
   /** Whether a domain takes mail (./mailDomain.ts): false only when it surely does not. Unset: not asked. */
   takesMail?: (domain: string) => Promise<boolean | null>;
   /**
@@ -620,12 +629,14 @@ export class PilotDesk {
     return this.oneAtATime(checked.ok ? addressOf(checked.value.email) : crypto.randomUUID(), () => this.take(req, body, checked, form, refuse));
   }
 
-  private readonly turns = new Map<string, Promise<unknown>>();
+  /** Which addresses are being handled now, and since when: a time, never a promise of another request, which would hang here when that visitor left. */
+  private readonly turns = new Map<string, number>();
   private async oneAtATime<T>(key: string, run: () => Promise<T>): Promise<T> {
-    while (this.turns.has(key)) await this.turns.get(key)!.catch(() => undefined);
-    const mine = run();
+    // A turn that was never given back (the visitor closed the page) is over after TURN_MS.
+    while (Date.now() - (this.turns.get(key) ?? 0) < TURN_MS) await new Promise((r) => setTimeout(r, 50));
+    const mine = Date.now();
     this.turns.set(key, mine);
-    try { return await mine; } finally { this.turns.delete(key); }
+    try { return await run(); } finally { if (this.turns.get(key) === mine) this.turns.delete(key); }
   }
 
   /** A form that came in whole: the limits, the bot check, the address, and then stored or not. */
@@ -641,7 +652,8 @@ export class PilotDesk {
     // Ten minutes in the store: a keyed fingerprint where there is a key, so a copy cannot be tested against a guess.
     const same = fields === null ? null : `h:${(await this.sealer.fingerprints(fields, "same request"))[0] ?? await sha256Hex(fields)}`;
     // The page's own key stands only for what cannot be compared: sent again under it with more filled in is new too.
-    const seen = same ?? given;
+    // The owner tries the form as often as they like: only a double click on one page is still the same request.
+    const own = !!sent && this.isOwner(sent.email), seen = own ? given : same ?? given;
     if (seen) {
       const hit = this.sql.exec("SELECT ref FROM pilot_idem WHERE idem_key = ? AND at > ?", seen, at - IDEM_WINDOW_MS).toArray()[0] as { ref: string } | undefined;
       if (hit && this.sql.exec("SELECT 1 FROM pilot_requests WHERE ref = ?", hit.ref).toArray().length) return this.received(hit.ref, 200, form);
@@ -668,7 +680,7 @@ export class PilotDesk {
     if (early) return refuse(429, early === "files" ? NO_FILE : SENT);
     // Mails to one address in a day, whoever asks: a stranger's address cannot be filled from here.
     const mine = `day-mail:${(await this.sealer.fingerprints(addressOf(v.email), "email"))[0] ?? await sha256Hex(addressOf(v.email))}`;
-    if ((this.o.confirm ? this.count(mine) : (await this.refsOf(v.email, at - DAY_MS)).length) >= PER_EMAIL_DAY) return refuse(429, "this e-mail address has sent its requests for today; we will answer those");
+    if ((this.o.confirm ? this.count(mine) : (await this.refsOf(v.email, at - DAY_MS)).length) >= (own ? OWNER_EMAIL_DAY : PER_EMAIL_DAY)) return refuse(429, "this e-mail address has sent its requests for today; we will answer those");
     // The bot check (./pilotPow.ts): a solved, signed, fresh challenge, used once; before anything is stored.
     if (this.o.botCheck) {
       const v = await checkPow(await this.powKey(), body.pow, at);
@@ -689,7 +701,7 @@ export class PilotDesk {
     }
     // One request for each address. One that stands is not stored again: its owner gets a mail that says so, and whoever
     // typed the address here learns nothing, since the answer is the same. One never confirmed makes room for the new one.
-    const had = await this.refsOf(v.email), open = (x: string) => this.waits(x), stands = had.find((x) => !open(x));
+    const had = await this.refsOf(v.email), open = (x: string) => this.waits(x), stands = own ? undefined : had.find((x) => !open(x));
     if (stands && this.o.confirm && !quiet) {
       this.sql.exec("INSERT INTO hits (ip, at) VALUES (?, ?)", mine, at);
       const d = await this.o.confirm(v.email, stands, PILOT_REPLY_WORKING_DAYS, undefined, { again: true }).catch(() => ({ ok: false, error: "send failed" }));
@@ -716,12 +728,14 @@ export class PilotDesk {
     return this.received(ref, 201, form, mailed, wait);
   }
 
+  /** Whether this is the owner's own address, from the secret their notices go to: never written in the code. */
+  private isOwner(email: string): boolean { return !!this.o.owner && addressOf(email) === addressOf(this.o.owner); }
   /** Whether this request still waits for its address to be confirmed. */
   private waits(ref: string): boolean { return this.sql.exec("SELECT 1 FROM pilot_verify WHERE ref = ? AND confirmed_at IS NULL", ref).toArray().length > 0; }
   /** What the button in the mail carries: made from the request and its address with this desk's own secret, stored nowhere. */
   private async proofOf(ref: string, email: string): Promise<string> {
     const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(`purser/pilot-confirm/v1:${this.o.adminToken}`), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-    return [...new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(`${ref}|${addressOf(email)}`)))].slice(0, 20).map((b) => b.toString(16).padStart(2, "0")).join("");
+    return [...new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(`${ref}|${addressOf(email)}`)))].map((b) => b.toString(16).padStart(2, "0")).join("");
   }
   /**
    * The link in the mail. Opening it (GET) only shows the button, since mail scanners open every link by themselves; the
@@ -733,7 +747,7 @@ export class PilotDesk {
     this.sql.exec("INSERT INTO hits (ip, at) VALUES (?, ?)", ip, this.now().getTime());
     const given = press ? new URLSearchParams((await cappedText(req, 2_000)) ?? "") : url.searchParams, ref = given.get("r") ?? "", t = given.get("t") ?? "";
     const dead = () => confirmPage(404, "This link does not work any more", ["It was already replaced by a newer mail, or the request was deleted.", "You can ask for a pilot again."], null, { href: "/business", words: "Ask for a pilot" });
-    if (!/^PR-[A-Z0-9]{10}$/.test(ref) || !/^[0-9a-f]{40}$/.test(t) || !this.sql.exec("SELECT 1 FROM pilot_requests WHERE ref = ?", ref).toArray().length) return dead();
+    if (!/^PR-[A-Z0-9]{10}$/.test(ref) || !/^[0-9a-f]{64}$/.test(t) || !this.sql.exec("SELECT 1 FROM pilot_requests WHERE ref = ?", ref).toArray().length) return dead();
     if (!(await sameSecret(t, await this.proofOf(ref, (await this.whoOf(ref)).email)))) return dead();
     if (!press && this.waits(ref)) return confirmPage(200, "Is this your e-mail address?", ["Press the button, and your request for a pilot of Purser is in."], { r: ref, t });
     const now = this.now().getTime(), first = this.waits(ref);

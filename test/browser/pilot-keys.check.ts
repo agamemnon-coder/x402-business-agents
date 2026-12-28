@@ -35,9 +35,11 @@ const env: CloudEnv = {
   asset: async (path) => (path === "/assets/pdfjs.mjs" ? new Response(readFileSync(fileURLToPath(import.meta.resolve("unpdf/pdfjs")))) : path === "/assets/inter.woff2" ? new Response(readFileSync("src/ui/inter.woff2"), { headers: { "content-type": "font/woff2" } }) : null),
 };
 // The website's own desk behind the link the Workers use (worker/src/pilotInbox.ts): real requests, a stand-in for the mail service.
-let mailTook: string | null = null, deskAway = false, from = 0;
+let mailTook: string | null = null, deskAway = false, from = 0, button = "";
+/** The press on the button in the last mail, by the person who got it. */
+const press = async () => { const u = new URL(button); return (await desk.fetch(new Request(`${SITE}${u.pathname}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: u.search.slice(1) }))).status; };
 const SITE = "https://site.example", DESK_KEY = "d".repeat(40);
-const desk = new PilotDesk(sqlOver(new Database(":memory:")), { adminToken: "relay", inboxKey: DESK_KEY, log: () => {}, channels: { channels: ["email"], problems: [] }, confirm: async () => ({ channel: "email", ok: !mailTook, status: 0, error: mailTook }) });
+const desk = new PilotDesk(sqlOver(new Database(":memory:")), { adminToken: "relay", inboxKey: DESK_KEY, log: () => {}, channels: { channels: ["email"], problems: [] }, confirm: async (_to, _ref, _days, _pass, more) => { button = more?.link ?? ""; return { channel: "email", ok: !mailTook, status: 0, error: mailTook }; } });
 env.pilotInbox = { ask: async (a) => { if (deskAway) throw new Error("away"); return askDesk((r) => desk.fetch(r), DESK_KEY, a); } };
 const asks = async (body: object): Promise<string> => ((await (await desk.fetch(new Request(`${SITE}/api/pilot-request`, { method: "POST", headers: { "content-type": "application/json", origin: SITE, "cf-connecting-ip": `198.51.100.${++from}` }, body: JSON.stringify(body) }))).json()) as { reference: string }).reference;
 env.engine = nodeEngines({ sql: env.sql, blobs: env.blobs, rpId: "localhost", origin: ORIGIN });
@@ -184,11 +186,13 @@ try {
   await A.page.selectOption("#nt-pilot", { index: 2 }); ok(await A.page.locator(".nt-i").count() === 1, "one pilot's notes, chosen by name");
   // Who asked for a pilot, in the page itself (28 Dec 2026): nobody yet, three requests, one let in, one deleted.
   await A.page.click("#pk-tab-asks"); ok(/Nobody asked yet/.test(await A.page.innerText("#pk-part-asks")), "no request yet: said so");
-  const [ada, bo] = [await asks({ name: "Ada Jansen", email: "ada@northwind.example", residence: "Utrecht", comments: "We get about 80 invoices a month.\n<img src=x onerror=alert(1)>", invoice: { name: "sample.pdf", data: Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF").toString("base64") } }), await asks({ name: "Bo de Wit", email: "bo@bakery.example" })];
+  const ada = await asks({ name: "Ada Jansen", email: "ada@northwind.example", residence: "Utrecht", comments: "We get about 80 invoices a month.\n<img src=x onerror=alert(1)>", invoice: { name: "sample.pdf", data: Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF").toString("base64") } }); await press(); const bo = await asks({ name: "Bo de Wit", email: "bo@bakery.example" }); await press();
   mailTook = "E_RECIPIENT_PLAN_RESTRICTED"; await asks({ name: "Win Prizes", email: "win@prizes.example" }); mailTook = null;
-  await A.page.click("#pa-again"); await A.page.waitForSelector(".pa-i:nth-child(3)", { timeout: 20_000 });
+  await A.page.click("#pa-again"); await A.page.waitForSelector(".pa-i:nth-child(2)", { timeout: 20_000 });
   const card = (ref: string) => A.page.locator(`.pa-i[data-ref="${ref}"]`);
-  ok((await A.page.innerText("#pk-tab-asks")).replace(/\s+/g, " ").trim() === "Requests 3", "the tab counts the new ones");
+  ok((await A.page.innerText("#pk-tab-asks")).replace(/\s+/g, " ").trim() === "Requests 2" && await A.page.locator(".pa-i").count() === 2, "the tab counts the new ones: an address nobody confirmed is not among them");
+  await A.page.locator(".nt-k button", { hasText: "Not confirmed yet" }).click(); ok(await A.page.locator(".pa-i").count() === 1 && /did not press the button/.test(await A.page.locator(".pa-i").innerText()), "that one stands apart, and says why"); await look(A.page, "9a-not-confirmed");
+  await A.page.locator("#pk-part-asks .nt-k button", { hasText: "All" }).click();
   ok(/handed to the mail service/.test(await card(ada).innerText()) && await A.page.locator(".pa-m.no", { hasText: "only mails addresses you verified yourself" }).count() === 1, "each says whether its confirmation left, and why not");
   ok(await A.page.locator(".pa-i img[onerror]").count() === 0 && /<img src=x/.test(await card(ada).innerText()), "what they typed is text");
   await look(A.page, "9-asks", true);

@@ -23,7 +23,7 @@ const binding = (fail?: { code: string }) => {
 };
 const NOTICE: Notice = { id: "pilot:PX-1", key: "pilot", kind: "info", at: "2026-12-15T09:00:00.000Z", subject: "Purser pilot request PX-1", text: "Name: Ada" };
 /** The one link in a mail that confirms the address. */
-const linkIn = (m: { text: string }): string => /https:\/\/purseragent\.com\/api\/pilot-confirm\?r=PR-[A-Z0-9]{10}&t=[0-9a-f]{40}/.exec(m.text)![0];
+const linkIn = (m: { text: string }): string => /https:\/\/purseragent\.com\/api\/pilot-confirm\?r=PR-[A-Z0-9]{10}&t=[0-9a-f]{64}/.exec(m.text)![0];
 const noFetch = async () => { throw new Error("no network in tests"); };
 
 describe("the pilot request by e-mail", () => {
@@ -190,7 +190,7 @@ describe("the confirmation to the visitor", () => {
     });
     it("a made-up link, one of another request, and one with another address in it open nothing; and not for ever from one address", async () => {
       const w = world(); await w.ada(); await post(w.d, { name: "Bo", email: "bo@bakery.example" }, "198.51.100.91");
-      const [a, b] = w.sent.map((m) => new URL(linkIn(m)).searchParams), bad = [`?r=${a!.get("r")}&t=${b!.get("t")}`, `?r=${a!.get("r")}&t=${"0".repeat(40)}`, `?r=PR-ABCDEFGHJK&t=${a!.get("t")}`, "?r=&t=", `?r=${a!.get("r")}`];
+      const [a, b] = w.sent.map((m) => new URL(linkIn(m)).searchParams), bad = [`?r=${a!.get("r")}&t=${b!.get("t")}`, `?r=${a!.get("r")}&t=${"0".repeat(64)}`, `?r=PR-ABCDEFGHJK&t=${a!.get("t")}`, "?r=&t=", `?r=${a!.get("r")}`];
       for (const q of bad) for (const m of ["GET", "POST"]) expect((await w.at(q, m)).status, `${m} ${q}`).toBe(404);
       expect(w.told()).toBe(0); expect((await w.rows()).every((r) => r.unconfirmed)).toBe(true);
       let last = 0; for (let i = 0; i < 40; i++) last = (await w.at(bad[1]!, "POST")).status; expect(last).toBe(429);
@@ -206,6 +206,13 @@ describe("the confirmation to the visitor", () => {
       await w.ada({ comments: "with more" }, "203.0.113.10"); expect(await w.rows()).toHaveLength(1); expect((await w.at(old, "POST")).status).toBe(404);
       await w.ada({ comments: "and more" }, "203.0.113.11"); expect((await w.ada({ comments: "once more" }, "203.0.113.12")).status).toBe(429); expect(w.sent).toHaveLength(3);
       expect((await w.at(new URL(linkIn(w.sent[2]!)).search, "POST")).status).toBe(200);
+    });
+    it("the owner's own address may ask again and again, a new button each time; nobody else's, and not without end", async () => {
+      const w = world({ owner: ` ${OWNER.toUpperCase()} `.trim() }), mine = (i: number) => post(w.d, { name: "Owner", email: OWNER, idempotency_key: `owner_key_${String(i).padStart(10, "0")}` }, `203.0.113.${100 + i}`), asks = () => w.sent.filter((m) => m.to === OWNER && m.text.includes("/api/pilot-confirm?"));
+      for (let i = 0; i < 6; i++) { expect((await mine(i)).status, `time ${i}`).toBe(201); expect(asks()).toHaveLength(i + 1); expect((await w.at(new URL(linkIn(asks().at(-1)!)).search, "POST")).status).toBe(200); }
+      expect(await w.rows()).toHaveLength(6); expect((await mine(5)).status, "a double click on one page").toBe(200); expect(asks()).toHaveLength(6);
+      let last = 0; for (let i = 6; i < 40 && last !== 429; i++) last = (await mine(i)).status; expect(last).toBe(429); expect(asks().length).toBeLessThanOrEqual(20);
+      for (let i = 0; i < 2; i++) await w.ada({ comments: `${i}` }, `203.0.113.${200 + i}`); expect((await w.rows()).filter((r) => r.name === "Ada Jansen")).toHaveLength(1);
     });
     it("two at the same moment are one", async () => {
       const w = world(); await Promise.all([w.ada({ comments: "a" }), w.ada({ comments: "b" }, "203.0.113.13")]); expect(await w.rows()).toHaveLength(1);
