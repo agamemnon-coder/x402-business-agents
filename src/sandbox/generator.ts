@@ -419,16 +419,21 @@ export function trapPack(o: { seed: string; trap: (typeof FRAUD_SCENARIOS)[numbe
   return [first, build(r, "duplicate", 1, at, [first])];
 }
 
+/** The most a practice invoice to sign comes to (cents): what a practice payment may be (src/config/practice.ts PRACTICE_NOW_MAX_CENTS). */
+const MOST_BIG = 250_000;
 /**
  * One invoice with nothing wrong in it (28 Dec 2026, the owner: "we need to start slowly, people want to try for themselves"):
  * the first steps bring in one at a time. small: at most `small` cents, what Purser may pay alone under the practice limit;
- * big: above it, so a person signs. Of the supplier on file, payable at once. Deterministic from the seed.
+ * big: above it, so a person signs. Of the supplier on file, payable at once. Its amount
+ * varies widely, so that a second and a third are not taken for a copy of the first. Deterministic from the seed.
  */
 export function onePack(o: { seed: string; one: "small" | "big"; today: string; billTo?: string }, caps: { small: number }): SandboxInvoice[] {
   const r = rng(`${o.seed}|one|${o.one}|${o.today}`), at = { seed: o.seed, pack: "mixed" as const, today: o.today, ...(o.billTo ? { billTo: o.billTo } : {}) }, items = ON_FILE_BERGTEX.items;
-  const line = (k: number): Line => ({ description: items[k]!.description, qty: 1, unitCents: Math.round(items[k]!.unitCents * (0.97 + r() * 0.06)) });
-  const inv: SandboxInvoice = { ...invoiceFrom(r, ON_FILE_BERGTEX, 0, at, 1), scenario: o.one === "big" ? "multi_line" : "clean", lines: o.one === "big" ? [line(0), line(1)] : [line(pick(r, [0, 1]))] };
-  if (o.one === "big" ? totalOf(inv) <= caps.small : totalOf(inv) > caps.small) throw new Error(`no ${o.one} practice invoice around ${caps.small} cents`);
+  const line = (k: number): Line => ({ description: items[k]!.description, qty: 1, unitCents: Math.round(items[k]!.unitCents * (0.62 + r() * 0.52)) });
+  const inv: SandboxInvoice = { ...invoiceFrom(r, ON_FILE_BERGTEX, 0, at, 1), scenario: o.one === "big" ? "multi_line" : "clean", lines: o.one === "big" ? [line(0), line(1), line(2)] : [line(pick(r, [0, 1]))] };
+  // The big one is never near the limit: at its lowest the lines come to less, so whole rolls are added until it is well above.
+  while (o.one === "big" && totalOf(inv) < caps.small + 10_000) inv.lines[0] = { ...inv.lines[0]!, qty: inv.lines[0]!.qty + 1 };
+  if (o.one === "big" ? totalOf(inv) > MOST_BIG : totalOf(inv) > caps.small) throw new Error(`no ${o.one} practice invoice around ${caps.small} cents`);
   return [inv];
 }
 

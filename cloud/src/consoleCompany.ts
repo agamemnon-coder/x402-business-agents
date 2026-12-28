@@ -294,6 +294,8 @@ function feedbackFab(){let b=$('#fbfab');const on=!!(S&&ME&&!ME.demo&&inSandbox(
   b=el('button','',[cwm('fbx_open')]);b.id='fbfab';b.type='button';b.setAttribute('aria-haspopup','dialog');b.onclick=()=>openFb();const m=$('#helpmenu');if(m)m.prepend(b)}
 function fbPage(){const h=String(location.hash||'#/').toLowerCase().split('?')[0].replace(/[^#a-z0-9/_-]/g,'').slice(0,62);return /^#\/[a-z0-9/_-]{0,60}$/.test(h)?h:'#/'}
 ${/* what: a kind of note (bug, idea, question), the tab with what was sent (mine) or the questions (ask); nothing: report. */""}
+${/* What was typed and not sent, kept while the page is open: closing the window or choosing another button never loses it. */""}
+let fbDraft='';
 function openFb(what){const old=$('#fbpanel');if(old){if(!what){const f=old.querySelector('textarea');if(f)f.focus();return}old.remove()}
   const page=fbPage();
   ${/* Three tabs: report something, ask Purser's agent about this company's own records, and the notes sent so far. */""}
@@ -310,10 +312,10 @@ function closeFb(){const p=$('#fbpanel');if(p)p.remove();const b=$('#helpbtn');i
 function fbReport(page,what){
   let kind=FB_KINDS.includes(what)?what:'bug';const seg=el('div','fb-kinds');seg.setAttribute('role','group');seg.setAttribute('aria-label',cwm('fbx_t_report'));
   for(const k of FB_KINDS){const x=el('button','',[ic(FB_ICONS[k]),cwm('fbx_k_'+k)]);x.type='button';x.dataset.kind=k;x.setAttribute('aria-pressed',String(k===kind));x.onclick=()=>{kind=k;for(const y of seg.children)y.setAttribute('aria-pressed',String(y===x))};seg.append(x)}
-  const ta=el('textarea','');ta.id='fbx-text';ta.maxLength=2000;ta.rows=4;ta.placeholder=cwm('fbx_ph');ta.setAttribute('aria-label',cwm('fbx_t_report'));
+  const ta=el('textarea','');ta.id='fbx-text';ta.maxLength=2000;ta.rows=4;ta.placeholder=cwm('fbx_ph');ta.setAttribute('aria-label',cwm('fbx_t_report'));ta.value=fbDraft;ta.oninput=()=>{fbDraft=ta.value};
   const out=el('div','');out.setAttribute('role','status');const send=btn(cwm('fbx_send'),'primary','check');send.id='fbx-send';
   send.onclick=async()=>{const text=ta.value.trim();if(!text){ta.focus();return}send.disabled=true;out.replaceChildren();
-    try{await api('/v1/feedback',{method:'POST',body:{text,kind,page}});ta.value='';out.replaceChildren(note(cwm('fbx_thanks'),'ok'))}
+    try{await api('/v1/feedback',{method:'POST',body:{text,kind,page}});ta.value=fbDraft='';out.replaceChildren(note(cwm('fbx_thanks'),'ok'))}
     catch(e){if(e instanceof Expired)throw e;out.replaceChildren(note(cwm('fbx_fail')+(e&&e.message?e.message:''),'bad'))}finally{send.disabled=false}};
   return {node:el('div','fb-pane',[seg,ta,el('div','fb-foot',[el('span','fb-page',[ic('link-2'),page]),send]),out]),open:()=>ta.focus()}}
 ${/* Ask Purser about this company (POST /v1/ask/company): an agent with read-only tools over this company's records only, */""}
@@ -350,7 +352,7 @@ function fbCheck(){
 ${/* The notes this company sent (GET /v1/feedback): newest first, its own only. */""}
 function fbMine(){const list=el('div','fb-mine');
   return {node:el('div','fb-pane',[list]),open:async()=>{list.replaceChildren(el('p','sub',cwm('fbx_loading')));
-    try{const j=await api('/v1/feedback');const items=j.items||[];
+    try{const j=await api('/v1/feedback');const items=(j.items||[]).filter((f)=>!/^\[(?:answer|count)\b/.test(String(f.text||'')));
       list.replaceChildren(items.length?el('ul','fb-ml',items.map((f)=>{const m=/^\[(bug|idea|question)(?: · ([^\]]*))?\] ([\s\S]*)$/.exec(String(f.text||''));const k=m?m[1]:null;
       return el('li','fb-mi',[el('div','fb-mh',[k?el('span','fb-kind k-'+k,[ic(FB_ICONS[k]),cwm('fbx_k_'+k)]):null,el('span','sub',f.at?stamp(f.at):'')]),el('p','pffb-t',m?m[3]:String(f.text||''))])})):el('p','sub fb-empty',cwm('fbx_mine_none')))}
     catch(e){if(e instanceof Expired)throw e;list.replaceChildren(note(e&&e.message?e.message:'','bad'))}}}}

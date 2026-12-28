@@ -1923,7 +1923,7 @@ paths:
       operationId: postV1AdminSigninMail
       tags:
         - Platform
-      summary: "The platform owner's second way in (27 Dec 2026): mails a one-time code to the one address in this deployment's configuration, never to one from the request, at most four an hour from one network (an IPv6 /64 counts as one), and twenty from all networks no admin logged in from before. Answers { challenge_id, expires_at }, the same whether a mail went out or not; ten minutes."
+      summary: "The platform owner's second way in (27 Dec 2026): mails a one-time code to the one address in this deployment's configuration, never to one from the request, at most four an hour from one network (an IPv6 /64 counts as one), and twenty an hour and fifteen a day from all networks no admin logged in from before. Answers { challenge_id, expires_at }, the same whether a mail went out or not; ten minutes."
       security: []
       x-purser-needs: public
       x-internal: true

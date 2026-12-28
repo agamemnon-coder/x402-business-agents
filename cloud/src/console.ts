@@ -1154,7 +1154,7 @@ function uploadRow(o){
       const open=()=>{const a=el('a','',t('cs.eng.open_invoice'));a.href='#/invoices/'+encodeURIComponent(inv.id);return a};
       if(r.kind==='duplicate_document'){said.replaceChildren(el('p','note-info',[t('cs.eng.duplicate'),inv?' ':null,inv?open():null]));return}
       const s=await fed(r);engineStale();
-      await o.filed();
+      await o.filed(inv);
       said.replaceChildren(note(inv?t('cs.eng.filed',{id:inv.id}):t('cs.eng.filed_other'),'ok'));
       if(s&&s.error)said.append(note(s.error,'bad'));if(r.hidden)said.append(note(r.hidden[L.lang],'info'));
     }catch(e){if(!(e instanceof Expired)){said.replaceChildren(note(e.message,'bad'));if(e.status===422)said.append(stoppedLink())}}

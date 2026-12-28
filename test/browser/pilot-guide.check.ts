@@ -106,6 +106,18 @@ try {
     await page.click("#tr-next"); await page.waitForSelector("#wl-get"); await look(page, "d-start", true); ok(made1.length === 0, "and still nothing was made");
     await page.click("#wl-get"); await page.waitForSelector("#wl-next", { timeout: 30_000 }); await page.click("#wl-next"); await page.click("#wl-more > summary"); await look(page, "d-steps", true);
     ok((await page.locator(".hu-steps li").count()) === 5 && (await page.locator(".hu-steps li.done").count()) === 1, "five steps by name, the done one ticked");
+    // Pressed again after an answer that was lost, or while it is still on its way elsewhere: the same invoice, never a second.
+    const count = async () => (await page.evaluate("api('/v1/engine/invoices').then((r)=>r.items.length)")) as number;
+    await page.route("**/v1/sandbox/generate", async (r) => { await r.fetch(); await r.abort(); }, { times: 1 }); await page.click("#wl-held-in"); await page.waitForSelector("#wl-now .note-bad"); await page.click("#wl-held-in"); await page.waitForSelector("a#wl-held", { timeout: 30_000 });
+    ok(await count() === 2, "an answer that was lost costs no second invoice");
+    // Skipped is not done: no tick, still in the list, and the end does not say it was seen.
+    for (const k of ["held", "sign", "small", "own"]) { await page.waitForSelector(`#wl-${k}-step.now`, { state: "attached" }); await page.click("#wl-skip1"); }
+    await page.waitForSelector(".wl-all"); const end = await page.innerText("#wl-now"); await look(page, "d-skipped", true);
+    ok(/You skipped a step/.test(end) && !/You saw it read/.test(end) && await page.locator(".hu-steps li.done").count() === 1 && await page.locator(".hu-steps li button").count() === 4 && /1 of 5/.test(await page.innerText(".hu-sh")), `skipped steps stay open: ${end.replace(/\s+/g, " ").slice(0, 160)}`);
+    await page.click("#wl-held-step button"); await page.waitForSelector("a#wl-held"); ok(true, "and one is picked again from the list");
+    // A note that was typed is never lost: not by Escape, not by another button.
+    await page.goto(`${ORIGIN}/#/pilot`); await page.click("#hu-bug"); await page.fill("#fbx-text", "A long story"); await page.keyboard.press("Escape"); await page.click("#hu-idea");
+    ok(await page.inputValue("#fbx-text") === "A long story" && await page.locator('.fb-kinds [aria-pressed="true"]').innerText() === "Idea", "what was typed is still there, as an idea now"); await page.fill("#fbx-text", ""); await page.keyboard.press("Escape");
   } else { await page.goto(`${ORIGIN}/login`); await page.fill("#pilot-key", made.api_key); await page.press("#pilot-key", "Enter"); await onWelcome(page); await page.waitForSelector("#wl-held-step.now", { state: "attached", timeout: 60_000 }); }
   if (PART !== "film") {
   await page.goto(`${ORIGIN}/#/pilot`); await page.waitForSelector("#hu-bug"); await look(page, "e-pilot", true);

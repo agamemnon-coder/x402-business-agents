@@ -29,7 +29,7 @@ describe("the first steps of a sandbox company", () => {
     }
   });
 
-  it("counts a step from what happened, never from having opened the page; a step skipped is a person's own word", () => {
+  it("counts a step from what happened, never from having opened the page or skipped the step", () => {
     const none = { items: [], alone: 0, signed: 0, marks: { held: true, own: true } };
     expect(Object.values(stepsDone(none))).toEqual([false, false, false, false, false]);
     const got = { items: [{}, {}], alone: 0, signed: 0, marks: {} };
@@ -40,9 +40,8 @@ describe("the first steps of a sandbox company", () => {
     expect(stepsDone({ ...got, marks: { own: true } })).toMatchObject({ own: false });
     expect(stepsDone({ ...got, items: [{}, { own: true }] })).toMatchObject({ own: false });
     expect(stepsDone({ ...got, items: [{}, { own: true }], marks: { own: true } })).toMatchObject({ own: true });
-    // Skipped: that step only, and never the first one, which is what the others stand on.
-    for (const k of ["held", "sign", "small", "own"]) expect(stepsDone({ ...got, marks: { [`no_${k}`]: true } })).toEqual({ get: true, held: false, sign: false, small: false, own: false, [k]: true });
-    expect(stepsDone({ ...none, marks: { no_get: true } })).toMatchObject({ get: false });
+    // Skipped is not done: no tick, no count; it is only not asked again by itself (wlNext), and stays in the list.
+    for (const k of ["held", "sign", "small", "own"]) expect(stepsDone({ ...got, marks: { [`no_${k}`]: true } })).toEqual({ get: true, held: false, sign: false, small: false, own: false });
     // The page holds this very text, whatever built it.
     expect(page).toContain(`const stepsDone=${STEPS_DONE_JS};`);
   });
@@ -52,7 +51,7 @@ describe("the first steps of a sandbox company", () => {
     // The one call that makes an invoice on this page stands in a button's own handler, and asks for one.
     const calls = [...WELCOME_JS.matchAll(/\/v1\/sandbox\/generate'[^}]*\}/g)].map((m) => m[0]);
     expect(calls).toHaveLength(1); expect(calls[0]).toContain("n:1");
-    expect(WELCOME_JS).toMatch(/b\.onclick=async\(\)=>\{[^\n]*\n\s*try\{const r=await api\('\/v1\/sandbox\/generate'/);
+    expect(WELCOME_JS).toMatch(/const bring=[^\n]*\n\s*b\.onclick=async\(\)=>\{[\s\S]{0,900}'\/v1\/sandbox\/generate'/);
   });
 
   it("says what Purser did not pay itself once it is switched on, and why when it is the currency; before that the card does not say that Purser pays", () => {
