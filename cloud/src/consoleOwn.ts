@@ -88,7 +88,7 @@ ${/* The sheet: an empty one to drop on, and under it the frame that draws and r
 function ownDoc(pick,said){
   const f=document.createElement('iframe');f.setAttribute('sandbox','allow-scripts');f.src='/pdfview';f.className='od-p';f.tabIndex=-1;f.title=owi('t');f.setAttribute('referrerpolicy','no-referrer');
   const name=el('b','',''),wait=el('div','od-w',[name,el('span','',owi('r_h'))]),empty=el('button','od-e',[ic('download'),el('b','',owi(matchMedia('(hover: none)').matches?'tap':'drop')),el('span','',owi(agClosed(ME)?'drop_p':'drop_p2'))]),roll=el('div','od-r',f),box=el('div','od',[roll,wait,empty]);empty.type='button';empty.onclick=pick;empty.tabIndex=-1;
-  let ready=false,buf=null,sent=false,read=false,t0=0;const post=(m,x)=>f.contentWindow.postMessage(m,'*',x||[]);
+  let ready=false,buf=null,sent=false,read=false,t0=0;const post=(m,x)=>{${/* Gone with its page when somebody went on. */""}if(f.contentWindow)f.contentWindow.postMessage(m,'*',x||[])};
   const answer=(R)=>{if(read)return;read=true;clearTimeout(t0);said(R)},send=()=>{if(!ready||!buf||sent||!f.contentWindow)return;sent=true;post({type:'pdf',read:true,data:buf},[buf])};
   const on=(ev)=>{if(!f.isConnected){window.removeEventListener('message',on);return}if(ev.source!==f.contentWindow||ev.origin!=='null')return;const d=ev.data||{};
     if(d.type==='ready'){ready=true;post({type:'warm'});send()}
