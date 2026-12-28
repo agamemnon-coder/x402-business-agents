@@ -70,7 +70,7 @@ import { creditedInvoiceNo } from "./creditNo.js";
 import { isPdf, pdfText, type PdfRead, PdfNotRead } from "./pdfText.js";
 import { cutOffSays, weighHidden } from "./cutOff.js";
 import { passedChecks } from "./passedChecks.js";
-import type { HIDDEN_WHYS, type HiddenText } from "./pdfHidden.js";
+import { HIDDEN_WHYS, type HiddenText } from "./pdfHidden.js";
 import { documentText, einvoiceText } from "./docText.js";
 import { looksLikeXml } from "./peppol.js";
 import { receiveStructured, type StructuredResult } from "./structured.js";

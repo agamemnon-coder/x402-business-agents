@@ -241,6 +241,8 @@ export interface EngineDeps {
    * uses that answer when its plan is the same case (startEarlyPayer). Default false; the cloud's Worker turns it on.
    */
   earlyPayer?: boolean;
+  /** How long Pay waits for an early Payer that is under way on this very invoice before it runs its own (takeEarlyPayer). Default: EARLY_PAYER_WAIT_MS. */
+  earlyPayerWaitMs?: number;
   /**
    * The hands-on demo (try-fixes, 13 Nov): the test company starts with one invoice already paid, the PDF of the sample
    * keyed `paid` (a supplier's earlier invoice), so the two duplicate samples meet a paid original and are caught.
@@ -847,6 +849,11 @@ const allInvoices = (r: IngestResult): ApInvoiceRow[] =>
 /** Documents filed beside each other: where the group starts in the queue, how many are open, and what came in ready to pay. */
 interface Beside { start: Promise<unknown>; open: number; end: () => void; ready: string[] }
 
+
+/** How long Pay waits for an early Payer under way: about one run of it (each turn some seconds); after that it asks itself. */
+const EARLY_PAYER_WAIT_MS = 15_000;
+/** One early Payer: the invoice's row as it began (of), whether Claude was asked, and its answer once it is done. */
+interface EarlySlot { of: string; asked: boolean; done: boolean; value: EarlyPayer | null; settled: Promise<void> }
 export class EngineHost {
   private readonly deps: EngineDeps;
   /** The end of the last write: the next one starts after it. */
@@ -855,7 +862,7 @@ export class EngineHost {
   private group: Beside | null = null;
   private heldIds = new Set<string>();
   /** The Payer's early answers, by invoice, while they are worked out and once they are (startEarlyPayer). */
-  private early = new Map<string, { done: boolean; value: EarlyPayer | null; settled: Promise<void> }>();
+  private early = new Map<string, EarlySlot>();
 
   /** Security keys switched off as this engine opened, or at an earlier open the owners were not told of, and what they signed that went back (22 Dec 2026): the cloud tells every owner, then says so (stoppedAtOpenTold). */
   readonly stoppedAtOpen: { keys: string[]; voided: string[] };
@@ -1106,7 +1113,7 @@ export class EngineHost {
    * in the background (src/ap/pay.ts earlyPayer: nothing filed, locked or written but the agent's own run), so Pay can
    * read the finished answer instead of asking Claude while the visitor waits. Its Claude calls count against the same
    * caps, under their own reservation, and only with room to spare (cloud/src/engine/spend.ts: never when the day's cap,
-   * the company's or the total is near). Not finished or failed when Pay comes: Pay runs the Payer as before. Outside the
+   * the company's or the total is near). Under way when Pay comes: Pay waits for it (takeEarlyPayer). Failed, or not finished in time: Pay runs the Payer as before. Outside the
    * action queue: it only reads, and its one write (the agent's run row) is a single statement.
    */
   private startEarlyPayer(invoiceId: string): void {
@@ -1116,7 +1123,7 @@ export class EngineHost {
     if (!inv || inv.status !== "ready" || !actionsFor(inv).pay.allowed) return;
     // A company holds at most a few unpaid answers; the oldest goes first.
     if (this.early.size >= 16) this.early.delete(this.early.keys().next().value!);
-    const slot: { done: boolean; value: EarlyPayer | null; settled: Promise<void> } = { done: false, value: null, settled: Promise.resolve() };
+    const slot: EarlySlot = { of: JSON.stringify(inv), asked: false, done: false, value: null, settled: Promise.resolve() };
     this.early.set(invoiceId, slot);
     slot.settled = (async () => {
       try {
@@ -1125,6 +1132,7 @@ export class EngineHost {
         const { micros, settle } = got.reservation;
         const budget = actionBudget(micros);
         let cost = 0;
+        slot.asked = true;
         try {
           slot.value = await earlyPayer(db, rails.rail, invoiceId, this.now(), claude.agents!(budget, this.aboutOf(invoiceId)));
           cost = slot.value?.out.run.costMicros ?? 0;
@@ -1140,12 +1148,24 @@ export class EngineHost {
     })();
   }
 
-  /** The Payer's early answer for Pay, when it is finished; taken once. Not finished: null, and Pay runs the Payer itself. */
-  private takeEarlyPayer(invoiceId: string): EarlyPayer | null {
+  /**
+   * The Payer's early answer for Pay; taken once. While Claude is still at it for exactly this invoice as it stands now,
+   * Pay waits for that answer instead of asking the same a second time (28 Dec 2026: a second run doubled the wait and
+   * the cost). It is no more than an answer that came early: payerGate uses it only when Pay's own plan, made after this,
+   * is the same case, and code enforces it there. null, and Pay runs the Payer itself, as before: nothing was asked yet,
+   * the invoice's row is another one than the run began on (before the wait or after it), the run failed, it took too
+   * long, or somebody stops the payments meanwhile, who waits behind this action. No Claude budget is held while it waits.
+   */
+  private async takeEarlyPayer(invoiceId: string): Promise<EarlyPayer | null> {
     const slot = this.early.get(invoiceId);
     if (!slot) return null;
     this.early.delete(invoiceId);
-    return slot.done ? slot.value : null;
+    if (slot.done) return slot.value;
+    const same = (): boolean => JSON.stringify(apInvoice(this.deps.db, invoiceId)) === slot.of;
+    if (!slot.asked || !same()) return null;
+    const until = Date.now() + (this.deps.earlyPayerWaitMs ?? EARLY_PAYER_WAIT_MS);
+    while (!slot.done && Date.now() < until && this.stopsAsked === 0) await new Promise((r) => setTimeout(r, 25));
+    return slot.done && same() ? slot.value : null;
   }
 
   /** Waits until every early Payer started so far has finished and settled (tests, and a host that is closing). */
@@ -1556,9 +1576,9 @@ export class EngineHost {
       try {
         // Task A6: the Payer proposes the rail, the day and the currency on the engine's plan when the CFO opens Pay. It may
         // only propose within that plan: held or off the plan, code's plan stands and is filed for Face ID, labelled.
-        // The Payer's early answer, when it is finished, is used if Pay's plan is the same case (src/ap/payerAgent.ts payerGate).
+        // The Payer's early answer, finished or on its way, is used if Pay's plan is the same case (src/ap/payerAgent.ts payerGate).
         this.settleAgreed(); // Negotiated terms cut off half way are finished, or taken back, before anything is paid.
-        const early = from ? null : this.takeEarlyPayer(invoiceId);
+        const early = from ? null : await this.takeEarlyPayer(invoiceId);
         // Who asked (via) is written by createProposal in the proposal's own transaction (src/engine/requestedBy.ts).
         const out = await withRequester(via, invoiceId, () => this.withClaude(`engine.propose:${invoiceId}`, (reader, agents) => payApInvoice(db, rails.rail, invoiceId, this.now(), this.deps.reviewNoteOnPay === false ? undefined : reader, { on: agents.on, claude: agents.client, planStands: true, ...(early ? { early } : {}), ...(from ? { from } : {}), ...(via ? { neverAlone: true } : {}), ...(this.deps.sandbox ? { practiceBank: (terms: string) => this.planBankOf(terms) } : {}), ...this.vopAgent() })));
         if (out.kind !== "proposed") return { ok: false, reason: out.reason };

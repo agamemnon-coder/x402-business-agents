@@ -145,7 +145,7 @@ function firstPasskey(){if(wlPk)return wlPk;
     d.onclose=()=>{d.remove();wlPk=null;if(!made)no(new Error(wlp('pk_stop')))};
     b.onclick=async()=>{b.disabled=true;status.replaceChildren(note(t('cs.follow_device')));
       try{const m=await me(),e=await api('/v1/users/'+encodeURIComponent(m.user.id)+'/enrolment',{method:'POST',stepped:true});
-        const r=await enrolPasskey({slug:S.slug,name:(m.user.display_name||t('cs.owner'))+' · '+S.slug,enrolment_id:e.enrolment_id,token:e.token,phone:how.phone,kept:how,session:true});
+        const r=await (api.swap=enrolPasskey({slug:S.slug,name:(m.user.display_name||t('cs.owner'))+' · '+S.slug,enrolment_id:e.enrolment_id,token:e.token,phone:how.phone,kept:how,session:true}));
         S={token:r.session,exp:Date.now()+r.expires_in*1000-5000,slug:S.slug};save(S);ME=null;made=true;${/* The language they read this in is theirs from now on, on their next device too. */""}await api('/v1/me/language',{method:'POST',body:{language:L.lang}}).catch(()=>{});await me().catch(()=>{});done();d.close()}
       catch(e){b.disabled=false;if(e instanceof Expired){d.close();return}status.replaceChildren(...passkeyFail(e,b,how))}};
     document.body.append(d);d.showModal()})}
@@ -241,11 +241,12 @@ async function welcomeView(){
   title(wlw('h'));wlMark('on');
   ${/* Shown once: to somebody who came in with the pilot key alone, and has not seen it in this browser. */""}
   const first=PO||(S.via==='starter'&&!wlMarks().opened?pwOpening():null);
-  const st=sgStage(),cc=claudeWork(),strip=el('div','wl-strip'),mineBox=el('div','wl-mine'),lanes=wlLanes(),side=el('div','wl-side');let D=null,open=null,fresh=null,OWN=null;st.text.id='wl-now';
+  const st=sgStage(),cc=claudeWork(),strip=el('div','wl-strip'),mineBox=el('div','wl-mine'),lanes=wlLanes(),side=el('div','wl-side');let D=null,open=null,fresh=null,OWN=null,shownOnce=false;st.text.id='wl-now';
   const more=el('details','wl-all-of',[el('summary','',[wlw('more'),ic('chevron-down')]),side,lanes.el,mineBox,strip]);more.id='wl-more';more.hidden=true;
-  view().replaceChildren(el('div','sg-page wl',[seenBefore?el('div','wl-seen',note(huw('o_seen',{when:stamp(seenBefore)}),'warn')):null,st.el,el('div','sg-b',more)]));
-  const read=async()=>{engineStale();const [time,claude,ev,H,eng]=await Promise.all([wlSoft('/v1/sandbox/time'),wlSoft('/v1/sandbox/claude'),wlSoft('/v1/engine/invoices'),wlSoft('/v1/home'),engineStatus().catch((e)=>{if(e instanceof Expired)throw e;return null})]);return {time,claude,lost:!ev,items:(ev&&ev.items)||[],H,on:!!(eng&&eng.practice_limit)}};
-  const fail=(e)=>{if(!(e instanceof Expired))st.out.replaceChildren(note(wlSays(e),'bad'))},reopen=(k)=>{open=k;fresh=null;draw(true).catch(()=>{})},page=(i)=>'#/invoices/'+encodeURIComponent(i.id);
+  const stand=()=>view().replaceChildren(el('div','sg-page wl',[seenBefore?el('div','wl-seen',note(huw('o_seen',{when:stamp(seenBefore)}),'warn')):null,st.el,el('div','sg-b',more)]));
+  const read=async(again)=>{if(again)engineStale();const [time,claude,ev,H,eng]=await Promise.all([wlSoft('/v1/sandbox/time'),wlSoft('/v1/sandbox/claude'),wlSoft('/v1/engine/invoices'),wlSoft('/v1/home'),engineStatus().catch((e)=>{if(e instanceof Expired)throw e;return null})]);return {time,claude,lost:!ev,items:(ev&&ev.items)||[],H,on:!!(eng&&eng.practice_limit)}};let turn=0;
+  const fail=(e)=>{if(!(e instanceof Expired))st.out.replaceChildren(note(wlSays(e),'bad'))},${/* Another step is drawn at once from what was read, and read again behind it; drawn once more only when that says something else, and nobody did anything meanwhile. */""}
+    reopen=(k)=>{open=k;fresh=null;if(!D||D.lost){draw(true).catch(()=>{});return}paint(true);const at=turn,was=JSON.stringify(D);read(true).then((d)=>{if(!live()||at!==turn||d.lost||JSON.stringify(d)===was||inUse()||st.el.matches('.busy'))return;D=d;paint()}).catch(()=>{})},page=(i)=>'#/invoices/'+encodeURIComponent(i.id);
   ${/* What this person may do here: bring invoices in and put a payment forward, or approve one. Somebody with the pilot key alone is its owner to be. */""}
   const sc=()=>(ME&&ME.scopes)||[],works=()=>S.via==='starter'||sc().includes('admin')||sc().includes('ap'),signs=()=>S.via==='starter'||!!(ME&&ME.approves)||sc().includes('approve');
   const p=(...x)=>el('p','',x);
@@ -289,13 +290,13 @@ async function welcomeView(){
       const word=D.on&&xs.length===1?wlw('s_on_b'):xs.length===1?wlw('s_small_b1'):wlw('s_small_b',{n:xs.length}),b=sgGo(word,null,'wl-small',D.on?'':'scan-face');
       b.onclick=async()=>{b.disabled=true;st.out.replaceChildren();
         ${/* The owner's switch (POST /v1/sandbox/practice-limit) asks for the passkey; each payment is then the engine's to decide. */""}
-        try{if(!D.on)await api('/v1/sandbox/practice-limit',{method:'POST',body:{}});D.on=true;if(!works()){await draw(true);return}st.busy(true);let paid=0,bad=null;const left=[],items=D.items.map((i)=>({...i}));
+        try{const go=works();if(go){st.busy(true);st.out.textContent=wlw('pl_n',{a:0,b:xs.length})+' '+wlw('pl_paid')}if(!D.on)await api('/v1/sandbox/practice-limit',{method:'POST',body:{}});D.on=true;if(!go){await draw(true);return}let paid=0,bad=null;const left=[],items=D.items.map((i)=>({...i}));
           const show=(x,as)=>{const o=on(x,as);st.paper(o.sheet,o.id);st.out.textContent=wlw('pl_n',{a:paid,b:xs.length})+' '+wlw('pl_paid')};
           for(const x of xs){show(x,'off');lanes.set(items,D.H,D.on,new Set([x.id]));
             const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(x.id)+'/pay',{method:'POST'}).catch((e)=>{if(e instanceof Expired)throw e;return {error:e}});if(!live())return;
             if(r.alone){paid++;items.find((i)=>i.id===x.id).status='paid';show({...x,status:'paid'},'alone')}else if(r.error)bad=r.error;else left.push(r)}
           st.busy(false);lanes.set(items,D.H,D.on);
-          await engineCall('/v1/engine/sync',{method:'POST'}).catch(()=>null);await new Promise((ok)=>setTimeout(ok,WL_CALM()||bad?0:1600));await draw(true);if(live())st.out.append(...wlLeft(left),...(bad?[note(wlSays(bad),'bad')]:[]))}
+          await engineCall('/v1/engine/sync',{method:'POST'}).catch(()=>null);await draw(true);if(live())st.out.append(...wlLeft(left),...(bad?[note(wlSays(bad),'bad')]:[]))}
         catch(x){b.disabled=false;st.busy(false);fail(x)}};
       return {h:wlw(xs.length===1?'s_one':'s_small'),kids:[p(wlw(D.on&&xs.length===1?'s_on_p':xs.length===1?'s_small_p1':'s_small_p',{n:xs.length,max:wlMax()}))],go:b,...on(xs[0],'off')}},
     held(){const xs=D.items.filter(wlHeld),i=xs.find(wlFraud)||xs[0];if(!i)return {h:wlw('s_trap'),kids:[p(wlw('s_trap_p'))],...bring('held-in','s_trap_b',{trap:'changed_iban'}),...on(null,'',{ask:1})};
@@ -310,8 +311,9 @@ async function welcomeView(){
   ${/** What this company saw, one of each kind, as three slips of paper. */""}
   const shown=()=>{const by=Object.fromEntries(((D.H&&D.H.paid)||[]).filter((x)=>x.invoice_id).map((x)=>[x.invoice_id,x.by])),of=(k,want)=>{const xs=D.items.filter((i)=>wlLane(i,by)===k);return xs.find(want)||xs[0]},paid=(i)=>i.status==='paid',a=of('pays',paid),b=of('sign',paid),c=of('stop',wlFraud);
     return [a?sgSlip(a,paid(a)?'alone':'off'):null,b?sgSlip(b,paid(b)?'signed':'off'):null,c?sgSlip(c,'stop'):null]};
-  async function draw(move){D=await read();if(!live())return;
-    const put=(o)=>{const h1=st.show(o);if(move){scrollTo({top:0,behavior:WL_CALM()?'auto':'smooth'});h1.focus({preventScroll:true})}};
+  async function draw(move){turn++;const d=await read(!!D);if(!live())return;if(!D&&!st.el.isConnected)stand();D=d;paint(move)}
+  function paint(move){turn++;
+    const put=(o)=>{const h1=st.show({...o,still:!move&&shownOnce});shownOnce=true;if(move){scrollTo({top:0,behavior:WL_CALM()?'auto':'smooth'});h1.focus({preventScroll:true})}};
     ${/* Not read is not "none": or the page would offer ten new ones to a company that has ten (28 Dec 2026). */""}
     if(D.lost){D.items=[];const b=sgGo(t('cs.state.retry'),()=>{b.disabled=true;draw(true).catch(()=>{b.disabled=false})},'wl-again','');return put({h:wlw('h'),kids:[p(inLang(['Your invoices could not be read just now.','Je facturen konden net niet worden gelezen.']))],go:b,...on()})}
     const d=wlDone(D.items,D.H),sk=wlSkip(d),passed=Object.keys(sk).length,all=!wlNext(d),extra=open==='time'||open==='saved';${/* A step picked from the list and done since: on to the next. */""}if(open&&!extra&&d[open])open=null;if(fresh&&!D.items.some((i)=>i.id===fresh))fresh=null;const cur=fresh?'get':open||wlNext(d);
@@ -331,7 +333,7 @@ async function welcomeView(){
     cc.set(D.claude,D.items.length>0);strip.replaceChildren(...[D.items.length?cc.el:null,tc].filter(Boolean))}
   if(/[?&]ask=time/.test(location.hash))open='time';
   if(!first)return draw();
-  await first;if(live())await draw(true)}
+  stand();await first;if(live())await draw(true)}
 `;
 
 export const WELCOME_CSS = `
@@ -366,7 +368,7 @@ ${/* The invoice's own page: what holds it and what to do now are the first thin
 ${/* Claude at work, and the time: on Welcome, Home and the Sandbox. */""}
 .signed-in #view .wl-c { padding: 20px; display: grid; gap: 14px; align-content: start; } .wl-c[hidden] { display: none !important; } .wl-c > p { margin: 0; font-size: 17px; } .wl-c [hidden] { display: none !important; } .wl-h { display: flex; align-items: center; gap: 10px; } :root .signed-in #view .wl-c .wl-h h2 { margin: 0; flex: 1 1 auto; font-size: 20px; } .wl-logo { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; background: #fff; border: 1px solid var(--border); } .wl-logo img { display: block; width: 18px; height: 18px; object-fit: contain; }
 .wl-on { display: inline-flex; align-items: center; gap: 7px; font-size: 16px; color: var(--muted); } .wl-on::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--border); } .wl-on.on::before { background: var(--accent); } .wl-top { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; } .wl-big { font-size: 32px; line-height: 1.15; font-weight: 700; letter-spacing: -.03em; }
-.wl-bars { display: flex; align-items: end; gap: 4px; height: 64px; border-bottom: 1px solid var(--border); } .wl-bars span { flex: 0 1 24px; height: 100%; display: flex; align-items: end; } .wl-bars i { width: 100%; border-radius: 4px 4px 0 0; background: var(--ser1); transition: height .5s cubic-bezier(.2, .7, .2, 1); } .wl-bars i.k2 { background: var(--ser2); } .wl-bars span:hover i { opacity: .75; }
+.wl-bars { display: flex; align-items: end; gap: 4px; height: 64px; border-bottom: 1px solid var(--border); } .wl-bars span { flex: 0 1 24px; height: 100%; display: flex; align-items: end; } .wl-bars i { width: 100%; border-radius: 4px 4px 0 0; background: var(--ser1); } .wl-bars i.k2 { background: var(--ser2); } .wl-bars span:hover i { opacity: .75; }
 .wl-dl { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; font-size: 16px; } .wl-dl dt::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 9px; border-radius: 3px; background: var(--ser1); vertical-align: -1px; } .wl-dl dt.k2::before { background: var(--ser2); } .wl-dl dd { margin: 0; font-weight: 640; text-align: right; }
 .wl-r { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 12px; font-size: 17px; } .wl-t { grid-column: 1 / -1; display: block; height: 12px; border-radius: 4px; background: var(--sunken); overflow: hidden; } .wl-t i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--ser1); } .wl-t i.k0 { background: var(--muted); }
 .wl-beta { margin-left: 8px; padding: 2px 8px; border: 1px solid var(--accent); border-radius: 6px; color: var(--accent); font-size: 13px; font-weight: 600; }
