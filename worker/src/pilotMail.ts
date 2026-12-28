@@ -6,6 +6,7 @@
 // Since 24 December 2026 it carries only what every other channel gets: the request's reference and the link to /inbox.
 // No name, no address, no Reply-To and no file: the request and its sample invoice stay on the desk, where they are sealed
 // and deleted in time, and not as a copy in a mailbox. The owner answers from /inbox (its Reply).
+import { PILOT_CONFIRM_SUBJECT, PILOT_UNCONFIRMED_DAYS } from "../../src/business/pilotRequest.js";
 import type { Notice, Delivery } from "../../src/ops/uptime.js";
 import { passSealPng } from "./passSeal.js";
 import { nameOnPass, PASS_SEAL_CID, pilotPassMail } from "./pilotPassMail.js";
@@ -60,7 +61,7 @@ export function pilotMail(env: Record<string, unknown>, timeoutMs: number): { se
  * Sent once per stored request; the desk's limits (per address, per e-mail address, per day) and the bot check hold it.
  */
 export const PILOT_CONFIRM_REPLY_TO = "pilot@purseragent.com";
-export const PILOT_CONFIRM_SUBJECT = "Your Purser pilot request {ref}";
+export { PILOT_CONFIRM_SUBJECT };
 export const PILOT_CONFIRM_TEXT = [
   "Thank you: your request for the 30-day pilot has arrived.",
   "",
@@ -75,23 +76,53 @@ export const PILOT_CONFIRM_TEXT = [
   "Purser · purseragent.com",
 ].join("\n");
 /** `pass`: the name as it was sent, for the seal, and whether it may stand on the pass. */
-export type PilotConfirmSend = (to: string, reference: string, days: number, pass?: { name: string; show: boolean }) => Promise<Delivery>;
+/** `more.link`: the button that confirms the address; `more.again`: this address asked before, and that request stands. */
+export type PilotConfirmSend = (to: string, reference: string, days: number, pass?: { name: string; show: boolean }, more?: { link?: string; again?: boolean }) => Promise<Delivery>;
+/** The words with a button in them: the address counts once it is pressed. */
+export const PILOT_CONFIRM_ASK = [
+  "You asked for a pilot of Purser. Is this your e-mail address?",
+  "",
+  "Open this link and press the button to confirm it:",
+  "{link}",
+  "",
+  "Then a person from Purser replies within {days} working days, from this address. Without it, the request is deleted after {keep} days.",
+  "",
+  "Reference: {ref}",
+  "",
+  "Did you not ask for this? Then ignore this e-mail: nothing else will be sent.",
+  "",
+  "Purser · purseragent.com",
+].join("\n");
+/** The words to an address that asked before: nothing new was stored. */
+export const PILOT_AGAIN_TEXT = [
+  "You asked for a pilot of Purser before, and that request stands. There is no need to send another one.",
+  "",
+  "Reference: {ref}",
+  "",
+  "To add anything, reply to this e-mail. Did you already get a link? Then log in with your passkey: https://app.purseragent.com",
+  "",
+  "Did you not ask for this? Then ignore this e-mail.",
+  "",
+  "Purser · purseragent.com",
+].join("\n");
 
 /** The confirmation sender when the binding is there; null otherwise (the request is stored and the owner told all the same). */
 export function pilotConfirm(env: Record<string, unknown>, timeoutMs: number, now: () => Date = () => new Date()): PilotConfirmSend | null {
   const binding = env[PILOT_MAIL_ENV.binding];
   const from = (typeof env[PILOT_MAIL_ENV.from] === "string" ? (env[PILOT_MAIL_ENV.from] as string).trim() : "") || PILOT_MAIL_FROM_DEFAULT;
   if (!isBinding(binding) || !ADDRESS.test(from)) return null;
-  return async (to, reference, days, pass) => {
+  return async (to, reference, days, pass, more) => {
     if (!ADDRESS.test(to) || !/^PR-[A-Z0-9]{10}$/.test(reference)) return { channel: "email", ok: false, status: 0, error: "not sent: address or reference" };
-    const fill = (t: string) => t.split("{ref}").join(reference).split("{days}").join(String(days));
+    if (more?.link !== undefined && !/^https:\/\/purseragent\.com\/[A-Za-z0-9/?=&_.-]{1,200}$/.test(more.link)) return { channel: "email", ok: false, status: 0, error: "not sent: address or reference" };
+    const fill = (t: string) => t.split("{ref}").join(reference).split("{days}").join(String(days)).split("{keep}").join(String(PILOT_UNCONFIRMED_DAYS)).split("{link}").join(more?.link ?? "");
+    const words = more?.again ? PILOT_AGAIN_TEXT : more?.link ? PILOT_CONFIRM_ASK : PILOT_CONFIRM_TEXT;
     // The pass and its seal; should the drawing ever fail, the words still go.
-    const card = pass ? await passSealPng(pass.name, to).then((content) => ({ html: pilotPassMail({ reference, at: now(), days, name: pass.show ? nameOnPass(pass.name) : null }), attachments: [{ content, filename: "purser-pilot-seal.png", type: "image/png", disposition: "inline" as const, contentId: PASS_SEAL_CID }] }), () => ({})) : {};
+    const card = pass ? await passSealPng(pass.name, to).then((content) => ({ html: pilotPassMail({ reference, at: now(), days, ...(more?.link ? { link: more.link } : {}), name: pass.show ? nameOnPass(pass.name) : null }), attachments: [{ content, filename: "purser-pilot-seal.png", type: "image/png", disposition: "inline" as const, contentId: PASS_SEAL_CID }] }), () => ({})) : {};
     const once = async (extra: object): Promise<Delivery> => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         await Promise.race([
-          binding.send({ to, from: { email: from, name: "Purser" }, subject: fill(PILOT_CONFIRM_SUBJECT), text: fill(PILOT_CONFIRM_TEXT), replyTo: PILOT_CONFIRM_REPLY_TO, ...extra }),
+          binding.send({ to, from: { email: from, name: "Purser" }, subject: fill(PILOT_CONFIRM_SUBJECT), text: fill(words), replyTo: PILOT_CONFIRM_REPLY_TO, ...extra }),
           new Promise((_, no) => { timer = setTimeout(() => no(Object.assign(new Error("timeout"), { code: "timeout" })), timeoutMs); }),
         ]);
         return { channel: "email", ok: true, status: 200, error: null };

@@ -141,7 +141,7 @@ ${/* Received: the reference, and three steps. */ ""}
 .pr-done[hidden], #pilot-form[hidden], .pr-form.sent > h2, .pr-form.sent > .pr-lead, .pr-form.sent > .pr-sso, .pr-form.sent > .pr-who { display: none; }
 .pr-done h3 { font-size: 24px; line-height: 1.2; letter-spacing: -.02em; } .pr-done p { margin: 0; color: var(--muted); }
 .pr-done .btn { border-radius: 12px; }
-p.pr-done-copy { color: var(--muted); }
+p.pr-done-copy { color: var(--muted); } .pr-done.ask #pilot-done-mail { color: var(--text); font-size: 17px; line-height: 1.5; } .pr-done.ask .pr-done-copy:not(#pilot-done-mail) { display: none; }
 .pr-done-act { display: grid; gap: 10px; } .pr-done-act .btn { width: 100%; min-height: 48px; justify-content: center; text-align: center; }
 .pr-done-ref { font-family: var(--mono); font-size: 14px; }
 ol.pr-next { counter-reset: pr-n; list-style: none; margin: 10px 0 14px; padding: 0; display: grid; gap: 10px; }

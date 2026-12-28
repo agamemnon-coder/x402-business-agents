@@ -69,5 +69,10 @@ describe("the answer of somebody's own AI", () => {
     // What cannot be read stays as written, and the route refuses it: never another amount in its place.
     for (const v of ["a lot", "-5", undefined, 0]) expect(one({ amount: v }).lines[0]!.unit_price, String(v)).not.toMatch(/^\d{1,9}\.\d{2}$/);
   });
+  it("an amount with a thousand in it is that amount; one that could be two things is left for the route to refuse", () => {
+    const m = (v: string) => runInNewContext(`${PDF_FIELDS_JS};smMoney(${JSON.stringify(v)})`) as string;
+    expect(["1.250,50", "1,250.50", "1.250", "1 250", "12,5", "250", "€ 1.234.567,89"].map(m)).toEqual(["1250.50", "1250.50", "1250.00", "1250.00", "12.50", "250.00", "1234567.89"]);
+    for (const v of ["0.125", "0,125", "1234.567", "1.25.000", "1.250,500", "abc", ""]) expect(m(v), v).not.toMatch(/^\d{1,9}\.\d{2}$/);
+  });
   it("is refused when it is no list", () => { for (const bad of ["", "I cannot do that", "[1,2]", "{", "[]"]) expect(page.aiInvoices(bad, ib, at), bad).toBeNull(); });
 });

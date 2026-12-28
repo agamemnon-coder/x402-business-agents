@@ -66,8 +66,8 @@ function sfCard(f,owner){
     acts.replaceChildren(el('p','',sfw('let_what')),fld(sfw('why'),why),no,yes);why.focus()}
   first();return card}
 async function stoppedView(){
-  title(sfw('h'));
-  const [D,who]=await Promise.all([api('/v1/engine/stopped-files'),me()]),owner=(who.scopes||[]).includes('admin');
+  const live=running();title(sfw('h'));
+  const [D,who]=await Promise.all([api('/v1/engine/stopped-files'),me()]),owner=(who.scopes||[]).includes('admin');if(!live())return;
   const back=el('a','back',[ic('arrow-left'),' '+sfw('back')]);back.href='#/invoices';
   view().replaceChildren(back,head(sfw('h'),sfw('lede')),...(D.items.length?D.items.map((f)=>sfCard(f,owner)):[el('div','card panel',el('p','',sfw('none')))]))}
 `;

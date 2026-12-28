@@ -28,7 +28,8 @@ Worker's config and not here, or here and gone from the config, fails `test/asse
 | `purser-cloud` | `DB` | D1 database `purser-cloud`; the documents and e-mails are in it too (there is no R2 bucket) | yes |
 | `purser-cloud` | `ENGINE` | Durable Object `CompanyEngine`: one company's ledger and documents each | yes |
 | `purser-cloud` | `AWX_GATEWAY` | the entrypoint `AwxGateway` of `kit11`: the Airwallex sandbox | passes through |
-| `purser-cloud` | `INBOX_QUEUE` | the queue `purser-cloud-inbox`, and `purser-cloud-inbox-dlq` for what failed eight times: a mail's id, never its text | ids |
+| `purser-cloud` | `PILOT_INBOX` | the entrypoint `PilotInbox` of `kit11`: who asked for a pilot, for the platform's own page | passes through |
+| `purser-cloud` | `INBOX_QUEUE` | the queue `purser-cloud-inbox`, and `purser-cloud-inbox-dlq` for what failed eight times: a mail's id, never its text; and, once subscribed, what became of a mail Purser sent, with its address and subject, read and dropped (`cloud/src/mailEvents.ts`) | ids, and an address in passing |
 | `purser-cloud` | `ALERT_EMAIL` | Cloudflare's e-mail sending: Purser's own mails to a company's people, only as `notices@purseragent.com` | passes through |
 | `purser-cloud` | `EDGE_LIMIT` | a rate limit | no |
 | `purser-try` | `DB` | D1 database `purser-try` | made-up companies, and what a visitor brings |

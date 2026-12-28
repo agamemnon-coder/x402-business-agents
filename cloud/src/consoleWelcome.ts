@@ -132,7 +132,7 @@ function firstPasskey(){if(wlPk)return wlPk;
     b.onclick=async()=>{b.disabled=true;status.replaceChildren(note(t('cs.follow_device')));
       try{const m=await me(),e=await api('/v1/users/'+encodeURIComponent(m.user.id)+'/enrolment',{method:'POST',stepped:true});
         const r=await enrolPasskey({slug:S.slug,name:(m.user.display_name||t('cs.owner'))+' · '+S.slug,enrolment_id:e.enrolment_id,token:e.token,phone:how.phone,kept:how,session:true});
-        S={token:r.session,exp:Date.now()+r.expires_in*1000-5000,slug:S.slug};save(S);ME=null;made=true;await me().catch(()=>{});done();d.close()}
+        S={token:r.session,exp:Date.now()+r.expires_in*1000-5000,slug:S.slug};save(S);ME=null;made=true;${/* The language they read this in is theirs from now on, on their next device too. */""}await api('/v1/me/language',{method:'POST',body:{language:L.lang}}).catch(()=>{});await me().catch(()=>{});done();d.close()}
       catch(e){b.disabled=false;if(e instanceof Expired){d.close();return}status.replaceChildren(...passkeyFail(e,b,how))}};
     document.body.append(d);d.showModal()})}
 
@@ -233,7 +233,7 @@ ${/** The two questions as sentences one fills in: here, and at the end of the p
 function wlTwo(T){
   const field=(id,v,label)=>{const x=el('input','field');x.id=id;x.type='text';x.autocomplete='off';x.inputMode='decimal';x.maxLength=6;x.setAttribute('aria-label',label);if(v)x.value=String(v);return x};
   const per=(label,v)=>{const x=el('select','field',[['week','q_week'],['month','q_month']].map(([k,w])=>{const o=el('option','',wlw(w));o.value=k;return o}));x.value=v||'month';x.setAttribute('aria-label',label);return x};
-  const n=field('wl-n',T&&T.invoices,wlw('q_n')),h=field('wl-h',T&&T.hours,wlw('q_h')),np=per(wlw('q_n'),T&&T.invoices_per),hp=per(wlw('q_h'),T&&T.hours_per),num=(x)=>Number(x.value.trim().replace(',','.')),nOk=()=>num(n)>=1&&Number.isInteger(num(n));
+  const n=field('wl-n',T&&T.invoices,wlw('q_n')),h=field('wl-h',T&&T.hours,wlw('q_h')),np=per(wlw('q_n'),T&&T.invoices_per),hp=per(wlw('q_h'),T&&T.hours_per),${/* "1.000" is a thousand, "2,5" two and a half. */""}num=(x)=>{const v=x.value.trim();return Number(/^[1-9]\d{0,2}([.,]\d{3})+$/.test(v)?v.replace(/[.,]/g,''):v.replace(',','.'))},nOk=()=>num(n)>=1&&Number.isInteger(num(n));
   return {rows:[el('p','',[wlw('f_n'),' ',n,' '+wlw('f_n2')+' ',np]),el('p','',[wlw('f_h'),' ',h,' '+wlw('f_h2')+' ',hp])],ok:()=>nOk()&&num(h)>0,first:()=>nOk()?h:n,
     send:()=>api('/v1/sandbox/time',{method:'POST',body:{invoices:num(n),invoices_per:np.value,hours:num(h),hours_per:hp.value}})}}
 async function welcomeView(){
@@ -243,7 +243,7 @@ async function welcomeView(){
   const first=PO||(S.via==='starter'&&!wlMarks().opened?pwOpening({name:wlFirm(m.tenant.name),make:true}):null);
   const bar=el('div','wl-side'),now=el('div','wl-now'),cc=claudeWork(),strip=el('div','wl-strip'),mineBox=el('div','wl-mine'),seal=wlCard(),lanes=wlLanes();let D=null,open=null;now.id='wl-now';
   view().replaceChildren(...(seenBefore?[note(huw('o_seen',{when:stamp(seenBefore)}),'warn')]:[]),el('div','wl',[el('div','wl-hero',[bar,now,seal.el]),lanes.el,mineBox,strip]));
-  const read=async()=>{engineStale();const [time,claude,ev,H,eng]=await Promise.all([wlSoft('/v1/sandbox/time'),wlSoft('/v1/sandbox/claude'),wlSoft('/v1/engine/invoices'),wlSoft('/v1/home'),engineStatus().catch((e)=>{if(e instanceof Expired)throw e;return null})]);return {time,claude,items:(ev&&ev.items)||[],H,on:!!(eng&&eng.practice_limit)}};
+  const read=async()=>{engineStale();const [time,claude,ev,H,eng]=await Promise.all([wlSoft('/v1/sandbox/time'),wlSoft('/v1/sandbox/claude'),wlSoft('/v1/engine/invoices'),wlSoft('/v1/home'),engineStatus().catch((e)=>{if(e instanceof Expired)throw e;return null})]);return {time,claude,lost:!ev,items:(ev&&ev.items)||[],H,on:!!(eng&&eng.practice_limit)}};
   const name=()=>wlFirm(ME&&ME.tenant.name);
   ${/* While Purser reads: each invoice comes into its lane as soon as it is read, and the counter follows Claude's own record. */""}
   const watching=async(run,had,of)=>{let on=true,k=0;const show=(n)=>seal.say('',wlw('pl_n',{a:n,b:of}),wlw('pl_read'));show(0);seal.busy(true);
@@ -275,7 +275,9 @@ async function welcomeView(){
       return [wlw('s_time'),p(wlw('s_time_p')),f]},
     get(){const s=said(),b=btn(wlw('s_get_b'),'primary','sparkles');b.id='wl-get';seal.say();
       b.onclick=async()=>{b.disabled=true;s.replaceChildren(el('p','wl-w',[el('i','wl-dot'),wlw('s_get_w')]));
-        try{const r=await watching(()=>api('/v1/sandbox/generate',{method:'POST',body:{pack:'mixed',n:10}}),D.items.length,10);if(!r.filed.length&&r.not_filed.length)throw new Error(r.not_filed[0].reason);
+        ${/* Ten may be on their way already: made in the film, in another tab, or before a reload. */""}
+        try{const has=await api('/v1/engine/invoices');if((has.items||[]).length>D.items.length){await draw(true);later();return}
+          const r=await watching(()=>api('/v1/sandbox/generate',{method:'POST',body:{pack:'mixed',n:10}}),D.items.length,10);if(!r.filed.length&&r.not_filed.length)throw new Error(r.not_filed[0].reason);
           if(!S.via)await engineCall('/v1/engine/sync',{method:'POST'}).catch(()=>null);await draw(true)}
         catch(x){b.disabled=false;seal.say();fail(s,x)}};return [wlNamed(ME&&ME.tenant.name)?wlw('h_n',{name:name()}):wlw('h'),p(wlw('core')),p(wlw(D.claude&&D.claude.on?'s_get_p':'s_get_np')),acts(b),s]},
     small(){const s=said(),xs=D.items.filter(wlSmall).slice(0,6);if(!xs.length)return null;
@@ -300,6 +302,8 @@ async function welcomeView(){
   ${/** The hours a month it saves, as the statement says them; null while nothing is counted. */""}
   const saved=()=>{const s=D.time&&D.time.savings;return s&&s.month&&s.seen.alone+s.seen.signed?nb(hm(wlHours(s.month.saved_minutes))):null};
   async function draw(move){D=await read();if(!live())return;
+    ${/* Not read is not "none": or the page would offer ten new ones to a company that has ten (28 Dec 2026). */""}
+    if(D.lost){const b=btn(t('cs.state.retry'),'primary');b.id='wl-again';b.onclick=()=>{b.disabled=true;draw(true).catch(()=>{b.disabled=false})};now.replaceChildren(el('h1','',wlw('h')),p(inLang(['Your invoices could not be read just now.','Je facturen konden net niet worden gelezen.'])),acts(b));return}
     const d=wlDone(D.time&&D.time.told,D.items,D.H),n=wlCount(d),all=n===WL_STEPS.length;${/* A step picked from the list and done since: on to the next. */""}if(open&&open!=='time'&&d[open])open=null;const cur=open||WL_STEPS.find((k)=>!d[k]);
     bar.replaceChildren(stepList(WL_STEPS,d,cur,(k)=>{open=k;draw(true).catch(()=>{})}));
     seal.name(name());seal.ask(wlNamed(ME&&ME.tenant.name)?null:async(v)=>{await api('/v1/company',{method:'POST',body:{name:v}});ME=null;await me();companyBlock();if(live())await draw()});
@@ -317,7 +321,10 @@ async function welcomeView(){
     const T=D.time&&D.time.told,tc=saved()?timeCard(D.time,{bare:true}):null;if(tc&&T){const c=el('button','linkish',wlw('q_change'));c.type='button';c.onclick=()=>{open='time';draw(true).catch(()=>{})};tc.append(el('p','',c))}
     cc.set(D.claude,D.items.length>0);strip.replaceChildren(...[D.items.length?cc.el:null,tc].filter(Boolean));
     if(move){scrollTo({top:0,behavior:WL_CALM()?'auto':'smooth'});h1.focus({preventScroll:true})}}
-  if(/[?&]ask=time/.test(location.hash))open='time';if(!first)return draw();
+  if(/[?&]ask=time/.test(location.hash))open='time';
+  ${/* The ten that were still coming in when the page was reloaded or left: it looks again until they are here, for three minutes at most. */""}
+  const later=()=>{const from=Number(wlMarks().gen)||0;let n=D?D.items.length:0;if(n>=10||Date.now()-from>180000)return;(async()=>{while(live()&&n<10&&Date.now()-from<180000){await new Promise((ok)=>setTimeout(ok,2500));if(!live())return;const ev=await api('/v1/engine/invoices',{bg:true}).catch(()=>null),k=ev?(ev.items||[]).length:n;if(k!==n&&!open){n=k;await draw().catch(()=>{})}}})()};
+  if(!first){await draw();later();return}
   ${/* Skipped while the ten were still coming in: the page goes on with the same ten, and never asks for ten more. */""}
   seal.name(name());const r=await first;if(!live())return;let bad=r.bad;
   if(r.run){D=await read();if(!live())return;lanes.set(D.items,D.H,D.on);now.replaceChildren(el('h1','',wlw('s_get')),el('p','wl-w',[el('i','wl-dot'),wlw('s_get_w')]));await watching(()=>r.run,0,10).catch((e)=>{bad=e})}

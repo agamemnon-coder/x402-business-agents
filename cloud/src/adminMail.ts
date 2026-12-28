@@ -7,7 +7,7 @@
 //   - Eight digits, ten minutes, five tries, used once, and only in the browser that asked for it: the code in the mail
 //     is worth nothing without the id that browser got. At most five mails an hour, whoever asks.
 //   - What it opens is an hour of looking, and making pilot keys (MAIL_ROUTES): the list of companies, how far each got,
-//     the alarms and the testers' notes. A pilot key is a test company, on test money. Everything else, such as the
+//     the alarms, the testers' notes and who asked for a pilot. A pilot key is a test company, on test money. Everything else, such as the
 //     freeze, a recovery, taking a key back or a real pilot company, answers 403 admin_face_needed.
 //   - It names the admin with a passkey and a live key in ADMIN_KEYS, and ends at once when that key goes, as a sign-in
 //     with the passkey does. No such admin: no mail.
@@ -21,10 +21,29 @@ export const MAIL_CODE_TTL_MS = 10 * 60_000, MAIL_SESSION_TTL_MS = 60 * 60_000;
 export const MAIL_CODE_TRIES = 5, MAIL_CODES_PER_HOUR = 20, MAIL_CODES_PER_ADDRESS = 4;
 /** What a session from a mailed code may do. A new company through it is a test company only (mailMayMake). */
 export const MAIL_ROUTES: ReadonlySet<string> = new Set(["GET /v1/admin/companies", "GET /v1/admin/progress", "GET /v1/admin/progress/{id}",
-  "GET /v1/admin/pilot/ends", "GET /v1/admin/security-log", "GET /v1/admin/feedback", "POST /v1/admin/tenants"]);
+  "GET /v1/admin/pilot/ends", "GET /v1/admin/security-log", "GET /v1/admin/feedback", "POST /v1/admin/tenants",
+  // Who asked for a pilot, and answering them (28 Dec 2026): a code by e-mail opened the same list at /inbox before.
+  "GET /v1/admin/pilot-requests", "POST /v1/admin/pilot-requests/{reference}"]);
 export const FACE_NEEDED = "for this you log in with Face ID: a code by e-mail only shows, and makes pilot keys";
 
-const tables = oncePerDb([ADMIN_PASSKEYS_SCHEMA, ADMIN_CHALLENGES_SCHEMA]);
+/**
+ * The networks an admin logged in from, as keyed marks (never an address), for ninety days (28 Dec 2026): the codes of an
+ * hour are shared by everybody who presses the button, so strangers on some networks together could leave none. Whoever
+ * asks from a network known here has their own four, whatever the rest did.
+ */
+const KNOWN_SCHEMA = "CREATE TABLE IF NOT EXISTS platform_admin_networks (mark TEXT PRIMARY KEY, seen_at TEXT NOT NULL)";
+const KNOWN_DAYS = 90;
+const tables = oncePerDb([ADMIN_PASSKEYS_SCHEMA, ADMIN_CHALLENGES_SCHEMA, KNOWN_SCHEMA]);
+const markOf = (secret: string, from: string) => hmacB64u(`purser/admin-network/v1:${secret}`, from);
+export async function rememberNetwork(sql: Sql, secret: string, from: string, now: Date): Promise<void> {
+  if (!secret || from === "unknown") return;
+  await tables(sql);
+  await sql.run("DELETE FROM platform_admin_networks WHERE seen_at < ?", [new Date(now.getTime() - KNOWN_DAYS * 86_400_000).toISOString()]);
+  await sql.run("INSERT INTO platform_admin_networks (mark, seen_at) VALUES (?, ?) ON CONFLICT (mark) DO UPDATE SET seen_at = excluded.seen_at", [await markOf(secret, from), now.toISOString()]);
+}
+async function knownNetwork(sql: Sql, secret: string, from: string, now: Date): Promise<boolean> {
+  return !!(await sql.first("SELECT 1 AS ok FROM platform_admin_networks WHERE mark = ? AND seen_at >= ?", [await markOf(secret, from), new Date(now.getTime() - KNOWN_DAYS * 86_400_000).toISOString()]));
+}
 const PURPOSE = "mail";
 const refused = () => new AdminPasskeyRefused(401, "admin_code", "that code is wrong, used or too old: ask for a new one");
 const codeMac = (secret: string, id: string, code: string) => hmacB64u(`purser/admin-mail-code/v1:${secret}`, `${id}|${code}`);
@@ -48,7 +67,8 @@ export async function askMailCode(sql: Sql, secret: string, a: { now: Date; /** 
   await tables(sql);
   const id = `am${randomToken(18).replace(/[^A-Za-z0-9]/g, "x")}`, expires_at = new Date(a.now.getTime() + MAIL_CODE_TTL_MS).toISOString();
   const no = { challenge_id: id, expires_at, sent: false };
-  if (!secret || !a.send || !(await withinRate(sql, `admin-mail:${a.from}`, a.now, { windowSec: 3600, max: MAIL_CODES_PER_ADDRESS })) || !(await withinRate(sql, "admin-mail", a.now, { windowSec: 3600, max: MAIL_CODES_PER_HOUR }))) return no;
+  if (!secret || !a.send || !(await withinRate(sql, `admin-mail:${a.from}`, a.now, { windowSec: 3600, max: MAIL_CODES_PER_ADDRESS }))) return no;
+  if (!(await knownNetwork(sql, secret, a.from, a.now)) && !(await withinRate(sql, "admin-mail", a.now, { windowSec: 3600, max: MAIL_CODES_PER_HOUR }))) return no;
   const who = await mailedAdmin(sql, a.entry);
   if (!who) return no;
   const code = newCode();

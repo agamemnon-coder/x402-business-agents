@@ -20,7 +20,7 @@
 // Airwallex; no partnership or endorsement is claimed. No competitor, customer, quote or founder is named.
 
 import { AWARD_LINE, PRESS_PATH } from "./awards.js";
-import { CONFIRMATION_NOT_SENT, CONFIRMATION_SENT, CONFIRMATION_UNKNOWN, HONEYPOT_FIELD, PILOT_CHALLENGE_PATH, PILOT_FUNNEL_PATH, PILOT_INVOICE_MAX_BYTES, PILOT_LIMITS, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_RETENTION_WORDS, PILOT_SIGNIN_PATH, SIGNIN_LABEL, SIGNIN_PROVIDERS, signinStartPath, type SigninProvider } from "../business/pilotRequest.js";
+import { CONFIRM_ASKED, CONFIRM_FIRST, CONFIRM_HEAD, CONFIRMATION_NOT_SENT, CONFIRMATION_SENT, CONFIRMATION_UNKNOWN, HONEYPOT_FIELD, PILOT_CHALLENGE_PATH, PILOT_FUNNEL_PATH, PILOT_INVOICE_MAX_BYTES, PILOT_LIMITS, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_RETENTION_WORDS, PILOT_SIGNIN_PATH, SIGNIN_LABEL, SIGNIN_PROVIDERS, signinStartPath, type SigninProvider } from "../business/pilotRequest.js";
 import { SITE_URL } from "../ui/siteUrl.js";
 import { proofTiles, type ProofTile } from "./home.js";
 import { residency } from "./privacy.js";
@@ -361,8 +361,10 @@ export const PILOT_JS = `(function () {
         var fin = document.getElementById("pilot-done"), fref = document.getElementById("pilot-done-ref");
         var fh = document.getElementById("pilot-done-h");
         if (fh && again2) fh.textContent = ${JSON.stringify("Request already received")};
+        ${/* The address counts once its owner pressed the button in the mail: then that is the one thing this screen says first. */""}
+        if (x.b.confirm_address && fin) { if (fh) fh.textContent = ${JSON.stringify(CONFIRM_HEAD)}; fin.classList.add("ask"); var li = document.createElement("li"), ol = fin.querySelector("ol"); li.textContent = ${JSON.stringify(CONFIRM_FIRST)}; if (ol) ol.insertBefore(li, ol.firstChild); }
         var fmail = document.getElementById("pilot-done-mail");
-        if (fmail && "confirmation_sent" in x.b) { fmail.textContent = x.b.confirmation_sent ? ${JSON.stringify(CONFIRMATION_SENT)} : x.b.confirmation_sent === null ? ${JSON.stringify(CONFIRMATION_UNKNOWN)} : ${JSON.stringify(CONFIRMATION_NOT_SENT)}; fmail.hidden = false; }
+        if (fmail && "confirmation_sent" in x.b) { fmail.textContent = x.b.confirm_address ? ${JSON.stringify(CONFIRM_ASKED)} : x.b.confirmation_sent ? ${JSON.stringify(CONFIRMATION_SENT)} : x.b.confirmation_sent === null ? ${JSON.stringify(CONFIRMATION_UNKNOWN)} : ${JSON.stringify(CONFIRMATION_NOT_SENT)}; fmail.hidden = false; }
         if (fin) { if (fref) fref.textContent = x.b.reference; form.hidden = true; fin.hidden = false; if (fin.parentElement) fin.parentElement.classList.add("sent"); if (fh && fh.focus) { fh.tabIndex = -1; fh.focus(); } }
       }, function () { failed("offline"); });
     }
@@ -488,7 +490,7 @@ ${optField("residence", "Based in", `type="text" autocomplete="address-level2" m
 </div></details>
 <input type="hidden" name="idempotency_key" value="">
 <input type="hidden" name="signin" value="">
-<div class="hp" aria-hidden="true"><input name="${HONEYPOT_FIELD}" type="text" tabindex="-1" autocomplete="off" value=""></div>
+<div class="hp" aria-hidden="true"><input name="${HONEYPOT_FIELD}" type="text" tabindex="-1" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" value=""></div>
 ${legalRegion("consent")}
 <div class="act"><button class="btn primary" type="submit">${esc(PILOT_APPLY)}</button><p><span id="pilot-keep">${esc(PILOT_FORM_NOTE)}</span> <a id="pilot-contact" href="${PILOT_CONTACT}">${esc(PILOT_CONTACT_LABEL)}</a></p></div>
 <p class="bzf-st" id="pilot-status" role="status" hidden></p>

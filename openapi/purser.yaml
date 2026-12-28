@@ -1923,7 +1923,7 @@ paths:
       operationId: postV1AdminSigninMail
       tags:
         - Platform
-      summary: "The platform owner's second way in (27 Dec 2026): mails a one-time code to the one address in this deployment's configuration, never to one from the request, at most twenty an hour and four from one network address. Answers { challenge_id, expires_at }, the same whether a mail went out or not; ten minutes."
+      summary: "The platform owner's second way in (27 Dec 2026): mails a one-time code to the one address in this deployment's configuration, never to one from the request, at most four an hour from one network (an IPv6 /64 counts as one), and twenty from all networks no admin logged in from before. Answers { challenge_id, expires_at }, the same whether a mail went out or not; ten minutes."
       security: []
       x-purser-needs: public
       x-internal: true
@@ -2016,6 +2016,116 @@ paths:
       summary: "For the platform operator: what was done at one sandbox company, newest first: { steps: [{ at, what, n }] }, each a word from a fixed list (key_used, login, made, asked, signed, code_paid, paid, refused, sign_key, api_key, reset, note) with its time and how often in a row. Never what is in an invoice, an amount or a name. 404 for a company that is not a sandbox."
       parameters:
         - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - platformAdmin: []
+      x-purser-needs: platform
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/admin/pilot-requests":
+    get:
+      operationId: getV1AdminPilotRequests
+      tags:
+        - Platform
+      summary: "For the platform operator: everybody who asked for a pilot with the form on the website, newest first: { requests: [{ reference, name, email, received_at, status, confirmation: { sent, at, error } and what else they filled in }], unread, told_by, problems }. confirmation.sent: whether the mail service took the confirmation, not whether it arrived. unread: requests that could not be shown. told_by: the ways the operator is told of a new one. Read from the website's desk each time; Purser Cloud stores none of it. 503 while that desk cannot be reached."
+      security:
+        - platformAdmin: []
+      x-purser-needs: platform
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/admin/pilot-requests/{reference}":
+    post:
+      operationId: postV1AdminPilotRequestsByReference
+      tags:
+        - Platform
+      summary: "For the platform operator: one pilot request's status ({ status: new | replied | done | spam }), or its confirmation e-mail once more, to the address it came with and no other ({ confirm: true }, five times at most in all). Answers what now stands: { status } or { confirmation }."
+      parameters:
+        - name: reference
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - platformAdmin: []
+      x-purser-needs: platform
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/admin/pilot-requests/{reference}/invoice":
+    get:
+      operationId: getV1AdminPilotRequestsByReferenceInvoice
+      tags:
+        - Platform
+      summary: "For the platform operator in person: the sample invoice somebody added to their pilot request: { pdf_base64url }. A file from a stranger: to download, never shown on a page. 404 without one."
+      parameters:
+        - name: reference
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - platformAdmin: []
+      x-purser-needs: platform
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/admin/pilot-requests/{reference}/erase":
+    post:
+      operationId: postV1AdminPilotRequestsByReferenceErase
+      tags:
+        - Platform
+      summary: "For the platform operator in person: deletes one pilot request with everything that came with it, at once and for good ({ confirmed: true }), before its 12 months are over."
+      parameters:
+        - name: reference
           in: path
           required: true
           schema:

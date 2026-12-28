@@ -60,7 +60,9 @@
   // the one holder of the sandbox key, as purser-try binds it. Not an HTTP route; no key in this Worker. Nothing moves there
   // until the switch awx_act and the daily caps are set in this database's try_switches and kit11 has AWX_GATEWAY_WRITE=on.
   "services": [
-    { "binding": "AWX_GATEWAY", "service": "kit11", "entrypoint": "AwxGateway" }
+    { "binding": "AWX_GATEWAY", "service": "kit11", "entrypoint": "AwxGateway" },
+    // 28 Dec 2026: who asked for a pilot, for the platform's own page (cloud/src/pilotAsks.ts): the desk keeps them, sealed.
+    { "binding": "PILOT_INBOX", "service": "kit11", "entrypoint": "PilotInbox" }
   ],
   // The engine: one Durable Object per company (cloud/src/engine/object.ts), on its own SQLite. A class is SQLite-backed
   // only from its first deploy, and a deploy with a migration cannot be rolled back past it.

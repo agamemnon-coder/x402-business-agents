@@ -20,7 +20,7 @@ import { ALARM_PAUSE_EVENTS, ALARM_PAUSE_MS, armedStands } from "../../src/lib/a
 import { approveRecovery, cancelRecovery, companyRecoveries, namedAdmin, RecoveryRefused, RECOVERY_CHECKS, requestRecovery } from "./recovery.js";
 import { vetoRefusal } from "./continuity.js";
 import { TRY_TENANT_ID, approvalsWait, AuthError, PasskeyRequired, requirePasskeySession, raisedSession, raisesTo, companyHasCfo, openInvite, ANY_COMPANY, companyOfPasskey, HoneytokenUsed, A2A_SUPPLIER_PREFIX, A2A_SUPPLIER_ROUTES, AUDITOR_KEY_MAX_DAYS, AUDITOR_KEY_PURPOSE, hasScope, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, DEVICE_ATTEST_KEY_MAX_DAYS, DEVICE_ATTEST_PREFIX, DEVICE_ATTEST_ROUTES, DEVICE_NAME, DEVICE_READ_KEY_MAX_DAYS, DEVICE_READ_PREFIX, DEVICE_READ_ROUTES, deviceOfReadKey, isDeviceReadKey, deviceOfAttestKey, POSTURE_KEY_MAX_DAYS, POSTURE_KEY_PURPOSE, POSTURE_KEY_ROUTES, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, actingCaller, enrolledSession, mayAsStarter, starterSession, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, scopesOf, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
-import { randomToken } from "./crypto.js";
+import { randomToken, toB64u } from "./crypto.js";
 import { fingerprintOf, IDEMPOTENCY_HOURS, idempotencyKeyOf, idempotent, IdempotencyRefused, IDEMPOTENT_ROUTES } from "./idempotency.js";
 import { companyInMail, tellEveryOwner, untoldRefusal, type NoticeResult } from "./ownerNotice.js";
 import { consolePages, setConsolePages } from "./consolePages.js";
@@ -73,7 +73,7 @@ import { liveAdminKeySha, platformAdmin } from "./adminKeys.js";
 import { KeyRenewal, offerKeyRenewal, RenewalRefused } from "./keyRenewal.js";
 import { keepRunnerEnded, RunnerEnded, runnerEnded } from "./runnerEnded.js";
 import { acceptGatewayRecord, type GatewayRecordPort } from "./gatewayRecord.js";
-import { askMailCode, codeMail, FACE_NEEDED, MAIL_CODE_TTL_MS, mailMayMake, mailSignIn } from "./adminMail.js";
+import { askMailCode, codeMail, FACE_NEEDED, MAIL_CODE_TTL_MS, mailMayMake, mailSignIn, rememberNetwork } from "./adminMail.js";
 import { ADMIN_STEP_UP_HEADER, ADMIN_STEP_UP_TTL_MS, AdminPasskeyRefused, adminChallenge, adminPasskeyGate, adminSignIn, adminSignInChallenge, adminStepUp, registerAdminPasskey } from "./adminPasskeys.js";
 import { egressAllowed } from "./egress.js";
 import { readSecurityLog, recordSecurityEvent, refusedAtEdge, securityAlarms, standingFindings } from "./securityLog.js";
@@ -86,6 +86,7 @@ import { accessList, dueAt, fingerprintOf as accessFingerprint, lastSignOff, REV
 import { accessReviewCsv } from "./accessWays.js";
 import { alarmRules, truncatedIp } from "../../src/lib/securityEvents.js";
 import { integrations } from "./integrations.js";
+import { ASK_REFERENCE, AsksAway, PilotAskBody, pilotAskErase, pilotAskFile, pilotAskSet, pilotAsks, type PilotInboxPort } from "./pilotAsks.js";
 import { platformCompanies } from "./platformView.js";
 import { claudeBudget, keyProgress, keySteps } from "./pilotKeyProgress.js";
 import { ANSWERS, pilotKpis } from "./pilotKpis.js";
@@ -346,6 +347,8 @@ export interface CloudEnv {
    * of the sandbox only (cloud/src/claude/awxCodemode.ts). Purser Cloud holds no Airwallex key. Absent: execute refuses.
    */
   awxGateway?: AwxReadPort & GatewayRecordPort;
+  /** The pilot requests on the website's desk (kit11's PilotInbox entrypoint, the PILOT_INBOX service binding; ./pilotAsks.ts). Absent: 503. */
+  pilotInbox?: PilotInboxPort;
   /**
    * The security log's alarm thresholds (src/lib/securityEvents.ts alarmRules), e.g. "auth_failures=20,window=300"; a
    * Worker var. Unset: the defaults.
@@ -400,6 +403,8 @@ export const err = (status: number, error: string) => {
   if (status === 429) r.headers.set("retry-after", "60");
   return r;
 };
+/** The website's desk refused or did not answer (./pilotAsks.ts); anything else is a fault of ours and goes on. */
+const asksAway = (e: unknown): Response => { if (e instanceof AsksAway) return json(e.status, { error: e.message, code: e.code }); throw e; };
 const notFound = (what: string) => err(404, `no ${what}`);
 /** Only a person of the platform signed in with their own passkey (an admin session): no key, and so no script or agent that holds one. */
 function requireAdminPerson(c: Ctx): void {
@@ -1428,6 +1433,7 @@ export const ROUTES: Route[] = [
       const r = await adminSignIn(c.env.sql, c.env.sessionSecret, { challengeId: b.challenge_id, credentialId: b.credential_id, assertion: b.assertion, rpId: c.env.rpId, origin: c.env.origin, now: c.now,
         entry: (id) => liveAdminKeySha(c.env, id, c.now) });
       logEvent("info", "admin.signed_in", { admin: r.admin, with: "passkey" }, c.now);
+      await rememberNetwork(c.env.sql, c.env.sessionSecret, edgeKey(c.req.headers.get("cf-connecting-ip") ?? "unknown"), c.now);
       const ping = adminSignInPing(c, r.admin);
       if (ping) { if (c.env.waitUntil) c.env.waitUntil(ping); else await ping; }
       return json(200, { admin: r.admin, session: r.session, session_expires_at: r.session_expires_at, step_up: r.step_up, expires_at: r.step_up_expires_at, expires_in: ADMIN_STEP_UP_TTL_MS / 1000, header: ADMIN_STEP_UP_HEADER });
@@ -1436,10 +1442,10 @@ export const ROUTES: Route[] = [
       return adminRefusal(e);
     }
   } },
-  { method: "POST", path: "/v1/admin/signin/mail", summary: "The platform owner's second way in (27 Dec 2026): mails a one-time code to the one address in this deployment's configuration, never to one from the request, at most twenty an hour and four from one network address. Answers { challenge_id, expires_at }, the same whether a mail went out or not; ten minutes.", need: "public", run: async (c) => {
+  { method: "POST", path: "/v1/admin/signin/mail", summary: "The platform owner's second way in (27 Dec 2026): mails a one-time code to the one address in this deployment's configuration, never to one from the request, at most four an hour from one network (an IPv6 /64 counts as one), and twenty from all networks no admin logged in from before. Answers { challenge_id, expires_at }, the same whether a mail went out or not; ten minutes.", need: "public", run: async (c) => {
     await body(c, z.object({}).strict());
     const mail = c.env.alerts?.email, to = c.env.adminMail;
-    const r = await askMailCode(c.env.sql, c.env.sessionSecret, { now: c.now, from: c.req.headers.get("cf-connecting-ip") ?? "unknown", entry: (id) => liveAdminKeySha(c.env, id, c.now),
+    const r = await askMailCode(c.env.sql, c.env.sessionSecret, { now: c.now, from: edgeKey(c.req.headers.get("cf-connecting-ip") ?? "unknown"), entry: (id) => liveAdminKeySha(c.env, id, c.now),
       send: mail && to ? async (code, id) => (await mail.send({ to, ...codeMail(code), idempotencyKey: `admin-code:${id}`, tenant: "platform" })).ok : null });
     logEvent(r.sent ? "info" : "warn", "admin.code_asked", { sent: r.sent }, c.now);
     return json(200, { challenge_id: r.challenge_id, expires_at: r.expires_at, expires_in: MAIL_CODE_TTL_MS / 1000 });
@@ -1449,6 +1455,7 @@ export const ROUTES: Route[] = [
     try {
       const r = await mailSignIn(c.env.sql, c.env.sessionSecret, { challengeId: b.challenge_id, code: b.code, now: c.now, entry: (id) => liveAdminKeySha(c.env, id, c.now) });
       logEvent("warn", "admin.signed_in", { admin: r.admin, with: "mail" }, c.now);
+      await rememberNetwork(c.env.sql, c.env.sessionSecret, edgeKey(c.req.headers.get("cf-connecting-ip") ?? "unknown"), c.now);
       const ping = adminSignInPing(c, r.admin, "a code by e-mail");
       if (ping) { if (c.env.waitUntil) c.env.waitUntil(ping); else await ping; }
       return json(200, r);
@@ -1466,6 +1473,26 @@ export const ROUTES: Route[] = [
   { method: "GET", path: "/v1/admin/progress/{id}", summary: "For the platform operator: what was done at one sandbox company, newest first: { steps: [{ at, what, n }] }, each a word from a fixed list (key_used, login, made, asked, signed, code_paid, paid, refused, sign_key, api_key, reset, note) with its time and how often in a row. Never what is in an invoice, an amount or a name. 404 for a company that is not a sandbox.", need: "platform", run: async (c) => {
     const id = c.params[0]!, steps = /^t_[A-Za-z0-9_-]{6,64}$/.test(id) ? await keySteps(c.env.sql, id) : null;
     return steps ? json(200, { steps }) : notFound("company");
+  } },
+  // 28 Dec 2026 (./pilotAsks.ts): who asked for a pilot, read from the website's own desk and stored nowhere here.
+  { method: "GET", path: "/v1/admin/pilot-requests", summary: "For the platform operator: everybody who asked for a pilot with the form on the website, newest first: { requests: [{ reference, name, email, received_at, status, confirmation: { sent, at, error } and what else they filled in }], unread, told_by, problems }. confirmation.sent: whether the mail service took the confirmation, not whether it arrived. unread: requests that could not be shown. told_by: the ways the operator is told of a new one. Read from the website's desk each time; Purser Cloud stores none of it. 503 while that desk cannot be reached.", need: "platform", run: async (c) => {
+    try { return json(200, await pilotAsks(c.env.pilotInbox)); } catch (e) { return asksAway(e); }
+  } },
+  { method: "POST", path: "/v1/admin/pilot-requests/{reference}", summary: "For the platform operator: one pilot request's status ({ status: new | replied | done | spam }), or its confirmation e-mail once more, to the address it came with and no other ({ confirm: true }, five times at most in all). Answers what now stands: { status } or { confirmation }.", need: "platform", run: async (c) => {
+    const b = await body(c, PilotAskBody, 1_000), reference = c.params[0]!;
+    if (!ASK_REFERENCE.test(reference)) return notFound("pilot request");
+    try { return json(200, await pilotAskSet(c.env.pilotInbox, reference, b)); } catch (e) { return asksAway(e); }
+  } },
+  { method: "GET", path: "/v1/admin/pilot-requests/{reference}/invoice", summary: "For the platform operator in person: the sample invoice somebody added to their pilot request: { pdf_base64url }. A file from a stranger: to download, never shown on a page. 404 without one.", need: "platform", run: async (c) => {
+    if (!ASK_REFERENCE.test(c.params[0]!)) return notFound("pilot request");
+    try { return json(200, { pdf_base64url: toB64u(new Uint8Array(await pilotAskFile(c.env.pilotInbox, c.params[0]!))) }); } catch (e) { return asksAway(e); }
+  } },
+  { method: "POST", path: "/v1/admin/pilot-requests/{reference}/erase", summary: "For the platform operator in person: deletes one pilot request with everything that came with it, at once and for good ({ confirmed: true }), before its 12 months are over.", need: "platform", run: async (c) => {
+    await body(c, z.object({ confirmed: z.literal(true) }).strict(), 1_000);
+    if (!ASK_REFERENCE.test(c.params[0]!)) return notFound("pilot request");
+    try { await pilotAskErase(c.env.pilotInbox, c.params[0]!); } catch (e) { return asksAway(e); }
+    logEvent("info", "pilot_request_erased", { reference: c.params[0]!, by: `platform:${c.audit.admin ?? "legacy"}` }, c.now);
+    return json(200, { reference: c.params[0]!, erased: true });
   } },
   { method: "GET", path: "/v1/admin/security-log", summary: "The cloud's security event log for the platform operator, newest first (kind, since, limit up to 500): sign-ins and their failures, refusals, rate-limit hits, the admin's actions, key, passkey and policy changes, webhook signature failures, tamper alarms and the alarms they raised. A standing finding's daily repeat is marked standing, and the findings found again in the last week are listed apart (standing), so a new one shows at once. Ids and networks only; never a secret.", need: "platform", run: async (c) => {
     const since = c.url.searchParams.get("since");

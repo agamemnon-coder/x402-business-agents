@@ -63,7 +63,7 @@ describe("the pilot's pages after the owner's own run", () => {
   });
 
   it("the Platform page shows the company just made in its list, and says once that it is made", () => {
-    const pf = html.slice(html.indexOf("function platformView(){"));
+    const pf = html.slice(html.indexOf("function platformView(q){"));
     expect(pf).toContain("const again=await adminCall('/v1/admin/companies');if(again.r.ok)draw(again.j,said);else nOut.replaceChildren(...said)");
     expect(pf).toContain("const draw=async(j,made)=>{");
     expect(en["cs.pf.new.done"]).toBe("{slug} is made.");
@@ -72,7 +72,7 @@ describe("the pilot's pages after the owner's own run", () => {
 
   it("the sandbox counts again after invoices go in, and points to where they are", () => {
     const sb = between("async function sandboxView(){", "\n}\n");
-    expect(sb).toContain("const recount=()=>api('/v1/sandbox').then((s)=>{used(s.invoices||{})}).catch(()=>{});");
+    expect(sb).toContain("const recount=()=>{boardAgain();return api('/v1/sandbox').then((s)=>{used(s.invoices||{})}).catch(()=>{})};");
     expect(sb.split("recount();").length - 1).toBe(2);
     expect(sb).toContain("seeLink()");
     for (const m of [en, nl]) expect(m["cs.sbx.see"]).toBeTruthy();

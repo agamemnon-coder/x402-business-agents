@@ -12,8 +12,7 @@
 
 export const KEY_WORDS = {
   en: {
-    tab_asks: "Requests", as_h: "Who asked for a pilot", as_p: "Every request from the form on the website stands in your inbox, with whether the confirmation mail went out.", as_b: "Open the requests", as_why: "They are kept apart from this page on purpose: names and e-mail addresses stay on the website's side, under their own key.",
-    as_1: "Somebody fills in the form", as_1p: "They get a confirmation by e-mail. The request says sent, or not sent and why.", as_2: "You get a notice", as_2p: "Only a reference and a link. No name in it.", as_3: "You answer", as_3p: "Open the request and press Reply: the words are ready.", as_4: "You make a key", as_4p: "Under Pilot keys. One link for one person.", as_5: "You follow them", as_5p: "How far they got, what they said and what it costs, under Pilot keys and Notes.",
+    tab_asks: "Requests",
     tab_keys: "Pilot keys", tab_companies: "Companies", tab_notes: "Notes",
     nt_h: "What your pilots say", nt_p: "Every note, with who sent it and the page they were on.", nt_none: "No notes yet. They come in when a pilot presses Your pilot, Report a problem.", nt_all: "All pilots", nt_kinds: "Everything", nt_bug: "Problems", nt_idea: "Ideas", nt_question: "Questions", nt_note: "Other", k_bug: "Problem", k_idea: "Idea", k_question: "Question", k_note: "Note", nt_on: "On {page}", nt_from: "From", nt_zero: "Nothing of this kind.", nt_p_welcome: "First steps", nt_p_tour: "The tour", nt_p_start: "Set up",
     h: "Pilot keys", p: "One key lets one person in: test money and practice invoices. It works once, for 7 days.", go: "Make 10 pilot keys", many: "How many", lang: "Language",
@@ -30,8 +29,7 @@ export const KEY_WORDS = {
     d_paid: "Payment paid", d_refused: "Refused a payment", d_sign_key: "Made a signing key", d_api_key: "Made an API key", d_reset: "Cleared the test invoices", d_note: "Sent a note",
   },
   nl: {
-    tab_asks: "Aanvragen", as_h: "Wie een pilot aanvroeg", as_p: "Elke aanvraag van het formulier op de website staat in je inbox, met erbij of de bevestigingsmail is verstuurd.", as_b: "Open de aanvragen", as_why: "Ze staan met opzet los van deze pagina: namen en e-mailadressen blijven bij de website, achter een eigen sleutel.",
-    as_1: "Iemand vult het formulier in", as_1p: "Diegene krijgt een bevestiging per e-mail. Bij de aanvraag staat verstuurd, of niet verstuurd en waarom.", as_2: "Jij krijgt bericht", as_2p: "Alleen een kenmerk en een link. Geen naam.", as_3: "Jij antwoordt", as_3p: "Open de aanvraag en druk op Antwoorden: de tekst staat klaar.", as_4: "Jij maakt een sleutel", as_4p: "Bij Pilotsleutels. Eén link voor één persoon.", as_5: "Jij volgt ze", as_5p: "Hoe ver ze zijn, wat ze zeiden en wat het kost, bij Pilotsleutels en Berichten.",
+    tab_asks: "Aanvragen",
     tab_keys: "Pilotsleutels", tab_companies: "Bedrijven", tab_notes: "Berichten",
     nt_h: "Wat je pilots zeggen", nt_p: "Elk bericht, met wie het stuurde en op welke pagina ze waren.", nt_none: "Nog geen berichten. Ze komen binnen als een pilot op Jouw pilot klikt, en dan op Meld een probleem.", nt_all: "Alle pilots", nt_kinds: "Alles", nt_bug: "Problemen", nt_idea: "Ideeën", nt_question: "Vragen", nt_note: "Overig", k_bug: "Probleem", k_idea: "Idee", k_question: "Vraag", k_note: "Bericht", nt_on: "Op {page}", nt_from: "Van", nt_zero: "Niets van deze soort.", nt_p_welcome: "Eerste stappen", nt_p_tour: "De rondleiding", nt_p_start: "Instellen",
     h: "Pilotsleutels", p: "Met één sleutel komt één persoon binnen: testgeld en oefenfacturen. Hij werkt één keer, 7 dagen lang.", go: "Maak 10 pilotsleutels", many: "Hoeveel", lang: "Taal",
@@ -70,7 +68,9 @@ const pkUsd=(m)=>{const c=Math.ceil((m||0)/10000);return '$'+(c/100).toFixed(2)}
 const PK_IC={key_used:'key-round',passkey:'scan-face',login:'users',made:'file-text',asked:'clock',signed:'scan-face',code_paid:'circle-check',paid:'circle-check',refused:'octagon-x',sign_key:'key-round',api_key:'key-round',reset:'x',note:'mail'};
 function pkCopy(words,text,cls){const b=btn(words,cls||'','copy');b.onclick=async()=>{try{await navigator.clipboard.writeText(text);const l=b.lastChild;b.replaceChildren(ic('circle-check'),document.createTextNode(pkw('copied')));setTimeout(()=>b.replaceChildren(ic('copy'),document.createTextNode(words)),1600)}catch(e){}};return b}
 ${/** The keys made in one sign-in on the operator's page: signing out or leaving it forgets them, also with keys still being made. */ ""}
-const pkStore=()=>({list:[],gone:false});
+const pkStore=()=>({list:[],asks:{},gone:false});
+${/* A key taken back: its link, and a mail that stands ready with it, are offered no more. */""}
+const pkForget=(store,slug)=>{if(!store)return;store.list=store.list.filter((k)=>k.slug!==slug);for(const [r,k] of Object.entries(store.asks))if(k.slug===slug)delete store.asks[r]};
 ${/** The card that makes them. call(path,body): the admin's call with its step-up; slugs: the companies there are; after(): the lists read again; store: pkStore() of this sign-in. */ ""}
 function pilotKeysCard(call,slugs,after,store){
   const n=el('select','field');n.id='pk-n';n.setAttribute('aria-label',pkw('many'));for(const v of [1,3,5,10]){const o=el('option','',String(v));o.value=String(v);if(v===10)o.selected=true;n.append(o)}
@@ -112,20 +112,17 @@ function pkClean(call,cs,again,store){const them=cs.filter((c)=>c.removable),b=b
     yes.onclick=async()=>{let i=0;try{for(const c of them){ask.replaceChildren(note(pkw('all_wait',{i:i+1,n:them.length})));await call('/v1/admin/tenants/'+encodeURIComponent(c.id)+'/remove-access',{confirmed:true});i++}
         ask.replaceChildren(note(pkw('all_done',{n:i}),'ok'))}
       catch(e){ask.replaceChildren(note(pkw('all_stop',{i,n:them.length,why:e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message}),'bad'));b.disabled=false;if(!i)return}
-      if(store)store.list=[];await again()};
+      if(store){store.list=[];store.asks={}}await again()};
     ask.replaceChildren(el('p','',pkw('all_q',{n:them.length,used:them.filter((c)=>c.started_at).length})),el('span','pk-acts',[no,yes]));no.focus()};
   return them.length?{b,ask}:{b:null,ask:null}}
-${/** The way of a request, from the form to a pilot at work, and where the requests are (the site's own inbox, src/ops/inboxPage.ts). */ ""}
-function asksCard(){const a=el('a','btn primary',[pkw('as_b'),ic('arrow-up-right')]);a.href=CFG.site+'/inbox';a.target='_blank';a.rel='noopener noreferrer';a.id='pk-asks';
-  return el('div','card pk',[el('div','pk-h',[el('div','',[el('h2','',pkw('as_h')),el('p','',pkw('as_p'))]),a]),el('ol','as',[1,2,3,4,5].map((n)=>el('li','',[el('span','hu-n',String(n)),el('div','',[el('b','',pkw('as_'+n)),el('span','',pkw('as_'+n+'p'))])]))),el('p','sub',pkw('as_why'))])}
 function progressCard(call,cs,again,store,K){const mine=new Map(((K&&K.rows)||[]).map((r)=>[r.id,r]));
   const now=Date.now(),clean=pkClean(call,cs,again,store);
-  const re=btn(pkw('again'),'');re.id='pk-again';re.onclick=async()=>{re.disabled=true;try{await again()}finally{re.disabled=false}};
+  const re=btn(pkw('again'),'');re.id='pk-again';const reSaid=el('div','pk-said');reSaid.setAttribute('role','status');re.onclick=async()=>{re.disabled=true;reSaid.replaceChildren();try{await again()}catch(e){reSaid.replaceChildren(note(e.message,'bad'))}finally{re.disabled=false}};
   const row=(c)=>{const out=el('div','pk-did'),ask=el('div','pk-ask'),rm=c.removable?btn(pkw('rm'),'','x'):null;ask.setAttribute('role','status');
     ${/* A key taken back, asked twice: the server closes the test company and ends every key and passkey of it (./removeAccess.ts). */""}
     if(rm){rm.id='pk-rm-'+c.slug;rm.setAttribute('aria-label',pkw('rm')+' '+c.name);rm.onclick=()=>{const yes=btn(pkw('rm_yes'),'primary','x'),no=btn(pkw('rm_no'),'');rm.disabled=true;
       no.onclick=()=>{ask.replaceChildren();rm.disabled=false;rm.focus()};
-      yes.onclick=async()=>{yes.disabled=no.disabled=true;yes.lastChild.textContent=pkw('rm_wait');try{await call('/v1/admin/tenants/'+encodeURIComponent(c.id)+'/remove-access',{confirmed:true});ask.replaceChildren(note(pkw('rm_done',{name:c.name}),'ok'));await again()}
+      yes.onclick=async()=>{yes.disabled=no.disabled=true;yes.lastChild.textContent=pkw('rm_wait');try{await call('/v1/admin/tenants/'+encodeURIComponent(c.id)+'/remove-access',{confirmed:true});pkForget(store,c.slug);ask.replaceChildren(note(pkw('rm_done',{name:c.name}),'ok'));await again()}
         catch(e){ask.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'));rm.disabled=false}};
       ask.replaceChildren(el('p','',pkw('rm_q',{name:c.name})),el('span','pk-acts',[no,yes]));no.focus()}}
     const more=btn(pkw('did'),'','');let open=false;more.id='pk-did-'+c.slug;more.setAttribute('aria-expanded','false');
@@ -137,7 +134,7 @@ function progressCard(call,cs,again,store,K){const mine=new Map(((K&&K.rows)||[]
     const R=mine.get(c.id),line=c.started_at?[R&&R.minutes!==null?pkw('kp_t',{n:R.minutes}):null,R&&R.days?R.days===1?pkw('kp_day1'):pkw('kp_days',{n:R.days}):null,R&&R.answer?pkw('kp_a_'+R.answer):null,c.last_seen?pkw('seen',{when:pkAgo(c.last_seen,now)}):null,c.held?pkw('held',{n:c.held}):null,c.claude_micros?pkw('cost',{usd:pkUsd(c.claude_micros)}):null]:[c.key_until?pkw('until',{day:stamp(c.key_until)}):pkw('dead')];
     return el('li','pk-row'+(c.started_at?'':' off'),[el('div','pk-who',[el('div','pk-name',[coMark(c.name),el('b','',c.name),el('span','pill'+(c.started_at?' ok':''),pkw(c.started_at?'on':'off'))]),el('span','',[tag,...line].filter(Boolean).join(' · '))]),
       el('ol','pk-steps',pkSteps(c).map((s)=>el('li',s.done?'done':'',[el('i','',s.done?ic('circle-check'):null),el('span','',[pkw(s.k),s.n?el('b','num',String(s.n)):null])]))),el('div','pk-btns',[c.started_at?more:null,rm]),ask,out])};
-  return el('div','card pk',[el('div','pk-h',[el('h2','',pkw('w_h')),el('span','pk-acts',[clean.b,re])]),clean.ask,
+  return el('div','card pk',[el('div','pk-h',[el('h2','',pkw('w_h')),el('span','pk-acts',[clean.b,re])]),reSaid,clean.ask,
     cs.length?el('ul','pk-rows',pkOrder(cs).map(row)):el('p','pk-none',pkw('w_none'))])}
 ${/** A note as it was filed: its kind, the page it was sent from and the words (cloud/src/app.ts POST /v1/feedback puts the first two in front). Pure. */ ""}
 const ntOf=(text)=>{const m=/^\[(bug|idea|question|answer|count)(?: · (#\/[a-z0-9/_-]*))?\] ([\s\S]*)$/i.exec(String(text||''));return m?{kind:m[1].toLowerCase(),page:m[2]||null,text:m[3]}:{kind:'note',page:null,text:String(text||'')}};
@@ -153,11 +150,12 @@ function notesCard(items){
   pick.onchange=()=>{pilot=pick.value;draw()};draw();
   return el('div','card pk nt',[el('div','pk-h',[el('div','',[el('h2','',pkw('nt_h')),el('p','',pkw('nt_p'))]),by.size>1?pick:null]),...(all.length?[kinds,list]:[el('p','',pkw('nt_none'))])])}
 ${/** The page's tabs: one part in view, the others kept as they are. */ ""}
-let PK_TAB='keys';
+let PK_TAB='';
 function pkTabs(parts){const bar=el('div','pk-tabs');bar.setAttribute('role','tablist');const show=(k)=>{PK_TAB=k;for(const p of parts){const on=p.k===k;p.box.hidden=!on;p.tab.setAttribute('aria-selected',String(on));p.tab.tabIndex=on?0:-1}};
   for(const p of parts){p.tab=el('button','',[pkw('tab_'+p.k),p.n?el('span','num',String(p.n)):null]);p.tab.type='button';p.tab.id='pk-tab-'+p.k;p.tab.setAttribute('role','tab');p.box.id='pk-part-'+p.k;p.box.setAttribute('role','tabpanel');p.box.setAttribute('aria-labelledby',p.tab.id);p.tab.setAttribute('aria-controls',p.box.id);p.tab.onclick=()=>show(p.k);bar.append(p.tab)}
   bar.onkeydown=(e)=>{const i=parts.findIndex((p)=>p.k===PK_TAB),to=e.key==='ArrowRight'?i+1:e.key==='ArrowLeft'?i-1:-1;if(to>=0&&to<parts.length){show(parts[to].k);parts[to].tab.focus()}};
-  show(parts.some((p)=>p.k===PK_TAB)?PK_TAB:parts[0].k);return [bar,...parts.map((p)=>p.box)]}
+  ${/* Somebody new asked: their tab is the first one seen. */""}
+  const fresh=parts.find((p)=>p.k==='asks'&&p.n),first=PK_TAB||(fresh?'asks':'keys');show(parts.some((p)=>p.k===first)?first:parts[0].k);return [bar,...parts.map((p)=>p.box)]}
 `;
 
 export const PILOT_KEYS_CSS = `
@@ -171,7 +169,6 @@ export const PILOT_KEYS_CSS = `
 .pk-name { display: flex; align-items: center; gap: 10px; min-width: 0; } .pk-who .pk-name .pill { flex: none; font-size: 13px; } .pk-who .pk-name .pill.ok { color: var(--ok); }
 .nt select.field { width: auto; min-height: 44px; } .nt-k { display: flex; flex-wrap: wrap; gap: 8px; } .nt-k button { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 1px solid var(--border); border-radius: 10px; background: none; color: var(--text); font: inherit; font-weight: 580; cursor: pointer; } .nt-k button[aria-pressed=true] { background: var(--text); color: var(--bg); border-color: var(--text); } .nt-k .num { font-size: 13px; opacity: .75; }
 .nt-l { list-style: none; margin: 0; padding: 0; } .nt-i { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 14px; padding: 18px 0; border-top: 1px solid var(--border); } .nt-i .cmark { width: 40px; height: 40px; } .nt-m { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; } .nt-m time { margin-left: auto; font-size: 14px; color: var(--muted); } .nt-kind { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; } .nt-kind svg { width: 16px; height: 16px; } .nt-page { padding: 2px 9px; border-radius: 7px; background: var(--sunken); font-size: 14px; } .nt .nt-i p { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; max-width: 72ch; }
-.as { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; } .as li { display: flex; gap: 14px; padding: 12px 0; } .as li + li { border-top: 1px solid var(--border); } .as div { display: grid; gap: 2px; } .as div span { color: var(--muted); font-size: 15px; }
 .kp { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: 12px; } .kp-t { display: grid; gap: 8px; padding: 18px; border: 1px solid var(--border); border-radius: 12px; font-size: 14px; } .kp-t > b { font-size: 32px; font-weight: 660; line-height: 1; letter-spacing: -.02em; } .kp-t:not(.met) .pk-bar i { background: var(--text); } .kp-t.none > b { color: var(--muted); } .kp-g { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); } .kp-m { display: grid; color: var(--muted); } .kp-t.met .kp-m { color: var(--accent); }
 .pk-budget { grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr)); align-items: center; gap: 24px; } .pk-bu { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; font-size: 14px; } .pk-bar { grid-column: 1 / -1; height: 8px; border-radius: 4px; background: var(--sunken); overflow: hidden; } .pk-bar i { display: block; height: 100%; background: var(--accent); } .pk-bar.near i { background: var(--text); } @media (max-width: 760px) { .pk-budget { grid-template-columns: minmax(0, 1fr); } }
 .pk-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin: 0 0 20px; } .pk-t { display: grid; gap: 4px; padding: 18px 20px; } .pk-t b { font-size: 34px; font-weight: 660; line-height: 1.1; letter-spacing: -.02em; } .pk-t span { font-size: 14px; color: var(--muted); } .pk-t .pk-ti { display: grid; place-items: center; width: 36px; height: 36px; margin: 0 0 8px; border-radius: 11px; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); } .pk-ti .ic, .pk-ti svg { display: block; width: 19px; height: 19px; }
