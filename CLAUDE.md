@@ -44,7 +44,7 @@ function that enforces it and its tests: [docs/assurance.md](docs/assurance.md).
 
 ```sh
 npm ci
-npx tsc --noEmit -p .              # NODE_OPTIONS=--max-old-space-size=6144 if it runs out of memory
+npx tsc --noEmit -p .              # NODE_OPTIONS=--max-old-space-size=8192 if it runs out of memory
 npm run lint
 npx vitest run <the test files your change touches>
 ```
