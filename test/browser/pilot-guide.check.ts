@@ -84,18 +84,18 @@ try {
     await page.waitForSelector("#opening .po-win.in"); const heads: string[] = [];
     for (let k = 0; k < 3; k++) { await page.waitForTimeout(k === 1 ? 6000 : 900); heads.push(await page.innerText("#opening h1")); await page.click("#po-next"); }
     ok(new Set(heads).size === 3 && made1.length === 0, `three screens, each says its own, and nothing was sent for them (${heads.join(" | ")}) ${made1.join(" ")}`);
-    await page.waitForSelector("#opening", { state: "detached" }); await page.waitForSelector("#wl-get"); await page.goto(`${ORIGIN}/#/tour`); await page.waitForSelector(".tr h1");
-    for (let k = 0; k < 3; k++) { await page.waitForTimeout(500); await look(page, `c-tour-${k}`);
-      if (k === 0) {
-        // The game: a right answer, a wrong one, and what Purser does each time; the invoices in it are examples.
-        const before = await page.evaluate(() => document.querySelectorAll("#tg-pays").length);
-        await page.click("#tg-pays"); await page.waitForSelector(".tg-v.yes"); await page.click("#tg-next"); await page.waitForSelector(".tg-t:has-text('2')");
-        await page.click("#tg-sign"); await page.waitForSelector(".tg-v.no"); const why = await page.innerText(".tg-v"); await look(page, "c-tour-0b"); await page.click("#tg-next");
-        await page.click("#tg-sign"); await page.waitForSelector(".tg-v.yes"); await page.click("#tg-next"); await page.waitForSelector(".tg-e");
-        ok(before === 1 && /Purser stops it\./.test(why) && /agree on 2 of 3/.test(await page.innerText(".tg-e")) && await page.locator(".tr-way").count() === 3, `the tour's game: choose, then see what Purser does (${why.replace(/\s+/g, " ")})`); await look(page, "c-tour-0c");
-      }
-      if (k < 2) await page.click("#tr-next"); }
-    ok(/Max Geurtsen/.test(await page.innerText(".tr")), "the last page says who reads what you write");
+    await page.waitForSelector("#opening", { state: "detached" }); await page.waitForSelector("#wl-get"); ok(await page.locator("#wl-now :is(a, button)").count() === 2, "the first step has one button, and one quiet link to the tour"); await page.click("#wl-tour"); await page.waitForSelector(".tr h1");
+    // The tour (28 Dec 2026): three example invoices. The person says what they would do, then sees what Purser does and why.
+    const told: string[] = [];
+    for (const [k, choice] of ["pays", "sign", "sign"].entries()) {
+      await page.waitForSelector("#tg-stop"); await page.waitForTimeout(500); await look(page, `c-tour-${k}`);
+      if (k === 1) ok(await page.locator(".iv-w, .iv-s").count() === 0 && /4931.*2051/s.test(await page.innerText(".iv")), "before the choice the paper shows both accounts, and not what Purser does");
+      await page.click(`#tg-${choice}`); await page.waitForSelector("#tg-next"); told.push((await page.innerText(".sg-in")).replace(/\s+/g, " ") + " / " + (await page.innerText(".iv-s"))); await look(page, `c-tour-${k}b`);
+      ok(await page.locator(".sg .btn").count() === 1, "one button, for the next one"); await page.click("#tg-next");
+    }
+    await page.waitForSelector("#tr-next"); await page.waitForTimeout(400); await look(page, "c-tour-3");
+    ok(/^Purser pays this one\. You said the same\..*Paid by Purser$/.test(told[0]!) && /^Purser stops this one\. You said something else\. The bank account.*Stopped$/.test(told[1]!) && /^This one waits for you\. You said the same\..*Waiting for your Face ID$/.test(told[2]!), `choose, then see what Purser does (${told.join(" | ")})`);
+    ok(/agree on 2 of 3/.test(await page.innerText(".sg-in")) && await page.locator(".iv-ls > .iv-r").count() === 3, "at the end the three together, and how often you agreed");
     await page.click("#tr-next"); await page.waitForSelector("#wl-get"); await look(page, "d-start", true); ok(made1.length === 0, "and still nothing was made");
     await page.click("#wl-get"); await page.waitForSelector("#wl-next", { timeout: 30_000 }); await page.click("#wl-next"); await page.click("#wl-more > summary"); await look(page, "d-steps", true);
     ok((await page.locator(".hu-steps li").count()) === 5 && (await page.locator(".hu-steps li.done").count()) === 1, "five steps by name, the done one ticked");
@@ -105,16 +105,18 @@ try {
     ok(await count() === 2, "an answer that was lost costs no second invoice");
     // Skipped is not done: no tick, still in the list, and the end does not say it was seen.
     for (const k of ["held", "sign", "small", "own"]) { await page.waitForSelector(`#wl-${k}-step.now`, { state: "attached" }); await page.click("#wl-skip1"); }
-    await page.waitForSelector(".wl-all"); const end = await page.innerText("#wl-now"); await look(page, "d-skipped", true);
+    await page.waitForSelector("#wl-all"); const end = await page.innerText("#wl-now"); await look(page, "d-skipped", true);
     ok(/You skipped a step/.test(end) && !/You saw it read/.test(end) && await page.locator(".hu-steps li.done").count() === 1 && await page.locator(".hu-steps li button").count() === 4 && /1 of 5/.test(await page.innerText(".hu-sh")), `skipped steps stay open: ${end.replace(/\s+/g, " ").slice(0, 160)}`);
     await page.click("#wl-held-step button"); await page.waitForSelector("a#wl-held"); ok(true, "and one is picked again from the list");
     // A note that was typed is never lost: not by Escape, not by another button.
-    await page.goto(`${ORIGIN}/#/pilot`); await page.click("#hu-bug"); await page.fill("#fbx-text", "A long story"); await page.keyboard.press("Escape"); await page.click("#hu-idea");
-    ok(await page.inputValue("#fbx-text") === "A long story" && await page.locator('.fb-kinds [aria-pressed="true"]').innerText() === "Idea", "what was typed is still there, as an idea now"); await page.fill("#fbx-text", ""); await page.keyboard.press("Escape");
+    await page.goto(`${ORIGIN}/#/pilot`); await page.click("#hu-note"); await page.fill("#fbx-text", "A long story"); await page.keyboard.press("Escape"); await page.click("#hu-note");
+    ok(await page.inputValue("#fbx-text") === "A long story" && await page.locator('.fb-kinds [aria-pressed="true"]').innerText() === "Idea", "what was typed is still there"); await page.fill("#fbx-text", ""); await page.keyboard.press("Escape");
   } else { await page.goto(`${ORIGIN}/login`); await page.fill("#pilot-key", made.api_key); await page.press("#pilot-key", "Enter"); await onWelcome(page); await page.waitForSelector("#wl-held-step.now", { state: "attached", timeout: 60_000 }); }
   if (PART !== "film") {
-  await page.goto(`${ORIGIN}/#/pilot`); await page.waitForSelector("#hu-bug"); await look(page, "e-pilot", true);
-  await page.click("#hu-idea"); await page.fill("#fbx-text", "A made-up note"); await page.click("#fbx-send"); await page.waitForSelector("#fbpanel .note-ok, #fbpanel .note-bad"); ok(await page.locator("#fbpanel .note-ok").count() === 1, `sent: ${await page.locator("#fbpanel [role=status]").last().innerText()}`);
+  await page.goto(`${ORIGIN}/#/pilot`); await page.waitForSelector("#hu-note"); await look(page, "e-pilot", true);
+  ok(await page.locator(".sg .btn").count() === 1 && await page.locator(".hu-a").count() === 3 && await page.locator(".hu-r").count() >= 5, "Your pilot: one button to write, one question on the paper, and what to try in lines");
+  await page.click("#hu-q-yes"); await page.waitForSelector("#hu-q-yes[aria-pressed=true]"); const yes = await env.sql.first<{ text: string }>("SELECT text FROM pilot_feedback LIMIT 1", []); ok(yes?.text === "[answer] yes", `the answer is kept: ${yes?.text}`); await env.sql.run("DELETE FROM pilot_feedback", []);
+  await page.click("#hu-note"); await page.fill("#fbx-text", "A made-up note"); await page.click("#fbx-send"); await page.waitForSelector("#fbpanel .note-ok, #fbpanel .note-bad"); ok(await page.locator("#fbpanel .note-ok").count() === 1, `sent: ${await page.locator("#fbpanel [role=status]").last().innerText()}`);
   const note = await env.sql.first<{ text: string }>("SELECT text FROM pilot_feedback LIMIT 1", []);
   ok(/^\[idea · #\/pilot\] A made-up note$/.test(note?.text ?? ""), `an idea reaches the desk as an idea: ${note?.text}`); await look(page, "e2-note"); await page.keyboard.press("Escape");
   for (const [k, h, sel] of [["f-home", "#/overview", ".td-page, .td-h, #view h1"], ["g-sandbox", "#/sandbox", "#view h1"], ["h-suppliers", "#/suppliers", "#view table"], ["i-security", "#/security", "#view .st-row"], ["j-company", "#/company", ".cmark"], ["k-reading", "#/settings?at=reading", ".rd-few"], ["l-books", "#/books", "#view h1"], ["m-agents", "#/agents", "#view h1"], ["n-connections", "#/connections", "#view h1"]] as const) {

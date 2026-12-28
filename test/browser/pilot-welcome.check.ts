@@ -115,7 +115,7 @@ try {
   ok(/^Purser does the work\. You decide\./.test(t3) && /all test money/.test(t3) && !/Bakker/.test(await page.innerText("#opening")) && [at2, at3].every((x) => Math.abs(x!.x - at1!.x) < 3 && Math.abs(x!.y - at1!.y) < 3), `the last screen: you decide, and it is all test money; the button never moved (${t3})`);
   ok(asked1 === 0 && (await record(page)).length === 0 && await page.locator("dialog.pkdlg").count() === 0, "the welcome made nothing, read nothing and asked for no passkey");
   await page.click("#po-next"); await page.waitForSelector("#opening", { state: "detached" }); await page.waitForSelector("#wl-get"); await look(page, "2-get", true);
-  ok(await page.locator("#wl-now .btn").count() === 1 && await page.locator("#wl-more").isHidden() && /Step 1 of 5/.test(await page.innerText(".wl-at")), "the first step: one sentence, one button, nothing under it");
+  ok(await page.locator("#wl-now .btn").count() === 1 && await page.locator("#wl-more").isHidden() && /Step 1 of 5/.test(await page.innerText(".sg-d")), "the first step: one sentence, one button, nothing under it");
   // Pressed: one invoice comes in, and only one.
   await page.click("#wl-get"); await page.waitForSelector("#wl-next", { timeout: 30_000 }); let inv = await record(page);
   ok(asked1 === 1 && inv.length === 1 && inv[0]!.status === "ready" && /Purser found nothing wrong/.test(await page.innerText("#wl-now")), `one invoice, read and checked (${inv[0]!.vendor} ${inv[0]!.total})`); await look(page, "3-first", true);
@@ -211,10 +211,10 @@ try {
   await page.click("a.row.own >> nth=0"); await page.waitForSelector("#own-answer [data-act=paid_elsewhere]", { timeout: 20_000 * SLOW }); await page.click("[data-act=paid_elsewhere]");
   await page.waitForSelector("#outside[data-state=closed]", { timeout: 20_000 * SLOW }); await page.waitForTimeout(600);
   ok(/Purser did not pay it/.test(await words("#outside")) && await page.locator("#own-answer").count() === 0, `closed (${await words("#outside")})`); ok(!/Blocks payment|Blocked/.test(await words("#view")), "and nothing on its page says it is blocked"); await look(page, "18-own-closed", true);
-  await page.goto(`${ORIGIN}/#/welcome`); await page.waitForSelector(".wl-all", { timeout: 20_000 * SLOW }); await look(page, "19-all", true);
+  await page.goto(`${ORIGIN}/#/welcome`); await page.waitForSelector("#wl-all", { timeout: 20_000 * SLOW }); await look(page, "19-all", true);
   // What it saves is asked at the end, for who wants to know: two questions, and the statement.
   await page.click("#wl-ask"); await page.waitForSelector("#wl-n"); await look(page, "19b-questions", true); await page.fill("#wl-n", "120"); await page.fill("#wl-h", "26");
-  await page.click(".wl-q button[type=submit]"); await page.waitForSelector("#wl-pdf", { timeout: 20_000 }); await look(page, "19c-saved", true);
+  await page.click("#wl-times"); await page.waitForSelector("#wl-pdf", { timeout: 20_000 }); await look(page, "19c-saved", true);
   const file = page.waitForEvent("download"); await page.click("#wl-pdf"); ok((await file).suggestedFilename() === "purser-hours-saved.pdf", "the statement is a PDF");
   await page.goto(`${ORIGIN}/#/overview`); await page.waitForSelector(".td-h", { timeout: 20_000 * SLOW }); await page.waitForTimeout(1200); await look(page, "20-home", true);
   await page.goto(`${ORIGIN}/#/invoices`); await page.waitForSelector("a.row", { timeout: 20_000 * SLOW });
@@ -246,7 +246,7 @@ try {
   ok(await card() === "Pilot 07", "it is called what it is, and no name is made up"); await look(B.page, "21b-no-name", true);
   await B.page.click("#wl-co"); await B.page.fill("#wl-name", "Van den Bergh & Zonen Installatietechniek B.V."); await look(B.page, "21c-name"); await B.page.click(".wl-askf button");
   await B.page.waitForSelector(".wl-askf", { state: "detached", timeout: 20_000 });
-  ok(await card() === "Van den Bergh & Zonen Installatietechniek\u2026" && (await record(B.page)).length === 1 && ((await B.page.evaluate("me().then((m)=>m.tenant.name)")) as string) === "Van den Bergh & Zonen Installatietechniek B.V." && await B.page.locator("#wl-co, dialog.pkdlg").count() === 0, "the name is kept, without a passkey, and not asked again");
+  ok(await card() === "Van den Bergh & Zonen Installatietechniek B.V." && (await record(B.page)).length === 1 && ((await B.page.evaluate("me().then((m)=>m.tenant.name)")) as string) === "Van den Bergh & Zonen Installatietechniek B.V." && await B.page.locator("#wl-co, dialog.pkdlg").count() === 0, "the name is kept, without a passkey, and not asked again");
   ok(B.errors.length === 0, `and logs no error ${B.errors.join(" | ").slice(0, 300)}`);
 
   // The film is a file of its own where the portal comes in parts. Here that file is slow, and then never comes: the
