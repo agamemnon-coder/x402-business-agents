@@ -2,12 +2,14 @@
 // and our reader does not is never taken for checked, and a small file cannot use up the machine. Each refusal beside the
 // ordinary file it must leave alone. Everything here is made up; nothing leaves the process.
 import { deflateSync } from "node:zlib";
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { carriesFile, checkDecodedSize, drawsUnseen, lettersUnknown, pdfText } from "../src/ap/pdfText.js";
 import { parseApFallback, readingCheck, totalAmbiguity } from "../src/ap/reading.js";
 import { parseEml } from "../src/lib/eml.js";
 import { fromAddressOf } from "../src/lib/mailAuth.js";
 import { scanUntrusted } from "../src/lib/fileScan.js";
+import { LONGEST_DICT, lineOrNote } from "../src/lib/pdfStreams.js";
 import { csvCell } from "../src/lib/csv.js";
 import { pdfOf } from "./fakes/pdf.js";
 
@@ -136,6 +138,15 @@ describe("small things sent to stop the machine or to mislead", () => {
       const from = process.cpuUsage(); try { await look(); } catch { /* refused */ } expect(process.cpuUsage(from).user / 1000, `${what}: ${name}`).toBeLessThan(9_000);
     }
   };
+  it("the end of the line before a word is found in blocks where it was found sign by sign", () => {
+    const slow = (b: Uint8Array, j: number, i: number): number => { let c = j; while (c > 0 && b[c] !== 37 && b[c] !== 10 && b[c] !== 13 && i - c <= LONGEST_DICT) c--; return c; };
+    const same = (b: Uint8Array, i: number): void => { for (const j of [i - 1, i - 2, i - 70]) if (j >= 0 && j < b.length) expect(lineOrNote(b, j, Math.max(0, i - LONGEST_DICT - 1)), `${i} ${j}`).toBe(slow(b, j, i)); };
+    fc.assert(fc.property(fc.array(fc.constantFrom(37, 10, 13, 32, 65, 65, 65, 65, 65, 65), { maxLength: 400 }), (a) => { const b = Uint8Array.from(a); for (let i = 1; i <= b.length; i += 7) same(b, i); }), { numRuns: 200 });
+    // One such sign at, just before and just past the longest distance, at each edge of a block, and none at all.
+    const size = LONGEST_DICT + 300;
+    for (const sign of [37, 10, 13]) for (const at of [0, 1, 297, 298, 299, 300, 301, size - 65, size - 64, size - 63, size - 193, size - 192, size - 2, size - 1]) { const b = new Uint8Array(size).fill(65); b[at] = sign; same(b, size); }
+    same(new Uint8Array(size).fill(65), size); same(new Uint8Array(100).fill(65), 100);
+  });
   it("looking at a file costs in proportion to its size", async () => {
     await quick(raw(`%PDF-1.4\n${`${"<<".repeat(2900)}${"/a".repeat(16_000)}${">>stream\n".repeat(2900)}`.repeat(6)}endstream`), "nested dictionaries");
     for (const [filter, sign] of [["/A85", "w"], ["/AHx", "zz "], ["/Fl", "w"]] as const) await quick(file(sign, 3_000_000, "endstream", each(5000, `/Filter${filter}`)), filter);

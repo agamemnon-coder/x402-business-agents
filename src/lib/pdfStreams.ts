@@ -47,6 +47,19 @@ export function plainDict(t: string): { text: string; sound: boolean } {
   return { text: out.join(""), sound };
 }
 
+/**
+ * The last place up to `j` with a "%" or the end of a line; `least` when there is none after it. Looked for in blocks that grow,
+ * each by the machine's own search: sign by sign this was nearly all of the time a file of nothing but the word took.
+ */
+export function lineOrNote(b: Uint8Array, j: number, least: number): number {
+  for (let to = j + 1, size = 64; to > least; size = Math.min(size * 2, 8192)) {
+    const from = Math.max(least, to - size), block = b.subarray(from, to), at = Math.max(block.lastIndexOf(37), block.lastIndexOf(LF), block.lastIndexOf(CR));
+    if (at >= 0) return from + at;
+    to = from;
+  }
+  return least;
+}
+
 /** Past this distance nobody can say whether the word begins a stream: the file is refused, never read as if it did not. */
 const TOO_FAR = "the PDF puts more between a stream and its dictionary than can be followed; it was not read";
 /** For the word "stream" at `i`: where its data begins, and where the dictionary before it ends (behind its ">>"); null when it is only a word. */
@@ -61,8 +74,7 @@ export function streamAt(b: Uint8Array, i: number, work: Work): { start: number;
     if (j < 1) return null;
     if (b[j] === 62 && b[j - 1] === 62) break;
     // A comment, to the end of its line: what stands before its "%" counts.
-    let c = j;
-    while (c > 0 && b[c] !== 37 && b[c] !== LF && b[c] !== CR && i - c <= LONGEST_DICT) c--;
+    const c = lineOrNote(b, j, Math.max(0, i - LONGEST_DICT - 1));
     spend(work, j - c);
     if (i - c > LONGEST_DICT || lines > 1000) throw new TooMuchWork(TOO_FAR);
     if (b[c] !== 37) return null;
