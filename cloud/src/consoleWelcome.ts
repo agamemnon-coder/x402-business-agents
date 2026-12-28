@@ -237,7 +237,7 @@ async function welcomeView(){
   title(wlw('h'));wlMark('on');
   ${/* Shown once: to somebody who came in with the pilot key alone, and has not seen it in this browser. */""}
   const first=PO||(S.via==='starter'&&!wlMarks().opened?pwOpening():null);
-  const st=stage(),cc=claudeWork(),strip=el('div','wl-strip'),mineBox=el('div','wl-mine'),lanes=wlLanes(),side=el('div','wl-side');let D=null,open=null,fresh=null;st.text.id='wl-now';
+  const st=sgStage(),cc=claudeWork(),strip=el('div','wl-strip'),mineBox=el('div','wl-mine'),lanes=wlLanes(),side=el('div','wl-side');let D=null,open=null,fresh=null;st.text.id='wl-now';
   const more=el('details','wl-all-of',[el('summary','',[wlw('more'),ic('chevron-down')]),side,lanes.el,mineBox,strip]);more.id='wl-more';more.hidden=true;
   view().replaceChildren(el('div','sg-page wl',[seenBefore?el('div','wl-seen',note(huw('o_seen',{when:stamp(seenBefore)}),'warn')):null,st.el,el('div','sg-b',more)]));
   const read=async()=>{engineStale();const [time,claude,ev,H,eng]=await Promise.all([wlSoft('/v1/sandbox/time'),wlSoft('/v1/sandbox/claude'),wlSoft('/v1/engine/invoices'),wlSoft('/v1/home'),engineStatus().catch((e)=>{if(e instanceof Expired)throw e;return null})]);return {time,claude,lost:!ev,items:(ev&&ev.items)||[],H,on:!!(eng&&eng.practice_limit)}};
@@ -252,9 +252,9 @@ async function welcomeView(){
       f.onsubmit=async(e)=>{e.preventDefault();const v=x.value.trim();if(!v){x.focus();return}ok.disabled=true;try{await api('/v1/company',{method:'POST',body:{name:v}});ME=null;await me();companyBlock();if(live())await draw()}catch(y){ok.disabled=false;fail(y)}};
       box.replaceChildren(f);x.focus()};return box};
   ${/* A step on the stage: the paper of an invoice, or the empty form the next one comes in on. */""}
-  const on=(i,as,o)=>({sheet:sheet(i,{as,to:to(),...o}),id:i?i.id+(as==='alone'?' paid':''):'new'});
+  const on=(i,as,o)=>({sheet:sgSheet(i,{as,to:to(),...o}),id:i?i.id+(as==='alone'?' paid':''):'new'});
   ${/* One practice invoice, when the person asks for it: k names the button, body says which. It is read and checked while the paper waits. */""}
-  const bring=(k,word,body)=>{if(!works())return {kids:[p(wlw('w_look_p'))]};const b=goOn(wlw(word),null,'wl-'+k);
+  const bring=(k,word,body)=>{if(!works())return {kids:[p(wlw('w_look_p'))]};const b=sgGo(wlw(word),null,'wl-'+k);
     b.onclick=async()=>{b.disabled=true;b.firstChild.textContent=wlw('s_get_w');st.out.replaceChildren(el('span','vh',wlw('s_get_w')));st.busy(true);
       ${/* The seed is the step's own, with how many there were: pressed again after an answer that was lost, or in another tab, it is the same invoice and none comes twice. */""}
       try{const n=D.items.length,has=await api('/v1/engine/invoices');if((has.items||[]).length>n){if(k==='get')fresh=has.items[0].id;return await draw(true)}
@@ -266,25 +266,25 @@ async function welcomeView(){
   ${/* Each step: its heading, what stands under it, its one button and the paper beside it. */""}
   const STEP={
     own(){const xs=D.items.filter(wlOwn),i=xs.find((x)=>x.id===wlMarks().own_id)||xs.find(ownSays)||xs[0];
-      if(i){const s=ownSays(i),a=goOn(wlw('s_own_b'),page(i),'wl-own');a.onclick=()=>wlMark('own');
+      if(i){const s=ownSays(i),a=sgGo(wlw('s_own_b'),page(i),'wl-own');a.onclick=()=>wlMark('own');
         return {h:wlw(s||i.status==='paid_elsewhere'?'s_own_got':'s_mine'),kids:[p(s==='pay'?oww('pay'):s==='check'?oww('check'):s||wlHeld(i)?heldWhy(i)+'.':i.status==='paid_elsewhere'?pmw('outside'):statusWords(i.status,i.status_words)+'.')],go:a,...on(i,s==='pay'?'ok':wlHeld(i)&&s!=='check'?'stop':'')}}
       ${/* The agreement is not on record, or Purser's own record is not finished (./consoleAgreement.ts): said, and nothing to press. */""}
-      if(agClosed(ME))return {h:wlw('s_own'),kids:[p(huw('o_p')),el('p','wl-fine',agGate(ME,'g_page'))],go:goOn(huw('o_b'),'#/sandbox','wl-own-try'),...on(null,'')};
+      if(agClosed(ME))return {h:wlw('s_own'),kids:[p(huw('o_p')),el('p','wl-fine',agGate(ME,'g_page'))],go:sgGo(huw('o_b'),'#/sandbox','wl-own-try'),...on(null,'')};
       const list=el('a','',wlw('s_own_list'));list.href='#/suppliers';
       ${/* The upload's own button is the one of this screen: it stands where the others stand. */""}
       const up=uploadRow({filed:async(r)=>{const x=r&&(r.invoice||r);if(x&&x.id)try{localStorage.setItem(wlKey(),JSON.stringify(Object.assign(wlMarks(),{own_id:x.id})))}catch(e){}await draw(true)}}),b=up.querySelector('.btn.primary');b.classList.add('sg-go');b.id='wl-up';
       return {h:wlw('s_own'),kids:[p(wlw('s_own_p')),up,ME.inbox?el('p','wl-fine',[wlw('s_own_mail')+' ',el('b','',ME.inbox)]):null,el('p','wl-fine',[list,'. '+wlw('s_own_l')])],go:b,...on(null,'')}},
-    time(){const Q=wlTwo(D.time&&D.time.told),counted=!!(D.H&&D.H.totals.alone+D.H.totals.signed),b=goOn(wlw(counted?'q_go':'q_keep'),null,'wl-times'),f=el('form','wl-q',Q.rows);b.type='submit';f.id='wl-qf';b.setAttribute('form',f.id);
+    time(){const Q=wlTwo(D.time&&D.time.told),counted=!!(D.H&&D.H.totals.alone+D.H.totals.signed),b=sgGo(wlw(counted?'q_go':'q_keep'),null,'wl-times'),f=el('form','wl-q',Q.rows);b.type='submit';f.id='wl-qf';b.setAttribute('form',f.id);
       f.onsubmit=async(e)=>{e.preventDefault();if(!Q.ok()){st.out.replaceChildren(note(wlw('q_bad'),'bad'));Q.first().focus();return}
         b.disabled=true;try{await Q.send();open='saved';await draw(true)}catch(x){b.disabled=false;fail(x)}};
-      return {h:wlw('s_time'),kids:[p(wlw('s_time_p')),f],go:b,quiet:aside(wlw('q_skip'),()=>reopen(null),'wl-skip'),sheet:el('div','sls',shown()),id:'all'}},
-    get:()=>({h:wlw('s_get_h'),kids:[p(wlw(D.claude&&D.claude.on?'s_get_p':'s_get_np'))],...bring('get','s_get_b',{one:'small'}),quiet:aside(huw('l_tour'),'#/tour','wl-tour'),...on()}),
+      return {h:wlw('s_time'),kids:[p(wlw('s_time_p')),f],go:b,quiet:sgAside(wlw('q_skip'),()=>reopen(null),'wl-skip'),sheet:el('div','iv-ls',shown()),id:'all'}},
+    get:()=>({h:wlw('s_get_h'),kids:[p(wlw(D.claude&&D.claude.on?'s_get_p':'s_get_np'))],...bring('get','s_get_b',{one:'small'}),quiet:sgAside(huw('l_tour'),'#/tour','wl-tour'),...on()}),
     ${/* The first one, read: what it asks, and whether anything is wrong with it. */""}
     first(){const i=D.items.find((x)=>x.id===fresh),good=i.status==='ready'&&!(i.findings||[]).some((f)=>f&&f.level!=='info');
-      return {h:wlw('s_first'),kids:[p(good?wlw('s_first_p',{who:String(i.vendor||i.id),amt:maI(i)}):heldWhy(i)+'.')],go:goOn(wlw('s_first_b'),()=>reopen(null),'wl-next'),quiet:aside(wlw('s_first_l'),page(i)),...on(i,wlHeld(i)?'stop':'ok')}},
+      return {h:wlw('s_first'),kids:[p(good?wlw('s_first_p',{who:String(i.vendor||i.id),amt:maI(i)}):heldWhy(i)+'.')],go:sgGo(wlw('s_first_b'),()=>reopen(null),'wl-next'),quiet:sgAside(wlw('s_first_l'),page(i)),...on(i,wlHeld(i)?'stop':'ok')}},
     small(){const xs=D.items.filter(wlSmall).slice(0,6);if(!xs.length)return {h:wlw('s_one'),kids:[p(wlw('s_one_p',{max:wlMax()}))],...bring('small-in','s_one_b',{one:'small'}),...on(null,'',{amt:wlw('at_most',{max:wlMax()})})};
       if(D.on?!works():!signs())return {h:wlw('s_one'),kids:[p(wlw(D.on?'w_pay_p':'w_small_p'))],...on(xs[0],'off')};
-      const word=D.on&&xs.length===1?wlw('s_on_b'):xs.length===1?wlw('s_small_b1'):wlw('s_small_b',{n:xs.length}),b=goOn(word,null,'wl-small',D.on?'':'scan-face');
+      const word=D.on&&xs.length===1?wlw('s_on_b'):xs.length===1?wlw('s_small_b1'):wlw('s_small_b',{n:xs.length}),b=sgGo(word,null,'wl-small',D.on?'':'scan-face');
       b.onclick=async()=>{b.disabled=true;st.out.replaceChildren();
         ${/* The owner's switch (POST /v1/sandbox/practice-limit) asks for the passkey; each payment is then the engine's to decide. */""}
         try{if(!D.on)await api('/v1/sandbox/practice-limit',{method:'POST',body:{}});D.on=true;if(!works()){await draw(true);return}st.busy(true);let paid=0,bad=null;const left=[],items=D.items.map((i)=>({...i}));
@@ -297,29 +297,29 @@ async function welcomeView(){
         catch(x){b.disabled=false;st.busy(false);fail(x)}};
       return {h:wlw(xs.length===1?'s_one':'s_small'),kids:[p(wlw(D.on&&xs.length===1?'s_on_p':xs.length===1?'s_small_p1':'s_small_p',{n:xs.length,max:wlMax()}))],go:b,...on(xs[0],'off')}},
     held(){const xs=D.items.filter(wlHeld),i=xs.find(wlFraud)||xs[0];if(!i)return {h:wlw('s_trap'),kids:[p(wlw('s_trap_p'))],...bring('held-in','s_trap_b',{trap:'changed_iban'}),...on(null,'',{ask:1})};
-      const a=goOn(wlw('s_held_b'),page(i),'wl-held');a.onclick=()=>wlMark('held');return {h:wlw('s_held'),bad:1,kids:[p(wlw('s_held_p',{why:[heldWhy(i),heldNext(i)].filter(Boolean).join('. ')}))],go:a,...on(i,'stop')}},
+      const a=sgGo(wlw('s_held_b'),page(i),'wl-held');a.onclick=()=>wlMark('held');return {h:wlw('s_held'),bad:1,kids:[p(wlw('s_held_p',{why:[heldWhy(i),heldNext(i)].filter(Boolean).join('. ')}))],go:a,...on(i,'stop')}},
     sign(){const i=D.items.filter(wlBig).sort((a,b)=>(b.practice?1:0)-(a.practice?1:0)||toCents(b.total)-toCents(a.total))[0];if(!i)return {h:wlw('s_big'),kids:[p(wlw('s_big_p',{max:wlMax()}))],...bring('sign-in','s_big_b',{one:'big'}),...on(null,'',{amt:wlw('over',{max:wlMax()})})};
       if(!signs())return {h:wlw('w_sign'),kids:[p(wlw('w_sign_p'))],...on(i,'other')};
-      return {h:wlw('s_sign'),kids:[p(wlw(i.currency==='EUR'&&toCents(i.total)>WL_MAX?'s_sign_p':'s_sign_p2',{max:wlMax()})),S.via==='starter'?p(wlw('s_pass')):null],go:goOn(wlw('s_sign_b'),page(i),'wl-sign','scan-face'),...on(i,'sign')}},
+      return {h:wlw('s_sign'),kids:[p(wlw(i.currency==='EUR'&&toCents(i.total)>WL_MAX?'s_sign_p':'s_sign_p2',{max:wlMax()})),S.via==='starter'?p(wlw('s_pass')):null],go:sgGo(wlw('s_sign_b'),page(i),'wl-sign','scan-face'),...on(i,'sign')}},
     saved(){const h=saved(),x=D.H&&(D.H.paid.find((y)=>y.by==='signed'&&y.invoice_id)||D.H.paid.find((y)=>y.invoice_id)),b=wlPdf('primary sg-go',()=>reopen(null));b.id='wl-pdf';b.disabled=!(D.time&&D.time.told);
-      return {h:h?wlw('s_saved_h',{h}):wlw('s_saved'),kids:[p(wlw('s_saved_p'))],go:b,quiet:x?aside(wlw('s_saved_t'),'#/invoices/'+encodeURIComponent(x.invoice_id)):null,sheet:h?el('div','pa',timeCard(D.time,{bare:true})):el('div','sls',shown()),id:'time'}}};
+      return {h:h?wlw('s_saved_h',{h}):wlw('s_saved'),kids:[p(wlw('s_saved_p'))],go:b,quiet:x?sgAside(wlw('s_saved_t'),'#/invoices/'+encodeURIComponent(x.invoice_id)):null,sheet:h?el('div','iv',timeCard(D.time,{bare:true})):el('div','iv-ls',shown()),id:'time'}}};
   ${/** The hours a month it saves, as the statement says them; null while nothing is counted. */""}
   const saved=()=>{const s=D.time&&D.time.savings;return s&&s.month&&s.seen.alone+s.seen.signed?nb(hm(wlHours(s.month.saved_minutes))):null};
   ${/** What this company saw, one of each kind, as three slips of paper. */""}
   const shown=()=>{const by=Object.fromEntries(((D.H&&D.H.paid)||[]).filter((x)=>x.invoice_id).map((x)=>[x.invoice_id,x.by])),of=(k,want)=>{const xs=D.items.filter((i)=>wlLane(i,by)===k);return xs.find(want)||xs[0]},paid=(i)=>i.status==='paid',a=of('pays',paid),b=of('sign',paid),c=of('stop',wlFraud);
-    return [a?slip(a,paid(a)?'alone':'off'):null,b?slip(b,paid(b)?'signed':'off'):null,c?slip(c,'stop'):null]};
+    return [a?sgSlip(a,paid(a)?'alone':'off'):null,b?sgSlip(b,paid(b)?'signed':'off'):null,c?sgSlip(c,'stop'):null]};
   async function draw(move){D=await read();if(!live())return;
     const put=(o)=>{const h1=st.show(o);if(move){scrollTo({top:0,behavior:WL_CALM()?'auto':'smooth'});h1.focus({preventScroll:true})}};
     ${/* Not read is not "none": or the page would offer ten new ones to a company that has ten (28 Dec 2026). */""}
-    if(D.lost){D.items=[];const b=goOn(t('cs.state.retry'),()=>{b.disabled=true;draw(true).catch(()=>{b.disabled=false})},'wl-again','');return put({h:wlw('h'),kids:[p(inLang(['Your invoices could not be read just now.','Je facturen konden net niet worden gelezen.']))],go:b,...on()})}
+    if(D.lost){D.items=[];const b=sgGo(t('cs.state.retry'),()=>{b.disabled=true;draw(true).catch(()=>{b.disabled=false})},'wl-again','');return put({h:wlw('h'),kids:[p(inLang(['Your invoices could not be read just now.','Je facturen konden net niet worden gelezen.']))],go:b,...on()})}
     const d=wlDone(D.items,D.H),sk=wlSkip(d),passed=Object.keys(sk).length,all=!wlNext(d),extra=open==='time'||open==='saved';${/* A step picked from the list and done since: on to the next. */""}if(open&&!extra&&d[open])open=null;if(fresh&&!D.items.some((i)=>i.id===fresh))fresh=null;const cur=fresh?'get':open||wlNext(d);
     side.replaceChildren(stepList(WL_STEPS,d,sk,cur,reopen));
     let got;
     if(all&&!open&&!fresh){if(!wlMarks().all)more.open=true;wlMark('all');
       ${/* What it saves is asked here, once there is something to compare: two questions, one link away. */""}
-      got={h:wlw(passed?'all_h2':'all_h'),kids:[p(wlw(passed?'all_p2':'all_p'))],go:goOn(wlw('all_home'),'#/overview','wl-all'),quiet:D.time&&D.time.told?aside(wlw('all_more'),'#/sandbox'):aside(wlw('q_ask'),()=>reopen('time'),'wl-ask'),sheet:el('div','sls',shown()),id:'all'}}
+      got={h:wlw(passed?'all_h2':'all_h'),kids:[p(wlw(passed?'all_p2':'all_p'))],go:sgGo(wlw('all_home'),'#/overview','wl-all'),quiet:D.time&&D.time.told?sgAside(wlw('all_more'),'#/sandbox'):sgAside(wlw('q_ask'),()=>reopen('time'),'wl-ask'),sheet:el('div','iv-ls',shown()),id:'all'}}
     else{got=fresh?STEP.first():STEP[cur]();if(!extra){got.dots=WL_STEPS.map((k)=>k===cur?'at':d[k]?'on':'');got.says=wlw('n',{a:WL_STEPS.indexOf(cur)+1,b:WL_STEPS.length})}}
-    if(!extra&&!fresh&&cur&&cur!=='get'&&!(all&&!open))got.quiet=aside(wlw('skip1'),()=>{wlMark('no_'+cur);reopen(null)},'wl-skip1');
+    if(!extra&&!fresh&&cur&&cur!=='get'&&!(all&&!open))got.quiet=sgAside(wlw('skip1'),()=>{wlMark('no_'+cur);reopen(null)},'wl-skip1');
     more.hidden=!D.items.length;put(got);
     lanes.set(D.items,D.H,D.on);
     ${/* The company's own that passed every check: in no lane, since Purser does not pay it and nothing is wrong with it. */""}
@@ -349,7 +349,7 @@ ${/* The end of a pilot (./consoleClosing.ts) still stands in two columns of its
 .wl-hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: clamp(40px, 7vw, 110px); align-items: center; } .signed-in #view .wl-now h1 { margin: 0; font-size: clamp(36px, 4.4vw, 60px); line-height: 1.05; font-stretch: 112%; letter-spacing: -.04em; text-wrap: balance; overflow-wrap: anywhere; outline: none !important; } .signed-in #view .wl-lead { margin: 20px 0 0; font-size: 20px; line-height: 1.5; max-width: 40ch; } .wl-now .row2 { margin: 30px 0 0; } .signed-in #view .wl-now .row2 .btn { min-height: 56px; padding: 0 24px; font-size: 18px; border-radius: 14px; } .wl-said:empty { display: none; } .wl-said { margin-top: 18px; }
 ${/* The three lanes: what Purser is, and where each invoice stands. */""}
 .wl-lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px 56px; margin-top: 64px; } .wl-lane { min-width: 0; }
-.wl-lh { display: flex; align-items: center; gap: 10px; } .l-stop .wl-lh :is(h2, b) { color: var(--refused); } .signed-in #view .wl-lh h2 { margin: 0; flex: 1 1 auto; font-size: 26px; letter-spacing: -.025em; } .wl-lh > b { font-size: 20px; letter-spacing: -.02em; }
+.wl-lh { display: flex; align-items: center; gap: 10px; } .l-stop .wl-lh :is(h2, b) { color: var(--refused); } :root .signed-in #view .wl-lane .wl-lh h2 { margin: 0; flex: 1 1 auto; font-size: 26px; letter-spacing: -.025em; } .wl-lh > b { font-size: 20px; letter-spacing: -.02em; }
 .signed-in #view .wl-lane > p { margin: 8px 0 0; font-size: 17px; line-height: 1.45; } .wl-mine .wl-lane { margin-top: 48px; } .l-own .wl-lh .ic { color: var(--ok); } .wl-rows { margin-top: 18px; } a.wl-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 16px 0; border-top: 1px solid var(--border); color: var(--text); text-decoration: none; font-size: 18px; line-height: 1.35; } a.wl-row:hover b { text-decoration: underline; text-underline-offset: 3px; } .wl-row > .num { flex: none; font-weight: 640; }
 .wl-row.in { animation: wl-in .6s cubic-bezier(.2, .7, .2, 1) both; } @keyframes wl-in { from { opacity: 0; transform: translateY(-14px); background-color: var(--wash); } to { opacity: 1; transform: none; background-color: transparent; } } .wl-rm { display: grid; gap: 2px; min-width: 0; } .wl-rm b { overflow: hidden; text-overflow: ellipsis; } .wl-why { display: flex; align-items: center; gap: 6px; font-size: 16px; } .wl-why.ok { color: var(--accent); } .wl-why svg { display: block; width: 16px; height: 16px; } .wl-more { font-weight: 640; align-items: center !important; } .wl-more svg { display: block; width: 18px; height: 18px; }
 ${/* Claude and the time, flat under the lanes. */""}
@@ -361,7 +361,7 @@ ${/* The invoice's own page: what holds it and what to do now are the first thin
 .signed-in #view a.wl-back { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 14px; font-weight: 600; }
 
 ${/* Claude at work, and the time: on Welcome, Home and the Sandbox. */""}
-.signed-in #view .wl-c { padding: 20px; display: grid; gap: 14px; align-content: start; } .wl-c[hidden] { display: none !important; } .wl-c > p { margin: 0; font-size: 17px; } .wl-c [hidden] { display: none !important; } .wl-h { display: flex; align-items: center; gap: 10px; } .signed-in #view .wl-h h2 { margin: 0; flex: 1 1 auto; font-size: 20px; } .wl-logo { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; background: #fff; border: 1px solid var(--border); } .wl-logo img { display: block; width: 18px; height: 18px; object-fit: contain; }
+.signed-in #view .wl-c { padding: 20px; display: grid; gap: 14px; align-content: start; } .wl-c[hidden] { display: none !important; } .wl-c > p { margin: 0; font-size: 17px; } .wl-c [hidden] { display: none !important; } .wl-h { display: flex; align-items: center; gap: 10px; } :root .signed-in #view .wl-c .wl-h h2 { margin: 0; flex: 1 1 auto; font-size: 20px; } .wl-logo { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; background: #fff; border: 1px solid var(--border); } .wl-logo img { display: block; width: 18px; height: 18px; object-fit: contain; }
 .wl-on { display: inline-flex; align-items: center; gap: 7px; font-size: 16px; color: var(--muted); } .wl-on::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--border); } .wl-on.on::before { background: var(--accent); } .wl-top { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; } .wl-big { font-size: 32px; line-height: 1.15; font-weight: 700; letter-spacing: -.03em; }
 .wl-bars { display: flex; align-items: end; gap: 4px; height: 64px; border-bottom: 1px solid var(--border); } .wl-bars span { flex: 0 1 24px; height: 100%; display: flex; align-items: end; } .wl-bars i { width: 100%; border-radius: 4px 4px 0 0; background: var(--ser1); transition: height .5s cubic-bezier(.2, .7, .2, 1); } .wl-bars i.k2 { background: var(--ser2); } .wl-bars span:hover i { opacity: .75; }
 .wl-dl { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; font-size: 16px; } .wl-dl dt::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 9px; border-radius: 3px; background: var(--ser1); vertical-align: -1px; } .wl-dl dt.k2::before { background: var(--ser2); } .wl-dl dd { margin: 0; font-weight: 640; text-align: right; }

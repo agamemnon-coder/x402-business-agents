@@ -111,7 +111,7 @@ async function closingView(){const live=running(),m=await me(),[C,T]=await Promi
   else if(C.may_ask){const s=pcSaid(),Q=wlTwo(null),b=btn(pcw('pdf_go'),'primary');b.type='submit';b.id='pc-make';const f=el('form','wl-q',[el('p','pc-ask2',pcw('pdf_ask')),...Q.rows,el('div','row2',[b,link(report,'#/exit')]),s]);
     f.onsubmit=async(e)=>{e.preventDefault();if(!Q.ok()){s.replaceChildren(note(wlw('q_bad'),'bad'));Q.first().focus();return}b.disabled=true;try{await Q.send();await closingView()}catch(x){b.disabled=false;if(!(x instanceof Expired))s.replaceChildren(note(x.message,'bad'))}};kids.push(f)}
   else kids.push(el('div','row2',[link(report,'#/exit')]));
-  const top=hours||(O.total?String(O.total):''),seal=top?el('div','pa pc-top',[el('span','',pcw('s_own')),el('b','num',top),el('span','',pcw(hours?'s_saved':'s_checked'))]):null;
+  const top=hours||(O.total?String(O.total):''),seal=top?el('div','iv pc-top',[el('span','',pcw('s_own')),el('b','num',top),el('span','',pcw(hours?'s_saved':'s_checked'))]):null;
   const trying=tries.length?el('section','pc-s',[el('h2','',pcw('try_h')),el('div','pc-try',tries.map(([k,h])=>{const a=el('a','',[el('b','',pcw(k)),el('span','',[pcw('t_go'),ic('arrow-right')])]);a.href=h;return a}))]):null;trying&&(trying.id='pc-tries');
   ${/* Its own invoices and the practice ones, never in one sum. */""}
   const rows=(xs)=>el('dl','pc-dl',xs.filter(([,n])=>n>0).flatMap(([k,n])=>[el('dt','',pcw(k)),el('dd','num',String(n))]));
