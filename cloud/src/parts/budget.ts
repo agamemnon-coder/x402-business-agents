@@ -4,7 +4,7 @@ export const PORTAL_BUDGET = {
   /** The page at /: its head, its first lines and the list of its files. */
   document: 24_900, // 25 Dec 2026, was 24,400: purchase orders, the stopped files and the server's sentences in Dutch are three more files in that list; the first script lost 8,000 bytes. Before, was 23,650: Agent passports and Call-backs load late too, their files are in that list; the first script lost 11,000 bytes. Before, was 23,500: Records loads late now, so its file is in that list; the first script lost 5,800 bytes
   /** The shell's script, the larger of the two languages: the frame, the sign-in, every signing and the stop. */
-  shell: 215_800, // 28 Dec 2026, was 213,300: the stage and the paper of a pilot's first pages (./consoleStage.ts): Home shows them too and already loads four files, so they come first. Before, was 212,000: one sentence on top of each page that says what it is for (./consoleWhy.ts), and a note in the feedback window that is never lost.
+  shell: 216_000, // 28 Dec 2026, was 215,800: what was answered under a note, in the feedback window every page has (../noteAnswers.ts), and whether it was opened. Before, was 213,300: the stage and the paper of a pilot's first pages (./consoleStage.ts): Home shows them too and already loads four files, so they come first. Before, was 212,000: one sentence on top of each page that says what it is for (./consoleWhy.ts), and a note in the feedback window that is never lost.
   /** The shell's stylesheet. */
   look: 38_200, // 28 Dec 2026, was 36,500: the welcome's paper and that of the pages after it, white with its own inks, on every size of screen; the film's, the tiles' and the pass card's rules went
   /** The files one screen loads when it is opened, together (the larger language). A new screen has `screen`. */
@@ -28,7 +28,8 @@ export const PORTAL_BUDGET = {
     // The same day: the globe behind its log-in card (12,000), at the owner's word; only the platform's owner opens this page.
     // And the pilots' notes by pilot, kind and page (was 36,000).
     // 28 Dec 2026: the pilot requests came in here from the site's own inbox (./consolePilotAsks.ts); only the operator loads it.
-    platformView: 46_600,
+    // The same day (was 46,600): an answer under each note, with what became of its mail (../noteAnswers.ts).
+    platformView: 47_600,
     // 24 December 2026, the real size and 3 percent, each for something the page shows that it did not before:
     // the thread of an invoice with its drawing (PurserThread, 6 KB) and why it was paid; the thread also on Suppliers and a supplier.
     // 25 December 2026: a bill's call to its supplier and the booked lines' own codes.
