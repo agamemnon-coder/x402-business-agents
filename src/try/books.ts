@@ -6,6 +6,7 @@
 //
 // Plus one T0 row, honestly labelled: this test company sends nothing to T0. The tick it carries refers to the recorded
 // run of 10 November (docs/runs/2026-11-10-t0-journal-sandbox.md), and the row says so.
+import { escapeHtml as esc } from "../lib/escapeHtml.js";
 import { profitAndLossFrom, vatOverviewFrom, type PostedLine } from "../ledger/reports.js";
 
 export type EntryLine = PostedLine & { entry_id: number };
@@ -57,7 +58,6 @@ export const T0_ROW = {
 };
 
 const eur = (cents: number) => `${cents < 0 ? "−" : ""}EUR ${(Math.abs(cents) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /** The books block for the screen: P&L and VAT before → after, computed; then the T0 row with its label. Plain HTML. */
 export function booksEffectHtml(e: BooksEffect | null): string {

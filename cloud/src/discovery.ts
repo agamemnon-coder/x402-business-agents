@@ -9,6 +9,7 @@
 // terms, in Purser Cloud. A2A task messaging (message/send) answers at POST /v1/agents/a2a (public skills) and POST
 // /v1/a2a (a supplier's agent, with its key: ./a2aCounterparty.ts); the card also points to the MCP server and the REST API.
 
+import { escapeHtml as esc } from "../../src/lib/escapeHtml.js";
 import { randomToken } from "./crypto.js";
 import { CARD_SIGNATURE_HEADER, cardSignatureWords, cardSigner, loadCardPq, signAgentCard, type CardSigner } from "./cardSignature.js";
 import { A2A_SKILLS, callable, COUNTERPARTY_SKILLS, type Effect, NO_SKILL_APPROVES, NOT_A2A, SKILL_LIST, skillEntry, type SkillName } from "./a2aSkills.js";
@@ -111,7 +112,6 @@ export function agentCard(origin: string, version = "dev", signer: CardSigner | 
 
 // --- The reference page ----------------------------------------------------------------------------------------------
 
-const esc = (s: unknown) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 interface Op { summary?: string; operationId?: string; tags?: string[]; parameters?: { name: string; in: string; description?: string }[]; requestBody?: { content?: Record<string, { schema?: unknown }> }; "x-purser-needs"?: string; "x-purser-step-up"?: string; responses?: Record<string, { content?: Record<string, { schema?: unknown }> }> }
 

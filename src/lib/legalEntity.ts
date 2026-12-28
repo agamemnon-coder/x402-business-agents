@@ -10,6 +10,7 @@
 // `<!--purser:legal:KEY-->what shows without the var<!--/purser:legal:KEY-->`. HTML comments and text only: no style
 // attribute, no script, so no page's CSP changes. Without the var the regions stay as built.
 
+import { escapeHtml as esc } from "./escapeHtml.js";
 import { z } from "zod";
 
 /** No markup, no control characters: the values go into pages as text, escaped as well. */
@@ -67,7 +68,6 @@ export function legalEntityProblem(raw: unknown): string | null {
   return `PURSER_LEGAL_ENTITY is refused, so no page names who runs Purser and the agreements answer 404: ${[...new Set(why)].join("; ")}`;
 }
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /** The regions a page may carry, and what each becomes once the entity is set. */
 export const LEGAL_REGIONS = ["footer", "vat", "vatnl", "footlegal", "party", "processor", "partij", "verwerker", "imprint", "links", "controller", "company", "consent"] as const;

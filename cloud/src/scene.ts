@@ -11,6 +11,7 @@
 //
 // The scene is an image with one accessible name (SCENE_NAME); its own text is aria-hidden. The pages put the markup
 // in their HTML as it is (built from these constants only) and the CSS in their nonce style.
+import { escapeHtml as esc } from "../../src/lib/escapeHtml.js";
 import { createHash } from "node:crypto";
 import { CLEAN } from "../../src/config/trySample.js";
 import { ICONS } from "../../src/ui/icons.js";
@@ -44,7 +45,6 @@ export const SCENE_HASH = SCENE_TERMS_SHA256.slice(0, 10);
 export const SCENE_AMOUNT = eurOf(CLEAN.amountCents);
 export const SCENE_CHANGED = eurOf(CLEAN.amountCents + 1);
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const attrs = (a: Record<string, string | number>) => Object.entries(a).map(([k, v]) => ` ${k}="${esc(String(v))}"`).join("");
 const shape = (tag: string, a: Record<string, string | number>, kids = "") => `<${tag}${attrs(a)}>${kids}</${tag}>`;
 const text = (x: number, y: number, cls: string, words: string) => shape("text", { x, y, class: cls }, esc(words));

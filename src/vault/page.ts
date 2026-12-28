@@ -2,6 +2,7 @@
 // same pattern as the payables page (Host check, rate limit) and no scripts at all: one inline stylesheet allowed by
 // its hash. Every path is resolved inside the vault folder; anything that would leave it is refused.
 
+import { escapeHtml as esc } from "../lib/escapeHtml.js";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { resolve, sep } from "node:path";
@@ -14,7 +15,6 @@ const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 const CSS = "body{font:14px/1.5 system-ui,sans-serif;margin:24px;color:#111;background:#fff;max-width:900px}h1{font-size:20px}a{color:#1d4ed8;text-decoration:none}a:hover{text-decoration:underline}ul{list-style:none;padding:0}li{padding:6px 0;border-bottom:1px solid #eee}.f::before{content:'📁 '}.d::before{content:'📄 '}.n{color:#666;font-size:12px}.crumbs{color:#666}@media(prefers-color-scheme:dark){body{background:#111;color:#eee}a{color:#93c5fd}li{border-color:#333}}";
 export const VAULT_PAGE_CSP = `default-src 'none'; style-src 'sha256-${createHash("sha256").update(CSS).digest("base64")}'; img-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; ${TT_NONE_CSP}`;
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const href = (p: string) => p.split("/").map(encodeURIComponent).join("/");
 
 export function vaultApp(rootDir: string, opts: { rateLimit?: { windowMs: number; limit: number } } = {}) {

@@ -13,6 +13,7 @@
 // The view shows the agent's name, the card's last four (never more), its limits, what it spent and its status. It has no
 // script, no form and no way to act: it pays, freezes and changes nothing. Every value is escaped.
 
+import { escapeHtml as esc } from "../../src/lib/escapeHtml.js";
 import { CARD_ART_CSS, CARD_ART_DEFS, CARD_LIVE_CSS, cardBackHtml, CARD_PRESETS, cardSvg, cleanDesign, EMPTY_DESIGN, modelShort, styleOf, type CardDesign, type CardPreset, noCardHtml, turnCardHtml } from "./agentCardArt.js";
 import { REPO_BLOB, ROSTER } from "./agentRoster.js";
 import { recordedNegotiation } from "../../src/negotiate/negotiate.js";
@@ -110,7 +111,6 @@ export async function phoneCardLinkOpen(sessionSecret: string, token: string, no
 
 // ---- The page ----
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 /** An amount as the company's language writes it: €60.00, in Dutch €60,00. */
 const plain = (d: PhoneCardData, cur: string, v: string | null) => (v === null ? "—" : `${cur === "EUR" ? "€" : `${cur} `}${d.nl ? Number(v).toFixed(2).replace(".", ",") : Number(v).toFixed(2)}`);
 /** The page's words, in the company's language (26 Dec 2026). */

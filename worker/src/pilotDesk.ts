@@ -28,6 +28,7 @@
 // (worker/src/index.ts scheduled → prune). The idempotency keys and the rate window go after ten minutes; what counts a
 // stored request toward its sender's share of the day (a key for the address, one for an IPv6 /48) after one day.
 
+import { escapeHtml as escHtml } from "../../src/lib/escapeHtml.js";
 import { cappedText } from "../../src/lib/cappedBody.js";
 import { ADDRESS, pilotMail, type PilotConfirmSend } from "./pilotMail.js";
 import { PILOT_CHALLENGE_PATH, PILOT_FUNNEL_DAYS, PILOT_FUNNEL_PATH, PILOT_INVOICE_KEEP_DAYS, PILOT_INVOICE_PATH, PilotFunnelBody, invoiceName } from "../../src/business/pilotRequest.js";
@@ -260,7 +261,6 @@ type Mailed = boolean | "unknown" | null;
 export const INVOICE_REFUSED = "the stored sample invoice failed its integrity check and is not served";
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8" } });
-const escHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 /** The answer to a form posted without script: a plain page, nothing loaded, nothing run. */
 function htmlAnswer(status: number, title: string, lines: string[]): Response {
   const body = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escHtml(title)} · Purser</title></head><body><main id="main"><h1>${escHtml(title)}</h1>${lines.map((l) => `<p>${escHtml(l)}</p>`).join("")}<p><a href="/business#pilot">Back to the pilot</a></p></main></body></html>`;

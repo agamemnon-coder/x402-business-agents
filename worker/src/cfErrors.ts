@@ -16,6 +16,7 @@
 // headers), never in the sitemap (src/lib/siteIndex.ts lists only the public pages), and served on every host the same
 // (no workers.dev redirect: worker/src/canonicalHost.ts redirects only the public pages).
 
+import { escapeHtml as esc } from "../../src/lib/escapeHtml.js";
 import { SITE_URL } from "../../src/ui/siteUrl.js";
 import { markSvg } from "../../src/ui/brand/mark.js";
 import { TT_NONE_CSP } from "../../src/ui/trustedTypes.js";
@@ -92,7 +93,6 @@ const STYLE = [
   "a{color:var(--accent)}",
 ].join("");
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /** One error page's HTML, the template Cloudflare fills in. */
 export function cfErrorHtml(p: CfErrorPage): string {

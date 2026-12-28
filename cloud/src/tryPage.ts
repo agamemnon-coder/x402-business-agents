@@ -27,6 +27,7 @@
 // - Icons are SVG elements made one by one with createElementNS from shape data (src/ui/icons.ts), never from markup.
 // A comment inside a page's script stands as ${/* … */""} (25 Dec 2026): it stays here to read and is in neither the
 // page nor the Worker's bundle, which carried 130 KB gzipped of such comments.
+import { escapeHtml as escAttr } from "../../src/lib/escapeHtml.js";
 import { ICON_LINKS } from "./brand.js";
 import { previewTags } from "../../src/ui/meta.js";
 import { TRY_FULL_PATH } from "../../src/lib/tryRedirect.js";
@@ -2372,7 +2373,6 @@ const nonce = () => {
   return btoa(s);
 };
 
-const escAttr = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 /** /try's search title (src/lib/seo.ts, 21 Dec 2026: the category first, the brand last). */

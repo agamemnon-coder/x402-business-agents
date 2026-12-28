@@ -8,6 +8,7 @@
 // The button is a module any page of this origin (or of the site, which passes /ask through, worker/src/tryEngine.ts)
 // includes with <script type="module" src="/ask/button.js" nonce="…">: a floating "Ask Purser" button that opens the
 // chat in a dialog (a same-origin frame), closed with Escape or its close button, focus returned to the button.
+import { escapeHtml as esc } from "../../../src/lib/escapeHtml.js";
 import { header, TOKENS } from "../../../src/redesign/ui.js";
 import { ICON_LINKS } from "../brand.js";
 import { SITE_ORIGIN } from "../siteHeader.js";
@@ -156,7 +157,6 @@ type AskCopy = { readonly [K in keyof typeof ASK_PAGE_COPY]: (typeof ASK_PAGE_CO
 const COPY: Record<"en" | "nl", AskCopy> = { en: ASK_PAGE_COPY, nl: ASK_PAGE_COPY_NL satisfies AskCopy };
 type Lang = "en" | "nl";
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 // ---- Ask Purser's mark: Purser's feather on its ink square, with a small spark for "ask" ----

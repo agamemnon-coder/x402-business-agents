@@ -1,6 +1,7 @@
 // The ledger's read-only page (bookkeeping core, decision 9): `npm run ledger -- serve` shows it on 127.0.0.1. It only
 // reads; every amount is a sum of posted lines. One inline stylesheet, allowed by its hash; no scripts.
 
+import { escapeHtml as esc } from "../lib/escapeHtml.js";
 import { createHash } from "node:crypto";
 import type { DB } from "../db/open.js";
 import { fromCents } from "../lib/money.js";
@@ -9,7 +10,6 @@ import { ageing, balanceSheet, cashByCurrency, profitAndLoss, trialBalance, vatO
 import { stockOnHand } from "./stock.js";
 import { TT_NONE_CSP } from "../ui/trustedTypes.js";
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const money = (c: number) => (c < 0 ? `-${fromCents(-c)}` : fromCents(c));
 
 const CSS = "body{font:14px/1.45 system-ui,sans-serif;margin:24px;color:#111;background:#fff}h1{font-size:20px}h2{font-size:16px;margin-top:28px}table{border-collapse:collapse;margin:8px 0}td,th{padding:3px 10px;border-bottom:1px solid #ddd;text-align:left}td.n{text-align:right;font-variant-numeric:tabular-nums}.note{color:#555;max-width:720px}.bad{color:#b00020;font-weight:600}.ok{color:#0a7a3d;font-weight:600}@media(prefers-color-scheme:dark){body{background:#111;color:#eee}td,th{border-color:#333}.note{color:#aaa}}";

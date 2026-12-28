@@ -2,6 +2,7 @@
 // (the dismissal is remembered in localStorage inside try/catch: a private window simply shows it again). The why, in
 // one sentence: limits in a prompt can be talked out of; signatures can't. Behind the switch `tour` (off when missing).
 // Plain HTML and a script string; the page (lane B) places them. Words only, no figures: the numbers live on the screens.
+import { escapeHtml as esc } from "../lib/escapeHtml.js";
 
 export const TOUR_KEY = "purser-try-tour-seen";
 export const TOUR_STEPS: readonly { title: string; text: string }[] = [
@@ -11,7 +12,6 @@ export const TOUR_STEPS: readonly { title: string; text: string }[] = [
   { title: "Your signature", text: "Nothing is paid until your passkey signs the exact terms. Change one cent and it is refused." },
 ];
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /** The tour's markup, hidden until TOUR_JS shows it (so a page with scripts off never shows a tour it cannot close). */
 export function tourHtml(): string {
