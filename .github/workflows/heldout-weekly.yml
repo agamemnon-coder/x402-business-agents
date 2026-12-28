@@ -36,6 +36,7 @@ jobs:
     name: key set?
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    if: github.ref == 'refs/heads/main'
     permissions: {}
     outputs:
       present: ${{ steps.key.outputs.present }}

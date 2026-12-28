@@ -54,7 +54,7 @@ in [cloud.md, Sandbox mode](../cloud.md#sandbox-mode-the-pilot-sandbox); this pa
 With a pilot key a person is in at once, with no passkey: the key opens a look around (`POST /v1/auth/starter`,
 [roles.md](../security/roles.md)). A welcome then stands over the whole screen (`cloud/src/consoleOpening.ts`): three
 screens and one button that stays in its place. First a thank-you from who builds Purser; then one invoice, looked at from
-close by, with one number that is wrong; then a right one that the person signs. A press goes on at once, and the last one,
+close by, with one number that is wrong; then a right one above the limit that waits for the person. A press goes on at once, and the last one,
 **Start**, opens the first steps. The invoices in it are examples (`cloud/src/consoleExamples.ts`): nothing is made, read by
 Claude or paid for it, and it says so. It opens by itself once, and is under Help to see again; with less motion everything
 stands at once. A tour of three pages (`cloud/src/consolePilotHub.ts`) is on the first steps and under Your pilot: three

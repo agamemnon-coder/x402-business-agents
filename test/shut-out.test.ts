@@ -31,7 +31,7 @@ describe("a stranger's page in the office", () => {
 describe("who is with Purser", () => {
   it("a company that gave no agent a passport answers as one that does not exist, on every public agent address", async () => {
     minute(); const sha = "0".repeat(64);
-    for (const path of ["/v1/agents/trust?company=NAME", `/v1/kya/NAME/${sha}`, "/c/NAME/did.json", "/v1/agents/NAME/status-list"]) {
+    for (const path of ["/v1/agents/trust?company=NAME", `/v1/kya/NAME/${sha}`, "/companies/NAME/did.json", "/v1/agents/status-list?company=NAME"]) {
       const [real, none] = await Promise.all(["northwind", "nobody-here"].map(async (n) => { const r = await c.req("GET", path.replace("NAME", n), {}); return [r.status, JSON.stringify(r.json).replaceAll(n, "NAME").replace(/"request_id":"[^"]*"/, "")]; }));
       expect(real, path).toEqual(none); expect(real![0], path).toBe(404); expect(String(real![1])).not.toMatch(/northwind test/i);
     }

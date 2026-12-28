@@ -63,7 +63,7 @@ instrumentFetch((event, f) => console.warn(JSON.stringify({ level: "warn", event
 
 export interface Env extends GatewayEnv {
   RELAY: DurableObjectNamespace<RelayObject>;
-  /** The runner's bearer token, set with `wrangler secret put RELAY_TOKEN` by npm run relay:deploy. */
+  /** The runner's bearer token, set with `wrangler secret put RELAY_TOKEN` by the deploy (scripts/deploy.ts). */
   RELAY_TOKEN: string;
   /** P04-022: the next relay token while it is rotated in (`wrangler secret put RELAY_TOKEN_NEXT`); unset otherwise. */
   RELAY_TOKEN_NEXT?: string;

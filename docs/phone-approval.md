@@ -76,7 +76,7 @@ phone (pages, WebCrypto, passkey)  ⇄  relay Worker on Cloudflare  ⇄  runner 
 
 | Command | What it does |
 |---|---|
-| `npm run relay:deploy` | Bundles the pages and deploys the Worker with the pinned wrangler (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`) |
+| `npm run relay:deploy` | `npm run deploy -- --only kit11`: bundles the pages, deploys the Worker and puts its relay token, after every check of a deploy ([runbook.md](runbook.md), "Deploy") |
 | `npm run relay` | Connects this ledger (`KIT11_DB`) to the relay and keeps it in sync; add `-- --enrol` for a one-time enrolment code |
 | `npm run relay -- --local` | The same relay on http://localhost:4400 without Cloudflare (passkeys work on localhost) |
 

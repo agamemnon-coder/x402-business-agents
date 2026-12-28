@@ -181,7 +181,7 @@ exercised live.
 | An agent's mandate key | Keys dir | Revoke the mandate (owners' quorum), then bind a new one; with a 2-of-2 account both owners sign (`npm run four-eyes` shows the calls) | Revoke exercised live in the four-eyes test world |
 | The CFO's passkey (lost phone) | The phone | `npm run relay -- --enrol --replace` prints a one-time code; the new phone enrols at `/enrol`; confirm its fingerprint with `npm run passkey -- confirm <fingerprint>`; the old passkey stops counting | Tested (`test/passkey-ledger.test.ts`); enrolment exercised live in every run |
 | The runner's owner key for the Metal account | Keys dir | Move the account to new owners: `addSigners` and `setThreshold` by the current quorum (keeps address, funds, mandates) | Not yet exercised |
-| The relay token (and the viewer link derived from it) | `.env`, the Worker's secrets | Set a new `KIT11_RELAY_TOKEN`, `npm run relay:deploy`, restart the runner, open the new viewer link once on each device | Not yet exercised |
+| The relay token (and the viewer link derived from it) | `.env`, the Worker's secrets | Set a new `KIT11_RELAY_TOKEN` in `.env` and in the GitHub environment `kit11`, check out the newest `main`, `npm run relay:deploy` (`npm run deploy -- --only kit11`: the same checks as every deploy, then the token is put; not with `--check-first`, which keeps the old one), restart the runner, open the new viewer link once on each device | Not yet exercised |
 | The Airwallex API key | `.env` | Make a new scoped key in Airwallex ([airwallex.md](airwallex.md#the-scoped-key)), put it in `.env`, `npm run health`, delete the old key in Airwallex | Not yet exercised |
 | The Airwallex webhook signing secret | Keys dir, the Worker's secrets | `npm run cards -- webhook --replace` (new subscription first, secret to relay and runner, then the old one deleted) | Exercised live (30 October) |
 | The compliance key (send policy) | Keys dir; in production a signer of its own | Cancel every unused decision (`cancel`, signed by the old key), then deploy a new contract with the new key and move the funds by policy | Cancel exercised live; rotation not yet exercised |
@@ -872,8 +872,8 @@ its output): `npm run deploy` (`scripts/deploy.ts`; ASVS V1.14.4, V14.1.1).
 2. It builds each Worker's bundle once (pdf.js copied into `cloud/public`, the relay's pages generated, then
    `wrangler deploy --dry-run --outdir`, purser-try's assets beside its script) into a temporary folder, and deploys
    exactly those files (`wrangler deploy <script> --no-bundle`, purser-try with `--assets`): purser-try
-   (`cloud/wrangler.try.jsonc`), then kit11 (`worker/wrangler.jsonc`, then its `RELAY_TOKEN` secret, as `npm run
-   relay:deploy` does), each with `--var GIT_SHA:<short sha> --var BUILT_AT:<build time>`. The product's `purser-cloud`
+   (`cloud/wrangler.try.jsonc`), then kit11 (`worker/wrangler.jsonc`, then its `RELAY_TOKEN` secret; `npm run
+   relay:deploy` is this command for kit11 alone), each with `--var GIT_SHA:<short sha> --var BUILT_AT:<build time>`. The product's `purser-cloud`
    (`cloud/wrangler.jsonc`) goes out only when it is named: `npm run deploy -- --only purser-cloud`. For purser-try and
    purser-cloud the script first prints a bookmark of the D1 database (keep it: the way back if a migration goes wrong)
    and applies the pending migrations; no bookmark, or a migration that fails, and nothing of that target is

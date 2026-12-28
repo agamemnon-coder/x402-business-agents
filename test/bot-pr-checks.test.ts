@@ -29,7 +29,7 @@ function run(script: string, env: Record<string, string>, answer = "") {
   return { status: r.status, out: readFileSync(join(dir, "out"), "utf8"), calls: readFileSync(join(dir, "calls"), "utf8").split("\n").filter(Boolean) };
 }
 
-for (const [file, job, branch] of [["agents-nightly.yml", "night", "agents/nightly-2026-12-28"], ["redteam-weekly.yml", "generate", "redteam/weekly-2026-12-26-31"]] as const) describe(file, () => {
+for (const [file, job, branch] of [["agents-nightly.yml", "propose", "agents/nightly-2026-12-28"], ["redteam-weekly.yml", "propose", "redteam/weekly-2026-12-26-31"]] as const) describe(file, () => {
   const wf = read(file), checks = wf.jobs.checks!;
   const script = checks.steps.find((s) => s.run)!.run!;
   it("starts a workflow for every check main requires, each one that can be started this way", () => {

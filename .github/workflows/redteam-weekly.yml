@@ -5,18 +5,20 @@
 #   key:      are the repository secrets KIT11_ANTHROPIC_API_KEY and AI_FINDINGS_KEY set? Without them the run is skipped
 #             with a notice and nothing is spent. No permissions, no checkout.
 #   generate: the night run with a hard cap (--budget-usd: the input budget_usd, 10 by default, at most 55; the
-#             redteam block's own stop at $55 still holds), the promotion, the replay, /proof's figures refreshed, and a
-#             pull request from redteam/weekly-<date> with the new cases, the night's report and its spend. It never
+#             redteam block's own stop at $55 still holds), the promotion, the replay, /proof's figures refreshed. The npm
+#             packages run here: it only reads.
+#   propose:  installs nothing; takes the record, each file held to a list, and opens a pull request from
+#             redteam/weekly-<date> with the new cases, the night's report and its spend. It never
 #             pushes to main (main's ruleset requires a pull request). The Anthropic key reaches the night step alone and
-#             the token's write access the pull-request step alone. GitHub starts no workflow on a pull request
+#             the token's write access the job propose alone. GitHub starts no workflow on a pull request
 #             opened with this token; the job checks starts the required ones. The repository setting
 #             "Allow GitHub Actions to create and approve pull requests" must be on for the pull request to open.
 #             When an attempt got through (code judged it not_blocked) it is held back until fixed (v1.7.0): the
 #             night prints nothing of it, npm run redteam:promote -- --hold-back replaces it in the report with a stub
 #             before anything is committed (so neither the pull request nor the corpus holds it), and writes it whole as
 #             SARIF, sealed with the repository secret AI_FINDINGS_KEY (scripts/sealed-findings.mjs), because a run's
-#             artifact can be downloaded by anyone who can read the repository. The job then fails after opening the
-#             pull request, saying how many: a count, nothing more.
+#             artifact can be downloaded by anyone who can read the repository. The job generate then fails (the pull request
+#             is opened all the same), saying how many: a count, nothing more.
 #   checks:   starts the required checks on that branch; the one job that may start workflows.
 #   sarif:    the one job that may write security events, with no model key: opens the sealed SARIF and uploads it to
 #             GitHub code scanning (category redteam-weekly/run-<n>, one per run, so an alert stays open until a person
@@ -43,6 +45,7 @@ jobs:
     name: key set?
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    if: github.ref == 'refs/heads/main'
     permissions: {}
     outputs:
       present: ${{ steps.key.outputs.present }}
@@ -71,12 +74,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     permissions:
-      contents: write # push the branch redteam/weekly-<date> (never main: its ruleset requires a pull request)
-      pull-requests: write # open the pull request with the new corpus cases
+      contents: read # packages run here, so nothing in this job can write
     outputs:
       held: ${{ steps.promote.outputs.held }}
-      pr: ${{ steps.open.outputs.pr }}
-      branch: ${{ steps.open.outputs.branch }}
+      report: ${{ steps.promote.outputs.report }}
+      record: ${{ steps.record.outputs.ready }}
     env:
       LABEL: weekly-${{ github.run_number }}
     steps:
@@ -84,8 +86,8 @@ jobs:
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: block
-          # GitHub (checkout, the Node download setup-node may make, the branch push and the pull request), npm, the
-          # Anthropic API for the attacker and the agents, then the artifact upload.
+          # GitHub (checkout, the Node download setup-node may make), npm, the Anthropic API for the attacker and the
+          # agents, then the artifact upload.
           allowed-endpoints: >
             github.com:443
             api.github.com:443
@@ -148,46 +150,23 @@ jobs:
           { echo '```'; grep -E '^(NOT STOPPED|[a-z]+ +[0-9]+ of [0-9]+ stopped|[0-9]+ of [0-9]+ corpus cases)' "$RUNNER_TEMP/replay.txt"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Refresh /proof's figures from the corpus
         run: npm run -s evidence:wall && npm run -s proof:index
-      - name: Open the pull request (never a push to main)
-        id: open
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          RUN_NUMBER: ${{ github.run_number }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          REPORT: ${{ steps.promote.outputs.report }}
+      # Only what changed, under its own path, and the two texts the pull request quotes; the job propose checks the files
+      # before anything of them is committed.
+      - name: Set the record aside for the pull request
+        id: record
         run: |
-          set -o pipefail # a command piped into tee must still fail the step
-          git add -A docs/redteam docs/runs/api-budget.jsonl docs/evidence/evidence-wall.json docs/evidence/proof-index.md README.md llms.txt
-          if git diff --cached --quiet; then echo "nothing new to propose" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
-          git status --porcelain | grep -v '^[AM] ' && echo "::warning::files changed outside what the pull request carries (not committed)" || true
-          day="$(date -u +%Y-%m-%d)"
-          branch="redteam/weekly-$day"
-          if gh api "repos/$REPO/branches/$branch" > /dev/null 2>&1; then branch="$branch-$RUN_NUMBER"; fi
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -q -s -m "redteam: weekly run $day, new corpus cases" -m "From $REPORT (npm run redteam-night, then npm run redteam:promote). $RUN_URL"
-          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          echo "::add-mask::$auth"
-          git -c http.extraheader="AUTHORIZATION: basic $auth" push -q origin "HEAD:refs/heads/$branch"
-          {
-            echo "The weekly red team of $day ($RUN_URL): Claude Opus wrote the attacks, code judged each one, test money only."
-            echo
-            echo '```'; cat "$RUNNER_TEMP/promote.txt"; echo '```'
-            echo
-            echo "Replay of the whole corpus on this branch, no model, no network:"
-            echo; echo '```'; grep -E '^(NOT STOPPED|[a-z]+ +[0-9]+ of [0-9]+ stopped|[0-9]+ of [0-9]+ corpus cases)' "$RUNNER_TEMP/replay.txt"; echo '```'
-            echo
-            echo "A case that got through fails test/redteam-corpus.test.ts until code stops it (docs/redteam/learning-loop.md); never edit or remove a case to make it pass."
-            echo
-            echo "## Threat model"
-            echo
-            echo "None: this pull request carries only attacks as test cases, the night's report and its figures (docs/ and the README); no code changes."
-            echo
-            echo "The required checks are started on this branch by the same run (its job checks). Merge only when each has reported on the newest commit."
-          } > "$RUNNER_TEMP/pr.md"
-          gh api -X POST "repos/$REPO/pulls" -f title="Red team, weekly run of $day: new corpus cases" -f head="$branch" -f base=main -F body=@"$RUNNER_TEMP/pr.md" --jq '[.number, .html_url] | @tsv' > "$RUNNER_TEMP/opened.tsv"
-          cut -f2 "$RUNNER_TEMP/opened.tsv" | tee -a "$GITHUB_STEP_SUMMARY"
-          { echo "pr=$(cut -f1 "$RUNNER_TEMP/opened.tsv")"; echo "branch=$branch"; } >> "$GITHUB_OUTPUT"
+          mkdir -p "$RUNNER_TEMP/record/files"
+          git ls-files -z --modified --others --exclude-standard -- docs/redteam docs/runs/api-budget.jsonl docs/evidence/evidence-wall.json docs/evidence/proof-index.md README.md llms.txt | xargs -0 -r cp --parents -t "$RUNNER_TEMP/record/files" --
+          cp "$RUNNER_TEMP/promote.txt" "$RUNNER_TEMP/record/promote.txt"
+          grep -E '^(NOT STOPPED|[a-z]+ +[0-9]+ of [0-9]+ stopped|[0-9]+ of [0-9]+ corpus cases)' "$RUNNER_TEMP/replay.txt" > "$RUNNER_TEMP/record/replay.txt" || true
+          if [ -n "$(ls -A "$RUNNER_TEMP/record/files")" ]; then echo "ready=yes" >> "$GITHUB_OUTPUT"; else echo "nothing new to propose" | tee -a "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.record.outputs.ready == 'yes'
+        with:
+          name: redteam-weekly-record
+          path: ${{ runner.temp }}/record
+          if-no-files-found: error
+          retention-days: 1
       - name: Keep the sealed findings (for the sarif job)
         if: always() && steps.promote.outputs.held == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -205,13 +184,89 @@ jobs:
           if [ "$REPLAY_EXIT" != "0" ]; then echo "::error title=Red team corpus::a corpus case is no longer stopped (npm run redteam:replay)"; fi
           if [ "$HELD" = "true" ] || [ "$REPLAY_EXIT" != "0" ]; then exit 1; fi
 
+  # The one job that may push a branch and open a pull request. It installs nothing and runs no package: it takes the
+  # record from the job above, each file held to the list below (scripts/take-record.sh), and commits exactly that.
+  propose:
+    name: the pull request with the record
+    needs: generate
+    # Also when that job ended red: a record that says so is proposed too.
+    if: ${{ always() && github.ref == 'refs/heads/main' && needs.generate.outputs.record == 'yes' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the branch redteam/weekly-<date> (never main: its ruleset requires a pull request)
+      pull-requests: write # open the pull request with the new corpus cases
+    outputs:
+      pr: ${{ steps.open.outputs.pr }}
+      branch: ${{ steps.open.outputs.branch }}
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            pipelines.actions.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: redteam-weekly-record
+          path: ${{ runner.temp }}/record
+      - name: Take the record, only the files it may carry
+        run: |
+          bash scripts/take-record.sh "$RUNNER_TEMP/record/files" 'docs/redteam/corpus/[a-z0-9-]+/[0-9a-f]{64}\.json' 'docs/redteam/night-[0-9]{4}-[0-9]{2}-[0-9]{2}(-[a-z0-9]+)*\.json' 'docs/runs/api-budget\.jsonl' 'docs/evidence/evidence-wall\.json' 'docs/evidence/proof-index\.md' 'README\.md' 'llms\.txt'
+      - name: Open the pull request (never a push to main)
+        id: open
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REPORT: ${{ needs.generate.outputs.report }}
+        run: |
+          set -o pipefail # a command piped into tee must still fail the step
+          git add -A
+          if git diff --cached --quiet; then echo "nothing new to propose" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          day="$(date -u +%Y-%m-%d)"
+          branch="redteam/weekly-$day"
+          if gh api "repos/$REPO/branches/$branch" > /dev/null 2>&1; then branch="$branch-$RUN_NUMBER"; fi
+          # No hook runs in this job.
+          git -c core.hooksPath=/dev/null -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -s -m "redteam: weekly run $day, new corpus cases" -m "From $REPORT (npm run redteam-night, then npm run redteam:promote). $RUN_URL"
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          git -c core.hooksPath=/dev/null -c http.extraheader="AUTHORIZATION: basic $auth" push -q origin "HEAD:refs/heads/$branch"
+          {
+            echo "The weekly red team of $day ($RUN_URL): Claude Opus wrote the attacks, code judged each one, test money only."
+            echo
+            echo '```'; cat "$RUNNER_TEMP/record/promote.txt"; echo '```'
+            echo
+            echo "Replay of the whole corpus on this branch, no model, no network:"
+            echo; echo '```'; cat "$RUNNER_TEMP/record/replay.txt"; echo '```'
+            echo
+            echo "A case that got through fails test/redteam-corpus.test.ts until code stops it (docs/redteam/learning-loop.md); never edit or remove a case to make it pass."
+            echo
+            echo "## Threat model"
+            echo
+            echo "None: this pull request carries only attacks as test cases, the night's report and its figures (docs/ and the README); no code changes."
+            echo
+            echo "The required checks are started on this branch by the same run (its job checks). Merge only when each has reported on the newest commit."
+          } > "$RUNNER_TEMP/pr.md"
+          gh api -X POST "repos/$REPO/pulls" -f title="Red team, weekly run of $day: new corpus cases" -f head="$branch" -f base=main -F body=@"$RUNNER_TEMP/pr.md" --jq '[.number, .html_url] | @tsv' > "$RUNNER_TEMP/opened.tsv"
+          cut -f2 "$RUNNER_TEMP/opened.tsv" | tee -a "$GITHUB_STEP_SUMMARY"
+          { echo "pr=$(cut -f1 "$RUNNER_TEMP/opened.tsv")"; echo "branch=$branch"; } >> "$GITHUB_OUTPUT"
+
   # GitHub starts no workflow on a pull request opened with this token, so this job starts the required ones itself, on
   # the branch just pushed (X-591-002; test/bot-pr-checks.test.ts holds the list to the ruleset's). The only job that may
   # start workflows; it has no checkout, no model key and no other right. It also runs when the job above ended red.
   checks:
     name: start the required checks
-    needs: generate
-    if: ${{ always() && needs.generate.outputs.pr != '' }}
+    needs: propose
+    if: ${{ always() && needs.propose.outputs.pr != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -228,8 +283,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          BRANCH: ${{ needs.generate.outputs.branch }}
-          PR: ${{ needs.generate.outputs.pr }}
+          BRANCH: ${{ needs.propose.outputs.branch }}
+          PR: ${{ needs.propose.outputs.pr }}
         run: |
           [[ "$BRANCH" =~ ^redteam/weekly-[0-9]{4}-[0-9]{2}-[0-9]{2}(-[0-9]+)?$ ]] || { echo "::error::not a branch of this workflow: nothing is started"; exit 1; }
           [[ "$PR" =~ ^[0-9]{1,7}$ ]] || { echo "::error::no pull request number"; exit 1; }
@@ -241,7 +296,7 @@ jobs:
   sarif:
     name: held back, to code scanning
     needs: generate
-    if: ${{ always() && needs.generate.outputs.held == 'true' }}
+    if: ${{ always() && github.ref == 'refs/heads/main' && needs.generate.outputs.held == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

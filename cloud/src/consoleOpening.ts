@@ -18,7 +18,7 @@
 
 export const OPENING_WORDS = {
   en: {
-    label: "Welcome to Purser", go: ["Show me", "Next", "Start"],
+    label: "Welcome to Purser", again: "Play the welcome again", go: ["Show me", "Next", "Start"],
     h1: ["Thank you", "for testing", "Purser."], p1: "I am a student and I build it on my own. AI reads your supplier invoices, Purser checks every number and gets the payment ready. You are one of the first to see it. Tell me honestly what you think.",
     h2: ["This invoice", "looks fine."], h2b: ["But one number", "is wrong."], a: ["Supplier", "Amount", "Account number"], c: ["The supplier is known", "The amount adds up", "The account number is different"], p2: "This {amount} was about to go to the wrong account. Purser stopped it.",
     h3: ["Purser does", "the work.", "You decide."], p3: "Below your limit, Purser can pay by itself. Above it, nothing is paid without your signature.", turn: "It is all test money, so try anything.",
@@ -26,7 +26,7 @@ export const OPENING_WORDS = {
     inv: "INVOICE", to: "To", you: "Your company", no: "Number", date: "Date", due: "Pay before", desc: "Description", sum: "Amount", items: ["Data subscription, 1 month", "Fabric, 400 metres"], vat: "VAT 21%", total: "Total", acc: "Account number", known: "The account we know", terms: "Please pay within 30 days, quoting {no}.", stopped: "Stopped", waits: "Waiting for your Face ID", test: "Example",
   },
   nl: {
-    label: "Welkom bij Purser", go: ["Laat maar zien", "Verder", "Start"],
+    label: "Welkom bij Purser", again: "Speel het welkom nog eens", go: ["Laat maar zien", "Verder", "Start"],
     h1: ["Dank je wel", "voor het testen", "van Purser."], p1: "Ik ben student en bouw het in mijn eentje. AI leest je facturen, Purser controleert elk nummer en zet de betaling klaar. Jij bent een van de eersten die het ziet. Zeg me eerlijk wat je ervan vindt.",
     h2: ["Deze factuur", "lijkt in orde."], h2b: ["Maar één nummer", "klopt niet."], a: ["Leverancier", "Bedrag", "Rekeningnummer"], c: ["De leverancier is bekend", "Het bedrag klopt", "Het rekeningnummer is anders"], p2: "Deze {amount} was bijna naar de verkeerde rekening gegaan. Purser hield het tegen.",
     h3: ["Purser doet", "het werk.", "Jij beslist."], p3: "Onder jouw grens kan Purser zelf betalen. Daarboven wordt er niets betaald zonder jouw handtekening.", turn: "Alles is testgeld, dus probeer gerust alles.",
@@ -37,7 +37,7 @@ export const OPENING_WORDS = {
 
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 /** What the first screen says: with the page itself, so it stands before the rest is in. */
-const first = ({ label, go, h1, p1 }: { label: string; go: readonly string[]; h1: readonly string[]; p1: string }) => ({ label, go: go[0], h1, p1 });
+const first = ({ label, again, go, h1, p1 }: { label: string; again: string; go: readonly string[]; h1: readonly string[]; p1: string }) => ({ label, again, go: go[0], h1, p1 });
 const FIRST = { en: first(OPENING_WORDS.en), nl: first(OPENING_WORDS.nl) };
 
 export const OPENING_JS = String.raw`
@@ -56,7 +56,7 @@ const pwFilm=(name)=>typeof partsOf==='function'?partsOf(name).then(()=>PART_VIE
 ${/** The first screen: thank you, and the one button. Pressed before the rest is in, it waits for it; when that does not come, the page under it is the page. */""}
 async function pwPlay(){
   const calm=WL_CALM(),said=el('div','po-said',[poH(poS('h1')),el('p','',poS('p1'))]),next=el('button','po-go',[el('span','',poS('go')),ic('arrow-right')]),dots=el('div','po-dots',[el('i','on'),el('i'),el('i')]),mark=document.querySelector('.abrand .mk'),brand=el('div','po-brand',[mark?mark.cloneNode(true):null,el('b','','Purser')]),txt=el('div','po-txt',[brand,said,el('div','po-bar',[next,dots])]),win=el('div','po-win'),d=el('dialog','po',[win,txt]);
-dots.setAttribute('aria-hidden','true');win.setAttribute('aria-hidden','true');d.id='opening';d.setAttribute('aria-label',poS('label'));next.type='button';next.id='po-next';if(calm)d.classList.add('calm');
+dots.setAttribute('aria-hidden','true');win.setAttribute('aria-hidden','true');d.id='opening';d.setAttribute('aria-label',poS('label'));said.id='po-said';d.setAttribute('aria-describedby','po-said');next.type='button';next.id='po-next';if(calm)d.classList.add('calm');
   let over=()=>{};const closed=new Promise((ok)=>{over=ok}),fm={d,win,said,next,dots,calm,closed,shut:false,early:false,end(){}};
   const close=fm.close=()=>{if(fm.shut)return;fm.shut=true;removeEventListener('hashchange',away);fm.end();const gone=()=>{d.close();d.remove();over()};if(calm)gone();else{d.classList.add('out');setTimeout(gone,160)}};
   const away=()=>{if(!/^#\/(?:welcome|tour|start|sign-in)?(?:$|\?)/.test(location.hash))close()};addEventListener('hashchange',away);
@@ -92,7 +92,7 @@ async function openingView(fm){
   let caught=false,catchIt=null,last=0;
   const show=(k)=>{timers.forEach(clearTimeout);timers=[];n=k;caught=false;[...dots.children].forEach((x,j)=>x.classList.toggle('on',j<=k));next.firstChild.textContent=PO_W.go[k];d.dataset.s=k+1;d.classList.remove('bad');
     if(k===1){if(!doc||doc.classList.contains('d1'))put(bad,0);
-      const list=el('ul','po-list',['check','check','x'].map((g,j)=>el('li','l'+(j+1),[ic(g),el('span','',PO_W.a[j])]))),h=poH(PO_W.h2),p=el('p','po-late',PO_W.p2.split('{amount}').join(maI(bad)));say([h,list,p],'');
+      const list=el('ul','po-list',['check','check','x'].map((g,j)=>el('li','l'+(j+1),[ic(g),el('span','',PO_W.a[j])]))),h=poH(PO_W.h2),p=el('p','po-late',PO_W.p2.split('{amount}').join(maI(bad)));say([h,list,p],PO_W.h2.join(' '));
       const tick=(j)=>{doc.classList.add('k'+j);const l=list.children[j-1];l.classList.add('on');l.lastChild.textContent=PO_W.c[j-1]};
       ${/** The one that matters. q: how soon after the view starts towards the account. */""}
       const wrong=(q)=>{caught=true;doc.classList.add('k3');later(q?0:500,()=>{tick(3);d.classList.add('bad');h.replaceChildren(...poH(PO_W.h2b).childNodes);if(!calm){h.classList.remove('swap');void h.offsetWidth;h.classList.add('swap')}p.classList.add('on');sr.textContent=PO_W.say.split('{a}').join(bad.account_ending).split('{b}').join(B.file)});

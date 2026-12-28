@@ -6,7 +6,7 @@
 //    back. A live version that cannot be read is refused too, until a person names it: --live-commit <commit>.
 //    A live version whose health names no commit is read at Cloudflare (liveCommit): GitHub's list lacks a deploy that failed.
 // 2. Builds, then deploys purser-try (cloud/wrangler.try.jsonc), then kit11 (worker/wrangler.jsonc, then its RELAY_TOKEN
-//    secret, as npm run relay:deploy does); purser-cloud (cloud/wrangler.jsonc) only when it is named (--only purser-cloud).
+//    secret; npm run relay:deploy is this for kit11 alone); purser-cloud (cloud/wrangler.jsonc) only when it is named (--only purser-cloud).
 //    purser-try and purser-cloud get their D1's pending migrations first, after its bookmark is printed. Each with the commit's short sha and the build time stamped in as Worker
 //    vars (GIT_SHA, BUILT_AT): never secrets.
 // 3. Checks each live health answer (purser-try /v1/health, kit11 /health) until it reports that commit (a minute at

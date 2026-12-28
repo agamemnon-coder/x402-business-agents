@@ -12,7 +12,7 @@ import { addTarget, dispatchApprovalAlert, resendEmail, type EmailProvider } fro
 import { bump } from "../cloud/src/auth.js";
 import { breachNotice } from "../cloud/src/incidents.js";
 import { landLeaves } from "../cloud/src/eraseNow.js";
-import { cloudflareEmail, mailOf, MAILS_ALWAYS, MAILS_OF_ONE_KIND, MAILS_PER_DAY, withLimits } from "../cloud/src/mailOut.js";
+import { cloudflareEmail, mailOf, MAILS_ALWAYS, MAILS_OF_ONE_KIND, MAILS_OF_ONE_WAIT, MAILS_PER_DAY, withLimits } from "../cloud/src/mailOut.js";
 import { tellEveryOwner } from "../cloud/src/ownerNotice.js";
 import { copyList } from "../cloud/src/copiesElsewhere.js";
 import { servicesTouching, useMailSetting } from "../cloud/src/pilotAgreement.js";
@@ -198,10 +198,10 @@ describe("not twice, and not without end", () => {
   it("one kind of notice never uses up the others': its last mail says so, and another kind, or another rule, still arrives (28 Dec 2026)", async () => {
     const { sent, b } = binding(), p = through(b);
     for (const waits of [undefined, true] as const) {
-      sent.length = 0;
+      sent.length = 0; const most = waits ? MAILS_OF_ONE_WAIT : MAILS_OF_ONE_KIND;
       const one = (i: number, about: string) => p.send(mail({ idempotencyKey: `${String(waits)}-${about}-${i}`, about, ...(waits ? { waits } : {}) }));
-      for (let i = 0; i < MAILS_OF_ONE_KIND + 5; i++) expect((await one(i, "security.loosening_waits:small")).ok, String(i)).toBe(i < MAILS_OF_ONE_KIND);
-      expect(sent.map((m) => /last mail of this kind today/.test(m.text))).toEqual(Array.from({ length: MAILS_OF_ONE_KIND }, (_, i) => i === MAILS_OF_ONE_KIND - 1));
+      for (let i = 0; i < most + 5; i++) expect((await one(i, "security.loosening_waits:small")).ok, String(i)).toBe(i < most);
+      expect(sent.map((m) => /last mail of this kind today/.test(m.text))).toEqual(Array.from({ length: most }, (_, i) => i === most - 1));
       expect((await one(0, "security.loosening_waits:step_up")).ok).toBe(true);
       expect((await one(0, "passkey.added:")).ok).toBe(true);
     }
@@ -326,6 +326,18 @@ describe("the rules that wait for somebody to be told, with a sender that works,
     const tell = (kind: string) => tellEveryOwner(c.env, A.id, { kind, actor: A.owner, hook: "security.test", detail: {} }, c.clock.now);
     expect((await tell("security.step_up_on")).emails.map((e) => e.status)).toEqual(["failed"]);
     for (const kind of ["security.loosening_waits", "policy.waits", "approval_key.added", "approval_key.pq_recovery_requested", "guard.lift_wait", "recovery.requested", "incident.breach_notice"]) expect((await tell(kind)).emails.every((e) => e.status === "sent"), kind).toBe(true);
+    // Many of one thing leave the mail of another alone: another rule, another act, another change, and an alarm that is critical.
+    const about = async (kind: string, detail: Record<string, string>) => (await tellEveryOwner(c.env, A.id, { kind, actor: A.owner, hook: "security.test", detail }, c.clock.now)).emails.map((e) => e.status);
+    await bump(c.env.sql, `mail-notice:${A.id}`, day, -MAILS_PER_DAY.notice.company);
+    for (const [kind, much, other] of [["policy.waits", { proposal: "pp_1" }, { proposal: "pp_2" }], ["platform.act_waits", { what: "one" }, { what: "two" }], ["security.loosening_waits", { setting: "ip_allowlist" }, { setting: "step_up" }], ["guard.alert", { finding: "new_payee", severity: "high" }, { finding: "odd_hour", severity: "high" }]] as const) {
+      await c.env.sql.run("DELETE FROM rate_hits WHERE bucket LIKE 'mail-%'", []);
+      const most = kind === "guard.alert" ? MAILS_OF_ONE_KIND : MAILS_OF_ONE_WAIT;
+      for (let i = 0; i < most; i++) await about(kind, much);
+      expect((await about(kind, much)).every((x) => x === "failed"), `${kind}: one too many`).toBe(true);
+      if (kind === "guard.alert") expect((await about(kind, { finding: "new_payee", severity: "critical" })).every((x) => x === "sent"), "critical").toBe(true);
+      expect((await about(kind, other)).every((x) => x === "sent"), `${kind}: another`).toBe(true);
+    }
+    await c.env.sql.run("DELETE FROM rate_hits WHERE bucket LIKE 'mail-%'", []);
     expect((await as(owner(), "POST", `/v1/users/${cfo.id}/erase`)).json.cfo_told).toBe("sent");
   });
 

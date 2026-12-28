@@ -164,6 +164,9 @@ describe("the first minute of a pilot (cloud/src/consoleOpening.ts)", () => {
     for (const w of [OPENING_WORDS.en, OPENING_WORDS.nl]) { expect([w.go.length, w.a.length, w.c.length]).toEqual([3, 3, 3]); for (const v of Object.values(w).flat()) expect(v.length).toBeGreaterThan(0); }
     expect(OPENING_WORDS.en.h1.join(" ")).toBe("Thank you for testing Purser."); expect(OPENING_WORDS.nl.h1.join(" ")).toBe("Dank je wel voor het testen van Purser.");
     expect(OPENING_CSS).toMatch(/--po-bg: var\(--bg\); --po-ink: var\(--text\)/); expect(OPENING_CSS).not.toMatch(/gradient/);
+    // Every word another file takes from here is there, in both languages.
+    const said = /const PO_S=(\{.*?\}\}),poS=/s.exec(OPENING_JS)![1]!, first = JSON.parse(said) as Record<string, Record<string, unknown>>;
+    for (const m of page.matchAll(/poS\('(\w+)'\)/g)) for (const l of ["en", "nl"]) expect(first[l]![m[1]!], `${l} ${m[1]}`).toBeTruthy();
     // One button in all: nothing else on it can be pressed.
     expect(OPENING_JS.match(/el\('(?:button|a)'/g)).toEqual(["el('button'"]);
   });
@@ -210,16 +213,16 @@ describe("the first minute of a pilot (cloud/src/consoleOpening.ts)", () => {
   });
 
   it("a tab that stood open opens itself again when a newer page is served, and never while somebody types (28 Dec 2026)", async () => {
-    const code = `let LOOKED=0;${cut(/async function renewed\(\)/, "\n}") }`, at = async (o: { version?: string; served: unknown; age?: number; dialog?: boolean; typed?: boolean }) => {
-      let reloads = 0;
-      const renewed = runInNewContext(`${code.split("window.addEventListener")[0]};renewed`, { CFG: { version: o.version }, Date: { now: () => o.age ?? 3_600_000 }, AbortSignal, location: { reload: () => { reloads++; } },
-        document: { querySelector: () => (o.dialog ? {} : null), querySelectorAll: () => (o.typed ? [{ value: "half a word", defaultValue: "" }] : []) },
-        fetch: async () => { if (o.served instanceof Error) throw o.served; return { json: async () => ({ version: o.served }) }; } }) as () => Promise<boolean>;
+    const code = `let LOOKED=0;${cut(/const inUse=\(\)=>WORK/, "return true}\n")}return true}`, at = async (o: { version?: string; served: unknown; age?: number; dialog?: boolean; typed?: boolean; draft?: string; notice?: string; asking?: number; late?: boolean }) => {
+      let reloads = 0, asked = false;
+      const renewed = runInNewContext(`${code.split("window.addEventListener")[0]};renewed`, { CFG: { version: o.version }, WORK: { busy: 0 }, ASKING: o.asking ?? 0, fbDraft: o.draft ?? "", notice: o.notice ?? null, Date: { now: () => o.age ?? 3_600_000 }, AbortSignal, location: { reload: () => { reloads++; } },
+        document: { querySelector: () => (o.dialog || (o.late && asked) ? {} : null), querySelectorAll: () => (o.typed ? [{ value: "half a word", defaultValue: "" }] : []) },
+        fetch: async () => { asked = true; if (o.served instanceof Error) throw o.served; return { json: async () => ({ version: o.served }) }; } }) as () => Promise<boolean>;
       return [await renewed(), reloads];
     };
     expect(await at({ version: "a", served: "b" })).toEqual([true, 1]);
-    for (const o of [{ version: "a", served: "a" }, { version: "a", served: "b", age: 60_000 }, { version: "a", served: "b", dialog: true }, { version: "a", served: "b", typed: true }, { version: "a", served: undefined }, { version: "a", served: new Error("no network") }, { served: "b" }]) expect(await at(o), JSON.stringify(o)).toEqual([false, 0]);
+    for (const o of [{ version: "a", served: "a" }, { version: "a", served: "b", age: 60_000 }, { version: "a", served: "b", dialog: true }, { version: "a", served: "b", typed: true }, { version: "a", served: "b", draft: "a note" }, { version: "a", served: "b", notice: "Your visit ended" }, { version: "a", served: "b", asking: 1 }, { version: "a", served: "b", late: true }, { version: "a", served: undefined }, { version: "a", served: new Error("no network") }, { served: "b" }]) expect(await at(o), JSON.stringify(o)).toEqual([false, 0]);
     // A link with a key in it waits for the answer, so the key is still in the address when the page opens again.
-    expect(page).toMatch(/if\(\/\^#\\\/start\\\?\/\.test\(location\.hash\)&&await r\)return;route\(\)/);
+    expect(page).toMatch(/if\(\/\^#\\\/\(\?:start\|enrol\)\\\?\/\.test\(location\.hash\)&&await r\)return;route\(\)/);
   });
 });

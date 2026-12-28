@@ -59,7 +59,7 @@ jobs:
   report:
     name: Into the alerting (dast-nightly issue, the owner's channels)
     needs: [baseline]
-    if: ${{ always() }}
+    if: ${{ always() && github.ref == 'refs/heads/main' }} # it reads secrets, so main's code only
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

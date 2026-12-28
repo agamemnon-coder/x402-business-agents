@@ -96,6 +96,8 @@ export const MAILS_PER_DAY = {
  * last one says that no more of its kind follow. And a company's first few of a day go out whatever the others sent.
  */
 export const MAILS_OF_ONE_KIND = 12;
+/** What starts by itself unless somebody stops it: its mail may be all that stands before it, so more of them. */
+export const MAILS_OF_ONE_WAIT = 40;
 export const MAILS_ALWAYS = 15;
 const LAST_ONE = "\n\nThis is the last mail of this kind today, because there were many. What follows stands in Purser Cloud: Settings, Security events. / Dit is vandaag de laatste mail van deze soort, omdat het er veel waren. Wat volgt staat in Purser Cloud: Instellingen, Beveiligingsgebeurtenissen.";
 /** How long the mark of a mail that was taken is kept. */
@@ -120,11 +122,12 @@ export function withLimits(p: EmailProvider, sql: Sql, o: { marks: boolean; cloc
       const kind = m.alert ? "alert" : m.waits ? "waits" : "notice", max = MAILS_PER_DAY[kind], who = await sha256Hex(to);
       const counts: [bucket: string, max: number][] = [[`mail-${kind}:${m.tenant}:${who}`, max.address], ...("everywhere" in max ? [[`mail-${kind}-to:${who}`, max.everywhere] as [string, number]] : []), [`mail-${kind}:${m.tenant}`, max.company], [`mail-${kind}`, max.all]];
       let own = 0, last = false;
-      if (m.about && kind !== "alert") counts.unshift([`mail-${kind}:${m.tenant}:${who}:${(await sha256Hex(m.about)).slice(0, 16)}`, MAILS_OF_ONE_KIND]);
+      const ofOne = m.waits ? MAILS_OF_ONE_WAIT : MAILS_OF_ONE_KIND, one = m.about && kind !== "alert" ? `mail-${kind}:${m.tenant}:${who}:${(await sha256Hex(m.about)).slice(0, 16)}` : "";
+      if (one) counts.unshift([one, ofOne]);
       for (const [bucket, most] of counts) {
         undo.push(bucket);
         const n = await bump(sql, bucket, today, 1);
-        if (most === MAILS_OF_ONE_KIND && n === most) last = true;
+        if (bucket === one && n === most) last = true;
         if (bucket === `mail-${kind}:${m.tenant}`) own = n;
         if (n <= most || (bucket === `mail-${kind}` && kind !== "alert" && own <= MAILS_ALWAYS && n <= most * 3)) continue;
         await back();

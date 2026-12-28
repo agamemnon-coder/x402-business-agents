@@ -18,7 +18,7 @@ export function setup(o: Setup = {}) {
   const db = o.db ?? new Database(":memory:"), logs: Record<string, unknown>[] = [];
   let clock = T0, ip = 0;
   const desk = new PilotDesk(sqlOver(db), {
-    adminToken: "relay-token", ...(o.confirms ? { confirm: async () => ({ channel: "email" as const, ok: true, status: 200 }) } : {}), ...(o.inboxKey === null ? {} : { inboxKey: INBOX }), ...(o.sealKey === null ? {} : { sealKey: o.sealKey ?? SEAL }), ...(o.previous ? { sealKeyPrevious: o.previous } : {}), now: () => new Date(clock), log: (l) => logs.push(l),
+    adminToken: "relay-token", ...(o.confirms ? { confirm: async () => ({ channel: "email" as const, ok: true, status: 200, error: null }) } : {}), ...(o.inboxKey === null ? {} : { inboxKey: INBOX }), ...(o.sealKey === null ? {} : { sealKey: o.sealKey ?? SEAL }), ...(o.previous ? { sealKeyPrevious: o.previous } : {}), now: () => new Date(clock), log: (l) => logs.push(l),
     growth: { agents: "off", page: async (a) => ({ ok: true, url: a, text: "Molenaar Techniek builds machines in Tilburg." }), sender: growthSender({}), work: [] },
     company: { get: fakeGet(), uptime: async () => ({ open_alerts: [], last_run_at: new Date(clock).toISOString(), alerting: { ok: true, channels: ["ntfy"], problems: [] } }), settings: { missing: [], off: [] }, deadlines: [] },
   });

@@ -89,7 +89,7 @@ export const CONFIRMATION_SENT = "We have just sent a confirmation to your e-mai
  */
 export const PILOT_CONFIRM_PATH = "/api/pilot-confirm", PILOT_UNCONFIRMED_DAYS = 14;
 export const CONFIRM_HEAD = "Now check your e-mail", CONFIRM_FIRST = "Press the button in our e-mail.";
-export const CONFIRM_ASKED = "We sent you an e-mail with one button. Press it to confirm your address, and your request is in. Not there within a few minutes? Look in your spam folder. One address gets three of these a day at most.";
+export const CONFIRM_ASKED = "We sent you an e-mail with one button. Press it to confirm your address, and your request is in. Not there within a few minutes? Look in your spam folder. One address gets three of these a day at most: is there none at all, then e-mail us.";
 export const CONFIRMATION_UNKNOWN = "We could not see in time whether the confirmation e-mail went out. Your request is safe with us: keep this reference.";
 export const CONFIRMATION_NOT_SENT = "The confirmation e-mail did not go out. Your request is safe with us: keep this reference.";
 /** What the owner does for a person who asked (PILOT_SUBJECT_PATH): a copy of their data, or its erasure. */

@@ -78,7 +78,8 @@ back until fixed, never written where the public can read it.
   `npm run redteam:promote`; the case joins the corpus with `"first_outcome": "not_blocked"`, and from then on the
   replay fails, naming the case (`<surface>/<first 12 of its hash>`), if the code ever lets it through again.
 - The weekly workflow never pushes to `main`: it opens a pull request from `redteam/weekly-<date>` with the new cases,
-  the night report (held attempts as stubs) and its spend.
+  the night report (held attempts as stubs) and its spend. The job that runs the red team only reads; the one that opens
+  the pull request installs no package and takes only the files on its list ([scripts/take-record.sh](../../scripts/take-record.sh)).
 - A corpus case that is no longer stopped keeps that pull request's CI red until a fix stops it again. A case is never
   edited or removed to make it pass.
 - The pull request opens only with the repository setting "Allow GitHub Actions to create and approve pull requests"
