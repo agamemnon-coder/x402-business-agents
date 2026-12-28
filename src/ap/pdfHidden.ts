@@ -771,10 +771,14 @@ export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(
       });
       // A note on the page without a drawing of its own (28 Dec 2026): a viewer draws one, over what stands there, and nothing
       // above says so. Only a link's thin border, and a note's window that is closed, are none.
-      for (const n of (await page.getAnnotations?.({ intent: "display" })) ?? []) {
+      const laidOver = (await page.getAnnotations?.({ intent: "display" })) ?? [];
+      // Each note is held against each line of words: a page with very many of both is not walked, and so not checked.
+      if (laidOver.length * runs.length > 4_000_000) { sure = false; laidOver.length = 0; }
+      const places = laidOver.length ? runs.map((r) => ({ b: shapeOf(r.points, null, false).box, size: r.size })) : [];
+      for (const n of laidOver) {
         const q = n.rect as number[] | undefined, line = Number((n.borderStyle as { width?: unknown } | undefined)?.width ?? 0);
         if (n.hasAppearance || Number(n.annotationFlags ?? 0) & 2 || n.subtype === "Popup" || (n.subtype === "Link" && line <= 2)) continue;
-        if (!q || q.length !== 4 || runs.some((r) => { const b = shapeOf(r.points, null, false).box; return b[0] <= Math.max(q[0]!, q[2]!) + 2 && b[2] >= Math.min(q[0]!, q[2]!) - 2 && b[1] - r.size <= Math.max(q[1]!, q[3]!) && b[3] + r.size >= Math.min(q[1]!, q[3]!); })) sure = false;
+        if (!q || q.length !== 4 || places.some(({ b, size }) => b[0] <= Math.max(q[0]!, q[2]!) + 2 && b[2] >= Math.min(q[0]!, q[2]!) - 2 && b[1] - size <= Math.max(q[1]!, q[3]!) && b[3] + size >= Math.min(q[1]!, q[3]!))) sure = false;
       }
       const read = (await page.getTextContent()).items.filter((it) => it.str != null).map((it) => ({ str: it.str, hasEOL: it.hasEOL, y: it.transform[5] ?? 0 }));
       for (const { why: w, text, part: some } of found) if (hidden.length < MAX_RUNS) hidden.push({ page: p, why: w, text: text.replace(/\s+/g, " ").trim().slice(0, MAX_CHARS), ...(some ? { part: true as const } : {}) });
