@@ -109,12 +109,15 @@ describe("the first steps of a sandbox company", () => {
   const cut = (from: RegExp, to: string) => { const m = from.exec(page)!; return page.slice(m.index, page.indexOf(to, m.index)); };
 
   it("puts an invoice in the lane of whoever acts on it, and never one Purser may not pay in its own", () => {
-    const lane = runInNewContext(`const WL_MAX=50000,toCents=(v)=>Math.round(Number(v)*100),isCn=(i)=>i.doc_kind==='credit_note';${cut(/const ownSays=/, "const OWN_IC")};${cut(/const ASK_CODES=/, "function askWhy(")};${cut(/const wlSize=/, "const wlDone")};${cut(/function wlLane\(/, "const wlFraud")};wlLane`) as (i: object, by: object) => string | null;
+    const lane = runInNewContext(`const WL_MAX=50000,toCents=(v)=>Math.round(Number(v)*100),isCn=(i)=>i.doc_kind==='credit_note';${cut(/const ownSays=/, "const OWN_IC")};${cut(/const ASK_CODES=/, "function askWhy(")};${/const newSup=.*/.exec(page)![0]};${cut(/const wlSize=/, "const wlDone")};${cut(/function wlLane\(/, "const wlFraud")};wlLane`) as (i: object, by: object) => string | null;
     const inv = (x: object) => ({ id: "AP-1", status: "ready", currency: "EUR", total: "500.00", practice: true, ...x });
     expect(lane(inv({}), {})).toBe("pays");
     // One cent above the limit, another currency, the company's own bill, or one a check asks a person about: the person signs.
     for (const x of [{ total: "500.01" }, { currency: "GBP", total: "10.00" }, { practice: false, total: "10.00" }, { status: "waiting_cfo", total: "900.00" }, { total: "10.00", findings: [{ code: "unusual_amount", level: "warn" }] }]) expect(lane(inv(x), {}), JSON.stringify(x)).toBe("sign");
-    for (const status of ["blocked", "needs_review", "needs_vendor"]) expect(lane(inv({ status }), { "AP-1": "alone" }), status).toBe("stop");
+    for (const status of ["blocked", "needs_review"]) expect(lane(inv({ status }), { "AP-1": "alone" }), status).toBe("stop");
+    // A supplier that is only new is checked once and signed; with any other finding that holds it, it is stopped.
+    expect(lane(inv({ status: "needs_vendor", findings: [{ code: "new_supplier", level: "wait" }, { code: "overdue", level: "warn" }] }), {})).toBe("sign");
+    for (const f of [{ code: "hidden_text", level: "review" }, { code: "earlier_account_unread", level: "wait" }, { code: "possible_fraud", level: "block" }]) expect(lane(inv({ status: "needs_vendor", findings: [{ code: "new_supplier", level: "wait" }, f] }), {}), f.code).toBe("stop");
     expect([lane(inv({ status: "rejected" }), {}), lane(inv({ doc_kind: "credit_note" }), {})]).toEqual([null, null]);
     // The company's own (./cloud/src/ownInvoice.ts): what passed is not among what is stopped; anything less still is.
     expect(lane(inv({ status: "blocked", practice: false, own: { say: "pay" } }), {})).toBeNull();

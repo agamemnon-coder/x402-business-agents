@@ -576,6 +576,13 @@ export interface InvoiceView {
   /** 23 Dec 2026: a practice invoice Purser made itself (src/policy/practiceNow.ts PRACTICE_MADE), never one a person brought in. */
   practice?: true;
   /**
+   * 28 Dec 2026: on an invoice that waits for a new supplier, what putting that supplier on file takes, said before a person
+   * starts. test_account: a sandbox company's published test IBAN, behind which there is nobody to call. two_people: the
+   * company's rule asks two people to sign it (src/policy/fourEyes.ts). proposal: the request that waits for a signature
+   * already. To show only: the routes and the guard decide, as before.
+   */
+  new_supplier?: { test_account: boolean; two_people: boolean; proposal: ProposalView | null };
+  /**
    * 21 Dec 2026 (the pilot in 5 minutes, cloud/src/try/pilotFive.ts): a sandbox company's own invoice shows the last
    * four characters of the account it names, never the whole IBAN, so its visitor knows which invoice is which.
    */
@@ -1453,12 +1460,19 @@ export class EngineHost {
       ...(!inv.unopened && inv.findings.some((f) => f.code === "sandbox_real_iban") && inv.status === "blocked" ? { would: { ...this.wouldOf(inv), copy: copyRangeRefusal({ id: inv.id, invoice_no: inv.invoice_no, currency: inv.currency, total: inv.total, due_date: inv.due_date }) }, own_checked: ownCheckStands(this.deps.db, inv, this.now(), history), ...((d) => (d === undefined ? {} : { own_debit: d }))(ownDebit(this.deps.db, inv, held)), ...((a) => (a ? { account_sha256: a, account_token: this.accountTokens([ibanSha(inv.reading.iban)])[0]! } : {}))(history ? this.askedAccount(inv) : null) } : {}),
       ...(this.deps.sandbox ? ((c) => (c ? { practice_copy: c } : {}))(this.copyLinkOf(inv.id)) : {}),
       ...(this.deps.sandbox && this.deps.db.prepare("SELECT 1 FROM audit_log WHERE event = ? AND subject = ? LIMIT 1").get(PRACTICE_MADE, inv.id) ? { practice: true as const } : {}),
+      ...(inv.status === "needs_vendor" && !inv.unopened ? { new_supplier: this.newSupplierOf(inv, held) } : {}),
       ...(this.deps.sandbox && !inv.unopened && inv.reading.iban && inv.reading.iban.replace(/\s+/g, "").length >= 8 ? { account_ending: inv.reading.iban.replace(/\s+/g, "").slice(-4) } : {}),
       ...(inv.doc_kind === "credit_note" ? { credit_note: { of: inv.credits_no ?? "" } } : {}),
       ...((d) => (d ? { account_denied: d } : {}))(accountDenied(this.deps.db, inv)),
       ...this.fixOf(inv),
       ...((d) => (d ? { printed_discount: d } : {}))(this.discountOn(inv)),
     };
+  }
+
+  /** InvoiceView.new_supplier. Read only. */
+  private newSupplierOf(inv: ApInvoiceRow, held?: readonly Held[]): NonNullable<InvoiceView["new_supplier"]> {
+    const { db, sandbox } = this.deps, waits = db.prepare("SELECT p.proposal_id FROM payee_adds a JOIN proposals p ON p.proposal_id = a.proposal_id WHERE a.source = ? AND a.status = 'PROPOSED' AND p.status = 'PENDING_APPROVAL' ORDER BY a.created_at DESC LIMIT 1").get(inv.id) as { proposal_id: string } | undefined;
+    return { test_account: !!sandbox && sandbox.ibanAllowed(inv.reading.iban), two_people: fourEyes(db, { kind: "payee_add", terms_json: "{}" }, undefined, this.now()), proposal: waits ? this.proposal(waits.proposal_id, held) : null };
   }
 
   /** Whether a model could be asked to read a document again: the engine's Claude access, or a reader that reads pages. */

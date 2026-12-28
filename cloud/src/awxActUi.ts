@@ -17,7 +17,7 @@ export const AWX_CSS = `
 .awx .idrow code { font-size: 12px; word-break: break-all; }
 .awx ul.awx-notes { margin: 8px 0 0; padding-left: 18px; font-size: 13px; color: #475467; }
 .awx-form { display: grid; gap: 8px; margin-top: 8px; }
-.awx-form label { display: grid; gap: 4px; font-size: 13px; }
+#pay { scroll-margin-top: 76px; } .awx-form label { display: grid; gap: 4px; font-size: 16px; } .awx-form.sup { gap: 14px; } .sup > :is(p, .acts) { margin: 0 !important; } .sup-a summary { cursor: pointer; padding: 6px 0; font-size: 16px; color: var(--muted); } .sup-a b { color: var(--text); font-weight: 600; } .sup-a label { margin: 8px 0 0; } .sup-l > :not(summary) { margin-top: 12px !important; } @media (max-width: 760px) { .sup .acts .btn { width: 100%; justify-content: center; } } .signed-in #view .sup .acts .btn { min-height: 52px; padding: 0 22px; font-size: 18px; border-radius: 13px; }
 .awx-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
 .awx-bar input.field { width: 110px; }
 @media (max-width: 600px) { .awx-bar { flex-direction: column; align-items: stretch; } .awx-bar input.field { width: 100%; } }
@@ -30,7 +30,7 @@ const AWX_W={
     payee:'Payee (beneficiary id)',payee_bank:'Payee at',twin:'Twin at the simulated bank',check:'Payee bank check',quote:'Quote (shortfall only)',rate:'Rate',valid:'Valid until',
     conv:'Conversion',tr:'Transfer id',req:'Request id',hash:'Signed terms (SHA-256)',status:'Status',batch:'Batch',follow:'Follow the status',
     copy:'Copy',copied:'Copied',guest:'Read only. Airwallex actions run in a signed-in test company.',caps:'Used today at Airwallex: ',of:' of ',
-    sup_h:'New supplier',sup_lede:'Did your company order this, and who did? Ask that person first. Registers, domain names and collection agencies often send bills nobody ordered. You need a phone number of this supplier that is not from the invoice or its e-mail. Call them to confirm the account; an e-mail can come from the fraudster. Then Purser asks the bank whose account it is, and the supplier is signed for.',sup_bad:'Write who you called, the number and where you had it from, such as: Kim, +31 40 555 01 42, from our contract. Fill in the address too.',
+    sup_h:'What to do now',sup_new:'Purser does not know this supplier yet. Check the account once, then sign.',sup_test:'This supplier is new to Purser, and it is a practice one with a test account. Check it once and sign with Face ID.',sup_two:'Two people sign a new supplier: you, and then somebody else.',sup_lone:'Your company asks two people to sign a new supplier. You are the only one here who can sign, so invite a second person.',sup_sign:'Check and sign',sup_early:'Check it now, and sign first',how_t:'How you checked it',sup_done:'The supplier is on file now. This is its payment: look at it, and sign.',busy:'One moment',t_how:'Practice supplier, nobody to call',t_street:'Practice street 1',t_city:'Practice town',t_pc:'0000',sup_lede:'Did your company order this, and who did? Ask that person first. Registers, domain names and collection agencies often send bills nobody ordered. You need a phone number of this supplier that is not from the invoice or its e-mail. Call them to confirm the account; an e-mail can come from the fraudster. Then Purser asks the bank whose account it is, and the supplier is signed for.',sup_bad:'Write who you called, the number and where you had it from, such as: Kim, +31 40 555 01 42, from our contract. Fill in the address too.',
     how:'Whom you called, and on which number from your own records',street:'Street',city:'City',postcode:'Postcode',sup_go:'Check, then ask for the signature',nc_yes:'The bank says this account is in the supplier\'s name.',nc_no:'The bank could not say whose account this is.',nc_bad:'The bank does not confirm this account for the supplier. Call them on a number you already had before you pay.',nc_sim:'This is the stand-in bank: no real bank was asked.',
     pay_all:'Pay all ready',pay_all_none:'No invoice is ready to pay.',money_in:'Money in',amount:'Amount (USD)',in_go:'Simulate a deposit',
     batch_lede:'One signature over the batch total and every line.',sign:'Approve with passkey',in_ok:'Deposit booked: ',
@@ -41,7 +41,7 @@ const AWX_W={
     payee:'Begunstigde (beneficiary id)',payee_bank:'Begunstigde bij',twin:'Tweeling bij de nagebootste bank',check:'Controle bij de bank van de begunstigde',quote:'Koers (alleen het tekort)',rate:'Koers',valid:'Geldig tot',
     conv:'Omwisseling',tr:'Transfer-id',req:'Request-id',hash:'Getekende voorwaarden (SHA-256)',status:'Status',batch:'Batch',follow:'Volg de status',
     copy:'Kopieer',copied:'Gekopieerd',guest:'Alleen lezen. Airwallex-acties lopen in een ingelogd testbedrijf.',caps:'Vandaag gebruikt bij Airwallex: ',of:' van ',
-    sup_h:'Nieuwe leverancier',sup_lede:'Heeft je bedrijf dit besteld, en wie dan? Vraag het die persoon eerst. Registers, domeinnamen en incassobureaus sturen vaak rekeningen die niemand heeft besteld. Je hebt een telefoonnummer van deze leverancier nodig dat niet uit de factuur of de e-mail erbij komt. Bel om de rekening te bevestigen; een e-mail kan van de fraudeur komen. Daarna vraagt Purser de bank van wie de rekening is, en wordt er voor de leverancier getekend.',sup_bad:'Schrijf wie je belde, het nummer en waar je dat vandaan had, zoals: Kim, 040 555 01 42, uit ons contract. Vul ook het adres in.',
+    sup_h:'Wat je nu doet',sup_new:'Purser kent deze leverancier nog niet. Controleer de rekening één keer; daarna teken je.',sup_test:'Deze leverancier is nieuw voor Purser, en het is een oefenleverancier met een testrekening. Controleer hem één keer en teken met Face ID.',sup_two:'Voor een nieuwe leverancier tekenen twee mensen: jij, en daarna iemand anders.',sup_lone:'In jouw bedrijf tekenen twee mensen voor een nieuwe leverancier. Jij bent hier de enige die kan tekenen, dus nodig iemand uit.',sup_sign:'Controleren en tekenen',sup_early:'Nu vast controleren, en als eerste tekenen',how_t:'Hoe je hem controleerde',sup_done:'De leverancier is nu bekend. Dit is de betaling: bekijk hem, en teken.',busy:'Een moment',t_how:'Oefenleverancier, niemand om te bellen',t_street:'Oefenstraat 1',t_city:'Oefenstad',t_pc:'0000 AA',sup_lede:'Heeft je bedrijf dit besteld, en wie dan? Vraag het die persoon eerst. Registers, domeinnamen en incassobureaus sturen vaak rekeningen die niemand heeft besteld. Je hebt een telefoonnummer van deze leverancier nodig dat niet uit de factuur of de e-mail erbij komt. Bel om de rekening te bevestigen; een e-mail kan van de fraudeur komen. Daarna vraagt Purser de bank van wie de rekening is, en wordt er voor de leverancier getekend.',sup_bad:'Schrijf wie je belde, het nummer en waar je dat vandaan had, zoals: Kim, 040 555 01 42, uit ons contract. Vul ook het adres in.',
     how:'Wie je belde, en op welk nummer uit je eigen administratie',street:'Straat',city:'Plaats',postcode:'Postcode',sup_go:'Controleer en vraag de handtekening',nc_yes:'De bank zegt dat deze rekening op naam van de leverancier staat.',nc_no:'De bank kon niet zeggen van wie deze rekening is.',nc_bad:'De bank bevestigt deze rekening niet voor de leverancier. Bel ze op een nummer dat je al had voordat je betaalt.',nc_sim:'Dit is de nagebootste bank: er is geen echte bank gevraagd.',
     pay_all:'Betaal alles wat klaarstaat',pay_all_none:'Geen factuur staat klaar om te betalen.',money_in:'Geld in',amount:'Bedrag (USD)',in_go:'Simuleer een storting',
     batch_lede:'Eén handtekening over het totaal en elke regel.',sign:'Goedkeuren met passkey',in_ok:'Storting geboekt: ',
@@ -101,19 +101,27 @@ function awxBankNote(id){
 ${/* What the payee's bank said of the account, in words, never its codes (src/airwallex/payeeName.ts nameCheckVerdict): yes; it */""}
 ${/* could not say; and every other answer is a no (another holder, no such account), never told as "could not say". */""}
 const nameSaid=(n)=>aw(n.code==='VERIFIED'&&n.match==='FULL_MATCH'?'nc_yes':/^(CANNOT_VERIFY|EXTERNAL_SERVICE_UNAVAILABLE)$/.test(n.code)?'nc_no':'nc_bad')+(n.source==='airwallex'?'':' '+aw('nc_sim'));
-${/* A new supplier from an invoice waiting for one: the owner's own check, then the payee's bank, then the CFO's passkey. */""}
+${/* A new supplier from an invoice waiting for one (28 Dec 2026, the owner: "nearly always a new supplier; the first time that is simply */""}
+${/* Face ID"): one short form and one button. The press records how the account was confirmed, has the payee's bank asked, and puts */""}
+${/* the supplier's own terms on the card; show(proposal, bank's words, on) goes on with the signature from there. */""}
 ${/* What src/ap/vendors.ts asks of the answer (20 characters) is asked here first, in the page's language, with an example. */""}
-function awxSupplier(i,show){
-  const box=el('div','awx-form');const said=el('div','');said.setAttribute('role','status');
-  const field=(label,name,max)=>{const inp=el('input','field');inp.name=name;inp.maxLength=max;inp.autocomplete='off';return [el('label','',[label,inp]),inp]};
-  const [lh,how]=field(aw('how'),'how',300),[ls,street]=field(aw('street'),'street',120),[lc,city]=field(aw('city'),'city',80),[lp,pc]=field(aw('postcode'),'postcode',20);
-  const go=btn(aw('sup_go'),'primary','shield-check');
-  go.onclick=async()=>{if(go.disabled)return;const bad=how.value.trim().length<20?how:[street,city,pc].find((x)=>!x.value.trim());if(bad){said.replaceChildren(note(aw('sup_bad'),'bad'));return bad.focus()}
-    go.disabled=true;said.replaceChildren();
+${/* i.new_supplier: the engine's word. test_account: a published test account of a sandbox, so there is nobody to call: that is filled */""}
+${/* in as it is, to be changed by the person. o.lone: two people sign a new supplier here, and only one can: said before the work. */""}
+function awxSupplier(i,show,o){const N=i.new_supplier||{},test=!!N.test_account,lone=!!(N.two_people&&o&&o.lone);
+  const box=el('div','awx-form sup');const said=el('div','');said.setAttribute('role','status');
+  const field=(label,name,max,v)=>{const inp=el('input','field');inp.name=name;inp.maxLength=max;inp.autocomplete='off';if(test)inp.value=aw(v);return [el('label','',[label,inp]),inp]};
+  const [lh,how]=field(aw(test?'how_t':'how'),'how',300,'t_how'),[ls,street]=field(aw('street'),'street',120,'t_street'),[lc,city]=field(aw('city'),'city',80,'t_city'),[lp,pc]=field(aw('postcode'),'postcode',20,'t_pc');
+  const go=btn(aw(test?'sup_sign':'sup_go'),lone?'':'primary',test?'scan-face':'shield-check');go.dataset.act='new_supplier';
+  go.onclick=async()=>{if(go.disabled)return;const bad=how.value.trim().length<20?how:[street,city,pc].find((x)=>!x.value.trim());if(bad){const d=bad.closest('details');if(d)d.open=true;said.replaceChildren(note(aw('sup_bad'),'bad'));return bad.focus()}
+    go.disabled=true;go.lastChild.textContent=aw('busy');said.replaceChildren();
     try{const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(i.id)+'/supplier',{method:'POST',body:{how:how.value,street:street.value,city:city.value,postcode:pc.value}});
-      AWX.p=null;show(r.proposal,r.name_check?note(nameSaid(r.name_check),r.name_check.source==='airwallex'?'ok':'info'):null)}
-    catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{go.disabled=false}};
-  box.append(el('h3','',aw('sup_h')),el('p','sub',aw('sup_lede')),lh,ls,lc,lp,el('div','acts',[go]),said);
+      ${/* Straight on to the passkey only for a test account whose name the bank confirmed; every other one is read first, and then signed. */""}
+      const ok=r.name_check&&r.name_check.code==='VERIFIED'&&r.name_check.match==='FULL_MATCH';AWX.p=null;await show(r.proposal,r.name_check?note(nameSaid(r.name_check),r.name_check.source==='airwallex'?'ok':'info'):null,test&&ok&&!lone)}
+    catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{go.disabled=false;go.lastChild.textContent=aw(test?'sup_sign':'sup_go')}};
+  const adr=test?el('details','sup-a',[el('summary','',[aw('street')+', '+aw('city').toLowerCase()+': ',el('b','',street.value+', '+pc.value+' '+city.value)]),ls,lp,lc]):null,invite=lone?(()=>{const a=el('a','btn primary',[ic('users'),pmw('two_add')]);a.href='#/settings?at=people';a.id='sup-two';return a})():null;
+  const form=[...(test?[]:[el('p','sub',aw('sup_lede'))]),lh,...(adr?[adr]:[ls,lc,lp]),el('div','acts',[go]),said];
+  if(lone)box.append(el('p','lead',aw('sup_lone')),el('div','acts',[invite]),el('details','sup-a sup-l',[el('summary','',aw('sup_early')),...form]));
+  else box.append(el('p','lead',aw(test?'sup_test':'sup_new')),...(N.two_people?[el('p','sub',aw('sup_two'))]:[]),...form);
   return box}
 ${/* Sign a proposal with the approval passkey (the same ceremony as the payment card), then answer what the engine says. */""}
 async function awxSign(p){

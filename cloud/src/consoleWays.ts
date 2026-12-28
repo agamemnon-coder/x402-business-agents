@@ -131,13 +131,14 @@ function waysCard(v,o){
     b.dataset.act='go_'+c;acts.push(b)}
   ${/* The call and its form stand here, under what to do: then the sentence and the way to Call-backs, which lead to the same form, go (./consoleBillCall.ts). */""}
   const lead=el('p','lead',own==='check'||own&&(w.say==='reject'||w.say==='supplier')?ownNext(v):wyw(w.say,{of:w.of||d&&d.of||''})),call=o.call||null;if(call)call.got=()=>{lead.remove();for(const a of acts)if(a.dataset.act==='go_callback')a.remove()};
+  const quiet=newSup(v);
   ${/* A company's own invoice with a real account (./consolePaidElsewhere.ts): what to do about it, never the sandbox's own stop as if something were wrong. */""}
   const all=own?h.reasons.filter((r)=>ownFindings(v).some((f)=>f.code===r.code)):h.reasons;
   ${/* The same words of a bill found twice, on it and in its mail: shown once. Where a person signs over the reasons, each stands. */""}
   const why=h.clear?all:all.filter((r,n)=>!waysQuote(r)||!all.slice(0,n).some((x)=>x.code===r.code&&waysQuote(x)===waysQuote(r)));
   if(own==='check'){const a=el('a','btn primary',ouw('list_b'));a.href='#/suppliers';acts.push(a)}
   ${/* A supplier's own correction: saying no to it lets the old invoice be paid, so an owner decides it on its own card (correctionCard). */""}
-  if(w.stop&&!fixes){const b=btn(wyw('stop'),'danger');b.dataset.act='do_not_pay';acts.push(b);b.onclick=()=>{form.shut();refuse(b)}}
+  if(w.stop&&!fixes){const b=quiet?sgAside(wyw('stop'),null):btn(wyw('stop'),'danger');b.dataset.act='do_not_pay';acts.push(b);b.onclick=()=>{form.shut();refuse(b)}}
   ${/* Final, so it takes two taps and a reason; no passkey, since it can only stop money. */""}
   function refuse(from){
     const i=el('textarea','field');i.id='ways-why';i.maxLength=300;i.rows=2;i.autocomplete='off';const err=el('div','ho-err');err.setAttribute('role','status');
@@ -147,6 +148,8 @@ function waysCard(v,o){
       try{await api(at+'/do-not-pay',{method:'POST',body:{reason:i.value.trim()}});hoKeep(wyw('stop_done',{id:v.id}),'ok');await o.moved()}
       catch(e){if(e instanceof Expired)return;go.disabled=i.disabled=false;err.replaceChildren(note(answerLost(e)?how('lost'):e.message,'bad'))}};
     no.replaceChildren(el('h3','',wyw('stop')),el('p','fine',wyw('stop_s')),fld(wyw('stop_f'),i),el('div','acts',[back,go]),err);no.hidden=false;i.focus()}
+  ${/* Only a new supplier: the way itself is the payment's card (./awxActUi.ts awxSupplier); saying no is the quiet second under it. */""}
+  if(quiet){if(!acts.length)return null;box.className='ways ways-q';box.replaceChildren(...acts,no);return box}
   box.replaceChildren(...[why.length?el('h2','ways-h',[ic('octagon-x'),wyw('h')]):null,
     why.length?el('ul','ways-why',why.map((r)=>el('li','',el('span','',wyReason(r,h.clear))))):null,
     el('h2','ways-now',own?oww(own):wyw('now')),lead,call,

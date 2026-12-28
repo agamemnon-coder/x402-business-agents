@@ -112,7 +112,7 @@ ${/* What the engine left for a person although the switch is on, with why when 
 const wlLeft=(rs)=>{const fx=rs.filter((r)=>r.alone_declined&&r.alone_declined.by==='cash').length;return [['s_left_fx',fx],['s_left',rs.length-fx]].filter((x)=>x[1]).map(([k,n])=>note(wlw(k,{n}),'info'))};
 const wlSmall=(i)=>i.status==='ready'&&wlSize(i);
 const wlBig=(i)=>['ready','waiting_cfo'].includes(i.status)&&!isCn(i)&&!wlSmall(i);
-const wlHeld=(i)=>['needs_review','needs_vendor','blocked'].includes(i.status)&&!ownPay(i);
+const wlHeld=(i)=>['needs_review','needs_vendor','blocked'].includes(i.status)&&!ownPay(i)&&!newSup(i);
 ${/* One of the company's own (./consolePaidElsewhere.ts): it has an answer of its own, or a person closed it as paid. */""}
 const wlOwn=(i)=>!i.practice&&(!!ownSays(i)||i.status==='paid_elsewhere'||i.id===wlMarks().own_id);
 const wlDone=(items,H)=>stepsDone({items:items.map((i)=>({own:wlOwn(i)})),alone:H?H.totals.alone:0,signed:H?H.totals.signed:0,marks:wlMarks()});
@@ -197,7 +197,7 @@ async function practiceRow(){const s=await engineStatus().catch((e)=>{if(e insta
   b.onclick=async()=>{b.disabled=true;try{await api('/v1/sandbox/practice-limit',{method:'POST',body:{on:false}});engineStale();c.remove()}catch(e){b.disabled=false;if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}};return c}
 
 ${/** Which of the three lanes an invoice is in: Purser pays it, you sign it, or Purser stopped it. Null: none (a credit note, one nobody pays). */""}
-function wlLane(i,by){if(wlHeld(i))return 'stop';if(i.status==='paid')return (by[i.id]||(wlSize(i)?'alone':'signed'))==='alone'?'pays':'sign';return wlSmall(i)?'pays':wlBig(i)?'sign':null}
+function wlLane(i,by){if(wlHeld(i))return 'stop';if(i.status==='paid')return (by[i.id]||(wlSize(i)?'alone':'signed'))==='alone'?'pays':'sign';return wlSmall(i)?'pays':wlBig(i)||newSup(i)?'sign':null}
 const wlFraud=(i)=>(i.findings||[]).some((f)=>/bank_details_changed|possible_fraud|bank_change_language/.test(f.code));
 const wlSum=(xs)=>mc('EUR',xs.reduce((n,i)=>n+toCents(i.total),0));
 
@@ -213,7 +213,7 @@ function wlLanes(){
   return {el:box,set(items,H,on,busy){const by=Object.fromEntries(((H&&H.paid)||[]).filter((x)=>x.invoice_id).map((x)=>[x.invoice_id,x.by])),at=(H&&H.stands)||{},L={pays:[],sign:[],stop:[]};
     for(const i of items){const k=wlLane(i,by);if(k)L[k].push(i)}
     L.stop.sort((a,b)=>(wlFraud(b)?1:0)-(wlFraud(a)?1:0));L.sign.sort((a,b)=>(a.status==='paid'?1:0)-(b.status==='paid'?1:0)||toCents(b.total)-toCents(a.total));
-    const says=(k,i)=>k==='stop'?heldWhy(i):i.status==='paid'?wlw(k==='sign'?'r_signed':'r_paid'):busy&&busy.has(i.id)?wlw('r_paying'):['ready','waiting_cfo'].includes(i.status)&&(billOpen(i)&&!TD_ON.includes(at[i.id])||at[i.id]==='unfinished')?td('at_unfinished'):wlw(TD_ON.includes(at[i.id])?'r_way':i.status==='ready'?'r_ready':'r_sign');
+    const says=(k,i)=>k==='stop'?heldWhy(i):newSup(i)?td('f_new'):i.status==='paid'?wlw(k==='sign'?'r_signed':'r_paid'):busy&&busy.has(i.id)?wlw('r_paying'):['ready','waiting_cfo'].includes(i.status)&&(billOpen(i)&&!TD_ON.includes(at[i.id])||at[i.id]==='unfinished')?td('at_unfinished'):wlw(TD_ON.includes(at[i.id])?'r_way':i.status==='ready'?'r_ready':'r_sign');
     ${/** The number of a lane is the one Home has: stopped, waiting for Face ID, paid. What is only ready is a row, and in no number. */""}
     const count=(k,xs)=>{const n=k==='stop'?xs.length:xs.filter((i)=>k==='sign'?i.status==='waiting_cfo'&&!TD_ON.includes(at[i.id]):i.status==='paid').length;return !n?'':k==='stop'?String(n):wlw(k==='sign'?'n_wait':'n_paid',{n})};
     box.replaceChildren(...DEF.map(([k,w])=>{const xs=L[k],rows=xs.slice(0,4).map((i)=>{const fresh=!first&&!seen.has(i.id),paid=i.status==='paid';

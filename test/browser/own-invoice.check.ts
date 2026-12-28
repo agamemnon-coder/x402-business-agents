@@ -17,6 +17,7 @@ import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
 import { german, ownPdf, plumber, software, withHiddenNote } from "../fakes/ownInvoices.js";
 import { render } from "../fakes/pdf.js";
 import { makePasskey, onWelcome } from "./pilotEnter.js";
+import { TRY_DEMO_DEFAULTS, withoutPqRequirement } from "../../src/policy/companyDefaults.js";
 import { recordTestAgreement } from "../support/pilotAgreement.js";
 import { seedCommittedSanctionsList } from "../support/sanctionsCloud.js";
 
@@ -37,6 +38,12 @@ const server = createServer(async (req, res) => {
   const r = await handle(new Request(`${ORIGIN}${req.url}`, { method: req.method, headers: req.headers as Record<string, string>, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) }), env);
   res.writeHead(r.status, Object.fromEntries(r.headers)); res.end(Buffer.from(await r.arrayBuffer()));
 });
+// A second cloud, whose companies let one person sign for a new supplier and wait for nothing: there one's own invoice can be walked
+// to "Paid". Purser Cloud's own start asks two people for a new supplier, and a pilot who is alone is told so (both walked below).
+const PORT1 = PORT + 100, ONE = `http://localhost:${PORT1}`, one: CloudEnv = { ...env, sql: sqliteSql(":memory:"), blobs: dirBlobs(join(dir, "one")), origin: ONE };
+one.engine = nodeEngines({ sql: one.sql, blobs: one.blobs, rpId: "localhost", origin: ONE, companyDefaults: { label: "a browser check's own values (test money): one person signs, no wait; not Purser Cloud's defaults", values: withoutPqRequirement(TRY_DEMO_DEFAULTS.values) } });
+const server1 = createServer(async (req, res) => { const chunks: Buffer[] = []; for await (const c of req) chunks.push(c as Buffer); const r = await handle(new Request(`${ONE}${req.url}`, { method: req.method, headers: req.headers as Record<string, string>, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) }), one); res.writeHead(r.status, Object.fromEntries(r.headers)); res.end(Buffer.from(await r.arrayBuffer())); });
+await new Promise<void>((r) => server1.listen(PORT1, "127.0.0.1", () => r()));
 await new Promise<void>((r) => server.listen(PORT, "127.0.0.1", () => r()));
 const browser = await chromium.launch(), seen: string[] = [];
 const LOOKS = [["wide-dark", 2000, 1080, "dark"], ["laptop-light", 1440, 900, "light"], ["phone-light", 390, 844, "light"]] as const;
@@ -45,8 +52,35 @@ const pdf = (name: string, buffer: Buffer) => ({ name, mimeType: "application/pd
 /** What of the documents may never be in a request: their names, numbers, accounts, words, and the file itself in any form. */
 const PRIVATE = /Waterland|WL-2026|Korrel|Lekkage|ABNA\s?0123|Northlight|NL-20931|Harbour|Lindner|RE-7781|approved|Note for the reader|loodgieter|JVBER|%PDF/i;
 
+/** One's own invoice from picking it to "Paid", where one person may sign: every press on Purser counted, from the page with the button on. */
+async function toPaid(lang: "en" | "nl"): Promise<void> {
+  const nl = lang === "nl", made = (await (await handle(new Request(`${ONE}/v1/admin/tenants`, { method: "POST", headers: { authorization: `Bearer ${admin.key}`, "content-type": "application/json" }, body: JSON.stringify({ slug: `paid-${lang}`, name: "Proefbedrijf", owner: { display_name: "Sam" }, sandbox: true, language: lang }) }), { ...one, adminPasskeys: "registered" } as CloudEnv)).json()) as { api_key: string };
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light" }), page = await ctx.newPage(); page.setDefaultTimeout(20_000 * SLOW); page.on("pageerror", (e) => seen.push(String(e)));
+  const cdp = await ctx.newCDPSession(page); await cdp.send("WebAuthn.enable"); await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+  await page.addInitScript(`if(self.origin!=='null')localStorage.setItem('purser.cloud.language','${lang}')`); const words = async (x: string) => (await page.innerText(x)).replace(/\s+/g, " ");
+  const look = async (name: string) => { for (const [tag, width, height, colorScheme] of LOOKS) { await page.setViewportSize({ width, height }); await page.emulateMedia({ colorScheme }); await page.waitForTimeout(300); ok(await page.evaluate("document.documentElement.scrollWidth <= innerWidth"), `${name} fits, ${tag}, ${lang}`); if (shots) await page.screenshot({ path: join(shots, `${lang}-${name}-${tag}.png`), fullPage: tag === "phone-light" }); } await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(200); };
+  await page.goto(`${ONE}/login`); await page.fill("#pilot-key", made.api_key); await page.press("#pilot-key", "Enter"); await onWelcome(page, { ten: false }); await makePasskey(page);
+  const signs: string[] = []; page.on("request", (r) => { if (r.method() === "POST" && /\/(?:supplier|approve|pay)$/.test(r.url())) signs.push(new URL(r.url()).pathname.split("/").at(-1)!); });
+  let presses = 0; const press = async (sel: string) => { presses++; await page.locator(sel).first().click(); };
+  await page.goto(`${ONE}/#/own`); await page.waitForSelector("#own-pick"); const chooser = page.waitForEvent("filechooser"); await press("#own-pick"); await (await chooser).setFiles(pdf("eigen.pdf", PDFS.plumber)); await page.waitForSelector(".oi-k [data-k=iban].on");
+  await press("#own-go"); await page.waitForSelector("a#wl-own", { timeout: 60_000 * SLOW }); ok(new RegExp(nl ? "Nieuwe leverancier" : "New supplier").test(await words(".iv")), `the paper says new supplier (${await words(".iv .iv-s")})`);
+  ok(signs.length === 0, "nothing was asked to be signed yet");
+  // In the list and on Home it is a new supplier too, before anybody signed.
+  await page.goto(`${ONE}/#/invoices`); await page.waitForSelector("a.row .stc"); const row = await words("a.row"); await page.goto(`${ONE}/#/overview`); await page.waitForSelector("#td-new, .td-now"); await page.waitForTimeout(600); const home = await words("#view");
+  ok((nl ? /Nieuwe leverancier/ : /New supplier/).test(row) && (nl ? /nieuwe leverancier/i : /new supplier/i).test(home) && !/Stopped|Tegengehouden|is stopped|is tegengehouden/.test(row + home), `the list and Home say it too (${row.slice(0, 160)} | ${home.slice(0, 200)})`); await look("p-home");
+  await page.goto(`${ONE}/#/invoices/AP-0001`); presses++; await page.waitForSelector("[data-act=new_supplier]"); await page.waitForTimeout(900);
+  ok(await page.locator("[name=how]").inputValue() === (nl ? "Oefenleverancier, niemand om te bellen" : "Practice supplier, nobody to call") && await page.locator("#pay .btn.primary").count() === 1 && await page.locator(".ways-q [data-act=do_not_pay]").isVisible(), "one short form with the truth in it, one button, and the quiet no"); await look("p-new");
+  await press("[data-act=new_supplier]"); await page.waitForSelector("#pay .acts .btn.sign:not([disabled])", { timeout: 60_000 * SLOW }); for (let n = 0; n < 80 * SLOW && signs.join() !== "supplier,approve,pay"; n++) await page.waitForTimeout(100); await page.waitForTimeout(900);
+  ok(signs.join() === "supplier,approve,pay", `one press: the supplier checked and signed for with the passkey, and the payment put on the card (${signs.join(", ")})`);
+  const card = await words("#pay"); ok(/548[.,]74/.test(card) && /4300|6819|5555|4567|5264/.test(card) && await page.locator(".dhead .dst").innerText() !== "", "who is paid, how much and to which account stand there before the signature"); await look("p-sign");
+  await press("#pay .acts .btn.sign"); for (let n = 0; n < 100 * SLOW && !(nl ? /Betaald op/ : /Paid on/).test(await words(".dhead .dst")); n++) await page.waitForTimeout(150);
+  ok((nl ? /Betaald op/ : /Paid on/).test(await words(".dhead .dst")) && signs.join() === "supplier,approve,pay,approve" && await page.locator(".ways-q").count() === 0, `paid, with two signatures (${await words(".dhead .dst")})`); await page.waitForTimeout(700); await look("p-paid");
+  console.log(`ok    from picking the PDF to Paid: ${presses} presses, ${lang}`); ok(presses === 5, "five presses: choose, test, open, check and sign, sign");
+  await ctx.close();
+}
+
 try {
-  await seedCommittedSanctionsList(env.sql);
+  await seedCommittedSanctionsList(env.sql); await seedCommittedSanctionsList(one.sql);
   const auth = { authorization: `Bearer ${admin.key}`, "content-type": "application/json" };
   for (const lang of langs) {
     const made = (await (await handle(new Request(`${ORIGIN}/v1/admin/tenants`, { method: "POST", headers: auth, body: JSON.stringify({ slug: `own-${lang}`, name: "Proefbedrijf", owner: { display_name: "Sam" }, sandbox: true, language: lang }) }), { ...env, adminPasskeys: "registered" } as CloudEnv)).json()) as { api_key: string; tenant: { id: string } };
@@ -71,7 +105,9 @@ try {
       // With the pilot key alone the passkey is made here, before anything is said to be checked; turned down, nothing went.
       await page.click("#own-go"); await page.waitForSelector("dialog.pkdlg[open]"); ok(await page.locator(".sg.busy").count() === 0 && await page.locator("#own-form").count() === 1, "the passkey first; nothing is being checked yet"); await page.click("dialog.pkdlg .pk-b .btn:not(.primary)"); await page.waitForSelector(".sg-out .note-bad"); ok(!out.some((x) => /sandbox\/invoices/.test(x)) && await page.isEnabled("#own-go"), "turned down: nothing went, and the button is there again");
       await page.click("#own-go"); await page.waitForSelector("dialog.pkdlg[open]"); await page.check("#privacy-ok"); await page.click("#pk-first"); await page.waitForSelector("a#wl-own", { timeout: 40_000 * SLOW }); await page.waitForTimeout(700); ok(/wacht op jou/.test(await words("#wl-now h1")), `the last step ends where the person signs (${await words("#wl-now h1")})`); await look("w-waits");
-      await page.click("a#wl-own"); await page.waitForSelector(".dhead", { timeout: 20_000 * SLOW }); await page.waitForTimeout(600); await look("w-invoice"); await page.click("a.wl-back"); await page.waitForSelector("#wl-now h1"); await page.waitForTimeout(600); ok(!/Nu een van jezelf/.test(await words("#wl-now")), `and it is done (${await words("#wl-now h1")})`);
+      await page.click("a#wl-own"); await page.waitForSelector("#pay .awx-form.sup", { timeout: 20_000 * SLOW }); await page.waitForTimeout(900);
+      ok(/^Nieuwe leverancier\./.test(await words(".dhead .dst")) && !/Tegengehouden|Stopped/.test(await words("#view")), `its page says new supplier, and nowhere that it is stopped (${await words(".dhead .dst")})`);
+      ok(/twee mensen/.test(await words("#pay")) && await page.locator("#pay .btn:visible").count() === 1 && await page.locator("#sup-two").isVisible(), `alone in a company whose rule asks two people: said before any work, with the way to a second one (${await words("#pay")})`); await look("w-invoice"); await page.click("a.wl-back"); await page.waitForSelector("#wl-now h1"); await page.waitForTimeout(600); ok(!/Nu een van jezelf/.test(await words("#wl-now")), `and it is done (${await words("#wl-now h1")})`);
     } else await makePasskey(page);
     await page.goto(`${ORIGIN}/#/sandbox`); await page.waitForSelector("#own-card"); await look("0-sandbox");
     // From the Sandbox: the file is picked there, and the page it opens takes it.
@@ -127,10 +163,10 @@ try {
       ok(await page.locator("#own-form").count() === 0 && /krijgt Purser dit bestand/.test(await words(".sg-in")), "with the agreement on record it says that the file goes"); await look("6-open");
       await page.click("#own-go"); await page.waitForSelector("a#wl-own", { timeout: 40_000 * SLOW }); ok(out.filter((x) => /POST .*\/v1\/engine\/documents /.test(x)).length === 1 && /is gecontroleerd/.test(await words(".sg-in")), `and then it does, once (${await words(".sg-in")})`);
     }
-    await ctx.close();
+    await ctx.close(); await toPaid(lang);
   }
   ok(seen.length === 0, `no console error: ${seen.join(" | ").slice(0, 500)}`);
 } catch (e) { failed++; for (const p of browser.contexts().flatMap((x) => x.pages())) { console.log("at", p.url(), (await p.innerText("#view").catch(() => "")).slice(0, 500).replace(/\s+/g, " "), "|", seen.join(" | ").slice(0, 600)); if (shots) await p.screenshot({ path: join(shots, "failed.png") }).catch(() => undefined); } console.log("FAIL ", e instanceof Error ? e.stack?.slice(0, 900) : e); }
-finally { await browser.close(); server.close(); rmSync(dir, { recursive: true, force: true }); }
+finally { await browser.close(); server.close(); server1.close(); rmSync(dir, { recursive: true, force: true }); }
 console.log(failed ? `own invoice: ${failed} failed` : "own invoice: all passed");
 process.exit(failed ? 1 : 0);
