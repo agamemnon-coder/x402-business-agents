@@ -44,6 +44,9 @@
 /** Why a run of text is taken for hidden. */
 export const HIDDEN_WHYS = ["no_contrast", "transparent", "invisible", "tiny", "covered", "clipped", "switched_off", "piled"] as const;
 export type HiddenWhy = (typeof HIDDEN_WHYS)[number];
+/** How text can be out of a person's sight, as the person's own device may say it (cloud/src/ownRead.ts): the page's rules, and a note the file does not show. Here, not in the inbox: the Cloud's routes read the list without loading the engine. */
+export const DEVICE_WHYS = [...HIDDEN_WHYS, "note"] as const;
+export type DeviceWhy = (typeof DEVICE_WHYS)[number];
 /**
  * One run of hidden text: its page (from 1), why, and its own words, capped. Data from the document, never an instruction.
  * `part` (clipped only): the words cut off at the end of a line most of which a person does see (what that says: ./cutOff.ts).

@@ -70,7 +70,7 @@ import { creditedInvoiceNo } from "./creditNo.js";
 import { isPdf, pdfText, type PdfRead, PdfNotRead } from "./pdfText.js";
 import { cutOffSays, weighHidden } from "./cutOff.js";
 import { passedChecks } from "./passedChecks.js";
-import { HIDDEN_WHYS, type HiddenText } from "./pdfHidden.js";
+import type { DeviceWhy, HiddenText } from "./pdfHidden.js";
 import { documentText, einvoiceText } from "./docText.js";
 import { looksLikeXml } from "./peppol.js";
 import { receiveStructured, type StructuredResult } from "./structured.js";
@@ -246,9 +246,7 @@ export function hiddenFinding(hidden: readonly HiddenText[] | undefined, says: r
   return { code: "hidden_text", level: "review", detail: `the PDF holds text a person does not see on the page: ${shown}${more ? `, and ${more} more` : ""}${found}. It was not read as part of the invoice; a person checks why it is there before anything is paid` };
 }
 
-/** How text can be out of a person's sight, as the person's own device may say it (cloud/src/ownRead.ts): the page's rules, and a note the file does not show. */
-export const DEVICE_WHYS = [...HIDDEN_WHYS, "note"] as const;
-export type DeviceWhy = (typeof DEVICE_WHYS)[number];
+export { DEVICE_WHYS } from "./pdfHidden.js";
 
 /**
  * A practice invoice made from the values of a person's own PDF, whose own device found text in that PDF that a person does

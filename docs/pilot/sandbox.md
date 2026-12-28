@@ -44,7 +44,7 @@ in [cloud.md, Sandbox mode](../cloud.md#sandbox-mode-the-pilot-sandbox); this pa
   from the test list. The file, the supplier, the number and the account stay on your device. If there was hidden text,
   only how it was hidden goes along, and that holds the invoice for a person. The supplier is new to Purser, so the
   invoice says **New supplier**: one button checks the supplier and signs for it, and then you sign the payment. Two rules
-  of Purser Cloud stay as they are: two people sign for a new supplier (alone, you are asked to invite one), and a signed
+  of Purser Cloud stay as they are: two people sign for a new supplier (for a test account, alone, one: see the end of this page), and a signed
   payment waits so that you can still cancel it.
 - **Make your own.** The same page has two ways to make an invoice: type it, or let your own AI write a list. You tick
   that the invoice is made up. It gets an IBAN from the test list, goes into the same inbox and through the same checks,
@@ -169,3 +169,11 @@ next and a text to send by hand. The notes are there under **Notes**.
 
 The 25/50/75/100 pop-ups. The usage milestones are in `GET /v1/usage`. Alta testnet and the Visa sandbox as pilot rails
 are follow-ups.
+
+## Who signs a new supplier in a test
+
+A new supplier needs two people at any amount. One exception, for a test alone: one of the published test accounts, in a
+sandbox company, paid by Purser's own made-up bank, while nobody else in the company holds an approval key. Then one passkey
+over the exact terms is enough. The engine writes that down before the signature and looks again when it comes; with a second
+person, another bank, an account number beside the test IBAN, or one other letter in the terms, two people sign as everywhere
+(`src/policy/testSupplier.ts`).

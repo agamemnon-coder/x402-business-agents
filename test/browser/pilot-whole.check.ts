@@ -125,7 +125,6 @@ try {
   // The same press goes on to her passkey for the supplier; then the payment itself stands on the card, for her to read and sign.
   const known = nl ? /De leverancier is nu bekend/ : /The supplier is on file now/; for (let n = 0; n < 240 && !known.test(flat(await page.innerText("#pay"))); n++) await page.waitForTimeout(250);
   const bank = flat(await seen("03b-supplier-to-sign")); ok(known.test(bank) && /1[.,]210[.,]00/.test(bank), `one press later the supplier is on file, and the payment waits for her signature: ${bank.slice(0, 120)}`);
-  ok(!/nog een keer bevestigt|confirm it once more/.test(bank), "a new supplier is on file once it is signed: no second confirmation is promised");
 
   // 3. Practice invoices, and one that is held.
   await go("sandbox", `button:has-text('${W.generate}')`);
@@ -145,7 +144,7 @@ try {
   await page.goto(`${ORIGIN}/${start}`); await page.waitForSelector("#pay .btn", { timeout: 20_000 }); await page.waitForTimeout(700);
   const put = answer(/\/pay$/); await page.click("#pay .btn"); ok((await put).ok(), "a practice payment is put to her");
   await page.waitForSelector("#pay details.about-sign", { timeout: 30_000 });
-  const first = answer(/\/v1\/engine\/passkey\/finish$/); await page.locator("#pay .btn:visible").first().click(); ok((await first).ok(), "this phone can sign");
+  ok(await page.locator("#pay .acts .btn.sign").count() === 1, "this phone can sign already: its key was made at the supplier");
   await page.waitForTimeout(1200);
   const promise = MESSAGES[nl ? "nl" : "en"]["cs.eng.practice_now"]!.replace(/\s+/g, " "), before = (await seen("05a-practice-to-sign")).replace(/\s+/g, " ");
   ok(before.includes(promise) && !W.tap.test(await page.locator("#pay").innerText()), `before she signs, the page says it goes out at once: ${promise}`);

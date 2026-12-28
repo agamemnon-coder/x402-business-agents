@@ -67,7 +67,7 @@ describe("Settings, Your data: download all", () => {
       asked.push(o.headers["x-purser-step-up"]);
       return o.headers["x-purser-step-up"] === "up" && refuse === "step_up_required" ? new Response("{\"format\":\"x\"}") : new Response(JSON.stringify({ code: refuse, error: "no" }), { status: 403 });
     };
-    const api = new Function("S", "fetch", "stepUp", "t", "NL", `${code}\nreturn api;`)(S, fetchIt, async () => { ups++; S.up = { token: "up", exp: Date.now() + 60_000 }; }, (k: string) => k, false) as (p: string, o: { raw: true }) => Promise<Response>;
+    const api = new Function("FAST", "fastForget", "fastHas", "S", "fetch", "stepUp", "t", "NL", `${code}\nreturn api;`)({ n: 0 }, () => {}, () => undefined, S, fetchIt, async () => { ups++; S.up = { token: "up", exp: Date.now() + 60_000 }; }, (k: string) => k, false) as (p: string, o: { raw: true }) => Promise<Response>;
     expect(await (await api("/v1/export", { raw: true })).json()).toEqual({ format: "x" });
     expect([ups, asked]).toEqual([1, [undefined, "up"]]);
     refuse = "forbidden";

@@ -294,6 +294,14 @@
   },
   {
    "id": 10034,
+   "doc": "docs/pilot/sandbox.md",
+   "title": "The pilot sandbox: Who signs a new supplier in a test",
+   "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#who-signs-a-new-supplier-in-a-test",
+   "text": "A new supplier needs two people at any amount. One exception, for a test alone: one of the published test accounts, in a\nsandbox company, paid by Purser's own made-up bank, while nobody else in the company holds an approval key. Then one passkey\nover the exact terms is enough. The engine writes that down before the signature and looks again when it comes; with a second\nperson, another bank, an account number beside the test IBAN, or one other letter in the terms, two people sign as everywhere\n(src/policy/testSupplier.ts).",
+   "lang": "en"
+  },
+  {
+   "id": 10035,
    "doc": "docs/pilot/guide.md",
    "title": "Your pilot guide: Purser pilot: your one-page guide (X-591-074)",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/guide.md#purser-pilot-your-one-page-guide-x-591-074",
@@ -301,7 +309,7 @@
    "lang": "en"
   },
   {
-   "id": 10035,
+   "id": 10036,
    "doc": "docs/pilot/guide.md",
    "title": "Your pilot guide: Day 1 (a quarter of an hour)",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/guide.md#day-1-a-quarter-of-an-hour",
@@ -309,7 +317,7 @@
    "lang": "en"
   },
   {
-   "id": 10036,
+   "id": 10037,
    "doc": "docs/pilot/guide.md",
    "title": "Your pilot guide: What you see then",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/guide.md#what-you-see-then",
@@ -317,7 +325,7 @@
    "lang": "en"
   },
   {
-   "id": 10037,
+   "id": 10038,
    "doc": "docs/pilot/guide.md",
    "title": "Your pilot guide: Week 1",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/guide.md#week-1",
@@ -325,7 +333,7 @@
    "lang": "en"
   },
   {
-   "id": 10038,
+   "id": 10039,
    "doc": "docs/pilot/guide.md",
    "title": "Your pilot guide: The end (after 30 days)",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/guide.md#the-end-after-30-days",
@@ -333,7 +341,7 @@
    "lang": "en"
   },
   {
-   "id": 10039,
+   "id": 10040,
    "doc": "docs/pilot/guide.md",
    "title": "Your pilot guide: Your invoices and your data",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/guide.md#your-invoices-and-your-data",

@@ -26,7 +26,7 @@ import { TenantDb } from "./tenant.js";
 import { FRAUD_SCENARIOS, onePack, PACKS, pilotPack, planOf, type SandboxInvoice, trapPack } from "../../src/sandbox/generator.js";
 import { randomToken } from "./crypto.js";
 import { SubmitInvoice, submittedInvoice } from "./sandboxSubmit.js";
-import { DEVICE_WHYS } from "../../src/ap/inbox.js";
+import { DEVICE_WHYS } from "../../src/ap/pdfHidden.js";
 
 export interface SandboxCtx {
   env: OwnerNoticeEnv & { sql: Sql; blobs: Blobs; engine?: (tenantId: string) => EngineApi; mailDomain?: string };
