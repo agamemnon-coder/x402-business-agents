@@ -5,7 +5,7 @@
 // PART=film takes the first half (the minute, the tour), PART=pages the second (the pages, the Sandbox, paper); none: both.
 // Run: npx tsx test/browser/pilot-guide.check.ts [screenshot dir] [only pictures with this in their name]
 import { acceptTerms, makePasskey, onWelcome } from "./pilotEnter.js";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,7 +15,6 @@ import { handle, type CloudEnv } from "../../cloud/src/app.js";
 import { newAdminKey } from "../../cloud/src/adminKeys.js";
 import { nodeEngines } from "../../cloud/src/engine/node.js";
 import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
-import { pdfOf } from "../fakes/pdf.js";
 import { seedCommittedSanctionsList } from "../support/sanctionsCloud.js";
 
 process.env["OAUTH_TOKEN_KEY"] ??= Buffer.from("test-field-seal-key-not-a-secret").toString("base64");

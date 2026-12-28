@@ -231,7 +231,7 @@ describe("with the flag off nothing changes", () => {
     delete process.env.KIT11_AP_AGENTS;
     const inv = await add(EN, never());
     expect(inv.status).toBe("ready");
-    expect(events()).toEqual(["ap.received"]);
+    expect(events()).toEqual(["ap.filed", "ap.checks", "ap.received"]);
     const forged = await add(FORGED, never(), "forged.pdf");
     expect(forged.status).toBe("blocked");
     await recheck(db, { ...deps, claude: never() }, [inv.id]);

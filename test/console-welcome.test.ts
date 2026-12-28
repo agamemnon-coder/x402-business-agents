@@ -50,10 +50,10 @@ describe("the first steps of a sandbox company", () => {
 
   it("goes one at a time: one small invoice, one trap, one to sign, one Purser pays, one of your own; each is asked for by a press", () => {
     expect(JSON.parse(/WL_STEPS=(\[[^\]]*\])/.exec(page)![1]!.replace(/'/g, '"'))).toEqual(["get", "held", "sign", "small", "own"]);
-    // The one call that makes an invoice on this page stands in a button's own handler, and asks for one.
-    const calls = [...WELCOME_JS.matchAll(/\/v1\/sandbox\/generate'[^}]*\}/g)].map((m) => m[0]);
-    expect(calls).toHaveLength(1); expect(calls[0]).toContain("n:1");
-    expect(WELCOME_JS).toMatch(/const bring=[^\n]*\n\s*b\.onclick=async\(\)=>\{[\s\S]{0,900}'\/v1\/sandbox\/generate'/);
+    // The one call that makes an invoice on this page stands in a button's own handler, and asks for one (./consoleLive.ts files it).
+    const calls = [...WELCOME_JS.matchAll(/liveMake\(\{[^}]*\}/g)].map((m) => m[0]);
+    expect(calls).toHaveLength(1); expect(calls[0]).toContain("n:1"); expect(WELCOME_JS).not.toContain("'/v1/sandbox/generate'");
+    expect(WELCOME_JS).toMatch(/const bring=[^\n]*\n\s*b\.onclick=async\(\)=>\{[\s\S]{0,900}liveMake\(/);
   });
 
   it("says what Purser did not pay itself once it is switched on, and why when it is the currency; before that the paper says that it is not paid", () => {

@@ -115,7 +115,7 @@ try {
     await page.waitForSelector("#own-form"); await page.waitForSelector(".oi-k [data-k=iban].on"); const frame = () => page.frames().find((f) => f.url().endsWith("/pdfview") && !f.isDetached())!;
     const val = (k: string) => page.locator(`#own-${k}`).inputValue();
     ok([await val("total"), await val("vat"), await val("issue"), await val("due")].join() === `${lang === "nl" ? "548,74" : "548.74"},21,2026-12-03,2026-12-17` && /Waterland Loodgieters B\.V\..*WL-2026-0418.*6789/.test(await words(".oi-k")), `everything on it is found (${await words(".oi-k")})`);
-    await page.waitForTimeout(350); ok(await frame().locator(".mk.goes.on").count() === 4 && await frame().locator(".mk.stays.on").count() === 3 && await frame().locator(".mk.bad").count() === 0, "each is marked on the document where it stands");
+    for (let k = 0; k < 40 && await frame().locator(".mk.on").count() < 7; k++) await page.waitForTimeout(100); ok(await frame().locator(".mk.goes.on").count() === 4 && await frame().locator(".mk.stays.on").count() === 3 && await frame().locator(".mk.bad").count() === 0, "each is marked on the document where it stands");
     await look("2-found");
     // A field is wrong, a day too early: asked for, and nothing goes.
     const before = out.length; await page.fill("#own-due", "2026-12-01"); await page.click("#own-go"); ok(await page.locator(".oi-i.bad").count() === 1 && !out.slice(before).some((x) => /sandbox\/invoices/.test(x)), "a day that cannot be is asked for, and nothing is sent"); await page.fill("#own-due", "2026-12-17");
