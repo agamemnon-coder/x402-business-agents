@@ -179,7 +179,7 @@ try {
   ok(stood === await beside() && stood !== "0", `the number beside Invoices is right at once: ${stood}, and ${await beside()} read afresh`);
   ok(await paidInLedger() === 1, "it is not paid in the waiting time");
   await go("overview", "main .card, main h1"); await seen("08-home");
-  const row = page.locator("#td-need .td-r", { has: page.locator(`a[href='#/invoices/${ready}']`) });
+  const row = page.locator("#td-need :is(.td-r, .sg)", { has: page.locator(`a[href='#/invoices/${ready}']`) });
   ok(await row.count() === 1 && W.tap.test(await row.innerText()), "home asks for it, and says it is signed");
 
   // 5. A question, answered from her own books.
