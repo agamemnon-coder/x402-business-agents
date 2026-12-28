@@ -46,7 +46,7 @@ export const invoiceSpend = (t: Pick<Tx, "approval">): { key: "invoices" | "invo
   (t.approval.required ? { key: "invoices", label: "Supplier invoices, CFO-approved" } : { key: "invoices_alone", label: "Supplier invoices, paid by Purser within the limit" });
 export const agentOf = (t: Pick<Tx, "approval" | "description">): string | null => /\bthe (\w+) agent\b/i.exec(`${t.approval.authority} ${t.description}`)?.[1]?.toLowerCase() ?? null;
 const reasonWords: Record<string, string> = { LIMIT_EXCEEDED: "over the card's limit", MERCHANT_CATEGORY_NOT_ALLOWED: "a merchant category this card may not pay" };
-const who = (actor: string) => (actor === "human" ? "The CFO" : AGENTS.has(actor) && actor !== "claude" ? agentName(actor) : actor === "awx-executor" ? "Purser (Airwallex)" : "Purser's code");
+const who = (actor: string) => (actor === "human" ? "The CFO" : AGENTS.has(actor) && actor !== "claude" ? agentName(actor) : actor === "awx-executor" ? "Purser" : "Purser's code");
 
 // by: who acted, for the Overview's timeline icon (14 Nov): an agent, the CFO, Purser's code, or the rail (Airwallex:
 // what Purser carried out there, and what Airwallex declined).

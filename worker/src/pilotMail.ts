@@ -87,18 +87,25 @@ export function pilotConfirm(env: Record<string, unknown>, timeoutMs: number, no
     const fill = (t: string) => t.split("{ref}").join(reference).split("{days}").join(String(days));
     // The pass and its seal; should the drawing ever fail, the words still go.
     const card = pass ? await passSealPng(pass.name, to).then((content) => ({ html: pilotPassMail({ reference, at: now(), days, name: pass.show ? nameOnPass(pass.name) : null }), attachments: [{ content, filename: "purser-pilot-seal.png", type: "image/png", disposition: "inline" as const, contentId: PASS_SEAL_CID }] }), () => ({})) : {};
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      await Promise.race([
-        binding.send({ to, from: { email: from, name: "Purser" }, subject: fill(PILOT_CONFIRM_SUBJECT), text: fill(PILOT_CONFIRM_TEXT), replyTo: PILOT_CONFIRM_REPLY_TO, ...card }),
-        new Promise((_, no) => { timer = setTimeout(() => no(Object.assign(new Error("timeout"), { code: "timeout" })), timeoutMs); }),
-      ]);
-      return { channel: "email", ok: true, status: 200, error: null };
-    } catch (e) {
-      const code = (e as { code?: unknown })?.code;
-      return { channel: "email", ok: false, status: 0, error: typeof code === "string" && /^[A-Za-z_]{1,60}$/.test(code) ? code : "send failed" };
-    } finally {
-      if (timer !== undefined) clearTimeout(timer);
-    }
+    const once = async (extra: object): Promise<Delivery> => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          binding.send({ to, from: { email: from, name: "Purser" }, subject: fill(PILOT_CONFIRM_SUBJECT), text: fill(PILOT_CONFIRM_TEXT), replyTo: PILOT_CONFIRM_REPLY_TO, ...extra }),
+          new Promise((_, no) => { timer = setTimeout(() => no(Object.assign(new Error("timeout"), { code: "timeout" })), timeoutMs); }),
+        ]);
+        return { channel: "email", ok: true, status: 200, error: null };
+      } catch (e) {
+        // A TypeError is a call the service never took (developers.cloudflare.com/email-service/api/send-emails/workers-api).
+        const code = e instanceof TypeError ? "E_MALFORMED" : (e as { code?: unknown })?.code;
+        return { channel: "email", ok: false, status: 0, error: typeof code === "string" && /^[A-Za-z_]{1,60}$/.test(code) ? code : "send failed" };
+      } finally {
+        if (timer !== undefined) clearTimeout(timer);
+      }
+    };
+    // A mail with its picture that the service refused by code never left: the words alone may still go. One whose answer was
+    // lost may have gone, so it is not sent again.
+    const first = await once(card);
+    return !first.ok && "html" in card && /^E_[A-Z_]+$/.test(first.error ?? "") && !/RECIPIENT|SUPPRESSED|LIMIT/.test(first.error ?? "") ? once({}) : first;
   };
 }

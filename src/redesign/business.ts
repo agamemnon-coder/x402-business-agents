@@ -20,7 +20,7 @@
 // Airwallex; no partnership or endorsement is claimed. No competitor, customer, quote or founder is named.
 
 import { AWARD_LINE, PRESS_PATH } from "./awards.js";
-import { HONEYPOT_FIELD, PILOT_CHALLENGE_PATH, PILOT_FUNNEL_PATH, PILOT_INVOICE_MAX_BYTES, PILOT_LIMITS, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_RETENTION_WORDS, PILOT_SIGNIN_PATH, SIGNIN_LABEL, SIGNIN_PROVIDERS, signinStartPath, type SigninProvider } from "../business/pilotRequest.js";
+import { CONFIRMATION_NOT_SENT, CONFIRMATION_SENT, CONFIRMATION_UNKNOWN, HONEYPOT_FIELD, PILOT_CHALLENGE_PATH, PILOT_FUNNEL_PATH, PILOT_INVOICE_MAX_BYTES, PILOT_LIMITS, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_RETENTION_WORDS, PILOT_SIGNIN_PATH, SIGNIN_LABEL, SIGNIN_PROVIDERS, signinStartPath, type SigninProvider } from "../business/pilotRequest.js";
 import { SITE_URL } from "../ui/siteUrl.js";
 import { proofTiles, type ProofTile } from "./home.js";
 import { residency } from "./privacy.js";
@@ -361,6 +361,8 @@ export const PILOT_JS = `(function () {
         var fin = document.getElementById("pilot-done"), fref = document.getElementById("pilot-done-ref");
         var fh = document.getElementById("pilot-done-h");
         if (fh && again2) fh.textContent = ${JSON.stringify("Request already received")};
+        var fmail = document.getElementById("pilot-done-mail");
+        if (fmail && "confirmation_sent" in x.b) { fmail.textContent = x.b.confirmation_sent ? ${JSON.stringify(CONFIRMATION_SENT)} : x.b.confirmation_sent === null ? ${JSON.stringify(CONFIRMATION_UNKNOWN)} : ${JSON.stringify(CONFIRMATION_NOT_SENT)}; fmail.hidden = false; }
         if (fin) { if (fref) fref.textContent = x.b.reference; form.hidden = true; fin.hidden = false; if (fin.parentElement) fin.parentElement.classList.add("sent"); if (fh && fh.focus) { fh.tabIndex = -1; fh.focus(); } }
       }, function () { failed("offline"); });
     }
@@ -492,7 +494,7 @@ ${legalRegion("consent")}
 <p class="bzf-st" id="pilot-status" role="status" hidden></p>
 </form>
 <div class="pr-done" id="pilot-done" hidden>
-<h3 id="pilot-done-h">${esc("Request received")}</h3><p class="pr-done-ref" id="pilot-done-ref"></p><p class="pr-done-copy">${esc(DONE_COPY)}</p>
+<h3 id="pilot-done-h">${esc("Request received")}</h3><p class="pr-done-ref" id="pilot-done-ref"></p><p class="pr-done-copy">${esc(DONE_COPY)}</p><p class="pr-done-copy" id="pilot-done-mail" hidden></p>
 <ol class="pr-next">${PILOT_NEXT.map((t) => `<li>${esc(t)}</li>`).join("")}</ol>
 <div class="pr-done-act"><a class="btn primary" href="${DEMO_PATH}">${esc(DONE_TRY)}</a><button class="btn" type="button" popovertarget="pilot" popovertargetaction="hide">${esc("Close")}</button></div></div></div>
 </section>

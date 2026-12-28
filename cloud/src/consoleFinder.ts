@@ -121,7 +121,7 @@ async function finderView(){
   const state=el('p','lede');state.setAttribute('role','status');
   const [D,who]=await Promise.all([fiLoad(live,(r)=>{state.textContent=fiw('reading',r);if(!state.isConnected)view().replaceChildren(back,el('div','head',[el('div','',[el('h1','',fiw('h')),state])]))}),me()]);
   if(!live()||!D)return;
-  const page=el('div','fi');view().replaceChildren(back,page);
+  const page=el('div','fi');view().replaceChildren(...[back,inSandbox(who)?note(inLang(['This looks at test invoices, so the amounts are made up.','Dit kijkt naar testfacturen. De bedragen zijn dus verzonnen.']),'info'):null,page].filter(Boolean));
   const may=who.kind==='session'&&!who.demo&&vxWriter(who),company=who.tenant?who.tenant.name:'';
   ${/* One finding at a time, on a sheet, with one question; the others wait behind a closed line. What was just answered is */""}
   ${/* told above the sheet, with a way back. */""}

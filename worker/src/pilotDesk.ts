@@ -34,7 +34,7 @@ import { PILOT_CHALLENGE_PATH, PILOT_FUNNEL_DAYS, PILOT_FUNNEL_PATH, PILOT_INVOI
 import { POW_TTL_MS, checkPow, makeChallenge, powBits, powKey } from "./pilotPow.js";
 import { TERMS_FIELD, type LegalTermsStamp } from "../../src/lib/legalEntity.js";
 import { PILOT_TERMS_CHANGED, PILOT_TERMS_REQUIRED } from "../../src/business/pilotRequest.js";
-import { IDEMPOTENCY_KEY, isHoneypotFilled, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_RETENTION_DAYS, PILOT_TEST_NOTICE_PATH, PilotStatusBody, checkPilotRequest, newReference, pilotPing, receivedLine, type PilotRequest, PILOT_SUBJECT_PATH, PilotSubjectBody } from "../../src/business/pilotRequest.js";
+import { IDEMPOTENCY_KEY, isHoneypotFilled, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_RETENTION_DAYS, PILOT_TEST_NOTICE_PATH, PilotConfirmBody, PilotStatusBody, checkPilotRequest, newReference, pilotPing, CONFIRMATION_NOT_SENT, CONFIRMATION_SENT, CONFIRMATION_UNKNOWN, receivedLine, type PilotRequest, PILOT_SUBJECT_PATH, PilotSubjectBody } from "../../src/business/pilotRequest.js";
 import { alertingFrom, deliver, type Alerting, type Channel, type ChannelKind, type Delivery, type Notice } from "../../src/ops/uptime.js";
 import type { FetchLike } from "../../src/ops/syntheticChecks.js";
 import type { PilotCorrection, PilotStatus, SigninProvider } from "../../src/business/pilotRequest.js";
@@ -55,6 +55,8 @@ import { SupportDesk } from "./supportDesk.js";
 export const PILOT_CHANNEL_ENV: Partial<Record<ChannelKind, { url: string; token: string | null }>> = { ntfy: { url: "PILOT_NTFY_URL", token: "PILOT_NTFY_TOKEN" } };
 /** How long the desk waits for the owner's channel before it answers the visitor all the same. */
 export const NOTIFY_TIMEOUT_MS = 4_000;
+/** How long the confirmation may take: it carries a picture, so longer than a notice; and how often one is sent or tried in all. */
+export const CONFIRM_TIMEOUT_MS = 10_000, CONFIRM_TRIES = 5;
 /** Sends one notice to the owner, the same words to every channel, the e-mail too; what each channel answered. */
 export type PilotNotifier = (n: Notice) => Promise<Delivery[]>;
 /** The owner's channel as the environment sets it (names only in its problems, never a value). */
@@ -152,7 +154,7 @@ const DAY_MS = 86_400_000;
 export const isPilotPath = (path: string): boolean => path === PILOT_REQUEST_PATH || path === PILOT_REQUESTS_ADMIN_PATH || path === PILOT_TEST_NOTICE_PATH || path === PILOT_FUNNEL_PATH || path === PILOT_CHALLENGE_PATH || path === PILOT_INVOICE_PATH || path === PILOT_SUBJECT_PATH || path === GROWTH_PATH || path === COMPANY_PATH || path === CRM_PATH || path === CRM_FILE_PATH;
 
 /** A stored request as the owner reads it; `company` and `message` only on a request stored before 10 December. */
-export interface PilotRow { reference: string; name: string; email: string; signed_in_with?: SigninProvider; phone?: string; residence?: string; comments?: string; invoice?: { name: string; size: number }; company?: string; message?: string; received_at: string; status: PilotStatus; status_at?: string; terms_accepted?: { version: string; sha256: string; at: string } }
+export interface PilotRow { reference: string; name: string; email: string; signed_in_with?: SigninProvider; phone?: string; residence?: string; comments?: string; invoice?: { name: string; size: number }; company?: string; message?: string; received_at: string; status: PilotStatus; status_at?: string; /** Whether the confirmation e-mail went out, and the service's code when it did not. */ confirmation?: { sent: boolean; at: string; error?: string }; terms_accepted?: { version: string; sha256: string; at: string } }
 export interface PilotOptions {
   adminToken: string;
   /**
@@ -229,7 +231,9 @@ const PLAIN_FILE = `(hex(substr(data, 1, 5)) = '255044462D' OR (name <> '' AND n
 /** The download's name when the stored one does not open. */
 const NO_FILE_NAME = "sample.pdf";
 /** Where a request's rows are, and how an erasure counts them. */
-const REQUEST_TABLES = [["pilot_idem", "idem"], ["pilot_files", "files"], ["pilot_signin", "signin"], ["pilot_extra", "extra"], ["pilot_status", "status"], ["pilot_terms", "terms"], ["pilot_who", "who"], ["pilot_requests", "requests"]] as const;
+const REQUEST_TABLES = [["pilot_idem", "idem"], ["pilot_files", "files"], ["pilot_signin", "signin"], ["pilot_extra", "extra"], ["pilot_status", "status"], ["pilot_terms", "terms"], ["pilot_confirmed", "confirmation"], ["pilot_who", "who"], ["pilot_requests", "requests"]] as const;
+/** Whether a confirmation went: yes, no, not known (no answer in time), or null where no mail can be sent. */
+type Mailed = boolean | "unknown" | null;
 /** The answer for a sample invoice whose sealed bytes do not open or do not match their SHA-256. */
 export const INVOICE_REFUSED = "the stored sample invoice failed its integrity check and is not served";
 
@@ -291,6 +295,8 @@ export class PilotDesk {
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_signin (ref TEXT PRIMARY KEY, provider TEXT NOT NULL)");
     // The terms accepted with a request (21 Dec 2026): their version, the SHA-256 of the accepted set and the time; a row
     // only while the terms are live, deleted with its request.
+    // Whether the confirmation went out (27 Dec 2026): it stood in the log only, where nobody saw that one never left.
+    sql.exec("CREATE TABLE IF NOT EXISTS pilot_confirmed (ref TEXT PRIMARY KEY, ok INTEGER NOT NULL, error TEXT, at INTEGER NOT NULL, tries INTEGER NOT NULL)");
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_terms (ref TEXT PRIMARY KEY, version TEXT NOT NULL, sha256 TEXT NOT NULL, at INTEGER NOT NULL)");
     this.growth = o.growth ? new GrowthDesk(sql, { ...o.growth, now: this.now, log: o.log ?? ((l) => console.log(JSON.stringify(l))), requests: () => this.waiting(), sealer: this.sealer }) : null;
     const support = o.growth && o.company ? new SupportDesk(sql, { now: this.now, sealer: this.sealer, sender: o.growth.sender }) : null;
@@ -323,6 +329,7 @@ export class PilotDesk {
     this.sql.exec("DELETE FROM pilot_status WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
     this.sql.exec("DELETE FROM pilot_extra WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
     this.sql.exec("DELETE FROM pilot_signin WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
+    this.sql.exec("DELETE FROM pilot_confirmed WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
     this.sql.exec("DELETE FROM pilot_terms WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
     this.sql.exec("DELETE FROM pilot_files WHERE ref NOT IN (SELECT ref FROM pilot_requests) OR at < ?", t - PILOT_INVOICE_KEEP_DAYS * DAY_MS);
     this.sql.exec("DELETE FROM pilot_idem WHERE at <= ?", t - IDEM_WINDOW_MS);
@@ -580,7 +587,7 @@ export class PilotDesk {
     }
     // The honeypot filled (a bot): the answer a stored request gets, with a reference of its own; nothing stored, nothing
     // counted against any address or e-mail address, so a bot learns nothing and a person loses nothing.
-    if (isHoneypotFilled(body)) return this.received(this.reference(), 201, form);
+    if (isHoneypotFilled(body)) return this.received(this.reference(), 201, form, this.o.confirm ? true : null);
     const checked = checkPilotRequest(body);
     const at = this.now().getTime();
     // The same request again within the window: its own key, or everything the person sent, give the first one's answer.
@@ -647,8 +654,8 @@ export class PilotDesk {
     // The owner's notice and the visitor's confirmation, side by side.
     if (quiet) await this.tellFull(at);
     if (quiet) this.logLine({ level: "warn", event: "pilot_request_stored", reference: ref, notified: false, reason: `more than ${DAY_CAP} requests in a day: stored without a mail or a notice` });
-    else await Promise.all([this.tellOwner(ref, at), this.confirmTo(ref, v.email, { name: v.name, show: body.pass_name === true })]);
-    return this.received(ref, 201, form);
+    const mailed = quiet ? null : (await Promise.all([this.confirmTo(ref, v.email, { name: v.name, show: body.pass_name === true }), this.tellOwner(ref, at)]))[0];
+    return this.received(ref, 201, form, mailed);
   }
 
   private key: Promise<CryptoKey> | null = null;
@@ -703,11 +710,16 @@ export class PilotDesk {
   }
 
   /** The visitor's confirmation, once per stored request; its outcome in the log by the reference only, never the address. */
-  private async confirmTo(ref: string, email: string, pass: { name: string; show: boolean }): Promise<void> {
-    if (!this.o.confirm) return;
+  private async confirmTo(ref: string, email: string, pass: { name: string; show: boolean }): Promise<Mailed> {
+    if (!this.o.confirm) return null;
+    // Counted before it is sent, so no two at once can pass the limit together.
+    this.sql.exec("INSERT INTO pilot_confirmed (ref, ok, error, at, tries) VALUES (?, 0, 'timeout', ?, 1) ON CONFLICT (ref) DO UPDATE SET tries = tries + 1", ref, this.now().getTime());
     const log = this.o.log ?? ((l: Record<string, unknown>) => console.log(JSON.stringify(l)));
     const d = await this.o.confirm(email, ref, PILOT_REPLY_WORKING_DAYS, pass).catch(() => ({ ok: false, error: "send failed" }));
     log({ level: d.ok ? "info" : "warn", event: "pilot_request_confirmed", reference: ref, sent: d.ok, ...(d.ok ? {} : { error: d.error }) });
+    this.sql.exec("UPDATE pilot_confirmed SET ok = ?, error = ?, at = ? WHERE ref = ?", d.ok ? 1 : 0, d.ok ? null : d.error ?? "send failed", this.now().getTime(), ref);
+    // No answer in time says nothing about the mail: it may well have gone.
+    return d.ok ? true : d.error === "timeout" ? "unknown" : false;
   }
 
   /**
@@ -764,9 +776,10 @@ export class PilotDesk {
     this.logLine({ level: "warn", event: "pilot_day_full", notified: ok });
   }
 
-  private received(reference: string, status: number, form: boolean): Response {
-    const message = receivedLine(reference);
-    return form ? htmlAnswer(status, "Received", [message]) : json(status, { received: true, reference, reply_within_working_days: PILOT_REPLY_WORKING_DAYS, message });
+  /** `mailed`: whether the confirmation went out; null: none was to go, or it is not known here. */
+  private received(reference: string, status: number, form: boolean, mailed: Mailed = null): Response {
+    const message = receivedLine(reference) + (mailed === null ? "" : ` ${mailed === true ? CONFIRMATION_SENT : mailed ? CONFIRMATION_UNKNOWN : CONFIRMATION_NOT_SENT}`);
+    return form ? htmlAnswer(status, "Received", [message]) : json(status, { received: true, reference, reply_within_working_days: PILOT_REPLY_WORKING_DAYS, message, ...(mailed === null ? {} : { confirmation_sent: mailed === "unknown" ? null : mailed }) });
   }
 
   /** The owner's key (the inbox key; the relay token only while there is none), or the refusal; a wrong key counts toward FAILS_MAX. */
@@ -807,7 +820,7 @@ export class PilotDesk {
   }
   /** Every request as the owner reads it, the newest first: each sealed part opened. */
   private async requests(): Promise<PilotRow[]> {
-    const rows = (this.sql.exec("SELECT r.ref, r.at, s.status, s.at AS status_at, x.phone, x.residence, x.comments, g.provider, f.size AS file_size, t.version AS terms_version, t.sha256 AS terms_sha256, t.at AS terms_at FROM pilot_requests r LEFT JOIN pilot_status s ON s.ref = r.ref LEFT JOIN pilot_extra x ON x.ref = r.ref LEFT JOIN pilot_signin g ON g.ref = r.ref LEFT JOIN pilot_files f ON f.ref = r.ref LEFT JOIN pilot_terms t ON t.ref = r.ref ORDER BY r.at DESC").toArray() as { terms_version: string | null; terms_sha256: string | null; terms_at: number | null; file_size: number | null; phone: string | null; residence: string | null; comments: string | null; provider: SigninProvider | null; ref: string; at: number; status: string | null; status_at: number | null }[]);
+    const rows = (this.sql.exec("SELECT r.ref, r.at, s.status, s.at AS status_at, x.phone, x.residence, x.comments, g.provider, f.size AS file_size, t.version AS terms_version, t.sha256 AS terms_sha256, t.at AS terms_at, c.ok AS mail_ok, c.error AS mail_error, c.at AS mail_at FROM pilot_requests r LEFT JOIN pilot_confirmed c ON c.ref = r.ref LEFT JOIN pilot_status s ON s.ref = r.ref LEFT JOIN pilot_extra x ON x.ref = r.ref LEFT JOIN pilot_signin g ON g.ref = r.ref LEFT JOIN pilot_files f ON f.ref = r.ref LEFT JOIN pilot_terms t ON t.ref = r.ref ORDER BY r.at DESC").toArray() as { terms_version: string | null; terms_sha256: string | null; terms_at: number | null; file_size: number | null; phone: string | null; residence: string | null; comments: string | null; provider: SigninProvider | null; ref: string; at: number; status: string | null; status_at: number | null; mail_ok: number | null; mail_error: string | null; mail_at: number | null }[]);
     return Promise.all(rows.map(async (r): Promise<PilotRow> => {
       const who = await this.whoOf(r.ref);
       for (const c of EXTRA_COLUMNS) r[c] = await this.extraField(r.ref, c, r[c]);
@@ -816,6 +829,7 @@ export class PilotDesk {
         ...(r.file_size ? { invoice: { name: await this.fileName(r.ref), size: r.file_size } } : {}),
         ...(r.terms_version && r.terms_sha256 && r.terms_at ? { terms_accepted: { version: r.terms_version, sha256: r.terms_sha256, at: new Date(r.terms_at).toISOString() } } : {}),
         ...(who.company ? { company: who.company } : {}), ...(who.message ? { message: who.message } : {}), received_at: new Date(r.at).toISOString(),
+        ...(r.mail_at ? { confirmation: { sent: !!r.mail_ok, at: new Date(r.mail_at).toISOString(), ...(r.mail_error ? { error: r.mail_error } : {}) } } : {}),
         status: (r.status as PilotStatus | null) ?? "new", ...(r.status_at ? { status_at: new Date(r.status_at).toISOString() } : {}),
       };
     }));
@@ -838,6 +852,17 @@ export class PilotDesk {
     return new Response(pdf.slice().buffer, { headers: { ...COMMON_HEADERS, "content-type": "application/pdf", "content-disposition": `attachment; filename="${invoiceName(await this.fileName(ref))}"`, "content-security-policy": "default-src 'none'; sandbox", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
   }
 
+  /** The owner sends one confirmation again (at most CONFIRM_TRIES in all): the answer says whether it went, and why not. */
+  private async confirmAgain(ref: string): Promise<Response> {
+    if (!this.sql.exec("SELECT 1 FROM pilot_requests WHERE ref = ?", ref).toArray().length) return json(404, { error: "no such request" });
+    const was = this.sql.exec("SELECT tries FROM pilot_confirmed WHERE ref = ?", ref).toArray()[0] as { tries: number } | undefined;
+    if ((was?.tries ?? 0) >= CONFIRM_TRIES) return json(429, { error: `this confirmation was sent or tried ${CONFIRM_TRIES} times: write to the person yourself` });
+    const who = await this.whoOf(ref), sent = await this.confirmTo(ref, who.email, { name: who.name, show: false });
+    if (sent === null) return json(503, { error: "no mail can be sent here: the send_email binding PILOT_EMAIL is missing" });
+    const now = this.sql.exec("SELECT ok, error, at FROM pilot_confirmed WHERE ref = ?", ref).toArray()[0] as { ok: number; error: string | null; at: number };
+    return json(200, { reference: ref, confirmation: { sent: sent === true, at: new Date(now.at).toISOString(), ...(now.error ? { error: now.error } : {}) } });
+  }
+
   /** The owner's status for one stored request; a reference that is not stored is 404, never created. */
   private async setStatus(req: Request): Promise<Response> {
     const refused = await this.refuseUnlessOwner(req);
@@ -847,6 +872,9 @@ export class PilotDesk {
     if (text === null || text.length > 1024) return json(413, { error: "too large" });
     let raw: unknown;
     try { raw = JSON.parse(text); } catch { return json(400, { error: "not JSON" }); }
+    // The confirmation once more, to the address the request came with and to no other: { reference, confirm: true }.
+    const again = PilotConfirmBody.safeParse(raw);
+    if (again.success) return this.confirmAgain(again.data.reference);
     const parsed = PilotStatusBody.safeParse(raw);
     if (!parsed.success) return json(400, { error: "send {reference, status}; status is new, replied, done or spam" });
     const { reference, status } = parsed.data;
@@ -912,7 +940,7 @@ export class PilotDesk {
       return json(200, { action: "export", format: "purser-pilot-subject/v1", generated_at: at, purpose: "answering a pilot request (GDPR Art. 6(1)(b))", kept_days: PILOT_RETENTION_DAYS, requests, ...unreadable, ...(this.growth && ask.email !== undefined ? await this.growth.exportFor(ask.email) : {}), ...(this.crm ? ask.email !== undefined ? await this.crm.exportFor(ask.email) : await this.crm.outlives(this.crm.recordsOf(refs.map((r) => r.ref)), keyed) : {}), elsewhere });
     }
     // Counted, then deleted: the Sql interface answers rows, not how many a statement changed.
-    const counts = { requests: 0, status: 0, extra: 0, signin: 0, files: 0, idem: 0, terms: 0, who: 0 };
+    const counts = { requests: 0, status: 0, extra: 0, signin: 0, files: 0, idem: 0, terms: 0, who: 0, confirmation: 0 };
     for (const { ref } of refs) for (const [table, key] of REQUEST_TABLES) counts[key] += (this.sql.exec(`SELECT COUNT(*) AS n FROM ${table} WHERE ref = ?`, ref).toArray()[0] as { n: number }).n;
     // The company's records first, for what only they hold: they find the person by the request and the lead that still stand.
     const records = this.crm && ask.email !== undefined ? await this.crm.eraseFor(ask.email) : null, of = this.crm?.recordsOf(refs.map((r) => r.ref)) ?? [];

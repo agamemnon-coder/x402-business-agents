@@ -5,6 +5,8 @@
 //                         second way to pay), and what happens to one whose answer never came
 // Every rule is the API's; the page only shows a button where the API's own answer says it may work.
 
+import { someWords } from "./parts/someWords.js";
+
 export const OPS_WORDS = {
   en: {
     start_none: "Nobody started this company, and no start link works any more.", start_until: "Nobody started this company yet. Its start link works until {day}.",
@@ -64,6 +66,7 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const OPS_JS = String.raw`
 ${/* --- While a pilot runs (cloud/src/consolePilotOps.ts) ------------------------------------------------------------------- */""}
+const OPS_W=` + json(someWords(OPS_WORDS, (k) => k === "unchecked_b" || k === "over_b")) + String.raw`,ops=(k)=>OPS_W[NL?'nl':'en'][k];
 const OP_W=` + json(OPS_WORDS) + String.raw`;
 const opw=(k,v)=>{let s=OP_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
 const OP_LIM=['invoice_max_eur','day_eur','month_eur','budget_eur','invoice_quota'];

@@ -158,6 +158,15 @@
   {
    "id": 10018,
    "doc": "src/redesign/privacy.ts",
+   "title": "Privacy: Met een pilotsleutel krijg je een testbedrijf. Purser telt welke stappen daar zijn gezet",
+   "url": "https://purseragent.com/privacy",
+   "text": "Met een pilotsleutel krijg je een testbedrijf. Purser telt welke stappen daar zijn gezet: hoeveel, wanneer en op hoeveel dagen, en je antwoord op één vraag. Zonder leverancier, bedrag of naam, en zonder cookie.",
+   "lang": "nl",
+   "whole": true
+  },
+  {
+   "id": 10019,
+   "doc": "src/redesign/privacy.ts",
    "title": "Privacy: Claude (Anthropic, Verenigde Staten) leest de facturen van een pilot en van de proef, tenzij je dat uitzet; dan gaat er geen factuurtekst naar Anthropic.",
    "url": "https://purseragent.com/privacy",
    "text": "Claude (Anthropic, Verenigde Staten) leest de facturen van een pilot en van de proef, tenzij je dat uitzet; dan gaat er geen factuurtekst naar Anthropic.",
@@ -165,7 +174,7 @@
    "whole": true
   },
   {
-   "id": 10019,
+   "id": 10020,
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: Inloggen met GitHub, Google of Microsoft is optioneel",
    "url": "https://purseragent.com/privacy",
@@ -174,7 +183,7 @@
    "whole": true
   },
   {
-   "id": 10020,
+   "id": 10021,
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: Geen trackingcookies en geen advertenties. Alleen cookies die nodig zijn voor wat je zelf doet (inloggen, de demo), elk hooguit 12 uur. We tellen zelf hoe vaak twee pagina's worden geopend, zonder cookies en zonder iets over jou. Op geen enkele pagina draait een script van een ander bedrijf.",
    "url": "https://purseragent.com/privacy",
@@ -183,7 +192,7 @@
    "whole": true
   },
   {
-   "id": 10021,
+   "id": 10022,
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: Serverlogs",
    "url": "https://purseragent.com/privacy",
@@ -192,7 +201,7 @@
    "whole": true
   },
   {
-   "id": 10022,
+   "id": 10023,
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: Beveiliging in Purser Cloud telt hoe een persoon, sleutel of agent normaal werkt",
    "url": "https://purseragent.com/privacy",
@@ -201,7 +210,7 @@
    "whole": true
   },
   {
-   "id": 10023,
+   "id": 10024,
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: Ask Purser in de demo stuurt je vraag naar Anthropic (Claude) in de Verenigde Staten; voor die doorgifte noemen de voorwaarden van Anthropic de modelcontractbepalingen van de EU, en onze eigen beoordeling daarvan is nog een concept. Zet er geen echte persoonsgegevens in.",
    "url": "https://purseragent.com/privacy",
@@ -210,7 +219,7 @@
    "whole": true
   },
   {
-   "id": 10024,
+   "id": 10025,
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: Je rechten",
    "url": "https://purseragent.com/privacy",
@@ -219,7 +228,7 @@
    "whole": true
   },
   {
-   "id": 10025,
+   "id": 10026,
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: Klacht",
    "url": "https://purseragent.com/privacy",
@@ -228,7 +237,7 @@
    "whole": true
   },
   {
-   "id": 10026,
+   "id": 10027,
    "doc": "docs/pilot/sandbox.md",
    "title": "The pilot sandbox",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#the-pilot-sandbox",
@@ -236,7 +245,7 @@
    "lang": "en"
   },
   {
-   "id": 10027,
+   "id": 10028,
    "doc": "docs/pilot/sandbox.md",
    "title": "The pilot sandbox: What a pilot company is",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#what-a-pilot-company-is",
@@ -244,7 +253,7 @@
    "lang": "en"
   },
   {
-   "id": 10028,
+   "id": 10029,
    "doc": "docs/pilot/sandbox.md",
    "title": "The pilot sandbox: Invoices to try it with",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#invoices-to-try-it-with",
@@ -252,7 +261,7 @@
    "lang": "en"
   },
   {
-   "id": 10029,
+   "id": 10030,
    "doc": "docs/pilot/sandbox.md",
    "title": "The pilot sandbox: The first steps",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#the-first-steps",
@@ -260,7 +269,7 @@
    "lang": "en"
   },
   {
-   "id": 10030,
+   "id": 10031,
    "doc": "docs/pilot/sandbox.md",
    "title": "The pilot sandbox: Bring your own AI",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#bring-your-own-ai",
@@ -268,7 +277,7 @@
    "lang": "en"
   },
   {
-   "id": 10031,
+   "id": 10032,
    "doc": "docs/pilot/sandbox.md",
    "title": "The pilot sandbox: The pilot programme: 100 invoices over 30 days",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#the-pilot-programme-100-invoices-over-30-days",
@@ -276,7 +285,7 @@
    "lang": "en"
   },
   {
-   "id": 10032,
+   "id": 10033,
    "doc": "docs/pilot/sandbox.md",
    "title": "The pilot sandbox: When it ends",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#when-it-ends",
@@ -284,7 +293,7 @@
    "lang": "en"
   },
   {
-   "id": 10033,
+   "id": 10034,
    "doc": "docs/pilot/guide.md",
    "title": "Your pilot guide: Purser pilot: your one-page guide (X-591-074)",
    "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/guide.md#purser-pilot-your-one-page-guide-x-591-074",

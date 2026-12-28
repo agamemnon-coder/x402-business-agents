@@ -12,7 +12,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Published |
 |---|---|---|---|---|---|
-| The maintainer | 1.0 | 27 December 2026 | 27 June 2027, and when what it says changes | No | At `/privacy-statement`, always |
+| The maintainer | 1.1 | 28 December 2026 | 27 June 2027, and when what it says changes | No | At `/privacy-statement`, always |
 
 > [!IMPORTANT]
 > **Not legal advice; not reviewed by counsel.** The full notice in plain English (GDPR Arts. 13 and 14), from the record of processing ([gdpr.md](../gdpr.md)). The Dutch text: [privacyverklaring.md](privacyverklaring.md).
@@ -37,6 +37,7 @@ only on your company's instructions. Ask your own company first.
 | You open the demo | A scrambled fingerprint of your address, for one day | Limiting abuse of the demo: legitimate interest | A day; the demo itself 24 hours |
 | You ask Ask Purser something on the site | Nothing: your question goes to Claude and an answer comes back | Answering you: legitimate interest | Not kept by us. See point 4 for Claude |
 | You have an account in Purser Cloud | Your name, e-mail address, role, passkeys (never your face or fingerprint) and what you did | Giving your company the service, and keeping it safe | Until you are erased or your company leaves |
+| You open a test company with a pilot key | A count of the steps taken there: how many, when and on how many days, how many invoices with a trap in them were stopped, and what Claude cost us. And your answer to one question: yes, maybe or no. No supplier, amount of yours or person's name is in that count, and it sets no cookie | Seeing whether the pilot works and making Purser better: legitimate interest. You may object: press **Do not count us** under Your pilot | As long as the company's own data |
 | Someone attacks the site or the app | A shortened IP address and what was tried | Security: legitimate interest | A year |
 | We wrote to your company | The company's name, the one address we used and where we found it, and our messages | Making a business offer: legitimate interest | 90 days if we sent nothing, else 12 months after the last contact. Say stop and we erase it |
 | You mail us a question or request about your data | Your address, your message and what we did with it | The law asks us to | Until it is answered and a year after |

@@ -222,10 +222,12 @@ describe("the passport as a W3C credential, the status list and the verifier", (
     const db = new TenantDb(c.env.sql, t.id);
     const row = (n: number) => ({ sha256: n.toString(16).padStart(64, "0"), root_sha256: "f".repeat(64), parent_sha256: "f".repeat(64), depth: 1, agent_id: `a${n}`, body_json: "{}", sig_json: "{}", registered_at: c.clock.now.toISOString() });
     const both = await Promise.all([db.insertAgentDelegations([row(1)], 1), db.insertAgentDelegations([row(2)], 1)]);
-    expect(both.sort()).toEqual(["inserted", "too_many"]);
+    // Either of the two may be first: which one is not the test's to say.
+    const won = both[0] === "inserted" ? 1 : 2;
+    expect([...both].sort()).toEqual(["inserted", "too_many"]);
     expect(await db.count("agent_delegations", { root_sha256: "f".repeat(64) })).toBe(1);
     expect(await db.insertAgentDelegations([row(3), row(4)], 2)).toBe("too_many");
-    expect(await db.insertAgentDelegations([row(1)], 5)).toBe("conflict");
+    expect(await db.insertAgentDelegations([row(won)], 5)).toBe("conflict");
   }, 30_000);
 
   it("the verifier page: its own CSP; a VC or a passport is answered plainly; malformed, forged or another site's is invalid; nothing is kept", async () => {

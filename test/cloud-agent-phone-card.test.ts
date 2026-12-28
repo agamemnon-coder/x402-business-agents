@@ -167,4 +167,11 @@ describe("the routes", () => {
     expect(String(n.json.label)).toMatch(/written in advance, not a live model call/);
     expect((await c.req("GET", "/v1/negotiation/recorded", { key: null })).status).toBe(401);
   });
+  it("ends with its company: a link made before it was closed shows nothing any more", async () => {
+    await card();
+    const l = await c.req("POST", "/v1/agents/support/phone-card/link", { key: t.key }), path = new URL(l.json.url as string).pathname;
+    expect((await c.req("GET", path)).status).toBe(200);
+    await c.env.sql.run("UPDATE tenants SET closed_at = ? WHERE id = ?", [c.clock.now.toISOString(), t.id]);
+    expect((await c.req("GET", path)).status).toBe(404);
+  });
 });

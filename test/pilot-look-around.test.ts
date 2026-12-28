@@ -83,7 +83,7 @@ describe("a pilot key opens the sandbox to look around", () => {
   });
 
   it("has a short list of writes, and none of them touches money, people or settings", () => {
-    expect([...STARTER_WRITES].sort()).toEqual(["DELETE /v1/sessions/{id}", "POST /v1/ask/company", "POST /v1/auth/logout", "POST /v1/auth/step-up/start", "POST /v1/sandbox/generate", "POST /v1/sandbox/time"]);
+    expect([...STARTER_WRITES].sort()).toEqual(["DELETE /v1/sessions/{id}", "POST /v1/ask/company", "POST /v1/auth/logout", "POST /v1/auth/step-up/start", "POST /v1/feedback", "POST /v1/sandbox/generate", "POST /v1/sandbox/time"]);
     expect([...STARTER_AS_KEY].sort()).toEqual(["POST /v1/company", "POST /v1/users/{id}/enrolment"]);
     expect(OIDC_WRITES.has("POST /v1/sandbox/generate")).toBe(false);
   });

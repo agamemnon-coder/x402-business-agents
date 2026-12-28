@@ -92,6 +92,8 @@ export function d1Spend(sql: Sql, switches: Record<string, unknown>, who: SpendS
       const actionCap = amount(switches.cap_action_micros);
       const caps = capsAt(t.toISOString().slice(0, 10)).map((c) => ({ ...c, keep: opts.spare ? Math.max(actionCap, Math.ceil((c.share ? visitorsPart(c.cap) : c.cap) / 10)) : 0 }));
       const maxInflight = Math.max(0, mayTake - (opts.spare ? 1 : 0));
+      // One company's share of them, where its pool has one (../pilotReads.ts PILOT_INFLIGHT_EACH); else all of them.
+      const each = typeof switches.max_inflight_each === "number" ? switches.max_inflight_each : maxInflight;
       const grow = [...new Set(caps.map((c) => c.scope)), ...(who.pool === "pilot" ? [ALL_SHARE.companies] : visitors ? [ALL_SHARE.visitors] : [])];
       const spent = await spentOn(scopesOf(caps));
       const left = caps.map((c) => ({ ...c, left: leftUnder(c, spent) }));
@@ -111,9 +113,9 @@ export function d1Spend(sql: Sql, switches: Record<string, unknown>, who: SpendS
       await sql.batch([
         {
           sql: `INSERT INTO try_resv (id, tenant_id, micros, started_at, state) SELECT ?, ?, ?, ?, 'open'
-                WHERE (SELECT COUNT(*) FROM try_resv WHERE state = 'open') < ?
+                WHERE (SELECT COUNT(*) FROM try_resv WHERE state = 'open') < ? AND (SELECT COUNT(*) FROM try_resv WHERE state = 'open' AND tenant_id = ?) < ?
                 ${under.map((u) => `AND ${u.sql}`).join(" ")}`,
-          params: [id, who.tenantId, micros, t.toISOString(), maxInflight, ...under.flatMap((u) => u.params)],
+          params: [id, who.tenantId, micros, t.toISOString(), maxInflight, who.tenantId, each, ...under.flatMap((u) => u.params)],
         },
         ...grow.map((scope) => ({
           sql: "INSERT INTO try_spend (scope, micros) SELECT ?, ? WHERE EXISTS (SELECT 1 FROM try_resv WHERE id = ?) ON CONFLICT(scope) DO UPDATE SET micros = micros + excluded.micros",
@@ -123,7 +125,8 @@ export function d1Spend(sql: Sql, switches: Record<string, unknown>, who: SpendS
       if (!(await sql.first("SELECT 1 AS ok FROM try_resv WHERE id = ?", [id]))) {
         // Another action got there first: say which limit it was.
         const open = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM try_resv WHERE state = 'open'"))?.n ?? 0;
-        if (open >= maxInflight) return { ok: false, reason: "busy" };
+        const mine = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM try_resv WHERE state = 'open' AND tenant_id = ?", [who.tenantId]))?.n ?? 0;
+        if (open >= maxInflight || mine >= each) return { ok: false, reason: "busy" };
         const now2 = await spentOn(scopesOf(caps));
         return { ok: false, reason: caps.find((c) => micros + c.keep > leftUnder(c, now2))?.reason ?? "busy" };
       }

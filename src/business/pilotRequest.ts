@@ -71,6 +71,12 @@ export const PILOT_STATUSES = ["new", "replied", "done", "spam"] as const;
 export type PilotStatus = (typeof PILOT_STATUSES)[number];
 /** The owner's status change (POST /api/pilot-requests, behind the inbox key): zod, strict; a reference as newReference makes. */
 export const PilotStatusBody = z.object({ reference: z.string().regex(/^[A-Z0-9-]{4,40}$/), status: z.enum(PILOT_STATUSES) }).strict();
+/** The owner asks for the confirmation e-mail of one request once more. */
+export const PilotConfirmBody = z.object({ reference: z.string().regex(/^[A-Z0-9-]{4,40}$/), confirm: z.literal(true) }).strict();
+/** What the person reads about their confirmation e-mail on the page itself. */
+export const CONFIRMATION_SENT = "We have just sent a confirmation to your e-mail address. Not there? Look in your spam folder.";
+export const CONFIRMATION_UNKNOWN = "We could not see in time whether the confirmation e-mail went out. Your request is safe with us: keep this reference.";
+export const CONFIRMATION_NOT_SENT = "The confirmation e-mail did not go out. Your request is safe with us: keep this reference.";
 /** What the owner does for a person who asked (PILOT_SUBJECT_PATH): a copy of their data, or its erasure. */
 export const PILOT_SUBJECT_ACTIONS = ["export", "erase", "correct"] as const;
 /** How soon the team answers, in working days (the owner may change it here: every surface reads this one). */

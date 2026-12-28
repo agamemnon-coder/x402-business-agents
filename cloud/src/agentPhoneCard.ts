@@ -69,7 +69,7 @@ export interface PhoneCardData {
 }
 
 export async function phoneCardData(sql: Sql, tenantId: string, agent: string): Promise<PhoneCardData | null> {
-  const company = await sql.first<{ name: string; language: string }>("SELECT name, language FROM tenants WHERE id = ?", [tenantId]);
+  const company = await sql.first<{ name: string; language: string }>("SELECT name, language FROM tenants WHERE id = ? AND closed_at IS NULL", [tenantId]);
   const a = ((await agentsOf(new TenantDb(sql, tenantId))).agents as AgentRec[]).find((x) => x.id === agent);
   if (!company || !a) return null;
   const roster = ROSTER.find((r) => r.id === agent);

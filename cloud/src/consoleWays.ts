@@ -12,8 +12,8 @@
 export const WAYS_WORDS = {
   en: {
     h: "Why Purser stopped this", now: "What to do now", carry: "I checked it, carry on", stop: "Do not pay this", back: "Go back",
-    clear: "Look at the reasons below. If you checked them and it is right, carry on. The payment still needs its own signature.",
-    own_clear: "Look at the reasons below. If you checked them and it is right, carry on. Purser never pays this one: you do, at your own bank.",
+    clear: "Look at the reasons above. If you checked them and it is right, carry on. The payment still needs its own signature.",
+    own_clear: "Look at the reasons above. If you checked them and it is right, carry on. Purser never pays this one: you do, at your own bank.",
     clear_who: "If this is right after all, an owner can carry on with their passkey. You can say it is not paid.",
     clear_read: "An owner can carry on with this, with their passkey.",
     fixed: "Compare what was changed with the document. If it is right, carry on. The payment then always needs its own signature.",
@@ -45,8 +45,8 @@ export const WAYS_WORDS = {
   },
   nl: {
     h: "Waarom Purser dit tegenhoudt", now: "Wat je nu doet", carry: "Ik heb het nagekeken, ga door", stop: "Deze niet betalen", back: "Terug",
-    clear: "Bekijk de redenen hieronder. Heb je ze nagekeken en klopt het, ga dan door. De betaling vraagt nog steeds haar eigen handtekening.",
-    own_clear: "Bekijk de redenen hieronder. Heb je ze nagekeken en klopt het, ga dan door. Purser betaalt deze nooit: dat doe je bij je eigen bank.",
+    clear: "Bekijk de redenen hierboven. Heb je ze nagekeken en klopt het, ga dan door. De betaling vraagt nog steeds haar eigen handtekening.",
+    own_clear: "Bekijk de redenen hierboven. Heb je ze nagekeken en klopt het, ga dan door. Purser betaalt deze nooit: dat doe je bij je eigen bank.",
     clear_who: "Klopt het toch, dan kan een eigenaar doorgaan met een passkey. Jij kunt zeggen dat hij niet betaald wordt.",
     clear_read: "Een eigenaar kan hiermee doorgaan, met een passkey.",
     fixed: "Vergelijk wat er is aangepast met het document. Klopt het, ga dan door. De betaling vraagt daarna altijd haar eigen handtekening.",

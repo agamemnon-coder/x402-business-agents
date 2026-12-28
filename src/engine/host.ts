@@ -85,7 +85,7 @@ import { revokeLegRow, revokeLegsOfPasskey } from "../passkey/pqLegRevoke.js";
 import { cancelLegRecovery, confirmLegRecovery, endLegRecoveriesAgain, openLegRecovery, requestLegRecovery, usableLegRecovery, type AloneWord, type OpenRecovery } from "../passkey/pqLegRecovery.js";
 import { activeLegOf, activeLegs, checkPqLeg, CLASSICAL_LABEL, finishPqLeg, hybridPolicyOf, legLabel, legRefusal, legWraps, pqAsked, pqLargeOffer, pqRequired, recordPqAssertion, revokePqLeg, startPqLeg, type PqLegFinished } from "../passkey/pqLeg.js";
 import { markDemoLedger } from "../passkey/pqLegGuard.js";
-import { splitWarning } from "../policy/fourEyes.js";
+import { fourEyes, splitWarning } from "../policy/fourEyes.js";
 import { ensureSecondKeyTables, factorsByPerson, SECOND_KEY_KEYS, secondKeyMessage, secondKeyReasons } from "../policy/secondKey.js";
 import { proposePolicyChange } from "../executors/policyChange.js";
 import { changeSecuritySettings, securityArea, type SecurityArea, type SecurityChange } from "../policy/securitySettings.js";
@@ -382,6 +382,8 @@ export interface ProposalView {
     /** The sentence for a person with neither key in; there only when somebody has one in. */ message_new?: string };
   /** The approval keys that signed these terms while another person's signature is still needed (four eyes); absent when none did. */
   cosigned_by?: string[];
+  /** While it waits for a signature: one person is not enough for it (src/policy/fourEyes.ts), so a page can say so before the first one signs. */
+  needs_two?: true;
   /** The signed batch this payment is a line of: it runs, is held and is let go with it. */
   batch?: string;
   /** The waiting batch this payment is in: it is signed or cancelled only as that batch, never on its own. */
@@ -1647,6 +1649,7 @@ export class EngineHost {
     const cosigned = p.status === "PENDING_APPROVAL" ? (this.deps.db.prepare("SELECT credential_id FROM cosignatures WHERE proposal_id = ? AND terms_sha256 = ? ORDER BY created_at, rowid").all(p.proposal_id, p.terms_sha256) as { credential_id: string }[]).map((r) => this.passkeyBeside(p, r.credential_id)) : [];
     return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, ...(p.status === "PENDING_APPROVAL" ? { expires_at: p.expires_at } : {}), challenge: challengeFor(p.terms_sha256), ...(reads.some((r) => readIsAi(r)) ? { read_by_ai: true as const } : {}), ...said, ...(JSON.stringify(saidOther) === JSON.stringify(said) ? {} : { other_language: { lang: other, ...saidOther } }), ...((b) => (b ? { in_batch: b } : {}))(p.status === "PENDING_APPROVAL" ? openBatchOf(this.deps.db, p.proposal_id) : null), ...(held.length ? { copy_held: true as const } : {}), ...(debit.length ? { supplier_collects: true as const } : {}), ...(cosigned.length ? { cosigned_by: cosigned } : {}), ...(signed ? { signed_note: signed } : {}), ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
       payees: payeeNamesOf(this.deps.db, shownTerms), ...(p.kind !== "policy_change" && frozenNow(this.deps.db, shownTerms) ? { payee_frozen: true as const } : {}),
+      ...(p.status === "PENDING_APPROVAL" && fourEyes(this.deps.db, p, undefined, this.now()) ? { needs_two: true as const } : {}),
       ...(p.status === "PENDING_APPROVAL" && accountDiffers(this.deps.db, p.proposal_id) ? { account_differs: true as const } : {}),
       ...(p.status === "PENDING_APPROVAL" && p.kind === BATCH_KIND ? { removals: batchLinesOf(this.deps.db, id).filter((l) => /^P-\d{4,}$/.test(l.proposal_id)).map((l) => ({ line: l.proposal_id, challenge: challengeFor(batchRemovalSha256(p.terms_sha256, l.proposal_id)) })) } : {}),
       ...((above) => (above ? { pq_large: { above, required: pqAsked(this.deps.db, p, this.now()) !== null } } : {}))(p.status === "PENDING_APPROVAL" ? pqLargeOffer(this.deps.db, p, this.now()) : null),

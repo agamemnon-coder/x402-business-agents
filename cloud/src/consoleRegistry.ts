@@ -128,7 +128,7 @@ async function agentsView(q){const onPage=running();
       return {id:'reg-'+x.r.id,cls:x.at?'':'rg-dim',cells:cols.map(([k])=>C[k][0]),keys:cols.map(([k])=>C[k][1])}});
     box.replaceChildren(gtable(cols.map(([k,c])=>Object.assign({cls:'c-'+k+(k==='spend'?' r':'')},c)),rows,'rg-table'))};
   draw();
-  const sbx=tk0&&tk0.agent_cards?el('section','dk-sandbox',[sandboxCards(tk0)]):null;
+  const sbx=tk0&&tk0.agent_cards&&!inSandbox(ME)?el('section','dk-sandbox',[sandboxCards(tk0)]):null;
   const awx=el('a','btn ghost2',[ic('credit-card'),agrw('awx')]);awx.href='#/airwallex';
   ${/* Only an agent that can work now is counted. */""}
   const working=items.filter((x)=>x.at&&!x.face.frozen&&x.face.status==='active').length;

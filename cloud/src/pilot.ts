@@ -153,7 +153,7 @@ export const nextMonthStart = (d: Date): string => new Date(Date.UTC(d.getUTCFul
  * Where a pilot company asks Purser for more (a higher quota or cap, a top-up): the console's Feedback box, on the Pilot
  * programme and Onboarding progress pages and in Settings (POST /v1/feedback), or the e-mail agreed at the intro call.
  */
-export const ASK_WHERE = "(the Feedback box on the Pilot programme page or in Settings, or the e-mail agreed at the intro call)";
+export const ASK_WHERE = "(Your pilot in the menu, then Report a problem)";
 
 /**
  * The refusal at the monthly invoice quota, in words a busy owner acts on (pilot readiness, 16 Dec 2026): what happened,

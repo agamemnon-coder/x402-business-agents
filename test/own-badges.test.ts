@@ -20,7 +20,7 @@ describe("the repository's badges", () => {
   it("keep every sign of their words, there and back", () => {
     for (const b of [{ label: "a-b_c d", message: "894/894 refused · 95.1% (x), \"y\" & <z>", colour: "007f78" }, { label: "@claude", message: "O'Neil * 2?", colour: "46596a" }]) {
       expect(badgeOf(shieldsUrl(b).split("/badge/")[1]!.split("?")[0]!)).toEqual(b); expect(badgeOfFile(badgeFile(b))).toEqual(b); expect(badgeFile(b)).toMatch(/^[\w.~-]+\.svg$/);
-      const svg = badgeSvg(b); expect(svg).not.toMatch(/<z>|<script|href|url\(/); expect(svg).toMatch(/^<svg [^>]*role="img" aria-label="/);
+      const svg = badgeSvg(b); expect(svg).not.toMatch(/<z>|<script|href|url\(/i); expect(svg).toMatch(/^<svg [^>]*role="img" aria-label="/);
     }
   });
   it("leave alone what is no static badge, and take GitHub's own for a workflow", () => {

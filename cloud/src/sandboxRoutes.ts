@@ -23,7 +23,7 @@ import { PRACTICE_ALONE_LIMIT, PRACTICE_NOW_MAX_CENTS } from "../../src/config/p
 import { allowanceFor, claudeReadsUsed, companyClaudeOff } from "./pilotReads.js";
 import { claudeUse, readTold, savings, savedHeadline, saveTold, TimeTold, toldOf } from "./savings.js";
 import { TenantDb } from "./tenant.js";
-import { PACKS, pilotPack, type SandboxInvoice } from "../../src/sandbox/generator.js";
+import { FRAUD_SCENARIOS, PACKS, pilotPack, type SandboxInvoice, trapPack } from "../../src/sandbox/generator.js";
 import { randomToken } from "./crypto.js";
 import { SubmitInvoice, submittedInvoice } from "./sandboxSubmit.js";
 
@@ -49,6 +49,8 @@ export const GENERATE_MAX = 25;
  * minutes. Under the most Claude actions allowed at once across the pilots (./pilotReads.ts max_inflight).
  */
 export const GENERATE_LANES = 3;
+/** How many packs of practice invoices one company can ask for an hour. */
+export const PACKS_PER_HOUR = 30;
 /** How many of a pilot's two papers one company can have drawn a minute. */
 export const PAPERS_PER_MINUTE = 12;
 
@@ -69,7 +71,16 @@ export async function inLanes<T>(items: readonly T[], lanes: number, after: (x: 
   }
   if (failed) throw (failed as { e: unknown }).e;
 }
-const Generate = z.object({ pack: z.enum(PACKS), n: z.number().int().min(1).max(GENERATE_MAX), seed: z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/).optional() }).strict();
+const Generate = z.object({ pack: z.enum(PACKS), n: z.number().int().min(1).max(GENERATE_MAX), /** One trap of this kind instead of a pack (n is not read). */ trap: z.enum(FRAUD_SCENARIOS).optional(), seed: z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/).optional() }).strict();
+/** The typed invoice, and whether the person ticked that it is made up. */
+const ManualInvoice = z.unknown().transform((b, ctx) => {
+  const { made_up, ...invoice } = (b && typeof b === "object" && !Array.isArray(b) ? b : {}) as Record<string, unknown>;
+  const mark = z.literal(true).optional().safeParse(made_up), typed = SubmitInvoice.safeParse(invoice);
+  if (mark.success && typed.success) return { made_up: mark.data, invoice: typed.data };
+  if (!mark.success) ctx.addIssue({ code: "custom", message: "true, or left out", path: ["made_up"] });
+  if (!typed.success) for (const x of typed.error.issues) ctx.addIssue({ code: "custom", message: x.message, path: x.path });
+  return z.NEVER;
+});
 const Reset = z.object({ confirm: z.literal("RESET", { message: "send { confirm: \"RESET\" }: the sandbox's invoices not yet paid are archived" }) }).strict();
 
 /** The practice limit: on, unless { on: false } switches it off. */
@@ -82,10 +93,10 @@ export async function requireSandbox(sql: Sql, tenantId: string): Promise<void> 
 }
 
 /** One invoice into the engine's inbox, counted against the quota first and given back when it was not filed as new. */
-export async function intakeOne(c: { env: { sql: Sql; mailDomain?: string }; caller: Caller | null; now: Date }, engine: EngineApi, inv: SandboxInvoice, channel: IntakeChannel): Promise<UploadResult> {
+export async function intakeOne(c: { env: { sql: Sql; mailDomain?: string }; caller: Caller | null; now: Date }, engine: EngineApi, inv: SandboxInvoice, channel: IntakeChannel, practice = channel === "generated"): Promise<UploadResult> {
   const give = await reserveIntake(c.env.sql, c.caller!.tenantId, channel, c.now);
   try {
-    const out = await engine.fileSandbox(inv, inboxOf(c), undefined, channel === "generated");
+    const out = await engine.fileSandbox(inv, inboxOf(c), undefined, practice);
     // Nothing new filed (the same file again, or an e-mail whose PDF was): not counted.
     if (out.kind === "duplicate_document" || !out.invoice) await give();
     return out;
@@ -122,8 +133,12 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
     { method: "POST", path: "/v1/sandbox/invoices", summary: "A sandbox company only: the console's manual form, an invoice typed in: { supplier: { name, iban (a test IBAN only), street?, city?, country?, vat_id?, bic?, language? (nl, de, fr, en) }, invoice_no, issue_date, due_date, currency? (EUR, GBP, USD), lines: [{ description, quantity, unit_price }] (1 to 20), vat_rate?, vat_case?, credit_note?, note? }. Untrusted data: parsed strictly, its IBAN held to the test IBANs (400 sandbox_real_iban), written into a PDF watermarked SANDBOX · TEST MONEY and filed through the same inbox as an upload or an e-mail, so the same checks decide; it counts against the monthly quota. Answers as POST /v1/engine/documents. To file one's own PDF instead, use POST /v1/engine/documents.", need: "ap", run: async (c) => {
       await requireSandbox(c.env.sql, c.caller!.tenantId);
       const engine = engineOf(c);
-      const inv = submittedInvoice(await kit.body(c, SubmitInvoice, 20_000), "manual");
-      const out = await intakeOne(c, engine, inv, "manual");
+      const { made_up, invoice: typed } = await kit.body(c, ManualInvoice, 20_000);
+      const inv = submittedInvoice(typed, "manual");
+      // Said to be made up (27 Dec 2026), by a tick the person set: it is none of the company's own, so it does not wait for its
+      // agreement and counts with the practice ones. It is not Purser's own either: nothing pays it without a signature.
+      const out = await intakeOne(c, engine, inv, made_up ? "generated" : "manual", false);
+      if (made_up && out.invoice) await c.env.sql.run("INSERT OR IGNORE INTO sandbox_generated (tenant_id, invoice_id, scenario, fraud, doc, at) VALUES (?, ?, 'made_up', 0, ?, ?)", [c.caller!.tenantId, out.invoice.id, /^[0-9a-f]{64}$/.test(out.sha256) ? out.sha256.slice(0, 16) : null, c.now.toISOString()]);
       await engine.sync().catch(() => undefined);
       return json(201, out);
     } },
@@ -146,9 +161,12 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
       await requireSandbox(c.env.sql, c.caller!.tenantId);
       const engine = engineOf(c);
       const b = await kit.body(c, Generate, 2_000);
+      // The quota counts invoices that are new; the same pack again is none, and still work. So the asking is counted too.
+      if (!(await withinRate(c.env.sql, `generate:${c.caller!.tenantId}`, c.now, { windowSec: 3600, max: PACKS_PER_HOUR }))) throw new AuthError(429, `at most ${PACKS_PER_HOUR} packs of practice invoices an hour for one company; try again in an hour`);
       const seed = b.seed ?? `s-${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
       const company = (await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [c.caller!.tenantId]))?.name ?? "Your company";
-      const batch = pilotPack({ seed, pack: b.pack, n: b.n, today: c.now.toISOString().slice(0, 10), billTo: company }, { small: PRACTICE_ALONE_LIMIT.cents, big: PRACTICE_NOW_MAX_CENTS });
+      const today = c.now.toISOString().slice(0, 10);
+      const batch = b.trap ? trapPack({ seed, trap: b.trap, today }) : pilotPack({ seed, pack: b.pack, n: b.n, today, billTo: company }, { small: PRACTICE_ALONE_LIMIT.cents, big: PRACTICE_NOW_MAX_CENTS });
       type NotFiled = { key: string; reason: string; code: string };
       const outcome = new Map<SandboxInvoice, { filed: ReturnType<typeof filedView> } | { not: NotFiled }>();
       let past: PilotRefused | null = null;

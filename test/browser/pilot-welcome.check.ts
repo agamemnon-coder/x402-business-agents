@@ -111,9 +111,9 @@ try {
   ok(inv.length === 10 && ends.includes(`Purser stopped ${N[held.length]}`), `the picture counts what the record holds: ${ends.slice(0, 200)}`);
   ok(await page.locator("#opening .po-stop li a").count() === held.length && !/\bpaid\b|\bsigned\b/i.test(ends) && inv.every((i) => i.status !== "paid"), "each stopped one with its reason; nothing is said to be paid, because nothing is");
   await look(page, "1-end");
-  const toSign = (await page.locator("#opening .po-sign a.po-go").getAttribute("href"))!, big = inv.find((i) => toSign.endsWith(i.id))!;
-  ok(big.status === "ready" && (await page.innerText("#opening .po-sign a.po-go")).includes(`€${Number(big.total).toLocaleString("en-GB", { minimumFractionDigits: 2 })}`), `one button, with the amount that is signed (${big.total})`);
-  await page.click("#opening .po-sign a.po-go"); await page.waitForSelector("#opening", { state: "detached" }); await page.waitForSelector("#pay .btn", { timeout: 20_000 });
+  const toSign = (await page.locator("#opening .po-sign a.po-or").getAttribute("href"))!, big = inv.find((i) => toSign.endsWith(i.id))!;
+  ok(big.status === "ready" && (await page.innerText("#opening .po-sign a.po-or")).includes(`€${Number(big.total).toLocaleString("en-GB", { minimumFractionDigits: 2 })}`), `one button, with the amount that is signed (${big.total})`);
+  await page.click("#opening .po-sign a.po-or"); await page.waitForSelector("#opening", { state: "detached" }); await page.waitForSelector("#pay .btn", { timeout: 20_000 });
   ok(page.url().endsWith(toSign), "it opens that invoice"); await look(page, "2-big", true);
   // The passkey is made here, at the first thing that needs it. Put off, nothing is asked for.
   await page.click("#pay .btn"); await page.waitForSelector("dialog.pkdlg[open]"); await look(page, "3-passkey");
@@ -229,7 +229,7 @@ try {
   await page.click("#helpbtn"); await page.click("#again"); await page.waitForSelector("#opening .po-end .on", { timeout: 90_000 }); await page.waitForSelector("#opening .po-sign.on", { timeout: 30_000 });
   const again = (await page.innerText("#opening .po-end")).replace(/\s+/g, " "), now2 = await record(page);
   // By now the company has bills of its own beside the ten (the walk above took them in).
-  ok(now2.length >= 10 && /Purser paid /.test(again) === now2.filter((i) => i.status === "paid" && i.id !== big.id).length > 0 && await page.locator(`#opening a.po-go[href$="${big.id}"]`).count() === 0, `again from Help, by the record of now: ${again.slice(0, 260)}`);
+  ok(now2.length >= 10 && /Purser paid /.test(again) === now2.filter((i) => i.status === "paid" && i.id !== big.id).length > 0 && await page.locator(`#opening a.po-or[href$="${big.id}"]`).count() === 0, `again from Help, by the record of now: ${again.slice(0, 260)}`);
   await look(page, "18-again"); await page.keyboard.press("Escape"); await page.waitForSelector("#opening", { state: "detached" });
   // Skip is pressed in the same turn it appears, before the card is painted: the first minute goes, stays gone, and can be played again.
   const gone = async () => { await page.click("#helpbtn"); return page.evaluate(() => { document.querySelector<HTMLElement>("#again")!.click(); const early = !!document.querySelector("#opening .po-skip"); document.querySelector<HTMLElement>("#opening .po-skip")?.click(); return early; }); };
@@ -248,7 +248,7 @@ try {
   await B.page.waitForSelector("#wl-small", { timeout: 30_000 }); ok(asked === 1 && (await record(B.page)).length === 10, "ten came in, once");
   // Her key came from a batch: "Pilot 07" is nobody's name. The card says so, and takes the real one.
   const card = async () => (await B.page.locator(".wl-cn").textContent())!;
-  ok(await card() === "Your company", "no made-up name is engraved"); await look(B.page, "21b-no-name", true);
+  ok(await card() === "Pilot 07", "it is called what it is, and no name is made up"); await look(B.page, "21b-no-name", true);
   await B.page.click("#wl-co"); await B.page.fill("#wl-name", "Van den Bergh & Zonen Installatietechniek B.V."); await look(B.page, "21c-name"); await B.page.click(".wl-askf button");
   await B.page.waitForSelector(".wl-askf", { state: "detached", timeout: 20_000 });
   ok(await card() === "Van den Bergh & Zonen Installatietechniek B.V." && await B.page.locator("#wl-co, dialog.pkdlg").count() === 0, "the name is kept, without a passkey, and not asked again");

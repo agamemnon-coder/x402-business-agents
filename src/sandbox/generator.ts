@@ -411,6 +411,14 @@ function build(r: () => number, scenario: Scenario, i: number, o: { seed: string
   }
 }
 
+/** One invoice with one trap in it (27 Dec 2026: "try to fool Purser"): from a supplier on file; a copy comes after the invoice it copies. */
+export function trapPack(o: { seed: string; trap: (typeof FRAUD_SCENARIOS)[number]; today: string }): SandboxInvoice[] {
+  const r = rng(`${o.seed}|trap|${o.trap}|${o.today}`), at = { seed: o.seed, pack: "fraud_week" as const, today: o.today };
+  if (o.trap !== "duplicate") return [build(r, o.trap, 0, at, [])];
+  const first = { ...invoiceFrom(r, ON_FILE_BERGTEX, 0, at, 1), scenario: "clean" as const, fraud: false };
+  return [first, build(r, "duplicate", 1, at, [first])];
+}
+
 /** One letter changed, as an impostor's name is: "Bergtex Textil GmbH" -> "Bergtex Textiel GmbH". */
 export function lookalike(name: string): string {
   const words = name.split(" ");

@@ -136,8 +136,6 @@ async function awxSign(p){
     const moved=await say.again();if(moved)throw new Error(moved)}
   const c=await approvalCredential(p,allow,key||legged,pqExt());
   return engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:await approvalBody(c,p)})}
-${/* Why a press signed nothing: one at a time, so an earlier reason never stands beside a new one. */""}
-function pressSaid(box,text){for(const n of [...box.children])if(n.dataset.press)n.remove();if(text){const n=note(text,'bad');n.dataset.press='1';box.append(n)}}
 ${/* What a person sees of a batch before the button (./batchCard.ts), from the engine's reading of the signed terms: what holds */""}
 ${/* for the whole of it, the totals, every line with its own warnings, and the SHA-256 that is signed. o.sign: the button, when */""}
 ${/* this person may sign; o.ids: this person's keys, once one of them signed; no button, and why, when a line cannot be shown or the batch cannot be signed. Each line shows the */""}

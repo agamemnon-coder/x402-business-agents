@@ -147,9 +147,11 @@ function ppSteps(P,who){const S=P.steps;
 const ppDoor=(cls,h,sub,kids)=>recFold(h,[el('p','',sub),el('div','',kids)],cls);
 async function pilotView(){const onPage=running();
   title(t('cs.pp.h'));
-  const [P,U]=await Promise.all([api('/v1/pilot/program'),ppUsage()]);
-  if(!P.pilot){if(!onPage())return;view().replaceChildren(head(t('cs.pp.h'),t('cs.pp.not')));return}
-  const who=await me();const may=who.role==='owner'||who.role==='cfo';
+  const who=await me();if(!inSandbox(who)){if(!onPage())return;view().replaceChildren(head(t('cs.pp.h'),t('cs.pp.not')));return}
+  ${/* The desk first, for every company with a pilot key (./consolePilotHub.ts); the programme's own figures only where Purser switched it on. */""}
+  const [P,U,hub]=await Promise.all([api('/v1/pilot/program'),ppUsage(),pilotHub(who)]);
+  if(!P.pilot){if(!onPage())return;view().replaceChildren(...hub);return}
+  const may=who.role==='owner'||who.role==='cfo';
   const said=el('div','');said.setAttribute('role','status');
   const act=async(b,path,body)=>{b.disabled=true;said.replaceChildren();
     try{await api(path,{method:'POST',body});return pilotView()}catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{b.disabled=false}};
@@ -224,7 +226,7 @@ async function pilotView(){const onPage=running();
     svg.append(S2('text',{x:hx+dx*0.9+10,y:y+104,class:'pp-k held'},ppw('f_stopped',{n:C.stopped})));
     return el('section','card pp-flowcard',[el('h2','',ppw('f_h')),svg,el('p','fine',ppw('flow_from',{n:C.invoices}))]);
   })();
-  if(!onPage())return;view().replaceChildren(...[head(t('cs.pp.h'),over?ppw('w_over_lede'):t('cs.pp.lede')),said,ppWindow(P.window),ppQuota(U),ppWaiting(U),ppSteps(P,who),
+  if(!onPage())return;view().replaceChildren(...[...hub,over?note(ppw('w_over_lede'),'info'):null,said,ppWindow(P.window),ppQuota(U),ppWaiting(U),ppSteps(P,who),
     ${/* One question here: where does my pilot stand. Each of the rest behind its own line. */""}
     ppDoor('pd-drip',t('cs.pp.drip_h')+(P.started||over?'':inLang([': not started yet',': nog niet gestart'])),t('cs.pp.drip_sub'),drip),ppDoor('pd-checks',ppw('checks_h'),ppw('checks_sub'),checks),ppDoor('pd-saved',t('cs.pp.saved_h'),t('cs.pp.saved_lede'),saved),
     ppDoor('pd-claude',t('cs.pp.claude_h'),P.claude.on?t('cs.pp.claude_on'):t('cs.pp.claude_off'),claude),ppDoor('pd-where',t('cs.pp.where_h'),t('cs.pp.where_sub'),[flow,...where]),

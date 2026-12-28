@@ -72,7 +72,7 @@ describe.each(PANELS)("%s, after a press", (_name, file) => {
   it("somebody without an approval key gets the button that makes one, not a sentence about it; the next press signs", async () => {
     for (const lang of ["en", "nl"] as const) {
       const w = world({ ready: 2, noKey: true, lang, answers: [{ answer: { status: "approved", message: "approved and paid", settled: {} }, then: { ...BATCH, status: "EXECUTED" } }] });
-      const n = await file(w), setUp = lang === "en" ? "Set up approval on this device" : "Goedkeuren instellen op dit apparaat";
+      const n = await file(w), setUp = lang === "en" ? "Make my passkey for signing" : "Maak mijn passkey om te tekenen";
       const key = () => tags(n, "button").find((b) => b.textContent.includes(setUp)), signs = () => tags(n, "button").find((b) => /(with|met) (your |je )?passkey/i.test(b.textContent));
       expect(signs()).toBeUndefined();
       await press(key());

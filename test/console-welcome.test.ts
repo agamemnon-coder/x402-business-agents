@@ -188,9 +188,10 @@ for (const w of ["pwT(paid('pays')?'paid_p':alone?'pays_p':'can_p')", "h(paid('p
     expect(first).not.toMatch(/openingView\(/);
   });
 
-  it("engraves no placeholder: a key of a batch has no firm's name yet", () => {
+  it("a company of a batch is called what it is, Pilot 07, and can still put its own name on the card", () => {
     const [named, firm] = runInNewContext(`const wlp=()=>'Your company';${/const wlNamed=.*/.exec(page)![0]};[wlNamed,wlFirm]`) as [(n: unknown) => boolean, (n: unknown) => string];
-    for (const n of ["Pilot 07", "Pilot 123", "", null, undefined]) { expect(named(n)).toBe(false); expect(firm(n)).toBe("Your company"); }
+    for (const n of ["Pilot 07", "Pilot 123"]) { expect(named(n)).toBe(false); expect(firm(n)).toBe(n); }
+    for (const n of ["", null, undefined]) { expect(named(n)).toBe(false); expect(firm(n)).toBe("Your company"); }
     for (const n of ["Bakker Techniek", "Pilot", "Pilot 07 Catering", "Pilot Pen B.V."]) expect(firm(n)).toBe(n);
   });
   it("says a reason once, with a number and every invoice behind it", () => {

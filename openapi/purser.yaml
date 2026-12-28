@@ -1923,7 +1923,7 @@ paths:
       operationId: postV1AdminSigninMail
       tags:
         - Platform
-      summary: "The platform owner's second way in (27 Dec 2026): mails a one-time code to the one address in this deployment's configuration, never to one from the request, at most five an hour. Answers { challenge_id, expires_at }, the same whether a mail went out or not; ten minutes."
+      summary: "The platform owner's second way in (27 Dec 2026): mails a one-time code to the one address in this deployment's configuration, never to one from the request, at most twenty an hour and four from one network address. Answers { challenge_id, expires_at }, the same whether a mail went out or not; ten minutes."
       security: []
       x-purser-needs: public
       x-internal: true
@@ -1990,7 +1990,7 @@ paths:
       operationId: getV1AdminProgress
       tags:
         - Platform
-      summary: "For the platform operator: how far each sandbox company got: { companies: [{ id, slug, name, made_at, key_until, started_at, invoices, held, signed, paid, last_seen, claude_micros }] }. key_until: until when its start key still works (null once used or run out). started_at: when it became active, by using its key. claude_micros: what Claude cost Purser for its invoices, in millionths of a dollar at list price. Counts and times, and that cost: never an invoice, a supplier, an amount of theirs or a person. A company that is not a sandbox is not listed."
+      summary: "For the platform operator: how far each sandbox company got: { companies: [{ id, slug, name, made_at, key_until, started_at, invoices, held, signed, paid, last_seen, claude_micros }], claude: { today, today_cap, all, all_cap, each_cap } or null, kpis: { kpis: [{ k, value, goal, unit, met, n, of }], rows: [{ id, minutes, days, traps, let_through, answer }] } or null }. kpis: seven figures of all pilots together beside their goals, each with of how many it is counted. key_until: until when its start key still works (null once used or run out). started_at: when it became active, by using its key. claude_micros: what Claude cost Purser for its invoices, in millionths of a dollar at list price. Counts and times, and that cost: never an invoice, a supplier, an amount of theirs or a person. A company that is not a sandbox is not listed."
       security:
         - platformAdmin: []
       x-purser-needs: platform
@@ -3047,7 +3047,7 @@ paths:
       operationId: openStarterSession
       tags:
         - Access
-      summary: "Look around a sandbox company with its starter key (a pilot key), before any passkey is made: a session that reads and makes practice invoices (POST /v1/sandbox/generate), and nothing else; anything more answers 403 passkey_required. It ends when the first passkey is made or the key stops. 403 not_sandbox for any other company."
+      summary: "Look around a sandbox company with its starter key (a pilot key), before any passkey is made: a session that reads and makes practice invoices (POST /v1/sandbox/generate), and nothing else; anything more answers 403 passkey_required. opened_before: when this company was last opened this way (null: never), so a person is told that somebody else has the link too. It ends when the first passkey is made or the key stops. 403 not_sandbox for any other company."
       security:
         - bearer:
             - read

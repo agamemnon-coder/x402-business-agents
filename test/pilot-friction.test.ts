@@ -32,7 +32,7 @@ const fresh = async () => { const sql = sqliteSql(":memory:"); await ensureSchem
 /** The page's own translator (NL_JS) on the Dutch catalogue's tables, as test/cloud-console-nl.test.ts runs it. */
 const nx = (new Function("L", "NL", `${NL_JS}; return { nx };`)({ x: NL_EXACT, p: NL_PATTERNS }, true) as { nx: (s: string) => string }).nx;
 /** English that a Dutch refusal never holds. */
-const ENGLISH = /\b(nothing|filed|sent|What to do|ask Purser|starts again|raise|cap|payment|invoices|smaller|Feedback box|intro call|test money)\b/;
+const ENGLISH = /\b(nothing|filed|sent|What to do|ask Purser|starts again|raise|cap|payment|invoices|smaller|Report a problem|test money)\b/;
 
 /** A stand-in page (elements that keep their children, text and properties), as test/cloud-pilot-logic.test.ts runs the pilot's pages. */
 interface FakeEl { tag: string; cls: string; kids: FakeEl[]; text: string; attrs: Record<string, string>; href?: string }
@@ -190,7 +190,7 @@ describe("the month's invoice quota: what happened and what to do", () => {
       expect(refused).toBeInstanceOf(PilotRefused);
       expect((refused as PilotRefused).code).toBe("invoice_quota");
       expect((refused as PilotRefused).message).toBe(quotaUsedWords(1, now));
-      expect((refused as PilotRefused).message).toMatch(new RegExp(`nothing was filed\\. The count starts again on ${nextMonthStart(now)}; to go on sooner, ask Purser to raise the quota \\(the Feedback box`));
+      expect((refused as PilotRefused).message).toMatch(new RegExp(`nothing was filed\\. The count starts again on ${nextMonthStart(now)}; to go on sooner, ask Purser to raise the quota \\(Your pilot in the menu`));
       expect((await intakeUsage(c.env.sql, P.id, now)).used).toBe(1);
       // An own e-mail (a member's) at the quota: refused, nothing filed, marked as the quota's. A new sender's never
       // counts against it, so it is not refused there (test/mail-new-senders.test.ts).
@@ -256,7 +256,7 @@ describe("a test-money cap: what happened and what to do", () => {
 
   it("the Dutch page reads the quota and every cap refusal in Dutch, its amounts with a Dutch comma, its dates as they are", () => {
     const q = nx(quotaUsedWords(100, NOW));
-    expect(q).toBe("de 100 facturen van dit bedrijf voor 2026-12 zijn gebruikt (fair use in de pilot); er is niets ingediend. De telling begint opnieuw op 2027-01-01; om eerder verder te gaan, vraag Purser het maximum te verhogen (het feedbackvak op de pagina Pilotprogramma of in Instellingen, of de e-mail die bij het introductiegesprek is afgesproken)");
+    expect(q).toBe("de 100 facturen van dit bedrijf voor 2026-12 zijn gebruikt (fair use in de pilot); er is niets ingediend. De telling begint opnieuw op 2027-01-01; om eerder verder te gaan, vraag Purser het maximum te verhogen (Jouw pilot in het menu, dan Meld een probleem)");
     for (const [k, r] of Object.entries(reasons)) {
       const nl = nx(capRefusedWords(r, NOW));
       expect(nl, k).toMatch(/: er is niets ingediend en niets verstuurd\. Wat te doen: /);

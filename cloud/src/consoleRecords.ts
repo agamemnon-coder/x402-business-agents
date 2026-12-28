@@ -96,9 +96,11 @@ REC_PAGES.access=async function(body){
 ${/* Monthly: this month so far, read now; then each month kept, its SHA-256 beside it. The e-mail switch tells every owner. */""}
 ${/* who(id): the person's name; an id is never shown. */""}
 function recDigest(d,who){
+  ${/* The three plain statuses in the page's language; any other reason as it was kept. */""}
+  const recWhy=(w)=>{const k={'Blocked':'blocked','Needs a person':'needs_review','Waits for a new supplier':'needs_vendor'}[w];return k?t('status.'+k):w};
   const mon=(cur,v)=>{try{return ma(cur,v)}catch(e){return cur+' '+v}};
   const paidRow=(p)=>recRow(p.payee,[p.invoice,p.how==='code'?t('cs.rec.mo.by_code'):p.signed_by?t('cs.rec.mo.signed',{who:p.signed_by}):p.how?'':t('cs.rec.mo.by_none'),(d.unread||[]).includes(p.invoice)?t('cs.rec.mo.unread'):''].filter(Boolean).join(' · '),mon(p.currency,p.amount));
-  const heldRow=(h)=>recRow(h.payee,[h.invoice,h.why==='held'?null:h.why,h.bank_day?t('cs.rec.mo.bank_day',{day:recDay(h.bank_day)}):''].filter(Boolean).join(' · '),mon(h.currency,h.amount));
+  const heldRow=(h)=>recRow(h.payee,[h.invoice,h.why==='held'?null:recWhy(h.why),h.bank_day?t('cs.rec.mo.bank_day',{day:recDay(h.bank_day)}):''].filter(Boolean).join(' · '),mon(h.currency,h.amount));
   ${/* A report kept before 24 Dec 2026 has no failed, checked or practice lists. */""}
   const paid=d.paid.map(paidRow),late=(d.late||[]).map(paidRow),held=d.held.map(heldRow),failed=(d.failed||[]).map(heldRow),pr=d.practice?[...d.practice.paid.map(paidRow),...d.practice.held.map(heldRow),...d.practice.failed.map(heldRow)]:[];
   const chg=(x)=>recRow(x.subject?x.what+': '+x.subject:x.what,[x.value?t('cs.rec.mo.to',{v:x.value}):null,x.by===null?t('cs.rec.mo.by_none'):x.by?t('cs.rec.mo.by',{who:x.by}):null].filter(Boolean).join(' · '),recDay(x.at));

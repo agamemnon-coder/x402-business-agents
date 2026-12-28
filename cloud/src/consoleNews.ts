@@ -3,8 +3,8 @@
 //
 // - The line shows once for each release, under whatever needs this person, and closes with its button. It is not a
 //   pop-up, takes no focus and is not read out by itself.
-// - Seen is kept in this browser, for this person: the newest release's day and nothing else. Without storage the line
-//   shows again on the next visit. A guest of the demo and a company with nothing in it yet do not get the line.
+// - Seen is kept in this browser, for this person: the newest release's day and nothing else. A first visit is told
+//   nothing, and neither is a browser that keeps nothing. A guest of the demo and a company with nothing in it yet do not get the line.
 import { NEWS } from "./whatsNew.js";
 
 export const NEWS_WORDS = {
@@ -24,7 +24,8 @@ function wnSeen(m){WN.show=false;if(!m.user||m.demo||!NEWS.length)return;WN.who=
 ${/* The line on Home, or nothing. Seen from the moment it is drawn; it stays on this page until it is closed or read. */""}
 function newsLine(m){
   if(!m.user||m.demo||!NEWS.length)return null;
-  if(WN.who!==m.user.id){let was='';try{was=localStorage.getItem(wnKey(m))||''}catch(e){}WN.who=m.user.id;WN.show=was<NEWS[0].date}
+  if(WN.who!==m.user.id){let was='';try{was=localStorage.getItem(wnKey(m))||''}catch(e){}WN.who=m.user.id;${/* A first visit in this browser: nothing changed for this person yet, and what is new is new to them anyway. */""}
+    if(!was)wnSeen(m);WN.show=!!was&&was<NEWS[0].date}
   if(!WN.show)return null;wnSeen(m);WN.show=true;
   const a=el('a','',wn('see'));a.href='#/whats-new';
   const x=el('button','wn-x',ic('x'));x.type='button';x.setAttribute('aria-label',wn('close'));

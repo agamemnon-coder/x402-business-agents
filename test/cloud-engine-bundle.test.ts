@@ -153,9 +153,11 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   // corrections between agents): 4,279,712 bytes gzipped, about 85 KB over; the gzipped budget moves to 4.25 MiB.
   // Then 26 Dec: four rounds of the checklist joined: 4,480,577 bytes gzipped, 24,129 over this check's limit. zod's error
   // messages in some fifty languages, which nothing read, left the Worker (cloud/src/zodAll.ts, an alias): 4,435,345.
-  it("stays under 13.5 MB, and under 4.25 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
+  // 27 December 2026: 4.35 MiB. The pilot's own pages in two languages (the tour, the page to say what is wrong, more to try in
+  // the Sandbox, the figures for the platform's owner): 4,484,059 bytes gzipped, about 27 KB over; all of it in late files.
+  it("stays under 13.5 MB, and under 4.35 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
     expect(bytes).toBeGreaterThan(1_000_000);
     expect(bytes).toBeLessThan(13.5 * 1024 * 1024);
-    expect(gzipped).toBeLessThan(4.25 * 1024 * 1024);
+    expect(gzipped).toBeLessThan(4.35 * 1024 * 1024);
   });
 });

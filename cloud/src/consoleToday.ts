@@ -179,7 +179,7 @@ function todayTop(m,items,H,o){
   if(idNote&&!String(location.hash).startsWith('#/settings')){out.push(el('div','td-note',note(idNote[0],idNote[1])));idNote=null}
   ${/* Once per person and per text: what the AI can get wrong (./consoleMay.ts). */""}
   const told=aiCard(m);if(told)out.push(told);
-  const box=o.box,way=box&&!over?welcomeLine(box.time&&box.time.told,items,H):null,later=[];const ends=pilotEndLine(o.pilot);if(ends)out.push(ends);
+  const box=o.box,way=box&&!over?welcomeLine(box.time&&box.time.told,box.steps||items,H):null,later=[];const ends=pilotEndLine(o.pilot);if(ends)out.push(ends);
   if(!way&&!over&&!items.length&&!m.demo){const b=el('a','btn primary',td('empty_b'));b.href='#/invoices';out.push(el('div','card rows td-first',[el('div','row-s',[tdMark('receipt'),el('div','',[el('b','',td('empty_h')),el('span','m',td('empty_p'))]),b])]))}
   const first=over||off||way||!Q.may?null:items.find((i)=>i.id===o.first&&['ready','waiting_cfo'].includes(i.status));
   if(first){const a=el('a','btn primary',td('try_b'));a.href=at(first);a.setAttribute('aria-label',td('try_b')+': '+(first.vendor||first.id));
@@ -199,7 +199,8 @@ function todayTop(m,items,H,o){
   group('td-need','sign',Q.sign.filter((i)=>i!==first&&!batched(i)),'waiting_cfo',(i)=>need(i,st(i)==='guard'?(()=>{const a=link('look','sign',i);a.href='#/security';return a})():link(st(i)?'look':'sign','sign',i)),'f_sign');
   group('td-open','open',Q.others.filter((i)=>!batched(i)),'waiting_cfo',(i)=>need(i,st(i)==='guard'?el('span','st',td('waits',{who:td('own')})):el('span','st',td('waits',{who:td('cfo')}))),'f_open',!Q.k);
   group('td-signed','signed',wayRows(Q.out,(H&&H.stands)||{}),'waiting_cfo',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:st(i)==='signed'?due(i):td('at_'+st(i)),amt:maI(i),mark:T[i.id]&&st(i)==='signed'?tdSeal(T[i.id],'signed'):tdMark('clock'),right:el('span','st',td('on_'+st(i)))}),'f_on');
-  if(box){const cc=claudeWork();cc.set(box.claude,items.length>0);cc.el.hidden=!box.claude;later.push(el('div','td-fig',[timeCard(box.time),cc.el,...(H&&(H.totals.alone+H.totals.signed||H.held.total)?[paidCard(H),heldCard(H)]:[])]))}
+  if(box){const cc=claudeWork();cc.set(box.claude,items.length>0);cc.el.hidden=!box.claude;${/* Only what has something to say (27 Dec 2026: two of the four stood half empty beside holes): an odd one is as wide as the page. */""}
+    const told=!!(box.time&&box.time.told),cards=[told?timeCard(box.time):null,box.claude?cc.el:null,H&&H.totals.alone+H.totals.signed?paidCard(H):null,H&&H.held.total?heldCard(H):null,told?null:timeCard(box.time)].filter(Boolean);later.push(el('div','td-fig',cards))}
   group('td-held','held',Q.held,'held',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:heldWhy(i),amt:maI(i),mark:i.status==='blocked'&&!ownChip(i)?tdMark('octagon-x','bad'):tdMark(ST_IC[i.status]||'triangle-alert'),right:link('why','',i)}),'f_heldn');
   ${/* The company's own, checked: paid at its own bank (./consolePaidElsewhere.ts), never under "Held". */""}
   const mineToPay=over?[]:items.filter(ownPay);if(mineToPay.length){const c=el('div','card rows',mineToPay.slice(0,3).map((i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:due(i),amt:maI(i),mark:tdMark('circle-check'),right:(()=>{const a=el('a','btn',ouw('see'));a.href=at(i);a.setAttribute('aria-label',ouw('see')+': '+(i.vendor||i.id));return a})()})));c.id='td-own';
@@ -216,9 +217,9 @@ function todayTop(m,items,H,o){
   const lastPaid=!Q.k&&!first&&!off&&H&&H.paid[0];if(lastPaid)out.push(tdSheet('paid',lastPaid,null));
   const fo=el('div','td-folds',folds);fo.hidden=!folds.length;if(folds.length||items.length)out.push(fo);if(items.length&&!over&&!off&&!m.demo)finderLine(fo);
   ${/* After an update, once, under everything that is held or waits (./consoleNews.ts); not while payments are stopped. */""}
-  const news=items.length&&!over&&!off?newsLine(m):null,last=[Q.k?way:null,news].filter(Boolean);
-  ${/* Nothing to act on: the first steps are the thing to do, so they stand first, right under the heading. */""}
-  if(way&&!Q.k)out.splice(out.indexOf(top)+1,0,way);
+  const news=items.length&&!over&&!off?newsLine(m):null,last=[news].filter(Boolean);
+  ${/* A pilot's first steps stand right under the heading until they are done: that is what they came for (27 Dec 2026). */""}
+  if(way)out.splice(out.indexOf(top)+1,0,way);
   if(o.pilot&&o.pilot.pilot)(o.pilot.ended||o.pilot.warned?out:later).push(...pilotLines(o.pilot));
   if(!box&&H&&(H.totals.alone+H.totals.signed||H.held.total))later.push(el('div','td-fig',[paidCard(H),heldCard(H)]));
   if(H&&H.paid.length){const c=el('div','card rows',H.paid.map((p)=>tdRow({name:p.payee||p.invoice_id||p.id,href:p.invoice_id?'#/invoices/'+encodeURIComponent(p.invoice_id):null,

@@ -232,7 +232,7 @@ async function batch() {
     ok(await p.evaluate("document.documentElement.scrollWidth - innerWidth") as number <= 0, `a batch at ${width} px: no sideways scroll`);
     if (shots) await p.locator(".selpanel").screenshot({ path: `${shots}/batch-${width}.png` });
     // The device's prompt is refused twice: one message, not two.
-    if (width === 1440) { await p.evaluate("window.__n = -9"); for (let i = 0; i < 2; i++) { await sign.click(); await p.waitForTimeout(700); } const left = await p.locator(".selpanel > [data-press]").allInnerTexts(), asks = await p.evaluate("window.__asked"); ok(left.length === 1 && asks === 2, `a batch: the message of an earlier press goes at the next one (${asks} presses, left: ${left.join(" | ")})`); await p.evaluate("window.__asked = 0; window.__n = 9"); }
+    if (width === 1440) { await p.evaluate("window.__n = -9"); for (let i = 0; i < 2; i++) { await sign.click(); await p.waitForTimeout(700); } const left = await p.locator(".selpanel > [role=status] > *").allInnerTexts(), asks = await p.evaluate("window.__asked"); ok(left.length === 1 && asks === 2, `a batch: the message of an earlier press goes at the next one (${asks} presses, left: ${left.join(" | ")})`); await p.evaluate("window.__asked = 0; window.__n = 9"); }
     await sign.click(); await p.waitForTimeout(900);
     const line = p.locator(".selpanel .bt-line .ev-file"), link = line.locator("a"), pid = await p.evaluate("window.__pid") as string;
     ok(await p.evaluate("window.__asked") === 0 && /This press signed nothing\. Another account is on file for /.test(await text()) && await sign.count() === 0, `a batch at ${width} px: another account at the press, no passkey is asked and there is no button to sign it with`);

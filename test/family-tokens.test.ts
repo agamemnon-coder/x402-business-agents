@@ -44,8 +44,9 @@ describe("one source", () => {
     expect([p.bg, p.surface, p.sunken, p.border, p.text, p.muted, p.ser1, p.accent, p.ok, p.warn]).toEqual([f.ground, f.sheet, f.tint, f.line, f.ink, f.soft, f.teal, f.tealText, f.tealText, f.red]);
   });
   it("only what was refused is red in the portal: no rule names the value itself", () => {
-    expect(CONSOLE_LOOK.split(FAMILY.light.red)).toHaveLength(2);
-    expect(CONSOLE_LOOK.split(FAMILY.dark.red)).toHaveLength(2);
+    // Light is set twice: for the screen, and once more for paper, which is never printed dark (27 Dec 2026).
+    expect(CONSOLE_LOOK.split(FAMILY.light.red)).toHaveLength(3);
+    expect(CONSOLE_LOOK.split(FAMILY.dark.red)).toHaveLength(3); // by the device, and as a person chose it
   });
   it("writes the tokens for the selectors it is given, day and night", () => {
     const css = familyTokens(".a", ".b");

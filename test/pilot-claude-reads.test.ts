@@ -193,7 +193,7 @@ describe("Claude's pilot allowance of 100 reads", () => {
   });
 
   it("puts a pilot's Claude on under its own caps where the deployment has the key; the platform's claude switch off still stops it", () => {
-    expect(pilotSwitches({})).toMatchObject({ claude: "on", cap_action_micros: PILOT_CLAUDE_CAPS.action_micros, cap_company_micros: PILOT_CLAUDE_CAPS.company_micros, cap_day_micros_pilot: PILOT_CLAUDE_CAPS.day_micros, cap_all_micros: PILOT_CLAUDE_CAPS.all_micros, max_inflight: 4 });
+    expect(pilotSwitches({})).toMatchObject({ claude: "on", cap_action_micros: PILOT_CLAUDE_CAPS.action_micros, cap_company_micros: PILOT_CLAUDE_CAPS.company_micros, cap_day_micros_pilot: PILOT_CLAUDE_CAPS.day_micros, cap_all_micros: PILOT_CLAUDE_CAPS.all_micros, max_inflight: 12, max_inflight_each: 4 });
     expect(pilotSwitches({ claude: "off" }).claude).toBe("off");
     // The platform's own values win; the demo's per-company cap (USD 1) is not a pilot's.
     expect(pilotSwitches({ cap_all_micros: "75000000", cap_company_micros: "400000", cap_company_micros_pilot: "30000000" })).toMatchObject({ cap_all_micros: 75_000_000, cap_company_micros: 30_000_000 });

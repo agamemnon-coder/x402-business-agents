@@ -40,6 +40,7 @@ export const ADMIN_KEY_MAX_DAYS = 90;
 /** Each platform route's scope, by "METHOD path". A platform route not listed here takes every scope (fails closed). */
 /** "any": a route every live named key may call whatever its scopes (its own passkey ceremonies, ./adminPasskeys.ts). */
 export const ADMIN_ROUTE_SCOPES: Record<string, AdminScope | "any"> = {
+  "GET /v1/admin/feedback": "read",
   "POST /v1/admin/passkey/challenge": "any",
   "POST /v1/admin/passkey": "any",
   "POST /v1/admin/step-up": "any",

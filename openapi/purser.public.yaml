@@ -1763,7 +1763,7 @@ paths:
       operationId: openStarterSession
       tags:
         - Access
-      summary: "Look around a sandbox company with its starter key (a pilot key), before any passkey is made: a session that reads and makes practice invoices (POST /v1/sandbox/generate), and nothing else; anything more answers 403 passkey_required. It ends when the first passkey is made or the key stops. 403 not_sandbox for any other company."
+      summary: "Look around a sandbox company with its starter key (a pilot key), before any passkey is made: a session that reads and makes practice invoices (POST /v1/sandbox/generate), and nothing else; anything more answers 403 passkey_required. opened_before: when this company was last opened this way (null: never), so a person is told that somebody else has the link too. It ends when the first passkey is made or the key stops. 403 not_sandbox for any other company."
       security:
         - bearer:
             - read

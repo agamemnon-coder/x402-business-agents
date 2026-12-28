@@ -89,7 +89,7 @@ describe("a code that does not work", () => {
 });
 
 describe("the mail", () => {
-  it("goes to the configured address only, at most five an hour, and the page's answer never tells", async () => {
+  it("goes to the configured address only, a few an hour, and the page's answer never tells", async () => {
     const shape = (r: { status: number; json: Record<string, unknown> }) => [r.status, Object.keys(r.json).sort()];
     const nobody = await c.req("POST", "/v1/admin/signin/mail", { body: {} });
     expect(mails).toHaveLength(0); // no admin with a passkey yet
@@ -100,6 +100,11 @@ describe("the mail", () => {
     for (let i = 0; i < 6; i++) await ask();
     expect(mails.length).toBeLessThanOrEqual(MAIL_CODES_PER_HOUR);
     expect(new Set(mails.map((m) => m.to))).toEqual(new Set([OWNER]));
+    // A stranger who presses the button uses up their own few: from another address the owner's code still goes out.
+    const from = (ip: string) => c.req("POST", "/v1/admin/signin/mail", { body: {}, headers: { "cf-connecting-ip": ip } });
+    for (let i = 0; i < 9; i++) await from("203.0.113.7");
+    const before = mails.length; await from("203.0.113.7"); expect(mails.length, "its share is used").toBe(before);
+    await from("198.51.100.9"); expect(mails.length, "another address").toBe(before + 1);
     delete c.env.adminMail; later(3_600_000); const n = mails.length;
     expect(shape(await c.req("POST", "/v1/admin/signin/mail", { body: {} }))).toEqual(shape(nobody));
     expect(mails).toHaveLength(n);

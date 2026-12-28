@@ -245,7 +245,7 @@ function enrolView(q){
     ${/* An owner's recovery: the accounts linked before are gone, and the Overview says so. */""}
     const inNow=async()=>{if(made.accounts_unlinked&&made.accounts_unlinked.length)idNote=[si('unlinked',{list:made.accounts_unlinked.map(provName).join(', ')}),'ok'];await siDone(inv.tenant)};
     b.onclick=async()=>{b.disabled=true;try{status.replaceChildren(note(t('cs.follow_device')));
-      made=(await enrolPasskey({slug:inv.tenant,name:inv.person+' · '+inv.tenant,enrolment_id:e,token:k,phone:how.phone}))||{};
+      made=(await enrolPasskey({slug:inv.tenant,name:inv.person+' · '+inv.tenant,enrolment_id:e,token:k,phone:how.phone,kept:how}))||{};
       status.replaceChildren(note(t('cs.passkey_saved'),'ok'));history.replaceState(null,'','#/sign-in');await signIn(inv.tenant,status);await inNow()}
       catch(x){b.disabled=false;if(x instanceof Expired)return;
         if(made)savedLogIn(x,inv.tenant,status,(kids)=>siCard([el('h1','',si('inv_h',{company:inv.company})),...kids,status],'enrol'),inNow);else status.replaceChildren(...passkeyFail(x,b,how))}};

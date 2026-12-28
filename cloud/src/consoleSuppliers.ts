@@ -22,7 +22,7 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 export const SUPPLIERS_WORDS = {
   en: {
     orders: "Purchase orders", h: "Suppliers", lede: "Who sends you invoices: how many, how much per currency, the last one, and whether the supplier is on file.",
-    search: "Search suppliers", ph: "Search suppliers", t_all: "All", on_file: "On file", on_file_l4: "On file, ••{l4}", t_held: "Stopped", one: "1 invoice", many: "{n} invoices", account: "Account", payments: "Payments", plus: "+{n}", none_t: "None right now.", not_all: "Not every invoice could be read here. The Invoices page has them all.",
+    search: "Search suppliers", ph: "Search suppliers", t_all: "All", on_file: "On file", on_file_l4: "On file, ••{l4}", t_held: "Stopped", one: "1 invoice", many: "{n} invoices", account: "Account", payments: "Payments", paid_n: "{n} paid", paid_0: "None paid yet", none_t: "None right now.", not_all: "Not every invoice could be read here. The Invoices page has them all.",
     supplier: "Supplier", totals: "Total", held: "{n} stopped", paid: "{n} paid", not_on_file: "Not on file", on_your_list: "On your list, not on file yet",
     unreadable: "{n} without a readable total", none_h: "No suppliers yet", none: "Suppliers appear here as their invoices arrive, are put on file, or you bring your list.",
     none_q: "No supplier matches “{q}”.", more: "The 200 most recent are listed; search to find others.", partial: "Only the newest {n} invoices are counted.",
@@ -34,7 +34,7 @@ export const SUPPLIERS_WORDS = {
   },
   nl: {
     orders: "Inkooporders", h: "Leveranciers", lede: "Wie je facturen stuurt: hoeveel, hoeveel per valuta, de laatste, en of de leverancier bekend is.",
-    search: "Zoek leveranciers", ph: "Zoek leveranciers", t_all: "Alle", on_file: "Bekend", on_file_l4: "Bekend, ••{l4}", t_held: "Tegengehouden", one: "1 factuur", many: "{n} facturen", account: "Rekening", payments: "Betalingen", plus: "+{n}", none_t: "Nu geen.", not_all: "Niet elke factuur kon hier gelezen worden. Op de pagina Facturen staan ze allemaal.",
+    search: "Zoek leveranciers", ph: "Zoek leveranciers", t_all: "Alle", on_file: "Bekend", on_file_l4: "Bekend, ••{l4}", t_held: "Tegengehouden", one: "1 factuur", many: "{n} facturen", account: "Rekening", payments: "Betalingen", paid_n: "{n} betaald", paid_0: "Nog niets betaald", none_t: "Nu geen.", not_all: "Niet elke factuur kon hier gelezen worden. Op de pagina Facturen staan ze allemaal.",
     supplier: "Leverancier", totals: "Totaal", held: "{n} tegengehouden", paid: "{n} betaald", not_on_file: "Niet bekend", on_your_list: "Op je lijst, nog niet bekend",
     unreadable: "{n} zonder leesbaar totaal", none_h: "Nog geen leveranciers", none: "Leveranciers verschijnen hier zodra hun facturen binnenkomen, ze worden vastgelegd, of je je lijst aanlevert.",
     none_q: "Geen leverancier past bij “{q}”.", more: "De 200 meest recente staan hier; zoek om andere te vinden.", partial: "Alleen de nieuwste {n} facturen zijn meegeteld.",
@@ -90,7 +90,8 @@ async function suppliersView(){
   const acct=(s)=>{const p=payee.get(suKey(s.name)),l=s.listed,bad=p&&p.no_match?suw('bank_no'):l&&l.account==='differs'?suw('acct_differs',{l4:l.iban_last4,by:l.listed_by,at:day(l.listed_at)}):'';
     const state=s.on_file?(p?suw('on_file_l4',{l4:p.iban_last4}):suw('on_file')):suw(s.status==='on_your_list'?'on_your_list':'not_on_file');
     const td=el('td','fr-acd'+(s.on_file&&!bad&&s.status!=='blocked'?' ok':''),el('div','fr-ac',[s.on_file?el('span','',state):el('b','',state),bad?el('b','',bad):l&&l.account==='matches'?el('span','',suw('acct_matches',{l4:l.iban_last4,by:l.listed_by,at:day(l.listed_at)})):null]));return td};
-  const seals=(s)=>{const l=s.last_invoice,all=R&&R.whole?payOf(R,s.name):[],td=el('td','',el('div','fr-seals',all.length?[...all.slice(0,4).map((i)=>sealLink(i,R.of(i))),all.length>4?el('span','',suw('plus',{n:all.length-4})):null]:l?vxLink(l.invoice_id,l.invoice_no||l.invoice_id):null));td.dataset.sort=l?String(Date.parse(l.received_at)||''):'';return td};
+  ${/* What was paid carries its seal; what is not signed yet is said in words: an empty seal told nobody anything (27 Dec 2026, the owner: "what are those four circles?"). */""}
+  const seals=(s)=>{const l=s.last_invoice,all=R&&R.whole?payOf(R,s.name):[],paid=all.filter((i)=>i.status==='paid'),td=el('td','',all.length?paid.length?el('div','fr-seals',[...paid.slice(0,4).map((i)=>sealLink(i,R.of(i))),el('span','',suw('paid_n',{n:paid.length}))]):el('span','sub',suw('paid_0')):l?vxLink(l.invoice_id,l.invoice_no||l.invoice_id):null);td.dataset.sort=l?String(Date.parse(l.received_at)||''):'';return td};
   const draw=()=>{
     for(const x of tab){x.b.setAttribute('aria-pressed',String(x.k===kind));x.n.textContent=String(D.items.filter(x.f).length)}
     const list=D.items.filter(KINDS.find((k)=>k[0]===kind)[2]);more.textContent=[D.more?suw('more'):'',D.read_rows&&D.read_rows.partial?suw('partial',{n:new Intl.NumberFormat(NL?'nl-NL':'en-GB').format(D.read_rows.cap)}):''].filter(Boolean).join(' ');

@@ -120,14 +120,14 @@ try {
   await look(S.page, "5-sign-up");
   await S.page.goto(`${ORIGIN}/#/sign-in`); await S.page.waitForSelector("#pilot-key"); await S.page.fill("#pilot-key", `pck_${"x".repeat(40)}`); await S.page.click("#pilot-key-go");
   await S.page.waitForSelector("#start-key"); await acceptTerms(S.page); await S.page.waitForSelector(".note-bad", { timeout: 10_000 });
-  ok(await S.page.locator(".wl-s, #start-name").count() === 0, "a made-up key opens nothing");
+  ok(await S.page.locator(".hu-steps, #start-name").count() === 0, "a made-up key opens nothing");
 
   // A key typed, a link opened, a link opened and left after the invoices.
   await walk({ key: keys[0]! }, true, true);
   await Promise.all([walk({ link: link(1) }, true), walk({ link: link(2) }, false)]);
   const again = await person();
   await again.page.goto(link(0)); await again.page.waitForSelector("#terms-ok"); await look(again.page, "2b-terms"); await acceptTerms(again.page); await again.page.waitForSelector(".note-bad", { timeout: 15_000 });
-  ok(await again.page.locator(".wl-s, #start-name").count() === 0, "a key that was used opens nothing for a second person");
+  ok(await again.page.locator(".hu-steps, #start-name").count() === 0, "a key that was used opens nothing for a second person");
 
   // Signing out, and leaving the page, forget them too: the next admin at this tab sees none.
   const backIn = async () => { await A.page.click("#pf-face"); await A.page.waitForSelector("#pk-make", { timeout: 20_000 }); return A.page.content(); };
@@ -149,7 +149,11 @@ try {
   await first.getByRole("button", { name: "What they did" }).click(); await first.locator(".pk-tl li").first().waitFor({ timeout: 10_000 });
   const did = await first.locator(".pk-tl").innerText();
   ok(/Used the key/.test(did) && /Made a passkey/.test(did) && /Made practice invoices/.test(did) && /Signed a payment with Face ID/.test(did), "What they did tells the steps");
-  ok(!/€|IBAN|GmbH|B\.V\.|pck_/.test(await A.page.locator("#pk-part-keys .pk").nth(1).innerText()), "and never an amount, a supplier or a key");
+  ok(!/€|IBAN|GmbH|B\.V\.|pck_/.test(await A.page.locator("#pk-part-keys .pk", { has: A.page.locator(".pk-rows") }).innerText()), "and never an amount, a supplier or a key");
+  // What pilots say, on their own page.
+  { const ids = (await env.sql.all<{ id: string; slug: string }>("SELECT id, slug FROM tenants WHERE slug LIKE 'pilot-%' ORDER BY slug", [])).slice(1, 3), at = new Date().toISOString();
+    for (const [k, t, text] of [[0, "b", "[bug · #/invoices] The amount jumps when I scroll."], [0, "i", "[idea · #/sandbox] Let me add a second page."], [0, "a", "[answer] yes"], [1, "q", "[question · #/books] <b>Where</b> is last month?"]] as const) await env.sql.run("INSERT INTO pilot_feedback (tenant_id, id, by_actor, text, at) VALUES (?, ?, 'x', ?, ?)", [ids[k]!.id, `fb_${t}`, text, at]); }
+  await A.page.click("#pk-again"); await A.page.waitForTimeout(1200);
   await A.page.evaluate("scrollTo(0,0)"); await look(A.page, "6-progress", true);
   // 27 Dec 2026: a key is taken back here: asked twice, a no leaves it, a yes stops it, one in use too.
   const unusedRow = A.page.locator(".pk-row.off").first(), name = (await unusedRow.locator(".pk-who b").innerText()).trim(), go = async (row: typeof first) => row.getByRole("button", { name: /^Remove / }).click();
@@ -160,6 +164,15 @@ try {
   const used = A.page.locator(".pk-row", { hasText: "Pilot 01" }); await go(used); await used.getByRole("button", { name: "Yes, remove it" }).click(); await used.waitFor({ state: "detached", timeout: 20_000 });
   ok(await A.page.locator(".pk-row:not(.off)").count() === 2, "a key in use goes too, with the passkeys made through it");
   await A.page.click("#pk-tab-companies"); await look(A.page, "7-companies");
+  // The figures that count themselves, what the pilots wrote, and where the requests are (27 Dec 2026).
+  await A.page.click("#pk-tab-keys"); const tiles = A.page.locator("#pk-kpis .kp-t");
+  ok(await tiles.count() === 7 && /Opened their link/.test(await tiles.first().innerText()) && /\d+%/.test(await tiles.first().innerText()), `seven figures beside their goals: ${(await A.page.innerText("#pk-kpis")).replace(/\s+/g, " ").slice(0, 500)}`);
+  const csv = A.page.waitForEvent("download"); await A.page.click("#kp-csv"); const text = readFileSync((await (await csv).path())!, "utf8");
+  ok(/^"figure"/.test(text) && /pilot-0/.test(text) && !/Pilot 0|B\.V\./.test(text), "the file names no company");
+  await A.page.click("#pk-tab-notes"); await A.page.waitForSelector(".nt-i"); await look(A.page, "8-notes", true);
+  ok(await A.page.locator(".nt-i").count() === 4 && await A.page.locator(".nt-kind").allInnerTexts().then((x) => new Set(x).size === 4), "each note with its pilot, its kind and its page");
+  await A.page.selectOption("#nt-pilot", { index: 2 }); ok(await A.page.locator(".nt-i").count() === 1, "one pilot's notes, chosen by name");
+  await A.page.click("#pk-tab-asks"); await look(A.page, "9-asks"); ok(/\/inbox$/.test((await A.page.getAttribute("#pk-asks", "href")) ?? ""), "the requests are one press away");
   ok(A.errors.length === 0, `the admin's page logs no error ${A.errors.join(" | ").slice(0, 300)}`);
 } catch (e) {
   failed++;

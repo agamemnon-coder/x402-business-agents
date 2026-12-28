@@ -89,7 +89,7 @@ function billCallCard(b,o){
       el('p','fine',blcw(o.own?'is_note':'is_note_other')+' '+blcw('again'))].filter(Boolean))}
   draw();return box}
 ${/** Its place on a bill's own page, in the card that says what to do now (./consoleWays.ts): filled once the engine answered, and empty where there is nothing to call about. */ ""}
-function billCallAt(id,o){const at=el('div','bill-call-at');engineCall('/v1/engine/bill-calls/'+encodeURIComponent(id)).then((r)=>{const b=r.bill;if(b){at.replaceChildren(billCallCard(b,o));if(at.got)at.got()}},(e)=>{if(!(e instanceof Expired))at.replaceChildren(note(e.message,'bad'))});return at}
+function billCallAt(id,o){const at=el('div','bill-call-at');engineCall('/v1/engine/bill-calls/'+encodeURIComponent(id)).then((r)=>{const b=r.bill;if(b){at.replaceChildren(billCallCard(b,o));if(at.got)at.got()}},(e)=>{if(!(e instanceof Expired)&&e.code!=='passkey_required')at.replaceChildren(note(e.message,'bad'))});return at}
 ${/** Call-backs: every bill somebody should call about. */ ""}
 const billCallList=(r,o)=>el('section','card panel',[el('h2','',blcw('sec_h')),...(r.bills.length?r.bills.map((b)=>billCallCard(b,Object.assign({listed:true},o))):[el('p','sub',blcw('sec_none'))])]);
 `;

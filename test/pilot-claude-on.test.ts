@@ -59,7 +59,7 @@ describe("Claude on the pilot cloud", () => {
     await sql.run("DELETE FROM try_switches WHERE key = 'claude'", []);
     const pilot = await tryClaudeAccess(env, sql, "t_pilot")!.reserve({ task: "engine.upload:00000000000000ab" });
     expect(pilot.ok, JSON.stringify(pilot)).toBe(true);
-    expect(PILOT_CLAUDE_CAPS).toEqual({ action_micros: 500_000, company_micros: 25_000_000, day_micros: 50_000_000, all_micros: 250_000_000, max_inflight: 4 });
+    expect(PILOT_CLAUDE_CAPS).toEqual({ action_micros: 500_000, company_micros: 25_000_000, day_micros: 50_000_000, all_micros: 250_000_000, max_inflight: 12 });
   });
 
   // 16 Dec 2026, set by that day's live runs (docs/model-benchmark.md; cloud/src/engine/claudeAccess.ts): a pilot

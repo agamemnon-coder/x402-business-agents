@@ -55,7 +55,7 @@ function companyPass(){
 ${/** One choice out of a few, as cards or as a row of buttons: a radio group; value() is the one chosen. */ ""}
 function pickOne(label,cls,opts,first){
   const g='pick-'+(++FLD),f=el('fieldset','gp '+cls,[el('legend','',label)]);
-  for(const o of opts){const i=el('input','');i.type='radio';i.name=g;i.value=o.v;i.checked=o.v===first;f.append(el('label','',[i,o.icon?el('span','gp-ic',ic(o.icon)):null,el('span','gp-w',[el('b','',o.h),o.p?el('span','',o.p):null])]))}
+  for(const o of opts){const i=el('input','');i.type='radio';i.name=g;i.value=o.v;i.checked=o.v===first;f.append(el('label','',[i,o.art||(o.icon?el('span','gp-ic',ic(o.icon)):null),el('span','gp-w',[el('b','',o.h),o.p?el('span','',o.p):null])]))}
   f.value=()=>(f.querySelector('input:checked')||{value:first}).value;return f}
 ${/** A limit and how much of it is used: the figures in words, the bar for the eye. set() draws it again. */ ""}
 function limitTile(icon,label){const v=el('b','lt-v'),bar=el('i','');const track=el('span','lt-bar',bar);track.setAttribute('aria-hidden','true');

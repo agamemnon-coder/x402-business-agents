@@ -14,7 +14,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Published |
 |---|---|---|---|---|---|
-| The maintainer | 1.0 | 27 December 2026 | Before Purser Cloud is offered outside a written pilot | No | Only while the site's Worker has `PURSER_LEGAL_ENTITY` |
+| The maintainer | 1.1 | 28 December 2026 | Before Purser Cloud is offered outside a written pilot | No | Only while the site's Worker has `PURSER_LEGAL_ENTITY` |
 
 > [!IMPORTANT]
 > **Template, not legal advice; not reviewed by counsel; nobody has accepted it.** Words in **[brackets]** are filled
@@ -110,6 +110,13 @@ You:
    is deleted **30 days** after the closing. Take your export before the closing: once it is closed, nobody signs in to
    take it. Nothing is closed or deleted while a legal hold applies.
 4. A pilot is an evaluation. Clause 15 (no warranty) and clause 16 (liability) apply to it in full.
+5. We count how the pilot goes: which steps were taken in your company in Purser Cloud, how often, when and on how many
+   days; how many practice invoices with a trap in them were stopped; what Claude cost us for your company; and your
+   answer to one question (yes, maybe or no), which is kept with the notes you send us. We use this to improve Purser and
+   to see whether the pilot works. The count holds no supplier, no amount of yours and no person's name, and sets no
+   cookie. We show it to nobody outside Purser in a form that names your company; totals we may show, once they cover at
+   least five companies and name none. It goes when your company's data goes. You can leave your company out of the count
+   at any time, under **Your pilot**; that changes nothing else for you.
 
 ## 10. Fees
 
