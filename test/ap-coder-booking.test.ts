@@ -321,7 +321,10 @@ describe("with the flag off, nothing of the Coder runs and the books are what th
     expect(csv.split("\n").map((l) => l.split(",").slice(0, 9).join(",")).join("\n")).toBe(PINNED_CSV);
     expect(ledgerLines(db).map(compact)).toEqual(PINNED_LEDGER);
     const events = db.prepare("SELECT actor, event, subject, payload_json FROM audit_log ORDER BY seq").all() as { actor: string; event: string; subject: string | null; payload_json: string }[];
-    expect(events.map((e) => `${e.actor} ${e.event} ${e.subject} ${e.payload_json.replace(/[0-9a-f]{64}/g, "(sha)")}`)).toEqual(PINNED_EVENTS);
+    // 28 Dec 2026: two rows more for a document (taken in; code's own checks), and how long it took: added, nothing else changed.
+    const added = events.filter((e) => e.event === "ap.filed" || e.event === "ap.checks");
+    expect(added.map((e) => e.event)).toEqual(["ap.filed", "ap.checks", "ap.filed", "ap.checks", "ap.filed", "ap.checks"]);
+    expect(events.filter((e) => !added.includes(e)).map((e) => `${e.actor} ${e.event} ${e.subject} ${e.payload_json.replace(/[0-9a-f]{64}/g, "(sha)").replace(/"ms":\d+,/, "")}`)).toEqual(PINNED_EVENTS);
   });
 });
 

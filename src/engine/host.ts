@@ -24,6 +24,7 @@ import { feeReserveFor } from "../payouts/plan.js";
 import { readIsAi } from "../lib/aiMark.js";
 import { toCents } from "../lib/money.js";
 import { limitRule, payableAccount, statusOf, type Finding } from "../ap/checkerCore.js";
+import type { NoteBehind } from "../ap/review.js";
 import { supplierChecks } from "../ap/passedChecks.js";
 import { CFO_FINDINGS } from "../policy/simulate.js";
 import { aloneLimit, fxMarkupLimitBps, getSetting, setSetting } from "../world/settings.js";
@@ -953,7 +954,8 @@ export class EngineHost {
       if (this.group === g) this.group = null;
       g.end();
       // After those of the group before it: two at a time in all, and earlySettled() waits for every one.
-      const next = (): Promise<void> => this.earlyPayers(g.ready);
+      // And after the group's notes, whose reservations are still open: it would find no room beside them.
+      const next = (): Promise<void> => this.notesPaid.then(() => this.earlyPayers(g.ready));
       this.earlies = this.earlies.then(next, next);
     };
     run.then(left, left);
@@ -1084,7 +1086,10 @@ export class EngineHost {
    */
   // `beside`: other documents are read at the same time, so the ledger's new rows are not this action's alone; its own
   // budget is, and counts every call it sent (a reading at its cost, an agent's turn at its worst case).
-  private async withClaude<T>(task: string, run: (reader: Asker, agents: ActionAgents) => Promise<T>, beside = false): Promise<T> {
+  // 28 Dec 2026: the note on an irregular invoice, and beside a proposal, is asked for behind the action's answer
+  // (`notes`, src/ap/review.ts): on the same reservation, which is settled when the note has come, so the caps and the
+  // cost are what they were. Without Claude there is nothing to wait for, and the note is written as before.
+  private async withClaude<T>(task: string, run: (reader: Asker, agents: ActionAgents, notes?: NoteBehind) => Promise<T>, beside = false): Promise<T> {
     const { db, claude } = this.deps;
     // Task A6: the payables agents run wherever the engine has Claude access that offers them. Refused a reservation
     // (a switch, no key, a cap), they still run, with no client: each writes its run as unavailable and code's own
@@ -1099,13 +1104,37 @@ export class EngineHost {
     }
     const { micros, settle } = got.reservation;
     const budget = actionBudget(micros);
-    const from = lastSeq(db);
+    const from = lastSeq(db), behind: Promise<boolean>[] = [];
+    const notes: NoteBehind = { run: (work) => { behind.push(work.catch(() => false)); }, now: () => this.now() };
     try {
       const about = this.aboutOf(task.slice(task.lastIndexOf(":") + 1));
-      return await run(claude.reader(db, budget, about), { on: agentsOn, client: claude.agents?.(budget, about) ?? null });
+      return await run(claude.reader(db, budget, about), { on: agentsOn, client: claude.agents?.(budget, about) ?? null }, notes);
     } finally {
-      await settle(Math.max(beside ? 0 : claudeCost(db, from), micros - budget.left()));
+      const rows = beside ? 0 : claudeCost(db, from, true), pay = (): Promise<void> => settle(Math.max(rows, micros - budget.left()));
+      if (behind.length) this.afterNotes(behind, pay); else await pay();
     }
+  }
+
+  private notesOpen = 0;
+  private notesWritten = false;
+  private notes: Promise<unknown> = Promise.resolve();
+  private notesPaid: Promise<unknown> = Promise.resolve();
+  /** The notes of one action that has answered: settled when they have come, and the read model told when the last one open was written. */
+  private afterNotes(behind: readonly Promise<boolean>[], pay: () => Promise<void>): void {
+    this.notesOpen++;
+    const paid = Promise.all(behind).then(async (wrote) => { if (wrote.some(Boolean)) this.notesWritten = true; await pay(); }).catch(() => undefined);
+    const told = paid.then(async () => {
+      if (--this.notesOpen > 0 || !this.notesWritten) return;
+      this.notesWritten = false;
+      // In the queue like every feed: nothing it reads is half done.
+      if (this.deps.feed) await this.act(() => this.tell());
+    }).catch(() => undefined);
+    this.notesPaid = Promise.all([this.notesPaid, paid]);
+    this.notes = Promise.all([this.notes, told]);
+  }
+  /** Waits until every note asked for behind an answer has come, or failed, and the read model was told (tests, and a host that is closing). */
+  async notesSettled(): Promise<void> {
+    for (let seen: Promise<unknown> | null = null; seen !== this.notes;) { seen = this.notes; await seen; }
   }
 
   /**
@@ -1257,9 +1286,9 @@ export class EngineHost {
     const newId = (): string => { const id = nextApId(db, this.heldIds); this.heldIds.add(id); ids.push(id); return id; };
     const key = readKey ?? sha256(bytes).slice(0, 16);
     const eml = /\.eml$/i.test(doc.filename) || doc.mime === "message/rfc822";
-    const out = await this.withClaude(`${task}:${key}`, (reader, agents) =>
+    const out = await this.withClaude(`${task}:${key}`, (reader, agents, notes) =>
       // Task A6: the Checker decides on the invoice as it is read, and the Coder codes it before its accrual is booked.
-      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true, readsAgain: true, newId, ...(this.deps.maxDocuments === undefined ? {} : { keepsRefused: false as const }), ...(this.deps.keep ? { keep: this.deps.keep } : {}) }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: doc.source ?? (eml ? "email" : "upload"), ...(carry?.mail ? { mail: carry.mail } : {}), ...(carry?.message ? { message: carry.message } : {}), ...(carry?.collects ? { collects: carry.collects } : {}), meta: { ...carry?.meta, ...(typeof doc.sender_auth === "string" ? { sender_auth: doc.sender_auth.slice(0, 200) } : {}), ...(typeof doc.seen_on_device === "string" ? { seen_on_device: doc.seen_on_device.slice(0, 200) } : {}), ...(task === "engine.upload" ? {} : { read_task: task }), ...(practice ? { practice: "yes" } : {}), ...(practice && practiceKey ? { practice_key: practiceKey.slice(0, 120) } : {}), ...(eml ? { read_key: key } : {}) } }, 0, inbox), !!group).finally(() => { for (const id of ids) this.heldIds.delete(id); });
+      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true, readsAgain: true, newId, ...(notes ? { notes } : {}), ...(this.deps.maxDocuments === undefined ? {} : { keepsRefused: false as const }), ...(this.deps.keep ? { keep: this.deps.keep } : {}) }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: doc.source ?? (eml ? "email" : "upload"), ...(carry?.mail ? { mail: carry.mail } : {}), ...(carry?.message ? { message: carry.message } : {}), ...(carry?.collects ? { collects: carry.collects } : {}), meta: { ...carry?.meta, ...(typeof doc.sender_auth === "string" ? { sender_auth: doc.sender_auth.slice(0, 200) } : {}), ...(typeof doc.seen_on_device === "string" ? { seen_on_device: doc.seen_on_device.slice(0, 200) } : {}), ...(task === "engine.upload" ? {} : { read_task: task }), ...(practice ? { practice: "yes" } : {}), ...(practice && practiceKey ? { practice_key: practiceKey.slice(0, 120) } : {}), ...(eml ? { read_key: key } : {}) } }, 0, inbox), !!group).finally(() => { for (const id of ids) this.heldIds.delete(id); });
     if (out.kind === "duplicate_document") {
       // The same file again: its invoice as it stands, with its cash check while the agent could still pay it (a second filing of the cash sample).
       const was = out.invoice_id ? this.invoice(out.invoice_id) : null;
@@ -1580,7 +1609,7 @@ export class EngineHost {
         this.settleAgreed(); // Negotiated terms cut off half way are finished, or taken back, before anything is paid.
         const early = from ? null : await this.takeEarlyPayer(invoiceId);
         // Who asked (via) is written by createProposal in the proposal's own transaction (src/engine/requestedBy.ts).
-        const out = await withRequester(via, invoiceId, () => this.withClaude(`engine.propose:${invoiceId}`, (reader, agents) => payApInvoice(db, rails.rail, invoiceId, this.now(), this.deps.reviewNoteOnPay === false ? undefined : reader, { on: agents.on, claude: agents.client, planStands: true, ...(early ? { early } : {}), ...(from ? { from } : {}), ...(via ? { neverAlone: true } : {}), ...(this.deps.sandbox ? { practiceBank: (terms: string) => this.planBankOf(terms) } : {}), ...this.vopAgent() })));
+        const out = await withRequester(via, invoiceId, () => this.withClaude(`engine.propose:${invoiceId}`, (reader, agents, notes) => payApInvoice(db, rails.rail, invoiceId, this.now(), this.deps.reviewNoteOnPay === false ? undefined : reader, { on: agents.on, claude: agents.client, planStands: true, ...(notes ? { notes } : {}), ...(early ? { early } : {}), ...(from ? { from } : {}), ...(via ? { neverAlone: true } : {}), ...(this.deps.sandbox ? { practiceBank: (terms: string) => this.planBankOf(terms) } : {}), ...this.vopAgent() })));
         if (out.kind !== "proposed") return { ok: false, reason: out.reason };
         // A pilot's practice payment, planned at the made-up bank: written down with its terms (src/policy/practiceNow.ts).
         if (!from && !out.alone && this.deps.sandbox) recordPracticePlanned(db, out.proposal.proposal_id, this.planBankOf(out.proposal.terms_json), this.now());
@@ -3681,7 +3710,7 @@ export class EngineHost {
   clearHold(id: string, twins: readonly string[]): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }> {
     return this.act(async () => {
       try {
-        const next = await this.withClaude(`engine.clear:${id}`, (reader) => clearPossibleDuplicate(this.deps.db, { now: () => this.now(), reader }, id,
+        const next = await this.withClaude(`engine.clear:${id}`, (reader, _agents, notes) => clearPossibleDuplicate(this.deps.db, { now: () => this.now(), reader, ...(notes ? { notes } : {}) }, id,
           { by: "You (visitor)", note: "cleared on the hands-on demo (sandbox): a new invoice, not the same one", actor: "human", twins }));
         if (next.status === "ready") this.startEarlyPayer(next.id);
         return { ok: true as const, invoice: this.view(next) };
@@ -4056,7 +4085,7 @@ export class EngineHost {
       if (!a.person.trim()) return { ok: false as const, code: "refused" as const, reason: "only a signed-in person says they checked an invoice" };
       if (stopped) return { ok: false as const, code: "stopped" as const, reason: `payments are stopped, so no hold ends now: ${stopped}` };
       try {
-        const out = await this.withClaude(`engine.clear-hold:${a.invoice_id}`, (reader) => clearReasons(db, { now: () => this.now(), reader }, a.invoice_id, { by: a.person, note: a.note, actor: "human", hold_sha256: a.hold_sha256 }));
+        const out = await this.withClaude(`engine.clear-hold:${a.invoice_id}`, (reader, _agents, notes) => clearReasons(db, { now: () => this.now(), reader, ...(notes ? { notes } : {}) }, a.invoice_id, { by: a.person, note: a.note, actor: "human", hold_sha256: a.hold_sha256 }));
         return out.cleared ? { ok: true as const, invoice: this.view(out.invoice) } : { ok: false as const, code: "changed" as const, reason: `${a.invoice_id} was checked again and something new holds it: look at it again` };
       } catch (e) { return { ok: false as const, code: "refused" as const, reason: message(e) }; }
     });
@@ -4076,7 +4105,7 @@ export class EngineHost {
       const notice = /^N-(\d{1,12})$/.exec(a.notice)?.[1];
       if (!notice) return { ok: false as const, code: "refused" as const, reason: "say which notice was shown, N-…" };
       try {
-        const next = await this.withClaude(`engine.release-debit:${a.invoice_id}`, (reader) => releaseDirectDebit(db, { now: () => this.now(), reader }, a.invoice_id, { by: a.person, note: a.note, actor: "human", notice: Number(notice) }));
+        const next = await this.withClaude(`engine.release-debit:${a.invoice_id}`, (reader, _agents, notes) => releaseDirectDebit(db, { now: () => this.now(), reader, ...(notes ? { notes } : {}) }, a.invoice_id, { by: a.person, note: a.note, actor: "human", notice: Number(notice) }));
         // A payment closed because it was signed before, of this copy of the bill or of another: its invoice can be filed again at once.
         await this.settle(null);
         return { ok: true as const, invoice: this.view(apInvoice(db, next.id) ?? next) };
@@ -4126,7 +4155,7 @@ export class EngineHost {
     return this.act(async () => {
       if (!a.person.trim()) return { ok: false as const, reason: "only a signed-in person releases two invoices held as possible copies" };
       try {
-        const next = await this.withClaude(`engine.release-copy:${a.invoice_id}`, (reader) => releaseCloneMatch(this.deps.db, { now: () => this.now(), reader }, a.invoice_id, a.other_id, { by: a.person, note: a.note, actor: "human" }));
+        const next = await this.withClaude(`engine.release-copy:${a.invoice_id}`, (reader, _agents, notes) => releaseCloneMatch(this.deps.db, { now: () => this.now(), reader, ...(notes ? { notes } : {}) }, a.invoice_id, a.other_id, { by: a.person, note: a.note, actor: "human" }));
         return { ok: true as const, invoice: this.view(next) };
       } catch (e) { return { ok: false as const, reason: message(e) }; }
     });
@@ -4794,9 +4823,12 @@ function lastSeq(db: DB): number {
   return (db.prepare("SELECT COALESCE(MAX(seq), 0) AS n FROM audit_log").get() as { n: number }).n;
 }
 
-/** What the Claude calls written after `afterSeq` cost, in micro-USD: the readings' and the agents' runs' own figures. */
-function claudeCost(db: DB, afterSeq: number): number {
-  const rows = db.prepare("SELECT payload_json FROM audit_log WHERE seq > ? AND event IN ('claude.read', 'agent.run')").all(afterSeq) as { payload_json: string }[];
+/**
+ * What the Claude calls written after `afterSeq` cost, in micro-USD: the readings' and the agents' runs' own figures.
+ * `ownOnly`: without the notes, which may be those of an action before this one; this one's own are in its budget.
+ */
+function claudeCost(db: DB, afterSeq: number, ownOnly = false): number {
+  const rows = db.prepare(`SELECT payload_json FROM audit_log WHERE seq > ? AND event IN ('claude.read', 'agent.run')${ownOnly ? " AND subject NOT LIKE 'ap.review:%'" : ""}`).all(afterSeq) as { payload_json: string }[];
   let n = 0;
   for (const r of rows) {
     try { const c = (JSON.parse(r.payload_json) as { cost_usd_micros?: unknown }).cost_usd_micros; if (typeof c === "number" && c > 0) n += c; } catch { /* a row without a cost adds nothing */ }

@@ -36,7 +36,7 @@ describe("what the device saw", () => {
 
   it("stays on every later check, and the same invoice sent again without it changes nothing", async () => {
     const b = typed({ seen_on_device: ["tiny"] }), inv = (await send(b)).json.invoice as Inv; expect(inv.status).toBe("needs_review");
-    const { seen_on_device: _, ...without } = b as { seen_on_device: unknown }; const again = await send(without); expect(again.status).toBe(201);
+    const { seen_on_device: _, ...without } = b as unknown as { seen_on_device: unknown }; const again = await send(without); expect(again.status).toBe(201);
     const engine = c.env.engine!(A.id); await engine.sync();
     const now = ((await c.req("GET", "/v1/engine/invoices", { key: A.key })).json.items as Inv[]).find((i) => i.id === inv.id)!;
     expect(now.status).toBe("needs_review"); expect(now.findings.some((f) => f.code === "hidden_text")).toBe(true);
