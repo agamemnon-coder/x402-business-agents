@@ -49,7 +49,7 @@ function fastLeave(run){const v=view(),sk=el('div','skel',[el('span','vh',t('loa
   setTimeout(()=>{if(run===RUN&&sk.isConnected){sk.hidden=false;v.replaceChildren(sk);if(other)scrollTo(0,0)}},150)}
 ${/* The press itself: seen at once, and for at least 90 ms. What was read ahead for another page is no answer for a button. One invoice is read when its link is pressed, never because somebody went over it: each read of it stands in the security log. */""}
 {let P=null,soon=0;const at=(e,q)=>e.target&&e.target.closest?e.target.closest(q):null,up=()=>{const x=P;P=null;if(x)setTimeout(()=>x.classList.remove('pressed'),90)};
-  const down=(e)=>{up();const x=at(e,'a[href],button,summary,[role=button]'),link=x&&x.matches('a[href^="#/"]');FAST.used=null;if(!link)FAST.near.clear();if(!x||x.disabled)return;P=x;x.classList.add('pressed');if(link)ahead(x,e.pointerType!=='touch')};
+  const down=(e)=>{up();const x=at(e,'a[href],button,summary,[role=button],label:has(> [type=radio])'),link=x&&x.matches('a[href^="#/"]');FAST.used=null;if(!link)FAST.near.clear();if(!x||x.disabled)return;P=x;x.classList.add('pressed');if(link)ahead(x,e.pointerType!=='touch')};
   const ahead=(a,sure)=>{const h=a.getAttribute('href');if(h!==location.hash&&(sure||!/^#\/invoices\/./.test(h)))fastReads(h).forEach((p)=>fastAhead(p))};
   addEventListener('pointerdown',down,true);addEventListener('keydown',(e)=>{if((e.key==='Enter'||e.key===' ')&&!e.repeat)down(e)},true);
   for(const k of ['pointerup','pointercancel','keyup','blur'])addEventListener(k,up,true);
