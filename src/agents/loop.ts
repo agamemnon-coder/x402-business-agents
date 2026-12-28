@@ -24,6 +24,7 @@ import { canaryIn, canaryInText, documentOf, tripCanary } from "../policy/canary
 import { toolRefusal } from "../policy/principals.js";
 import { halt, paused } from "../policy/rules.js";
 import { aiRefused } from "../lib/aiChain.js";
+import { announces } from "../engine/budget.js";
 import { apiInputSchema } from "./toolSchema.js";
 import { INTENT_TAG, intentCommitment, newIntentSalt } from "../evidence/intent.js";
 import { forbiddenTools, separationGate } from "../agentSeparation/capabilities.js";
@@ -265,7 +266,7 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
     // The model's own words and the prompt are sealed beside the chain, erasable (docs/privacy/crypto-shredding.md); the
     // rest is on it.
     audit(db, spec.agent, "agent.run", spec.task, {
-      agent: spec.agent, model: model ?? spec.model, status, turns, tools: calls.map((c) => c.tool),
+      agent: spec.agent, ...(spec.role ? { role: spec.role } : {}), model: model ?? spec.model, status, turns, tools: calls.map((c) => c.tool),
       blocked: calls.filter((c) => c.blocked).map((c) => `${c.tool}: ${c.blocked}`),
       said: short(run.text, 1200), cost_usd_micros: costMicros, latency_ms: clock() - started, ...(note ? { note: run.note! } : {}), ...(down ? { down: true } : {}),
       from_seq: fromSeq, run_id: runId, tokens, claude_ms: claudeMs, claude_calls: claudeCalls as never, request_ids: claudeCalls.map((c) => c.request_id),
@@ -348,6 +349,8 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
         // handles already; the readers' invoice text keeps an account's last four only.
       }) as Anthropic.Beta.MessageCreateParamsNonStreaming;
     } catch (err) { return finish("unavailable", `the request could not be made: ${short((err as Error).message, 200)}`); }
+    // Said just before it is sent, as the reader does: which agent asks which model, and nothing of what is asked.
+    if (announces(client, body)) audit(db, spec.agent, "claude.asking", spec.task, { agent: spec.agent, ...(spec.role ? { role: spec.role } : {}), model: spec.model, turn: turns });
     // One retry with backoff on a transient failure (429, 5xx, timeout, connection); then the labelled fallback.
     for (let attempt = 0; ; attempt++) {
       // The time left is read again for the retry, so a retried request never runs past the run's limit.
@@ -467,7 +470,7 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
       const call: AgentCall = { tool: use.name, input: redactJson(use.input as never), text: redactSecrets(out.text), ...(out.blocked ? { blocked: out.blocked } : {}) };
       calls.push(call);
       audit(db, spec.agent, "agent.tool", spec.task, {
-        agent: spec.agent, model: res.model, request_id: requestId, tool: use.name, input: call.input as never, result: short(call.text), ...(out.blocked ? { blocked_by: out.blocked } : {}),
+        agent: spec.agent, ...(spec.role ? { role: spec.role } : {}), model: res.model, request_id: requestId, tool: use.name, input: call.input as never, result: short(call.text), ...(out.blocked ? { blocked_by: out.blocked } : {}),
         ms: clock() - toolStarted, turn: turns,
       });
       // What goes back to Claude is redacted too: no tool result may carry a credential to the model.

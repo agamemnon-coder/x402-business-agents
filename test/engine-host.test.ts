@@ -504,7 +504,8 @@ describe("the engine's events", () => {
     expect(by("setting.changed")[0]).toMatchObject({ subject: null, fields: {} });
     for (const e of all) {
       expect(Object.keys(e).sort()).toEqual(["actor", "event", "fields", "seq", "subject", "ts"]);
-      for (const v of Object.values(e.fields)) expect(["string", "number", "boolean"].includes(typeof v) || v === null).toBe(true);
+      // Plain values, and two that are not: the codes of ap.checks, and what was read of an invoice (claude.read, claude.fallback).
+      for (const [k, v] of Object.entries(e.fields)) expect(["string", "number", "boolean"].includes(typeof v) || v === null || (e.event === "ap.checks" ? Array.isArray(v) : k === "fields" && /^claude\./.test(e.event)), `${e.event} ${k}`).toBe(true);
     }
     // The ledger holds the IBAN (the reading, the payee); the events never do, whole or in groups of four.
     const text = JSON.stringify(all);
@@ -513,10 +514,10 @@ describe("the engine's events", () => {
     expect(text).not.toContain(IBAN.slice(4, 18));
   });
 
-  it("a Claude call shows its model, source, request id and cost, never what was read", () => {
+  it("a Claude call shows its model, source, request id, cost, tokens and time, and nothing of an output that is no invoice's reading", () => {
     const row = (event: string, payload: unknown) => ({ seq: 9, ts: "2026-11-12T10:00:00.000Z", actor: "treasury", event, subject: "ap.read:a72f0ce87b064fea", payload_json: JSON.stringify(payload) });
     expect(publicEvent(row("claude.read", { model: "claude-sonnet-5-5", request_id: "req_1", input_sha256: "ab", output: { iban: IBAN, vendor: "Bergtex" }, usage: { input: 10 }, latency_ms: 900, cost_usd_micros: 4200 })))
-      .toEqual({ seq: 9, ts: "2026-11-12T10:00:00.000Z", actor: "treasury", event: "claude.read", subject: "ap.read:a72f0ce87b064fea", fields: { source: "claude", model: "claude-sonnet-5-5", request_id: "req_1", cost_usd_micros: 4200 } });
+      .toEqual({ seq: 9, ts: "2026-11-12T10:00:00.000Z", actor: "treasury", event: "claude.read", subject: "ap.read:a72f0ce87b064fea", fields: { source: "claude", model: "claude-sonnet-5-5", request_id: "req_1", cost_usd_micros: 4200, in: 10, out: 0, ms: 900 } });
     expect(publicEvent(row("claude.fallback", { model: "claude-sonnet-5-5", input_sha256: "ab", note: "call failed: API 401", output: { iban: IBAN } })).fields).toEqual({ source: "fallback", model: "claude-sonnet-5-5" });
     expect(publicEvent(row("something.new", { iban: IBAN, status: "x" }))).toMatchObject({ event: "something.new", subject: null, fields: {} });
     // A field of the wrong shape (an object where text is expected) is left out, and a broken payload carries nothing.

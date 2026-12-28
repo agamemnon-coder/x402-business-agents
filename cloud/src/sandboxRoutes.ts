@@ -46,9 +46,9 @@ export interface SandboxRoute<C extends SandboxCtx> { method: "GET" | "POST"; pa
 export const GENERATE_MAX = 25;
 /**
  * How many practice invoices are read beside each other (24 Dec 2026): ten one by one, each waiting on Claude, took
- * minutes. Under the most Claude actions allowed at once across the pilots (./pilotReads.ts max_inflight).
+ * minutes. 28 Dec 2026: four, the most of one company at Claude at once (./pilotReads.ts PILOT_INFLIGHT_EACH); it was three.
  */
-export const GENERATE_LANES = 3;
+export const GENERATE_LANES = 4;
 /** How many packs of practice invoices one company can ask for an hour. */
 export const PACKS_PER_HOUR = 30;
 /** How many invoices one at a time (`at`) one company can ask for an hour: every invoice of as many packs. */
@@ -227,12 +227,20 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
           outcome.set(inv, { not: { key: inv.key, reason: refused.message.slice(0, 300), code: "refused" } });
         }
       };
-      await inLanes(batch, GENERATE_LANES, (inv) => (inv.scenario === "duplicate" ? batch.slice(0, batch.indexOf(inv)).filter((x) => x.supplier.name === inv.supplier.name) : []), one);
+      try {
+        await inLanes(batch, GENERATE_LANES, (inv) => (inv.scenario === "duplicate" ? batch.slice(0, batch.indexOf(inv)).filter((x) => x.supplier.name === inv.supplier.name) : []), one);
+      } catch (e) {
+        // The last of those filed one at a time may be the one that failed: what the others filed is still told.
+        if (b.at !== undefined) await engine.syncBeside().catch(() => undefined);
+        throw e;
+      }
       const all = batch.map((inv) => outcome.get(inv)!);
       const filed = all.flatMap((o) => ("filed" in o ? [o.filed] : [])), notFiled = all.flatMap((o) => ("not" in o ? [o.not] : []));
       if (!filed.length && notFiled.some((x) => x.code === "invoice_quota")) throw new PilotRefused(429, "invoice_quota", notFiled[0]!.reason);
       // The read model fed once for the batch (the books, the console, an AI reading how one stands).
-      if (filed.length) await engine.sync().catch(() => undefined);
+      // One at a time: not while others are still being read, so the fastest answers first; the last one feeds it for all.
+      if (b.at !== undefined) await engine.syncBeside().catch(() => undefined);
+      else if (filed.length) await engine.sync().catch(() => undefined);
       return json(201, { pack: b.pack, seed, test_money: true, filed, not_filed: notFiled });
     } },
     { method: "POST", path: "/v1/sandbox/practice-limit", summary: "A sandbox company only, the person who approves its payments (an owner, in a company with no CFO), after a fresh passkey check: from now on Purser pays a practice invoice it made itself, up to 500.00 EUR, without a signature, at the made-up bank only (src/policy/practiceAlone.ts). Every other invoice still needs Face ID. { on: false } switches it off. { state: on | off | own_limit, limit }: own_limit when the CFO signed a limit of their own, which stands.", need: "approve", run: async (c) => {
