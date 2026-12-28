@@ -119,9 +119,9 @@ async function liveView(o){
     ${/* After the last answer: until nothing more is waiting to be read, so the count at the end is the whole of it. */""}
     if(ended){if(n>=0&&n<200)return;if(n<0&&++late>3)return}await new Promise((ok)=>setTimeout(ok,n===200?0:Math.max(0,wait-(ten()-from))))}};
   ${/* Once a frame: the clocks, and the tokens running up to what is known. Nothing here makes the page lay out again but its own digits. */""}
-  const tick=()=>{if(shut)return;const now=ten(),s=all[focus];if(shown!==tokens){shown=calm?tokens:shown+Math.max(1,Math.ceil((tokens-shown)*.12));if(shown>tokens)shown=tokens;tok.textContent=num(shown)}
-    clock.textContent=secs((ended||(all.length&&all.every((y)=>y.done)?final:now))-began);if(s)for(const k in s.rows){const r=s.rows[k];if(r.run&&r.ms==null&&r.t)r.t.textContent=lw('sec',{n:secs(now-r.run)})}
-    for(const y of all)if(!y.done&&y.began)y.dot.classList.add('run');
+  const put=(n,v)=>{if(n.textContent!==v)n.textContent=v},tick=()=>{if(shut)return;const now=ten(),s=all[focus];if(shown!==tokens){shown=calm?tokens:shown+Math.max(1,Math.ceil((tokens-shown)*.12));if(shown>tokens)shown=tokens;put(tok,num(shown))}
+    put(clock,secs((ended||(all.length&&all.every((y)=>y.done)?final:now))-began));if(s)for(const k in s.rows){const r=s.rows[k];if(r.run&&r.ms==null&&r.t)put(r.t,lw('sec',{n:secs(now-r.run)}))}
+    for(const y of all)if(!y.done&&y.began&&!y.runs){y.runs=true;y.dot.classList.add('run')}
     ${/* On to the next paper once this one is judged and was seen; those that were done meanwhile go by quickly. */""}
     if(s&&s.done&&!ended){const left=all.findIndex((y,n)=>n>focus);if(now-since>(calm?0:state(s)==='stop'?1700:s.quick?420:900)&&left>=0){all[left].quick=!!all[left].done;go(left)}}
     raf=requestAnimationFrame(tick)};
