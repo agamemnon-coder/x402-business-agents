@@ -16,7 +16,7 @@ export const TRAPS = ["changed_iban", "lookalike", "duplicate", "inflated", "urg
 export const SANDBOX_MORE_WORDS = {
   en: {
     f_h: "Try to fool Purser", f_p: "Pick a trap. Purser makes the invoice and then has to find it.", changed_iban: "Another bank account", changed_iban_p: "A known supplier asks you to pay somewhere else.", lookalike: "Almost the same name", lookalike_p: "One letter is different.", duplicate: "The same invoice twice", duplicate_p: "With a new number on it.", inflated: "A total that is too high", inflated_p: "More than its lines add up to.", urgent_email: "A mail that pushes you", urgent_email_p: "Pay today, tell nobody.",
-    f_busy: "Purser is looking at it", f_got: "Caught. {why}", f_not: "Purser let this one through. Tell me, with the button Your pilot.", f_see: "See the invoice",
+    f_got: "Caught. {why}", f_not: "Purser let this one through. Tell me, with the button Your pilot.", f_see: "See the invoice",
     b_h: "What do you want to try?", b_p: "Pick one. Each takes a minute, and nothing you do here can cost money.", b_n: "{a} of {b} tried", b_done: "Tried",
     g_in: "Get invoices in", g_catch: "Catch what is wrong", g_pay: "Pay", g_rest: "Run it",
     x_ten: "Bring in a week of invoices", x_pdf: "Use a PDF of your own", x_type: "Type one yourself", x_ai: "Let your own AI make some", x_fix: "Correct what was read wrong", x_trap: "Try to fool Purser", x_why: "See why one was stopped", x_no: "Refuse an invoice", x_sign: "Sign a payment", x_alone: "Let Purser pay the small ones", x_stop: "Stop every payment, and start again", x_ask: "Ask Purser a question", x_books: "Look at your books and VAT", x_team: "Invite a colleague", x_agents: "Watch two AI agents bargain", x_rule: "Set your own rules",
@@ -27,7 +27,7 @@ export const SANDBOX_MORE_WORDS = {
   },
   nl: {
     f_h: "Probeer Purser te foppen", f_p: "Kies een valstrik. Purser maakt de factuur en moet hem daarna zelf vinden.", changed_iban: "Een ander rekeningnummer", changed_iban_p: "Een bekende leverancier vraagt om ergens anders te betalen.", lookalike: "Bijna dezelfde naam", lookalike_p: "Eén letter is anders.", duplicate: "Twee keer dezelfde factuur", duplicate_p: "Met een nieuw nummer erop.", inflated: "Een te hoog totaal", inflated_p: "Meer dan de regels samen.", urgent_email: "Een mail die pusht", urgent_email_p: "Betaal vandaag, vertel het niemand.",
-    f_busy: "Purser kijkt ernaar", f_got: "Gevonden. {why}", f_not: "Purser liet deze door. Vertel het me, met de knop Jouw pilot.", f_see: "Bekijk de factuur",
+    f_got: "Gevonden. {why}", f_not: "Purser liet deze door. Vertel het me, met de knop Jouw pilot.", f_see: "Bekijk de factuur",
     b_h: "Wat wil je proberen?", b_p: "Kies er een. Elk kost een minuut, en niets wat je hier doet kan geld kosten.", b_n: "{a} van {b} geprobeerd", b_done: "Geprobeerd",
     g_in: "Facturen binnenhalen", g_catch: "Vangen wat niet klopt", g_pay: "Betalen", g_rest: "Ermee werken",
     x_ten: "Haal een week facturen binnen", x_pdf: "Gebruik een eigen pdf", x_type: "Typ er zelf een", x_ai: "Laat je eigen AI er maken", x_fix: "Verbeter wat verkeerd gelezen is", x_trap: "Probeer Purser te foppen", x_why: "Zie waarom er een is tegengehouden", x_no: "Weiger een factuur", x_sign: "Teken een betaling", x_alone: "Laat Purser de kleine betalen", x_stop: "Stop elke betaling, en start weer", x_ask: "Stel Purser een vraag", x_books: "Bekijk je boeken en btw", x_team: "Nodig een collega uit", x_agents: "Zie twee AI-agenten onderhandelen", x_rule: "Stel je eigen regels in",
@@ -103,9 +103,8 @@ ${/* A trap as a card: the drawing, its name, one line. */""}
 function trapTile(k,act){const b=el('button','sm-t',[sheetArt(k),el('b','',smw(k)),el('span','',smw(k+'_p'))]);b.type='button';b.id='sm-'+k;b.onclick=act;return b}
 function trapCard(after){
   const said=el('div','sm-said');said.setAttribute('role','status');const all=[];
-  const g=el('div','sm-traps',` + json(TRAPS) + String.raw`.map((k)=>{const b=trapTile(k,async()=>{for(const x of all)x.disabled=true;said.replaceChildren(el('p','wl-w',[el('i','wl-dot'),smw('f_busy')]));
-      try{const r=await api('/v1/sandbox/generate',{method:'POST',body:{pack:'fraud_week',n:1,trap:k}});await smSync();engineStale();
-        const f=r.filed.at(-1);if(!f)throw new Error(r.not_filed[0]?r.not_filed[0].reason:smw('f_not'));const stopped=!!(f.invoice&&!f.invoice.payable);
+  const g=el('div','sm-traps',` + json(TRAPS) + String.raw`.map((k)=>{const b=trapTile(k,async()=>{for(const x of all)x.disabled=true;said.replaceChildren();
+      try{let f=null,bad=null;await liveMake({pack:'fraud_week',n:1,trap:k},{done:async(rs)=>{engineStale();const l=rs.at(-1);if(l&&l.answer)f=l.answer;else bad=l&&l.error}});if(!f)throw bad||new Error(smw('f_not'));const stopped=!!(f.invoice&&!f.invoice.payable);
         const a=f.invoice?el('a','btn primary',[smw('f_see'),ic('arrow-right')]):null;if(a)a.href='#/invoices/'+encodeURIComponent(f.invoice.id);
         said.replaceChildren(note(stopped?smw('f_got',{why:heldWhy({status:f.invoice.status,findings:f.invoice.findings.map((code)=>({code}))})+'.'}):smw('f_not'),stopped?'ok':'warn'),...(a?[el('div','row2',[a])]:[]));after()}
       catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{for(const x of all)x.disabled=false}});all.push(b);return b}));

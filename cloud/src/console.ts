@@ -2068,11 +2068,9 @@ async function sandboxView(){
   const pack=pickOne(stw('pick'),'cards',['mixed','fraud_week','month_end'].map((v)=>({v,art:sheetArt(v),h:stw(v),p:stw(v+'_p')})),'mixed');
   const n=pickOne(stw('many'),'gp-n',['5','10','25'].map((v)=>({v,h:v})),'10');
   const gen=btn(t('cs.sbx.generate'),'primary','sparkles');gen.id='sb-gen';
-  gen.onclick=async()=>{gen.disabled=true;genSaid.replaceChildren(el('p','wl-w',[el('i','wl-dot'),wlw('s_get_w')]));
-    try{const r=await api('/v1/sandbox/generate',{method:'POST',body:{pack:pack.value(),n:Number(n.value())}});
-      await smSync();engineStale();
+  gen.onclick=async()=>{gen.disabled=true;genSaid.replaceChildren();
+    try{let r={filed:[],not_filed:[]};await liveMake({pack:pack.value(),n:Number(n.value())},{stay:true,done:async(rs)=>{r={filed:rs.filter((x)=>x.answer).map((x)=>x.answer),not_filed:rs.filter((x)=>x.error).map((x)=>({reason:x.error.message}))};engineStale();recount();readClaude()},go:{to:'#/invoices'}});if(!live())return;
       const held=r.filed.filter((f)=>f.invoice&&!f.invoice.payable).length;
-      recount();readClaude();
       const first=await engineStatus().then((x)=>x&&x.practice_first,()=>null);
       genSaid.replaceChildren(note(t('cs.sbx.generated',{n:String(r.filed.length),held:String(held)}),'ok'),first?firstLink(first):seeLink(),...[filedRows(r.filed)].filter(Boolean),...(r.not_filed.length?[note(r.not_filed[0].reason,'bad')]:[]))}
     catch(e){if(!(e instanceof Expired))genSaid.replaceChildren(note(e.message,'bad'))}finally{gen.disabled=false}};

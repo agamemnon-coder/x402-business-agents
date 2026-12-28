@@ -101,7 +101,8 @@ try {
     ok((await page.locator(".hu-steps li").count()) === 5 && (await page.locator(".hu-steps li.done").count()) === 1, "five steps by name, the done one ticked");
     // Pressed again after an answer that was lost, or while it is still on its way elsewhere: the same invoice, never a second.
     const count = async () => (await page.evaluate("api('/v1/engine/invoices').then((r)=>r.items.length)")) as number;
-    await page.route("**/v1/sandbox/generate", async (r) => { await r.fetch(); await r.abort(); }, { times: 1 }); await page.click("#wl-held-in"); await page.waitForSelector("#wl-now .note-bad"); await page.click("#wl-held-in"); await page.waitForSelector("a#wl-held", { timeout: 30_000 });
+    let lost = false; await page.route("**/v1/sandbox/generate", async (r) => { if (lost || !/"at":/.test(r.request().postData() ?? "")) return r.fallback(); lost = true; await r.fetch(); await r.abort(); });
+    await page.click("#wl-held-in"); await page.waitForSelector("dialog.lvs.end .lv-go"); ok(/did not come in|did not work/.test(await page.innerText("dialog.lvs")), "a lost answer is said on the stage"); await page.click("dialog.lvs .lv-go"); await page.click("#wl-held-in"); await page.waitForSelector("a#wl-held", { timeout: 30_000 });
     ok(await count() === 2, "an answer that was lost costs no second invoice");
     // Skipped is not done: no tick, still in the list, and the end does not say it was seen.
     for (const k of ["held", "sign", "small", "own"]) { await page.waitForSelector(`#wl-${k}-step.now`, { state: "attached" }); await page.click("#wl-skip1"); }

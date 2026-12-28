@@ -13,7 +13,7 @@ export const PORTAL_BUDGET = {
     // 27 December 2026, the pilot's own screens (the owner: a tour after the film, the first steps by name, a page to say what is
     // wrong, more to try in the Sandbox): they share one file with the pilot's card and its words, which each of them counts whole.
     // None of it is in the first script, which became smaller the same day. airwallexView: no sandbox company opens it.
-    welcomeView: 9_500, sandboxView: 14_400, airwallexView: 13_500,
+    welcomeView: 9_500, sandboxView: 14_800, liveView: 10_500, airwallexView: 13_500,
     agentsView: 32_500, booksView: 23_000, connectionsView: 21_500,
     // 25 December 2026, after the joins: Home was 48,000 and is 89 bytes over it. Settings (was 29,000) lists the laptops
     // now, and a person whose passkey goes sees which of their keys still work.
@@ -41,7 +41,7 @@ export const PORTAL_BUDGET = {
     recordsView: 17_000,
     // The film of the opening (its own file: it is not in the first script).
     // 28 December 2026: three screens and one invoice in the page's own elements; the drawing with WebGL went (was 24,500).
-    openingView: 24_500,
+    openingView: 9_500,
   } as Readonly<Record<string, number>>,
   /** Requests for the portal's own files on a first visit, up to the first screen standing: the page, the look, the shell, its files. */
   requests: 7,

@@ -23,7 +23,7 @@ export const WELCOME_WORDS = {
     n: "Step {a} of {b}", line_h: "Your first steps", line_go: "See the next step", line_b: "To your first steps", back: "Back to your first steps",
     s_time: "What do invoices cost you now?", s_time_p: "Two answers, and your report shows the hours Purser saves you.",
     q_n: "How many invoices do you get?", q_h: "How many hours do they take?", q_week: "a week", q_month: "a month", q_go: "Show what it saves me", q_keep: "Save my answers", q_skip: "Skip this", q_ask: "See what it saves me", q_bad: "Fill in both numbers.", q_change: "Change the answers",
-    s_get_h: "Bring in your first invoice.", at_most: "At most {max}", over: "Above {max}", s_get_p: "One small practice invoice. Claude reads it, and Purser's own code checks every number.", s_get_np: "One small practice invoice. Purser reads it and checks every number.", s_get_b: "Bring it in", s_get_w: "Reading and checking",
+    s_get_h: "Bring in your first invoice.", at_most: "At most {max}", over: "Above {max}", s_get_p: "One small practice invoice. Claude reads it, and Purser's own code checks every number.", s_get_np: "One small practice invoice. Purser reads it and checks every number.", s_get_b: "Bring it in",
     s_small: "Let Purser pay the small ones.", s_small_p: "{n} invoices of at most {max}. Switch it on once with your passkey, and Purser pays them itself.", s_small_b: "Switch on and pay {n}", s_small_b1: "Switch on and pay it", s_left_fx: "Not paid by Purser itself: {n}. Paying takes a currency exchange, so it waits for your Face ID.", s_left: "Not paid by Purser itself: {n}. It waits for your Face ID.",
     s_held: "Purser stopped it.", s_held_p: "{why}. Nothing is paid while it is stopped.", s_held_b: "See what to do",
     s_sign: "This one waits for you.", s_sign_p: "It is above {max}. You sign for this exact amount to this exact account.", s_sign_b: "Open and sign",
@@ -51,7 +51,7 @@ export const WELCOME_WORDS = {
     n: "Stap {a} van {b}", line_h: "Je eerste stappen", line_go: "Bekijk de volgende stap", line_b: "Naar je eerste stappen", back: "Terug naar je eerste stappen",
     s_time: "Wat kosten facturen je nu?", s_time_p: "Twee antwoorden, en je rapport laat zien hoeveel uur Purser je scheelt.",
     q_n: "Hoeveel facturen krijg je?", q_h: "Hoeveel uur kosten ze?", q_week: "per week", q_month: "per maand", q_go: "Laat zien wat het scheelt", q_keep: "Bewaar mijn antwoorden", q_skip: "Sla dit over", q_ask: "Bekijk wat het scheelt", q_bad: "Vul beide getallen in.", q_change: "Antwoorden wijzigen",
-    s_get_h: "Haal je eerste factuur op.", at_most: "Hoogstens {max}", over: "Boven {max}", s_get_p: "Eén kleine oefenfactuur. Claude leest hem en de code van Purser controleert elk nummer.", s_get_np: "Eén kleine oefenfactuur. Purser leest hem en controleert elk nummer.", s_get_b: "Haal hem op", s_get_w: "Lezen en controleren",
+    s_get_h: "Haal je eerste factuur op.", at_most: "Hoogstens {max}", over: "Boven {max}", s_get_p: "Eén kleine oefenfactuur. Claude leest hem en de code van Purser controleert elk nummer.", s_get_np: "Eén kleine oefenfactuur. Purser leest hem en controleert elk nummer.", s_get_b: "Haal hem op",
     s_small: "Laat Purser de kleine betalen.", s_small_p: "{n} facturen van hoogstens {max}. Zet het één keer aan met je passkey, en Purser betaalt ze zelf.", s_small_b: "Aanzetten en {n} betalen", s_small_b1: "Aanzetten en betalen", s_left_fx: "Niet door Purser zelf betaald: {n}. Hiervoor moet valuta worden gewisseld, dus dit wacht op je Face ID.", s_left: "Niet door Purser zelf betaald: {n}. Dit wacht op je Face ID.",
     s_held: "Purser hield hem tegen.", s_held_p: "{why}. Er wordt niets betaald zolang hij stilstaat.", s_held_b: "Bekijk wat je moet doen",
     s_sign: "Deze wacht op jou.", s_sign_p: "Het bedrag is hoger dan {max}. Jij tekent voor precies dit bedrag en precies deze rekening.", s_sign_b: "Openen en tekenen",
@@ -253,16 +253,14 @@ async function welcomeView(){
       box.replaceChildren(f);x.focus()};return box};
   ${/* A step on the stage: the paper of an invoice, or the empty form the next one comes in on. */""}
   const on=(i,as,o)=>({sheet:sgSheet(i,{as,to:to(),...o}),id:i?i.id+(as==='alone'?' paid':''):'new'});
-  ${/* One practice invoice, when the person asks for it: k names the button, body says which. It is read and checked while the paper waits. */""}
+  ${/* One practice invoice, when the person asks for it: k names the button, body says which. Purser is seen at work on it (./consoleLive.ts), and the next step is drawn behind that. */""}
   const bring=(k,word,body)=>{if(!works())return {kids:[p(wlw('w_look_p'))]};const b=sgGo(wlw(word),null,'wl-'+k);
-    b.onclick=async()=>{b.disabled=true;b.firstChild.textContent=wlw('s_get_w');st.out.replaceChildren(el('span','vh',wlw('s_get_w')));st.busy(true);
+    b.onclick=async()=>{b.disabled=true;st.out.replaceChildren();let i=null;
       ${/* The seed is the step's own, with how many there were: pressed again after an answer that was lost, or in another tab, it is the same invoice and none comes twice. */""}
-      try{const n=D.items.length,has=await api('/v1/engine/invoices');if((has.items||[]).length>n){if(k==='get')fresh=has.items[0].id;return await draw(true)}
-        const r=await api('/v1/sandbox/generate',{method:'POST',body:{pack:'mixed',n:1,seed:'step-'+k+'-'+n+'-'+S.slug.slice(0,40),...body}});if(!r.filed.length)throw new Error(r.not_filed.length?r.not_filed[0].reason:t('cs.state.retry'));if(!live())return;
-        const id=r.filed[0].invoice.id;if(!S.via)await engineCall('/v1/engine/sync',{method:'POST'}).catch(()=>null);if(k==='get')fresh=id;await draw(true);
+      try{await liveMake({pack:'mixed',n:1,seed:'step-'+k+'-'+D.items.length+'-'+S.slug.slice(0,40),...body},{done:async(rs)=>{const r=rs.filter((x)=>x.answer&&x.answer.invoice).at(-1);if(!r||!live())return;const id=r.answer.invoice.id;if(k==='get')fresh=id;await draw(true);i=D.items.find((x)=>x.id===id)}});
         ${/* It came in and is not what the step needs (a check stopped it): said, with the way to it. */""}
-        const i=D.items.find((x)=>x.id===id);if(live()&&i&&(k==='small-in'&&!wlSmall(i)||k==='sign-in'&&!wlBig(i))){const a=el('a','',wlw('s_odd_b'));a.href=page(i);st.out.replaceChildren(el('p','',[wlw('s_odd',{why:heldWhy(i)})+' ',a]))}}
-      catch(x){b.disabled=false;b.firstChild.textContent=wlw(word);fail(x)}finally{st.busy(false)}};return {go:b}};
+        if(live()&&i&&(k==='small-in'&&!wlSmall(i)||k==='sign-in'&&!wlBig(i))){const a=el('a','',wlw('s_odd_b'));a.href=page(i);st.out.replaceChildren(el('p','',[wlw('s_odd',{why:heldWhy(i)})+' ',a]))}}
+      catch(x){fail(x)}finally{b.disabled=false}};return {go:b}};
   ${/* Each step: its heading, what stands under it, its one button and the paper beside it. */""}
   const STEP={
     own(){const xs=D.items.filter(wlOwn),i=xs.find((x)=>x.id===wlMarks().own_id)||xs.find(ownSays)||xs[0];
