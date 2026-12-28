@@ -124,7 +124,7 @@ describe("two made-up people in a local copy, followed everywhere", () => {
     // Only an owner makes keys: none is this person's, and the owner's own copy names the one they made.
     expect(d.keys_made).toEqual([]);
     expect(ok(await c.req("GET", "/v1/me/data", { key: A.session })).json.keys_made).toEqual(expect.arrayContaining([expect.objectContaining({ name: "laptop of someone else at your company", revoked_at: null })]));
-    expect(d.messages).toEqual([{ text: `The approve page is clear. ${EMP}`, at: expect.any(String) }]);
+    expect(d.messages).toEqual([{ text: `The approve page is clear. ${EMP}`, at: expect.any(String), answers: [] }]);
     expect(JSON.stringify(d)).not.toMatch(/anarius|secret|endpoint|p256dh/);
   });
 

@@ -152,7 +152,7 @@ async function namedElsewhere(db: TenantDb, userId: string, user: { display_name
 
 /** The feedback that is a person's: sent signed in, or with a key they made (never a supplier's or another key with a purpose). */
 const sentBy = (column: "by_actor" | "by_user"): string => `tenant_id = ? AND (${column} = ? OR ${column} IN (SELECT id FROM api_keys WHERE tenant_id = ? AND created_by_user = ? AND purpose IS NULL))`;
-const OWN_FEEDBACK = sentBy("by_actor");
+export const OWN_FEEDBACK = sentBy("by_actor");
 /** Their requests at the end of a pilot, and a note's copy that waits there (./pilotNext.ts), by the same rule. */
 export const OWN_PILOT_ASKS = sentBy("by_user");
 export const ownFeedback = (tenantId: string, userId: string): SqlValue[] => [tenantId, userId, tenantId, userId];
@@ -214,6 +214,8 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
       // The devices they get "a payment waits" on (22 Dec 2026): before, they stayed after the erasure.
       db.delete("headless_push_subs", { user_id: userId }),
       // The notes they sent Purser about the pilot, in their own words, under their id or a key they made (24 Dec 2026: before, they stayed).
+      // And what Purser answered under them (./noteAnswers.ts), first: it is found by those notes.
+      { sql: `DELETE FROM note_answers WHERE tenant_id = ? AND note_id IN (SELECT id FROM pilot_feedback WHERE tenant_id = ? AND ${OWN_FEEDBACK})`, params: [tenantId, tenantId, ...ownFeedback(tenantId, userId)] },
       { sql: `DELETE FROM pilot_feedback WHERE ${OWN_FEEDBACK}`, params: ownFeedback(tenantId, userId) },
       // How they asked to be reached at the end of a pilot, and their words (24 Dec 2026). The bare row stays: the request
       // is the company's, and without it the closing day would jump back to one already past (./pilotEnd.ts closeDays).
@@ -288,6 +290,7 @@ export async function personalDataOf(sql: Sql, tenantId: string, userId: string,
   const devices = await db.select<{ id: string; created_at: string; removed_at: string | null }>("headless_push_subs", { user_id: userId }, { order: ["created_at"] });
   const keys = await db.select<{ id: string; name: string; scopes: string; created_at: string; revoked_at: string | null; last_used_at: string | null }>("api_keys", { created_by_user: userId }, { order: ["created_at"] });
   const notes = await sql.all<{ id: string; text: string; at: string }>(`SELECT id, text, at FROM pilot_feedback WHERE ${OWN_FEEDBACK} ORDER BY at`, ownFeedback(tenantId, userId));
+  const answers = notes.length ? await sql.all<{ note_id: string; text: string; at: string }>("SELECT note_id, text, at FROM note_answers WHERE tenant_id = ? AND note_id IN (SELECT value FROM json_each(?)) ORDER BY at", [tenantId, JSON.stringify(notes.map((n) => n.id))]) : [];
   await baselineTable(sql);
   const usual = await sql.first<{ made_at: string; baseline_json: string }>("SELECT made_at, baseline_json FROM guard_baselines WHERE tenant_id = ? AND who = ?", [tenantId, userId]);
   const events = await db.select<{ at: string; kind: string; detail_json: string }>("security_events", { actor: userId }, { order: ["at"], desc: true, limit: OWN_EVENTS_MAX });
@@ -305,7 +308,7 @@ export async function personalDataOf(sql: Sql, tenantId: string, userId: string,
     alert_addresses_not_opened: targets.unchecked,
     push_devices: devices.map((r) => ({ id: r.id, created_at: r.created_at, removed_at: r.removed_at })),
     api_keys_made: keys.map((k) => ({ id: k.id, name: k.name, scopes: k.scopes, created_at: k.created_at, revoked_at: k.revoked_at, last_used_at: k.last_used_at })),
-    feedback_sent: notes.map((n) => ({ id: n.id, text: n.text, at: n.at })),
+    feedback_sent: notes.map((n) => ({ id: n.id, text: n.text, at: n.at, answers: answers.filter((a) => a.note_id === n.id).map((a) => ({ text: a.text, at: a.at })) })),
     // Their usual hours, countries, kinds of act and class of amount, as Sentinel Guard counts them (./guardBaselines.ts).
     usual_way: usual ? { made_at: usual.made_at, days_counted: BASELINE_DAYS, counts: usual.baseline_json } : null,
     security_events: events.map((e) => ({ at: e.at, kind: e.kind, detail: e.detail_json })),

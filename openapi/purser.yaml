@@ -3546,7 +3546,7 @@ paths:
       operationId: listFeedback
       tags:
         - Company
-      summary: "The notes this company sent (the pilot desk's My reports): newest first, at most 50: id, the text (its kind and page in front) and when. This company's only."
+      summary: "The notes this company sent (the pilot desk's My reports): newest first, at most 50 and every one that was answered: id, the text (its kind and page in front), when, and answers (what Purser's owner answered, each with when; ./noteAnswers.ts). answered_at: when a note of the person who asks was last answered, or null. This company's only."
       security:
         - bearer:
             - read
@@ -3621,7 +3621,41 @@ paths:
       operationId: getV1AdminFeedback
       tags:
         - Platform
-      summary: "For the platform operator: the pilot users' feedback, newest first (at most 200): company (its id and name), who sent it (an id), the text and when."
+      summary: "For the platform operator: the pilot users' feedback, newest first (at most 200): company (its id and name), who sent it (an id), the text, when, whether somebody there can still read an answer (open), and the answers: the words, by whom, when and what became of the mail that said so (sent: the mail service took it; no_address, no_access, no_provider, not_sent; null: not known)."
+      security:
+        - platformAdmin: []
+      x-purser-needs: platform
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/admin/tenants/{id}/feedback/{note}/answer":
+    post:
+      operationId: postV1AdminTenantsByIdFeedbackByNoteAnswer
+      tags:
+        - Platform
+      summary: "For the platform operator: an answer under one note of a pilot company: { text }, at most 2000 characters, shown as text. The company reads it under its own note (GET /v1/feedback); whoever sent the note gets one e-mail where an address is on record and they still have access: that there is an answer and where, never a word of it. A note that waited for an answer (GET /v1/admin/pilot/ends) no longer waits. At most 3 under one note (409 answers_full); 409 same_answer, not_a_note, company_closed or demo_company; 404 when this company has no such note. Answers { n, at, by, text, mail }."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: note
+          in: path
+          required: true
+          schema:
+            type: string
       security:
         - platformAdmin: []
       x-purser-needs: platform
@@ -12402,7 +12436,7 @@ paths:
       operationId: getHome
       tags:
         - Company
-      summary: "The console's first screen, from the company's own rows: `weeks` (eight, each week's Monday: payments an agent made within its limits, `alone` (`alone_invoices`: those that paid an invoice, not a purchase on a card), and those a person had to sign, `signed`, with integer cents) and `totals` in the currency most payments used (`other_currencies` names the rest); `held` (invoices of those weeks the checks held for a person: total, waiting now, paid later, and by reason: a finding's code); `terms` (the SHA-256 of the exact terms each waiting invoice's payment asks to sign); `stands` (where a payment somebody decided on stands, by invoice: signed, alone (Purser pays it within the limit, nobody signed), no_channel (signed, held until the approver lets it go), guard (held by Sentinel Guard), blocked (stopped after the decision, by the check in `stopped_by`), running (on its way) or unfinished; a line of a batch stands where its batch does; an invoice not in it still needs its signature); `paid` (the last five payments: settled says the bank confirmed it, signatures is passkey, or passkey,pq when a post-quantum signature over the same terms is in the audit log). Reads only."
+      summary: "The console's first screen, from the company's own rows: `weeks` (eight, each week's Monday: payments an agent made within its limits, `alone` (`alone_invoices`: those that paid an invoice, not a purchase on a card), and those a person had to sign, `signed`, with integer cents) and `totals` in the currency most payments used (`other_currencies` names the rest); `held` (invoices of those weeks the checks held for a person: total, waiting now, paid later, and by reason: a finding's code); `terms` (the SHA-256 of the exact terms each waiting invoice's payment asks to sign); `stands` (where a payment somebody decided on stands, by invoice: signed, alone (Purser pays it within the limit, nobody signed), no_channel (signed, held until the approver lets it go), guard (held by Sentinel Guard), blocked (stopped after the decision, by the check in `stopped_by`), running (on its way) or unfinished; a line of a batch stands where its batch does; an invoice not in it still needs its signature); `paid` (the last five payments: settled says the bank confirmed it, signatures is passkey, or passkey,pq when a post-quantum signature over the same terms is in the audit log); `answered_at` (when a note the signed-in person sent Purser was last answered, or null; GET /v1/feedback has the words). Reads only."
       security:
         - bearer:
             - read

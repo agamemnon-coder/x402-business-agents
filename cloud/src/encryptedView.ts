@@ -49,7 +49,7 @@ export const STAYS_READABLE = {
   contacts: ["supplier_contacts", "callback_tasks"],
   agreement: ["pilot_agreement"],
   agents: ["disputes", "dispute_decisions", "inbox", "ai_provenance", "world_events"],
-  notes: ["approvals", "ap_duplicate_clearances", "ap_hold_clearances", "headless_quarantine", "legal_holds", "pilot_feedback"],
+  notes: ["approvals", "ap_duplicate_clearances", "ap_hold_clearances", "headless_quarantine", "legal_holds", "pilot_feedback", "note_answers"],
   file_names: ["documents", "cloud_blobs", "sealed_files", "ap_documents"],
   answers: ["idempotency_keys", "pending_changes", "pilot_five_reports"],
   test_bank: ["do_state"],
