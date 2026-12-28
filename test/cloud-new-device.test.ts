@@ -52,7 +52,8 @@ describe("a sign-in from somewhere new", () => {
     expect(JSON.parse(one!.detail_json)).toMatchObject({ person: ann.id, browser: "Chrome", country: "BR" });
     const told = mails.filter((m) => m.subject.includes("not used before"));
     expect(told.map((m) => m.to).sort()).toEqual(["ann@acme.example", "first@acme.example"]);
-    for (const m of told) expect(m.text).not.toMatch(/https?:|203\.0\.113|Windows|140/);
+    // Without the person's own id: it is random, and one of them ended in the browser's version (140).
+    for (const m of told) expect(m.text.replaceAll(ann.id, "")).not.toMatch(/https?:|203\.0\.113|Windows|140/);
     // The next sign-in from there is known; a new browser at home is another first.
     later(DAY); await at(AWAY);
     expect(await events()).toHaveLength(1);
