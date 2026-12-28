@@ -2865,7 +2865,7 @@ async function route(anew){
     ${/* The first minute's film is asked for as the first steps open, where it has not been played (./consoleOpening.ts). */""}
     if(path==='/welcome'&&S.via==='starter'&&!wlMarks().opened)pwFilm('openingView').catch(()=>{});
     ${/* The stage where Purser is seen at work (./consoleLive.ts): there before somebody presses. */""}
-    if((path==='/welcome'||path==='/sandbox')&&inSandbox(ME))pwFilm('liveView').catch(()=>{});
+    if(['/welcome','/sandbox','/own'].includes(path)&&inSandbox(ME))pwFilm('liveView').catch(()=>{});
     const m=/^\/invoices\/([^/]+)(?:\/([a-z]{1,12}))?$/.exec(path);
     if(m){await invoiceView(decodeURIComponent(m[1]),m[2]);FAST.near.clear();return navCountOnce()}
     const sp=/^\/suppliers\/([^/]+)$/.exec(path);

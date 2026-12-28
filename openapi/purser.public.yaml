@@ -9226,7 +9226,7 @@ paths:
       operationId: listEngineEvents
       tags:
         - Engine (payments)
-      summary: "What the engine did, oldest first: ?after=<seq>&limit=<1 to 200>; { items, next }, where next is the seq to ask after. An event carries a short list of fields, never a bank account. 429 slow_down with retry_ms past 2 reads a second per company."
+      summary: "What the engine did, oldest first: ?after=<seq>&limit=<1 to 200>; { items, next }, where next is the seq to ask after. ?after=now: no items, only where to begin, for a page that follows what it is about to ask for. An event carries a short list of fields, never a bank account. 429 slow_down with retry_ms past 2 reads a second per company."
       security:
         - bearer:
             - read

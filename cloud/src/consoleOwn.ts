@@ -8,8 +8,7 @@
 //                   (ownBody). With it on record the file itself goes, the way it always did (POST /v1/engine/documents).
 //   ownView()       #/own: that, on a page of its own. ownInvoiceCard(): the way to it on the Sandbox page.
 //   ownEnd(i)       how it ended: it waits for you, or Purser stopped it. Only what the engine answered.
-//   ownRun(o)       the running part, in one place: the live stage (./consoleLive.ts liveRun) where it is there, else this
-//                   page's own plain one.
+//   ownRun(o)       the running part, in one place: Purser seen at work on it (./consoleLive.ts liveRun).
 //
 // The file is read in the sandboxed frame (./ownRead.ts). It does not leave this device in a test, and neither do its words,
 // its supplier, its number or its account: nothing below puts them in a request (test/own-read.test.ts, test/browser/own-invoice.check.ts).
@@ -101,9 +100,8 @@ function ownDoc(pick,said){
   window.addEventListener('message',on);
   return {el:box,async take(file,only){name.textContent=String(file.name||'').slice(0,120);box.classList.add('taken');if(only){wait.lastChild.textContent=owi('s_later');return}t0=setTimeout(()=>answer(ownTake({failed:'read'})),17000);buf=await file.arrayBuffer().catch(()=>null);if(!buf)return answer(ownTake({failed:'read'}));send()},
     mark(k){if(sent)post({type:'mark',k,label:k==='hidden'?owi('hid_l'):''})}}}
-${/* The running part, in one place. Where the live stage is there (./consoleLive.ts), it draws; else the paper stands with a line going over it until the answer is in. */""}
-async function ownRun(o){if(typeof liveRun==='function')return liveRun(o);
-  o.box.replaceChildren(...o.items.map((x)=>sgSheet(x.sheet,{})));const out=[];for(const x of o.items)out.push(await o.file(x));return o.done(out)}
+${/* The running part, in one place: Purser seen at work (./consoleLive.ts). The paper is what was sent; the events are followed from just before it. */""}
+const ownRun=(o)=>liveRun({plan:async()=>({items:o.items.map((x)=>x.sheet),next:(await api('/v1/engine/events?after=now').catch((e)=>{if(e instanceof Expired)throw e;return {next:null}})).next}),file:o.file,done:o.done});
 ${/* How it ended, from the engine's answer. i: the invoice. */""}
 function ownEnd(i,to){
   const hid=wlHeld(i)&&(i.findings||[]).some((f)=>f&&f.code==='hidden_text'&&f.level==='review'),fresh=i.status==='needs_vendor',held=!fresh&&wlHeld(i),signs=S.via==='starter'||!!(ME&&ME.approves)||((ME&&ME.scopes)||[]).includes('approve'),stop=hid||held;
