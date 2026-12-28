@@ -101,6 +101,7 @@ export const BROWSER_STORAGE: readonly { keys: readonly string[]; store: string;
   { keys: ["purser.cloud.wg.*", "purser.cloud.rest"], store: "localStorage", what: "how your Home page is laid out, on this device only" },
   { keys: ["purser.cloud.steps.*"], store: "localStorage", what: "the first steps you took in a test company, on this device only" },
   { keys: ["purser.cloud.news.*"], store: "localStorage", what: "the day of the newest update you were told about, on this device only" },
+  { keys: ["purser.cloud.answered.*"], store: "localStorage", what: "when the last answer to a note of yours that you opened was written, on this device only" },
   { keys: ["kit11.view", "kit11.runner", "kit11.runner.offer", "kit11.seq"], store: "localStorage", what: "the approval page's keys on the approver's phone" },
   { keys: ["purser.try", "purser.negotiate*", "purser.filed", "purser.read", "purser.present*", "purser.calls", "purser.stage.*", "purser.tour", "purser-try-tour-seen", "purser-try-ops", "purser.try.second"], store: "sessionStorage and localStorage", what: "the demo's progress and its tour" },
   // 27 Dec 2026: "Do not count my visits" on /cookies (src/business/pilotRequest.ts NO_COUNT_KEY).
