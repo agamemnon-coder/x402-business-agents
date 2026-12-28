@@ -40,11 +40,11 @@ function sgSheet(i,o){o=o||{};const as=o.as||'',fine=!!i&&!['','stop'].includes(
   if(i)p.setAttribute('aria-label',sgw('inv').toLowerCase()+', '+name);return p}
 ${/** The same as one slip of paper: who, how much and what became of it. */""}
 const sgSlip=(i,as)=>el('div','iv iv-r',[el('div','',[el('span','',String(i.vendor||i.id)),el('b','num',maI(i))]),sgState(as)]);
-${/** The stage. show(o) puts a screen on it: h (heading), kids (under it), go (the one button), dots with says (how far), quiet (the one link), sheet with id (the paper; the same id does not fall again), bad (red). busy(v): Purser is reading. */""}
+${/** The stage. show(o) puts a screen on it: h (heading), kids (under it), go (the one button), dots with says (how far), quiet (the one link), sheet with id (the paper; the same id does not fall again, and the same node is left where it is), bad (red). busy(v): Purser is reading. */""}
 function sgStage(cls){
   const said=el('div','sg-in'),out=el('div','sg-out'),bar=el('div','sg-bar'),hold=el('div','sg-p'),text=el('div','sg-t',[said,out,bar]),box=el('section','sg'+(cls?' '+cls:''),[text,el('div','sg-w',hold)]);let was='';out.setAttribute('role','status');
   const again=(e)=>{e.classList.remove('in');void e.offsetWidth;e.classList.add('in')};
-  const paper=(node,id)=>{hold.replaceChildren(node);if(id===was)return;was=id;again(hold)};
+  const paper=(node,id)=>{if(hold.firstChild!==node||hold.childNodes.length>1)hold.replaceChildren(node);if(id===was)return;was=id;again(hold)};
   return {el:box,text,out,paper,busy(v){box.classList.toggle('busy',v)},
     show(o){const h=el('h1','',o.h);h.tabIndex=-1;said.replaceChildren(...[o.top,h,...(o.kids||[])].filter(Boolean));out.replaceChildren();box.classList.toggle('bad',!!o.bad);
       const dots=o.dots?el('div','sg-d',[el('span','',o.dots.map((k)=>el('i',k))),el('span','sg-says',o.says)]):null;if(dots)dots.firstChild.setAttribute('aria-hidden','true');

@@ -93,7 +93,9 @@ it gets a new version number, the company signs that version, and you record it:
 ## What stays open
 
 Making the company, its keys and its people; practice invoices (`POST /v1/sandbox/generate`), invoices
-marked as made up (`POST /v1/sandbox/invoices` with `made_up`) and the made-up mailbox;
+marked as made up (`POST /v1/sandbox/invoices` with `made_up`) and the made-up mailbox; a test of an invoice of their own
+(`#/own`), which reads the PDF on their device and sends four values with a made-up supplier and a test account, never the
+file, the supplier's name, the number or the account;
 the pilot programme's practice invoices; reading and exporting everything already there; paying, rejecting and
 cancelling what is already in. An ask that names an invoice already here, or that brings none (a limit, a rule, the
 emergency stop), is taken too.

@@ -167,20 +167,20 @@ try {
   ok(await page.locator("#wl-lane-pays .wl-why.ok").count() === 1, `the small one is paid without a signature (${(await page.innerText("#wl-lane-pays")).replace(/\s+/g, " ")})`);
   ok(/up to €500/.test(await page.innerText("#wl-lane-pays")) && /Everything else/.test(await page.innerText("#wl-lane-sign")), "after the switch, the page says Purser pays up to the limit");
   await look(page, "10-small-paid", true);
-  // The last step. No agreement on record: it says why, and there is nothing to upload.
+  // The last step (cloud/src/consoleOwn.ts; its own walk is own-invoice.check.ts). No agreement on record: a test, and it says so.
   const words = async (sel: string) => (await page.innerText(sel)).replace(/\s+/g, " ");
-  await page.waitForSelector("#wl-own-step.now", { state: "attached", timeout: 20_000 * SLOW });
-  ok(/cannot come in yet/.test(await words("#wl-now")) && await page.locator("#wl-now input[type=file]").count() === 0, `its own invoices wait for the agreement (${await words("#wl-now")})`);
+  await page.waitForSelector("#own-pick", { timeout: 20_000 * SLOW });
+  ok(!/cannot come in yet/.test(await words("#wl-now")) && /the file stays on this device/.test(await words("#wl-now")) && await page.locator("#wl-now .btn").count() === 1, `one of one's own: one button, and nothing against it (${await words("#wl-now")})`);
   await look(page, "10-own-closed", true);
   await recordTestAgreement(env.sql, companies.get("pilot-een")!, new Date());
   await page.goto(`${ORIGIN}/#/overview`); await page.reload(); await page.goto(`${ORIGIN}/#/welcome`);
-  await page.waitForSelector("#wl-now #eng-file", { state: "attached", timeout: 20_000 * SLOW });
-  ok(/pilot-een@in\.localhost\.test/.test(await words("#wl-now")), "with it, the page takes a file and names the address"); await look(page, "11-own-open", true);
+  await page.waitForSelector("#own-pick", { timeout: 20_000 * SLOW });
+  ok(/pilot-een@in\.localhost\.test/.test(await words("#wl-now")) && /hand it in/.test(await words("#wl-now")), "with it, the page takes the file itself and names the address"); await look(page, "11-own-open", true);
   // Made-up accounts with a right check number, on no list of test accounts: read as real ones.
   const REAL = "NL02ABNA0123456789", OTHER = "NL71INGB0009876543";
   const bill = async (n: number, iban: string, who: string) => pdfOf(BILL(n, iban, who));
   const take = async (n: number, iban: string, who: string) => { await page.setInputFiles("#eng-file", { name: `${n}.pdf`, mimeType: "application/pdf", buffer: await bill(n, iban, who) }); };
-  await take(91, OTHER, "Van Dijk Techniek B.V."); await page.waitForSelector("a#wl-own", { timeout: 40_000 * SLOW });
+  await page.setInputFiles("#own-file", { name: "91.pdf", mimeType: "application/pdf", buffer: await bill(91, OTHER, "Van Dijk Techniek B.V.") }); await page.waitForSelector("#own-go"); await page.click("#own-go"); await page.waitForSelector("a#wl-own", { timeout: 40_000 * SLOW });
   ok(/Check this account with the supplier first/.test(await words("#wl-now")), `an account that is on no list is never "pay" (${await words("#wl-now")})`); await look(page, "12-own-check", true);
   await page.click("a#wl-own"); await page.waitForSelector("#ways", { timeout: 20_000 * SLOW }); await page.waitForTimeout(600);
   ok(await page.locator("#own-answer").count() === 0 && !/pilot never pays|only test accounts/i.test(await words("#ways")), `its page says what to do (${await words("#ways")})`); await look(page, "13-own-check-page", true);

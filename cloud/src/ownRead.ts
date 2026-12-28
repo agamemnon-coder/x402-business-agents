@@ -1,0 +1,145 @@
+// A person's own PDF, read on their own device (28 Dec 2026, the owner: "make sure handing in your own invoice just works, and
+// it picks out the secret notes; people want to see what happens"). Everything here runs in the sandboxed frame that also
+// draws PDFs (/pdfview, ./console.ts pdfViewPage): an opaque origin, no network, its own policy. The file never leaves it.
+//
+//   OWN_FIND_JS    the fields of an invoice and where each stands: pure, no page, no PDF library (test/own-read.test.ts)
+//   OWN_READER_JS  the worker that opens the PDF, asks the engine's own walk for text a person does not see
+//                  (src/ap/pdfHidden.ts, the same function, served at PDF_HIDDEN_PATH: no second copy of its rules) and
+//                  finds the fields in what is left. The frame ends it after READ_LIMIT_MS, whatever the PDF does to it.
+//   OWN_MARKS_JS   the marks on the drawn pages.
+//
+// What the console page gets is a short list of values with a shape it checks again (./consoleOwn.ts ownTake), never the
+// text, and never HTML. What goes on to the server is less than that: see ./consoleOwn.ts ownBody.
+import { HIDDEN_SCAN_SOURCE } from "../../src/ap/pdfHidden.js";
+
+/** Where the frame's worker gets the walk for hidden text: the function the engine runs, by its own source. */
+export const PDF_HIDDEN_PATH = "/assets/pdfhidden.mjs";
+export const pdfHiddenModule = (): string => `${HIDDEN_SCAN_SOURCE}\nexport { scanPdfText };\n`;
+
+/** How long the reading may take before the frame ends it. */
+export const READ_LIMIT_MS = 12_000;
+/** The most pages read and drawn, pieces of text looked at, and characters searched. */
+export const READ_MAX_PAGES = 6;
+const READ_MAX_ITEMS = 20_000, READ_MAX_CHARS = 60_000;
+
+/**
+ * pdfSpots(s): each field in a text as { v, a, b }: its value and where it stands in the text. ownFind(pages): the same for the
+ * pieces of text of a PDF, each field with its page and its box in parts of the page (0 to 1), and the supplier and account.
+ * A piece: { s, x0, y0, x1, y1, h } (the top is 0), h the height of its letters.
+ */
+export const OWN_FIND_JS = String.raw`
+function pdfSpots(text){
+  const s=String(text||'').replace(/[\u00a0\u202f\u2009\u2007]/g,' '),out={};
+  const num=(x)=>{let v=String(x).replace(/,[-\u2013\u2014]+$/,'.00').replace(/[^0-9.,]/g,'');const d=Math.max(v.lastIndexOf('.'),v.lastIndexOf(','));if(d>=0&&v.length-d===3)v=v.slice(0,d).replace(/[.,]/g,'')+'.'+v.slice(d+1);else v=v.replace(/[.,]/g,'')+'.00';return /^\d{1,9}\.\d{2}$/.test(v)?v:null};
+  const AMT='(?:EUR|USD|GBP|CHF|€|\\$|£)?\\s*([0-9]{1,3}(?:[., \'\u2019][0-9]{3})*(?:[.,][0-9]{2}|,[-\u2013\u2014]{1,2})|[0-9]{4,9}(?:[.,][0-9]{2}|,[-\u2013\u2014]{1,2}))(?![0-9])';
+  const last=(re)=>{let m,at=null;const r=new RegExp(re,'gid');while((m=r.exec(s)))at=m;return at},put=(k,v,m,g)=>{if(v!=null&&v!==''){const i=m.indices[g];out[k]={v,a:i[0],b:i[1]};return true}return false};
+  ${/* An amount in brackets or with a minus is money back: no total. */""}
+  const sum=(k,re)=>{const m=last(re+'[^0-9\\n]{0,24}'+AMT);return !!m&&!/[-(\u2212]\s*(?:EUR|€|\$|£)?\s*$/.test(s.slice(m.index,m.indices[1][0]))&&put(k,num(m[1]),m,1)};
+  const NOT='(?!\\s*(?:btw|vat|mwst|ust|tva|excl|ex\\.|netto|net\\b|korting|discount|hours|uren))';
+  sum('total','(?:total (?:due|amount|to pay|incl[^0-9\\n]{0,20})|amount due|balance due|grand total|te betalen|te voldoen|totaal incl[^0-9\\n]{0,24}|totaalbedrag|factuurbedrag|gesamtbetrag|rechnungsbetrag|zahlbetrag|montant (?:total|ttc)|total ttc|net (?:à|a) payer)')||sum('total','(?<![a-z-])(?:totaal|total)'+NOT);
+  sum('net','(?:sub-?total|subtotaal|totaal excl[^0-9\\n]{0,24}|total (?:excl|before)[^0-9\\n]{0,24}|net amount|nettobetrag|zwischensumme|total ht|montant ht|netto(?: bedrag)?)');
+  ${/* The VAT: every rate the document names. One rate, or the one its amounts add up to; more than that is asked of the person. */""}
+  const RATE='(27|25|24|23|22|21|20|19|17|16|13|12|10|9|8|7|6|5|3|0)(?:[.,]0+)?\\s?%',W='(?:vat|btw|mwst|ust|tva)',rates=[];let m;
+  for(const [re,at] of [[W+'[^0-9\\n%]{0,16}'+RATE,1],[RATE+'[^0-9\\n]{0,12}'+W,1]]){const r=new RegExp(re,'gid');while((m=r.exec(s))&&rates.length<40)rates.push({v:Number(m[1]),m,at})}
+  const cents=(v)=>Math.round(Number(v)*100),fits=(r)=>out.net&&out.total&&Math.abs(cents(out.net.v)+Math.round(cents(out.net.v)*r/100)-cents(out.total.v))<=1,one=[...new Set(rates.map((r)=>r.v))],pick=one.length===1?rates[0]:rates.find((r)=>fits(r.v));
+  if(pick)put('vat',pick.v,pick.m,pick.at);
+  else if(!one.length&&(m=/btw verlegd|verlegde btw|reverse[ -]charge|vat reverse|steuerschuldnerschaft|autoliquidation/di.exec(s)))put('vat',0,m,0);
+  m=/(?:invoice|factuur|rechnung(?:s)?|facture)[ \t]*[-]?[ \t]*(?:number|nummer|nr|no|n°|#)?\.?[ \t]*[:#]?[ \t]*([A-Z0-9][A-Z0-9/-]{2,31})/dgi;for(let x,n=0;(x=m.exec(s))&&n<200;m.lastIndex=x.index+4,n++)if(/\d/.test(x[1].slice(1))&&!/^n[or]/i.test(x[1])&&!/^\d{1,2}[-/]\d{1,2}[-/]\d{2,4}$/.test(x[1])){put('no',x[1],x,1);break}
+  const MON=['jan','f[eé][bv]','m(?:aa|a|ä)?r','a(?:pr|v)','ma[iy]','jui?n','juil?l?|jul','a(?:ug|o[uû])','sep','o[ck]t','nov','d[eé][cz]'],mon=(w)=>MON.findIndex((p)=>new RegExp('^(?:'+p+')','i').test(w)),pad=(v)=>String(v).padStart(2,'0');
+  const real=(y,mo,d)=>{const v=(String(y).length===2?'20'+y:y)+'-'+pad(mo)+'-'+pad(d);return !Number.isNaN(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v?v:null};
+  const DAY=[[/(\d{4})-(\d{2})-(\d{2})/d,(m)=>real(m[1],m[2],m[3])],[/(\d{1,2})[./-](\d{1,2})[./-](\d{4}|\d{2})(?!\d)/d,(m)=>real(m[3],m[2],m[1])||real(m[3],m[1],m[2])],[/(\d{1,2})(?:\.|e|er|st|nd|rd|th)?\s+([A-Za-zäûéè]{3,9})\.?,?\s+(\d{4})/d,(m)=>{const k=mon(m[2]);return k<0?null:real(m[3],k+1,m[1])}],[/([A-Za-zäûéè]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/d,(m)=>{const k=mon(m[1]);return k<0?null:real(m[3],k+1,m[2])}]];
+  ${/* The first day in a piece of the text, from a to b. */""}
+  const day=(a,b)=>{const x=s.slice(a,b);let best=null;for(const [re,to] of DAY){const m=re.exec(x),v=m&&to(m);if(v&&(!best||m.index<best.i))best={v,i:m.index,a:a+m.index,b:a+m.index+m[0].length}}return best&&{v:best.v,a:best.a,b:best.b}};
+  const near=(k,w)=>{const r=new RegExp('(?:'+w+')([^\\n]{0,40})','gid');for(let m,n=0;(m=r.exec(s))&&n<20;n++){const d=day(m.indices[1][0],m.indices[1][1]);if(d){out[k]=d;return true}}return false};
+  near('issue','invoice date|date of invoice|date of issue|issue date|issued|factuurdatum|rechnungsdatum|date de facture|date d.[eé]mission')||near('issue','(?<![a-z])(?<!due |delivery |ship )(?:datum|date)(?! due)');
+  near('due','due date|payment due|due by|due on|pay by|pay before|payable by|vervaldatum|vervaldag|betaaldatum|uiterlijk|betalen v[oó][oó]r|voldoen v[oó][oó]r|f[aä]llig|zahlbar bis|[eé]ch[eé]ance')||near('due','(?<![a-z])due');
+  ${/* "Within 14 days": worked out from the invoice's own day. */""}
+  if(!out.due&&out.issue&&(m=/(?:binnen|within|innerhalb von|innert|sous|net|betalingstermijn:?|payment terms?:?)\s*(\d{1,3})\s*(?:dagen|days|tagen?|jours|d\b)/di.exec(s)))put('due',new Date(Date.parse(out.issue.v+'T00:00:00Z')+Number(m[1])*864e5).toISOString().slice(0,10),m,0);
+  ${/* The currency: beside the total, else the one the document writes most. */""}
+  const CUR=[['EUR','EUR|€'],['USD','USD|US\\$|\\$'],['GBP','GBP|£'],['CHF','CHF'],['SEK','SEK'],['NOK','NOK'],['DKK','DKK'],['PLN','PLN|zł']],by=(x)=>CUR.map(([c,re])=>[c,(x.match(new RegExp(re,'g'))||[]).length]).filter((c)=>c[1]).sort((a,b)=>b[1]-a[1])[0],cur=(out.total&&by(s.slice(Math.max(0,s.lastIndexOf('\n',out.total.a)),out.total.b+5)))||by(s);
+  if(cur)out.cur={v:cur[0]};
+  if(/(?:^|\n)\s*(?:credit ?note|credit ?nota|gutschrift|note de cr[eé]dit|avoir)(?![a-z])/i.test(s))out.credit={v:true};
+  return out}
+function ownFind(pages){
+  ${/* Lines as a person sees them: the pieces at one height, from left to right. M says of each character which piece it is of. */""}
+  let S='';const M=[],lines=[];
+  for(const [p,items] of pages.entries()){const left=items.filter((i)=>i.s.trim()).sort((a,b)=>a.y1-b.y1||a.x0-b.x0),rows=[];
+    for(const i of left){const r=rows.length&&rows[rows.length-1];if(r&&Math.abs(r.y-i.y1)<=Math.max(.0025,.4*Math.min(r.h,i.h)))r.items.push(i);else rows.push({y:i.y1,h:i.h,items:[i]})}
+    for(const r of rows){r.items.sort((a,b)=>a.x0-b.x0);const from=S.length,segs=[];let was=null;
+      for(const i of r.items){if(was){if(!/\s$/.test(S)&&!/^\s/.test(i.s)&&i.x0-was.x1>.12*i.h){S+=' ';M.push(null)}}if(!was||i.x0-was.x1>1.6*i.h)segs.push({a:S.length,b:0,x0:i.x0,h:0});i.at=S.length;for(let c=0;c<i.s.length;c++)M.push([i,c]);S+=i.s;const g=segs[segs.length-1];g.b=S.length;g.h=Math.max(g.h,i.h);was=i}
+      lines.push({p,y:r.y,h:Math.max(...r.items.map((i)=>i.h)),items:r.items,a:from,b:S.length,segs});S+='\n';M.push(null)}}
+  S=S.slice(0,${String(READ_MAX_CHARS)});
+  ${/* How wide a letter is beside the others: enough to put a mark round a word in a longer piece. */""}
+  const wide=(c)=>/[ilj.,:;'|!]/.test(c)?.26:/[ ftrI()\/-]/.test(c)?.32:/[mwMW@]/.test(c)?.86:/[A-Z€&]/.test(c)?.68:.55;
+  const where=(a,b)=>{let box=null,p=0,row=null;while(a<b&&/\s/.test(S[a]))a++;while(b>a&&/\s/.test(S[b-1]))b--;const got=new Map();for(let k=a;k<b;k++){const x=M[k];if(!x)continue;const g=got.get(x[0]);if(g)g[1]=x[1]+1;else got.set(x[0],[x[1],x[1]+1])}
+    for(const [i,[from,to]] of got){const l=lines.find((l)=>l.items.includes(i));if(row&&l!==row)break;row=l;p=l.p;const all=[...i.s].reduce((n,c)=>n+wide(c),0)||1,w=(n)=>i.x0+(i.x1-i.x0)*[...i.s.slice(0,n)].reduce((q,c)=>q+wide(c),0)/all,x0=w(from),x1=w(to);box=box?[Math.min(box[0],x0),Math.min(box[1],i.y0),Math.max(box[2],x1),Math.max(box[3],i.y1)]:[x0,i.y0,x1,i.y1]}
+    return box&&{p,b:box}};
+  const F=pdfSpots(S);
+  ${/* A table with its labels above: what stands under the label, in the next two lines. */""}
+  const under=(k,label,val)=>{if(F[k])return;const r=new RegExp(label,'gi');for(let m,n=0;(m=r.exec(S))&&n<12;n++){const n0=lines.findIndex((l)=>m.index>=l.a&&m.index<l.b),lab=where(m.index,m.index+m[0].length);if(n0<0||!lab)continue;
+    for(const l of lines.slice(n0+1,n0+3)){if(l.p!==lab.p||l.y-lines[n0].y>5*lines[n0].h)break;const i=l.items.find((x)=>x.x0<lab.b[2]+.01&&x.x1>lab.b[0]-.01);if(!i)continue;const v=val(S.slice(i.at,Math.min(l.b,i.at+40)),i.at);if(v){F[k]=v;return}}}};
+  const spot=(re,k)=>(x,at)=>{const v=pdfSpots(re+x)[k],n=re.length;return v&&v.a>=n?{v:v.v,a:at+v.a-n,b:at+v.b-n}:null};
+  under('no','(?:invoice|factuur|rechnungs?|facture)\\s*-?\\s*(?:number|nummer|nr|no|n°|#)',(x,at)=>{const m=/^\s*([A-Z0-9][A-Z0-9/-]{2,31})/i.exec(x);return m&&/\d/.test(m[1])?{v:m[1],a:at+m[0].length-m[1].length,b:at+m[0].length}:null});
+  under('issue','invoice date|factuurdatum|rechnungsdatum|date de facture|(?<![a-z])(?<!due )(?:datum|date)',spot('invoice date ','issue'));under('due','due date|vervaldatum|vervaldag|f[aä]llig|[eé]ch[eé]ance|pay before|betalen v[oó][oó]r',spot('due date ','due'));
+  under('total','total due|amount due|te betalen|totaal|total|gesamtbetrag|montant ttc',spot('total ','total'));
+  ${/* The account: letters and digits whose check number is right. */""}
+  const LEN={NL:18,DE:22,BE:16,FR:27,GB:22,ES:24,IT:27,LU:20,AT:20,CH:21,IE:22,PT:25,PL:28,DK:18,SE:24,FI:18,NO:15},mod=(v)=>{let n=0;for(const c of v.slice(4)+v.slice(0,4))for(const d of String(parseInt(c,36)))n=(n*10+Number(d))%97;return n===1};
+  for(let m,n=0,r=/(?<![A-Z0-9])[A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,30}/g;(m=r.exec(S))&&n<60;n++){const need=LEN[m[0].slice(0,2)];let v='',k=0;while(k<m[0].length&&v.length<(need||34)){if(m[0][k]!==' ')v+=m[0][k];k++}if((!need||v.length===need)&&mod(v)){F.iban={v:v.slice(-4),a:m.index,b:m.index+k};break}}
+  ${/* The supplier: what looks most like a sender's name in the top half. No sure sign: not found, never a guess. */""}
+  const LAW=/(?:^|[\s,])(?:b\.? ?v\.?|n\.v\.|v\.?o\.?f\.?|gmbh|ug|ag|kg|e\.k\.|ltd\.?|limited|llc|inc\.?|plc|s\.?a\.?r\.?l\.?|s\.a\.s?\.?|sas|bvba|srl|aps|a\/s|ab|oy)(?:$|[\s,.)])/i,TITLE=/^(?:invoice|factuur|rechnung|facture|tax invoice|btw|vat|kvk|iban|bic|datum|date|total|totaal|sub|page|pagina|seite|tel|phone|e-?mail|www|http|bedrag|omschrijving|description|quantity|aantal|to\b|aan\b|bill|ship|klant|customer|t\.a\.v|sandbox|test)/i,FOR=/(?:^|\s)(?:bill(?:ed)? to|invoice to|ship to|factuur ?(?:adres|aan)|aan|to|customer|klant|debiteur|rechnung an|kunde|client)\s*:?\s*$/i,FROM=/(?:^|\s)(?:from|van|afzender|supplier|leverancier|t\.?n\.?v\.?|ten name van|account (?:holder|name)|kontoinhaber|titulaire)\s*:?\s*$/i;
+  const first=lines.filter((l)=>l.p===0),big=[...first.map((l)=>l.h)].sort((a,b)=>a-b)[Math.floor(first.length/2)]||0;let best=null;
+  for(const [n,l] of first.entries())for(const [g,q] of l.segs.entries()){let a=q.a,raw=S.slice(q.a,q.b),t=raw.trim();const own=/^(?:from|van|afzender|supplier|leverancier|t\.?n\.?v\.?|ten name van|account (?:holder|name))\s*:?\s+(?=\S)/i.exec(raw);if(own){a+=own[0].length;t=raw.slice(own[0].length).trim()}
+    if(t.length<3||t.length>80||!/[A-Za-zÀ-ž]{2}/.test(t)||TITLE.test(t)||/[@:]|https?|\d{4,}/.test(t))continue;const up=n?first[n-1].segs.find((u)=>Math.abs(u.x0-q.x0)<.03):null,left=g?S.slice(l.segs[g-1].a,l.segs[g-1].b):'',over=up?S.slice(up.a,up.b):'';
+    if(FOR.test(left)||FOR.test(over))continue;const score=(LAW.test(t)?3:0)+(q.h>1.25*big&&l.y<.4?2:0)+(l.y<.16?1.5:0)+(own||FROM.test(left)||FROM.test(over)?3:0)-(l.y>.5&&!own?1.5:0);
+    if(score>=3&&(!best||score>best.score))best={score,v:t,a,b:q.b}}
+  if(best)F.vendor=best;
+  const out={};for(const [k,f] of Object.entries(F))out[k]={v:f.v,at:f.a===undefined?null:where(f.a,f.b)};return out}
+`;
+
+/**
+ * The worker's script: pdf.js and the walk for hidden text, each from this origin, then one file. It opens the PDF by itself,
+ * apart from the one that draws, so the words are there while the page is still being drawn, and it can be ended at any moment.
+ */
+export const ownReaderJs = (origin: string): string => String.raw`${OWN_FIND_JS}
+const said=(v)=>postMessage({own:v});let bytes,go;const has=new Promise((ok)=>{go=ok});
+addEventListener('message',(ev)=>{const d=ev.data;if(d&&d.own==='read'&&d.data instanceof ArrayBuffer&&!bytes){bytes=d.data;go()}});
+Promise.all([import(${JSON.stringify(`${origin}/assets/pdfjs.mjs`)}),import(${JSON.stringify(`${origin}${PDF_HIDDEN_PATH}`)})]).then(async([P,H])=>{await has;
+  const doc=await P.getDocument({data:new Uint8Array(bytes),isEvalSupported:false,enableXfa:false,useSystemFonts:false,disableFontFace:true,stopAtErrors:false,verbosity:0,maxImageSize:16777216}).promise;
+  const n=Math.min(doc.numPages,${String(READ_MAX_PAGES)}),part={numPages:n,getPage:(k)=>doc.getPage(k),getOptionalContentConfig:()=>doc.getOptionalContentConfig()},pages=[],views=[];let left=${String(READ_MAX_ITEMS)};
+  ${/* A box of the page's own coordinates as parts of the page as it is drawn, whatever way it is turned. */""}
+  const boxed=(v,xs)=>{const [a,b,c,d,e,f]=v.transform,q=xs.map(([x,y])=>[(a*x+c*y+e)/v.width,(b*x+d*y+f)/v.height]);return [Math.min(...q.map((z)=>z[0])),Math.min(...q.map((z)=>z[1])),Math.max(...q.map((z)=>z[0])),Math.max(...q.map((z)=>z[1]))]};
+  for(let k=1;k<=n;k++){const page=await doc.getPage(k),v=page.getViewport({scale:1}),items=[];views.push(v);
+    for(const it of (await page.getTextContent()).items){if(typeof it.str!=='string'||!it.str||left--<=0)continue;const m=it.transform,up=Math.hypot(m[2],m[3])||1,on=Math.hypot(m[0],m[1])||1,ux=m[0]/on*it.width,uy=m[1]/on*it.width,h=[m[2]*.76,m[3]*.76],l=[-m[2]*.22,-m[3]*.22],x=m[4],y=m[5];
+      const b=boxed(v,[[x+h[0],y+h[1]],[x+ux+h[0],y+uy+h[1]],[x+l[0],y+l[1]],[x+ux+l[0],y+uy+l[1]]]);items.push({s:it.str.slice(0,2000),x0:b[0],y0:b[1],x1:b[2],y1:b[3],h:up/v.height})}
+    pages.push(items)}
+  ${/* The engine's own walk; a word cut off at the end of a line a person does see is no secret (src/ap/cutOff.ts), so it is left out here. */""}
+  const joined=async(d)=>{let t='';for(let k=1;k<=d.numPages;k++)t+=(await (await d.getPage(k)).getTextContent()).items.map((i)=>(i.str||'')+(i.hasEOL?'\n':'')).join('')+'\n';return {text:t,totalPages:d.numPages}};
+  const H1=await H.scanPdfText({getResolvedPDFJS:async()=>P,extractText:joined},part,true),hidden=H1.hidden.filter((h)=>!h.part).map((h)=>({why:h.why,text:h.text,p:h.page-1,b:h.at?boxed(views[h.page-1],[[h.at[0],h.at[1]],[h.at[2],h.at[3]]]):null}));
+  ${/* A note with words in it that the file itself keeps out of sight: marked hidden, not to be shown, or on no place at all. */""}
+  for(let k=1;k<=n;k++)for(const a of await (await doc.getPage(k)).getAnnotations({intent:'any'})){const w=[a.contentsObj&&a.contentsObj.str,typeof a.fieldValue==='string'?a.fieldValue:''].filter((x)=>x&&x.trim()).join(' '),q=a.rect||[0,0,0,0];
+    if(w&&a.subtype!=='Popup'&&((Number(a.annotationFlags)&34)||Math.abs((q[2]-q[0])*(q[3]-q[1]))<1))hidden.push({why:'note',text:w.replace(/\s+/g,' ').trim(),p:k-1,b:boxed(views[k-1],[[q[0],q[1]],[q[2],q[3]]])})}
+  ${/* What a person does not see is no field of the invoice either. */""}
+  const flat=(t)=>t.replace(/\s+/g,''),gone=(p,i)=>hidden.some((h)=>{if(h.p!==p||!h.b||h.why==='note')return false;const x=(i.x0+i.x1)/2,y=(i.y0+i.y1)/2,a=flat(i.s),b=flat(h.text);return a&&(b.includes(a)||a.includes(b))&&x>=h.b[0]-.03&&x<=h.b[2]+.03&&y>=h.b[1]-.02&&y<=h.b[3]+.02});
+  const seen=pages.map((items,p)=>hidden.length?items.filter((i)=>!gone(p,i)):items);
+  said({fields:ownFind(seen),hidden,checked:H1.scanned===true,pages:doc.numPages,words:seen.reduce((q,i)=>q+i.length,0)});
+}).catch((e)=>said({failed:e&&e.name==='PasswordException'?'password':'read'}));
+`;
+
+/**
+ * In the frame: where each field stands, and a mark on it when the page asks for it by its name. The page never sends a place
+ * or words of the document: only one of the names below, and a label of its own for what is hidden.
+ */
+export const OWN_MARKS_JS = String.raw`
+const KEYS=['vendor','no','issue','due','net','vat','total','iban','cur','credit'],GOES=['total','vat','issue','due'];let places={};
+function readDone(d){if(!d||typeof d!=='object'||readSaid)return;readSaid=true;clearTimeout(readTimer);try{reader.terminate()}catch(e){}document.body.classList.remove('reading');
+  if(d.failed||!d.fields){parent.postMessage({type:'read',failed:d.failed==='password'?'password':'read'},'*');return}
+  const fields={};for(const k of KEYS)if(d.fields[k]){fields[k]=d.fields[k].v;places[k]=[d.fields[k].at]}places.hidden=(d.hidden||[]).map((h)=>h.b?{p:h.p,b:h.b}:null);
+  parent.postMessage({type:'read',fields,hidden:(d.hidden||[]).slice(0,40).map((h)=>({why:String(h.why),text:String(h.text).slice(0,200),page:h.p+1})),checked:d.checked===true,pages:Number(d.pages)||0,words:Number(d.words)||0},'*')}
+function mark(k,label){const list=Object.hasOwn(places,k)?places[k]:[];let top=null;
+  for(const at of list){const pg=at&&document.querySelectorAll('.pg')[at.p];if(!pg||pg.querySelectorAll('.mk').length>60)continue;const c=(v)=>Math.min(1,Math.max(0,Number(v)||0)),[x0,y0,x1,y1]=at.b.map(c),m=document.createElement('i'),w=Math.max(.012,x1-x0),h=Math.max(.012,y1-y0);
+    m.className='mk '+(k==='hidden'?'bad':GOES.includes(k)?'goes':'stays');m.style.left='calc('+Math.min(x0,1-w)*100+'% - 4px)';m.style.top='calc('+Math.min(y0,1-h)*100+'% - 3px)';m.style.width='calc('+w*100+'% + 8px)';m.style.height='calc('+h*100+'% + 6px)';
+    if(k==='hidden'&&top===null&&label){const b=document.createElement('b');b.textContent=label;if(x0>.6)b.className='r';m.append(b)}pg.append(m);void m.offsetWidth;m.classList.add('on');if(top===null)top=pg.offsetTop+Math.min(y0,1-h)*pg.offsetHeight}
+  parent.postMessage({type:'marked',k,y:top},'*')}
+`;
+
+export const OWN_MARKS_CSS = `.pg{position:relative;margin:0 0 8px}.mk{position:absolute;box-sizing:border-box;border-radius:4px;transform:scaleX(0);transform-origin:0 50%;transition:transform .22s cubic-bezier(.2,.7,.2,1);will-change:transform}.mk.on{transform:none}.mk.goes{background:rgba(0,127,120,.16);box-shadow:inset 0 -2px 0 #007f78}.mk.stays{background:rgba(11,28,44,.09);box-shadow:inset 0 -2px 0 #46596a}.mk.bad{background:rgba(207,50,9,.12);border:2.5px solid #cf3209}.mk b{position:absolute;left:-2.5px;bottom:100%;padding:3px 9px;border-radius:5px 5px 5px 0;background:#cf3209;color:#fff;font:700 15px/1.3 system-ui,sans-serif;white-space:nowrap}.mk b.r{left:auto;right:-2.5px;border-radius:5px 5px 0 5px}@media (prefers-reduced-motion:reduce){.mk{transition:none}}`;

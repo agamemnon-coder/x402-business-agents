@@ -70,7 +70,7 @@ import { creditedInvoiceNo } from "./creditNo.js";
 import { isPdf, pdfText, type PdfRead, PdfNotRead } from "./pdfText.js";
 import { cutOffSays, weighHidden } from "./cutOff.js";
 import { passedChecks } from "./passedChecks.js";
-import type { HiddenText } from "./pdfHidden.js";
+import type { HIDDEN_WHYS, type HiddenText } from "./pdfHidden.js";
 import { documentText, einvoiceText } from "./docText.js";
 import { looksLikeXml } from "./peppol.js";
 import { receiveStructured, type StructuredResult } from "./structured.js";
@@ -220,6 +220,9 @@ function notAnInvoice(kind: DocKind | "unread"): { findings: Finding[] } {
     : { findings: [{ code: "not_an_invoice", level: "review", detail: "this document does not look like an invoice, credit note or reminder; a person looks at it" }] };
 }
 
+/** Each way text is hidden, in words. */
+const HOW_HIDDEN: Record<HiddenText["why"], string> = { no_contrast: "in the colour of the page behind it", transparent: "drawn without opacity", invisible: "in invisible mode", tiny: "too small to read", covered: "under a shape drawn over it", clipped: "outside the part of the page it is drawn in", switched_off: "on a layer that is switched off", piled: "its letters on top of each other" };
+
 /**
  * An invoice from an e-mail the cloud received whose sender Cloudflare Email Routing could not show (SPF, DKIM and DMARC,
  * cloud/src/mailAuth.ts): `sender_auth` is that verdict in words, kept with the document. Anything but a pass holds the
@@ -235,11 +238,26 @@ function notAnInvoice(kind: DocKind | "unread"): { findings: Finding[] } {
 export function hiddenFinding(hidden: readonly HiddenText[] | undefined, says: readonly Finding[] = []): Finding | null {
   hidden = weighHidden(hidden, says).held;
   if (!hidden.length) return null;
-  const how: Record<HiddenText["why"], string> = { no_contrast: "in the colour of the page behind it", transparent: "drawn without opacity", invisible: "in invisible mode", tiny: "too small to read", covered: "under a shape drawn over it", clipped: "outside the part of the page it is drawn in", switched_off: "on a layer that is switched off", piled: "its letters on top of each other" };
-  const shown = hidden.slice(0, 3).map((h) => `"${cleanText(h.text, 80)}" (page ${h.page}, ${how[h.why]})`).join("; ");
+  const shown = hidden.slice(0, 3).map((h) => `"${cleanText(h.text, 80)}" (page ${h.page}, ${HOW_HIDDEN[h.why]})`).join("; ");
   const more = hidden.length - Math.min(3, hidden.length);
   const held = says.filter((f) => f.level !== "warn"), found = held.length ? `. With the words that were cut off: ${held.map((f) => cleanText(f.detail, 260)).join("; ")}` : "";
   return { code: "hidden_text", level: "review", detail: `the PDF holds text a person does not see on the page: ${shown}${more ? `, and ${more} more` : ""}${found}. It was not read as part of the invoice; a person checks why it is there before anything is paid` };
+}
+
+/** How text can be out of a person's sight, as the person's own device may say it (cloud/src/ownRead.ts): the page's rules, and a note the file does not show. */
+export const DEVICE_WHYS = [...HIDDEN_WHYS, "note"] as const;
+export type DeviceWhy = (typeof DEVICE_WHYS)[number];
+
+/**
+ * A practice invoice made from the values of a person's own PDF, whose own device found text in that PDF that a person does
+ * not see (28 Dec 2026; cloud/src/sandboxRoutes.ts, meta seen_on_device). The PDF never came here and neither did the words:
+ * only how they were hidden. It can only hold: a word that is not on the list still holds, and nothing sent takes one away.
+ */
+export function deviceFinding(meta: Record<string, string> | undefined): Finding | null {
+  if (!meta?.seen_on_device) return null;
+  const how: Record<DeviceWhy, string> = { ...HOW_HIDDEN, note: "in a note the file does not show" };
+  const said = [...new Set(meta.seen_on_device.split(","))].map((w) => (Object.hasOwn(how, w) ? how[w as DeviceWhy] : "in another way"));
+  return { code: "hidden_text", level: "review", detail: `the person's own device found text a person does not see in the PDF these values are from: ${[...new Set(said)].join("; ")}. The PDF stayed on that device, so nothing of it was read here; a person looks at it there before anything is paid` };
 }
 
 /**
@@ -597,6 +615,8 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     if (sent) findings.push(sent);
     const letThrough = releasedFinding(again || known ? keptMeta(db, bytes) : meta);
     if (letThrough) findings.push(letThrough);
+    const onDevice = deviceFinding(again || known ? keptMeta(db, bytes) : meta);
+    if (onDevice) findings.push(onDevice);
     const unseen = hiddenFinding(hidden, says);
     if (unseen) findings.push(unseen);
     const under = layeredFinding(layered);
@@ -993,6 +1013,9 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       // Nor that a person let in a file the scan could not check.
       const letThrough = releasedFinding(keptMeta(db, null, inv.doc_sha256));
       if (letThrough) findings.push(letThrough);
+      // Nor what the person's own device found in the PDF its values are from.
+      const onDevice = deviceFinding(keptMeta(db, null, inv.doc_sha256));
+      if (onDevice) findings.push(onDevice);
       // Nor what Airwallex had for the payee when a payment of it was stopped (src/policy/payeeAtBank.ts): a person looks.
       // Nor that an owner gave its own-bank file back (src/ap/pay.ts): a second look by code never makes that payable again.
       // That no supplier's account could be read holds only as long as that lasts: it says nothing of this supplier.
