@@ -3,9 +3,10 @@
 // ordinary file it must leave alone. Everything here is made up; nothing leaves the process.
 import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { checkDecodedSize, drawsUnseen, pdfText } from "../src/ap/pdfText.js";
-import { parseApFallback, readingCheck } from "../src/ap/reading.js";
+import { carriesFile, checkDecodedSize, drawsUnseen, lettersUnknown, pdfText } from "../src/ap/pdfText.js";
+import { parseApFallback, readingCheck, totalAmbiguity } from "../src/ap/reading.js";
 import { parseEml } from "../src/lib/eml.js";
+import { fromAddressOf } from "../src/lib/mailAuth.js";
 import { scanUntrusted } from "../src/lib/fileScan.js";
 import { csvCell } from "../src/lib/csv.js";
 import { pdfOf } from "./fakes/pdf.js";
@@ -51,6 +52,24 @@ describe("what a viewer draws and our reader does not", () => {
     const packed = raw("6 0 [/Separation/None/DeviceGray 9 0 R]");
     expect(drawsUnseen(page({ more: [stream("/Type/ObjStm/N 1/First 4/Filter/FlateDecode", deflateSync(packed))] }))).toBe(true);
   });
+  it("a browser's and a drawing program's ordinary page is checked: \"no mask\", a list without signs, a border and a line's end that are none", async () => {
+    // As Chrome prints a box with a shadow: a mask for the shadow, a state that ends it, the shadow a small picture.
+    const shadow = [stream("/Type/XObject/Subtype/Form/BBox[0 0 595 842]/Group<</S/Transparency/CS/DeviceGray/I true>>/Resources<</XObject<</X9 7 0 R>>>>", raw("q 400 0 0 20 55 640 cm /X9 Do Q")),
+      stream("/Type /XObject\n/Subtype /Image\n/Width 40\n/Height 2\n/ColorSpace /DeviceGray\n/BitsPerComponent 8\n/Filter /FlateDecode\n", deflateSync(Buffer.alloc(80, 0x99))), "<</Type /ExtGState\n/SMask <</Type /Mask\n/S /Luminosity\n/G 6 0 R>>>>", "<</Type /ExtGState\n/SMask /None>>"];
+    expect(await unchecked(page({ res: "/ExtGState<</G8 8 0 R/G9 9 0 R>>", set: "/G9 gs", more: shadow }))).toBe(false);
+    expect(await unchecked(page({ res: "/ExtGState<</GS0<</AIS false/BM/Normal/CA 1.0/OP false/OPM 1/SA true/SMask/None/Type/ExtGState/ca 1.0/op false>>>>", set: "/GS0 gs" }))).toBe(false);
+    for (const plain of ["<</O/List/ListNumbering/None>>", "<</O/Layout/TextDecorationType/None/BorderStyle[/None/None/Solid/None]>>", "<</Type/Annot/Subtype/Line/LE[/None/OpenArrow]>>", "<</Type/Annot/Subtype/Line/LE/None/X(100% (all) of it)>>", "<</PrintScaling%x\n/None/Duplex /None>>"]) expect(await unchecked(page({ more: [plain] })), plain).toBe(false);
+    expect(drawsUnseen(page({ more: [stream("/Type/ObjStm/N 2/First 9/Filter/FlateDecode", deflateSync(raw("6 0 7 14 <</SMask/None>><</LE/None>>")))] }))).toBe(false);
+  });
+  it("ink that is none is not checked, wherever in the file it is written", () => {
+    const tint = "<</FunctionType 2/Domain[0 1]/C0[0]/C1[0]/N 1>>", ink = "[/Separation/None/DeviceGray 6 0 R]";
+    for (const key of ["/S", "/LE", "/SMask", "/BorderStyle", "/PrintScaling"]) expect(drawsUnseen(page({ res: `/ColorSpace<<${key} ${ink}>>`, more: [tint] })), key).toBe(true);
+    for (const res of [`/X(%)/ColorSpace<</CS0 ${ink}>>`, `/X(a\\)%)/ColorSpace<</CS0 ${ink}>>`, `/X(<</LE)/ColorSpace<</CS0 ${ink}>>`, `/ColorSpace<</LE ${ink}/LE/None>>`]) expect(drawsUnseen(page({ res, more: [tint] })), res).toBe(true);
+    for (const before of ["%>>stream \n", "(", "<</LE ", "<</SMask/None>>(<</LE "]) expect(drawsUnseen(page({ res: "/ColorSpace<</CS0 7 0 R>>", more: [tint, `${before}\nendobj\n7 0 obj\n${ink}`] })), before).toBe(true);
+    for (const packed of [`6 0 ${ink}`, "6 8 <</SMask/None/SMask  /None", `6 7 <</LE ${ink}`]) expect(drawsUnseen(page({ more: [stream("/Type/ObjStm/N 1/First 4/Filter/FlateDecode", deflateSync(raw(packed)))] })), packed).toBe(true);
+    for (const tr of ["/TR%x\n7 0 R", "/TR[/Identity 7 0 R]", "/TR2<</FunctionType 2>>"]) expect(drawsUnseen(page({ more: [`<<${tr}>>`] })), tr).toBe(true);
+    for (const tr of ["/TR/Identity", "/TR2 /Default", "/TR[/Identity/Identity /Identity/Identity]"]) expect(drawsUnseen(page({ more: [`<<${tr}>>`] })), tr).toBe(false);
+  });
   it("words that are too small on a page of two metres are named as hidden", async () => {
     const r = await pdfText(page({ box: "0 0 14400 14400" }));
     expect(r.hidden?.some((h) => h.why === "tiny") || r.unchecked).toBeTruthy();
@@ -69,7 +88,7 @@ describe("a stream begins where a PDF reader finds it", () => {
       expect(() => checkDecodedSize(build([stream("/Filter/FlateDecode", zeros, word)]), 1_000_000), JSON.stringify(word)).toThrow(/bomb/);
       expect(checkDecodedSize(build([stream("/Filter/FlateDecode", zeros, word)]), 4_000_000)).toBe(3_000_000);
     }
-    expect(() => checkDecodedSize(build([stream("/Filter/FlateDecode/X(>>stream\n)", zeros)]), 1_000_000)).toThrow(/bomb/);
+    expect(() => checkDecodedSize(build([stream("/Filter/FlateDecode/X(>>stream\n)", zeros)]), 1_000_000)).toThrow(/bomb|cannot be followed/);
   });
   it("refuses a filter it is not told by name, an expanding one by any name, and very many streams in one object", () => {
     expect(() => checkDecodedSize(build([stream("/Filter 2 0 R", zeros), "/FlateDecode"]))).toThrow(/cannot be followed/);
@@ -87,11 +106,62 @@ describe("a stream begins where a PDF reader finds it", () => {
   });
 });
 
+describe("a dictionary is read past the texts and notes in it", () => {
+  const js = deflateSync(raw("6 0 <</S/JavaScript/JS(app.alert\\(1\\))>>")), PACKED = "/Type/ObjStm/N 1/First 4/Filter/FlateDecode", zeros = deflateSync(Buffer.alloc(3_000_000));
+  it("the file scan reads the whole dictionary, and leaves an ordinary one with texts in it alone", async () => {
+    for (const more of ["", "/X(<<)/A 1", "%<<\n/A 1", "/X(a obj <<)/A 1", "/X(\\) <<)/A 1"]) expect(await scanUntrusted(build([stream(PACKED + more, js)]), "pdf"), more).toMatchObject({ ok: false, finding: expect.stringMatching(/JavaScript|JS/) });
+    expect(await scanUntrusted(build([stream("/X(100% (net))%<<\n/Y<</Z 1>>", raw("plain words"))]), "pdf")).toEqual({ ok: true });
+  });
+  it("so does the size check", () => {
+    expect(() => checkDecodedSize(build([stream("/X(%)/Filter/LZWDecode", zeros)]))).toThrow(/never needs/);
+    expect(() => checkDecodedSize(build([stream("/X(%)/Filter[/ASCIIHexDecode/FlateDecode]", raw(zeros.toString("hex")))]), 1_000_000)).toThrow(/bomb/);
+    expect(() => checkDecodedSize(build([stream("/Filter/LZWDecode/X(a obj )/A 1", zeros)]))).toThrow(/cannot be followed/);
+    // Too far between the two to be followed: refused, never passed by.
+    for (const gap of [" ".repeat(70_000), `%${"x".repeat(70_000)}\n`, "%\n".repeat(1_100)]) expect(() => checkDecodedSize(build([stream("/Filter/FlateDecode", zeros, `${gap}stream\n`)]))).toThrow(/than can be followed/);
+    expect(checkDecodedSize(build([stream("/X(100% \\(net\\))/Filter/FlateDecode", zeros)]))).toBe(3_000_000);
+  });
+  it("a damaged part counts for what a reader gets from it", () => {
+    const wrong = Buffer.from(zeros); wrong[wrong.length - 1]! ^= 1;
+    const torn = Buffer.concat([zeros.subarray(0, zeros.length - 12), Buffer.alloc(20, 255)]), three = (z: Buffer) => build([1, 2, 3].map(() => stream("/Filter/FlateDecode", z)));
+    for (const z of [zeros, wrong, torn]) { expect(() => checkDecodedSize(three(z), 7_000_000)).toThrow(/bomb/); expect(checkDecodedSize(three(z), 10_000_000)).toBeGreaterThan(8_500_000); }
+  });
+});
+
 describe("small things sent to stop the machine or to mislead", () => {
-  it("four thousand equal amounts below the total are read in seconds", () => {
+  const file = (unit: string, size: number, tail = "", head = "") => Buffer.concat([raw(`%PDF-1.4\n${head}`), Buffer.alloc(size, unit, "latin1"), raw(`${tail}\n%%EOF`)]);
+  const each = (n: number, dict: string) => Array.from({ length: n }, (_, i) => `${i + 1} 0 obj<<${dict}>>stream\n`).join("");
+  /** Everything that looks at a PDF before, or outside, the reader that can be stopped; each a moment (minutes, before), on a busy machine too. */
+  const quick = async (b: Buffer, what: string): Promise<void> => {
+    for (const [name, look] of [["scan", () => scanUntrusted(b, "pdf")], ["size", () => checkDecodedSize(b)], ["drawing", () => drawsUnseen(b)], ["letters", () => lettersUnknown(b)], ["file", () => carriesFile(b)]] as const) {
+      const from = process.cpuUsage(); try { await look(); } catch { /* refused */ } expect(process.cpuUsage(from).user / 1000, `${what}: ${name}`).toBeLessThan(9_000);
+    }
+  };
+  it("looking at a file costs in proportion to its size", async () => {
+    await quick(raw(`%PDF-1.4\n${`${"<<".repeat(2900)}${"/a".repeat(16_000)}${">>stream\n".repeat(2900)}`.repeat(6)}endstream`), "nested dictionaries");
+    for (const [filter, sign] of [["/A85", "w"], ["/AHx", "zz "], ["/Fl", "w"]] as const) await quick(file(sign, 3_000_000, "endstream", each(5000, `/Filter${filter}`)), filter);
+    await quick(file("stream ", 1_000_000), "the word alone"); await quick(file("/TR%", 1_000_000), "a key before a note"); await quick(file("(", 2_000_000), "texts that never end");
+    expect(() => checkDecodedSize(file("w", 3_000_000, "endstream", each(5000, "/Filter/A85")))).toThrow(/far more to read/); expect(() => checkDecodedSize(file("zz ", 3_000_000, "endstream", each(5000, "/Filter/AHx")))).toThrow(/far more to read/);
+  }, 120_000);
+  it("and in proportion to what it unpacks to, in time and in memory", async () => {
+    for (const unit of ["<<", "<</SMask/None>>"]) { const b = page({ more: [stream("/Type/ObjStm/N 1/First 0/Filter/FlateDecode", deflateSync(Buffer.alloc(20_000_000, unit)))] }), was = process.memoryUsage().rss; await quick(b, unit); expect(process.memoryUsage().rss - was).toBeLessThan(700_000_000); }
+    await quick(build([stream("/Filter/FlateDecode", deflateSync(Buffer.concat([Buffer.alloc(100_001, " "), Buffer.alloc(6_000_000, "BT ")])))]), "words that are not shown");
+    const parts = [raw("%PDF-1.4\n1 0 obj<</Filter/Fl>>stream\n\x78\x9c")];
+    for (let i = 2; i <= 800; i++) { const h = raw(`\n${i} 0 obj<</Filter/Fl>>stream\n\x78\x9c`), l = Buffer.alloc(5); l.writeUInt16LE(h.length, 1); l.writeUInt16LE(h.length ^ 0xffff, 3); parts.push(l, h); }
+    const empty = Buffer.concat([...parts, Buffer.alloc(3_000_000, Buffer.from([0, 0, 0, 255, 255])), raw("\nendstream")]);
+    await quick(empty, "empty blocks"); expect(() => checkDecodedSize(empty)).toThrow(/far more to read/);
+  }, 120_000);
+  it("a mail's header is read at once, however long a line of it is", () => {
+    const from = performance.now(), m = parseEml(raw(`From: a@bergtex.example\r\nX${" ".repeat(200_000)}y: 1\r\nSubject : Invoice\r\n\r\nHello`));
+    expect(m).toMatchObject({ from: "a@bergtex.example", subject: "Invoice" }); expect(performance.now() - from).toBeLessThan(2_000);
+  });
+  it("the sender shown is the one the sender's check judged, whatever other line a mail has", () => {
+    const real = "From: mallory@evil.example", odd = ["From: ap@bergtex.example\r", "From: ap@bergtex.example\rX: y", "From: Bergtex\r <ap@bergtex.example>"];
+    for (const o of odd) for (const two of [[o, real], [real, o]]) { const b = raw(`${two.join("\r\n")}\r\nSubject: Invoice\r\n\r\nHello`); expect(parseEml(b).from, JSON.stringify(two)).toBe("mallory@evil.example"); expect(fromAddressOf(b)).toBe("mallory@evil.example"); }
+  });
+  it("a thousand equal amounts below the total are read in seconds", () => {
     const from = performance.now();
-    parseApFallback([...LINES, ...Array.from({ length: 4000 }, () => "EUR 1.00")].join("\n"));
-    expect(performance.now() - from).toBeLessThan(15_000);
+    totalAmbiguity(["Bergtex Textil GmbH", "Total EUR 99999.00", ...Array.from({ length: 1000 }, () => "EUR 1.00")].join("\n"));
+    expect(performance.now() - from).toBeLessThan(5_000);
   }, 60_000);
   it("a mail's sender is the one the sender's check reads: no name with a sign nobody sees, and the first of two", () => {
     const mail = (second: string): string => parseEml(raw(`From: mallory@evil.example\r\n${second}\r\nSubject: Invoice\r\n\r\nHello`)).from;

@@ -632,8 +632,9 @@ export class PilotDesk {
     delete body[HONEYPOT_FIELD];
     delete body["website"]; // its name until that day, still sent by a page that was open then
     const checked = checkPilotRequest(body);
-    // One at a time for one address: a double click, or two forms at the same moment, never become two requests.
-    return this.oneAtATime(checked.ok ? addressOf(checked.value.email) : crypto.randomUUID(), () => this.take(req, body, checked, form, refuse));
+    // One at a time for one mailbox, as the day's mails to it are counted: a double click, or two forms at the same moment, never
+    // become two requests, and many ways to write one address at once are no more mails than one after another.
+    return this.oneAtATime(checked.ok ? mailboxOf(checked.value.email) : crypto.randomUUID(), () => this.take(req, body, checked, form, refuse));
   }
 
   /** Which addresses are being handled now, and since when: a time, never a promise of another request, which would hang here when that visitor left. */

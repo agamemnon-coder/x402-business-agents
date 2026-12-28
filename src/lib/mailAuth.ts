@@ -41,8 +41,8 @@ export interface SenderAuth {
  * write 256 kB of them, and this runs for every company's mail (24 Dec 2026, security review), so it is one pass from left
  * to right and no pattern: one of these took 0.3 s for 16 kB of spaces, and its time grew with their square.
  */
-export function headersOf(raw: Uint8Array): { name: string; value: string }[] {
-  const text = new TextDecoder("latin1").decode(raw.subarray(0, 256 * 1024));
+export function headersOf(raw: Uint8Array, most = 256 * 1024): { name: string; value: string }[] {
+  const text = new TextDecoder("latin1").decode(raw.subarray(0, most));
   const out: { name: string; value: string }[] = [];
   const blank = (i: number): boolean => text[i] === " " || text[i] === "\t";
   for (let at = 0, next: number; at < text.length; at = next) {
