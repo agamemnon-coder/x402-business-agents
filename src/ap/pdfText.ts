@@ -30,6 +30,8 @@ export const PDF_MAX_MS = 10_000;
 export const PDF_READS_AT_ONCE = 4;
 /** The most bytes a PDF's compressed streams may decode to, all together (a few pages of a scan fit). */
 export const PDF_MAX_DECODED_BYTES = 64 * 1024 * 1024;
+/** The most of it that may be a page's own words and lines: far more than the longest text that is read (./textBounds.ts), and what costs the time. */
+export const PDF_MAX_DRAWN_BYTES = 6 * 1024 * 1024;
 /** The reading worker's heap limit. Decoded streams live outside the heap: PDF_MAX_DECODED_BYTES bounds those. */
 export const PDF_WORKER_HEAP_MB = 256;
 
@@ -115,7 +117,7 @@ const fromA85 = (b: Buffer): Buffer => {
  * not deflate, or is damaged, is left for the reader; a stream cut short counts what it gives. Returns what they decode to.
  */
 export function checkDecodedSize(bytes: Uint8Array, max: number = PDF_MAX_DECODED_BYTES): number {
-  let left = max;
+  let left = max, drawn = 0;
   const tooBig = () => new Error(`the PDF's compressed streams decoded would be more than ${mb(max)} (a compression bomb?); it was not read`);
   const raw = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   for (const st of streams(raw)) {
@@ -144,6 +146,9 @@ export function checkDecodedSize(bytes: Uint8Array, max: number = PDF_MAX_DECODE
       }
       left -= out.length;
       if (left < 0) throw tooBig();
+      // By what stands in it, not by what the file calls it: words are shown with these.
+      if (/\sBT\s/.test(out.toString("latin1", 0, Math.min(out.length, 100_000))) || (out.length > 1_000_000 && out.includes("BT") && /(?:^|\s)BT\s[\s\S]{0,2000}?(?:Tj|TJ|'|")/.test(out.toString("latin1")))) drawn += out.length;
+      if (drawn > PDF_MAX_DRAWN_BYTES) throw new Error(`the PDF's pages hold more than ${mb(PDF_MAX_DRAWN_BYTES)} of words and lines, far more than an invoice; it was not read`);
       data = out;
     }
   }

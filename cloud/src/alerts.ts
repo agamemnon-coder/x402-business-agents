@@ -349,6 +349,8 @@ export interface EmailProvider {
     alert?: true;
     /** A notice of what starts by itself unless somebody stops it: counted apart too, so no flood of others silences it. */
     waits?: true;
+    /** What a notice is about, its kind: one kind never uses up the others' (./mailOut.ts MAILS_OF_ONE_KIND). */
+    about?: string;
     /** Where an answer goes, for a mail that asks for one; without it the mail promises none. */
     replyTo?: string }): Promise<SendResult>;
 }

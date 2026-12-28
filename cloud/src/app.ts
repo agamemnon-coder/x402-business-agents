@@ -2043,7 +2043,7 @@ export const ROUTES: Route[] = [
     // Someone who accepted their invite with a provider's account and has made no passkey yet: said at once, not after a
     // prompt no device can answer.
     if (c.caller!.via && !(await db(c).count("credentials", { user_id: c.caller!.user! }))) return json(409, { error: "you have no passkey here yet: make one with your invite, or ask an owner of your company for a new invite", code: "no_passkey" });
-    return json(200, await newChallenge(c.env.sql, c.caller!.tenantId, c.now, "step-up"));
+    return json(200, await newChallenge(c.env.sql, c.caller!.tenantId, c.now, "step-up", undefined, c.caller!.user!));
   } },
   { method: "POST", path: "/v1/auth/step-up", summary: "Finish the passkey check: { challenge_id, credential_id, assertion } signed with the signed-in person's own passkey. Answers a step-up token for five minutes, bound to this session; send it as x-purser-step-up on sensitive settings. Signed in with a linked Google, Microsoft, GitHub or Apple account, it also answers session: a passkey session in place of the read-only one, which ends; the step-up token is then bound to the new session.", need: "read", run: async (c) => {
     const b = await body(c, z.object({ challenge_id: z.string().max(80), credential_id: z.string().max(400),
@@ -2198,6 +2198,7 @@ export const ROUTES: Route[] = [
   { method: "POST", path: "/v1/me/name", summary: "Correct the signed-in person's own display name (GDPR Art. 16): { display_name }. Every owner is told; whoever just got another name is no second person for a day (POST /v1/waiting/{id}/confirm). Never an erased person, never under a legal hold. Sessions only.", need: "read", run: async (c) => {
     if (c.caller!.kind !== "session" || !c.caller!.user || isDemoTenant(c.caller!.tenantId)) throw new AuthError(403, "only a signed-in person corrects their own name");
     const b = await body(c, z.object({ display_name: z.string().trim().min(1).max(120) }).strict());
+    if (!(await withinRate(c.env.sql, `my-name:${c.caller!.tenantId}:${c.caller!.user}`, c.now, { windowSec: 86_400, max: 5 }))) return err(429, "you changed your name often today; try again tomorrow, or ask an owner");
     const { event, ...out } = await rectifyPerson(c.env.sql, c.caller!.tenantId, c.caller!.user, { display_name: b.display_name }, c.caller!.principal, c.now);
     c.audit.detail = { ...(c.audit.detail ?? {}), rectified: out.changed.join(",") || "nothing" };
     await tellCorrected(c, event, c.caller!.user, out.changed);

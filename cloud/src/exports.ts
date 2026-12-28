@@ -247,6 +247,12 @@ export async function download(sql: Sql, blobs: Blobs, origin: string, secret: s
   await dropAdoptions(sql);
   const t = new TenantDb(sql, tenantId);
   const row = await t.one<ExportRow>("exports", { id });
+  // Whoever made it has no access any more (28 Dec 2026): their links end with it. A name of neither kind is Purser's own.
+  if (row) {
+    const iso = now.toISOString(), person = await t.one<{ erased_at: string | null; role: string }>("users", { id: row.created_by });
+    const key = person ? null : await t.one<{ revoked_at: string | null; expires_at: string | null }>("api_keys", { id: row.created_by });
+    if (person ? person.erased_at || (await t.one<{ deactivated_at: string | null }>("people_access", { user_id: row.created_by }))?.deactivated_at || person.role !== "owner" : key && (key.revoked_at || (key.expires_at && key.expires_at <= iso))) return refused;
+  }
   if (!row || row.status !== "ready" || row.expires_at <= now.toISOString()) return { status: 404, body: JSON.stringify({ error: "no such export (it may have expired)", code: "not_found" }), json: true };
   // "Proof of a period" is one zip; its parts and the state beside them are never given one by one.
   const zip = isProof(id) && part === "zip" ? await proofBytes(blobs, tenantId, row) : null;

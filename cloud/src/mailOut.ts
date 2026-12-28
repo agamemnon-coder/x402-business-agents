@@ -87,9 +87,17 @@ export function cloudflareEmail(cfg: { binding: SendEmailBinding; from: string }
  */
 export const MAILS_PER_DAY = {
   alert: { address: 200, everywhere: 300, company: 600, all: 3_000 },
-  notice: { address: 40, company: 200, all: 1_000 },
-  waits: { address: 40, company: 200, all: 1_000 },
+  notice: { address: 150, company: 600, all: 3_000 },
+  waits: { address: 150, company: 600, all: 3_000 },
 } as const;
+/**
+ * Of those, the most about one thing (`about`: a notice's kind, and for a rule made less strict which one) to one address
+ * (28 Dec 2026): somebody who can sign in could make forty small notices, and the owner heard of nothing else that day. The
+ * last one says that no more of its kind follow. And a company's first few of a day go out whatever the others sent.
+ */
+export const MAILS_OF_ONE_KIND = 12;
+export const MAILS_ALWAYS = 15;
+const LAST_ONE = "\n\nThis is the last mail of this kind today, because there were many. What follows stands in Purser Cloud: Settings, Security events. / Dit is vandaag de laatste mail van deze soort, omdat het er veel waren. Wat volgt staat in Purser Cloud: Instellingen, Beveiligingsgebeurtenissen.";
 /** How long the mark of a mail that was taken is kept. */
 export const SENT_MARK_DAYS = 31;
 const DAY = 86_400;
@@ -111,16 +119,22 @@ export function withLimits(p: EmailProvider, sql: Sql, o: { marks: boolean; cloc
       }
       const kind = m.alert ? "alert" : m.waits ? "waits" : "notice", max = MAILS_PER_DAY[kind], who = await sha256Hex(to);
       const counts: [bucket: string, max: number][] = [[`mail-${kind}:${m.tenant}:${who}`, max.address], ...("everywhere" in max ? [[`mail-${kind}-to:${who}`, max.everywhere] as [string, number]] : []), [`mail-${kind}:${m.tenant}`, max.company], [`mail-${kind}`, max.all]];
+      let own = 0, last = false;
+      if (m.about && kind !== "alert") counts.unshift([`mail-${kind}:${m.tenant}:${who}:${(await sha256Hex(m.about)).slice(0, 16)}`, MAILS_OF_ONE_KIND]);
       for (const [bucket, most] of counts) {
         undo.push(bucket);
-        if ((await bump(sql, bucket, today, 1)) <= most) continue;
+        const n = await bump(sql, bucket, today, 1);
+        if (most === MAILS_OF_ONE_KIND && n === most) last = true;
+        if (bucket === `mail-${kind}:${m.tenant}`) own = n;
+        if (n <= most || (bucket === `mail-${kind}` && kind !== "alert" && own <= MAILS_ALWAYS && n <= most * 3)) continue;
         await back();
         logEvent("error", "email_limit", { tenant: m.tenant, kind, limit: bucket === `mail-${kind}` ? "all" : bucket === `mail-${kind}:${m.tenant}` ? "company" : "address", max: most });
         return { ok: false, status: 429, retryable: false, capped: true };
       }
-      let r = await p.send(m);
+      const said = last ? { ...m, text: m.text + LAST_ONE } : m;
+      let r = await p.send(said);
       // A notice has no retry of its own (an alert has, ./alerts.ts): two more tries where the service answered that it was busy.
-      for (let n = 1; n <= 2 && r.retryable && r.status !== 0 && !m.alert; n++) { await new Promise((ok) => setTimeout(ok, (o.pauseMs ?? 400) * n)); r = await p.send(m); }
+      for (let n = 1; n <= 2 && r.retryable && r.status !== 0 && !m.alert; n++) { await new Promise((ok) => setTimeout(ok, (o.pauseMs ?? 400) * n)); r = await p.send(said); }
       if (!r.ok && !r.lost) await back();
       // The mail is gone whether or not this is written: without it only a second try of the same notice, another day, sends it again.
       if (r.ok && key) await bump(sql, `mail-sent:${key}`, today + SENT_MARK_DAYS * DAY, 1).catch((e: unknown) => { logEvent("error", "email_mark_failed", { tenant: m.tenant, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); });

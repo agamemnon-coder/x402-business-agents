@@ -332,6 +332,7 @@ async function trust(sql: Sql, slug: string, origin: string, rpId: string) {
 }
 
 export async function kya(c: AgentPassCtx, slug: string, sha: string) {
+  await limited(c, "agentkya");
   if (!/^[0-9a-f]{64}$/.test(sha)) throw new AgentPassRefused(404, "not_found", "no such passport");
   const t = await companyBySlug(c.env.sql, slug);
   const db = new TenantDb(c.env.sql, t.id), signer = agentSigner(t.id);

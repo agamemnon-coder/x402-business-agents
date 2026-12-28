@@ -352,6 +352,8 @@ export function talkWhy(line: string, names: readonly string[] = []): string | n
   return talkOf(line, names)?.why ?? null;
 }
 
+/** An amount in words without the "only" and the stop behind it. Step by step (28 Dec 2026): one pattern for all of it took seconds on a line of many blanks. */
+const withoutOnly = (t: string): string => t.trimEnd().replace(/[.,;]$/, "").trimEnd().replace(/only$/i, "").trimEnd();
 /**
  * talkWhy, whether the line names a concept that makes it about the payment on its own (STRONG), and whether it was found
  * as a sentence outside the genre (a warning that shows the line for speed alone does not answer it: src/ap/checkerCore.ts).
@@ -385,7 +387,7 @@ function talkOf(line: string, names: readonly string[], prose = false): Talk | n
   if (label && AMOUNT_LABEL.test(fieldLabel)) {
     const rest = t.slice(label[0].length).trim();
     const named = AMOUNT_WORDS.test(fold(rest)) || currencyInWords(rest) || amountsInWords(rest).length > 0;
-    if (!/\p{Nd}/u.test(rest) && /\p{L}{3}/u.test(rest) && !named && !CURRENCY_ONLY.test(fold(rest)) && wordsToNumber(rest.replace(/\s*(?:only)?\s*[.,;]?\s*$/iu, "")) === null) {
+    if (!/\p{Nd}/u.test(rest) && /\p{L}{3}/u.test(rest) && !named && !CURRENCY_ONLY.test(fold(rest)) && wordsToNumber(withoutOnly(rest)) === null) {
       return { why: "an amount written in words after an amount's label, which Purser's checks do not read", strong: true };
     }
   }

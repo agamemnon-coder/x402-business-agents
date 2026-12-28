@@ -228,7 +228,9 @@ export const idleMsOf = (role: string): number => SESSION_IDLE_MS[role as Role] 
 const idleHere = async (sql: Sql, tenantId: string, roleMs: number): Promise<number> => idleWithin(roleMs, (await securityChoices(sql, tenantId)).idle_minutes);
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 /** Sign-in challenges a company may have open (unused, unexpired) at once; and those of passkey sign-ins that name none. */
-export const MAX_OPEN_CHALLENGES = 200;
+export const MAX_OPEN_CHALLENGES = 2_000;
+/** And of one person: nobody fills a company's with their own (28 Dec 2026: a viewer could, and no owner could confirm a thing). */
+export const MAX_OPEN_PER_PERSON = 10;
 export const ENROLMENT_TTL_MS = 30 * 60 * 1000;
 /** Every key expires: 90 days unless it is made with fewer, at most a year. */
 export const KEY_DEFAULT_DAYS = 90;
@@ -668,18 +670,20 @@ export async function isPlatformAdmin(adminTokenSha256: string, authorization: s
  * A challenge's purpose is in its id (final review S6): "c…" signs in, "u…" steps up an existing session. Each is taken
  * only by its own ceremony, so a sign-in challenge never serves as a step-up, nor the other way round.
  */
-export async function newChallenge(sql: Sql, tenantId: string, now: Date, purpose: "sign-in" | "step-up" = "sign-in", secret?: string): Promise<{ challenge_id: string; challenge: string }> {
+export async function newChallenge(sql: Sql, tenantId: string, now: Date, purpose: "sign-in" | "step-up" = "sign-in", secret?: string, person?: string): Promise<{ challenge_id: string; challenge: string }> {
   // A sign-in challenge is stateless (HIGH audit finding, 21 Dec 2026): anyone could fill a company's MAX_OPEN_CHALLENGES
   // rows in five minutes and so lock its CFO out of signing in. Its id carries its end, its bytes are an HMAC under the
   // session secret over the company and the id, and nothing is stored until a sign-in takes it (once: passkeyLogin).
   if (purpose === "sign-in" && secret) return statelessChallenge(secret, tenantId, now);
-  const id = `${purpose === "step-up" ? "u" : "c"}${randomToken(12)}`;
+  const own = purpose === "step-up" ? `u${person ? (await sha256Hex(`${tenantId}|${person}`)).slice(0, 16) : ""}` : "c", id = `${own}${randomToken(12)}`;
   const challenge = randomToken(32);
   // Expired challenges go at once, and a company has a bounded number open (red team round 4: every unauthenticated
   // call added a row until the daily housekeeping; from many addresses that was unbounded). Only a signed-in person's
   // step-up makes such a row now: its callers are authenticated.
   await sql.run("DELETE FROM challenges WHERE tenant_id = ? AND expires_at <= ?", [tenantId, now.toISOString()]);
   const open = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM challenges WHERE tenant_id = ? AND used_at IS NULL", [tenantId]))?.n ?? 0;
+  const mine = person ? (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM challenges WHERE tenant_id = ? AND used_at IS NULL AND substr(id, 1, 17) = ?", [tenantId, own]))?.n ?? 0 : 0;
+  if (mine >= MAX_OPEN_PER_PERSON) throw new AuthError(429, "you started this too often; wait a few minutes and try again");
   if (open >= MAX_OPEN_CHALLENGES) throw new AuthError(429, "too many sign-ins are open for this company; try again in a few minutes");
   await sql.run("INSERT INTO challenges (id, tenant_id, challenge, expires_at) VALUES (?, ?, ?, ?)", [id, tenantId, challenge, new Date(now.getTime() + CHALLENGE_TTL_MS).toISOString()]);
   return { challenge_id: id, challenge };
@@ -892,6 +896,9 @@ export async function enrolPasskey(sql: Sql, a: { tenantId: string; enrolmentId:
   const person = await db.one<{ erased_at: string | null; role: Role; session_gen: number }>("users", { id: e.user_id });
   if (!person || person.erased_at || (await isDeactivated(sql, a.tenantId, e.user_id))) throw new AuthError(401, "this person has no access");
   if (await db.one("credentials", { credential_id: a.credentialId })) throw new AuthError(401, "this passkey is already enrolled");
+  // Nor another key under the id of a passkey of another company (28 Dec 2026): ids are public, a key is not, and a sign-in
+  // that names no company would not know which of the two is meant.
+  if (await sql.first("SELECT 1 AS x FROM credentials WHERE credential_id = ? AND tenant_id <> ? AND (x <> ? OR y <> ?)", [a.credentialId, a.tenantId, a.x, a.y])) throw new AuthError(401, "this passkey is already enrolled");
   // Nor another key under the id of a CFO's passkey that was removed (./cfoStop.ts); that very passkey may come back.
   if (await sql.first("SELECT 1 AS x FROM cfo_old_passkeys WHERE tenant_id = ? AND credential_id = ? AND (x <> ? OR y <> ?)", [a.tenantId, a.credentialId, a.x, a.y])) throw new AuthError(401, "this passkey is already enrolled");
   // Checked again when the passkey is written (red team round 5: an owner enrolment the starter key started was still
