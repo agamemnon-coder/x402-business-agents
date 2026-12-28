@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { APPROVAL_ANSWER_JS } from "../cloud/src/approvalAnswer.js";
 import { HOLD_WORDS, HOLDS_JS } from "../cloud/src/consoleHolds.js";
 import { OUTSIDE_JS } from "../cloud/src/consolePaidElsewhere.js";
+import { TODAY_JS } from "../cloud/src/consoleToday.js";
 import { WAYS_JS, WAYS_WORDS } from "../cloud/src/consoleWays.js";
 import { MANUFACTURER } from "../src/config/payees.js";
 import { boundProof, cloudAssertion, RP } from "./support/cloud.js";
@@ -34,6 +35,8 @@ const wrong = async (no: string) => { await minute(); const t = (await w.submit(
 const pair = async (no: string) => { const a = await wrong(no); expect((await correct(a.task, no, price(no, 10))).result).toBeTruthy(); return { ...a, now: (await byNo(no))[1]! }; };
 const open = async () => (await w.c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM a2a_corrections WHERE tenant_id = ? AND ended_at IS NULL", [w.A.id]))!.n;
 
+/** Which invoice waits for its new supplier alone, the page's own rule (cloud/src/consoleToday.ts). */
+const NEW_SUP = /const newSup=.*/.exec(TODAY_JS)![0];
 class N {
   kids: (N | string)[] = []; dataset: Record<string, string> = {}; hidden = false; disabled = false; isConnected = true; value = ""; href = ""; id = ""; onclick: (() => unknown) | null = null;
   constructor(readonly tag: string, readonly cls: string, kids?: unknown) { this.kids = ([kids].flat(3) as (N | string | null)[]).filter((x): x is N | string => x !== null && x !== undefined && x !== ""); }
@@ -53,10 +56,10 @@ async function pageOf(id: string, o: { twist?: (x: Json) => Json; owner?: boolea
   };
   const get = async (q: { publicKey: { challenge: Uint8Array } }) => { asked++; const p = w.A.ownerPasskey; return { rawId: Buffer.from(p.credential_id, "base64url"), made: cloudAssertion(p, Buffer.from(q.publicKey.challenge).toString("base64url")) }; };
   const el = (tag: string, cls: string, kids?: unknown) => new N(tag, cls, kids);
-  const { correctionCard, waysCard } = runInNewContext(`${APPROVAL_ANSWER_JS};${HOLDS_JS};${WAYS_JS};${OUTSIDE_JS};({correctionCard,waysCard})`, {
+  const { correctionCard, waysCard } = runInNewContext(`${APPROVAL_ANSWER_JS};${HOLDS_JS};${WAYS_JS};${OUTSIDE_JS};${NEW_SUP};({correctionCard,waysCard})`, {
     NL: false, TextEncoder, Uint8Array, AbortController, crypto: webcrypto, CFG: { rpId: RP }, S: null, location: { hash: `#/invoices/${id}` }, document: {}, setTimeout, t: (k: string) => k, hasPasskeys: () => true, Expired: class extends Error {}, api, me: async () => (await w.c.req("GET", "/v1/me", { key: w.A.session })).json,
     el, btn: (text: string) => new N("button", "btn", text), fld: (label: string, i: N) => new N("label", "fld", [label, i]), note: (text: string, tone = "") => new N("p", `note ${tone}`, text), ic: (n: string) => new N("i", n), ma: (c: string, v: string) => `${c} ${v}`, statusWords: (s: string) => s, cap: (s: string) => s, finding: (f: { detail: string }) => f.detail,
-    fxSigned: () => null, stopOn: () => false,
+    fxSigned: () => null, stopOn: () => false, isCn: () => false,
     fromB64u: (x: string) => new Uint8Array(Buffer.from(x, "base64url")), b64u: (u: Uint8Array) => Buffer.from(u).toString("base64url"), assertionOf: (cred: { made: object }) => cred.made, navigator: { credentials: { get } },
   }) as { correctionCard(v: Item, items: Item[], o: object): N | null; waysCard(v: Item, o: object): N | null };
   const all = await items(), v = all.find((x) => x.id === id)!, shown = o.strip ? { ...v, correction: { ...v.correction!, other: "AP-9999" } } : v;
