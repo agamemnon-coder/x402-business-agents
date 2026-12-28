@@ -18,7 +18,7 @@ function splitPart(raw: Buffer): Part {
   // Read by the check of the sender itself (./mailAuth.ts), so what is shown as the sender is what was checked: a line it takes for
   // no field is none here. The first of two counts.
   const headers = new Map<string, string>();
-  for (const h of headersOf(end === -1 ? raw : raw.subarray(0, end + 1), 1024 * 1024)) if (!headers.has(h.name)) headers.set(h.name, h.value.trim());
+  for (const h of headersOf(end === -1 ? raw : raw.subarray(0, end + 1), raw.length)) if (!headers.has(h.name)) headers.set(h.name, h.value.trim());
   return { headers, body: end === -1 ? raw.subarray(raw.length) : raw.subarray(end + size) };
 }
 

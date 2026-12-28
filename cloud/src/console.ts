@@ -660,10 +660,7 @@ ${/* Where a company without a starter key goes: the pilot's form on the public 
 const pilotLink=(words)=>{if(!/^https:\/\/[^\s"'<>]+$/.test(CFG.pilot||''))return null;const a=el('a','',words);a.href=CFG.pilot;a.rel='noopener';return a};
 
 class Expired extends Error{}
-${/* How many requests that change something are on their way (renewed() below waits for them). */""}
-let ASKING=0;
-async function api(path,o){const does=o&&o.method&&o.method!=='GET'?1:0;ASKING+=does;try{return await apiOnce(path,o)}finally{ASKING-=does}}
-async function apiOnce(path,o){
+async function api(path,o){
   o=o||{};const token=o.token||(S&&S.token);
   const headers={};if(token)headers.authorization='Bearer '+token;if(o.body!==undefined)headers['content-type']='application/json';if(o.xml!==undefined)headers['content-type']='application/xml';
   ${/* A sensitive setting needs a fresh passkey check (cloud/src/stepUp.ts): the step-up token of this session, while it lasts. */""}
@@ -672,7 +669,9 @@ async function apiOnce(path,o){
   if(o.bg)headers['x-purser-background']='1';if(path.endsWith('/approve'))headers['x-purser-browser']=brMark();
   ${/* No answer at all (offline, or lost on the way): said in the page's words, never the browser's "Failed to fetch".
      Still a TypeError: an approval whose answer was lost is told by that name (./approvalAnswer.ts answerLost). */""}
-  const r=await fetch(path,{method:o.method||'GET',headers,body:o.xml!==undefined?o.xml:o.body===undefined?undefined:JSON.stringify(o.body)}).catch(()=>{throw new TypeError(t('cs.no_answer'))});
+  ${/* How many that change something are on their way (renewed() below waits for them). */""}
+  const does=o.method&&o.method!=='GET'?1:0;api.busy=(api.busy||0)+does;
+  const r=await fetch(path,{method:o.method||'GET',headers,body:o.xml!==undefined?o.xml:o.body===undefined?undefined:JSON.stringify(o.body)}).catch(()=>{throw new TypeError(t('cs.no_answer'))}).finally(()=>{api.busy-=does});
   ${/* How long the session has left if the person does nothing more (its idle end, moved on by this request): the warning
      two minutes before it (./sessionWarn.ts) follows it. */""}
   const left=Number(r.headers.get('x-purser-session-left'));if(!o.token&&S&&token===S.token&&r.headers.has('x-purser-session-left')&&Number.isFinite(left)){S.exp=Date.now()+left*1000-5000;save(S)}
@@ -2924,7 +2923,7 @@ ${/* A tab that stood open while Purser was renewed goes on with yesterday's pag
    opens itself again when it is another one. The session lives in the tab, so nobody is logged out; not while something is
    typed, a window is open, something is being sent or a message waits. A link with a key waits for the answer: its page takes the key out of the address. */""}
 let LOOKED=Date.now();
-const inUse=()=>WORK.busy>0||ASKING>0||!!fbDraft||!!notice||!!document.querySelector('dialog[open]')||[...document.querySelectorAll('#view input:not([type=checkbox]):not([type=radio]),:is(#view,#fbpanel) textarea')].some((x)=>x.value&&x.value!==x.defaultValue);
+const inUse=()=>WORK.busy>0||api.busy>0||!!fbDraft||!!notice||!!document.querySelector('dialog[open]')||[...document.querySelectorAll('#view input:not([type=checkbox]):not([type=radio]),:is(#view,#fbpanel) textarea')].some((x)=>x.value&&x.value!==x.defaultValue);
 async function renewed(){if(!CFG.version||Date.now()-LOOKED<3e5||inUse())return false;LOOKED=Date.now();
   try{const v=(await(await fetch('/v1/health',{cache:'no-store',signal:AbortSignal.timeout(2500)})).json()).version;if(!v||v===CFG.version||inUse())return false}catch(e){return false}location.reload();return true}
 window.addEventListener('hashchange',async()=>{const r=renewed();if(/^#\/(?:start|enrol)\?/.test(location.hash)&&await r)return;route()});

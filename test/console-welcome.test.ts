@@ -200,7 +200,7 @@ describe("the first minute of a pilot (cloud/src/consoleOpening.ts)", () => {
   it("a tab that stood open opens itself again when a newer page is served, and never while somebody types (28 Dec 2026)", async () => {
     const code = `let LOOKED=0;${cut(/const inUse=\(\)=>WORK/, "return true}\n")}return true}`, at = async (o: { version?: string; served: unknown; age?: number; dialog?: boolean; typed?: boolean; draft?: string; notice?: string; asking?: number; late?: boolean }) => {
       let reloads = 0, asked = false;
-      const renewed = runInNewContext(`${code.split("window.addEventListener")[0]};renewed`, { CFG: { version: o.version }, WORK: { busy: 0 }, ASKING: o.asking ?? 0, fbDraft: o.draft ?? "", notice: o.notice ?? null, Date: { now: () => o.age ?? 3_600_000 }, AbortSignal, location: { reload: () => { reloads++; } },
+      const renewed = runInNewContext(`${code.split("window.addEventListener")[0]};renewed`, { CFG: { version: o.version }, WORK: { busy: 0 }, api: { busy: o.asking ?? 0 }, fbDraft: o.draft ?? "", notice: o.notice ?? null, Date: { now: () => o.age ?? 3_600_000 }, AbortSignal, location: { reload: () => { reloads++; } },
         document: { querySelector: () => (o.dialog || (o.late && asked) ? {} : null), querySelectorAll: () => (o.typed ? [{ value: "half a word", defaultValue: "" }] : []) },
         fetch: async () => { asked = true; if (o.served instanceof Error) throw o.served; return { json: async () => ({ version: o.served }) }; } }) as () => Promise<boolean>;
       return [await renewed(), reloads];
