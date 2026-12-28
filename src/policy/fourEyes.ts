@@ -8,6 +8,7 @@
 // for a bank file payment and a payment held by the MCP approval firewall, which also meets the threshold by its amount,
 // and a payee change held by the firewall as a payee_change. Since 24 Dec a payment is weighed with the earlier payments
 // to the same payee that one person approved within the split window (payeeTotals): one bill cut into parts is one bill.
+// Since 28 Dec a sandbox company's published test account needs one person while only one can sign (./testSupplier.ts).
 
 import { DocUnopenable } from "../db/ledgerSeal.js";
 import type { DB } from "../db/open.js";
@@ -24,6 +25,7 @@ import { checkWindows } from "../world/settings.js";
 import { SPLIT_DAYS } from "../config/checkNumbers.js";
 import { replacementRequestId } from "../payouts/requestId.js";
 import { rowConflict } from "../payouts/rowConflict.js";
+import { oneSigns } from "./testSupplier.js";
 import { twoPeopleReason } from "./usualAmount.js";
 import type { Paid } from "./secondKey.js";
 
@@ -386,5 +388,7 @@ export function fourEyes(db: DB, p: Pick<ProposalRow, "kind" | "terms_json">, va
   }
   // 4.2 Resuming a paused agent binds a mandate again: a change of its mandate, so two people. Pausing only takes away.
   if (p.kind === "policy_change") return ((JSON.parse(p.terms_json) as { changes?: { key: string; from: string; to: string }[] }).changes ?? []).some((c) => c.key.startsWith("pause.") && c.from === "on" && c.to !== "on");
-  return p.kind === "payee_change" || p.kind === "payee_add" || p.kind === "mandate_replace";
+  // 28 Dec 2026: a published test account of a sandbox company whose only signer this is (./testSupplier.ts): one passkey, over these exact terms.
+  if (p.kind === "payee_add") return !oneSigns(db, p);
+  return p.kind === "payee_change" || p.kind === "mandate_replace";
 }

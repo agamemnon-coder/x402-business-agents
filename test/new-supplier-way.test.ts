@@ -35,11 +35,13 @@ describe("what the engine says of it", () => {
     expect((await read(inv.id)).new_supplier!.proposal).toBeNull();
   }, 30_000);
 
-  it("Purser Cloud's own start asks two people for a new supplier: said before anything is filled in", async () => {
+  it("Purser Cloud's own start asks two people for a new supplier; a test account in a sandbox where only one can sign takes one", async () => {
     const d = testCloud({ engine: true, secureDefaults: true });
     try {
-      const t = await d.tenant("two-sup", { sandbox: true, agreement: false }), r = await d.req("POST", "/v1/sandbox/invoices", { key: t.key, body: { made_up: true, supplier: { name: "Practice firm 1", iban: TEST_IBANS[0]!.iban }, invoice_no: "TEST-2026-1", issue_date: "2026-10-20", due_date: "2026-11-19", lines: [{ description: "x", quantity: 1, unit_price: "100.00" }], vat_rate: 21 } });
-      expect(CLOUD_COMPANY_DEFAULTS.values["approval.four_eyes_eur"]).toBeTruthy(); expect((r.json.invoice as Inv).new_supplier).toMatchObject({ two_people: true });
+      const t = await d.tenant("two-sup", { sandbox: true, agreement: false }), r = await d.req("POST", "/v1/sandbox/invoices", { key: t.key, body: { made_up: true, supplier: { name: "Practice firm 1", iban: TEST_IBANS[6]!.iban }, invoice_no: "TEST-2026-1", issue_date: "2026-10-20", due_date: "2026-11-19", lines: [{ description: "x", quantity: 1, unit_price: "100.00" }], vat_rate: 21 } });
+      expect(CLOUD_COMPANY_DEFAULTS.values["approval.four_eyes_eur"]).toBeTruthy(); expect((r.json.invoice as Inv).new_supplier).toMatchObject({ test_account: true, two_people: false });
+      const s = await d.req("POST", `/v1/engine/invoices/${(r.json.invoice as Inv).id}/supplier`, { key: t.session, body: { how: "Practice supplier, nobody to call", street: "Practice street 1", city: "Practice town", postcode: "0000" } });
+      expect(s.status, JSON.stringify(s.json)).toBe(201); expect(s.json.proposal).toMatchObject({ kind: "payee_add", status: "PENDING_APPROVAL" }); expect((s.json.proposal as { needs_two?: boolean }).needs_two).toBeUndefined();
     } finally { d.close(); }
   }, 60_000);
 });

@@ -122,6 +122,7 @@ import { sandboxEml, sandboxPdf, senderAuthOf } from "./sandboxDocs.js";
 import { fileNameOf, totalOf, type SandboxInvoice } from "../sandbox/generator.js";
 import { endAgreed, openAgreed, recordedAsAgreed, startAgreed, type AgreedStart } from "../policy/agreedStart.js";
 import { practiceLimitInForce, switchPracticeLimitOff, switchPracticeLimitOn } from "../policy/practiceAlone.js";
+import { oneCouldSign, recordOneSigns, type TestSupplier } from "../policy/testSupplier.js";
 import { PRACTICE_MADE, practiceFirst, practiceNowIfSigned, recordPracticeMade, recordPracticePlanned } from "../policy/practiceNow.js";
 /** An A2A task's document key (cloud/src/a2aCounterparty.ts): a2a-<task id>, printed into its PDF (./sandboxDocs.ts). */
 const A2A_DOC_KEY = /^a2a-tsk_[0-9a-f]{32}$/;
@@ -1469,10 +1470,15 @@ export class EngineHost {
     };
   }
 
+  /** What decides whether one passkey is enough for a new supplier (src/policy/testSupplier.ts). */
+  private testSupplier(iban: string): TestSupplier {
+    return { sandbox: !!this.deps.sandbox, testAccount: !!iban && !!this.deps.sandbox?.ibanAllowed(iban), bank: this.deps.bankNow?.() ?? null };
+  }
+
   /** InvoiceView.new_supplier. Read only. */
   private newSupplierOf(inv: ApInvoiceRow, held?: readonly Held[]): NonNullable<InvoiceView["new_supplier"]> {
     const { db, sandbox } = this.deps, waits = db.prepare("SELECT p.proposal_id FROM payee_adds a JOIN proposals p ON p.proposal_id = a.proposal_id WHERE a.source = ? AND a.status = 'PROPOSED' AND p.status = 'PENDING_APPROVAL' ORDER BY a.created_at DESC LIMIT 1").get(inv.id) as { proposal_id: string } | undefined;
-    return { test_account: !!sandbox && sandbox.ibanAllowed(inv.reading.iban), two_people: fourEyes(db, { kind: "payee_add", terms_json: "{}" }, undefined, this.now()), proposal: waits ? this.proposal(waits.proposal_id, held) : null };
+    return { test_account: !!sandbox && sandbox.ibanAllowed(inv.reading.iban), two_people: waits ? fourEyes(db, db.prepare("SELECT kind, terms_json FROM proposals WHERE proposal_id = ?").get(waits.proposal_id) as { kind: string; terms_json: string }, undefined, this.now()) : fourEyes(db, { kind: "payee_add", terms_json: "{}" }, undefined, this.now()) && !oneCouldSign(db, this.testSupplier(inv.reading.iban)), proposal: waits ? this.proposal(waits.proposal_id, held) : null };
   }
 
   /** Whether a model could be asked to read a document again: the engine's Claude access, or a reader that reads pages. */
@@ -4596,6 +4602,7 @@ export class EngineHost {
         recordPayeeAddVerification(db, req.add_id, { by: v.by, how: v.how, actor: "human", address: v.address }, now);
         const verifier = this.deps.payeeVerifier?.() ?? Object.assign(new FakePayeeNames(), { confirmAll: true });
         const p = await checkThenProposePayeeAdd(db, verifier, req.add_id, "human", now);
+        recordOneSigns(db, p, this.testSupplier(iban), now);
         const proposal = this.proposal(p.proposal_id);
         if (!proposal) return { ok: false, reason: `${p.proposal_id} was filed but is not in the ledger`, name_check: null };
         return { ok: true, proposal, name_check: this.lastNameCheck() };
