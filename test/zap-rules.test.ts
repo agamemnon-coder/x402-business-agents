@@ -43,16 +43,17 @@ describe("the nightly ZAP rules file", () => {
   it("10031 on /pilot?lang=nl: that one address; any other value of lang gives the English page and is not in it", async () => {
     expect(filtered("10031", `${KIT11}/pilot?lang=nl`)).toBe(true);
     for (const u of ["/pilot", "/pilot?lang=en", "/pilot?lang=nl&x=1", "/pilot?lang=nl%22", "/pilot?signin=failed&lang=nl"]) expect(filtered("10031", KIT11 + u), u).toBe(false);
+    // A long word: the page holds random letters of its own (its bot check), and two of them turn up by chance.
     const html = async (lang: string) => {
       const r = await pilotFivePageResponse(new URL(`${KIT11}/pilot?lang=${encodeURIComponent(lang)}`), { rpId: "purseragent.com", tryIt: {}, sql: null as never }, async () => true, async () => null);
       expect(r?.status).toBe(200);
       return r!.text();
     };
     expect(await html("nl")).toContain('<html lang="nl"');
-    for (const bad of ['zq"onload=zq1', "zq'><script>zq2</script>", "NLzq3", "nl zq4", "zq5"]) {
+    for (const bad of ['zqhostile"onload=zqhostile1', "zqhostile'><script>zqhostile2</script>", "NLzqhostile3", "nl zqhostile4", "zqhostile5"]) {
       const page = await html(bad);
       expect(page, bad).toContain('<html lang="en"');
-      expect(page, bad).not.toContain("zq");
+      expect(page, bad).not.toContain("zqhostile");
     }
   });
 
@@ -61,16 +62,16 @@ describe("the nightly ZAP rules file", () => {
     for (const u of ["/try/full", "/try/full?lang=en", "/try/full?lang=nl&x=1", "/try/full?lang=nl%22", "/try/fuller?lang=nl"]) expect(filtered("10031", KIT11 + u), u).toBe(false);
     const html = (lang: string) => tryPageResponse(new Request(KIT11), new URL(`${KIT11}/try/full?lang=${encodeURIComponent(lang)}`), { origin: KIT11, rpId: "purseragent.com" } as never).text();
     expect(await html("nl")).toContain('<html lang="nl"');
-    for (const bad of ['zq9"onload=zq9', "zq9'><script>zq9</script>", "NLzq9", "nl zq9"]) {
+    for (const bad of ['zqhostile9"onload=zqhostile9', "zqhostile9'><script>zqhostile9</script>", "NLzqhostile9", "nl zqhostile9"]) {
       const page = await html(bad);
       expect(page, bad).toContain('<html lang="en"');
-      expect(page, bad).not.toContain("zq9");
+      expect(page, bad).not.toContain("zqhostile9");
     }
   });
 
   const pilot = (query: string) => pilotFivePageResponse(new URL(`${KIT11}/pilot${query}`), { rpId: "purseragent.com", tryIt: {}, sql: null as never }, async () => true, async () => null);
   const tryFull = (query: string) => tryPageResponse(new Request(KIT11), new URL(`${KIT11}/try/full${query}`), { origin: KIT11, rpId: "purseragent.com" } as never);
-  const HOSTILE = ['zq9"onload=zq9', "zq9'><script>zq9</script>", "robzq9"];
+  const HOSTILE = ['zqhostile9"onload=zqhostile9', "zqhostile9'><script>zqhostile9</script>", "robzqhostile9"];
 
   it("10031 on /rob?… and /pilot?ref=rob: those addresses, and nothing sent to either page is in it", async () => {
     for (const u of ["/rob?amount=3&iban=x", "/rob?note", "/pilot?ref=rob"]) expect(filtered("10031", KIT11 + u), u).toBe(true);
@@ -80,8 +81,8 @@ describe("the nightly ZAP rules file", () => {
       const v = encodeURIComponent(bad);
       const rob = pageResponse(new Request(`${KIT11}/rob?amount=${v}&iban=${v}&payee_name=${v}&${v}=1`), pages);
       expect(rob?.status).toBe(200);
-      expect(await rob!.text(), bad).not.toContain("zq9");
-      expect(await (await pilot(`?ref=${v}`))!.text(), bad).not.toContain("zq9");
+      expect(await rob!.text(), bad).not.toContain("zqhostile9");
+      expect(await (await pilot(`?ref=${v}`))!.text(), bad).not.toContain("zqhostile9");
     }
   });
 
