@@ -1,6 +1,7 @@
 // X-PLAN-066: the desk starts as it does in the image: its UI on a read-only /usr, no credentials sealed, a fresh
 // home. Found in the VM on 6 Dec 2026: the desk failed without credentials and wrote under /usr at start. Here it must
 // serve its page, answer its reads, write its state file in the runtime directory only, and stay up.
+import { pathToFileURL } from "node:url";
 import { spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { createServer } from "node:net";
@@ -26,7 +27,8 @@ describe("purser-desk on a read-only /usr, without credentials", () => {
     const port = await freePort();
     const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: home, XDG_RUNTIME_DIR: run, PURSER_DESK_UI: usr, PURSER_DESK_PORT: String(port), NODE_OPTIONS: "" };
     let err = "";
-    child = spawn(process.execPath, [resolve("node_modules/tsx/dist/cli.mjs"), join(WS, "bin/purser-desk.ts")], { env, stdio: ["ignore", "ignore", "pipe"] });
+    // One process, not tsx's wrapper: killing the wrapper left the server running after every run.
+    child = spawn(process.execPath, ["--import", pathToFileURL(resolve("node_modules/tsx/dist/loader.mjs")).href, join(WS, "bin/purser-desk.ts")], { env, stdio: ["ignore", "ignore", "pipe"] });
     child.stderr!.on("data", (b: Buffer) => { err += b.toString(); });
     const exited = new Promise<number | null>((ok) => child!.on("exit", ok));
     const base = `http://127.0.0.1:${port}`;

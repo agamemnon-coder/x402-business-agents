@@ -26,6 +26,15 @@ export async function seedCommittedSanctionsList(sql: Sql): Promise<void> {
   if ((await storedListMeta(sql))?.sha256 !== sha) await writeTestSanctionsList(sql, text);
 }
 
+/**
+ * The committed list as if it had been fetched an hour before `now`, as the list in force. The committed one is refused
+ * a week after it was fetched (KYB_LIST_MAX_AGE_DAYS), which is right for a deployment and says nothing about a page.
+ */
+export async function seedSanctionsListOfToday(sql: Sql, now: Date): Promise<void> {
+  const built_at = new Date(now.getTime() - 3_600_000).toISOString();
+  if ((await storedListMeta(sql))?.built_at !== built_at) await writeTestSanctionsList(sql, datasetText({ ...(JSON.parse(committedSanctionsText()) as SanctionsDataset), built_at }));
+}
+
 /** A test's fixture list as the list in force; returns its SHA-256. */
 export const seedFixtureSanctionsList = (sql: Sql, d: SanctionsDataset): Promise<string> => writeTestSanctionsList(sql, datasetText(d));
 
