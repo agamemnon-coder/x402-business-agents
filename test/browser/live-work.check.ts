@@ -96,7 +96,8 @@ try {
     p.say("ap.received", "AP-0001", { doc: doc(1), status: "ready", ms: 6000 }); ok(before === "2,401" && await p.until("document.querySelector('.lv-m b').textContent === '5,501'") && /ledger account/.test(await p.text()) && /3\.5 s/.test(await p.text()), "the Coder's call is counted when its invoice is known, with its own time");
     p.answer(1, true); await p.until("!!document.querySelector('.lv-pp.is-ok .lv-p-st')"); ok(/It checks out/.test(await p.text()), "the answer is in: it checks out");
     ok(await p.until("!document.querySelector('dialog.lvs') && window.__out === 1 && window.__done === 1"), "the stage goes by itself, and the page behind it was drawn first");
-    const gaps = p.asks.slice(1).map((t, i) => t - p.asks[i]!); ok(gaps.every((g) => g >= 480), `the events are asked for twice a second at most (${Math.min(...gaps)} ms)`); await p.ctx.close();
+    // Counted over the whole run: on a busy machine one question can arrive late and the next in time.
+    const run = p.asks.at(-1)! - p.asks[0]!, most = Math.ceil(run / 500) + 2; ok(p.asks.length > 3 && p.asks.length <= most, `the events are asked for twice a second at most (${p.asks.length} in ${run} ms)`); await p.ctx.close();
   }
   { // Five: three beside each other, one takes the eye along, a stopped one never reads as passed.
     const p = await pilot({ n: 5 }); await p.start(true); await p.until("document.querySelectorAll('.lv-d i').length === 5"); await p.page.waitForTimeout(400);
