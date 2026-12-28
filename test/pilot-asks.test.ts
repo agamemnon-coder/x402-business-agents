@@ -120,6 +120,8 @@ describe("the page's own words", () => {
       const m = at().paLetIn({ name: "Ada Jansen" }, { name: "Pilot 07", link: "https://app.example/#/start?c=x&k=pck_1&l=en", lang });
       expect(m.subject).toContain("Pilot 07"); expect(m.body).toContain("\nhttps://app.example/#/start?c=x&k=pck_1&l=en\n"); expect(m.body).toMatch(/^(Hi|Hoi) Ada,\n/); expect(m.subject + m.body).not.toMatch(/\{[a-z]+\}/);
       expect(LET_IN[lang].body).not.toMatch(/€|\bbank\b/i);
+      // The link opens the company again until the first passkey is made, at the first signature (./console, POST /v1/auth/starter): the mail says no less.
+      expect(LET_IN[lang].body).toContain(lang === "nl" ? "Je bent meteen binnen." : "You are in at once."); expect(LET_IN[lang].body).not.toMatch(/works once|één keer/i);
     }
   });
   it("a name that looks like a place in the text, or like more of the address, stays a name", () => {

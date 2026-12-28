@@ -9,6 +9,7 @@ je bevalt.
 1. **Open de link** die je van ons kreeg, op de telefoon of laptop die je wilt gebruiken. Je bent meteen binnen. Bewaar
    de link: tot je een passkey hebt, kom je er alleen daarmee weer in. Hij werkt 7 dagen.
 2. Kijk het filmpje, of sla het over, en druk op **Start**. Er gebeurt niets voordat jij klikt.
+   Met **Laat me eerst rondkijken** krijg je een rondleiding van drie pagina's.
 3. Druk op **Haal één factuur op**: een verzonnen oefenfactuur. Haal daarna **de valstrik** op, en kijk waarom Purser die
    **tegenhoudt**.
 4. Haal de factuur op die je zelf **tekent**. Nu maak je je passkey (Face ID).
@@ -19,9 +20,11 @@ je bevalt.
 
 ## Wat je dan ziet
 
-- **Je eigen factuur staat op rood: "Geblokkeerd".** Dat hoort zo. Er staat een echte bankrekening op, en die betaalt
-  Purser in de proef nooit. Bij **Wat Purser zou doen** lees je wat er anders was gebeurd.
-- **"Nieuwe leverancier"** blijft bij je eigen facturen staan, ook de tweede keer. Ook dat hoort bij de proef.
+- **Je eigen factuur zegt "Gecontroleerd" of "Tegengehouden".** Purser betaalt hem in de proef nooit, want er staat een
+  echte bankrekening op. Bij "Gecontroleerd" betaal je hem zelf bij je eigen bank en meld je dat op de factuur. Bij
+  "Tegengehouden" staat waarom.
+- **Importeer eerst je leverancierslijst** bij **Geld**, **Leveranciers**. Zonder die lijst weet Purser niet of het
+  rekeningnummer klopt.
 - **Zelf tekenen?** Open je factuur en druk op **Probeer het tekenen met een oefenkopie** (van 100 tot 5.000, euro of
   dollar). De kopie gaat naar een verzonnen leverancier. Kan het bij een factuur niet, dan staat er waarom: pak dan een
   andere. Na je Face ID bevestig je nog één keer, en je kunt tien minuten annuleren. De tijd bij **Annuleren** is die
@@ -34,8 +37,8 @@ je bevalt.
 - **Vergelijk** leverancier, bedrag, datum en rekeningnummer met het papier. Fout? Druk op **Verbeter wat gelezen is**.
 - **Staat er een ander rekeningnummer op een factuur?** Bel de leverancier op een nummer dat je al had, nooit op het
   nummer van die factuur. Doe dit ook echt: de factuur kan vals zijn. Op de factuur staat **Bel de leverancier**: zet
-  je nummer erbij en noteer wat ze zeiden met Face ID. Dat is een notitie. De factuur blijft in Purser op rood, ook als
-  het klopt. Zeiden ze nee, dan zegt Purser dat voortaan als eerste bij elke factuur met die rekening.
+  je nummer erbij en noteer wat ze zeiden met Face ID. Dat is een notitie. De factuur blijft in Purser
+  tegengehouden, ook als het klopt. Zeiden ze nee, dan zegt Purser dat voortaan als eerste bij elke factuur met die rekening.
 - **"Je leverancier schrijft dit zelf af"?** Betaal hem dan ook niet via je bank.
 - Na een kwartier niets doen log je opnieuw in met Face ID. Dat is normaal.
 - **Werk je met meer mensen?** Voeg ze toe bij **Instellingen**, **Mensen en toegang**. Is er een CFO, dan tekent alleen
@@ -43,15 +46,16 @@ je bevalt.
 
 ## Het einde (na 30 dagen)
 
-- **Op Start staat hoeveel dagen je nog hebt.** Kijk in de laatste week bij **Meer**, **Pilotrapport**. Bij wat Purser
+- **Op Start staat hoeveel dagen je nog hebt.** Kijk in de laatste week bij **Start**, **Jouw pilot**,
+  **Pilotrapport**. Bij wat Purser
   tegenhield staat hoeveel er van jou waren, en hoeveel oefenfacturen.
 - **Doorgaan of stoppen?** Vraag jezelf drie dingen. Las Purser mijn facturen goed? Hield het tegen wat ik ook had
   tegengehouden? Kostte het mij minder werk?
-- **Doorgaan:** vraag om meer tijd bij **Meer**, **Pilotdesk**.
+- **Doorgaan:** druk in de laatste week op Start op **Bekijk en kies**, en dan op **Verder met Purser**.
 - **Stoppen:** je hoeft niets te doen. Alles blijft nog leesbaar; de datum waarop Purser je bedrijf sluit staat op
   **Start**. De gegevens worden 30 dagen later verwijderd. Wil je iets bewaren, druk dan eerst op **Maak je export**.
 
-**Iets vreemds gezien?** Druk op **Meer**, **Stop alle betalingen**, en vertel het ons bij **Pilotdesk**. Op een laptop
-staat **Alle betalingen stoppen** bovenaan, en de Pilotdesk onder het vraagteken.
+**Iets vreemds gezien?** Druk op **Meer**, **Stop alle betalingen**, en vertel het ons bij **Jouw pilot**,
+**Meld een probleem**. Op een laptop staat **Stop alle betalingen** bovenaan.
 
 [English guide](guide.md)

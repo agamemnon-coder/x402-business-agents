@@ -35,10 +35,11 @@ their own passkey. AP clerk: invoices and call-backs, never approves or changes 
   the person's open invites, so invite them again after it, not before. If in doubt, remove them all and invite the
   person again.
 
-**Menu.** A pilot company's menu has a Pilot group: Pilot programme, Sandbox and Onboarding progress (which checklist
-steps your records show done, and what each open one still lacks). Receivables, Agents and Tokenisation are not part of
-the pilot's accounts payable and are left out of the menu; an owner shows them in Settings → Menu. Hiding a page only
-changes the menu: nothing is switched off.
+**Menu.** A pilot company's menu has **Your pilot** and **Sandbox** under Home. Onboarding progress (which checklist
+steps your records show done, and what each open one still lacks) and the Pilot report are tabs of Your pilot. Each page of the menu
+says in one sentence what it is for. Receivables, Agents and Tokenisation are not part of the pilot's accounts payable
+and are left out of the menu; an owner shows them in Settings → Menu. The Airwallex page is not shown in a sandbox. Hiding
+a page only changes the menu: nothing is switched off.
 
 **Finding invoices.** On Invoices, search a supplier or an invoice number, sort by date, amount or due date, and
 filter by status, supplier and dates. The totals are per currency; a total in one currency appears only when Purser
