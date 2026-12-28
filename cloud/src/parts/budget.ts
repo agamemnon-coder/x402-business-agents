@@ -15,8 +15,7 @@ export const PORTAL_BUDGET = {
     // None of it is in the first script, which became smaller the same day. airwallexView: no sandbox company opens it.
     // 28 December 2026: "I have seen enough" stands on three pilot screens, so the words of the pilot's own place are a small file they
     // share now (2,000 bytes); the first script lost 1,000 by it. Was 9,500 and 14,400.
-    welcomeView: 10_500, sandboxView: 16_500, airwallexView: 13_500,
-    welcomeView: 9_500, sandboxView: 14_800, liveView: 10_500, airwallexView: 13_500,
+    welcomeView: 10_500, sandboxView: 16_900, liveView: 10_500, airwallexView: 13_500,
     agentsView: 32_500, booksView: 23_000, connectionsView: 21_500,
     // 25 December 2026, after the joins: Home was 48,000 and is 89 bytes over it. Settings (was 29,000) lists the laptops
     // now, and a person whose passkey goes sees which of their keys still work.
