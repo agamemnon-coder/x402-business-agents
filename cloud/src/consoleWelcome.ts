@@ -267,7 +267,7 @@ async function welcomeView(){
   const STEP={
     own(){const xs=D.items.filter(wlOwn),i=xs.find((x)=>x.id===wlMarks().own_id)||xs.find(ownSays)||xs[0];
       if(i){const s=ownSays(i),a=sgGo(wlw('s_own_b'),page(i),'wl-own');a.onclick=()=>wlMark('own');
-        return {h:wlw(s||i.status==='paid_elsewhere'?'s_own_got':'s_mine'),kids:[p(s==='pay'?oww('pay'):s==='check'?oww('check'):s||wlHeld(i)?heldWhy(i)+'.':i.status==='paid_elsewhere'?pmw('outside'):statusWords(i.status,i.status_words)+'.')],go:a,...on(i,s==='pay'?'ok':wlHeld(i)&&s!=='check'?'stop':'')}}
+        return {h:wlw(s||i.status==='paid_elsewhere'?'s_own_got':'s_mine'),kids:[p(s==='pay'?oww('pay'):s==='check'?oww('check').replace(/\.?$/,'.'):s||wlHeld(i)?heldWhy(i)+'.':i.status==='paid_elsewhere'?pmw('outside'):statusWords(i.status,i.status_words)+'.')],go:a,...on(i,s==='pay'?'ok':wlHeld(i)&&s!=='check'?'stop':'')}}
       ${/* The agreement is not on record, or Purser's own record is not finished (./consoleAgreement.ts): said, and nothing to press. */""}
       if(agClosed(ME))return {h:wlw('s_own'),kids:[p(huw('o_p')),el('p','wl-fine',agGate(ME,'g_page'))],go:sgGo(huw('o_b'),'#/sandbox','wl-own-try'),...on(null,'')};
       const list=el('a','',wlw('s_own_list'));list.href='#/suppliers';
@@ -367,7 +367,7 @@ ${/* Claude at work, and the time: on Welcome, Home and the Sandbox. */""}
 .wl-dl { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; font-size: 16px; } .wl-dl dt::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 9px; border-radius: 3px; background: var(--ser1); vertical-align: -1px; } .wl-dl dt.k2::before { background: var(--ser2); } .wl-dl dd { margin: 0; font-weight: 640; text-align: right; }
 .wl-r { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 12px; font-size: 17px; } .wl-t { grid-column: 1 / -1; display: block; height: 12px; border-radius: 4px; background: var(--sunken); overflow: hidden; } .wl-t i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--ser1); } .wl-t i.k0 { background: var(--muted); }
 .wl-beta { margin-left: 8px; padding: 2px 8px; border: 1px solid var(--accent); border-radius: 6px; color: var(--accent); font-size: 13px; font-weight: 600; }
-@media (max-width: 860px) { .wl-hero, .wl-lanes, .wl-strip { grid-template-columns: minmax(0, 1fr); } .wl-lanes, .wl-strip { margin-top: 44px; } .signed-in #view .wl-q :is(#wl-n, #wl-h) { width: 60px; } .wl-hero { gap: 36px; } }
+#wl-pdf { flex-direction: row-reverse; } @media (max-width: 860px) { .sg .drop.eng { display: none; } .wl-hero, .wl-lanes, .wl-strip { grid-template-columns: minmax(0, 1fr); } .wl-lanes, .wl-strip { margin-top: 44px; } .signed-in #view .wl-q :is(#wl-n, #wl-h) { width: 60px; } .wl-hero { gap: 36px; } }
 @media (max-width: 640px) { .wl-now .row2 { margin-top: 24px; } .signed-in #view .wl-now .row2 .btn { flex: 1 1 100%; justify-content: center; } }
 @media (prefers-reduced-motion: reduce) { .wl-row.in, dialog.pkdlg[open], .wl-dot { animation: none; } .wl-bars i { transition: none; } }
 `;
