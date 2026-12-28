@@ -21,6 +21,7 @@ import type { EngineHost, ProposalView, Settled } from "./host.js";
 import { proposeViaRefusal, type ProposeVia } from "./requestedBy.js";
 import { BATCH_KIND, batchLinesOf } from "../policy/batchLines.js";
 import { payoutUnderWay } from "../policy/signedApproval.js";
+import { oneSigns } from "../policy/testSupplier.js";
 import { whereItStands } from "../payouts/atBank.js";
 import type { AdoptRail } from "../payouts/webhookAdopt.js";
 import type { OpenReconciliation, PayoutFilter } from "../payouts/reconcileOpen.js";
@@ -155,7 +156,16 @@ export function airwallexActions(d: ActDeps) {
    * of one a payment was taken out of) runs where every payment in it was planned; null when those differ, or one is not
    * known: then nothing of it is signed or sent.
    */
+  /**
+   * A new supplier that one person signed (src/policy/testSupplier.ts): that holds for the made-up bank alone, so whatever
+   * runs again after the signature runs there, also where an earlier tap had noted Airwallex.
+   */
+  const oneSigned = (proposalId: string): boolean => {
+    const p = db.prepare("SELECT kind, terms_json, status FROM proposals WHERE proposal_id = ?").get(proposalId) as { kind: string; terms_json: string; status: string } | undefined;
+    return !!p && p.kind === "payee_add" && p.status !== "PENDING_APPROVAL" && oneSigns(db, p);
+  };
   const execBank = (proposalId: string): Bank | null => {
+    if (oneSigned(proposalId)) return "simulated";
     const known = planned(proposalId);
     if (known) return known;
     const p = db.prepare("SELECT kind, terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { kind: string; terms_json: string } | undefined;
@@ -239,7 +249,7 @@ export function airwallexActions(d: ActDeps) {
 
     async retry(proposalId: string, o: { neverLeft?: boolean } = {}) {
       const adds = isPayeeAdd(proposalId);
-      const bank = adds ? planned(proposalId) ?? "airwallex" : execBank(proposalId);
+      const bank = adds ? (oneSigned(proposalId) ? "simulated" : planned(proposalId) ?? "airwallex") : execBank(proposalId);
       if (!bank) return { status: "nothing_to_retry" as const, message: noBank(proposalId), settled: null };
       // A new supplier is added at the bank that was asked first, which may have it: never at the other one instead.
       const why = adds && bank === "airwallex" ? await guard.blocked() : null;

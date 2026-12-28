@@ -175,6 +175,7 @@ const EVENTS: Record<string, Pick> = {
   "payee.adopted": NONE,
   "payee.added": copy("currency"),
   "payee.test_account_one_signs": NONE,
+  "payee.test_account_one_ended": NONE,
   // Claude (src/claude): which model, whether its answer or the fallback was used, the request and its cost.
   "claude.read": (p) => ({ source: "claude", model: p.model, request_id: p.request_id, cost_usd_micros: p.cost_usd_micros, ...tokens(p.usage), ms: whole(p.latency_ms), fields: readFields(p.output) }),
   // 21 Nov 2026: a call Claude answered but whose answer was not used still cost: its request id and cost, when it had them.

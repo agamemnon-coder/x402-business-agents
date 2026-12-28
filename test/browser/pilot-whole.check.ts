@@ -111,8 +111,8 @@ try {
   ok(!(await cut("#crumbs b")), `the line on top can be read: ${await cut("#crumbs b") ?? (await page.locator("#crumbs b").innerText())}`);
   await page.waitForSelector("#as-received .fn"); ok(!(await cut("#as-received .fn")), "so can the heading of the invoice as received");
   // A supplier she never paid before: who she called and the address, then the bank's answer and the supplier to sign for.
-  // She is alone, and her company asks two people for a new supplier: that stands first, and the form is one fold away.
-  ok(await page.locator("#sup-two").isVisible(), "alone, she is told that a second person signs a new supplier too, before any work"); await page.click(".sup-l > summary"); await page.click(".sup-l .sup-a > summary");
+  // She is alone, and it is a published test account: one passkey is enough for it (src/policy/testSupplier.ts), and nothing asks for a second person.
+  ok(await page.locator("#sup-two").count() === 0 && !/twee mensen|two people/i.test(flat(await page.innerText("#pay"))), "alone, with a test account: nobody else is asked for"); await page.click(".sup-a > summary");
   const form = page.locator(".awx-form"), asks = flat(await form.innerText());
   ok(!/\b[Uu]w?\b|CFO/.test(asks), `the card for a new supplier speaks to her, and names no CFO in a firm of one: ${asks.slice(0, 80)}`);
   for (const [name, v] of [["how", "Kees, 040 555 01 42"], ["street", "Havenstraat 12"], ["city", "Eindhoven"], ["postcode", "5611 AB"]] as const) await form.locator(`input[name=${name}]`).fill(v);
@@ -121,8 +121,10 @@ try {
   ok((nl ? /Schrijf wie je belde.*zoals: Kim/ : /Write who you called.*such as: Kim/).test(hint) && await form.locator("input[name=how]").inputValue() !== "", `a short answer is met with what to write: ${hint}`);
   await form.locator("input[name=how]").fill("Kees, 040 555 01 42, uit ons contract");
   const checked = answer(/\/supplier$/); await form.locator("[data-act=new_supplier]").click();
-  ok((await checked).ok(), "the supplier is checked, and put to her"); await page.waitForSelector("#pay .btn", { timeout: 20_000 }); const bank = flat(await seen("03b-supplier-to-sign"));
-  ok((nl ? /op naam van de leverancier staat.*geen echte bank/ : /in the supplier's name.*no real bank/).test(bank) && !/FULL_MATCH|VERIFIED/.test(bank), "what the bank said is told in words, without its codes");
+  ok((await checked).ok(), "the supplier is checked, and put to her");
+  // The same press goes on to her passkey for the supplier; then the payment itself stands on the card, for her to read and sign.
+  const known = nl ? /De leverancier is nu bekend/ : /The supplier is on file now/; for (let n = 0; n < 240 && !known.test(flat(await page.innerText("#pay"))); n++) await page.waitForTimeout(250);
+  const bank = flat(await seen("03b-supplier-to-sign")); ok(known.test(bank) && /1[.,]210[.,]00/.test(bank), `one press later the supplier is on file, and the payment waits for her signature: ${bank.slice(0, 120)}`);
   ok(!/nog een keer bevestigt|confirm it once more/.test(bank), "a new supplier is on file once it is signed: no second confirmation is promised");
 
   // 3. Practice invoices, and one that is held.

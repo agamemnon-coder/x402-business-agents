@@ -122,7 +122,7 @@ import { sandboxEml, sandboxPdf, senderAuthOf } from "./sandboxDocs.js";
 import { fileNameOf, totalOf, type SandboxInvoice } from "../sandbox/generator.js";
 import { endAgreed, openAgreed, recordedAsAgreed, startAgreed, type AgreedStart } from "../policy/agreedStart.js";
 import { practiceLimitInForce, switchPracticeLimitOff, switchPracticeLimitOn } from "../policy/practiceAlone.js";
-import { oneCouldSign, recordOneSigns, type TestSupplier } from "../policy/testSupplier.js";
+import { oneCouldSign, recordOneSigns, stillOne, type TestSupplier } from "../policy/testSupplier.js";
 import { PRACTICE_MADE, practiceFirst, practiceNowIfSigned, recordPracticeMade, recordPracticePlanned } from "../policy/practiceNow.js";
 /** An A2A task's document key (cloud/src/a2aCounterparty.ts): a2a-<task id>, printed into its PDF (./sandboxDocs.ts). */
 const A2A_DOC_KEY = /^a2a-tsk_[0-9a-f]{32}$/;
@@ -389,6 +389,8 @@ export interface ProposalView {
   cosigned_by?: string[];
   /** While it waits for a signature: one person is not enough for it (src/policy/fourEyes.ts), so a page can say so before the first one signs. */
   needs_two?: true;
+  /** 28 Dec 2026: a new supplier with a word to read beyond what every new supplier's terms say: no page goes on to the passkey by itself. */
+  read_first?: true;
   /** The signed batch this payment is a line of: it runs, is held and is let go with it. */
   batch?: string;
   /** The waiting batch this payment is in: it is signed or cancelled only as that batch, never on its own. */
@@ -1471,14 +1473,14 @@ export class EngineHost {
   }
 
   /** What decides whether one passkey is enough for a new supplier (src/policy/testSupplier.ts). */
-  private testSupplier(iban: string): TestSupplier {
-    return { sandbox: !!this.deps.sandbox, testAccount: !!iban && !!this.deps.sandbox?.ibanAllowed(iban), bank: this.deps.bankNow?.() ?? null };
+  private testSupplier(): TestSupplier {
+    return { ibanAllowed: this.deps.sandbox ? (iban) => this.deps.sandbox!.ibanAllowed(iban) : null, bank: this.deps.bankNow?.() ?? null };
   }
 
   /** InvoiceView.new_supplier. Read only. */
   private newSupplierOf(inv: ApInvoiceRow, held?: readonly Held[]): NonNullable<InvoiceView["new_supplier"]> {
     const { db, sandbox } = this.deps, waits = db.prepare("SELECT p.proposal_id FROM payee_adds a JOIN proposals p ON p.proposal_id = a.proposal_id WHERE a.source = ? AND a.status = 'PROPOSED' AND p.status = 'PENDING_APPROVAL' ORDER BY a.created_at DESC LIMIT 1").get(inv.id) as { proposal_id: string } | undefined;
-    return { test_account: !!sandbox && sandbox.ibanAllowed(inv.reading.iban), two_people: waits ? fourEyes(db, db.prepare("SELECT kind, terms_json FROM proposals WHERE proposal_id = ?").get(waits.proposal_id) as { kind: string; terms_json: string }, undefined, this.now()) : fourEyes(db, { kind: "payee_add", terms_json: "{}" }, undefined, this.now()) && !oneCouldSign(db, this.testSupplier(inv.reading.iban)), proposal: waits ? this.proposal(waits.proposal_id, held) : null };
+    return { test_account: !!sandbox && sandbox.ibanAllowed(inv.reading.iban), two_people: waits ? fourEyes(db, db.prepare("SELECT kind, terms_json FROM proposals WHERE proposal_id = ?").get(waits.proposal_id) as { kind: string; terms_json: string }, undefined, this.now()) : fourEyes(db, { kind: "payee_add", terms_json: "{}" }, undefined, this.now()) && !oneCouldSign(db, this.testSupplier(), { iban: inv.reading.iban, accountNumber: inv.reading.account_number, routingValue: inv.reading.routing_value }), proposal: waits ? this.proposal(waits.proposal_id, held) : null };
   }
 
   /** Whether a model could be asked to read a document again: the engine's Claude access, or a reader that reads pages. */
@@ -1729,6 +1731,7 @@ export class EngineHost {
     return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, ...(p.status === "PENDING_APPROVAL" ? { expires_at: p.expires_at } : {}), challenge: challengeFor(p.terms_sha256), ...(reads.some((r) => readIsAi(r)) ? { read_by_ai: true as const } : {}), ...said, ...(JSON.stringify(saidOther) === JSON.stringify(said) ? {} : { other_language: { lang: other, ...saidOther } }), ...((b) => (b ? { in_batch: b } : {}))(p.status === "PENDING_APPROVAL" ? openBatchOf(this.deps.db, p.proposal_id) : null), ...(held.length ? { copy_held: true as const } : {}), ...(debit.length ? { supplier_collects: true as const } : {}), ...(cosigned.length ? { cosigned_by: cosigned } : {}), ...(signed ? { signed_note: signed } : {}), ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
       payees: payeeNamesOf(this.deps.db, shownTerms), ...(p.kind !== "policy_change" && frozenNow(this.deps.db, shownTerms) ? { payee_frozen: true as const } : {}),
       ...(p.status === "PENDING_APPROVAL" && fourEyes(this.deps.db, p, undefined, this.now()) ? { needs_two: true as const } : {}),
+      ...(p.kind === "payee_add" && p.status === "PENDING_APPROVAL" && said.warnings.length > termsFacts(shownTerms, this.deps.company.lang).warnings.length ? { read_first: true as const } : {}),
       ...(p.status === "PENDING_APPROVAL" && accountDiffers(this.deps.db, p.proposal_id) ? { account_differs: true as const } : {}),
       ...(p.status === "PENDING_APPROVAL" && p.kind === BATCH_KIND ? { removals: batchLinesOf(this.deps.db, id).filter((l) => /^P-\d{4,}$/.test(l.proposal_id)).map((l) => ({ line: l.proposal_id, challenge: challengeFor(batchRemovalSha256(p.terms_sha256, l.proposal_id)) })) } : {}),
       ...((above) => (above ? { pq_large: { above, required: pqAsked(this.deps.db, p, this.now()) !== null } } : {}))(p.status === "PENDING_APPROVAL" ? pqLargeOffer(this.deps.db, p, this.now()) : null),
@@ -3060,6 +3063,8 @@ export class EngineHost {
       // money is at risk; but an approval sent with other terms is not the one the person saw, and is refused as such.
       const held = db.prepare("SELECT terms_sha256, kind, terms_json FROM proposals WHERE proposal_id = ?").get(a.proposal_id) as { terms_sha256: string; kind: string; terms_json: string } | undefined;
       if (held && held.terms_sha256 !== a.terms_sha256) return { status: "refused", message: REFUSED_TERMS_NOT_ON_SCREEN, settled: null };
+      // A test supplier that one person could sign (src/policy/testSupplier.ts): looked at again, with the bank this goes to.
+      if (held?.kind === "payee_add") stillOne(db, db.prepare("SELECT proposal_id, kind, terms_json, status FROM proposals WHERE proposal_id = ?").get(a.proposal_id) as { proposal_id: string; kind: string; terms_json: string; status: string }, this.testSupplier(), now);
       // One payment of a batch that waits is signed with its batch: refused before the signature is looked at or kept.
       const batch = openBatchOf(db, a.proposal_id);
       if (batch) return { status: "refused", message: `${a.proposal_id} is in batch ${batch}: approve or cancel the batch. Nothing was signed.`, settled: null };
@@ -4602,7 +4607,7 @@ export class EngineHost {
         recordPayeeAddVerification(db, req.add_id, { by: v.by, how: v.how, actor: "human", address: v.address }, now);
         const verifier = this.deps.payeeVerifier?.() ?? Object.assign(new FakePayeeNames(), { confirmAll: true });
         const p = await checkThenProposePayeeAdd(db, verifier, req.add_id, "human", now);
-        recordOneSigns(db, p, this.testSupplier(iban), now);
+        recordOneSigns(db, p, this.testSupplier(), now);
         const proposal = this.proposal(p.proposal_id);
         if (!proposal) return { ok: false, reason: `${p.proposal_id} was filed but is not in the ledger`, name_check: null };
         return { ok: true, proposal, name_check: this.lastNameCheck() };

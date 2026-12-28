@@ -1647,7 +1647,7 @@ function payCard(o){
     await o.moved();if(!supplies||s.error)return;if(p.kind==='payee_add')await paysNext();else scrollTo({top:0})}
   ${/* The card's own button for these terms, as soon as it may be pressed (what is on file is read first); a passkey to sign with is
      made on the way when there is none. Anything in between, a prompt turned down or a word to read, leaves the card as it stands. */""}
-  async function signOn(p){for(let n=0;n<2;n++){let b=null;for(let k=0;k<60;k++){b=box.querySelector('.acts .btn.sign');if(!b||!b.isConnected)return;if(!b.disabled)break;await new Promise((ok)=>setTimeout(ok,100))}
+  async function signOn(p){if(p.needs_two||p.read_first)return;for(let n=0;n<2;n++){let b=null;for(let k=0;k<60;k++){b=box.querySelector('.acts .btn.sign');if(!b||!b.isConnected)return;if(!b.disabled)break;await new Promise((ok)=>setTimeout(ok,100))}
     if(!b||b.disabled||said.querySelector('.note-bad,.note-warn'))return;const had=!!myKey();await b.onclick();if(had||!myKey())return}}
   ${/* The supplier is on file: the same card goes on with the invoice it was for. With a test account its payment is put on the card at
      once, to be read and signed: nothing of it is paid by that. Any other, and one that Purser may pay alone, is the page's own next step. */""}
