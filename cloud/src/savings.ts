@@ -182,24 +182,29 @@ export interface ClaudeUse {
   /** True: the log holds more than was read (READ_MAX), so this counts the newest calls only. */
   partial: boolean;
 }
-const USE_EVENTS = ["claude.read", "claude.fallback", "agent.run"] as const;
+export const USE_EVENTS = ["claude.read", "claude.fallback", "agent.run"] as const;
+/** What one row of the log says Claude used; null when no call was answered (no key, a cap). Pure. */
+export function callsOf(r: { event: string; payload_json: string }): { what: "read" | "decide"; calls: number; tokens: number; input: number; output: number; cost_usd_micros: number; ms: number } | null {
+  let j: unknown; try { j = JSON.parse(r.payload_json); } catch { return null; }
+  const p = UseRow.safeParse(j), u = p.success ? p.data.usage ?? p.data.tokens : undefined;
+  if (!p.success || !u) return null;
+  const input = u.input + u.cache_read + u.cache_write, tokens = input + u.output, what = r.event === "agent.run" ? "decide" : "read";
+  if (!tokens) return null;
+  return { what, calls: what === "decide" ? Math.max(1, p.data.claude_calls?.length ?? 1) : 1, tokens, input, output: u.output, cost_usd_micros: p.data.cost_usd_micros, ms: p.data.latency_ms };
+}
 
 export async function claudeUse(db: TenantDb): Promise<ClaudeUse> {
   const out: ClaudeUse = { calls: 0, tokens: 0, input: 0, output: 0, cost_usd_micros: 0, read: { calls: 0, tokens: 0 }, decide: { calls: 0, tokens: 0 }, last_at: null, recent: [], partial: false };
   const log = await db.upTo<{ ts: string; event: string; payload_json: string }>("audit_rows", { event: { in: [...USE_EVENTS] } }, { order: ["seq"], desc: true, max: READ_MAX });
   out.partial = log.cut;
   for (const r of log.rows) {
-    let j: unknown; try { j = JSON.parse(r.payload_json); } catch { continue; }
-    const p = UseRow.safeParse(j), u = p.success ? p.data.usage ?? p.data.tokens : undefined;
-    if (!p.success || !u) continue;
-    const input = u.input + u.cache_read + u.cache_write, tokens = input + u.output, what = r.event === "agent.run" ? "decide" : "read";
-    // A run with no answered call (no key, a cap): Claude did nothing.
-    if (!tokens) continue;
-    const calls = what === "decide" ? Math.max(1, p.data.claude_calls?.length ?? 1) : 1;
-    out.calls += calls; out.tokens += tokens; out.input += input; out.output += u.output; out.cost_usd_micros += p.data.cost_usd_micros;
+    const u = callsOf(r);
+    if (!u) continue;
+    const { what, calls, input, tokens } = u;
+    out.calls += calls; out.tokens += tokens; out.input += input; out.output += u.output; out.cost_usd_micros += u.cost_usd_micros;
     out[what].calls += calls; out[what].tokens += tokens;
     out.last_at ??= r.ts;
-    if (out.recent.length < 12) out.recent.push({ at: r.ts, what, tokens, ms: p.data.latency_ms });
+    if (out.recent.length < 12) out.recent.push({ at: r.ts, what, tokens, ms: u.ms });
   }
   return out;
 }

@@ -315,7 +315,7 @@ async function welcomeView(){
     let got;
     if(all&&!open&&!fresh){if(!wlMarks().all)more.open=true;wlMark('all');
       ${/* What it saves is asked here, once there is something to compare: two questions, one link away. */""}
-      got={h:wlw(passed?'all_h2':'all_h'),kids:[p(wlw(passed?'all_p2':'all_p'))],go:sgGo(wlw('all_home'),'#/overview','wl-all'),quiet:D.time&&D.time.told?sgAside(wlw('all_more'),'#/sandbox'):sgAside(wlw('q_ask'),()=>reopen('time'),'wl-ask'),sheet:el('div','iv-ls',shown()),id:'all'}}
+      got={h:wlw(passed?'all_h2':'all_h'),kids:[p(wlw(passed?'all_p2':'all_p'))],go:sgGo(wlw('all_home'),'#/overview','wl-all'),quiet:el('div','sg-qs',[sgAside(huw('en_b'),seenEnough,'wl-enough'),D.time&&D.time.told?sgAside(wlw('all_more'),'#/sandbox'):sgAside(wlw('q_ask'),()=>reopen('time'),'wl-ask')]),sheet:el('div','iv-ls',shown()),id:'all'}}
     else{got=fresh?STEP.first():STEP[cur]();if(!extra){got.dots=WL_STEPS.map((k)=>k===cur?'at':d[k]?'on':'');got.says=wlw('n',{a:WL_STEPS.indexOf(cur)+1,b:WL_STEPS.length})}}
     if(!extra&&!fresh&&cur&&cur!=='get'&&!(all&&!open))got.quiet=sgAside(wlw('skip1'),()=>{wlMark('no_'+cur);reopen(null)},'wl-skip1');
     more.hidden=!D.items.length;put(got);

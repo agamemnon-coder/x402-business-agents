@@ -3524,7 +3524,7 @@ paths:
       operationId: sendFeedback
       tags:
         - Company
-      summary: "A pilot user's feedback (X-591-074): { text } of at most 2,000 characters, for this company; any signed-in person or key. Only the platform operator reads it; no other company. A question, and any note of a pilot company in its last week, after its end or once its invoices are used, also waits for an answer: the company is not closed before one (GET /v1/pilot/closing). At most 20 a day per person or key (429)."
+      summary: "A pilot user's feedback (X-591-074): { text } of at most 2,000 characters, for this company; any signed-in person or key. Only the platform operator reads it; no other company. A question, and any note of a pilot company in its last week, after its end or once its invoices are used, also waits for an answer: the company is not closed before one (GET /v1/pilot/closing). At most 20 a day per person or key (429). { kind: enough, text: seen } is a sandbox company's own word that it has seen enough: kept once, and it stops nothing."
       security:
         - bearer:
             - read
@@ -12127,6 +12127,52 @@ paths:
       x-purser-needs: admin
       x-purser-session-only: true
       x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/sandbox/end":
+    get:
+      operationId: getSandboxEndReport
+      tags:
+        - Company
+      summary: "A sandbox company only: its end report, on any day; nothing is stopped by it. From its own records: { invoices (own and practice, credit notes apart), ended (alone, signed, stopped, waiting, other), paid and stopped (cents per currency, never added together), time (checked: from coming in until its state was known; paid: all of Purser's own work on a paid one; waited: for a person's signature, never counted as Purser's; each the middle one and the quickest), claude (answered calls, tokens in and out, US dollars at Anthropic's list price read on prices_read, per invoice), saved (minutes, only from the company's own two answers; a month only from its own finished invoices), rows (the newest 200, each with its times, tokens and cost), more, pilot }. A figure no record holds is null. The newest 1000 invoices are read, at most 30 times a minute."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/sandbox/end.pdf":
+    get:
+      operationId: getSandboxEndReportPdf
+      tags:
+        - Company
+      summary: "A sandbox company only: its end report as a PDF of one or two pages, with the figures of GET /v1/sandbox/end. ?lang= en or nl, else the company's language."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
       responses:
         "200":
           description: OK

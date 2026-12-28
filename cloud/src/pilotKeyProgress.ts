@@ -10,6 +10,7 @@
 // words come from the fixed list below, not from the records, and an event that is not on it is left out. Read only,
 // from rows the company's own records already hold (its audit trail, its security log, its sign-ins). A company that is
 // not a sandbox is never listed and answers 404: the operator does not follow a company that works with its own bank.
+import { ENOUGH_ID } from "./endReport.js";
 import { keySwitches } from "./pilotReads.js";
 import { HELD_STATUSES } from "./pilotFigures.js";
 import type { Sql } from "./store.js";
@@ -26,6 +27,7 @@ export interface KeyProgress {
   removable: number;
   invoices: number; held: number; signed: number; paid: number;
   last_seen: string | null;
+  /** When somebody there said they have seen enough (./endReport.ts); null while nobody did. */ enough_at: string | null;
   /** What Claude cost for its invoices, all time, in micro-USD at list price (./engine/spend.ts, the company's own scope). */
   claude_micros: number;
 }
@@ -37,7 +39,7 @@ export const AUDIT_STEPS: Readonly<Record<string, string>> = {
 export const SECURITY_STEPS: Readonly<Record<string, string>> = {
   "starter_key.opened": "key_used", "passkey.enrolled": "passkey", "sandbox.reset": "reset", "approval_key.enrolled": "sign_key", "key.created": "api_key",
 };
-export const STEP_WORDS = [...new Set([...Object.values(AUDIT_STEPS), ...Object.values(SECURITY_STEPS), "login", "made", "note"])] as readonly string[];
+export const STEP_WORDS = [...new Set([...Object.values(AUDIT_STEPS), ...Object.values(SECURITY_STEPS), "login", "made", "note", "enough"])] as readonly string[];
 
 const inList = (xs: readonly string[]) => xs.map(() => "?").join(", ");
 const MAX_COMPANIES = 200, MAX_STEPS = 60;
@@ -52,6 +54,7 @@ export async function keyProgress(sql: Sql, now: Date): Promise<KeyProgress[]> {
       (SELECT COUNT(*) FROM company_modes m WHERE m.tenant_id = t.id AND m.sandbox = 1 AND m.pilot = 0) AS removable,
       (SELECT MAX(k.expires_at) FROM api_keys k WHERE k.tenant_id = t.id AND k.purpose = 'first-owner' AND k.revoked_at IS NULL AND k.expires_at > ?) AS key_until,
       (SELECT MIN(s.at) FROM security_events s WHERE s.tenant_id = t.id AND s.kind IN ('starter_key.opened', 'passkey.enrolled')) AS started_at,
+      (SELECT f.at FROM pilot_feedback f WHERE f.tenant_id = t.id AND f.id = '${ENOUGH_ID}') AS enough_at,
       (SELECT COUNT(*) FROM invoices i WHERE i.tenant_id = t.id) AS invoices,
       (SELECT COUNT(*) FROM invoices i WHERE i.tenant_id = t.id AND i.status IN (${inList(held)})) AS held,
       (SELECT COUNT(DISTINCT a.subject) FROM audit_rows a WHERE a.tenant_id = t.id AND a.event = 'proposal.approved') AS signed,
@@ -85,11 +88,11 @@ export async function keySteps(sql: Sql, tenantId: string): Promise<KeyStep[] | 
     sql.all<{ at: string; k: string }>(`SELECT at, kind AS k FROM security_events WHERE tenant_id = ? AND kind IN (${inList(sec)}) ORDER BY at DESC LIMIT 100`, [tenantId, ...sec]),
     sql.all<{ at: string }>("SELECT created_at AS at FROM sessions WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 100", [tenantId]),
     sql.all<{ at: string }>("SELECT at FROM sandbox_generated WHERE tenant_id = ? ORDER BY at DESC LIMIT 200", [tenantId]),
-    sql.all<{ at: string }>("SELECT at FROM pilot_feedback WHERE tenant_id = ? ORDER BY at DESC LIMIT 50", [tenantId]),
+    sql.all<{ id: string; at: string }>("SELECT id, at FROM pilot_feedback WHERE tenant_id = ? ORDER BY at DESC LIMIT 50", [tenantId]),
   ]);
   const all: { at: string; what: string }[] = [
     ...a.map((r) => ({ at: r.at, what: AUDIT_STEPS[r.k]! })), ...s.map((r) => ({ at: r.at, what: SECURITY_STEPS[r.k]! })),
-    ...l.map((r) => ({ at: r.at, what: "login" })), ...g.map((r) => ({ at: r.at, what: "made" })), ...f.map((r) => ({ at: r.at, what: "note" })),
+    ...l.map((r) => ({ at: r.at, what: "login" })), ...g.map((r) => ({ at: r.at, what: "made" })), ...f.map((r) => ({ at: r.at, what: r.id === ENOUGH_ID ? "enough" : "note" })),
   ].sort((x, y) => y.at.localeCompare(x.at));
   const out: KeyStep[] = [];
   for (const r of all) {

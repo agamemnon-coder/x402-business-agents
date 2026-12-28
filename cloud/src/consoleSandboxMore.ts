@@ -121,9 +121,11 @@ async function tryBoard(){
     ['g_rest',[['ask','sparkles',()=>{const b=$('#pask-fab');if(b)b.click();else openFb('ask')}],['books','book-open','#/books'],['team','users','#/settings?at=people',!!(us&&(us.items||[]).length>1)],['agents','bot','https://purseragent.com/negotiate']]]];
   const all=G.flatMap((g)=>g[1]),did=(x)=>x[3]===undefined?!!M['x_'+x[0]]:x[3],n=el('span','num sm-n','');
   const count=()=>{n.textContent=smw('b_n',{a:all.filter(did).length,b:all.length})};count();
+  ${/* Three that are paid or were looked at: enough to look back on. */""}
+  const done=items.filter((i)=>['paid','paid_elsewhere','rejected'].includes(i.status)||wlHeld(i)).length;
   const one=(x)=>{const [k,icon,go]=x,link=typeof go==='string',b=el(link?'a':'button','sm-x'+(did(x)?' done':''),[el('span','hu-ic',ic(did(x)?'check':icon)),el('b','',smw('x_'+k)),did(x)?el('span','vh',smw('b_done')):null]);b.id='sm-x-'+k;
     if(link){b.href=go;if(/^https:/.test(go)){b.target='_blank';b.rel='noopener noreferrer'}}else b.type='button';b.addEventListener('click',()=>{if(x[3]===undefined){wlMark('x_'+k);b.classList.add('done');b.querySelector('.hu-ic').replaceChildren(ic('check'));M['x_'+k]=true;count()}if(!link)go()});return b};
-  return el('section','card sm-board',[el('div','sm-bh',[el('div','',[el('h2','',smw('b_h')),el('p','m',smw('b_p'))]),n]),el('div','sm-bg',G.map(([h,xs])=>el('div','',[el('h3','',smw(h)),...xs.map(one)])))])}
+  return el('section','card sm-board',[el('div','sm-bh',[el('div','',[el('h2','',smw('b_h')),el('p','m',smw('b_p'))]),n]),el('div','sm-bg',G.map(([h,xs])=>el('div','',[el('h3','',smw(h)),...xs.map(one)]))),done>=3?hubEnough():null])}
 ${/* The words of a PDF, read in the sandboxed frame on this device; null when it gave none. The file goes nowhere else. */""}
 function pdfWords(file){return new Promise((done)=>{const f=document.createElement('iframe');f.setAttribute('sandbox','allow-scripts');f.src='/pdfview';f.tabIndex=-1;f.className='vh';f.title='PDF';f.setAttribute('aria-hidden','true');f.setAttribute('referrerpolicy','no-referrer');
   const end=(v)=>{clearTimeout(t0);removeEventListener('message',on);f.remove();done(v)},t0=setTimeout(()=>end(null),20000);

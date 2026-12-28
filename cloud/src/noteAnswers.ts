@@ -27,8 +27,8 @@ export const NoteAnswer = z.object({ text: z.string().max(ANSWER_MAX * 2).transf
 
 /** What became of the mail: taken by the mail service; no address; no access any more; this cloud mails nothing; not taken. Null: it was never written down. */
 export type NoteMail = "sent" | "no_address" | "no_access" | "no_provider" | "not_sent";
-/** A yes, a maybe or a choice about being counted, filed among the notes (POST /v1/feedback, kind answer or count): a press, not a note. */
-const PRESSED = "(f.text LIKE '[answer]%' OR f.text LIKE '[answer · %' OR f.text LIKE '[count]%' OR f.text LIKE '[count · %')";
+/** A yes, a maybe or a choice about being counted, or that they saw enough, filed among the notes (POST /v1/feedback, kind answer, count or enough): a press, not a note. */
+const PRESSED = "(f.text LIKE '[answer]%' OR f.text LIKE '[answer · %' OR f.text LIKE '[count]%' OR f.text LIKE '[count · %' OR f.text LIKE '[enough]%' OR f.text LIKE '[enough · %')";
 export class NoteAnswerRefused extends Error {
   constructor(readonly status: 404 | 409, readonly code: string, message: string) { super(message); }
 }

@@ -139,6 +139,12 @@ itself waits on.
 A note sent from **Your pilot** (`POST /v1/feedback`) counts as such a request when it is a question, or when the pilot is in its
 last week, over, or out of invoices. It stands in the same list and waits until the owner of Purser answers under it or ticks it as answered.
 
+On any day, a person can press "I have seen enough" on Your pilot, after the first steps or in the Sandbox. It opens the end
+report (`#/report`, `GET /v1/sandbox/end`): what happened to every invoice, how long one took, what Claude used and what that
+costs in US dollars at list price, and what it saves by the company's own two answers; also as a PDF. Nothing stops by it. A
+company made with a pilot key has no end date, so `#/closing` and `#/exit` lead there too. The operator sees the word at that
+company once.
+
 From seven days before the end, Home leads to the closing page (`#/closing`): what Purser did for this company, its own
 invoices and the practice ones apart, the statement as a PDF, and three choices.
 

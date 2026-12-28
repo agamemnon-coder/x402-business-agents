@@ -359,7 +359,7 @@ function naOpened(at){if(!naNew(at))return;const k=naKey();NA[k]=at;try{localSto
 ${/* The notes this company sent (GET /v1/feedback): newest first, its own only, each with what was answered; an answer nobody opened yet stands on top. */""}
 function fbMine(){const list=el('div','fb-mine');
   return {node:el('div','fb-pane',[list]),open:async()=>{list.replaceChildren(el('p','sub',cwm('fbx_loading')));
-    try{const j=await api('/v1/feedback');const items=(j.items||[]).filter((f)=>!/^\[(?:answer|count)\b/.test(String(f.text||''))),up=(f)=>naNew(j.answered_at)&&f.answers.some((a)=>naNew(a.at));items.sort((a,b)=>up(b)-up(a));
+    try{const j=await api('/v1/feedback');const items=(j.items||[]).filter((f)=>!/^\[(?:answer|count|enough)\b/.test(String(f.text||''))),up=(f)=>naNew(j.answered_at)&&f.answers.some((a)=>naNew(a.at));items.sort((a,b)=>up(b)-up(a));
       list.replaceChildren(items.length?el('ul','fb-ml',items.map((f)=>{const m=/^\[(bug|idea|question)(?: · ([^\]]*))?\] ([\s\S]*)$/.exec(String(f.text||''));const k=m?m[1]:null;
       return el('li','fb-mi',[el('div','fb-mh',[k?el('span','fb-kind k-'+k,[ic(FB_ICONS[k]),cwm('fbx_k_'+k)]):null,el('span','sub',f.at?stamp(f.at):'')]),el('p','pffb-t',m?m[3]:String(f.text||'')),...f.answers.map((a)=>el('div','fb-an',[el('div','fb-mh',[el('b','','Max'),el('span','sub',stamp(a.at))]),el('p','pffb-t',a.text)]))])})):el('p','sub fb-empty',cwm('fbx_mine_none')));naOpened(j.answered_at)}
     catch(e){if(e instanceof Expired)throw e;list.replaceChildren(note(e&&e.message?e.message:'','bad'))}}}}

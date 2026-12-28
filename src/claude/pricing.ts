@@ -10,6 +10,9 @@ export interface Usage {
   cache_write: number;
 }
 
+/** The day the prices below were read. A page that shows a cost names it: a call keeps the price of its own day. */
+export const PRICES_READ = "2026-10-30";
+
 interface Price { input: number; cacheWrite: number; cacheRead: number; output: number }
 
 const usd = (input: number, cacheWrite: number, cacheRead: number, output: number): Price =>
