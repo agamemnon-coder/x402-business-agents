@@ -81,6 +81,6 @@ describe("pilot feedback", () => {
     // Only a company that tries Purser, never the demo: the button checks both before it shows.
     expect(page).toContain("const on=!!(S&&ME&&!ME.demo&&inSandbox(ME))");
     // A tester's words are text on the operator's page, never HTML.
-    expect(page).toContain("el('p','',x.kind==='answer'?pkw('kp_a_'+x.text):x.kind==='count'?pkw('kp_c_'+x.text):x.text)");
+    expect(page).toContain("el('p','',x.kind==='answer'?pkw('kp_a_'+x.text):x.kind==='count'?pkw('kp_c_'+x.text):x.kind==='enough'?pkw('d_enough'):x.text)");
   });
 });
