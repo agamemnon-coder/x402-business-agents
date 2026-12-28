@@ -1,7 +1,7 @@
 # GitHub's own settings as a record that ages (P16-033, 26 December 2026): docs/evidence/github-settings.json is read with
 # the owner's token (npm run github:settings), which no workflow has. Every week this run turns red when that record is
-# older than 45 days, or when the rulesets of main and of the release tags, which anyone may read, are not the recorded
-# ones any more. It reads; it holds no secret and writes nothing.
+# older than 45 days, when the rulesets of main and of the release tags, which anyone may read, are not the recorded ones
+# any more, or when it does not say that every environment that holds a secret is guarded (docs/repo-settings.md). It reads; it holds no secret and writes nothing.
 name: github-settings
 on:
   schedule:
@@ -38,7 +38,7 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: The record's age, and the rulesets against it
+      - name: The record's age, the rulesets against it, and the environments it holds
         env:
           GH_TOKEN: ${{ github.token }}
         run: npm run --silent github:settings -- --check

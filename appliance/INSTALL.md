@@ -310,9 +310,10 @@ build stops at its first step and says which of these is missing. Again whenever
 
 **W1. The image's signing key (once, on the build machine, not the ThinkPad).** Make a sigstore key pair with
 `podman`/`skopeo generate-sigstore-key --output-prefix purser-ws` (keep the private key and its passphrase offline),
-commit the public key as `appliance/workstation/keys/image-signing.pub`, and set the repository secrets
-`WORKSTATION_SIGNING_KEY` and `WORKSTATION_SIGNING_PASSPHRASE`. Then run the `workstation-image` workflow with
-`publish: true` on main (or a tag): it builds, lints, signs and pushes `ghcr.io/agamemnon-coder/purser-os-workstation`.
+commit the public key as `appliance/workstation/keys/image-signing.pub`. On GitHub: Settings, Environments, New
+environment `workstation-signing`; under Deployment branches and tags, Selected branches and tags with the rule `main`;
+and in it the secrets `WORKSTATION_SIGNING_KEY` and `WORKSTATION_SIGNING_PASSPHRASE` (not as repository secrets, which
+every workflow may ask for). Then run the `workstation-image` workflow with `publish: true` on main: it builds, lints, signs and pushes `ghcr.io/agamemnon-coder/purser-os-workstation`.
 `main` takes changes only through a pull request, so the public key goes in through one. Without the
 secrets or the public key, the publish job refuses: nothing is published unsigned. The workflow's image has no vault
 (see "The vault in the published image" above).

@@ -1,6 +1,6 @@
 # Purser OS Workstation: build the bootable container image (appliance/workstation/Containerfile, Fedora Silverblue 45's
-# bootc image, our own copy pinned by digest: workstation-base-copy.yml), lint it with bootc's own checks, and, when started by hand with publish: true on the
-# default branch or a tag, sign it with the owner's sigstore key and push it to ghcr.io/agamemnon-coder/purser-os-workstation.
+# bootc image, our own copy pinned by digest: workstation-base-copy.yml), lint it with bootc's own checks, and, when started by hand with publish: true on
+# main, sign it with the owner's sigstore key and push it to ghcr.io/agamemnon-coder/purser-os-workstation.
 # The image is too large to build in a development container (about 8 GB unpacked); this is where it is built.
 #
 # Hardening as the repository's other workflows: permissions {} at the top, each job asks for what it uses; every
@@ -9,7 +9,7 @@
 # signature; GitHub for the checkout, Node and Firecracker's release; signing hosts only in the publish job). Every build writes the image's SBOM from its own
 # rpm database (appliance/workstation/scripts/sbom.ts); a publish attests it to the pushed image's digest.
 #
-# Publishing needs: the repository secret WORKSTATION_SIGNING_KEY (a sigstore private key, made by the owner:
+# Publishing needs, in the GitHub environment workstation-signing (main only): the secret WORKSTATION_SIGNING_KEY (a sigstore private key, made by the owner:
 # appliance/INSTALL.md, "Purser OS Workstation", W1) and its passphrase WORKSTATION_SIGNING_PASSPHRASE, and the public
 # half committed as appliance/workstation/keys/image-signing.pub. Without them the job refuses to publish.
 name: workstation-image
@@ -24,7 +24,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: "Sign and push the image to ghcr.io (default branch or a tag only)"
+        description: "Sign and push the image to ghcr.io (main only)"
         type: boolean
         default: false
 
@@ -179,10 +179,14 @@ jobs:
           retention-days: 1
 
   publish:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # The signing key's own environment (appliance/INSTALL.md, W1), made for this job alone.
+    environment:
+      name: workstation-signing
+      deployment: false
     permissions:
       contents: read
       packages: write # push the image (and the SBOM attestation) to this repository's package

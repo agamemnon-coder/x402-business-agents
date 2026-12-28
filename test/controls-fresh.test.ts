@@ -140,7 +140,7 @@ describe("controls:fresh", () => {
       const cmd = /^npm run ([\w:-]+)/.exec(p.renew)?.[1];
       if (cmd) expect(scripts, p.id).toHaveProperty([cmd]); else expect(p.byHand, `${p.id}: ${p.renew}`).toBe(true);
       const dir = p.file.slice(0, p.file.lastIndexOf("/"));
-      if (p.scheduled) expect(flows.some((w) => /^\s+- cron:/m.test(w) && w.includes(`npm run -s ${cmd!} `) && new RegExp(`git add .*${dir}( |$)`, "m").test(w)), `${p.id}: no workflow runs ${cmd} and keeps ${dir}`).toBe(true);
+      if (p.scheduled) expect(flows.some((w) => /^\s+- cron:/m.test(w) && w.includes(`npm run -s ${cmd!} `) && new RegExp(`git (add|ls-files) .*${dir}( |$)`, "m").test(w)), `${p.id}: no workflow runs ${cmd} and keeps ${dir}`).toBe(true);
     }
     const [redteam] = PROOFS["PC-19"]!.proofs as [RecordProof];
     expect(redteam.renew).toBe("npm run redteam -- --no-model --out docs/redteam/rerun-<today>.json");

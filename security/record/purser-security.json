@@ -791,12 +791,12 @@
       ],
       "facts": {
         "workflows": 48,
-        "actions": 325,
-        "pinned_by_sha": 324,
-        "with_version_comment": 324,
-        "harden_runner_steps": 94,
-        "jobs": 96,
-        "jobs_blocking_egress": 64,
+        "actions": 333,
+        "pinned_by_sha": 332,
+        "with_version_comment": 332,
+        "harden_runner_steps": 96,
+        "jobs": 98,
+        "jobs_blocking_egress": 66,
         "jobs_auditing_egress": 30
       },
       "note": null,
@@ -1713,7 +1713,7 @@
       "kind": "egress-audit",
       "severity": "low",
       "subject": "Harden-Runner egress",
-      "title": "30 of 94 hardened jobs audit outbound traffic instead of blocking it",
+      "title": "30 of 96 hardened jobs audit outbound traffic instead of blocking it",
       "evidence": [
         "auditing: accessibility.yml axe; ci.yml changes; ci.yml static; ci.yml test-shard; ci.yml test-extra; ci.yml test-d1; ci.yml test; ci.yml judge-browser; ci.yml judge; ci.yml try-walk; ci.yml webkit; ci.yml firefox; …",
         "blocking is the rule for every job that releases, publishes, deploys or holds a model key (test/ci-workflows.test.ts)"

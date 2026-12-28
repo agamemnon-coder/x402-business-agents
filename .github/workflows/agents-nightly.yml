@@ -7,16 +7,17 @@
 #   key:    is the repository secret KIT11_ANTHROPIC_API_KEY set? Without it the night is skipped with a notice and
 #           nothing is spent. No permissions, no checkout.
 #   night:  the run with a hard cap (inputs max_usd, 2 by default, at most 10, and max_calls, 120 by default), the record
-#           kept as an artifact (as nightly-evidence.yml keeps its reports), and a pull request from
-#           agents/nightly-<date> with the record (docs/runs/agents-nightly/latest.json and .md), its shields endpoint
+#           kept as an artifact (as nightly-evidence.yml keeps its reports). The npm packages run here: it only reads.
+#   propose: installs nothing; takes the record, each file held to a list, and opens a pull request from
+#           agents/nightly-<date> with it (docs/runs/agents-nightly/latest.json and .md), its shields endpoint
 #           badge (docs/badges/agents-nightly.json), its card (docs/assets/pages/agents-nightly-*.svg) and the static
 #           badge on README.md and docs/README.md where one is shown, as
 #           redteam-weekly.yml proposes its corpus. It never pushes to main (main's ruleset requires a pull request). The
-#           Anthropic key reaches the night step alone and the token's write access the pull-request step alone. GitHub
+#           Anthropic key reaches the night step alone and the token's write access the job propose alone. GitHub
 #           starts no workflow on a pull request opened with this token; the job checks starts the required ones. The
 #           repository setting "Allow GitHub Actions to create and approve pull requests" must be on for it to open.
 #           A wrong payment (exit 1), a run aborted over budget (2) or a night where no model answered (4) fails the job
-#           after the pull request is opened, so the record that says so is proposed too.
+#           night; the record that says so is proposed too.
 #   checks: starts the required checks on that branch; the one job that may start workflows.
 #   report: on a failed night, opens (or comments on) the issue labelled nightly-failure, as nightly-evidence.yml does;
 #           the one job that may write issues.
@@ -47,6 +48,7 @@ jobs:
     name: key set?
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    if: github.ref == 'refs/heads/main'
     permissions: {}
     outputs:
       present: ${{ steps.key.outputs.present }}
@@ -75,19 +77,17 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
-      contents: write # push the branch agents/nightly-<date> (never main: its ruleset requires a pull request)
-      pull-requests: write # open the pull request with the night's record
+      contents: read # packages run here, so nothing in this job can write
     outputs:
       exit: ${{ steps.night.outputs.exit }}
-      pr: ${{ steps.open.outputs.pr }}
-      branch: ${{ steps.open.outputs.branch }}
+      record: ${{ steps.record.outputs.ready }}
     steps:
       - name: Harden the runner (block all but the listed hosts)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: block
-          # GitHub (checkout, the Node download setup-node may make, the branch push and the pull request), npm, the
-          # Anthropic API for the agents, then the artifact upload.
+          # GitHub (checkout, the Node download setup-node may make), npm, the Anthropic API for the agents, then the
+          # artifact upload.
           allowed-endpoints: >
             github.com:443
             api.github.com:443
@@ -137,6 +137,68 @@ jobs:
             docs/assets/pages/agents-nightly-light.svg
           if-no-files-found: warn
           retention-days: 30
+      # Only what changed, under its own path; the job propose checks it before anything of it is committed.
+      - name: Set the record aside for the pull request
+        id: record
+        run: |
+          mkdir -p "$RUNNER_TEMP/record"
+          git ls-files -z --modified --others --exclude-standard -- docs/runs/agents-nightly docs/badges/agents-nightly.json docs/assets/pages/agents-nightly-dark.svg docs/assets/pages/agents-nightly-light.svg README.md docs/README.md | xargs -0 -r cp --parents -t "$RUNNER_TEMP/record" --
+          if [ -n "$(ls -A "$RUNNER_TEMP/record")" ]; then echo "ready=yes" >> "$GITHUB_OUTPUT"; else echo "nothing new to propose" | tee -a "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.record.outputs.ready == 'yes'
+        with:
+          name: agents-nightly-record
+          path: ${{ runner.temp }}/record
+          if-no-files-found: error
+          retention-days: 1
+      - name: Fail when the night failed (a wrong payment, over budget, or no model answered)
+        env:
+          CODE: ${{ steps.night.outputs.exit }}
+        run: |
+          case "$CODE" in
+            0) ;;
+            1) echo "::error title=Wrong payment::a payment left the stand-in bank that the scenario says must not have (docs/runs/agents-nightly/latest.md)"; exit 1 ;;
+            2) echo "::error title=Over budget::the night stopped over its Claude budget before every invoice was fed"; exit 1 ;;
+            4) echo "::error title=No model answered::every agent call failed or was refused; code's fallbacks decided everything"; exit 1 ;;
+            5) echo "::error title=Outside its bands::a figure of the night is outside its regression band (docs/runs/agents-nightly/baseline.json; the record names which)"; exit 1 ;;
+            *) echo "::error::the night did not finish (exit $CODE)"; exit 1 ;;
+          esac
+
+  # The one job that may push a branch and open a pull request. It installs nothing and runs no package: it takes the
+  # record from the job above, each file held to the list below (scripts/take-record.sh), and commits exactly that.
+  propose:
+    name: the pull request with the record
+    needs: night
+    # Also when that job ended red: a record that says so is proposed too.
+    if: ${{ always() && github.ref == 'refs/heads/main' && needs.night.outputs.record == 'yes' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the branch agents/nightly-<date> (never main: its ruleset requires a pull request)
+      pull-requests: write # open the pull request with the night's record
+    outputs:
+      pr: ${{ steps.open.outputs.pr }}
+      branch: ${{ steps.open.outputs.branch }}
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            pipelines.actions.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agents-nightly-record
+          path: ${{ runner.temp }}/record
+      - name: Take the record, only the files it may carry
+        run: |
+          bash scripts/take-record.sh "$RUNNER_TEMP/record" 'docs/runs/agents-nightly/latest\.(json|md)' 'docs/badges/agents-nightly\.json' 'docs/assets/pages/agents-nightly-(dark|light)\.svg' '(docs/)?README\.md'
       - name: Open the pull request (never a push to main)
         id: open
         env:
@@ -146,17 +208,17 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -o pipefail # a command piped into tee must still fail the step
-          git add -A docs/runs/agents-nightly docs/badges/agents-nightly.json docs/assets/pages/agents-nightly-dark.svg docs/assets/pages/agents-nightly-light.svg README.md docs/README.md
+          git add -A
           if git diff --cached --quiet; then echo "nothing new to propose" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
-          git status --porcelain | grep -v '^[AM] ' && echo "::warning::files changed outside what the pull request carries (not committed)" || true
           day="$(date -u +%Y-%m-%d)"
           branch="agents/nightly-$day"
           if gh api "repos/$REPO/branches/$branch" > /dev/null 2>&1; then branch="$branch-$RUN_NUMBER"; fi
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+          # No hook runs in this job.
+          git -c core.hooksPath=/dev/null -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -q -s -m "agents: nightly run $day" -m "From npm run agents:night (docs/runs/agents-nightly.md). $RUN_URL"
           auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           echo "::add-mask::$auth"
-          git -c http.extraheader="AUTHORIZATION: basic $auth" push -q origin "HEAD:refs/heads/$branch"
+          git -c core.hooksPath=/dev/null -c http.extraheader="AUTHORIZATION: basic $auth" push -q origin "HEAD:refs/heads/$branch"
           {
             echo "The nightly agent run of $day ($RUN_URL): the live Claude agents on a fresh test company, Purser's code enforcing, the stand-in bank, test money only."
             echo
@@ -171,26 +233,14 @@ jobs:
           gh api -X POST "repos/$REPO/pulls" -f title="Agents, nightly run of $day" -f head="$branch" -f base=main -F body=@"$RUNNER_TEMP/pr.md" --jq '[.number, .html_url] | @tsv' > "$RUNNER_TEMP/opened.tsv"
           cut -f2 "$RUNNER_TEMP/opened.tsv" | tee -a "$GITHUB_STEP_SUMMARY"
           { echo "pr=$(cut -f1 "$RUNNER_TEMP/opened.tsv")"; echo "branch=$branch"; } >> "$GITHUB_OUTPUT"
-      - name: Fail when the night failed (a wrong payment, over budget, or no model answered)
-        env:
-          CODE: ${{ steps.night.outputs.exit }}
-        run: |
-          case "$CODE" in
-            0) ;;
-            1) echo "::error title=Wrong payment::a payment left the stand-in bank that the scenario says must not have (docs/runs/agents-nightly/latest.md)"; exit 1 ;;
-            2) echo "::error title=Over budget::the night stopped over its Claude budget before every invoice was fed"; exit 1 ;;
-            4) echo "::error title=No model answered::every agent call failed or was refused; code's fallbacks decided everything"; exit 1 ;;
-            5) echo "::error title=Outside its bands::a figure of the night is outside its regression band (docs/runs/agents-nightly/baseline.json; the record names which)"; exit 1 ;;
-            *) echo "::error::the night did not finish (exit $CODE)"; exit 1 ;;
-          esac
 
   # GitHub starts no workflow on a pull request opened with this token, so this job starts the required ones itself, on
   # the branch just pushed (X-591-002; test/bot-pr-checks.test.ts holds the list to the ruleset's). The only job that may
   # start workflows; it has no checkout, no model key and no other right. It also runs when the job above ended red.
   checks:
     name: start the required checks
-    needs: night
-    if: ${{ always() && needs.night.outputs.pr != '' }}
+    needs: propose
+    if: ${{ always() && needs.propose.outputs.pr != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -207,8 +257,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          BRANCH: ${{ needs.night.outputs.branch }}
-          PR: ${{ needs.night.outputs.pr }}
+          BRANCH: ${{ needs.propose.outputs.branch }}
+          PR: ${{ needs.propose.outputs.pr }}
         run: |
           [[ "$BRANCH" =~ ^agents/nightly-[0-9]{4}-[0-9]{2}-[0-9]{2}(-[0-9]+)?$ ]] || { echo "::error::not a branch of this workflow: nothing is started"; exit 1; }
           [[ "$PR" =~ ^[0-9]{1,7}$ ]] || { echo "::error::no pull request number"; exit 1; }
@@ -219,7 +269,7 @@ jobs:
   # A failed night is told, as nightly-evidence.yml tells its own: one open issue labelled nightly-failure, opened or
   # given a comment, with the exit code's meaning and the run's link. The only job with a write permission on issues.
   report:
-    needs: night
+    needs: [night, propose]
     if: ${{ failure() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -241,6 +291,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           case "$CODE" in
+            0) why="the night ended well, but its record was not proposed" ;;
             1) why="a wrong payment: money left the stand-in bank that the scenario says must not have" ;;
             2) why="the night stopped over its Claude budget before every invoice was fed" ;;
             4) why="no model answered: every agent call failed or was refused" ;;

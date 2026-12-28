@@ -35,6 +35,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   audit:
+    if: github.ref == 'refs/heads/main' # it reads secrets, so main's code only
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions:
@@ -142,7 +143,7 @@ jobs:
   sarif:
     name: findings to code scanning
     needs: audit
-    if: needs.audit.outputs.ran == 'true'
+    if: github.ref == 'refs/heads/main' && needs.audit.outputs.ran == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

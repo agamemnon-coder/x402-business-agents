@@ -10,7 +10,8 @@
 // A run says what is new since the last record: a key or a webhook nobody added on purpose shows there.
 //   npm run github:settings                 reads everything (the owner's token) and writes the record
 //   npm run github:settings -- --check      weekly, by .github/workflows/github-settings.yml: the record's age (at most 45
-//                                           days), and the rulesets as anyone may read them, held to the record
+//                                           days), the rulesets as anyone may read them, held to the record, and the
+//                                           environments: one the record lacks, or that is open, is a failure
 // test/github-settings.test.ts holds the committed record to githubSettingsProblems(): nothing that matters is off.
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -39,7 +40,27 @@ export interface GithubSettings {
 type Unreadable = { unreadable: string };
 /** A record older than this no longer says how it is. */
 export const MAX_RECORD_DAYS = 45;
+/**
+ * The environments that hold a secret, and what each must have: "person", somebody approves and only named branches or tags
+ * may use it; "branch", only named branches or tags. test/record-jobs.test.ts holds the list to the workflows.
+ */
+export const ENVIRONMENTS: Readonly<Record<string, "person" | "branch">> = {
+  "purser-try": "person", kit11: "person", "purser-cloud": "person",
+  "code-transparency": "branch", backup: "branch", "live-watch": "branch", release: "branch", "workstation-signing": "branch",
+};
 const unread = (x: unknown): x is Unreadable => typeof x === "object" && x !== null && "unreadable" in x;
+
+/** What is wrong with the environments as read: one that is not there, one open to every branch, one nobody approves. */
+export function environmentProblems(list: { name: string; reviewers: number; branches_limited: boolean }[]): string[] {
+  const out = list.filter((e) => !(e.name in ENVIRONMENTS) && !e.reviewers && !e.branches_limited).map((e) => `the environment ${e.name} is open to every branch and nobody has to approve`);
+  for (const [name, need] of Object.entries(ENVIRONMENTS)) {
+    const e = list.find((x) => x.name === name);
+    if (!e) { out.push(`the environment ${name} does not exist`); continue; }
+    if (!e.branches_limited) out.push(`the environment ${name} is open to every branch`);
+    if (need === "person" && !e.reviewers) out.push(`nobody has to approve a run in the environment ${name}`);
+  }
+  return out;
+}
 
 export function githubSettingsProblems(s: GithubSettings): { problems: string[]; gaps: string[] } {
   const problems: string[] = [], gaps: string[] = [];
@@ -69,7 +90,7 @@ export function githubSettingsProblems(s: GithubSettings): { problems: string[];
     if (a.allowed === "all" && !a.pinned_required) problems.push("Actions: any action may run, by any tag (no allow-list, and no pin to a commit required)");
   });
   part("environments", "The environments", (list) => {
-    for (const e of list) if (!e.reviewers && !e.branches_limited) problems.push(`the environment ${e.name} is open to every branch and nobody has to approve`);
+    problems.push(...environmentProblems(list));
   });
   part("deploy_keys", "The deploy keys", (d) => { if (d.may_write) problems.push(`${d.may_write} deploy key(s) may write to the repository`); });
   part("webhooks", "The webhooks", (w) => {
@@ -98,7 +119,7 @@ export function whatIsNew(was: GithubSettings, now: GithubSettings): string[] {
   return out;
 }
 
-/** Why the record may no longer be leaned on; [] when it is young enough and the rulesets anyone can read still match it. */
+/** Why the record may not be leaned on; [] when it is young enough, says who guards the environments, and the rulesets anyone can read still match it. */
 export function staleProblems(rec: GithubSettings, live: { main: RulesetRecord | null; tags: RulesetRecord | null }, now: Date): string[] {
   const out: string[] = [];
   const days = (now.getTime() - Date.parse(rec.taken_at)) / 86_400_000;
@@ -109,6 +130,9 @@ export function staleProblems(rec: GithubSettings, live: { main: RulesetRecord |
     const shown = (r: RulesetRecord | null) => r && JSON.stringify([r.enforcement, r.target, r.rules, r.required_checks]);
     if (shown(was) !== shown(is)) out.push(`${what} is not the recorded one any more`);
   }
+  const e = rec.environments;
+  if (e === undefined || unread(e)) out.push("the record does not say what guards the environments that hold the secrets: the owner runs npm run github:settings with a token that may read them, and commits the record (docs/repo-settings.md)");
+  else out.push(...environmentProblems(e));
   return out;
 }
 
