@@ -536,6 +536,8 @@ async function leave(sql: Sql, a: { tenantId: string; by: string; now: Date; pur
       { sql: "DELETE FROM sessions WHERE tenant_id = ?", params: [a.tenantId] },
       { sql: "DELETE FROM challenges WHERE tenant_id = ?", params: [a.tenantId] },
       { sql: "DELETE FROM recovery_requests WHERE tenant_id = ?", params: [a.tenantId] },
+      // Changes that waited for an owner: nobody can confirm one now, and what was asked can hold a new person's name and address.
+      { sql: "UPDATE pending_changes SET body = '', decided_by = CASE status WHEN 'pending' THEN ? ELSE decided_by END, decided_at = CASE status WHEN 'pending' THEN ? ELSE decided_at END, status = CASE status WHEN 'pending' THEN 'rejected' ELSE status END WHERE tenant_id = ? AND substr(id, 1, 3) <> 'pa_'", params: [a.by, iso, a.tenantId] },
       // Where the company's messages went: addresses, phone numbers, URLs and their secrets.
       db.delete("webhooks", {}),
       db.delete("alert_targets", {}),

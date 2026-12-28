@@ -224,6 +224,11 @@ describe("the confirmation to the visitor", () => {
       // At another provider a dot is part of the name, and so another person's.
       await send("vic.tim@bakery.example", 6); await send("victim@bakery.example", 7); expect(w.sent).toHaveLength(5);
     });
+    it("three as well when they come at the same moment, each written another way; other people's mail goes out", async () => {
+      const w = world(), send = (email: string, k: number) => post(w.d, { name: "Vic", email, comments: String(k) }, `203.0.114.${k}`);
+      const got = await Promise.all([...Array.from({ length: 12 }, (_, k) => send(k % 2 ? `victim+${k}@gmail.com` : `vic.tim+${k}@gmail.com`, k)), send("ann@bakery.example", 90), send("bob@bakery.example", 91)]);
+      expect(got.map((r) => r.status)).toEqual(got.map(() => 201)); expect(w.sent.filter((m) => /gmail\.com/.test(JSON.stringify(m)))).toHaveLength(3); expect(w.sent).toHaveLength(5);
+    });
     it("an address our own mail cannot be sent to is refused at once, and one apostrophe is no reason to", async () => {
       const w = world(); for (const email of ["a!1@nobody.example", "a#b@nobody.example", "\u00e9l\u00e9@nobody.example", "a@b.c.d.e.f.g.h.i.j.k.example"]) expect((await post(w.d, { name: "X", email }, "203.0.113.50")).status, email).toBe(400);
       expect(w.told()).toBe(0); expect(w.sent).toHaveLength(0);
