@@ -135,7 +135,7 @@ const CO_SEEN_KEY='purser.cloud.companies';
 function seenCompanies(){try{const v=JSON.parse(localStorage.getItem(CO_SEEN_KEY)||'[]');return Array.isArray(v)?v.filter((x)=>x&&/^[a-z0-9][a-z0-9-]{1,40}$/.test(x.slug)).slice(0,6):[]}catch(e){return []}}
 function rememberCompany(m){if(!m||m.demo||!m.tenant||!m.tenant.slug)return;try{const rest=seenCompanies().filter((x)=>x.slug!==m.tenant.slug);localStorage.setItem(CO_SEEN_KEY,JSON.stringify([{slug:m.tenant.slug,name:String(m.tenant.name||'').slice(0,120)}].concat(rest).slice(0,6)))}catch(e){}}
 ${/* Leave this session and go on: to the sign-in with another company's address filled in, to the demo, or to the first run. */""}
-async function switchTo(hash,slug){workStop();try{await api('/v1/auth/logout',{method:'POST'})}catch(e){}forget();S=null;ME=null;
+async function switchTo(hash,slug){workStop();await logOff();forget();S=null;ME=null;
   if(slug)try{localStorage.setItem('purser.cloud.slug',slug)}catch(e){}
   if(hash==='#/guest'){location.hash='#/sign-in';return guestIn()}go(hash)}
 ${/* The company block: the name opens the Company page; the chevron opens the switcher. */""}
@@ -153,7 +153,7 @@ function drawCoMenu(){
   const item=(icon,b,sub,fn,cls)=>{const x=el('button','co-it'+(cls?' '+cls:''),[el('span','co-ic',typeof icon==='string'?ic(icon):icon),el('span','co-tx',[el('b','',b),sub?el('span','',sub):null])]);x.type='button';x.setAttribute('role','menuitem');x.onclick=()=>{closeCoMenu();fn()};return x};
   const kids=[el('p','co-lab',cwm('this_company')),item(coMark(c),c,ME.demo?t('cs.demo.chip'):null,()=>go('#/company'),'cur')];
   const others=seenCompanies().filter((x)=>x.slug!==ME.tenant.slug);
-  if(others.length){kids.push(el('p','co-lab',cwm('other_companies')));for(const o of others)kids.push(item(coMark(coCalled(o)),coCalled(o),cwm('sign_in_to'),()=>switchTo('#/sign-in',o.slug)))}
+  if(others.length){kids.push(el('p','co-lab',cwm('other_companies')));for(const o of others)kids.push(item(coMark(coCalled(o)),coCalled(o),cwm('sign_in_to'),()=>switchTo('#/sign-in',o.slug)));kids.push(item('x',inLang(['Forget these on this computer','Vergeet deze op deze computer']),null,()=>{try{localStorage.setItem(CO_SEEN_KEY,'[]')}catch(e){}}))}
   if(!ME.demo)kids.push(item('flask',cwm('open_demo'),cwm('demo_sub'),()=>switchTo('#/guest')));
   else kids.push(item('scan-face',cwm('sign_in_co'),cwm('sign_in_sub'),()=>switchTo('#/sign-in')));
   kids.push(el('hr',''),item('arrow-right',cwm('add_company'),cwm('add_sub'),()=>switchTo('#/start')),el('p','co-fine',cwm('signs_out',{name:c})));

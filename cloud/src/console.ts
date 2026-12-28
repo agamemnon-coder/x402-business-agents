@@ -852,7 +852,9 @@ function startView(q){
   ${/* A key that opens nothing (28 Dec 2026): most often one that was used, by the very person who has the passkey now. So the way in stands under it. */""}
   ${/* Somebody who comes in with the link of their invite (28 Dec 2026) has nothing to set up: a welcome, the terms, one button. The key's
      field and the three steps come back only when the key does not open. */""}
-  const invited=()=>{const h=box.querySelector('h1'),l=h&&h.nextElementSibling,g=$('#start-go');box.classList.add('given');const st=box.querySelector('.st-state');if(st)st.textContent=inLang(['Ready','Klaar']);if(h)h.textContent=inLang(['Welcome to your pilot','Welkom bij je pilot']);if(l)l.textContent=inLang(['A company of your own to try Purser with. Test money only: nothing you do here pays anyone.','Een eigen bedrijf om Purser mee te proberen. Alleen testgeld: niets wat je hier doet betaalt iemand.']);if(g)g.textContent=inLang(['Open my pilot','Open mijn pilot'])};
+  const invited=()=>{const h=box.querySelector('h1'),l=h&&h.nextElementSibling,g=$('#start-go');box.classList.add('given');const st=box.querySelector('.st-state');if(st)st.textContent=inLang(['Ready','Klaar']);if(h)h.textContent=inLang(['Welcome to your pilot','Welkom bij je pilot']);if(l)l.textContent=inLang(['A company of your own to try Purser with. Test money only: nothing you do here pays anyone.','Een eigen bedrijf om Purser mee te proberen. Alleen testgeld: niets wat je hier doet betaalt iemand.']);if(g)g.textContent=inLang(['Open my pilot','Open mijn pilot']);
+    ${/* Which company the link opens, and what it ends: said before the press, for a link that somebody else sent. */""}
+    if(l&&!$('#start-for')){const f=el('p','hint',[inLang(['This link opens the company ','Deze link opent het bedrijf ']),el('b','',inv.c),'.',S&&S.via!=='starter'&&S.slug!==inv.c?inLang([' You are logged in to ',' Je bent hier ingelogd bij '])+S.slug+inLang([' here: opening it logs you out there.',': openen logt je daar uit.']):'']);f.id='start-for';l.after(f)}};
   const deadKey=()=>{box.classList.remove('given');const a=siLink(t('cs.log_in'),'#/sign-in');a.className='btn primary';a.id='start-login';if(way)way.remove();${/* Logged in at another company in this tab: out there first, or the page would show that one. */""}if(S)a.onclick=(e)=>{e.preventDefault();switchTo('#/sign-in',inv&&inv.c)};status.replaceChildren(note(t('cs.starter_bad'),'bad'),a)};
   function stage1(){
     draw(1);
@@ -874,7 +876,7 @@ function startView(q){
       info=got;if(!info||!info.tenant||(inv&&key===inv.k&&info.tenant.slug!==inv.c)){status.replaceChildren(note(t('cs.other_company_key'),'bad'));return}
       if(!info.user){status.replaceChildren(note(t('cs.not_owner_key'),'bad'));return}
       ${/* A pilot key opens the company at once (23 Dec 2026, the owner: "first just get into the sandbox after putting in the key"). */""}
-      if(info.sandbox&&info.sandbox.on&&!info.owner_has_passkey){b.disabled=true;status.replaceChildren();
+      if(info.sandbox&&info.sandbox.on&&!info.owner_has_passkey){b.disabled=true;status.replaceChildren();if(S&&S.via!=='starter'&&S.slug!==info.tenant.slug){await logOff();notice=null}
         try{await lookAround(key,info)}catch(e){b.disabled=false;if(e.status===401||e.status===403)deadKey();else status.replaceChildren(note(signInWords(e),'bad'))}return}
       slug=info.tenant.slug;stage2()};
   }
@@ -2910,7 +2912,10 @@ function sessionTick(){
   const l=sessBar.querySelector('.sb-left');if(l)l.textContent=t('cs.sess.left',{time:mmss(p.left)});
 }
 $('#demo-out').onclick=(e)=>{e.preventDefault();$('#out').click()};
-$('#out').onclick=async()=>{workStop();sessBarOff();try{await api('/v1/auth/logout',{method:'POST'})}catch(e){}forget();dropPage();S=null;ME=null;go('#/sign-in')};
+${/* Logged out on the server too, tried three times; when it cannot be reached that is said, since a session it still knows ends by itself only later (28 Dec 2026). */""}
+async function logOff(){for(let n=0;n<3;n++){try{await api('/v1/auth/logout',{method:'POST'});return}catch(e){if(e instanceof Expired||e.status===401)return;await new Promise((ok)=>setTimeout(ok,300*(n+1)))}}
+  notice=inLang(['You are logged out on this computer. Purser could not be reached to end the session there too: it ends by itself after a while. On a computer of somebody else, close the browser.','Je bent uitgelogd op deze computer. Purser was niet bereikbaar om de sessie daar ook te beëindigen: die stopt vanzelf na een tijdje. Op een computer van iemand anders: sluit de browser.'])}
+$('#out').onclick=async()=>{workStop();sessBarOff();await logOff();forget();dropPage();S=null;ME=null;go('#/sign-in')};
 window.addEventListener('hashchange',route);
 ${/* The installed app's service worker (cloud/src/pwa.ts, src/pwa/sw.ts): the shell and the offline page only; /v1/ (the
    engine, sign-in, the passkey ceremony) never meets its cache. */""}

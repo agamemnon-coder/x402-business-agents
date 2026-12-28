@@ -933,7 +933,8 @@ export class PilotDesk {
     // 21 Dec 2026 (security audit): once there is an inbox key, only it reads people's requests; the relay token, which
     // sits on the runner's machine, does so only on a deployment without one.
     if (!given || !(await sameSecret(given, inbox ?? this.o.adminToken))) {
-      this.sql.exec("INSERT INTO hits (ip, at) VALUES (?, ?)", fail, this.now().getTime());
+      // None given: nothing was guessed (28 Dec 2026), and a stranger's page could shut the owner out from their own browser.
+      if (given) this.sql.exec("INSERT INTO hits (ip, at) VALUES (?, ?)", fail, this.now().getTime());
       return json(401, { error: "the key is missing or wrong" });
     }
     return keyed && inbox === null ? json(403, { error: "Set PILOT_INBOX_KEY first, 32 characters or more. The relay token does not open this part.", code: "inbox_key_missing" }) : null;

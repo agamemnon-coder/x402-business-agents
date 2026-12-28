@@ -1068,6 +1068,10 @@ export class Relay {
       r.headers.set("cache-control", "public, max-age=10");
       return r;
     }
+    // Sent by another site's page from the browser of somebody here (28 Dec 2026): refused before a key or a signature is
+    // read, and counted for nobody, or a stranger's page could use up this address's tries. No bank and no runner says so
+    // of itself, and a tool that does is refused all the same.
+    if ((HOOK_PATHS.includes(path) || path.startsWith("/api/")) && req.headers.get("sec-fetch-site") === "cross-site") return error(403, "this request came from another site");
     // An address that keeps failing the viewer key or the webhook signature is refused before either is checked,
     // so guessing is slowed and shows up (HF1). The runner's route has its own token and is not counted.
     if ((HOOK_PATHS.includes(path) || path.startsWith("/api/")) && this.failedTooOften(req)) {
@@ -1079,7 +1083,7 @@ export class Relay {
     // Everything else under /api/ is the CFO's: the dashboard data, the pending terms, the phone's submissions.
     // Without the viewer key (from the link the runner prints) it answers nothing (security review M2).
     if (path.startsWith("/api/") && !(await this.viewerOk(req.headers.get("x-kit11-view") ?? ""))) {
-      this.countFailure(req);
+      if (req.headers.get("x-kit11-view")) this.countFailure(req); // none given: nothing was guessed
       return error(401, "this relay needs its viewer link: open the link from the runner once on this device");
     }
     if (path.startsWith("/api/")) this.viewers.add(req);

@@ -3255,7 +3255,9 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       // The consent page, where a person pastes a token, is held to the sign-in limit per address; so is the token request
       // (24 Dec 2026), because it can make Purser fetch a document from an address the caller names (./claude/oauth.ts).
       // Registration comes from a client's servers (claude.ai's share addresses), fetches nothing and carries nothing guessable.
-      if ((hit.r.path.startsWith("/v1/auth/") || hit.r.path.startsWith("/v1/admin/signin") || hit.r.path === "/oauth/authorize" || hit.r.path === "/oauth/token") && !(await withinRate(env.sql, `ip:${edgeKey(ip)}`, now, { windowSec: 60, max: rate.signInPerMinute }))) return err(429, "too many sign-in attempts; wait a minute");
+      // A read counts apart from a sign-in (28 Dec 2026): any page somebody opens can make their browser ask for a picture
+      // at these addresses, and would use up the sign-ins of the whole office.
+      if ((hit.r.path.startsWith("/v1/auth/") || hit.r.path.startsWith("/v1/admin/signin") || hit.r.path === "/oauth/authorize" || hit.r.path === "/oauth/token") && !(await withinRate(env.sql, `${req.method === "GET" || req.method === "HEAD" ? "ip-read" : "ip"}:${edgeKey(ip)}`, now, { windowSec: 60, max: rate.signInPerMinute }))) return err(429, "too many sign-in attempts; wait a minute");
     } else if (hit.r.need === "platform") {
       // Named, scoped, expiring admin keys (./adminKeys.ts), or the legacy token while it is set. No lockout: a flood of
       // wrong tokens from an address must never lock the right one out (test/try-redteam.test.ts; a key is 256 random
@@ -3295,6 +3297,8 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
         // A planted honeytoken (./auth.ts HoneytokenUsed): answered as an unknown key; its event names it, with the address.
         if (e instanceof HoneytokenUsed) audit.honeytoken = e.tokenId;
         if (e instanceof AuthError) {
+          // Nothing was given, so nothing was guessed (28 Dec 2026): a picture on a stranger's page asks like this from the
+          // address of whoever looks at it, and twenty of them shut out the office, its emergency stop too.
           // A try company's own session that no longer works (expired, or the company was swept) counts against that
           // company, never against the address (cloud/src/try/gate.ts); anything else counts per address, as ever.
           const tryTenant = await signedTrySession(env.sessionSecret, req.headers.get("authorization"));
@@ -3302,7 +3306,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
             // The page's own poller outliving its session (it renews once): logged, counted toward no alarm (2 Dec).
             audit.noAlarm = TRY_SESSION_NO_ALARM;
             if ((await noteTryFail(env.sql, tryTenant, now)) > DEAD_SESSIONS_PER_MINUTE) return tryError(json, 429, "limit", "This test company's old session was sent too often; renew the session, or wait a minute.");
-          } else if (!(isMcpPath(hit.r.path) && !req.headers.get("authorization"))) await noteFailedAuth(env.sql, ip, keyIdOf(credentialOf(req.headers.get("authorization")).token), now);
+          } else if (req.headers.get("authorization")) await noteFailedAuth(env.sql, ip, keyIdOf(credentialOf(req.headers.get("authorization")).token), now);
         }
         throw e;
       }
