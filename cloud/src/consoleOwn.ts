@@ -27,7 +27,7 @@ export const OWN_INVOICE_WORDS = {
     hid_p: "You do not see it on the page. A computer does:", hid_n: "And {n} more.", hid_l: "Hidden text", unsure: "Your device could not check every part of this file for hidden text.",
     why_no_contrast: "in the colour of the paper", why_transparent: "see-through", why_invisible: "invisible", why_tiny: "too small to see", why_covered: "under something else", why_clipped: "outside the page", why_switched_off: "on a layer that is off", why_piled: "all letters on one spot", why_note: "in a note that is not shown",
     b_test: "Test this invoice", b_open: "Hand it in", run_h: "Purser checks it.", run_p: "It is read and checked, like every invoice.", passkey: "First you make your passkey. It takes a minute.",
-    e_wait: "This one waits for you.", e_new: "Purser does not know this supplier yet. So you check it once, and sign with Face ID.", e_sign: "Purser does not pay this one alone. You sign with Face ID.", e_b: "Open and sign", e_stop: "Purser stopped it.", e_hid: "There is text in your file that you do not see. A person looks at that first. Nothing is paid until then.", e_sb: "See what to do", e_open: "Open it", e_test: "This was a test. Your real invoices can come in later. {why}", e_again: "Another one", e_own: "Your own invoice is checked.", e_ob: "See what Purser says",
+    e_wait: "This one waits for you.", e_new: "Purser does not know this supplier yet. You check it once, and sign with Face ID.", e_two: "Your company asks a second person to sign a new supplier too.", e_fb: "Check and sign", e_sign: "Purser does not pay this one alone. You sign with Face ID.", e_b: "Open and sign", e_stop: "Purser stopped it.", e_hid: "There is text in your file that you do not see. A person looks at that first. Nothing is paid until then.", e_sb: "See what to do", e_open: "Open it", e_test: "This was a test. Your real invoices can come in later. {why}", e_again: "Another one", e_own: "Your own invoice is checked.", e_ob: "See what Purser says",
     c_h: "Test your own invoice", c_p: "See what Purser finds on it. The file stays on this device.", c_po: "See what is on it, then hand it in.",
   },
   nl: {
@@ -40,7 +40,7 @@ export const OWN_INVOICE_WORDS = {
     hid_p: "Jij ziet het niet op de pagina. Een computer wel:", hid_n: "En nog {n}.", hid_l: "Verborgen tekst", unsure: "Je apparaat kon niet elk deel van dit bestand nakijken op verborgen tekst.",
     why_no_contrast: "in de kleur van het papier", why_transparent: "doorzichtig", why_invisible: "onzichtbaar", why_tiny: "te klein om te zien", why_covered: "onder iets anders", why_clipped: "buiten de pagina", why_switched_off: "op een laag die uit staat", why_piled: "alle letters op één plek", why_note: "in een notitie die niet te zien is",
     b_test: "Test deze factuur", b_open: "Lever hem in", run_h: "Purser controleert hem.", run_p: "Hij wordt gelezen en gecontroleerd, zoals elke factuur.", passkey: "Eerst maak je je passkey. Dat duurt een minuut.",
-    e_wait: "Deze wacht op jou.", e_new: "Purser kent deze leverancier nog niet. Dus controleer jij hem één keer, en teken je met Face ID.", e_sign: "Deze betaalt Purser niet alleen. Jij tekent met Face ID.", e_b: "Openen en tekenen", e_stop: "Purser hield hem tegen.", e_hid: "In je bestand staat tekst die je niet ziet. Daar kijkt eerst een mens naar. Tot dan wordt er niets betaald.", e_sb: "Bekijk wat je moet doen", e_open: "Bekijk hem", e_test: "Dit was een test. Je echte facturen kunnen later binnenkomen. {why}", e_again: "Nog een", e_own: "Je eigen factuur is gecontroleerd.", e_ob: "Kijk wat Purser zegt",
+    e_wait: "Deze wacht op jou.", e_new: "Purser kent deze leverancier nog niet. Jij controleert hem één keer, en tekent met Face ID.", e_two: "In jouw bedrijf tekent ook een tweede persoon voor een nieuwe leverancier.", e_fb: "Controleren en tekenen", e_sign: "Deze betaalt Purser niet alleen. Jij tekent met Face ID.", e_b: "Openen en tekenen", e_stop: "Purser hield hem tegen.", e_hid: "In je bestand staat tekst die je niet ziet. Daar kijkt eerst een mens naar. Tot dan wordt er niets betaald.", e_sb: "Bekijk wat je moet doen", e_open: "Bekijk hem", e_test: "Dit was een test. Je echte facturen kunnen later binnenkomen. {why}", e_again: "Nog een", e_own: "Je eigen factuur is gecontroleerd.", e_ob: "Kijk wat Purser zegt",
     c_h: "Test je eigen factuur", c_p: "Zie wat Purser erop vindt. Het bestand blijft op dit apparaat.", c_po: "Zie wat erop staat, en lever hem daarna in.",
   },
 } as const;
@@ -54,6 +54,8 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 export const OWN_BODY_JS = String.raw`
 ${/* The ways text is hidden, as the server knows them (src/ap/inbox.ts DEVICE_WHYS). */""}
 const OI_WHYS=['no_contrast','transparent','invisible','tiny','covered','clipped','switched_off','piled','note'];
+${/* The bank code that goes with each test account, as an invoice prints it: without one a supplier in the Netherlands cannot be put on file (src/airwallex/bankNames.ts). */""}
+const OI_BIC={ABNA:'ABNANL2A',INGB:'INGBNL2A',RABO:'RABONL2U',BUKB:'BUKBGB22',NWBK:'NWBKGB2L'};
 ${/* The frame's answer, field by field: a value that has not the shape of its field is not there. A document can say what it likes; it can be no more than a value. */""}
 function ownTake(d){
   const f=d&&typeof d.fields==='object'&&d.fields||{},line=(v,n)=>typeof v==='string'?v.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g,' ').trim().slice(0,n):'',is=(v,re)=>typeof v==='string'&&re.test(v)?v:null,day=(v)=>is(v,/^\d{4}-\d{2}-\d{2}$/)&&!Number.isNaN(Date.parse(v+'T00:00:00Z'))?v:null,amt=(v)=>is(v,/^\d{1,9}\.\d{2}$/);
@@ -62,9 +64,11 @@ function ownTake(d){
 ${/* The net amount that makes this total with this VAT: the document's own where that fits, else the cents that come nearest. */""}
 function ownNet(total,vat,net){const c=(v)=>Math.round(Number(v)*100),T=c(total),sum=(n)=>n+Math.round(n*vat/100),near=Math.round(T/(1+vat/100));
   if(net&&sum(c(net))===T)return net;const best=[near,near-1,near+1].filter((n)=>n>0).sort((a,b)=>Math.abs(sum(a)-T)-Math.abs(sum(b)-T))[0]||1;return (best/100).toFixed(2)}
+${/* The test account of this test: one this browser did not use yet, since one account is never put on file under two names; the reader's own country first. Germany's stand for the practice suppliers. */""}
+function ownAccount(xs,used,land){const all=[...xs.filter((x)=>x.startsWith(land)),...xs.filter((x)=>!x.startsWith(land)&&!x.startsWith('DE'))];return all.find((x)=>!used.includes(x))||all[used.length%all.length]}
 ${/* Everything a test sends, made here and nowhere else: the four values, how text was hidden if it was, and stand-ins for who it is from. v: total, vat, issue, due, cur, net. n: a number of this device's own making. */""}
 function ownBody(v,hidden,iban,n,nl){const whys=[...new Set(hidden.map((h)=>h.why))];
-  return {made_up:true,supplier:{name:(nl?'Oefenfirma ':'Practice firm ')+n,iban,language:nl?'nl':'en'},invoice_no:'TEST-'+v.issue.slice(0,4)+'-'+n,issue_date:v.issue,due_date:v.due,currency:v.cur,lines:[{description:nl?'Volgens de factuur':'As on the invoice',quantity:1,unit_price:ownNet(v.total,v.vat,v.net)}],vat_rate:v.vat,...(whys.length?{seen_on_device:whys}:{})}}
+  return {made_up:true,supplier:{name:(nl?'Oefenfirma ':'Practice firm ')+n,iban,...(OI_BIC[iban.slice(4,8)]?{bic:OI_BIC[iban.slice(4,8)]}:{}),language:nl?'nl':'en'},invoice_no:'TEST-'+v.issue.slice(0,4)+'-'+n,issue_date:v.issue,due_date:v.due,currency:v.cur,lines:[{description:nl?'Volgens de factuur':'As on the invoice',quantity:1,unit_price:ownNet(v.total,v.vat,v.net)}],vat_rate:v.vat,...(whys.length?{seen_on_device:whys}:{})}}
 `;
 
 export const OWN_INVOICE_JS = OWN_BODY_JS + String.raw`
@@ -104,14 +108,14 @@ ${/* The running part, in one place: Purser seen at work (./consoleLive.ts). The
 const ownRun=(o)=>liveRun({plan:async()=>({items:o.items.map((x)=>x.sheet),next:(await api('/v1/engine/events?after=now').catch((e)=>{if(e instanceof Expired)throw e;return {next:null}})).next}),file:o.file,done:o.done});
 ${/* How it ended, from the engine's answer. i: the invoice. */""}
 function ownEnd(i,to){
-  const hid=wlHeld(i)&&(i.findings||[]).some((f)=>f&&f.code==='hidden_text'&&f.level==='review'),fresh=i.status==='needs_vendor',held=!fresh&&wlHeld(i),signs=S.via==='starter'||!!(ME&&ME.approves)||((ME&&ME.scopes)||[]).includes('approve'),stop=hid||held;
+  const hid=wlHeld(i)&&(i.findings||[]).some((f)=>f&&f.code==='hidden_text'&&f.level==='review'),fresh=newSup(i),held=!fresh&&wlHeld(i),signs=S.via==='starter'||!!(ME&&ME.approves)||((ME&&ME.scopes)||[]).includes('approve'),stop=hid||held;
   const why=agClosed(ME)?agw(AG_W.en['g_why_'+ME.own_invoices]?'g_why_'+ME.own_invoices:'g_why_other'):null;
   ${/* The company's own bill to a real account (./ownInvoice.ts): what Purser says of it. The pilot never pays it. */""}
   const s=ownSays(i),at='#/invoices/'+encodeURIComponent(i.id);if(s||i.status==='paid_elsewhere')return {h:owi('e_own'),kids:[el('p','',s==='pay'?oww('pay'):s==='check'?oww('check').replace(/\.?$/,'.'):s?heldWhy(i)+'.':pmw('outside'))],go:sgGo(owi('e_ob'),at,'wl-own'),sheet:sgSheet(i,{as:s==='pay'?'ok':s==='hold'?'stop':'',...(to?{to}:{})}),id:i.id};
   ${/* Paid, turned down or on its way since: that, and no longer that it waits. */""}
   if(!stop&&!['needs_vendor','ready','waiting_cfo'].includes(i.status))return {h:owi('e_own'),kids:[el('p','',statusWords(i.status,i.status_words)+'.')],go:sgGo(owi('e_open'),at,'wl-own'),sheet:sgSheet(i,{as:i.status==='paid'?'signed':'',...(to?{to}:{})}),id:i.id};
-  return {h:owi(stop?'e_stop':'e_wait'),bad:stop,kids:[el('p','',hid?owi('e_hid'):held?heldWhy(i)+'.':owi(fresh?'e_new':'e_sign')),why?el('p','wl-fine',owi('e_test',{why})):null],
-    go:sgGo(owi(stop?'e_sb':signs?'e_b':'e_open'),at,'wl-own',stop||!signs?'':'scan-face'),sheet:sgSheet(i,{as:stop?'stop':signs?'sign':'other',...(to?{to}:{})}),id:i.id}}
+  return {h:owi(stop?'e_stop':'e_wait'),bad:stop,kids:[el('p','',hid?owi('e_hid'):held?heldWhy(i)+'.':owi(fresh?'e_new':'e_sign')+(fresh&&i.new_supplier&&i.new_supplier.two_people?' '+owi('e_two'):'')),why?el('p','wl-fine',owi('e_test',{why})):null],
+    go:sgGo(owi(stop?'e_sb':signs?fresh?'e_fb':'e_b':'e_open'),at,'wl-own',stop||!signs?'':'scan-face'),sheet:sgSheet(i,{as:stop?'stop':fresh?'fresh':signs?'sign':'other',...(to?{to}:{})}),id:i.id}}
 ${/**
  * The whole way on one stage. o.live: whether this page is still the open one. o.put(screen): puts a screen there. o.done(invoice):
  * what comes after. Answers the first screen.
@@ -167,7 +171,7 @@ function ownFlow(st,o){
     ${/* Looking around with the pilot key alone: the passkey is made first, and only then it says that something is being checked. */""}
     try{await wlKeyed()}catch(e){b.disabled=false;if(!(e instanceof Expired))st.out.replaceChildren(note(e.message,'bad'));return}
     const xs=await(ibans||api('/v1/sandbox').then((s)=>s.test_ibans.map((x)=>x.iban))).catch(()=>null);if(!xs||!xs.length){b.disabled=false;st.out.replaceChildren(note(t('cs.no_answer'),'bad'));return}
-    const own=xs.filter((x)=>x.startsWith(NL?'NL':'GB')),at=own.length?own:xs,body=ownBody(v,seen,at[Number(n)%at.length],n,NL);
+    const at=ownAccount(xs,wlMarks().own_accounts||[],NL?'NL':'GB'),body=ownBody(v,seen,at,n,NL);try{localStorage.setItem(wlKey(),JSON.stringify({...wlMarks(),own_accounts:[...(wlMarks().own_accounts||[]),at].slice(-40)}))}catch(e){}
     await running(b,{id:'own',vendor:body.supplier.name,invoice_no:body.invoice_no,issue_date:v.issue,due_date:v.due,total:v.total,currency:v.cur,account_ending:body.supplier.iban.slice(-4),findings:[]},()=>api('/v1/sandbox/invoices',{method:'POST',body}))};
   ${/* The company's agreement is on record: the file itself goes, the way it always did. */""}
   const hand=(b)=>running(b,null,async()=>{const base64=await readBase64(file).catch(()=>{throw new Error(t('cs.eng.unreadable'))});return engineCall('/v1/engine/documents',{method:'POST',body:{filename:String(file.name||'').replace(/[\u0000-\u001f\u007f]/g,'').slice(0,200)||'upload',mime:fileType(file),base64}})});

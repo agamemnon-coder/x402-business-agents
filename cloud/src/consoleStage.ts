@@ -12,8 +12,8 @@
 // Nothing here asks the server for anything, and nothing decides: a caller says which state an invoice has.
 
 export const STAGE_WORDS = {
-  en: { inv: "INVOICE", test: "Test money", ex: "Example", to: "To", no: "Number", date: "Date", due: "Pay before", total: "Total", acc: "Account number", known: "The account we know", ends: "ending", ok: "Every check passed", stop: "Stopped", sign: "Waiting for your Face ID", other: "Waiting for a signature", signed: "Signed and paid", alone: "Paid by Purser", way: "On its way", off: "Not paid yet" },
-  nl: { inv: "FACTUUR", test: "Testgeld", ex: "Voorbeeld", to: "Aan", no: "Nummer", date: "Datum", due: "Betalen voor", total: "Totaal", acc: "Rekeningnummer", known: "De rekening die wij kennen", ends: "eindigt op", ok: "Alles klopt", stop: "Tegengehouden", sign: "Wacht op jouw Face ID", other: "Wacht op een handtekening", signed: "Getekend en betaald", alone: "Betaald door Purser", way: "Onderweg", off: "Nog niet betaald" },
+  en: { inv: "INVOICE", test: "Test money", ex: "Example", to: "To", no: "Number", date: "Date", due: "Pay before", total: "Total", acc: "Account number", known: "The account we know", ends: "ending", ok: "Every check passed", stop: "Stopped", sign: "Waiting for your Face ID", other: "Waiting for a signature", signed: "Signed and paid", alone: "Paid by Purser", way: "On its way", off: "Not paid yet", fresh: "New supplier" },
+  nl: { inv: "FACTUUR", test: "Testgeld", ex: "Voorbeeld", to: "Aan", no: "Nummer", date: "Datum", due: "Betalen voor", total: "Totaal", acc: "Rekeningnummer", known: "De rekening die wij kennen", ends: "eindigt op", ok: "Alles klopt", stop: "Tegengehouden", sign: "Wacht op jouw Face ID", other: "Wacht op een handtekening", signed: "Getekend en betaald", alone: "Betaald door Purser", way: "Onderweg", off: "Nog niet betaald", fresh: "Nieuwe leverancier" },
 } as const;
 
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
@@ -28,7 +28,7 @@ function sgAside(label,to,id){const link=typeof to==='string',b=el(link?'a':'but
 ${/* The account it asks for and the one on file, by their last signs, when that is why it was stopped. */""}
 const poAcc=(i)=>{const s=(i.findings||[]).flatMap((f)=>f.signals||[]).find((x)=>x.code==='bank_details_changed'),e=(v)=>(/([A-Z0-9]{4})(?:\s|$)/.exec(String(v||'').replace(/^.*\.\.\./,''))||[])[1],a=s&&e(s.asked),b=s&&e(s.on_file);return a&&b&&a!==b?{a,b}:null};
 ${/** What became of it: as is one of ok, stop, sign, other, signed, alone, way, off. The caller says it, from the record. */""}
-const sgState=(as)=>as?el('span','iv-s s-'+as,[as==='stop'?null:ic({ok:'check',signed:'check',alone:'check',sign:'lock'}[as]||'clock'),el('span','',sgw(as))]):null;
+const sgState=(as)=>as?el('span','iv-s s-'+as,[as==='stop'?null:ic({ok:'check',signed:'check',alone:'check',sign:'lock',fresh:'users'}[as]||'clock'),el('span','',sgw(as))]):null;
 ${/** One invoice on paper. o.as: its state; o.to: who it is for (a node or words); o.amt: what stands where the amount comes; o.ask: the account is what to look at. No invoice: the empty form. */""}
 function sgSheet(i,o){o=o||{};const as=o.as||'',fine=!!i&&!['','stop'].includes(as)&&!(i.findings||[]).some((f)=>f&&f.level!=='info'),b=i?poAcc(i):null,name=i?String(i.vendor||i.id):'',end=i&&(i.account_ending||i.iban_last4||(b&&b.a))||'';
   const no=(w)=>{const x=el('i','iv-x');x.style.width=w+'px';return x},tick=()=>fine?el('i','iv-ok',ic('check')):null,row=(k,v)=>el('div','',[el('dt','',sgw(k)),el('dd','',v)]),dots=()=>{const x=el('i','iv-dots','\u2022\u2022\u2022\u2022');x.setAttribute('aria-hidden','true');return x},day=(v)=>stampDay(Date.parse(v+'T12:00:00Z'));

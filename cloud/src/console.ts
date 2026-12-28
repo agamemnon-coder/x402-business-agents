@@ -627,6 +627,7 @@ ${/* Who decided, without the key's id. The demo's payments were signed with a k
 const whoSaid=(by)=>/virtual test passkey/.test(by)?t('cs.demo_cfo'):String(by||'').replace(/ \((?:passkey|signed) .*$/,'').replace(/ \([^)]*\)$/,'');
 ${/* One name for one state, in the list, its filters, Home and Welcome: stopped by a check, or waiting for a signature. */""}
 const stWord=(s,words)=>['needs_review','needs_vendor','blocked'].includes(s)?td('f_held'):s==='waiting_cfo'?t('filter.waiting_cfo'):statusWords(s,words);
+const newChip=(i)=>newSup(i)?el('span','st needs_vendor',[ic('users'),td('f_new')]):null;
 ${/* A form field with its label tied to it (axe select-name, production walkthrough, 3 Dec: the filters' selects had none). */""}
 let FLD=0;const fld=(text,ctrl)=>{if(!ctrl.id)ctrl.id='fld-'+(++FLD);const l=el('label','',text);l.htmlFor=ctrl.id;return el('div','',[l,ctrl])};
 const dl=(pairs)=>{const d=el('dl','read');for(const [k,v,cls] of pairs){if(v===null||v===undefined||v==='')continue;d.append(el('dt','',k));const dd=el('dd',cls||'');if(v instanceof Node)dd.append(v);else dd.append(...evEnds(String(v)));d.append(dd)}return d};
@@ -1221,12 +1222,12 @@ function invoiceRow(i){
   const no=el('span','no',[i.invoice_no||t('no_number'),el('span','sub',[el('code','idc',i.id)])]);no.title=i.invoice_no||'';
   const late=i.due_date&&i.due_date<today&&!['paid','paid_elsewhere','rejected'].includes(i.status)&&!obDone(i.own_bank);
   ${/* Why it is not paid, and what a person does about it; nothing where nothing is left to do. */""}
-  const w=rowWhy(i);const st=i.status,open=!['paid','rejected'].includes(st)&&billOpen(i),[y,nxt]=open?['','']:st==='ready'?[readyWhy(i),td('n_pay')]:st==='waiting_cfo'?['',i.own_bank||!['','half'].includes(waitsAt(i))||!(ME&&ME.scopes||[]).includes('approve')?'':td('n_sign')]:['paid','paid_elsewhere','bank_file'].includes(st)?['','']:ownPay(i)?['',ouw('n_pay')]:['needs_review','needs_vendor','blocked'].includes(st)?[heldWhy(i),heldNext(i)]:[w[1],''];const wy=el('span','why',[y?el('span','',y):null,nxt?el('b','',nxt):null]);wy.title=w[2]||w[1];
-  if(ownChip(i))a.classList.add('own');a.append(sup,no,el('span','due num'+(late?' late':''),i.due_date?day(i.due_date):'–'),el('span','amt',[isCn(i)&&i.total?'-':null,el('span','c',cur(i.currency)),gap(i.currency)+(amount(i.total)||'–')]),el('span','stc',[open||i.status==='waiting_cfo'&&!i.own_bank?waitChip(i):ownChip(i)||chip(i.status,i.own_bank?obState(i.own_bank):i.status_words)]),wy);
+  const w=rowWhy(i);const st=i.status,open=!['paid','rejected'].includes(st)&&billOpen(i),[y,nxt]=open?['','']:st==='ready'?[readyWhy(i),td('n_pay')]:st==='waiting_cfo'?['',i.own_bank||!['','half'].includes(waitsAt(i))||!(ME&&ME.scopes||[]).includes('approve')?'':td('n_sign')]:['paid','paid_elsewhere','bank_file'].includes(st)?['','']:ownPay(i)?['',ouw('n_pay')]:newSup(i)?['',td('new_b')]:['needs_review','needs_vendor','blocked'].includes(st)?[heldWhy(i),heldNext(i)]:[w[1],''];const wy=el('span','why',[y?el('span','',y):null,nxt?el('b','',nxt):null]);wy.title=w[2]||w[1];
+  if(ownChip(i))a.classList.add('own');a.append(sup,no,el('span','due num'+(late?' late':''),i.due_date?day(i.due_date):'–'),el('span','amt',[isCn(i)&&i.total?'-':null,el('span','c',cur(i.currency)),gap(i.currency)+(amount(i.total)||'–')]),el('span','stc',[open||i.status==='waiting_cfo'&&!i.own_bank?waitChip(i):ownChip(i)||newChip(i)||chip(i.status,i.own_bank?obState(i.own_bank):i.status_words)]),wy);
   const g=ic('chevron-right');g.className='go';a.append(g);return a}
 ${/* Which invoices the ledger books (GET /v1/books/bookings), for the Booked filter; read with the list. */""}
 let BOOKED={};
-const FILTERS=[['all',t('filter.all'),()=>true],['open',t('cs.filter.open'),(i)=>!['paid','paid_elsewhere','rejected','blocked'].includes(i.status)||ownPay(i)],['act',t('filter.act'),(i)=>['ready','needs_review','needs_vendor'].includes(i.status)],['waiting_cfo',t('filter.waiting_cfo'),(i)=>i.status==='waiting_cfo'],['held','',(i)=>['needs_review','needs_vendor','blocked'].includes(i.status)&&!ownPay(i)],['own','',(i)=>ownPay(i)],['ready','',(i)=>i.status==='ready'],['bank_file','',(i)=>i.status==='bank_file'],['paid',t('filter.paid'),(i)=>i.status==='paid'],['paid_elsewhere','',(i)=>i.status==='paid_elsewhere'],['booked',t('cs.filter.booked'),(i)=>!!(BOOKED[i.id]&&BOOKED[i.id].length)],['blocked',t('filter.blocked'),(i)=>i.status==='blocked'&&!ownPay(i)],['rejected',t('filter.rejected'),(i)=>i.status==='rejected']];
+const FILTERS=[['all',t('filter.all'),()=>true],['open',t('cs.filter.open'),(i)=>!['paid','paid_elsewhere','rejected','blocked'].includes(i.status)||ownPay(i)],['act',t('filter.act'),(i)=>['ready','needs_review','needs_vendor'].includes(i.status)],['waiting_cfo',t('filter.waiting_cfo'),(i)=>i.status==='waiting_cfo'],['held','',(i)=>['needs_review','needs_vendor','blocked'].includes(i.status)&&!ownPay(i)&&!newSup(i)],['own','',(i)=>ownPay(i)],['ready','',(i)=>i.status==='ready'],['bank_file','',(i)=>i.status==='bank_file'],['paid',t('filter.paid'),(i)=>i.status==='paid'],['paid_elsewhere','',(i)=>i.status==='paid_elsewhere'],['booked',t('cs.filter.booked'),(i)=>!!(BOOKED[i.id]&&BOOKED[i.id].length)],['blocked',t('filter.blocked'),(i)=>i.status==='blocked'&&!ownPay(i)],['rejected',t('filter.rejected'),(i)=>i.status==='rejected']];
 async function invoicesView(q,embed){
   const live=running();if(!embed)title(t('nav.invoices'));
   ${/* Which invoices the ledger books, for the Booked filter (read with the list since Invoices is its own tab again, 14 Nov). */""}
@@ -1532,7 +1533,7 @@ function payCard(o){
   const myIds=()=>((eng&&eng.my_passkeys)||[]).map((k)=>k.credential_id);
   ${/* A payment on the bank's statement that may be this bill (./consoleOwnBank.ts): before any button. While it waits for a signature the terms say it. */""}
   o.strays=obStrays().fill(i.unmatched_lines);
-  let head=t('cs.eng.pay_h');const draw=(kids,tools)=>box.replaceChildren(tools?el('div','ev-head',[el('h2','',head),tools]):el('h2','',head),o.strays,...kids.filter(Boolean));
+  let head=t('cs.eng.pay_h'),supplies=false;const draw=(kids,tools)=>box.replaceChildren(tools?el('div','ev-head',[el('h2','',head),tools]):el('h2','',head),o.strays,...kids.filter(Boolean));
   ${/* A payment from the company's own bank (./consoleOwnBank.ts): the same card and signature; its bank is a file, and what became of it stands first. */""}
   const own=(p)=>p.kind===OB_KIND,bankLine=(p)=>own(p)?obHow():awxBankNote(i.id),fileOf=(p)=>own(p)&&p.status==='EXECUTED'?obFile(o,p):null;
   const act=(b,run)=>{const kids=[...b.childNodes];b.onclick=async()=>{if(b.disabled)return;b.disabled=true;b.textContent=t('cs.eng.working');said.replaceChildren();
@@ -1643,7 +1644,16 @@ function payCard(o){
     ${/* The answer is to this person's own passkey: it says so, and the key's id and the engine's own words are in the fold. */""}
     const s=r.settled||{};
     draw([sealOf(p),note(t('cs.eng.you_signed',{when:stamp(new Date().toISOString())}),'ok'),s.error?note(plainly(s.error)+' '+t('cs.eng.approval_stays'),'warn'):null,s.transfer_status==='FILED'?fileOf({...p,status:'EXECUTED'}):null,pqOffer(),el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p),el('p','fine',r.message)]),said]);
-    await o.moved()}
+    await o.moved();if(!supplies||s.error)return;if(p.kind==='payee_add')await paysNext();else scrollTo({top:0})}
+  ${/* The card's own button for these terms, as soon as it may be pressed (what is on file is read first); a passkey to sign with is
+     made on the way when there is none. Anything in between, a prompt turned down or a word to read, leaves the card as it stands. */""}
+  async function signOn(p){for(let n=0;n<2;n++){let b=null;for(let k=0;k<60;k++){b=box.querySelector('.acts .btn.sign');if(!b||!b.isConnected)return;if(!b.disabled)break;await new Promise((ok)=>setTimeout(ok,100))}
+    if(!b||b.disabled||said.querySelector('.note-bad,.note-warn'))return;const had=!!myKey();await b.onclick();if(had||!myKey())return}}
+  ${/* The supplier is on file: the same card goes on with the invoice it was for. With a test account its payment is put on the card at
+     once, to be read and signed: nothing of it is paid by that. Any other, and one that Purser may pay alone, is the page's own next step. */""}
+  async function paysNext(){const x=await api('/v1/engine/invoices').then((r)=>(r.items||[]).find((y)=>y.id===i.id));if(!x||!x.payable||x.status!=='ready'||!box.isConnected)return;engineStale();eng=await engineStatus();
+    if(!(i.new_supplier&&i.new_supplier.test_account)||askWhy(x,eng&&eng.practice_limit).alone)return route();
+    const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(i.id)+'/pay',{method:'POST'});said.replaceChildren();proposal(r.proposal);box.insertBefore(note(aw('sup_done'),'ok'),box.children[1]);await engineCall('/v1/engine/sync',{method:'POST'}).catch(()=>null);await o.moved();${/* From its first line: what is signed is read before the button. */""}box.tabIndex=-1;box.focus({preventScroll:true});box.scrollIntoView({block:'start'})}
   if(i.status==='waiting_cfo'&&i.proposal)proposal(i.proposal);
   else if(i.payable&&earlier(null)==='out')draw([earlierNote(null,'out'),said]);
   else if(i.payable&&inSandbox(ME)&&ME.sandbox.max_cents&&i.currency==='EUR'&&toCents(i.total)>ME.sandbox.max_cents)draw([note(pmw('over_cap',{max:mc('EUR',ME.sandbox.max_cents)}),'info'),said]);
@@ -1661,8 +1671,13 @@ function payCard(o){
   ${/* Not ready: the checks further down say why (the pay route's 409 is never asked just to learn it); where the reason is
      not a check, the rule the engine's payable comes from (src/ap/detail.ts actionsFor) says it. */""}
   else{const why=i.status==='needs_vendor'?t('action.needs_vendor'):i.status==='ready'?t('action.currency_not_paid',{currency:i.currency||''}):'';
-    ${/* A new supplier (14 Nov): the owner's check, the payee's bank through Airwallex, then the CFO's passkey (cloud/src/awxActUi.ts). */""}
-    const sup=o.write&&i.status==='needs_vendor'?awxSupplier(i,(p,checked)=>{proposal(p);if(checked)box.insertBefore(checked,box.children[1])}):null;
+    ${/* A new supplier (14 Nov): the owner's check, the payee's bank through Airwallex, then the CFO's passkey (cloud/src/awxActUi.ts).
+       A request that waits already is the card, for whoever signs next. on: go on to the passkey on this same press: the card's own
+       button is pressed, once it is awake, so what it reads and shows before a signature is the same. */""}
+    const N=i.new_supplier,lone=!!(eng&&eng.continuity&&eng.continuity.checks&&eng.continuity.checks.two_approvers===false);
+    const sup=o.write&&i.status==='needs_vendor'?awxSupplier(i,async(p,checked,on)=>{head=t('cs.eng.pay_h');box.classList.remove('next');proposal(p);if(checked)box.insertBefore(checked,box.children[1]);if(on&&o.approve)await signOn(p)},{lone}):null;
+    if(N&&N.proposal){supplies=true;proposal(N.proposal);return box}
+    if(sup&&newSup(i)){supplies=true;head=aw('sup_h');box.classList.add('next');box.told=()=>{box.dataset.idle='false'};box.told();draw([sup]);return box}supplies=!!sup;
     ${/* Money that came back is the thread's to know (./consoleTrace.ts); told() says it again once the thread was read. */""}
     const lead=el('p','lead','');box.told=()=>{const th=threadOfHead(i,i.proposal||null,false),back=!!th&&th.steps[3]==='back';box.dataset.idle=String(!sup&&!why&&!back);if(back)box.hidden=false;lead.textContent=back?pmw('card_back'):why?t('cs.eng.not_yet_why',{why}):t('cs.eng.not_yet')};box.told();draw([lead,sup])}
   return box}

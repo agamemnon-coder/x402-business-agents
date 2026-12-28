@@ -43,7 +43,9 @@ in [cloud.md, Sandbox mode](../cloud.md#sandbox-mode-the-pilot-sandbox); this pa
   one button tests it. Purser gets the total, the VAT rate and the two dates, with a made-up supplier and an account
   from the test list. The file, the supplier, the number and the account stay on your device. If there was hidden text,
   only how it was hidden goes along, and that holds the invoice for a person. The supplier is new to Purser, so the
-  invoice waits for you and Face ID.
+  invoice says **New supplier**: one button checks the supplier and signs for it, and then you sign the payment. Two rules
+  of Purser Cloud stay as they are: two people sign for a new supplier (alone, you are asked to invite one), and a signed
+  payment waits so that you can still cancel it.
 - **Make your own.** The same page has two ways to make an invoice: type it, or let your own AI write a list. You tick
   that the invoice is made up. It gets an IBAN from the test list, goes into the same inbox and through the same checks,
   and counts as a practice invoice.

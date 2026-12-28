@@ -5,6 +5,7 @@ import { getDocumentProxy } from "unpdf";
 import { describe, expect, it } from "vitest";
 import { OWN_FIND_JS } from "../cloud/src/ownRead.js";
 import { OWN_BODY_JS, OWN_INVOICE_JS, OWN_INVOICE_WORDS } from "../cloud/src/consoleOwn.js";
+import { TEST_IBANS } from "../cloud/src/pilot.js";
 import { SubmitInvoice } from "../cloud/src/sandboxSubmit.js";
 import { DEVICE_WHYS } from "../src/ap/inbox.js";
 import { german, ownPdf, plumber, software } from "./fakes/ownInvoices.js";
@@ -13,7 +14,7 @@ type Box = [number, number, number, number];
 interface Piece { s: string; x0: number; y0: number; x1: number; y1: number; h: number }
 type Found = Record<string, { v: unknown; at: { p: number; b: Box } | null }>;
 const find = runInNewContext(`${OWN_FIND_JS};({pdfSpots,ownFind})`) as { pdfSpots(t: string): Record<string, { v: unknown }>; ownFind(p: Piece[][]): Found };
-const body = runInNewContext(`${OWN_BODY_JS};({ownTake,ownNet,ownBody,OI_WHYS})`) as { ownTake(d: unknown): Record<string, unknown> & { hidden: { why: string; text: string }[] }; ownNet(t: string, v: number, n: string | null): string; ownBody(v: object, h: object[], iban: string, n: string, nl: boolean): Record<string, unknown>; OI_WHYS: string[] };
+const body = runInNewContext(`${OWN_BODY_JS};({ownTake,ownNet,ownBody,ownAccount,OI_WHYS})`) as { ownTake(d: unknown): Record<string, unknown> & { hidden: { why: string; text: string }[] }; ownNet(t: string, v: number, n: string | null): string; ownBody(v: object, h: object[], iban: string, n: string, nl: boolean): Record<string, unknown>; OI_WHYS: string[]; ownAccount(xs: string[], used: string[], land: string): string };
 const plain = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const values = (f: Record<string, { v: unknown }>) => Object.fromEntries(Object.entries(plain(f)).map(([k, x]) => [k, x.v]));
 
@@ -90,13 +91,13 @@ describe("what a test sends", () => {
   const v = { total: "548.74", vat: 21, issue: "2026-12-03", due: "2026-12-17", cur: "EUR", net: "453.50" }, IBAN = "NL91ABNA0417164300";
   it("is the four values with stand-ins for who it is from; no name, number, account, file or word of the document", () => {
     const hidden = [{ why: "no_contrast", text: "a secret line" }, { why: "no_contrast", text: "another" }, { why: "tiny", text: "x" }], b = plain(body.ownBody(v, hidden, IBAN, "4821", true));
-    expect(b).toEqual({ made_up: true, supplier: { name: "Oefenfirma 4821", iban: IBAN, language: "nl" }, invoice_no: "TEST-2026-4821", issue_date: "2026-12-03", due_date: "2026-12-17", currency: "EUR", lines: [{ description: "Volgens de factuur", quantity: 1, unit_price: "453.50" }], vat_rate: 21, seen_on_device: ["no_contrast", "tiny"] });
+    expect(b).toEqual({ made_up: true, supplier: { name: "Oefenfirma 4821", iban: IBAN, bic: "ABNANL2A", language: "nl" }, invoice_no: "TEST-2026-4821", issue_date: "2026-12-03", due_date: "2026-12-17", currency: "EUR", lines: [{ description: "Volgens de factuur", quantity: 1, unit_price: "453.50" }], vat_rate: 21, seen_on_device: ["no_contrast", "tiny"] });
     const { made_up: _m, seen_on_device: _s, ...typed } = b; expect(SubmitInvoice.safeParse(typed).success).toBe(true);
     // Nothing found is not a word one can send: the server knows none for it.
     expect(plain(body.ownBody(v, [], IBAN, "4821", false))).not.toHaveProperty("seen_on_device");
     // The one request of a test is made from this and from nothing else that is known of the file.
     const calls = [...OWN_INVOICE_JS.matchAll(/(?:api|engineCall)\('([^']+)'[^\n]*/g)].map((m) => m[1]);
-    expect([...new Set(calls)].sort()).toEqual(["/v1/engine/documents", "/v1/sandbox", "/v1/sandbox/invoices"]);
+    expect([...new Set(calls)].sort()).toEqual(["/v1/engine/documents", "/v1/engine/events?after=now", "/v1/sandbox", "/v1/sandbox/invoices"]);
     expect(OWN_INVOICE_JS).toContain("body=ownBody(v,seen,"); expect(OWN_INVOICE_JS).toContain("api('/v1/sandbox/invoices',{method:'POST',body})");
     // The file is handed in on one way only, and that one is not there while the company's agreement is not on record.
     expect(OWN_INVOICE_JS.match(/readBase64/g)).toHaveLength(1); expect(OWN_INVOICE_JS).toContain("b.onclick=()=>test?send(b):hand(b)"); expect(OWN_INVOICE_JS).toContain("const test=agClosed(ME)");
@@ -107,6 +108,11 @@ describe("what a test sends", () => {
     for (const t of ["1234.56", "0.07", "99.99"]) expect(Math.abs(Number(total(body.ownNet(t, 21, null), 21)) - Number(t))).toBeLessThan(.011);
     // A net amount that does not make this total is not used.
     expect(body.ownNet("121.00", 21, "50.00")).toBe("100.00");
+  });
+  it("has a test account that was not used before, the reader's own country first, and never one of the practice suppliers'", () => {
+    const xs = TEST_IBANS.map((x) => x.iban), used: string[] = [];
+    for (let n = 0; n < 12; n++) { const a = body.ownAccount(xs, used, "NL"); expect(used).not.toContain(a); expect(a).not.toMatch(/^DE/); if (n < 3) expect(a).toMatch(/^NL/); used.push(a); }
+    expect(xs).toContain(body.ownAccount(xs, xs, "NL"));
   });
   it("knows the same ways of hiding as the server, with words for each in both languages", () => {
     expect([...body.OI_WHYS]).toEqual([...DEVICE_WHYS]); expect(Object.keys(OWN_INVOICE_WORDS.nl)).toEqual(Object.keys(OWN_INVOICE_WORDS.en));
