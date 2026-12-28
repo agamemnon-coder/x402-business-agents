@@ -3227,9 +3227,7 @@ ${/* A frame below the edge of the screen gets no animation frames from the brow
 window.requestAnimationFrame=(f)=>setTimeout(()=>f(performance.now()),0);window.cancelAnimationFrame=(n)=>clearTimeout(n);
 ${/* Trusted Types: this frame's one policy lets through the one worker address it made itself, nothing else. */""}
 const urls=window.trustedTypes?trustedTypes.createPolicy('purser-pdf',{createScriptURL:(u)=>u===made?u:null}):null;
-const size=()=>parent.postMessage({type:'size',h:Math.ceil(document.body.getBoundingClientRect().height)},'*');
-${/* Wider or narrower, the pages are higher or lower: said again. */""}
-addEventListener('resize',()=>{if(taken)size()});
+const size=()=>parent.postMessage({type:'size',h:document.documentElement.scrollHeight,w:document.documentElement.clientWidth,own:Math.ceil(document.body.getBoundingClientRect().height)},'*');
 ${/* A worker from a script this page holds itself; the policy above knows only the address made last. */""}
 const start=(js)=>{made=URL.createObjectURL(new Blob([js],{type:'text/javascript'}));return new Worker(urls?urls.createScriptURL(made):made)};
 function fail(){if(done)return;done=true;try{task&&task.destroy()}catch(e){}try{worker&&worker.terminate()}catch(e){}document.body.textContent='';parent.postMessage({type:'failed'},'*')}

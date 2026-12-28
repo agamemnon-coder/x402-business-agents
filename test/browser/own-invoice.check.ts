@@ -43,7 +43,7 @@ const LOOKS = [["wide-dark", 2000, 1080, "dark"], ["laptop-light", 1440, 900, "l
 const PDFS = { plumber: await ownPdf(plumber), software: await ownPdf(software), german: await ownPdf(german), hidden: await ownPdf(withHiddenNote) };
 const pdf = (name: string, buffer: Buffer) => ({ name, mimeType: "application/pdf", buffer });
 /** What of the documents may never be in a request: their names, numbers, accounts, words, and the file itself in any form. */
-const PRIVATE = /Waterland|WL-2026|Korrel|Lekkage|0123\s?4567|Northlight|NL-20931|Harbour|Lindner|RE-7781|approved|Note for the reader|loodgieter|JVBER|%PDF/i;
+const PRIVATE = /Waterland|WL-2026|Korrel|Lekkage|ABNA\s?0123|Northlight|NL-20931|Harbour|Lindner|RE-7781|approved|Note for the reader|loodgieter|JVBER|%PDF/i;
 
 try {
   await seedCommittedSanctionsList(env.sql);
@@ -55,7 +55,7 @@ try {
     const cdp = await ctx.newCDPSession(page); await cdp.send("WebAuthn.enable");
     await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
     const out: string[] = []; ctx.on("request", (r) => out.push(`${r.method()} ${r.url()} ${r.postData() ?? ""}`));
-    const look = async (name: string, p: Page = page) => { for (const [tag, width, height, colorScheme] of LOOKS) { await p.setViewportSize({ width, height }); await p.emulateMedia({ colorScheme }); await p.waitForTimeout(250); ok(await p.evaluate("document.documentElement.scrollWidth <= innerWidth"), `${name} fits, ${tag}, ${lang}`); if (shots) await p.screenshot({ path: join(shots, `${lang}-${name}-${tag}.png`), fullPage: tag === "phone-light" }); } await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(150); };
+    const look = async (name: string, p: Page = page) => { for (const [tag, width, height, colorScheme] of LOOKS) { await p.setViewportSize({ width, height }); await p.emulateMedia({ colorScheme }); await p.waitForTimeout(250); ok(await p.evaluate("document.documentElement.scrollWidth <= innerWidth"), `${name} fits, ${tag}, ${lang}`); if (await p.locator(".od.drawn .od-p").count() && await p.locator(".od.drawn .od-p").isVisible()) ok(await p.evaluate("(()=>{const r=document.querySelector('.od-p').getBoundingClientRect();return Math.abs(r.height/r.width-1.4142)<.05})()"), `${name}: the whole page is there, ${tag}, ${lang}`); if (shots) await p.screenshot({ path: join(shots, `${lang}-${name}-${tag}.png`), fullPage: tag === "phone-light" }); } await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(150); };
     /** The page's policy lets no text run as a script, so its state is asked for again and again. */
     const until = async (js: string) => { for (let n = 0; n < 200 * SLOW; n++) { if (await page.evaluate(`!!(${js})`)) return; await page.waitForTimeout(100); } throw new Error(`did not come: ${js}`); };
     const words = async (s: string) => (await page.innerText(s)).replace(/\s+/g, " ");

@@ -93,7 +93,8 @@ function ownDoc(pick,said){
   const answer=(R)=>{if(read)return;read=true;clearTimeout(t0);said(R)},send=()=>{if(!ready||!buf||sent||!f.contentWindow)return;sent=true;post({type:'pdf',read:true,data:buf},[buf])};
   const on=(ev)=>{if(!f.isConnected){window.removeEventListener('message',on);return}if(ev.source!==f.contentWindow||ev.origin!=='null')return;const d=ev.data||{};
     if(d.type==='ready'){ready=true;post({type:'warm'});send()}
-    else if(d.type==='size'&&Number.isFinite(d.h)&&sent){f.style.height=Math.max(120,Math.min(20000,Math.round(d.h)))+'px';box.classList.add('drawn')}
+    ${/* As high as its pages are for its width, whatever width the sheet gets later. */""}
+    else if(d.type==='size'&&d.own>0&&d.w>0&&sent){f.style.height='auto';f.style.aspectRatio='1 / '+Math.max(.1,Math.min(30,d.own/d.w)).toFixed(4);box.classList.add('drawn')}
     else if(d.type==='failed'){box.classList.add('no');wait.lastChild.textContent=t('cs.not_drawn')}
     else if(d.type==='read'&&sent)answer(ownTake(d))
     else if(d.type==='marked'&&Number.isFinite(d.y)){const y=d.y;if(y<roll.scrollTop+20||y>roll.scrollTop+roll.clientHeight-60)roll.scrollTo({top:Math.max(0,y-roll.clientHeight*.4),behavior:WL_CALM()?'auto':'smooth'})}};
