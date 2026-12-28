@@ -159,6 +159,7 @@ that can name a person and no row on this page.
 | `pending_changes` | The body of a change an API key proposed: for a new person their name and e-mail | The body 30 days after it was proposed (a change can be confirmed for one day); who proposed and who decided, until the purge | The daily job (`purgeExpired`); an erasure of the person it names empties it at once and refuses it if it still waited |
 | `idempotency_keys` | The answer to a repeated request, as it was given | A day | The daily job. An erasure does not touch it: without its row a request could run twice |
 | `pilot_feedback` | What a person wrote to Purser about the pilot, and their yes, maybe or no to whether they would use it (since 27 December 2026), under their id, with the e-mail address or phone number they add when they want an answer | Until they are erased, or the purge | Deleted on erasure (since 24 December); in their own copy |
+| `note_answers` | What the owner of Purser answered under such a note (since 28 December 2026), when, by which admin, and whether an e-mail said that there is an answer. Whether the person opened it is kept in their own browser only | As long as the note: until its sender is erased, or the purge | Deleted on erasure, with the note; in their own copy |
 | `people_access` | When a person last signed in, and whether an owner switched them off, by id | Until the purge | The purge; the id names no one after an erasure |
 | `invoice_work` | A colleague's note on an invoice, under their id | With the books | The purge; the note stays after an erasure, as the company's record of the invoice |
 | `headless_kyb` | The beneficial owners an owner typed in the business check (a sandbox): name, share, country | Until the purge, or until an owner sends it again without them | The purge |
@@ -341,7 +342,7 @@ they would be in R2. Both go through the same wrapper (`cloud/src/sealedFiles.ts
 | Suppliers' phone numbers and e-mail addresses, for a call-back | Durable Object `supplier_contacts`, `callback_tasks` | **No** | |
 | Who signed the pilot agreement | D1 `pilot_agreement` | **No** | |
 | Disputes, the events the agents work from (their inbox), which model said what | Durable Object `disputes`, `dispute_decisions`, `inbox`, `world_events`, `ai_provenance` | **No** | |
-| Reasons and notes people type | Durable Object `approvals`, `ap_duplicate_clearances`, `ap_hold_clearances`; D1 `headless_quarantine`, `legal_holds`, `pilot_feedback` | **No** | |
+| Reasons and notes people type | Durable Object `approvals`, `ap_duplicate_clearances`, `ap_hold_clearances`; D1 `headless_quarantine`, `legal_holds`, `pilot_feedback`, `note_answers` | **No** | |
 | The audit chain's rows, and the security events | Durable Object `audit_log`; D1 `audit_rows.payload_json`, `security_events` | **No** | Hash-chained; free text is sealed beside the chain (above) |
 | The simulated bank and the engine's marks | Durable Object `do_state` | **No** | Test money |
 | File names, object keys (an archive key spells the supplier's name), sizes | D1 `documents.filename`, `cloud_blobs.key`, `sealed_files.blob_key`; `ap_documents` | **No** | |
