@@ -66,12 +66,12 @@ async function pilotHub(m){
   const tries=[huRow(huw('y_steps'),huw('y_steps_n',{a:n,b:WL_STEPS.length}),'#/welcome'),huRow(huw('y_tour'),huw('y_tour_p'),'#/tour'),huRow(huw('y_sandbox'),huw('y_sandbox_p'),'#/sandbox'),huRow(huw('y_film'),huw('y_film_p'),playAgain),owner?huRow(huw('y_team'),huw('y_team_p'),'#/settings?at=people'):null,huRow(huw('y_look'),huw('y_look_p'),'#/settings?at=reading')];
   return [el('div','sg-page',[st.el,el('div','sg-b',[hubEnough(),el('h2','hu-h',huw('try_h')),el('div','hu-g',tries),hubCount()])])]}
 ${/* The tour: three example invoices, one of each kind (28 Dec 2026). The person chooses first, then sees what Purser does and why.
-   What gives it away stands on the paper: the size, or the account that is not the supplier's. Nothing is paid, signed or stopped here. */""}
+   What gives it away stands on the paper: the size (of a supplier Purser knows), or the account that is not the supplier's. Nothing is paid, signed or stopped here. */""}
 async function tourView(){
   const live=running(),m=await me();if(!live())return;if(!inSandbox(m))return go('#/overview');
   title(huw('label'));wlMark('tour');
   const L={stop:[],sign:[],pays:[]};for(const i of pxItems()){const k=wlLane(i,{});if(k)L[k].push(i)}
-  const order=[['pays',L.pays[0],'alone'],['stop',L.stop.find((i)=>poAcc(i)),'stop'],['sign',L.sign[0],'sign']],n=order.length,st=sgStage(),to=wlp('co_ph');let at=0,same=0;
+  const order=[['pays',L.pays[0],'alone'],['stop',L.stop.find((i)=>poAcc(i)),'stop'],['sign',L.sign.find((i)=>i.status==='ready'),'sign']],n=order.length,st=sgStage(),to=wlp('co_ph');let at=0,same=0;
   const dots=()=>order.map((_x,k)=>k<at?'on':k===at?'at':''),says=()=>huw('g_at',{a:at+1,b:n}),put=(o,move)=>{const h=st.show(o);if(move){scrollTo(0,0);h.focus({preventScroll:true})}};
   const ask=(move)=>{const [,i]=order[at];put({h:huw('g_h'),kids:[at?null:el('p','',huw('g_p',{max:wlMax()})),el('div','tg-b',[['pays','check'],['sign','scan-face'],['stop','octagon-x']].map(([c,icon])=>{const b=el('button','tg-c',[ic(icon),huw('g_'+c)]);b.type='button';b.id='tg-'+c;b.onclick=()=>told(c);return b}))],
     dots:dots(),says:says(),quiet:sgAside(huw('skip'),'#/welcome','tg-skip'),sheet:sgSheet(i,{to}),id:i.id},move)};

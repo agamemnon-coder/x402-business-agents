@@ -25,12 +25,16 @@ describe("the example invoices", () => {
     expect(EXAMPLES_JS).not.toMatch(/api\(|fetch\(|#\/invoices/);
   });
 
-  it("go where the page's own rule puts a real one: four stopped, four small, two to sign", () => {
+  it("go where the page's own rule puts a real one: three stopped, four small, three to sign", () => {
     const line = (from: string) => page.slice(page.indexOf(from), page.indexOf("\n", page.indexOf(from)));
     const lane = runInNewContext(`const WL_MAX=50000,isCn=()=>false,checkAsks=()=>false,ownPay=()=>false,toCents=(v)=>Math.round(Number(v)*100);
-      ${line("const wlSize=")}${line("const wlSmall=")}${line("const wlBig=")}${line("const wlHeld=")}${line("function wlLane(i,by)")};(i)=>wlLane(i,{})`) as (i: object) => string;
+      ${line("const wlSize=")}${line("const wlSmall=")}${line("const wlBig=")}${line("const newSup=")}${line("const wlHeld=")}${line("function wlLane(i,by)")};(i)=>wlLane(i,{})`) as (i: object) => string;
     const n: Record<string, number> = {}; for (const i of items) n[lane(i)] = (n[lane(i)] ?? 0) + 1;
-    expect(n).toEqual({ stop: 4, pays: 4, sign: 2 });
+    // A supplier that is only new is not stopped: it waits for a person's passkey (28 Dec 2026, cloud/src/consoleToday.ts newSup).
+    expect(n).toEqual({ stop: 3, pays: 4, sign: 3 });
+    // The tour's example of "you sign" is one where the size alone gives it away.
+    expect(items.filter((i) => lane(i) === "sign" && i.status === "ready").map((i) => i.vendor)).toHaveLength(2);
+    expect(page).toContain("['sign',L.sign.find((i)=>i.status==='ready'),'sign']");
   });
 
   it("the photo is small and holds no data of the camera", () => {
