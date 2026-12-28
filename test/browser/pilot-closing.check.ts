@@ -86,7 +86,7 @@ const signIn = async (key: string) => {
   const p = await person(); await p.page.goto(`${ORIGIN}/login`); await p.page.waitForSelector("#pilot-key"); await p.page.fill("#pilot-key", key); await p.page.press("#pilot-key", "Enter");
   await onWelcome(p.page); return p;
 };
-const open = async (p: Page, at: string, sel: string) => { await p.goto(`${ORIGIN}/`); await p.goto(`${ORIGIN}/#${at}`); await p.waitForSelector(sel, { timeout: 25_000 }); await p.waitForTimeout(900); };
+const open = async (p: Page, at: string, sel: string) => { await p.goto(`${ORIGIN}/`); await p.waitForURL(/#\/./); await p.goto(`${ORIGIN}/#${at}`); await p.waitForSelector(sel, { timeout: 25_000 }); await p.waitForTimeout(900); };
 const text = async (p: Page, sel: string) => (await p.innerText(sel)).replace(/\s+/g, " ");
 
 try {
