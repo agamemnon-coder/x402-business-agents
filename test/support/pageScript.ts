@@ -50,7 +50,7 @@ export function runPage<F>(html: string, expose: string, o: PageRun): F {
   const g: Record<string, unknown> = {
     document: doc, sessionStorage: store, localStorage: store, location: where, history: { state: null, replaceState: (_s: unknown, _t: string, url?: string) => { if (url) where.hash = /#.*$/.exec(url)?.[0] ?? ""; }, pushState: none },
     navigator: { language: "en", userAgent: "", credentials: o.credentials ?? {} }, PublicKeyCredential: function PublicKeyCredential() { /* there */ }, Node: FakeElement, HTMLElement: FakeElement, Element: FakeElement, Text: FakeText,
-    crypto: globalThis.crypto, performance, AbortController, TextEncoder, TextDecoder, URL, URLSearchParams, Blob, btoa, atob, console, scrollTo: none, innerHeight: 800,
+    crypto: globalThis.crypto, performance, AbortController, TextEncoder, TextDecoder, URL, URLSearchParams, Blob, btoa, atob, console, scrollTo: none, scrollY: 0, innerHeight: 800,
     setTimeout: (f: () => unknown, ms = 0) => { o.timers?.push(Object.assign(() => f(), { ms, toString: () => String(f) })); o.delays?.push(ms); return 0; }, clearTimeout: none, setInterval: none, clearInterval: none, requestAnimationFrame: none, cancelAnimationFrame: none, addEventListener: (type: string, fn: (e: object) => unknown) => { o.listeners?.push({ type, fn }); }, removeEventListener: none, matchMedia: () => ({ matches: false, addEventListener: none }),
     FileReader: class { result = ""; onload = none; readAsDataURL(f: Blob) { void f.arrayBuffer().then((b) => { this.result = `data:;base64,${Buffer.from(b).toString("base64")}`; this.onload(); }); } },
     MutationObserver: class { observe = none; disconnect = none; }, IntersectionObserver: class { observe = none; disconnect = none; },

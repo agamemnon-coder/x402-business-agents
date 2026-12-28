@@ -199,7 +199,7 @@ describe("the first minute of a pilot (cloud/src/consoleOpening.ts)", () => {
     expect(asked).toEqual(["openingView"]);
     await expect(bring({ PART_VIEW: {}, partsOf: async () => { throw new Error("did not come"); } })).rejects.toThrow("did not come");
     // route() names it, which is what cuts it off; and what comes with the sign-in reaches nothing of the film.
-    expect(cut(/async function route\(\)/, "\n}\n")).toContain("pwFilm('openingView')");
+    expect(cut(/async function route\(anew\)/, "\n}\n")).toContain("pwFilm('openingView')");
     const first = cut(/async function pwPlay\(\)/, "async function openingView(");
     expect(first).not.toMatch(/\b(?:PO_W|pxItems|poMax)\b/);
     expect(first).not.toMatch(/openingView\(/);

@@ -303,9 +303,10 @@ ${/* The thread of its steps (./consoleTrace.ts) stands under the head: read bes
 async function invoiceView(id,step){const thread=invoiceThread(id,step);
   const live=running();title(t('cs.invoice'));
   ${/* With an engine, its own view of this invoice too: what it can do with it is the engine's to say, not the read model's. */""}
-  const eng=await engineStatus();let engNow=eng;
-  let bank=null;const readBank=async()=>{bank=eng?bankOf(await awxView(true),id):null};
-  const [i,ev]=await Promise.all([api('/v1/invoices/'+encodeURIComponent(id)),eng?api('/v1/engine/invoices').catch((e)=>{if(e instanceof Expired)throw e;return null}):null,readBank()]);if(!live())return;
+  ${/* Read beside each other, in one round (28 Dec 2026): the engine's own answers are asked for where there may be one, and count only when it is there. */""}
+  let bank=null;const may=CFG.engine&&!S.guest,readBank=async()=>{bank=may?bankOf(await awxView(true),id):null};
+  const [eng,i,ev0]=await Promise.all([engineStatus(),api('/v1/invoices/'+encodeURIComponent(id)),may?api('/v1/engine/invoices').catch((e)=>{if(e instanceof Expired)throw e;return null}):null,readBank()]);if(!live())return;
+  let engNow=eng;const ev=eng?ev0:null;if(!eng)bank=null;
   title(t('cs.invoice')+' '+i.id);${/* The title stays in the browser's history, also after logging out: no supplier in it (28 Dec 2026). */""}
   const back=wlOn()?wlBack():el('a','back',[ic('arrow-left'),' '+pmw('all')]);if(!wlOn())back.href='#/invoices';
   let cur0=i,entries=null;
@@ -323,7 +324,7 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
   const jr=el('div','card panel journal-for',[el('h2','',t('cs.books.journal_for')),el('p','sub',t('loading'))]);
   const readJournal=()=>api('/v1/books/invoices/'+encodeURIComponent(id)+'/journal').then((j)=>{entries=j.items||[];jr.replaceChildren(el('h2','',t('cs.books.journal_for')),journalTable(entries,t('cs.books.no_journal')));if(top.isConnected)redraw()},(e)=>{if(!(e instanceof Expired))jr.replaceChildren(el('h2','',t('cs.books.journal_for')),note(e.message,'bad'))});
   ${/* The read model again, once the engine filed or paid it: the head (its status chip), the trail and the proof follow. */""}
-  const again=async()=>{const j=await api('/v1/invoices/'+encodeURIComponent(id));if(!top.isConnected)return;cur0=j;if(out&&!closed)out.hidden=!ouOpen(j.status);await readBank();await drawNote();if(eng)engNow=await engineStatus();redraw();readJournal();if(TH&&TH.isConnected)TH.again();drawHap(true).catch(()=>{});
+  const again=async()=>{const j=await api('/v1/invoices/'+encodeURIComponent(id));if(!top.isConnected)return;cur0=j;if(out&&!closed)out.hidden=!ouOpen(j.status);[,engNow]=await Promise.all([readBank(),eng?engineStatus():engNow]);await drawNote();redraw();readJournal();if(TH&&TH.isConnected)TH.again();drawHap(true).catch(()=>{});
     if(!eng||j.status!=='paid')return;
     if(pay)for(const x of pay.querySelectorAll('.acts'))x.remove();
     if(proof){await proof.refresh(j);return}
