@@ -42,7 +42,7 @@ Now approving is its own scope, `approve`, and it belongs to the CFO:
 
 **Looking around with a pilot key (23 Dec).** The start key of a sandbox company opens a session with no passkey
 (`POST /v1/auth/starter`, `cloud/src/auth.ts` `STARTER_WRITES`). It reads that company, makes practice invoices, tells
-what invoices cost it today, asks Ask Purser and starts the owner's first passkey. Everything else answers 403
+what invoices cost it today, asks Ask Purser, sends feedback and starts the owner's first passkey. Everything else answers 403
 `passkey_required`: it never approves, pays, makes a key, takes in an invoice or changes a setting. It ends with the
 key, which stops working once the first passkey is made. `test/pilot-look-around.test.ts` walks every route with it.
 

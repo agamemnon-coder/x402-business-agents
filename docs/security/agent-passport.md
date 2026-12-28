@@ -128,6 +128,9 @@ After a spend is reserved, the receiver can fetch the paying company's signed re
 Check it with `verifyReceipt` against `GET /v1/agents/trust`. It says the spend was reserved within the company's
 controls, not that a merchant was paid.
 
+This holds for every public address about a company's agents, the card, the status list and the DID document below too:
+a company that never gave an agent a passport answers 404, as one that does not exist.
+
 ## Know Your Agent (KYA)
 
 A KYA card, signed by the company (`purser.agent-kya/v1`), says:

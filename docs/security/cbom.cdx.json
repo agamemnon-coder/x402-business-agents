@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:185986c8-db86-5240-adf8-bccc90df6dc5",
+  "serialNumber": "urn:uuid:a5683d82-0b06-5e67-a872-614f34be053e",
   "version": 1,
   "metadata": {
     "component": {
@@ -798,9 +798,6 @@
             "location": "cloud/src/approveView.ts"
           },
           {
-            "location": "cloud/src/awxPlatform.ts"
-          },
-          {
             "location": "cloud/src/blobSweep.ts"
           },
           {
@@ -814,9 +811,6 @@
           },
           {
             "location": "cloud/src/claude/oauth.ts"
-          },
-          {
-            "location": "cloud/src/connect.ts"
           },
           {
             "location": "cloud/src/console.ts"
@@ -888,6 +882,9 @@
             "location": "cloud/src/headless/routes.ts"
           },
           {
+            "location": "cloud/src/hmacHex.ts"
+          },
+          {
             "location": "cloud/src/holdActions.ts"
           },
           {
@@ -895,9 +892,6 @@
           },
           {
             "location": "cloud/src/keyLogView.ts"
-          },
-          {
-            "location": "cloud/src/monitor.ts"
           },
           {
             "location": "cloud/src/node.ts"
@@ -1540,12 +1534,6 @@
             "location": "cloud/src/accountMarks.ts"
           },
           {
-            "location": "cloud/src/awxPlatform.ts"
-          },
-          {
-            "location": "cloud/src/connect.ts"
-          },
-          {
             "location": "cloud/src/crypto.ts"
           },
           {
@@ -1561,7 +1549,7 @@
             "location": "cloud/src/headless/channels.ts"
           },
           {
-            "location": "cloud/src/monitor.ts"
+            "location": "cloud/src/hmacHex.ts"
           },
           {
             "location": "cloud/src/try/pilotFive.ts"

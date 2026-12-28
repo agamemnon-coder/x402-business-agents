@@ -76,7 +76,7 @@ accessibility problem is a bug: report it as an issue ([bug report](/.github/ISS
 
 ## Internationalisation
 
-**The product is internationalised; the hackathon site is not.**
+**The product is in Dutch and English; the public site is mostly English.**
 
 - **One message catalogue for the product's pages**, in Dutch (the default) and English: the local payables pages, the
   transactions page, the CFO's phone pages and Purser Cloud's console read every word a person sees from
@@ -94,5 +94,5 @@ accessibility problem is a bug: report it as an issue ([bug report](/.github/ISS
 - **Documents from other countries:** the sample invoices include Dutch and German number formats and German VAT, and
   the tests read them. Text is UTF-8 throughout.
 
-**Not internationalised:** the hackathon site (`src/redesign`, `/try`, `/try/sign`) and the CLIs are English only,
-their text in the code. That is said in the catalogue's own header and is not planned to change.
+**In English only:** most of the public site (`src/redesign`, `/try`, `/try/sign`) and the CLIs, their text in the code.
+Some pages of the site are in Dutch too: `/nl` and the pages under it.

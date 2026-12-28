@@ -11,7 +11,7 @@ import { STEPS_DONE_JS, WELCOME_JS, WELCOME_WORDS } from "../cloud/src/consoleWe
 import { no, openConsole } from "./support/consoleRun.js";
 import type { FakeElement } from "./support/fakeDom.js";
 import { OPENING_CSS, OPENING_JS, OPENING_WORDS } from "../cloud/src/consoleOpening.js";
-import { OPENING_STAGE_JS } from "../cloud/src/openingStage.js";
+import { EXAMPLES } from "../cloud/src/consoleExamples.js";
 
 type Steps = Record<"time" | "get" | "small" | "held" | "sign" | "saved", boolean>;
 const stepsDone = runInNewContext(STEPS_DONE_JS) as (x: { items: object[]; alone: number; signed: number; marks: object }) => Steps;
@@ -144,28 +144,32 @@ describe("the first steps of a sandbox company", () => {
 describe("the first minute of a pilot (cloud/src/consoleOpening.ts)", () => {
   const cut = (from: RegExp, to: string) => { const m = from.exec(page)!; return page.slice(m.index, page.indexOf(to, m.index)); };
 
-  it("has the same words in both languages, and none is empty", () => {
+  it("has the same words in both languages, and none is empty; three screens, one button that says where it leads", () => {
     expect(Object.keys(OPENING_WORDS.nl)).toEqual(Object.keys(OPENING_WORDS.en));
-    for (const w of [OPENING_WORDS.en, OPENING_WORDS.nl]) { expect(w.n.length).toBe(11); for (const v of Object.values(w).flat()) expect(v.length).toBeGreaterThan(0); }
+    for (const w of [OPENING_WORDS.en, OPENING_WORDS.nl]) { expect([w.go.length, w.a.length, w.c.length]).toEqual([3, 3, 3]); for (const v of Object.values(w).flat()) expect(v.length).toBeGreaterThan(0); }
+    expect(OPENING_WORDS.en.h1.join(" ")).toBe("Thank you for testing Purser."); expect(OPENING_WORDS.nl.h1.join(" ")).toBe("Dank je wel voor het testen van Purser.");
+    expect(OPENING_CSS).toMatch(/--po-bg: var\(--bg\); --po-ink: var\(--text\)/); expect(OPENING_CSS).not.toMatch(/gradient/);
+    // One button in all: nothing else on it can be pressed.
+    expect(OPENING_JS.match(/el\('(?:button|a)'/g)).toEqual(["el('button'"]);
   });
 
   it("is an example: it asks the server for nothing, and changes nothing", () => {
     expect([...OPENING_JS.matchAll(/(?:api|wlSoft|engineCall)\(/g)]).toEqual([]);
     expect(OPENING_JS).not.toMatch(/fetch\(|credentials|\/v1\/|\/approve|\/pay\b|practice-limit/);
-    for (const w of [OPENING_WORDS.en, OPENING_WORDS.nl]) expect(w.ty_p2).toMatch(/example|voorbeeld/);
+    for (const w of [OPENING_WORDS.en, OPENING_WORDS.nl]) { expect(w.turn).toMatch(/all test money|Alles is testgeld/); expect(w.test).toMatch(/Example|Voorbeeld/); }
   });
 
-  it("paints a supplier's words and never reads them as page, as the page's policies ask", () => {
-    for (const js of [OPENING_JS, OPENING_STAGE_JS]) expect(js).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|setAttribute\('style'|\beval\(|new Function|\.toString\(\)/);
-    expect(OPENING_CSS).not.toMatch(/url\(/);
+  it("shows a supplier's words as text and never as page, and asks for no picture from anywhere", () => {
+    expect(OPENING_JS).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|setAttribute\('style'|\beval\(|new Function|\.toString\(\)/);
+    expect(OPENING_CSS).not.toMatch(/url\((?!"data:image\/svg\+xml)/);
     expect(page).toContain(OPENING_JS);
   });
 
-  it("names the two accounts only where the check compared two", () => {
-    const bank = runInNewContext(`${cut(/const poBank=/, "\n")};poBank`) as (i: object) => { a: string; b: string } | null;
-    const inv = (asked: unknown, on_file: unknown) => ({ findings: [{ code: "possible_fraud", signals: [{ code: "bank_details_changed", asked, on_file }] }] });
-    expect(bank(inv("IBAN ...4931 (DE)", "IBAN ...2051"))).toEqual({ a: "4931", b: "2051" });
-    for (const x of [inv(undefined, "IBAN ...2051"), inv("IBAN ...2051", "IBAN ...2051"), inv("", ""), { findings: [{ code: "possible_duplicate" }] }, {}]) expect(bank(x), JSON.stringify(x)).toBeNull();
+  it("shows the invoice whose account is not the supplier's, and one that is right and above the limit", () => {
+    const bank = EXAMPLES.filter((i) => i.findings.some((f) => f.signals?.some((x) => x.code === "bank_details_changed")));
+    expect(bank).toHaveLength(1);
+    const s = bank[0]!.findings[0]!.signals![0]!; expect(s.asked.slice(-4)).toBe(bank[0]!.account_ending); expect(s.on_file.slice(-4)).not.toBe(s.asked.slice(-4));
+    expect(EXAMPLES.some((i) => i.status === "ready" && i.currency === "EUR" && Number(i.total) > 500)).toBe(true);
   });
 
   it("is a file of its own where the portal comes in parts, and part of the page where it does not", async () => {
@@ -179,7 +183,7 @@ describe("the first minute of a pilot (cloud/src/consoleOpening.ts)", () => {
     // route() names it, which is what cuts it off; and what comes with the sign-in reaches nothing of the film.
     expect(cut(/async function route\(\)/, "\n}\n")).toContain("pwFilm('openingView')");
     const first = cut(/async function pwPlay\(\)/, "async function openingView(");
-    expect(first).not.toMatch(/\b(?:pwStage|pwCard|pwPaper|pwThing|pwT|PO_W)\b/);
+    expect(first).not.toMatch(/\b(?:PO_W|pxItems|poMax)\b/);
     expect(first).not.toMatch(/openingView\(/);
   });
 
@@ -188,5 +192,19 @@ describe("the first minute of a pilot (cloud/src/consoleOpening.ts)", () => {
     for (const n of ["Pilot 07", "Pilot 123"]) { expect(named(n)).toBe(false); expect(firm(n)).toBe(n); }
     for (const n of ["", null, undefined]) { expect(named(n)).toBe(false); expect(firm(n)).toBe("Your company"); }
     for (const n of ["Bakker Techniek", "Pilot", "Pilot 07 Catering", "Pilot Pen B.V."]) expect(firm(n)).toBe(n);
+  });
+
+  it("a tab that stood open opens itself again when a newer page is served, and never while somebody types (28 Dec 2026)", async () => {
+    const code = `let LOOKED=0;${cut(/async function renewed\(\)/, "\n}") }`, at = async (o: { version?: string; served: unknown; age?: number; dialog?: boolean; typed?: boolean }) => {
+      let reloads = 0;
+      const renewed = runInNewContext(`${code.split("window.addEventListener")[0]};renewed`, { CFG: { version: o.version }, Date: { now: () => o.age ?? 3_600_000 }, AbortSignal, location: { reload: () => { reloads++; } },
+        document: { querySelector: () => (o.dialog ? {} : null), querySelectorAll: () => (o.typed ? [{ value: "half a word", defaultValue: "" }] : []) },
+        fetch: async () => { if (o.served instanceof Error) throw o.served; return { json: async () => ({ version: o.served }) }; } }) as () => Promise<boolean>;
+      return [await renewed(), reloads];
+    };
+    expect(await at({ version: "a", served: "b" })).toEqual([true, 1]);
+    for (const o of [{ version: "a", served: "a" }, { version: "a", served: "b", age: 60_000 }, { version: "a", served: "b", dialog: true }, { version: "a", served: "b", typed: true }, { version: "a", served: undefined }, { version: "a", served: new Error("no network") }, { served: "b" }]) expect(await at(o), JSON.stringify(o)).toEqual([false, 0]);
+    // A link with a key in it waits for the answer, so the key is still in the address when the page opens again.
+    expect(page).toMatch(/if\(\/\^#\\\/start\\\?\/\.test\(location\.hash\)&&await r\)return;route\(\)/);
   });
 });
