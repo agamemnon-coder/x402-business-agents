@@ -11,6 +11,7 @@
 // Off unless the cloud is configured for it (CloudEnv.connect, which needs the sealing key and an OAuth application
 // per provider the owner registered); no token is ever logged, returned to a person, exported or restored.
 
+import { hmacHex } from "./hmacHex.js";
 import { secretsInForce } from "../../src/lib/secretOverlap.js";
 import { ACCOUNT_ID } from "../../src/airwallex/platform.js";
 import { xeroTenantOf } from "./books/xero.js";
@@ -313,11 +314,6 @@ export async function disconnect(sql: Sql, tenantId: string, provider: OAuthProv
       ? "Purser no longer holds a token. Exact Online documents no revocation for apps: also remove Purser under the app centre's authorised apps in Exact Online."
       : revoked ? null : `Purser no longer holds a token, but ${names[provider]} did not confirm the revocation; you can also remove Purser in ${names[provider]}'s settings.`;
   return { disconnected: true, revoked_at_provider: revoked, note };
-}
-
-async function hmacHex(secret: string, message: string): Promise<string> {
-  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return [...new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(message)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 /**

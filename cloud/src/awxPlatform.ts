@@ -6,6 +6,7 @@
 //
 // Off unless the cloud is given a platform rail (CloudEnv.awxPlatform); no call has been made to Airwallex for this yet.
 
+import { hmacHex } from "./hmacHex.js";
 import { ACCOUNT_ID, BINDING_TTL_MS, BINDING_VERSION, statusFromAccount, statusFromWebhook, type AccountBinding, type PlatformRail, type PlatformStatus } from "../../src/airwallex/platform.js";
 import { secretsInForce } from "../../src/lib/secretOverlap.js";
 import { logEvent } from "./log.js";
@@ -153,11 +154,6 @@ export async function refreshAccount(sql: Sql, tenantId: string, p: AwxPlatformE
     [status, now.toISOString(), now.getTime(), tenantId, a.account_id, now.getTime()]);
   if (status !== a.status) logEvent("info", "awx_platform_status", { status, via: "poll" }, now);
   return (await accountOf(sql, tenantId))!;
-}
-
-async function hmacHex(secret: string, message: string): Promise<string> {
-  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return [...new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(message)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 function sameHex(a: string, b: string): boolean {
