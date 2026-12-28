@@ -1,6 +1,7 @@
 // Payables: an e-mail as raw RFC 822 bytes (a saved .eml, or later a mailbox poller) into its sender, subject and PDF
 // attachments. Small on purpose: multipart (nested), base64 and quoted-printable, header folding. Nothing in a mail
 // is trusted: its attachments are filed and read like any other document.
+import { headersOf } from "./mailAuth.js";
 import { closedFormat, type ClosedFormat } from "./closedFormats.js";
 import { fewMarks } from "./marks.js";
 
@@ -14,15 +15,10 @@ function splitPart(raw: Buffer): Part {
   let end = raw.indexOf("\n\n"), size = 2;
   const wide = raw.indexOf("\n\r\n");
   if (wide !== -1 && (end === -1 || wide < end)) { end = wide; size = 3; }
-  const head = raw.toString("latin1", 0, end === -1 ? raw.length : end).replace(/\r$/, "");
+  // Read by the check of the sender itself (./mailAuth.ts), so what is shown as the sender is what was checked: a line it takes for
+  // no field is none here. The first of two counts.
   const headers = new Map<string, string>();
-  for (const line of head.replace(/\r?\n[ \t]+/g, " ").split(/\r?\n/)) {
-    const i = line.indexOf(":");
-    // A field's name is of visible letters, as the check of the sender reads it (./mailAuth.ts headersOf): "From" with a sign
-    // nobody sees beside it is no sender. And the first of two counts: that check reads a mail's first part only.
-    const name = line.slice(0, Math.max(0, i)).replace(/[ \t]+$/, "").toLowerCase();
-    if (/^[!-9;-~]+$/.test(name) && !headers.has(name)) headers.set(name, line.slice(i + 1).trim());
-  }
+  for (const h of headersOf(end === -1 ? raw : raw.subarray(0, end + 1), 1024 * 1024)) if (!headers.has(h.name)) headers.set(h.name, h.value.trim());
   return { headers, body: end === -1 ? raw.subarray(raw.length) : raw.subarray(end + size) };
 }
 

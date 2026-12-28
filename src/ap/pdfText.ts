@@ -9,13 +9,13 @@ import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
-import { constants, inflateSync } from "node:zlib";
+import { constants, inflateRawSync, inflateSync } from "node:zlib";
 import { ledgerKey } from "../db/sameLedger.js";
 import { HIDDEN_SCAN_SOURCE, type HiddenText, type PdfBeside } from "./pdfHidden.js";
 import { cutLines } from "./eInvoiceText.js";
 import { pastBounds } from "./textBounds.js";
 import { fewMarks } from "../lib/marks.js";
-import { LONGEST_DICT, MOST_STREAMS, streamAt } from "../lib/pdfStreams.js";
+import { DICT_COST, LONGEST_DICT, MOST_STREAMS, plainDict, spend, streamAt, workFor, type Work } from "../lib/pdfStreams.js";
 
 export const isPdf = (bytes: Uint8Array) => bytes.length > 4 && Buffer.from(bytes.subarray(0, 5)).toString("latin1") === "%PDF-";
 
@@ -48,25 +48,28 @@ const mb = (n: number) => `${Math.round((n / 1024 / 1024) * 10) / 10} MB`;
 
 /**
  * Every stream's raw bytes, where they stand, its dictionary, and the filters that names, in order; `odd`: a filter it does
- * not name itself (28 Dec 2026: "/Filter 9 0 R", or a name of no filter), which a reader looks up and nothing here follows.
+ * not name itself (28 Dec 2026: "/Filter 9 0 R", or a name of no filter), which a reader looks up and nothing here follows, or a
+ * dictionary that cannot be told from the texts in it.
  */
 interface Stream { data: Buffer; from: number; to: number; dict: string; id: string; filters: string[]; odd: boolean }
 const FILTERS = /^(?:FlateDecode|Fl|ASCIIHexDecode|AHx|ASCII85Decode|A85|LZWDecode|LZW|RunLengthDecode|RL|DCTDecode|DCT|JPXDecode|CCITTFaxDecode|CCF|JBIG2Decode|Crypt)$/;
-/** A text of a PDF with its comments out and each name in plain letters ("/Fl#61te" is "/Flate"). */
-const plainNames = (t: string): string => t.replace(/%[^\r\n]*/g, " ").replace(/#([0-9A-Fa-f]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
-function streams(buf: Buffer): Stream[] {
+/** A text of a PDF with each name in plain letters ("/Fl#61te" is "/Flate"). */
+const plainNames = (t: string): string => t.replace(/#([0-9A-Fa-f]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
+function streams(buf: Buffer, work: Work = workFor(buf.length)): Stream[] {
   const out: Stream[] = [];
   let e = 0, object = -1, same = 0;
   for (let i = buf.indexOf("stream", 0, "latin1"); i !== -1; i = buf.indexOf("stream", i + 6, "latin1")) {
     // The word can stand in a text before the stream it hides: each one is looked at, also inside what another one began.
-    const at = streamAt(buf, i);
+    const at = streamAt(buf, i, work);
     if (!at) continue;
     const s = at.start;
     if (e < s) e = buf.indexOf("endstream", s, "latin1");
     if (e === -1) break;
     if (out.length >= MOST_STREAMS) throw new Error(`the PDF has more than ${MOST_STREAMS} streams; it was not read`);
     // The stream's dictionary: from its object's start ("obj") to the stream keyword.
-    const from = Math.max(0, i - LONGEST_DICT, buf.lastIndexOf("obj", i, "latin1")), said = plainNames(buf.toString("latin1", from, i));
+    const least = Math.max(0, i - LONGEST_DICT), from = least + Math.max(0, buf.subarray(least, i).lastIndexOf("obj", i - least, "latin1"));
+    spend(work, DICT_COST * (i - from));
+    const dict = plainDict(buf.toString("latin1", from, i)), said = plainNames(dict.text);
     // One object holds one stream; a few by chance.
     same = from === object ? same + 1 : 0; object = from;
     if (same > 8) throw new Error("the PDF has many streams in one object; it was not read");
@@ -74,7 +77,7 @@ function streams(buf: Buffer): Stream[] {
     const id = /(\d+)\s+\d+\s*$/.exec(buf.toString("latin1", Math.max(0, from - 24), from))?.[1] ?? "";
     // Its own length, where it says one past the first "endstream": that word may stand in its data.
     const length = Number(/\/Length\s+(\d+)(?!\d|\s+\d+\s+R)/.exec(said)?.[1] ?? 0), to = s + length <= buf.length ? Math.max(e, s + length) : e;
-    out.push({ data: buf.subarray(s, to), from: s, to: e, dict: said, id, filters, odd: written.some((w) => /\d\s+R/.test(w)) || filters.some((f) => !FILTERS.test(f)) });
+    out.push({ data: buf.subarray(s, to), from: s, to: e, dict: said, id, filters, odd: !dict.sound || written.some((w) => /\d\s+R/.test(w)) || filters.some((f) => !FILTERS.test(f)) });
   }
   return out;
 }
@@ -94,61 +97,110 @@ const fromHex = (b: Buffer): Buffer => {
   const t = b.toString("latin1").replace(/>.*$/s, "").replace(/[^0-9A-Fa-f]/g, "");
   return Buffer.from(t.length % 2 ? `${t}0` : t, "hex");
 };
-const fromA85 = (b: Buffer): Buffer => {
-  const t = b.toString("latin1").replace(/^\s*<~/, "").replace(/~>.*$/s, "").replace(/\s+/g, "");
-  const out: number[] = [];
-  let group: number[] = [];
-  const flush = (n: number) => { let v = 0; for (const c of group) v = v * 85 + c; for (let k = group.length; k < 5; k++) v = v * 85 + 84; for (let k = 3; k >= 4 - n; k--) out.push((v >>> (8 * k)) & 0xff); };
-  for (const ch of t) {
-    if (ch === "z" && group.length === 0) { out.push(0, 0, 0, 0); continue; }
-    const c = ch.charCodeAt(0) - 33;
+/** Its size is known before it is made: a sign "z" is four bytes. More than `most` is a RangeError. */
+const fromA85 = (b: Buffer, most = Infinity): Buffer => {
+  let i = 0, end = b.length, zeros = 0;
+  while (i < b.length && b[i]! <= 32) i++;
+  if (b[i] === 60 && b[i + 1] === 126) i += 2;
+  for (let k = i; k < b.length; k++) { if (b[k] === 126 && b[k + 1] === 62) { end = k; break; } if (b[k] === 122) zeros++; }
+  const size = 4 * zeros + 4 * Math.ceil((end - i - zeros) / 5);
+  if (4 * zeros > most) throw new RangeError("more than may be decoded");
+  const out = Buffer.allocUnsafe(size);
+  let n = 0, v = 0, held = 0;
+  for (; i < end; i++) {
+    const c = b[i]! - 33;
+    if (c === 89 && held === 0) { out.fill(0, n, n + 4); n += 4; continue; }
     if (c < 0 || c > 84) continue;
-    group.push(c);
-    if (group.length === 5) { flush(4); group = []; }
+    v = v * 85 + c;
+    if (++held === 5) { out[n++] = (v >>> 24) & 255; out[n++] = (v >>> 16) & 255; out[n++] = (v >>> 8) & 255; out[n++] = v & 255; v = held = 0; }
   }
-  if (group.length) flush(group.length - 1);
-  return Buffer.from(out);
+  if (held) { for (let k = held; k < 5; k++) v = v * 85 + 84; for (let k = 3; k > 4 - held; k--) out[n++] = (v >>> (8 * k)) & 255; }
+  return out.subarray(0, n);
 };
+
+/** A stream's data with its text encodings taken off, up to the deflate; what is looked at for it is counted. */
+function plainPart(st: Stream, most: number, work: Work): Buffer {
+  let data = st.data;
+  for (const f of st.filters) {
+    if (!HEX.has(f) && !A85.has(f)) break;
+    spend(work, 2 * data.length);
+    data = HEX.has(f) ? fromHex(data) : fromA85(data, most);
+  }
+  spend(work, data.length);
+  return data;
+}
+
+/**
+ * What a deflated part gives, as a PDF reader takes it: a checksum that is wrong stops no reader, and of a damaged part it keeps what
+ * came before the damage. `cut`: it ends where its data ends, so more of it may stand behind.
+ */
+function inflated(data: Buffer, most: number, work: Work): { out: Buffer; cut: boolean } {
+  const body = data.subarray(2), opts = { finishFlush: constants.Z_SYNC_FLUSH, maxOutputLength: most };
+  const tried = (b: Buffer, o: object): Buffer | null => { spend(work, b.length); try { return inflateRawSync(b, o); } catch (e) { if (tooLong(e)) throw e; return null; } };
+  const whole = tried(body, { maxOutputLength: most });
+  if (whole) return { out: whole, cut: false };
+  const short = tried(body, opts);
+  if (short) return { out: short, cut: true };
+  let good = 0, bad = body.length, out: Buffer = Buffer.alloc(0);
+  while (bad - good > 1) { const mid = (good + bad) >> 1, b = tried(body.subarray(0, mid), opts); if (b) { good = mid; out = b; } else bad = mid; }
+  return { out, cut: false };
+}
+
+/** Whether a page's words are drawn in it: "BT", and within reach behind it one of the signs that show a text. */
+function drawsWords(b: Buffer): boolean {
+  if (/\sBT\s/.test(b.toString("latin1", 0, 100_000))) return true;
+  if (b.length <= 1_000_000 || !b.includes("BT")) return false;
+  const t = b.toString("latin1"), show = /Tj|TJ|'|"/g;
+  let next = -1;
+  for (const m of t.matchAll(/(?:^|\s)BT\s/g)) {
+    if (next < m.index) { show.lastIndex = m.index; next = show.exec(t)?.index ?? Infinity; }
+    if (next - m.index <= 2_010) return true;
+  }
+  return false;
+}
 
 /**
  * Throws when the PDF's compressed streams (and deflate inside deflate) decode to more than `max` bytes together. A
  * stream's whole filter chain is followed (red team round 4: Flate behind ASCIIHex counted as nothing, and decoded to
  * gigabytes in the reader): ASCIIHex and ASCII85 are decoded here, LZW and RunLength are refused. A stream that is
- * not deflate, or is damaged, is left for the reader; a stream cut short counts what it gives. Returns what they decode to.
+ * not deflate is left for the reader; one cut short or damaged counts what it gives. What a decoder looks at counts as well,
+ * also what it skips (Work). Returns what they decode to.
  */
 export function checkDecodedSize(bytes: Uint8Array, max: number = PDF_MAX_DECODED_BYTES): number {
   let left = max, drawn = 0;
   const tooBig = () => new Error(`the PDF's compressed streams decoded would be more than ${mb(max)} (a compression bomb?); it was not read`);
   const raw = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  for (const st of streams(raw)) {
+  const work = workFor(raw.length);
+  const words = (b: Buffer): void => { if (drawsWords(b)) drawn += b.length; if (drawn > PDF_MAX_DRAWN_BYTES) throw new Error(`the PDF's pages hold more than ${mb(PDF_MAX_DRAWN_BYTES)} of words and lines, far more than an invoice; it was not read`); };
+  for (const st of streams(raw, work)) {
     if (st.filters.some((f) => EXPANDING.has(f))) throw new Error(`the PDF uses the ${st.filters.find((f) => EXPANDING.has(f))} filter, which an invoice never needs; it was not read`);
     if (st.odd) throw new Error("the PDF names a stream's filter in a way that cannot be followed; it was not read");
     let data = st.data;
+    if (!st.filters.length) { spend(work, data.length); words(data); }
     // The text encodings before the deflate: decoded here, counted, and their output checked like any stream.
     for (const f of st.filters) {
       if (FLATE.has(f)) break;
-      if (HEX.has(f)) data = fromHex(data);
-      else if (A85.has(f)) data = fromA85(data);
-      else break;
+      if (!HEX.has(f) && !A85.has(f)) break;
+      spend(work, 2 * data.length);
+      try { data = HEX.has(f) ? fromHex(data) : fromA85(data, left); } catch (e) { if (tooLong(e)) throw tooBig(); throw e; }
       left -= data.length;
       if (left < 0) throw tooBig();
     }
     for (let depth = 0; depth < 4 && looksZlib(data); depth++) {
       let out: Buffer;
       try {
+        const got = inflated(data, Math.max(1, left + 1), work);
+        out = got.out;
         // Cut short where the word "endstream" stands: a reader that knows its length reads on, so what follows counts too.
-        const most = { finishFlush: constants.Z_SYNC_FLUSH, maxOutputLength: Math.max(1, left + 1) };
-        out = inflateSync(data, most);
-        if (data === st.data && st.to + 9 < raw.length) try { const on = inflateSync(raw.subarray(st.from), most); if (on.length > out.length) out = on; } catch (e) { if (tooLong(e)) throw e; }
+        if (got.cut && data === st.data && st.to + 9 < raw.length) { const on = inflated(raw.subarray(st.from), Math.max(1, left + 1), work).out; if (on.length > out.length) out = on; }
       } catch (e) {
         if (tooLong(e)) throw tooBig();
-        break;
+        throw e;
       }
       left -= out.length;
       if (left < 0) throw tooBig();
       // By what stands in it, not by what the file calls it: words are shown with these.
-      if (/\sBT\s/.test(out.toString("latin1", 0, Math.min(out.length, 100_000))) || (out.length > 1_000_000 && out.includes("BT") && /(?:^|\s)BT\s[\s\S]{0,2000}?(?:Tj|TJ|'|")/.test(out.toString("latin1")))) drawn += out.length;
-      if (drawn > PDF_MAX_DRAWN_BYTES) throw new Error(`the PDF's pages hold more than ${mb(PDF_MAX_DRAWN_BYTES)} of words and lines, far more than an invoice; it was not read`);
+      words(out);
       data = out;
     }
   }
@@ -167,77 +219,128 @@ export function carriesFile(bytes: Uint8Array, max: number = PDF_MAX_DECODED_BYT
   const FILE = /\/EF\s*(?:<<|\d+\s+\d+\s+R)|\/EmbeddedFiles?\b/, LOCKED = /\/Encrypt\s*(?:<<|\d+\s+\d+\s+R)/;
   if (says(raw, FILE)) return true;
   let left = max;
-  for (const st of streams(raw)) {
-    let data = st.data;
-    for (const f of st.filters) { if (HEX.has(f)) data = fromHex(data); else if (A85.has(f)) data = fromA85(data); else break; }
+  const work = workFor(raw.length);
+  try { for (const st of streams(raw, work)) {
+    const data = plainPart(st, left, work);
     if (data !== st.data && says(data, FILE)) return true;
     if (!looksZlib(data)) continue;
-    try {
       const out = inflateSync(data, { finishFlush: constants.Z_SYNC_FLUSH, maxOutputLength: Math.max(1, left) });
       left -= out.length;
       if (says(out, FILE)) return true;
-    } catch { return null; }
-  }
+  } } catch { return null; }
   return says(raw, LOCKED) ? null : false;
 }
 
 /** The largest picture that is opened, in points: a page of A4 at 300 to the inch has 8.7 million. A larger one is left out by the reader. */
 export const PDF_MAX_PICTURE = 16_000_000;
+/** What /None may stand for beside ink: a mask, a print setting, the ends of a line, a list, a border. Each a key, and all that may stand in its value. */
+const NONE_FOR: Record<string, RegExp> = {
+  "/SMask": /^\/None$/, "/PrintScaling": /^\/None$/, "/Duplex": /^\/None$/, "/S": /^\/None$/, "/ListNumbering": /^\/None$/, "/TextDecorationType": /^\/None$/,
+  "/LE": /^\/(?:None|Square|Circle|Diamond|OpenArrow|ClosedArrow|Butt|ROpenArrow|RClosedArrow|Slash)$/,
+  "/BorderStyle": /^\/(?:None|Hidden|Dotted|Dashed|Solid|Double|Groove|Ridge|Inset|Outset)$/,
+};
+/** Whether a transfer function stands in it that is one: not a name (the usual two), nor a list of names. */
+function transfers(t: string, work: Work): boolean {
+  const value = /\d+\s+\d+\s+R\b|<<|\[(?=\s*[/\d<])(?!(?:\s*\/[^\s<>[\](){}/%]+)+\s*\])/y;
+  for (const m of t.matchAll(/\/TR2?(?![^\s<>[\](){}/%])/g)) {
+    let i = m.index + m[0].length;
+    for (; i < t.length; i++) { if (t[i] === "%") while (i < t.length && t[i] !== "\n" && t[i] !== "\r") i++; else if (!/[\s\0]/.test(t[i]!)) break; }
+    spend(work, i - m.index);
+    value.lastIndex = i;
+    if (value.test(t)) return true;
+  }
+  return false;
+}
+/** A picture's dictionary that says plainly how large it is, and no larger than is opened here. */
+function pictureOpens(dict: string): boolean {
+  const whole = (v: (string | PdfDict)[] | undefined): number => (v?.length === 1 && /^\+?\d+(?:\.0*)?$/.test(String(v[0])) ? Number(v[0]) : NaN);
+  const pictures = dicts(dict, new Map(), null).filter((d) => d["/Subtype"]?.[0] === "/Image");
+  return pictures.length > 0 && pictures.every((d) => whole(d["/Width"] ?? d["/W"]) * whole(d["/Height"] ?? d["/H"]) <= PDF_MAX_PICTURE);
+}
 /**
  * Whether the PDF says something about its drawing that a viewer follows and our reader does not, read from the file's own
  * objects (28 Dec 2026): ink that is none ("/Separation /None": nothing is printed, the reader made it black), a transfer
  * function (every colour turned into another), or a picture too large to open here. The page can then show another amount than
- * the text says, so nobody checked it and a person looks. Names that only happen to be the same are left alone: a table row
- * (/S /TR), a print setting, the ends of a line.
+ * the text says, so nobody checked it and a person looks. The same name says ordinary things too ("/SMask /None" in most files
+ * of a drawing program or a browser): each one is counted wherever it stands, and has to be the whole value of such a key.
  */
 export function drawsUnseen(bytes: Uint8Array, max: number = PDF_MAX_DECODED_BYTES): boolean {
-  const raw = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), objects = new Map<string, PdfDict | string>(), parts: { text: string; packed: boolean }[] = [];
-  let left = max, from = 0, rest = "";
+  const raw = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), parts: { text: string; first: number | null }[] = [];
+  let left = max, from = 0;
+  const rest: string[] = [];
+  const nones = (t: string): number => t.match(/\/None(?![^\s<>[\](){}/%])/g)?.length ?? 0;
   try {
-    for (const st of streams(raw)) {
-      rest += raw.toString("latin1", from, st.from); from = Math.max(from, st.to);
+    const work = workFor(raw.length);
+    let said = 0;
+    const heard = (t: string): boolean => { const p = t.includes("#") ? plainNames(t) : t; said += nones(p); return transfers(p, work); };
+    if (heard(raw.toString("latin1"))) return true;
+    for (const st of streams(raw, work)) {
+      rest.push(raw.toString("latin1", from, st.from)); from = Math.max(from, st.to);
+      if (/\/Subtype\s*(?:\/Image\b|\d)/.test(st.dict) && !pictureOpens(st.dict)) return true;
       // Only a part with a table of objects in it holds objects.
       if (!/\/First\b/.test(st.dict)) continue;
-      let data = st.data;
-      for (const f of st.filters) { if (HEX.has(f)) data = fromHex(data); else if (A85.has(f)) data = fromA85(data); else break; }
+      const first = firstOf(st);
+      let data = plainPart(st, left, work);
       if (looksZlib(data)) { data = inflateSync(data, { finishFlush: constants.Z_SYNC_FLUSH, maxOutputLength: Math.max(1, left) }); left -= data.length; }
-      parts.push({ text: data.toString("latin1"), packed: true });
+      const text = data.toString("latin1");
+      if (first === null || first > headOf(text) || heard(text)) return true;
+      parts.push({ text, first });
     }
-    parts.push({ text: rest + raw.toString("latin1", from), packed: false });
-    if (parts.some((p) => /\/None(?![^\s<>[\](){}/%])/.test(plainNames(p.text).replace(/\/(?:PrintScaling|LE|LL|S|Duplex)\s*(?:\[\s*)?(?:\/\w+\s*)?\/None(?![^\s<>[\](){}/%])/g, " ")))) return true;
-    const name = (v: string | PdfDict | undefined): boolean => typeof v === "string" && v[0] === "/", whole = (v: (string | PdfDict)[] | undefined): number => (v?.length === 1 && /^\+?\d+(?:\.0*)?$/.test(String(v[0])) ? Number(v[0]) : NaN);
-    return parts.flatMap((p) => dicts(p.text.replace(/%[^\r\n]*/g, " "), objects, p.packed)).some((d) =>
-      [d["/TR"], d["/TR2"]].some((v) => v?.length && !v.every(name))
-      || (d["/Subtype"]?.[0] === "/Image" && !(whole(d["/Width"] ?? d["/W"]) * whole(d["/Height"] ?? d["/H"]) <= PDF_MAX_PICTURE)));
+    if (!said) return false;
+    parts.push({ text: rest.join("") + raw.toString("latin1", from), first: null });
+    const objects = new Map<string, PdfDict | string>();
+    for (const p of parts) for (const d of dicts(p.text, objects, p.first)) for (const [key, all] of Object.entries(NONE_FOR)) {
+      const v = d[key];
+      if (v?.length && v.every((x) => typeof x === "string" && all.test(x))) said -= v.filter((x) => x === "/None").length;
+    }
+    return said > 0;
   } catch { return true; }
 }
+/** How far the numbers and places at the beginning of a packed part go. */
+const headOf = (text: string): number => /^[\d\s\0]*/.exec(text)![0].length;
+/** Where a part's first object stands, as it says itself; null when it does not say it once and plainly. */
+const firstOf = (st: Stream): number | null => { const m = [...st.dict.matchAll(/\/First(?![^\s<>[\](){}/%])\s*(\d+(?!\d|\s+\d+\s+R))?/g)]; return m.length === 1 && m[0]![1] ? Number(m[0]![1]) : null; };
 
 /** A dictionary of the PDF: its keys, each with what follows it (a name, a reference, a dictionary, a list). */
 interface PdfDict { [key: string]: (string | PdfDict)[] }
-/** Every dictionary written in this text, those inside others too, and by its number each object that is one, or a name. */
-function dicts(text: string, objects: Map<string, PdfDict | string>, packed: boolean): PdfDict[] {
-  const all: PdfDict[] = [], open: { dict: PdfDict; key: string; list: number }[] = [];
-  // A packed part starts with its objects' numbers and places; elsewhere each object says its own ("7 0 obj").
-  const head = packed ? /^[\d\s]*/.exec(text)![0] : "", nums = head.trim().split(/\s+/), starts = new Map<number, string>();
-  for (let i = 0; packed && i + 1 < nums.length; i += 2) starts.set(Number(nums[i + 1]), nums[i]!);
-  let id = "", before: string[] = [];
-  const put = (v: string | PdfDict): void => {
-    const top = open.at(-1);
-    if (top) { if (top.key) top.dict[top.key]!.push(v); } else if (id && !objects.has(id)) objects.set(id, v);
-  };
-  for (const m of text.slice(head.length).matchAll(/<<|>>|[[\]]|\/[^\s<>[\](){}/%]*|<[0-9A-Fa-f\s]*>?|\((?:\\[\s\S]|[^\\()])*\)?|[^\s<>[\](){}/%]+/g)) {
-    const t = m[0], at = starts.get(m.index);
-    if (at !== undefined) { id = at; open.length = 0; }
-    if (t === "obj") { id = before[0] ?? ""; open.length = 0; objects.delete(id); }
-    else if (t === "<<") { const dict: PdfDict = Object.create(null) as PdfDict; all.push(dict); put(dict); open.push({ dict, key: "", list: 0 }); }
-    else if (t === ">>") open.pop();
-    else if (t === "[" || t === "]") { const top = open.at(-1); if (top) top.list += t === "[" ? 1 : -1; }
-    else if (t[0] === "/") {
-      const name = t.replace(/#([0-9A-Fa-f]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16))), top = open.at(-1);
-      // After a key comes its value, which may be a name too, or a list of them.
-      if (top && top.list <= 0 && (!top.key || top.dict[top.key]!.length)) { top.key = name; top.dict[name] = []; } else put(name);
-    } else if (open.length) put(t);
-    before = [before.at(-1) ?? "", t];
+/** The most dictionaries, and the most of all other signs, that are taken out of one text; an invoice has some thousands. */
+const MOST_DICTS = 200_000, MOST_SIGNS = 4_000_000;
+/**
+ * Every dictionary written in this text, those inside others too, and by its number each object that is one, or a name. Each
+ * object is read by itself, from where it begins: nothing written before it changes what it says. `first`: the text is a packed
+ * part, with its objects' numbers and places before that; else each object says its own number ("7 0 obj").
+ */
+function dicts(text: string, objects: Map<string, PdfDict | string>, first: number | null): PdfDict[] {
+  const all: PdfDict[] = [], begins: [string, number, number][] = [];
+  if (first !== null) {
+    first = Math.min(first, headOf(text)); // one that says it begins later than it does is read from where it does
+    const nums = text.slice(0, first).trim().split(/\s+/);
+    for (let i = 0; i + 1 < nums.length; i += 2) { const from = first + Number(nums[i + 1]); if (from >= first) begins.push([nums[i]!, from, text.length]); }
+    begins.sort((a, b) => a[1] - b[1]).forEach((b, i) => { if (i) begins[i - 1]![2] = b[1]; });
+  } else {
+    begins.push(["", 0, text.length]);
+    for (const m of text.matchAll(/(?<!\d)(\d{1,10})\s{1,20}\d{1,5}\s{1,20}obj(?![a-z])/g)) { begins.at(-1)![2] = m.index; begins.push([m[1]!, m.index + m[0].length, text.length]); }
+  }
+  let signs = 0;
+  for (const [id, from, to] of begins) {
+    if (id) objects.delete(id);
+    if (to <= from) continue;
+    const open: { dict: PdfDict; key: string; list: number }[] = [];
+    const put = (v: string | PdfDict): void => {
+      const top = open.at(-1);
+      if (top) { if (top.key) top.dict[top.key]!.push(v); } else if (id && !objects.has(id)) objects.set(id, v);
+    };
+    for (const [t] of plainDict(text.slice(from, to)).text.matchAll(/<<|>>|[[\]]|\/[^\s<>[\](){}/%]*|<[0-9A-Fa-f\s]*>?|\(\)|[^\s<>[\](){}/%]+/g)) {
+      if (++signs > MOST_SIGNS || all.length > MOST_DICTS) throw new Error("more dictionaries than an invoice holds");
+      if (t === "<<") { const dict: PdfDict = Object.create(null) as PdfDict; all.push(dict); put(dict); open.push({ dict, key: "", list: 0 }); }
+      else if (t === ">>") open.pop();
+      else if (t === "[" || t === "]") { const top = open.at(-1); if (top) top.list += t === "[" ? 1 : -1; }
+      else if (t[0] === "/") {
+        const name = t.replace(/#([0-9A-Fa-f]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16))), top = open.at(-1);
+        // After a key comes its value, which may be a name too, or a list of them.
+        if (top && top.list <= 0 && (!top.key || top.dict[top.key]!.length)) { top.key = name; top.dict[name] = []; } else put(name);
+      } else if (open.length) put(t);
+    }
   }
   return all;
 }
@@ -250,23 +353,23 @@ function dicts(text: string, objects: Map<string, PdfDict | string>, packed: boo
  */
 export function lettersUnknown(bytes: Uint8Array, max: number = PDF_MAX_DECODED_BYTES): boolean {
   const raw = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), objects = new Map<string, PdfDict | string>(), tables = new Set<string>(), fonts: PdfDict[] = [];
+  const work = workFor(raw.length);
   let left = max, from = 0, rest = "";
   const opened = (st: Stream): string => {
-    let data = st.data;
-    for (const f of st.filters) { if (HEX.has(f)) data = fromHex(data); else if (A85.has(f)) data = fromA85(data); else break; }
+    let data = plainPart(st, left, work);
     if (looksZlib(data)) { data = inflateSync(data, { finishFlush: constants.Z_SYNC_FLUSH, maxOutputLength: Math.max(1, left) }); left -= data.length; }
     return data.toString("latin1");
   };
   const packed: Stream[] = [];
   try {
-    for (const st of streams(raw)) {
+    for (const st of streams(raw, work)) {
       rest += raw.toString("latin1", from, st.from); from = Math.max(from, st.to);
       if (/\/ObjStm\b/.test(st.dict)) packed.push(st);
       // Only a letter table has no other use for these words; a page's content is not looked at.
       else if (st.id && !/\/(?:Subtype|Type|Length1)\b/.test(st.dict.replace(/\/Type\s*\/CMap\b/, "")) && /\bbegin(?:bf|cid)(?:char|range)\s*</.test(opened(st))) tables.add(st.id); else tables.delete(st.id);
     }
-    fonts.push(...dicts(rest + raw.toString("latin1", from), objects, false));
-    for (const st of packed) fonts.push(...dicts(opened(st), objects, true));
+    for (const d of dicts(rest + raw.toString("latin1", from), objects, null)) fonts.push(d);
+    for (const st of packed) { const first = firstOf(st); if (first === null) return true; for (const d of dicts(opened(st), objects, first)) fonts.push(d); }
   } catch { return true; }
   const plain = (v: (string | PdfDict)[] | undefined): string | PdfDict | undefined => (typeof v?.[0] === "string" && /^\d+$/.test(v[0]) ? objects.get(v[0]) : v?.[0]);
   // A letter's name says which one it is ("a", "eacute", "uni00E9"); one with a number, or a variant of its own, does not.

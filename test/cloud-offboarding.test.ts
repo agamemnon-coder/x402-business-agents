@@ -191,6 +191,14 @@ describe("offboarding a company", () => {
     expect((await offboard(a, a.session, { confirm: "northwind", export_id: exportId })).status).toBe(401);
   });
 
+  it("ends the changes that still waited for an owner, and keeps nothing of the people they name; another company's wait on", async () => {
+    const a = await c.tenant("northwind"), b = await c.tenant("acme"), larry = { display_name: "Late Larry", email: "larry@late.example", role: "viewer" };
+    for (const t of [a, b]) expect((await c.req("POST", "/v1/users", { key: t.key, body: larry })).status).toBe(202);
+    const exportId = await downloadedExport(a), rows = (id: string) => c.env.sql.all<{ status: string; body: string; decided_at: string | null }>("SELECT status, body, decided_at FROM pending_changes WHERE tenant_id = ?", [id]);
+    expect((await offboard(a, a.session, { confirm: "northwind", export_id: exportId }, await stepUpHeaders(c, a.session, a.ownerPasskey))).status).toBe(200);
+    expect(await rows(a.id)).toEqual([{ status: "rejected", body: "", decided_at: expect.any(String) }]);
+    expect(await rows(b.id)).toEqual([{ status: "pending", body: expect.stringContaining("Late Larry"), decided_at: null }]);
+  });
   it("closes first, then revokes every person's approval passkey in the company's engine; an engine that fails is asked again", async () => {
     const a = await company("northwind");
     const exportId = await downloadedExport(a);

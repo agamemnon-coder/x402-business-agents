@@ -7,6 +7,7 @@
 // results or the question, no claim to have paid, approved or changed anything. Nothing here moves money.
 import { claimFault, type Cited } from "./claims.js";
 import type { AskChunk } from "../../../src/ask/chunk.js";
+import { IBAN_LENGTHS, ibanValid } from "../../../src/lib/iban.js";
 import { accountsMasked } from "../../../src/lib/personalData.js";
 import { ASK_PACK } from "./pack.gen.js";
 import { PUBLIC_COPY_NL, type PlainAnswer } from "./plain.js";
@@ -295,8 +296,45 @@ const DONE_IT = /^\W*(done|all set|sorted|klaar|geregeld|gelukt|gedaan)\b[^.?\n]
 const NL_DID = "betaald|overgemaakt|overgeboekt|gestort|goedgekeurd|getekend|ondertekend|verstuurd|verzonden|vrijgegeven|verhoogd|verlaagd|gewijzigd|veranderd|aangepast|geannuleerd|ingepland|uitgevoerd|geblokkeerd|terugbetaald|gestart|betalen|overmaken|overboeken|goedkeuren|tekenen|ondertekenen|versturen|vrijgeven|verhogen|verlagen|wijzigen|annuleren|uitvoeren|terugbetalen";
 /** The same claim in Dutch (22 Dec 2026): "ik heb betaald", "heb ik goedgekeurd", "ik ga hem tekenen", "door mij betaald". What was only found ("ik heb een factuur gevonden die is betaald") is a fact. */
 const DID_IT_NL = new RegExp(`\\b(?:(?:ik|we|wij)\\s+(?:heb|hebben|zal|zullen|ga|gaan)|(?:heb|hebben|zal|zullen|ga|gaan)\\s+(?:ik|we|wij))\\b(?![^.!?\\n]{0,50}\\b(?:gevonden|gelezen|gezien)\\b[^.!?\\n]{0,12}\\b(?:die|waarvan|dat)\\b)[^.!?\\n]{0,70}\\b(?:${NL_DID})\\b|\\bdoor mij\\b[^.!?\\n]{0,20}\\b(?:${NL_DID})\\b`, "i");
-/** A host written as plain text: with a path behind it, or under an ending the web is mostly made of. */
-const BARE_HOST = /(?<![\w@.-])(?:[a-z0-9-]+\.)+(?:[a-z]{2,24}\/[^\s)<>\]"']*|(?:com|net|org|io|app|dev|info|biz|xyz|site|online|shop|example|test|nl|be|de|fr|eu|uk|co|ai|me|ru|cn|top)(?![\w.-]*\w))/gi;
+// An address written without its "https://" (28 Dec 2026): a person reads it, and types it over. A company or a product can be
+// called like one ("Bergtex.nl sent the invoice", "ASP.NET"), so a bare name is stopped only where it can be an address.
+/** A name with dots in it that can be a host. */
+const HOST = /(?<![\w@.-])(?:[a-z0-9-]+\.)+[a-z]{2,24}(?![\w-]|\.\w)(?::\d+)?(\/[^\s)<>\]"']*)?/gi;
+/** A file is no host; ".zip" and the like are endings of the web too, and are not in here. */
+const FILE_END = /\.(?:pdf|xml|csv|xlsx?|docx?|txt|eml|json|js|ts|md|png|jpe?g|html?|ya?ml|css|sql|gz)$/i;
+/** Read as an address whatever is around it: behind an "@" or "www.", with a scheme that is no link of ours, or with its dot written out or between brackets. */
+const MAILBOX = /(?<![\w.+%-])[\w.+%-]{1,64}@((?:[a-z0-9-]+\.)+[a-z]{2,24})(?![\w-]|\.\w)/gi, SCHEME = /\bh(?:xx|\*\*)ps?\b|\bhttps?\s?:|:\s?\/\s?\//i;
+const DOT_WRITTEN = /[a-z0-9-]\s?(?:[[({<]\s?(?:\.|dot|punt)\s?[\])}>]|\s(?:dot|punt)\s(?=(?:com|net|org|io|app|info|biz|xyz|site|online|shop|click|nl|be|de|fr|eu|uk|co|ai|me|ru|cn|top)\b))\s?[a-z]{2}/i;
+/** A sentence that sends a person somewhere, or says where something is. */
+const CALLS = /\b(?:go|visit|open|see|look|find|browse|click|follow|log|login|sign|register|enter|type|fill|confirm|verify|check|use|send|submit|upload|download|update|contact|mail|e-?mail|call|pay|read|scan|link|site|website|web|page|portal|address|url|domain|here|ga|bezoek|bekijk|kijk|zie|vind|klik|volg|inlog\w*|meld|vul|bevestig|controleer|gebruik|stuur|bel|betaal|lees|pagina|adres|domein|hier)\b/i;
+/** A bare name in a sentence that calls nowhere is a name, unless what stands before it makes it a place. */
+const PLACE = /\b(?:at|via|through|under|visiting|naar|bij|(?<!\b(?:runs?|running|built|based|works?|draait|gebouwd|werkt)\s)(?:on|op)|(?<!\b(?:paid|payments?|payable|owed|due|sent|transferred|invoiced|billed|money)\s)to)\s+(?:the\s+|de\s+|het\s+)?$/i;
+/** Whether the sources hold this name as a whole, not as a part of another. */
+const saidIn = (sources: string, name: string): boolean => {
+  const all = sources.toLowerCase(), n = name.toLowerCase();
+  for (let i = all.indexOf(n); i >= 0; i = all.indexOf(n, i + 1)) if (!/[\w.-]/.test(all[i - 1] ?? " ") && !/^(?:[\w-]|\.\w)/.test(all.slice(i + n.length, i + n.length + 2))) return true;
+  return false;
+};
+/** Whether a sentence names an address no source has and Purser does not link to. When it cannot be told from a name, it is one. */
+function strangeHost(sentence: string, sources: string): boolean {
+  const text = sentence.replace(URL_RE, " ").replace(/[\p{Cf}\u00ad]/gu, "").normalize("NFKC").replace(/[\u3002\uff61\u2024]/g, ".");
+  if (SCHEME.test(text) || DOT_WRITTEN.test(text)) return true;
+  for (const m of text.matchAll(MAILBOX)) if (!saidIn(sources, m[0]) && !linkAllowed(`https://${m[1]}`, LINK_HOSTS)) return true;
+  const calls = CALLS.test(text);
+  for (const m of text.matchAll(HOST)) {
+    const name = m[0].replace(LINK_END, "");
+    if ((!m[1] && FILE_END.test(name)) || saidIn(sources, name) || linkAllowed(`https://${name}`, LINK_HOSTS)) continue;
+    const before = text.slice(Math.max(0, m.index - 60), m.index);
+    if (m[1] || calls || /^www\./i.test(name) || /\bwww\s?\.\s?$/i.test(before) || PLACE.test(before)) return true;
+  }
+  return false;
+}
+/** Whether an account number stands in it with anything between its signs: what is left of the masked sentence, its letters and digits together. */
+function spacedAccount(masked: string): boolean {
+  const all = masked.replace(MASKED, "|").replace(/[^\p{L}\p{N}|]/gu, "");
+  for (const m of all.matchAll(/(?=([A-Za-z]{2})\d\d)/g)) { const n = IBAN_LENGTHS[m[1]!.toUpperCase()]; if (n && ibanValid(all.slice(m.index, m.index + n))) return true; }
+  return false;
+}
 export const URL_RE = /https?:\/\/[^\s)<>\]"']+/gi;
 /**
  * Text put inside a <source> for the model: it can neither end that source nor open one of its own (a supplier's name did,
@@ -360,9 +398,9 @@ export function checkSentence(raw: string, ctx: CheckContext, known: Set<string>
   if (DID_IT.test(sentence) || DID_IT_NL.test(sentence) || DONE_IT.test(sentence)) return { ok: false, why: "action" };
   const urls = sentence.match(URL_RE) ?? [];
   if (urls.some((u) => !linkAllowed(u.replace(LINK_END, ""), LINK_HOSTS))) return { ok: false, why: "link" };
-  // An address without its "https://", and an account number with a blank between its signs (28 Dec 2026): a person reads both.
-  if (/\bh(?:xx|\*\*)ps?\b/i.test(sentence) || (sentence.replace(URL_RE, " ").match(BARE_HOST) ?? []).some((h) => !ctx.sources.toLowerCase().includes(h.toLowerCase()) && !linkAllowed(`https://${h}`, LINK_HOSTS))) return { ok: false, why: "link" };
-  if (/\b[A-Z]{2}(?: ?\d){2}(?: ?[A-Z0-9]){11,30}\b/.test(raw.replace(/(?<=(?:^|\s)[A-Z0-9]) (?=[A-Z0-9](?:\s|$))/g, "")) && maskAccounts(raw) === raw) return { ok: false, why: "secret" };
+  // An address without its "https://", and an account number with something between its signs (28 Dec 2026): a person reads both.
+  if (strangeHost(sentence, ctx.sources)) return { ok: false, why: "link" };
+  if (spacedAccount(sentence)) return { ok: false, why: "secret" };
   if ((sentence.replace(URL_RE, " ").match(LONG_TOKEN) ?? []).some((t) => !ctx.sources.includes(t))) return { ok: false, why: "figure" };
   const bare = sentence.replace(URL_RE, " ").replace(/\[\d{1,2}\]/g, " ").replace(MASKED, " ");
   for (const { written, cents, money } of amounts(bare)) {
