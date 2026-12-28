@@ -114,10 +114,11 @@ writes `@claude` in a new issue, an issue or pull request comment, or a review c
   test money only, and the checks to run.
 - **What it may do without asking, and nothing else:** `--permission-mode default`, so a call outside this list is
   refused. It reads (`Read`, `Glob`, `Grep`) and edits files in the checkout (`Edit(*)`, `MultiEdit(*)`, `Write(*)`:
-  the checkout only, never `.git` or `.claude`, and never `node_modules`, `package-lock.json` or `.npmrc`, so the
-  compiler `npx tsc` runs is the one the lockfile names). It runs no git command (`git diff` and `git log` take `--output=<file>`, which writes any file;
+  the checkout only, never `.git` or `.claude`, and never `node_modules`, `package.json`, `package-lock.json`,
+  `npm-shrinkwrap.json` or `.npmrc`, so the packages are the ones the lockfile names; a change of dependencies is a person's). It runs no git command (`git diff` and `git log` take `--output=<file>`, which writes any file;
   the action brings its own git tools) and two fixed commands that run no code from the checkout, `npm ci --ignore-scripts` (no lifecycle scripts) and
-  `npx tsc --noEmit -p .`. Not `npm run lint` or the tests: `package.json`, `eslint.config.js` and the test files are
+  `node node_modules/typescript/bin/tsc --noEmit -p .` (the compiler's own file: `npx` looks a command up in
+  `package.json` first). Not `npm run lint` or the tests: `eslint.config.js` and the test files are
   files Claude can edit, so running them would run whatever it wrote, in the job that holds the key and the App's
   token. The lint and the tests run in CI on the pull request, which holds no secret. No web: `WebFetch` and
   `WebSearch` are denied. The action adds its own tools: the comment it keeps up to date, the pull request's CI

@@ -43,7 +43,22 @@ set while there is one maintainer: a required review from CODEOWNERS. What it ho
 `npm run github:settings`, with the owner's token, writes [evidence/github-settings.json](evidence/github-settings.json):
 secret scanning, push protection, Dependabot, both rulesets, which actions may run, the environments and what guards them,
 and how many deploy keys, webhooks and apps can reach the repository (counts, never a title or an address). It says what is
-new since the last record. Renew it once a month: `github-settings.yml` turns red when it is older than 45 days, or when a
-ruleset is no longer the recorded one. The secrets the workflows are given, each with its purpose, place and how often it
+new since the last record. Renew it once a month: `github-settings.yml` turns red when it is older than 45 days, when a
+ruleset is no longer the recorded one, or when it does not say that each environment below exists and is guarded. The secrets the workflows are given, each with its purpose, place and how often it
 changes, are in [security/key-management.md](security/key-management.md); a workflow that names one that is not listed
 there fails the tests.
+
+### The environments
+
+Settings → Environments. Each holds the secrets of the jobs that name it, and only the branches or tags of its rule may use
+them (Deployment branches and tags → Selected branches and tags). The list is `ENVIRONMENTS` in
+[scripts/github-settings.ts](../scripts/github-settings.ts).
+
+| Environment | Rule | Required reviewer |
+|---|---|---|
+| `purser-try`, `kit11`, `purser-cloud` | `main` | yes |
+| `code-transparency`, `backup`, `live-watch`, `workstation-signing` | `main` | no |
+| `release` | tags `v*` | no |
+
+A job that reads a secret and can be started by hand runs on `main` only (`release.yml`: on the release's own tag, after its
+gate); `test/record-jobs.test.ts` holds every workflow to that.

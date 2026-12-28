@@ -176,7 +176,7 @@ describe("the nightly DAST into the alerting", () => {
     expect(wf.jobs.baseline.strategy.matrix.include.map((m) => m.url).sort()).toEqual(["https://purser-try.max-31b.workers.dev", "https://purseragent.com"]);
     const r = wf.jobs.report;
     expect(r.needs).toEqual(["baseline"]);
-    expect(r.if).toBe("${{ always() }}");
+    expect(r.if).toBe("${{ always() && github.ref == 'refs/heads/main' }}");
     expect(r.permissions).toEqual({ contents: "read", issues: "write" });
     expect(r.steps[0]!.uses).toMatch(/^step-security\/harden-runner@[0-9a-f]{40}$/);
     expect(r.steps[0]!.with!["egress-policy"]).toBe("block");

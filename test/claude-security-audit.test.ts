@@ -33,7 +33,7 @@ describe("the weekly AI security audit workflow", () => {
     expect(audit.permissions).toEqual({ contents: "read" });
     expect(sarif.permissions).toEqual({ contents: "read", "security-events": "write" });
     expect(sarif.needs).toBe("audit");
-    expect(sarif.if).toBe("needs.audit.outputs.ran == 'true'");
+    expect(sarif.if).toBe("github.ref == 'refs/heads/main' && needs.audit.outputs.ran == 'true'");
     expect(JSON.stringify(sarif)).not.toMatch(/ANTHROPIC|claude-code-action/);
   });
 

@@ -174,7 +174,7 @@
     "dashboard": "tsx src/cli/dashboard.ts",
     "relay": "tsx src/cli/relay.ts",
     "up": "tsx src/cli/up.ts",
-    "relay:deploy": "tsx src/cli/relay-deploy.ts",
+    "relay:deploy": "tsx scripts/deploy.ts --only kit11",
     "deploy": "tsx scripts/deploy.ts",
     "code-transparency": "tsx scripts/code-transparency.ts",
     "go-live:keys": "tsx ops/go-live/owner-keys.ts",

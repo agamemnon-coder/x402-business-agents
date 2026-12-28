@@ -12,8 +12,8 @@ tested and built here; not booted on the ThinkPad yet.
 2. **The base and the signing key (W1a, W1).** Make our own copy of the Fedora base with the `Purser OS base copy`
    workflow and merge its re-pin (once at first, and again for each newer base: [INSTALL.md](../INSTALL.md), W1a). Make the image's sigstore key pair on the build machine, keep the private half offline,
    commit the public half as `keys/image-signing.pub` (through a pull request), and set the secrets
-   `WORKSTATION_SIGNING_KEY` and `WORKSTATION_SIGNING_PASSPHRASE`.
-3. **Publish.** Run the `workstation-image` workflow by hand with `publish: true` on `main` or a tag. It builds, runs
+   `WORKSTATION_SIGNING_KEY` and `WORKSTATION_SIGNING_PASSPHRASE` in the GitHub environment `workstation-signing`, `main` only.
+3. **Publish.** Run the `workstation-image` workflow by hand with `publish: true` on `main`. It builds, runs
    `bootc container lint`, signs and pushes `ghcr.io/agamemnon-coder/purser-os-workstation`. Without the key it
    publishes nothing.
 4. **Dual-boot (W2 to W7).** Shrink Windows (BitLocker stays on), install Fedora Silverblue 45 into the free space,

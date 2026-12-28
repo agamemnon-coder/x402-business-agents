@@ -73,12 +73,12 @@ const wf = parse(text) as { jobs: Record<string, Job> };
 
 describe("redteam-weekly.yml", () => {
   it("opens no issue and has no job that writes issues; the job that uploads to code scanning holds no model key", () => {
-    expect(Object.keys(wf.jobs)).toEqual(["key", "generate", "checks", "sarif"]);
+    expect(Object.keys(wf.jobs)).toEqual(["key", "generate", "propose", "checks", "sarif"]);
     expect(text).not.toMatch(/issues: write|repos\/\$REPO\/issues|redteam-finding|findings\.md/);
     const sarif = wf.jobs.sarif!;
     expect(sarif.permissions).toEqual({ contents: "read", "security-events": "write" });
     expect(sarif.needs).toBe("generate");
-    expect(sarif.if).toBe("${{ always() && needs.generate.outputs.held == 'true' }}");
+    expect(sarif.if).toBe("${{ always() && github.ref == 'refs/heads/main' && needs.generate.outputs.held == 'true' }}");
     expect(JSON.stringify(sarif)).not.toMatch(/ANTHROPIC/);
     expect(sarif.steps[0]!.with?.["egress-policy"]).toBe("block");
     const up = sarif.steps.find((s) => s.uses?.startsWith("github/codeql-action/upload-sarif@"))!;
@@ -92,11 +92,11 @@ describe("redteam-weekly.yml", () => {
     expect(promote.run).toContain('--hold-back "$RUNNER_TEMP/redteam"');
     expect(gen.outputs!.held).toBe("${{ steps.promote.outputs.held }}");
     const idx = (p: (s: Step) => boolean) => gen.steps.findIndex(p);
-    expect(idx((s) => s.id === "promote")).toBeLessThan(idx((s) => (s.run ?? "").includes("git add")));
+    expect(idx((s) => s.id === "promote")).toBeLessThan(idx((s) => s.id === "record"));
     const seal = gen.steps.find((s) => (s.run ?? "").includes("sealed-findings.mjs seal"))!;
     expect(seal.env!.FINDINGS_KEY).toBe("${{ secrets.AI_FINDINGS_KEY }}");
-    const up = gen.steps.find((s) => s.uses?.startsWith("actions/upload-artifact@"))!;
-    expect(up.with).toMatchObject({ name: "redteam-held-sealed", "retention-days": 1 });
+    const up = gen.steps.find((s) => s.with?.name === "redteam-held-sealed")!;
+    expect(up.with).toMatchObject({ "retention-days": 1 });
     expect(String(up.with?.path)).toContain("sealed");
   });
 });

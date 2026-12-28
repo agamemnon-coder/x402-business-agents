@@ -103,8 +103,8 @@ describe("the workflow writes and attests it", () => {
     for (const h of ["fulcio.sigstore.dev:443", "rekor.sigstore.dev:443", "token.actions.githubusercontent.com:443"]) expect(egress).toContain(h);
     expect(pub.steps[0]!.with!["egress-policy"]).toBe("block");
   });
-  it("still refuses to publish without the owner's signing key, and only from main or a tag", () => {
+  it("still refuses to publish without the owner's signing key, and only from main, where the key's own environment is", () => {
     expect(text).toContain("nothing is published unsigned");
-    expect(text).toMatch(/github\.ref == 'refs\/heads\/main' \|\| startsWith\(github\.ref, 'refs\/tags\/v'\)/);
+    expect(wf.jobs.publish).toMatchObject({ if: "github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'", environment: { name: "workstation-signing", deployment: false } });
   });
 });
