@@ -229,7 +229,7 @@ function readOnlyLine(){if(!S||!S.via||S.via==='starter')return null;const none=
 ${/* A page whose reads need the passkey, opened with an account: said once on top, never a prompt nobody asked for. */""}
 let pkBar=null;
 function askPasskeyBar(){if(pkBar&&pkBar.isConnected)return;const b=btn(si('ro_b'),'','scan-face');b.onclick=async()=>{b.disabled=true;try{await stepUp();pkBar.remove();route()}catch(e){b.disabled=false;if(!(e instanceof Expired))pkBar.append(note(e.message,'bad'))}};
-  pkBar=el('div','card rows ro',[el('div','row-s',[el('div','',[el('b','',si('ro_page'))]),b])]);pkBar.id='pk-bar';const w=view();(w.querySelector('.head')||w.firstChild||w).after(pkBar)}
+  pkBar=el('div','card rows ro',[el('div','row-s',[el('div','',[el('b','',si('ro_page'))]),b])]);pkBar.id='pk-bar';const w=view();${/* Somebody who still looks around with the pilot key: at the foot of the page, not over what they came for. */""}if(S&&S.via==='starter'&&/^#\/invoices\//.test(location.hash))w.append(pkBar);else (w.querySelector('.head')||w.firstChild||w).after(pkBar)}
 ${/* An invited person (the owner shares the link; its secret is in the fragment, never sent to a server by opening it). */""}
 function enrolView(q){
   const e=q.get('e')||'',k=q.get('k')||'';

@@ -95,8 +95,10 @@ try {
   const { page, errors } = await signIn(a.key);
   // The ten practice invoices came in while the first minute played; the two questions come last on the Welcome page now
   // (./pilot-welcome.check.ts walks them), so the answer is given here by the route the form sends it to.
+  // The step Purser pays by itself is the fourth; the first ones are skipped here.
+  for (const k of ["held", "sign"]) { await page.waitForSelector(`#wl-${k}-step.now`, { state: "attached" }); await page.click("#wl-skip1"); }
   await page.waitForSelector("#wl-small", { timeout: 60_000 });
-  await page.click("#wl-small"); await page.check("#privacy-ok"); await page.click("#pk-first"); await page.waitForSelector("#wl-small-step.done", { timeout: 60_000 });
+  await page.click("#wl-small"); await page.check("#privacy-ok"); await page.click("#pk-first"); await page.waitForSelector("#wl-small-step.done", { state: "attached", timeout: 60_000 });
   // Four invoices of its own, one of them twice, with the person's own session (the first passkey ends the key).
   const mine = await page.evaluate("Object.values(sessionStorage).map((v) => { try { return JSON.parse(v).token } catch { return null } }).find(Boolean)") as string;
   ok((await call("POST", "/v1/sandbox/time", mine, { invoices: 120, invoices_per: "month", hours: 26, hours_per: "month" })).status < 300, "the two questions are answered");
