@@ -10,7 +10,7 @@ and never paid here.
    the link: until you have a passkey it is the only way back in. It works for 7 days; ask us for a new one after that.
    Use only that address: your passkeys are bound to it (`RP_ID`), and the public demo (`/try`) is not your company's
    portal.
-2. **Watch the short film**, or skip it, and press **Start**. **Show me around first** opens a tour of three pages.
+2. **Three short screens** say what Purser does, with one button. The last one says **Start**. A tour of three pages is one press away on the first steps.
    Nothing comes in before you press.
 3. **The five first steps.** Bring in one practice invoice. Try one with a trap, and see why Purser stops it. Sign one:
    here you make your passkey (Face ID, Windows Hello or a security key). Let Purser pay a small one. Then try one of your

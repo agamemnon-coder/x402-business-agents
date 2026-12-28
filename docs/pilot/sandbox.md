@@ -52,13 +52,14 @@ in [cloud.md, Sandbox mode](../cloud.md#sandbox-mode-the-pilot-sandbox); this pa
 ## The first steps
 
 With a pilot key a person is in at once, with no passkey: the key opens a look around (`POST /v1/auth/starter`,
-[roles.md](../security/roles.md)). The first minute then plays over the whole screen (`cloud/src/consoleOpening.ts`): what
-invoices are like without Purser, what Purser does with them, why it exists, a thank-you from who builds it, and two buttons.
-**Start** opens the first steps. **Show me around first** is a tour of three pages (`cloud/src/consolePilotHub.ts`): three
+[roles.md](../security/roles.md)). A welcome then stands over the whole screen (`cloud/src/consoleOpening.ts`): three
+screens and one button that stays in its place. First a thank-you from who builds Purser; then one invoice, looked at from
+close by, with one number that is wrong; then a right one that the person signs. A press goes on at once, and the last one,
+**Start**, opens the first steps. The invoices in it are examples (`cloud/src/consoleExamples.ts`): nothing is made, read by
+Claude or paid for it, and it says so. It opens by itself once, and is under Help to see again; with less motion everything
+stands at once. A tour of three pages (`cloud/src/consolePilotHub.ts`) is on the first steps and under Your pilot: three
 example invoices to judge yourself, that nothing can break, and how to say what is wrong.
-The film's ten invoices are examples (`cloud/src/consoleExamples.ts`): nothing is made, read by Claude or paid for it, and it says so.
-The film can be skipped at any moment, plays once, and is under Help and Your pilot to see again; with less motion or without WebGL it is a still
-picture. The Welcome page (`#/welcome`) goes on from there in five steps, one at a time, and nothing comes in before a press:
+The Welcome page (`#/welcome`) goes on from there in five steps, one at a time, and nothing comes in before a press:
 
 - **One invoice, then one with a trap, then one to sign.** Each is asked for with a button
   (`POST /v1/sandbox/generate { one }` or `{ trap }`) and read when it comes. The passkey is made at the one that is signed.

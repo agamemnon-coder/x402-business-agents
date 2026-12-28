@@ -8,8 +8,8 @@ je bevalt.
 
 1. **Open de link** die je van ons kreeg, op de telefoon of laptop die je wilt gebruiken. Je bent meteen binnen. Bewaar
    de link: tot je een passkey hebt, kom je er alleen daarmee weer in. Hij werkt 7 dagen.
-2. Kijk het filmpje, of sla het over, en druk op **Start**. Er gebeurt niets voordat jij klikt.
-   Met **Laat me eerst rondkijken** krijg je een rondleiding van drie pagina's.
+2. In drie korte schermen zie je wat Purser doet. Er is één knop; op het laatste scherm heet die **Start**. Er gebeurt niets voordat jij klikt.
+   Een rondleiding van drie pagina's staat bij je eerste stappen.
 3. Druk op **Haal één factuur op**: een verzonnen oefenfactuur. Haal daarna **de valstrik** op, en kijk waarom Purser die
    **tegenhoudt**.
 4. Haal de factuur op die je zelf **tekent**. Nu maak je je passkey (Face ID).

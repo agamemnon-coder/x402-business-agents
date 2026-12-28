@@ -732,7 +732,7 @@ out of Purser from `GET /v1/connections`, each with its label and its guide, and
 [Connect Purser to anything](integrations/README.md). A new company's first run takes the starter key Purser hands over, makes
 the owner's passkey, shows the inbox address and makes the runner's sync key with the one command to run; the starter
 key can then be revoked from the same screen. A sandbox company's key opens the company at once, without a passkey: the
-film, then the first steps ([pilot/sandbox.md](pilot/sandbox.md#the-first-steps)). Where the company's engine runs in
+welcome, then the first steps ([pilot/sandbox.md](pilot/sandbox.md#the-first-steps)). Where the company's engine runs in
 Purser Cloud (test money), an invoice is filed and signed on its own page with the passkey, and the engine pays it. A
 company with its own runner approves there, and the console only shows it.
 
