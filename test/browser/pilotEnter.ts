@@ -1,6 +1,6 @@
 // How a person of a pilot gets in, for the walks (23 Dec 2026): the key alone opens the company on its Welcome page, and
 // the passkey is made at the first step that needs one, in the page's own window. The first minute (cloud/src/consoleOpening.ts)
-// plays over it; these walks press its one button three times. Since 28 Dec 2026 nothing comes in by itself: a walk about what a company
+// plays over it; these walks press its one button until it is over. Since 28 Dec 2026 nothing comes in by itself: a walk about what a company
 // does with invoices asks for a pack of ten here (the Sandbox's own route), and one about the first steps does not (ten: false).
 import type { Page } from "playwright";
 
@@ -14,7 +14,7 @@ export async function onWelcome(page: Page, o: { ten?: boolean } = {}): Promise<
   }
   // It plays once in a browser: whoever comes back with the same link lands on the page itself.
   await page.waitForSelector("#opening #po-next, #wl-now h1", { timeout: 30_000 });
-  if (await page.locator("#opening").count()) { await page.waitForSelector("#opening .po-win.in"); for (let n = 0; n < 3; n++) await page.click("#po-next"); await page.waitForSelector("#opening", { state: "detached" }); }
+  if (await page.locator("#opening").count()) { await page.waitForSelector("#opening .po-win.in"); for (let n = 0; n < 4; n++) { await page.click("#po-next"); await page.waitForTimeout(380); } await page.waitForSelector("#opening", { state: "detached" }); }
   await page.waitForSelector("#wl-now h1", { timeout: 30_000 });
   if (o.ten !== false) await tenInvoices(page);
   if (await page.locator("dialog.pkdlg").count()) throw new Error("a passkey was asked before the first step that needs one");

@@ -147,7 +147,8 @@ describe("the first minute of a pilot (cloud/src/consoleOpening.ts)", () => {
   it("has the same words in both languages, and none is empty; three screens, one button that says where it leads", () => {
     expect(Object.keys(OPENING_WORDS.nl)).toEqual(Object.keys(OPENING_WORDS.en));
     for (const w of [OPENING_WORDS.en, OPENING_WORDS.nl]) { expect([w.go.length, w.a.length, w.c.length]).toEqual([3, 3, 3]); for (const v of Object.values(w).flat()) expect(v.length).toBeGreaterThan(0); }
-    expect(OPENING_WORDS.en.h1).toMatch(/^Thank you for testing/); expect(OPENING_WORDS.nl.h1).toMatch(/^Dank je wel voor het testen/);
+    expect(OPENING_WORDS.en.h1.join(" ")).toBe("Thank you for testing Purser."); expect(OPENING_WORDS.nl.h1.join(" ")).toBe("Dank je wel voor het testen van Purser.");
+    expect(OPENING_CSS).toMatch(/--po-bg: var\(--bg\); --po-ink: var\(--text\)/); expect(OPENING_CSS).not.toMatch(/gradient/);
     // One button in all: nothing else on it can be pressed.
     expect(OPENING_JS.match(/el\('(?:button|a)'/g)).toEqual(["el('button'"]);
   });
@@ -155,7 +156,7 @@ describe("the first minute of a pilot (cloud/src/consoleOpening.ts)", () => {
   it("is an example: it asks the server for nothing, and changes nothing", () => {
     expect([...OPENING_JS.matchAll(/(?:api|wlSoft|engineCall)\(/g)]).toEqual([]);
     expect(OPENING_JS).not.toMatch(/fetch\(|credentials|\/v1\/|\/approve|\/pay\b|practice-limit/);
-    for (const w of [OPENING_WORDS.en, OPENING_WORDS.nl]) { expect(w.fine).toMatch(/an example|een voorbeeld/); expect(w.test).toMatch(/Example|Voorbeeld/); }
+    for (const w of [OPENING_WORDS.en, OPENING_WORDS.nl]) { expect(w.turn).toMatch(/all test money|Alles is testgeld/); expect(w.test).toMatch(/Example|Voorbeeld/); }
   });
 
   it("shows a supplier's words as text and never as page, and asks for no picture from anywhere", () => {
