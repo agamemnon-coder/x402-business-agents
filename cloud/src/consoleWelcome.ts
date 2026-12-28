@@ -318,7 +318,7 @@ async function welcomeView(){
     if(D.lost){D.items=[];const b=sgGo(t('cs.state.retry'),()=>{b.disabled=true;draw(true).catch(()=>{b.disabled=false})},'wl-again','');return put({h:wlw('h'),kids:[p(inLang(['Your invoices could not be read just now.','Je facturen konden net niet worden gelezen.']))],go:b,...on()})}
     const d=wlDone(D.items,D.H),sk=wlSkip(d),passed=Object.keys(sk).length,all=!wlNext(d),extra=open==='time'||open==='saved';${/* A step picked from the list and done since: on to the next. */""}if(open&&!extra&&d[open])open=null;if(fresh&&!D.items.some((i)=>i.id===fresh))fresh=null;const cur=fresh?'get':open||wlNext(d);
     side.replaceChildren(stepList(WL_STEPS,d,sk,cur,reopen));
-    if(cur==='small')ownKit().catch(()=>{});if(cur==='own'&&!OWN){try{OWN=await ownKit()}catch(e){fail(e)}if(!OWN||!live())return}
+    if(cur==='small')ownKit().catch(()=>{});if(cur==='own'&&!OWN){ownKit().then((k)=>{OWN=k;if(live())paint(move)}).catch(fail);return}
     let got;
     if(all&&!open&&!fresh){if(!wlMarks().all)more.open=true;wlMark('all');
       ${/* What it saves is asked here, once there is something to compare: two questions, one link away. */""}
