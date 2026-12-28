@@ -49,7 +49,11 @@ export function masked(v: unknown, max: number): string | undefined {
   if (typeof v !== "string") return undefined;
   const last4 = (m: string) => `****${m.replace(/[^A-Za-z0-9]/g, "").slice(-4)}`;
   // Separators as people and PDFs write them: spaces (also non-breaking or doubled), hyphens, dots.
+  const digits = (m: string) => (m.match(/\d/g) ?? []).length, iban = (m: string) => (digits(m) >= 9 ? last4(m) : m);
   const out = v
+    // An IBAN with letters among its digits (28 Dec 2026: Italy, San Marino, Malta, France), written whole, or in groups of four.
+    .replace(/\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/gi, iban)
+    .replace(/\b[A-Z]{2}\d{2}(?:[\s.-]{1,3}[A-Z0-9]{4}){2,7}(?:[\s.-]{1,3}[A-Z0-9]{1,3})?\b/gi, iban)
     // An IBAN: country, check digits, an optional four-letter bank code, then digits (never running on into a word).
     .replace(/\b[A-Z]{2}\d{2}[\s.-]*(?:[A-Z]{4}[\s.-]*)?\d(?:[\s.-]*\d){6,29}\b/gi, last4)
     // An account number: 8 or more digits; a date (2026-11-16, 16.11.2026, 16-11-2026) is not one.

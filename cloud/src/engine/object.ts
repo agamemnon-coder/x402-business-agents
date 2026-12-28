@@ -68,6 +68,8 @@ export interface EngineHandle {
   /** The invoices whose PDF was not got to: reads those that are due, and when the next one is (ms since the epoch; null: none). */
   readAgain?: () => Promise<void>;
   readAgainAt?: () => number | null;
+  /** Every note asked for behind an answer has come, or failed, and the read model was told. */
+  notesSettled?: () => Promise<void>;
 }
 
 const STATE_TABLE = "CREATE TABLE IF NOT EXISTS do_state (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID";
@@ -518,6 +520,9 @@ export class CompanyEngine extends DurableObject<HostEnv> {
     this.wiping = true;
     try {
       await Promise.allSettled([...this.running]);
+      // A note asked for behind an answer (28 Dec 2026) still feeds the read model when it comes: waited for, never for long.
+      const host = await this.host?.catch(() => null);
+      if (host?.notesSettled) await Promise.race([host.notesSettled(), new Promise((ok) => setTimeout(ok, 20_000))]);
       // 30 Nov: the company's latest audit checkpoint as the cloud's D1 keeps it (./checkpoints.ts) goes first, with the
       // ledger it vouches for; a wipe that fails here leaves the object as it was, so the sweep tries it again.
       if (this.pinned) await this.forgetCheckpointAnchor(this.pinned);

@@ -147,6 +147,12 @@ describe("what never leaves in the new fields", () => {
         expect(JSON.stringify(f), k).not.toMatch(/3704|0532|0440/); expect(Object.keys(f.fields as object)).not.toContain("account_number");
       }
     }
+    // Countries with letters among the digits: whole, in small letters and in groups of four; made-up accounts, none of them real.
+    for (const iban of ["IT60X0542811101000000123456", "it60x0542811101000000123456", "IT60 X054 2811 1010 0000 0123 456", "SM86U0322509800000000270100", "MT84MALT011000012345MTLCAST001S", "FR1420041010050500013M02606", "FR14 2004 1010 0505 0001 3M02 606"]) for (const k of ["vendor", "vat_id", "invoice_no", "reference", "total"]) {
+      expect(JSON.stringify(row("claude.read", { output: { ...reading, [k]: iban } })), `${k} ${iban}`).not.toMatch(/542811|0542|5428|2811|0322|2509|0110|1100|2004|1010|0505|0500/i);
+    }
+    // Words, and an invoice number with letters in it, stay as they are.
+    expect(row("claude.read", { output: { ...reading, vendor: "AB12 Machinefabriek Noord", invoice_no: "INV2026X00417", reference: "PO12 blue team" } }).fields).toMatchObject({ vendor: "AB12 Machinefabriek Noord", invoice_no: "INV2026X00417", reference: "PO12 blue team" });
     for (const k of ["vendor", "invoice_no", "total", "reference"]) expect(JSON.stringify(row("claude.read", { output: { ...reading, [k]: "987654321098" } }))).not.toContain("98765432");
     expect(row("claude.read", { output: reading }).fields).toMatchObject({ vat_id: "DE123456789", iban: "3000" });
   });

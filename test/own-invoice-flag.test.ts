@@ -34,6 +34,12 @@ describe("what the device saw", () => {
     expect(inv.findings.map((x) => x.code)).toEqual(expect.arrayContaining(calm.findings.map((x) => x.code)));
   }, 30_000);
 
+  it("the same invoice sent again, now with hidden text seen: it waits for a person from then on", async () => {
+    const plain = typed({ invoice_no: "TEST-2026-0777" }), first = (await send(plain)).json.invoice as Inv; expect(first.findings.some((x) => x.code === "hidden_text")).toBe(false);
+    const again = await send({ ...plain, seen_on_device: ["tiny"] }); expect(again.status).toBe(201);
+    const now = (await send(plain)).json.invoice as Inv; expect(now).toMatchObject({ id: first.id, status: "needs_review", payable: false }); expect(now.findings.filter((x) => x.code === "hidden_text")).toHaveLength(1);
+  }, 30_000);
+
   it("stays on every later check, and the same invoice sent again without it changes nothing", async () => {
     const b = typed({ seen_on_device: ["tiny"] }), inv = (await send(b)).json.invoice as Inv; expect(inv.status).toBe("needs_review");
     const { seen_on_device: _, ...without } = b as unknown as { seen_on_device: unknown }; const again = await send(without); expect(again.status).toBe(201);
@@ -49,9 +55,10 @@ describe("what the device saw", () => {
       const file = async (meta?: Record<string, string>) => ingestDocument(db, deps, { bytes: await pdfOf(text), filename: "t.pdf", source: "upload", ...(meta ? { meta } : {}) });
       const r = await file({ seen_on_device: "covered" }); if (r.kind !== "invoice") throw new Error(r.kind);
       const held = () => apInvoice(db, r.invoice.id)!.findings.filter((f) => f.code === "hidden_text"), first = held(); expect(first).toHaveLength(1); expect(r.invoice.status).toBe("needs_review");
-      // The same bytes without it, and with another word: the first stands as it was.
-      expect((await file()).kind).toBe("duplicate_document"); expect((await file({ seen_on_device: "tiny" })).kind).toBe("duplicate_document");
-      await recheck(db, deps, [r.invoice.id]); expect(held()).toEqual(first); expect(apInvoice(db, r.invoice.id)!.status).toBe("needs_review");
+      // The same bytes without it: what was said stands. With another word: that one is added, and it still waits for a person.
+      expect((await file()).kind).toBe("duplicate_document"); await recheck(db, deps, [r.invoice.id]); expect(held()).toEqual(first);
+      expect((await file({ seen_on_device: "tiny" })).kind).toBe("duplicate_document"); expect(held()).toHaveLength(1); expect(held()[0]!.detail).toContain(first[0]!.detail.split(";")[0]!.split(": ")[1]!.split(".")[0]!);
+      await recheck(db, deps, [r.invoice.id]); expect(held()).toHaveLength(1); expect(apInvoice(db, r.invoice.id)!.status).toBe("needs_review");
     } finally { db.close(); rmSync(dir, { recursive: true, force: true }); }
   }, 30_000);
 

@@ -92,6 +92,8 @@ describe("Claude turned off in the middle of an action", { timeout: 60_000 }, ()
       let isOff = false;
       w.net.onCall = async (n) => { if (isOff) after.push(n); if (n === k) { await w.off(); isOff = true; } };
       const inv = await w.upload();
+      // The advisory note is asked for behind the answer (28 Dec 2026): the turn is closed once that is over too.
+      await w.host.notesSettled();
       expect(after, `off during call ${k} of ${calls}`).toEqual([]);
       // Filed all the same, by Purser's code, and not as "the AI did not answer": the company chose this.
       expect(inv.invoice_no).toBe("BTX-2026-21");

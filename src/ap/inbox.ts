@@ -443,6 +443,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
       notePrinted(db, sha, [doc.mail?.printed ?? ""]);
       for (const c of told) { if (inv) await supplierCollects(db, deps, inv.id, sha, c, message, now); else noteCollects(db, sha, c, message, now); }
       await mailWarns(db, deps, inv?.id, sha, doc.mail?.warning, now);
+      await deviceWarns(db, deps, inv?.id, sha, doc.meta?.seen_on_device, now);
       return { kind: "duplicate_document", sha256: sha, invoice_id: inv?.id ?? null };
     } else if (!stopped) {
       // Its first reading ended before an invoice was stored (the process stopped, or ran out of its time).
@@ -826,6 +827,19 @@ async function mailWarns(db: DB, deps: InboxDeps, id: string | undefined, docSha
   if (inv.status !== "waiting_cfo") { await recheck(db, deps, [id]); return; }
   const says = mailFindings(markedMail(db, mailWarningOf(db, docSha)!), inv.reading.iban ? accountMark(db, ibanSha(inv.reading.iban)) : null).map((m): Finding => ({ ...m, level: "review" }));
   if (says.length) setStatus(db, id, inv.status, "system", { findings: [...inv.findings.filter((f) => !says.some((m) => m.code === f.code && m.detail === f.detail)), ...says] }, now);
+}
+
+/** The same document sent again, and now a person's device says that its PDF holds hidden text: kept with it, and the invoice waits for a person. It never takes such a word away. */
+async function deviceWarns(db: DB, deps: InboxDeps, id: string | undefined, docSha: string, seen: string | undefined, now: Date): Promise<void> {
+  const row = seen ? db.prepare("SELECT meta_json FROM ap_documents WHERE sha256 = ?").get(docSha) as { meta_json: string } | undefined : undefined;
+  if (!seen || !row) return;
+  const meta = JSON.parse(row.meta_json) as Record<string, string>, had = (meta.seen_on_device ?? "").split(",").filter(Boolean), all = [...new Set([...had, ...seen.split(",")])];
+  if (all.length === had.length) return;
+  db.prepare("UPDATE ap_documents SET meta_json = ? WHERE sha256 = ?").run(JSON.stringify({ ...meta, seen_on_device: all.join(",").slice(0, 200) }), docSha);
+  const inv = id ? apInvoice(db, id) : null, said = deviceFinding({ seen_on_device: all.join(",") });
+  if (!inv || !said || inv.status === "paid" || inv.status === "rejected") return;
+  if (inv.status !== "waiting_cfo") { await recheck(db, deps, [inv.id]); return; }
+  setStatus(db, inv.id, inv.status, "system", { findings: [...inv.findings.filter((f) => !(f.code === said.code && f.detail === said.detail)), said] }, now);
 }
 
 /** Whether nothing of this invoice's payment went out: no proposal, or one that never began (never EXECUTING, EXECUTED, FAILED). */
